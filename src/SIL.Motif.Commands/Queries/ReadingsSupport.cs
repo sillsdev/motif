@@ -15,11 +15,15 @@ internal sealed class MorphCatalog
     private readonly Dictionary<string, (string Entry, string Kind, string? Gloss)> _byMsa;
     private readonly HashSet<string> _entries;
 
-    private MorphCatalog(Dictionary<string, (string, string, string?)> byMsa, HashSet<string> entries)
+    private MorphCatalog(Dictionary<string, (string, string, string?)> byMsa, HashSet<string> entries, LexiconForms? forms = null)
     {
         _byMsa = byMsa;
         _entries = entries;
+        Forms = forms;
     }
+
+    /// <summary>The project's forms, by which <c>root:</c>, <c>pfx:</c> and <c>sfx:</c> items name entries; null unless the load asked for them.</summary>
+    public LexiconForms? Forms { get; private init; }
 
     /// <summary>The number of analyses the catalog knows.</summary>
     public int Analyses => _byMsa.Count;
@@ -46,6 +50,32 @@ internal sealed class MorphCatalog
         var entries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (msa, entry, kind, gloss) in rows) { map[msa] = (entry, kind, gloss); entries.Add(entry); }
         return new MorphCatalog(map, entries);
+    }
+
+    /// <summary>Reads the catalog by streaming the project file, with no LibLCM load; <paramref name="withForms"/> also reads the forms of the entries.</summary>
+    internal static MorphCatalog FromFwdata(string path, bool withForms)
+    {
+        var lexicon = FwdataLexicon.Read(path, withForms);
+        var catalog = From(lexicon.Analyses.Select(row => (row.Msa, row.Entry, row.Kind, row.Gloss)));
+        return new MorphCatalog(catalog._byMsa, catalog._entries, lexicon.Forms);
+    }
+
+    /// <summary>
+    /// Reads the catalog of the project named, else of the grammar when it is a FieldWorks project file, by streaming the file.
+    /// Null when neither is, or the project cannot be read.
+    /// </summary>
+    public static MorphCatalog? Load(string? projectPath, string? grammarPath, out string? failure, bool withForms = false)
+    {
+        failure = null;
+        var path = !string.IsNullOrWhiteSpace(projectPath) ? projectPath
+            : grammarPath is { } grammar && grammar.EndsWith(".fwdata", StringComparison.OrdinalIgnoreCase) ? grammar : null;
+        if (path is null) return null;
+        try { return FromFwdata(path, withForms); }
+        catch (Exception exception) when (exception is not (OperationCanceledException or QueryRefusalException))
+        {
+            failure = $"The project '{path}' could not be read to name the morphs' entries: {exception.Message}";
+            return null;
+        }
     }
 
     /// <summary>Reads every analysis of every entry of the project; an analysis belongs to exactly one entry, so the map is exact.</summary>

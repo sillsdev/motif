@@ -213,11 +213,10 @@ public static class CorpusQueryCommand
                 var formEntries = new Dictionary<string, string?>(StringComparer.Ordinal);
                 var projectStart = clock.Elapsed.TotalMilliseconds;
                 if (needsClasses && loaded is null)
-                    loaded = MorphCatalog.TryLoad(request.ProjectPath, request.GrammarPath, out catalogFailure, cache =>
-                    {
-                        foreach (var item in seqItems.Where(item => item.NeedsLexiconForm))
-                            formEntries[item.Kind + ":" + item.Value] = RealizesQuery.Resolve(cache, item.Value, item.Kind == "root" ? true : false).EntryGuid;
-                    }, session);
+                    loaded = MorphCatalog.Load(request.ProjectPath, request.GrammarPath, out catalogFailure, seqItems.Any(item => item.NeedsLexiconForm));
+                if (loaded?.Forms is { } lexicon)
+                    foreach (var item in seqItems.Where(item => item.NeedsLexiconForm))
+                        formEntries[item.Kind + ":" + item.Value] = lexicon.EntryOf(item.Value, item.Kind == "root");
                 Phase("project", projectStart);
                 if (loaded is null && seqItems.FirstOrDefault(item => item.NeedsProject) is { } needy) throw MorphSeqRefusals.NeedsProject(needy, catalogFailure);
                 if (wantsCauses && loaded is null) throw ReadingsIdRefusals.CausesNeedProject(catalogFailure);
