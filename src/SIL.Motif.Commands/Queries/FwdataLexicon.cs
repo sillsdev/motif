@@ -222,7 +222,7 @@ internal sealed class FwdataLexicon
         return null;
     }
 
-    // Default vernacular only: citation, lexeme, first alternate, else ???; markers around all but a citation.
+    // Default vernacular: citation, lexeme, first alternate only, else ???; markers on all but a citation.
     private static string HeadWordOf(RawEntry entry, Dictionary<string, RawForm> forms, Dictionary<string, (string Prefix, string Postfix)> marks, List<string> vernacular)
     {
         string[] defaultWs = vernacular.Count > 0 ? [vernacular[0]] : [];
@@ -231,7 +231,7 @@ internal sealed class FwdataLexicon
         {
             RawForm? lexeme = entry.Lexeme is { } id && forms.TryGetValue(id, out var found) ? found : null;
             text = (lexeme is null ? null : Best(lexeme.Form, defaultWs.ToList()))
-                ?? entry.Alternates.Select(alternate => forms.TryGetValue(alternate, out var form) ? Best(form.Form, defaultWs.ToList()) : null).FirstOrDefault(value => value is not null)
+                ?? entry.Alternates.Take(1).Select(alternate => forms.TryGetValue(alternate, out var form) ? Best(form.Form, defaultWs.ToList()) : null).FirstOrDefault(value => value is not null)
                 ?? "???";
             var (prefix, postfix) = lexeme?.MorphType is { } type && marks.TryGetValue(type, out var mark) ? mark : ("", "");
             text = prefix + text + postfix;

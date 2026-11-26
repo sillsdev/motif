@@ -95,6 +95,18 @@ public sealed class FwdataLexiconParityTests(PristineProjectFixture pristine)
             alone.MorphTypeRA = types.GetObject(MoMorphTypeTags.kguidMorphSuffix);
             alone.Form.set_String(vern, "-solo");
             onlyAlternate.MorphoSyntaxAnalysesOC.Add(services.GetInstance<IMoInflAffMsaFactory>().Create());
+            // Alternate 1 is empty in the default vernacular, alternate 2 is "-ko": LibLCM looks at the first only.
+            var secondAlternate = Entry("ww", MoMorphTypeTags.kguidMorphSuffix, true);
+            ((IMoForm)secondAlternate.LexemeFormOA).Form.set_String(vern, TsStringUtils.EmptyString(vern));
+            var blank = services.GetInstance<IMoAffixAllomorphFactory>().Create();
+            secondAlternate.AlternateFormsOS.Add(blank);
+            blank.MorphTypeRA = types.GetObject(MoMorphTypeTags.kguidMorphSuffix);
+            blank.Form.set_String(vern, TsStringUtils.EmptyString(vern));
+            var later = services.GetInstance<IMoAffixAllomorphFactory>().Create();
+            secondAlternate.AlternateFormsOS.Add(later);
+            later.MorphTypeRA = types.GetObject(MoMorphTypeTags.kguidMorphSuffix);
+            later.Form.set_String(vern, "-ko");
+            secondAlternate.MorphoSyntaxAnalysesOC.Add(services.GetInstance<IMoInflAffMsaFactory>().Create());
             var empty = Entry("xx", MoMorphTypeTags.kguidMorphPrefix, true);
             ((IMoForm)empty.LexemeFormOA).Form.set_String(vern, TsStringUtils.EmptyString(vern));
             empty.MorphoSyntaxAnalysesOC.Add(services.GetInstance<IMoUnclassifiedAffixMsaFactory>().Create());
@@ -145,12 +157,13 @@ public sealed class FwdataLexiconParityTests(PristineProjectFixture pristine)
     }
 
     [Fact]
-    public void AControlCharacterWrittenAsAReferenceIsReadAsLibLcmsXmlReaderReadsIt()
+    public void AControlCharacterWrittenAsAReferenceIsKeptByTheStreamedReader()
     {
         var path = Synthetic();
         var copy = CopyOf(path);
         File.WriteAllText(copy, File.ReadAllText(path).Replace(">nominal<", ">nomi&#x1F;nal<", StringComparison.Ordinal));
-        Assert.Contains(MorphCatalog.FromFwdata(copy, withForms: false).Analyses > 0 ? "nomi\u001Fnal" : "", FwdataLexicon.Read(copy, false).Analyses.Select(row => row.Gloss ?? ""));
+        // LibLCM throws inside its own reader on this character, so only the streamed reader is checked.
+        Assert.Contains("nomi\u001Fnal", FwdataLexicon.Read(copy, false).Analyses.Select(row => row.Gloss ?? ""));
     }
 
     [Fact]
