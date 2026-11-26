@@ -14,11 +14,12 @@ internal readonly record struct LexiconAnalysis(string Msa, string Entry, string
 /// <summary>
 /// The lexicon fields the readings queries use, read by streaming the <c>.fwdata</c> XML without loading the project through LibLCM:
 /// each entry's analyses and senses, each sense's gloss, and, when asked, the forms by which a person names an entry.
-/// It reads the file as last saved, as the LibLCM read of a private copy did.
+/// It reads the file as last saved, as the LibLCM read of a private copy did. Like Motif's own LibLCM read it ignores FieldWorks's
+/// homograph display settings, and its best analysis alternative leaves out the user-interface steps LibLCM ends with, which depend on the machine.
 /// </summary>
 internal sealed class FwdataLexicon
 {
-    /// <summary>The model version this reader understands; LibLCM would migrate an older project on load, this reader does not.</summary>
+    /// <summary>The model version this reader understands; LibLCM migrates an older project on load, so the caller reads those through LibLCM.</summary>
     internal const string SupportedVersion = "7000072";
 
     private sealed class RawEntry
@@ -50,8 +51,36 @@ internal sealed class FwdataLexicon
     /// <summary>The forms of the entries; null unless they were asked for.</summary>
     public LexiconForms? Forms { get; private init; }
 
-    /// <summary>Reads the project file; throws <see cref="NotSupportedException"/> for a model version it does not know.</summary>
+    /// <summary>
+    /// Reads the project file, retrying for about a second while FieldWorks has it busy or is between its two renames of a save, and once more
+    /// when the file's length or time changed during the read. Throws <see cref="UnsupportedModelVersionException"/> for a model version it does not know.
+    /// </summary>
     public static FwdataLexicon Read(string path, bool withForms)
+    {
+        var rechecked = false;
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                var before = Stamp(path);
+                var lexicon = ReadOnce(path, withForms);
+                if (before != Stamp(path) && !rechecked) { rechecked = true; continue; }
+                return lexicon;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException && attempt < 20)
+            {
+                Thread.Sleep(50);
+            }
+        }
+    }
+
+    private static (long Length, DateTime Written) Stamp(string path)
+    {
+        var info = new FileInfo(path);
+        return (info.Length, info.LastWriteTimeUtc);
+    }
+
+    private static FwdataLexicon ReadOnce(string path, bool withForms)
     {
         var entries = new List<RawEntry>();
         var msaClass = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -62,11 +91,11 @@ internal sealed class FwdataLexicon
         var allAnalysisWss = new List<string>();
         var vernacularWss = new List<string>();
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16);
-        using var reader = XmlReader.Create(stream, new XmlReaderSettings { IgnoreWhitespace = true, DtdProcessing = DtdProcessing.Prohibit });
+        using var reader = XmlReader.Create(stream, new XmlReaderSettings { IgnoreWhitespace = true, DtdProcessing = DtdProcessing.Prohibit, CheckCharacters = false });
         reader.MoveToContent();
+        if (reader.Name != "languageproject") throw new InvalidDataException("it is not a FieldWorks project file");
         var version = reader.GetAttribute("version");
-        if (version != SupportedVersion)
-            throw new NotSupportedException($"its model version is {version ?? "unknown"}, and only {SupportedVersion} can be read without opening it in FieldWorks first");
+        if (version != SupportedVersion) throw new UnsupportedModelVersionException(version);
         reader.Read();
         while (!reader.EOF)
         {
@@ -143,8 +172,9 @@ internal sealed class FwdataLexicon
             }
         }
 
-        // LibLCM tries the current analysis languages, then the other analysis languages.
+        // LibLCM tries the current analysis languages, the other analysis languages, then English.
         analysisWss.AddRange(allAnalysisWss.Where(ws => !analysisWss.Contains(ws)));
+        if (!analysisWss.Contains("en")) analysisWss.Add("en");
         var rows = new List<LexiconAnalysis>();
         foreach (var entry in entries)
         {
@@ -189,18 +219,23 @@ internal sealed class FwdataLexicon
             var found = alternatives.FirstOrDefault(alternative => alternative.Ws == ws && alternative.Text.Length > 0);
             if (found.Text is not null) return found.Text;
         }
-        return alternatives.FirstOrDefault(alternative => alternative.Text.Length > 0).Text;
+        return null;
     }
 
+    // Default vernacular only: citation, lexeme, first alternate, else ???; markers around all but a citation.
     private static string HeadWordOf(RawEntry entry, Dictionary<string, RawForm> forms, Dictionary<string, (string Prefix, string Postfix)> marks, List<string> vernacular)
     {
-        var text = Best(entry.Citation, vernacular);
-        if (text is null && entry.Lexeme is { } lexeme && forms.TryGetValue(lexeme, out var form) && Best(form.Form, vernacular) is { } lexemeText)
+        string[] defaultWs = vernacular.Count > 0 ? [vernacular[0]] : [];
+        var text = Best(entry.Citation, defaultWs.ToList());
+        if (text is null)
         {
-            var (prefix, postfix) = form.MorphType is { } type && marks.TryGetValue(type, out var found) ? found : ("", "");
-            text = prefix + lexemeText + postfix;
+            RawForm? lexeme = entry.Lexeme is { } id && forms.TryGetValue(id, out var found) ? found : null;
+            text = (lexeme is null ? null : Best(lexeme.Form, defaultWs.ToList()))
+                ?? entry.Alternates.Select(alternate => forms.TryGetValue(alternate, out var form) ? Best(form.Form, defaultWs.ToList()) : null).FirstOrDefault(value => value is not null)
+                ?? "???";
+            var (prefix, postfix) = lexeme?.MorphType is { } type && marks.TryGetValue(type, out var mark) ? mark : ("", "");
+            text = prefix + text + postfix;
         }
-        text ??= "***";
         if (entry.Homograph > 0) text += entry.Homograph.ToString(CultureInfo.InvariantCulture);
         return text.Normalize(NormalizationForm.FormD);
     }
@@ -245,6 +280,9 @@ internal sealed class FwdataLexicon
         return text;
     }
 }
+
+/// <summary>The project's model version is not the one the streaming reader reads.</summary>
+internal sealed class UnsupportedModelVersionException(string? version) : Exception($"its model version is {version ?? "unknown"}, not {FwdataLexicon.SupportedVersion}");
 
 /// <summary>One entry as a person names it: the headword shown for it and every form it is written with.</summary>
 internal sealed record LexiconEntry(string Guid, string HeadWord, IReadOnlyList<string> Forms, IReadOnlyList<(string Msa, string Class)> Msas);

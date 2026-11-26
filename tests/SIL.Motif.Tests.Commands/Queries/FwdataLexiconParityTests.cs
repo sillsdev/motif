@@ -48,10 +48,13 @@ public sealed class FwdataLexiconParityTests(PristineProjectFixture pristine)
             }
             services.WritingSystemManager.GetOrSet("fr", out var french);
             cache.ServiceLocator.WritingSystems.AnalysisWritingSystems.Add(french);
+            cache.ServiceLocator.WritingSystems.CurrentAnalysisWritingSystems.Add(french);
+            services.WritingSystemManager.GetOrSet("de", out var german);
+            cache.ServiceLocator.WritingSystems.AnalysisWritingSystems.Add(german);
             var other = Entry("lu", MoMorphTypeTags.kguidMorphStem, false);
             var otherMsa = services.GetInstance<IMoStemMsaFactory>().Create();
             other.MorphoSyntaxAnalysesOC.Add(otherMsa);
-            Sense(other, otherMsa, "lune", french.Handle);
+            Sense(other, otherMsa, "mond", german.Handle);
             var stem = Entry("kaon", MoMorphTypeTags.kguidMorphStem, false);
             var stemMsa = services.GetInstance<IMoStemMsaFactory>().Create();
             stem.MorphoSyntaxAnalysesOC.Add(stemMsa);
@@ -80,10 +83,28 @@ public sealed class FwdataLexiconParityTests(PristineProjectFixture pristine)
             prefix.MorphoSyntaxAnalysesOC.Add(prefixMsa);
             var noSense = Entry("mu", MoMorphTypeTags.kguidMorphStem, false);
             noSense.MorphoSyntaxAnalysesOC.Add(services.GetInstance<IMoStemMsaFactory>().Create());
+            // Entries with a form only in a second vernacular, only an alternate form, and no form.
+            var second = Entry("zz", MoMorphTypeTags.kguidMorphStem, false);
+            ((IMoForm)second.LexemeFormOA).Form.set_String(vern, TsStringUtils.EmptyString(vern));
+            ((IMoForm)second.LexemeFormOA).Form.set_String(services.WritingSystemManager.GetWsFromStr("es"), "segundo");
+            second.MorphoSyntaxAnalysesOC.Add(services.GetInstance<IMoStemMsaFactory>().Create());
+            var onlyAlternate = Entry("yy", MoMorphTypeTags.kguidMorphSuffix, true);
+            ((IMoForm)onlyAlternate.LexemeFormOA).Form.set_String(vern, TsStringUtils.EmptyString(vern));
+            var alone = services.GetInstance<IMoAffixAllomorphFactory>().Create();
+            onlyAlternate.AlternateFormsOS.Add(alone);
+            alone.MorphTypeRA = types.GetObject(MoMorphTypeTags.kguidMorphSuffix);
+            alone.Form.set_String(vern, "-solo");
+            onlyAlternate.MorphoSyntaxAnalysesOC.Add(services.GetInstance<IMoInflAffMsaFactory>().Create());
+            var empty = Entry("xx", MoMorphTypeTags.kguidMorphPrefix, true);
+            ((IMoForm)empty.LexemeFormOA).Form.set_String(vern, TsStringUtils.EmptyString(vern));
+            empty.MorphoSyntaxAnalysesOC.Add(services.GetInstance<IMoUnclassifiedAffixMsaFactory>().Create());
             var unused = Entry("ba", MoMorphTypeTags.kguidMorphStem, false);
             unused.MorphoSyntaxAnalysesOC.Add(services.GetInstance<IMoStemMsaFactory>().Create());
             unused.MorphoSyntaxAnalysesOC.Add(services.GetInstance<IMoStemMsaFactory>().Create());
             Sense(unused, null, "first sense", anal);
+            // English is no analysis language now, so the glosses written in it are found only by the last step.
+            cache.ServiceLocator.WritingSystems.CurrentAnalysisWritingSystems.Remove(cache.ServiceLocator.WritingSystems.CurrentAnalysisWritingSystems.First(item => item.Id == "en"));
+            cache.ServiceLocator.WritingSystems.AnalysisWritingSystems.Remove(cache.ServiceLocator.WritingSystems.AnalysisWritingSystems.First(item => item.Id == "en"));
         });
         new FwDataProjectLoader().Save(cache);
         return cache.ProjectId.Path;
@@ -91,6 +112,59 @@ public sealed class FwdataLexiconParityTests(PristineProjectFixture pristine)
 
     [Fact]
     public void ASyntheticProjectReadsAsLibLcmReadsIt() => AssertParity(Synthetic());
+
+    // A project is its folder: the writing systems LibLCM reads sit beside the file.
+    private static string CopyOf(string path)
+    {
+        var target = Directory.CreateTempSubdirectory("parity-copy").FullName;
+        foreach (var directory in Directory.EnumerateDirectories(Path.GetDirectoryName(path)!, "*", SearchOption.AllDirectories))
+            Directory.CreateDirectory(Path.Combine(target, Path.GetRelativePath(Path.GetDirectoryName(path)!, directory)));
+        foreach (var file in Directory.EnumerateFiles(Path.GetDirectoryName(path)!, "*", SearchOption.AllDirectories))
+            File.Copy(file, Path.Combine(target, Path.GetRelativePath(Path.GetDirectoryName(path)!, file)));
+        return Path.Combine(target, Path.GetFileName(path));
+    }
+
+    [Fact]
+    public void AProjectOfAnotherModelVersionIsReadThroughLibLcmWithTheSameAnswer()
+    {
+        var path = Synthetic();
+        var older = CopyOf(path);
+        File.WriteAllText(older, File.ReadAllText(path).Replace("version=\"7000072\"", "version=\"7000071\"", StringComparison.Ordinal));
+        Assert.Throws<UnsupportedModelVersionException>(() => FwdataLexicon.Read(older, withForms: false));
+        var streamed = MorphCatalog.FromFwdata(path, withForms: true);
+        var loaded = MorphCatalog.Load(older, null, out var failure, withForms: true);
+        Assert.Null(failure);
+        Assert.NotNull(loaded);
+        Assert.Equal(streamed.Analyses, loaded!.Analyses);
+        foreach (var entry in streamed.Forms!.Entries)
+        {
+            foreach (var (msa, _) in entry.Msas) Assert.Equal(streamed.Of(msa), loaded.Of(msa));
+            foreach (var asRoot in new[] { true, false })
+                Assert.Equal(streamed.Forms.Resolve(entry.HeadWord, asRoot).Refusal?.Code, loaded.Forms!.Resolve(entry.HeadWord, asRoot).Refusal?.Code);
+        }
+    }
+
+    [Fact]
+    public void AControlCharacterWrittenAsAReferenceIsReadAsLibLcmsXmlReaderReadsIt()
+    {
+        var path = Synthetic();
+        var copy = CopyOf(path);
+        File.WriteAllText(copy, File.ReadAllText(path).Replace(">nominal<", ">nomi&#x1F;nal<", StringComparison.Ordinal));
+        Assert.Contains(MorphCatalog.FromFwdata(copy, withForms: false).Analyses > 0 ? "nomi\u001Fnal" : "", FwdataLexicon.Read(copy, false).Analyses.Select(row => row.Gloss ?? ""));
+    }
+
+    [Fact]
+    public async Task ABusyFileIsReadOnceItIsFreeAgain()
+    {
+        var path = Synthetic();
+        var copy = Path.Combine(Directory.CreateTempSubdirectory("busy-file").FullName, "busy.fwdata");
+        File.Copy(path, copy);
+        var gone = copy + ".away";
+        File.Move(copy, gone);
+        var restore = Task.Run(() => { Thread.Sleep(300); File.Move(gone, copy); });
+        Assert.True(FwdataLexicon.Read(copy, withForms: false).Analyses.Count > 0);
+        await restore;
+    }
 
     [Fact]
     public void TheLaneProjectsReadAsLibLcmReadsThem()
@@ -100,30 +174,11 @@ public sealed class FwdataLexiconParityTests(PristineProjectFixture pristine)
         foreach (var path in Directory.EnumerateFiles(folder, "*.fwdata")) AssertParity(path);
     }
 
-    // LibLCM's reading of the same lexicon, the oracle.
-    private static MorphCatalog FromProject(LcmCache cache) => MorphCatalog.From(
-        from entry in cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances()
-        from msa in entry.MorphoSyntaxAnalysesOC
-        select (msa.Guid.ToString("D"), entry.Guid.ToString("D"), msa.ClassName switch
-        {
-            "MoStemMsa" => MorphKinds.Stem,
-            "MoDerivAffMsa" => MorphKinds.Derivational,
-            "MoInflAffMsa" => MorphKinds.Inflectional,
-            _ => MorphKinds.Affix,
-        }, GlossOf(entry, msa)));
-
-    private static string? GlossOf(ILexEntry entry, IMoMorphSynAnalysis msa)
-    {
-        var sense = entry.SensesOS.FirstOrDefault(candidate => candidate.MorphoSyntaxAnalysisRA == msa) ?? entry.SensesOS.FirstOrDefault();
-        var text = sense?.Gloss?.BestAnalysisAlternative?.Text;
-        return string.IsNullOrWhiteSpace(text) || text == "***" ? null : text;
-    }
-
     private static void AssertParity(string path)
     {
         var streamed = MorphCatalog.FromFwdata(path, withForms: true);
         using var read = BaselineReadCache.Open(path);
-        var oracle = FromProject(read.Cache);
+        var oracle = MorphCatalog.FromProject(read.Cache);
         var entries = read.Cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances().ToList();
         Assert.Equal(oracle.Analyses, streamed.Analyses);
         Assert.True(streamed.Analyses > 0);
@@ -131,7 +186,7 @@ public sealed class FwdataLexiconParityTests(PristineProjectFixture pristine)
         foreach (var entry in entries)
         {
             var id = entry.Guid.ToString("D");
-            Assert.True(streamed.HasEntry(id));
+            Assert.Equal(oracle.HasEntry(id), streamed.HasEntry(id));
             foreach (var msa in entry.MorphoSyntaxAnalysesOC)
             {
                 Assert.Equal(oracle.Of(msa.Guid.ToString("D")), streamed.Of(msa.Guid.ToString("D")));
@@ -148,7 +203,10 @@ public sealed class FwdataLexiconParityTests(PristineProjectFixture pristine)
         var forms = streamed.Forms!;
         var byGuid = forms.Entries.ToDictionary(entry => entry.Guid);
         foreach (var entry in entries) Assert.Equal(entry.HeadWord?.Text ?? entry.Guid.ToString("D"), byGuid[entry.Guid.ToString("D")].HeadWord);
-        foreach (var spec in specs.Distinct())
+        var distinct = specs.Distinct().ToList();
+        // A very large project gets an even sample of form lookups, which are quadratic against LibLCM.
+        var step = distinct.Count > 30000 ? distinct.Count / 1500 : 1;
+        foreach (var spec in distinct.Where((_, index) => index % step == 0))
             foreach (var asRoot in new[] { true, false })
             {
                 var want = FormsMorphemeResolver.Resolve(read.Cache, spec, asRoot);

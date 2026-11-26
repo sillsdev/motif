@@ -1,9 +1,11 @@
 using System.Collections.Concurrent;
+using SIL.LCModel;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Contract.Query.Readings;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host.Baselines;
 
 namespace SIL.Motif.Commands.Queries;
 
@@ -58,6 +60,38 @@ internal sealed class MorphCatalog
         return new MorphCatalog(catalog._byMsa, catalog._entries, lexicon.Forms);
     }
 
+    /// <summary>Reads the catalog, and when asked the forms, of a project LibLCM has open.</summary>
+    internal static MorphCatalog FromProject(LcmCache cache, bool withForms = false)
+    {
+        var entries = cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances().ToList();
+        var catalog = From(
+            from entry in entries
+            from msa in entry.MorphoSyntaxAnalysesOC
+            select (msa.Guid.ToString("D"), entry.Guid.ToString("D"), KindOf(msa.ClassName), GlossOf(entry, msa)));
+        if (!withForms) return catalog;
+        var known = entries.Select(entry => new LexiconEntry(entry.Guid.ToString("D"), entry.HeadWord?.Text ?? entry.Guid.ToString("D"),
+            [.. entry.AllAllomorphs.SelectMany(form => form.Form.AvailableWritingSystemIds.Select(ws => form.Form.get_String(ws)?.Text))
+                .Where(text => text is { Length: > 0 }).Select(text => text!)],
+            [.. entry.MorphoSyntaxAnalysesOC.Select(msa => (msa.Guid.ToString("D"), msa.ClassName))])).ToList();
+        return new MorphCatalog(catalog._byMsa, catalog._entries, new LexiconForms(known));
+    }
+
+    /// <summary>The gloss of the sense that uses the analysis, else of the first sense; null when none.</summary>
+    private static string? GlossOf(ILexEntry entry, IMoMorphSynAnalysis msa)
+    {
+        var sense = entry.SensesOS.FirstOrDefault(candidate => candidate.MorphoSyntaxAnalysisRA == msa) ?? entry.SensesOS.FirstOrDefault();
+        var text = sense?.Gloss?.BestAnalysisAlternative?.Text;
+        return string.IsNullOrWhiteSpace(text) || text == "***" ? null : text;
+    }
+
+    private static string KindOf(string className) => className switch
+    {
+        "MoStemMsa" => MorphKinds.Stem,
+        "MoDerivAffMsa" => MorphKinds.Derivational,
+        "MoInflAffMsa" => MorphKinds.Inflectional,
+        _ => MorphKinds.Affix,
+    };
+
     /// <summary>
     /// Reads the catalog of the project named, else of the grammar when it is a FieldWorks project file, by streaming the file.
     /// Null when neither is, or the project cannot be read.
@@ -68,7 +102,16 @@ internal sealed class MorphCatalog
         var path = !string.IsNullOrWhiteSpace(projectPath) ? projectPath
             : grammarPath is { } grammar && grammar.EndsWith(".fwdata", StringComparison.OrdinalIgnoreCase) ? grammar : null;
         if (path is null) return null;
-        try { return FromFwdata(path, withForms); }
+        try
+        {
+            try { return FromFwdata(path, withForms); }
+            catch (UnsupportedModelVersionException)
+            {
+                // LibLCM migrates a project of another model version when it opens it.
+                using var read = BaselineReadCache.Open(path);
+                return FromProject(read.Cache, withForms);
+            }
+        }
         catch (Exception exception) when (exception is not (OperationCanceledException or QueryRefusalException))
         {
             failure = $"The project '{path}' could not be read to name the morphs' entries: {exception.Message}";
