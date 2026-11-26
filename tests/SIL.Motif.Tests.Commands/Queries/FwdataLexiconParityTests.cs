@@ -4,6 +4,7 @@ using SIL.LCModel.Core.Text;
 using SIL.LCModel.DomainServices;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands.Queries;
+using SIL.Motif.Contract.Query.Readings;
 using SIL.Motif.Host.Baselines;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Tests.TestFixtures;
@@ -99,11 +100,30 @@ public sealed class FwdataLexiconParityTests(PristineProjectFixture pristine)
         foreach (var path in Directory.EnumerateFiles(folder, "*.fwdata")) AssertParity(path);
     }
 
+    // LibLCM's reading of the same lexicon, the oracle.
+    private static MorphCatalog FromProject(LcmCache cache) => MorphCatalog.From(
+        from entry in cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances()
+        from msa in entry.MorphoSyntaxAnalysesOC
+        select (msa.Guid.ToString("D"), entry.Guid.ToString("D"), msa.ClassName switch
+        {
+            "MoStemMsa" => MorphKinds.Stem,
+            "MoDerivAffMsa" => MorphKinds.Derivational,
+            "MoInflAffMsa" => MorphKinds.Inflectional,
+            _ => MorphKinds.Affix,
+        }, GlossOf(entry, msa)));
+
+    private static string? GlossOf(ILexEntry entry, IMoMorphSynAnalysis msa)
+    {
+        var sense = entry.SensesOS.FirstOrDefault(candidate => candidate.MorphoSyntaxAnalysisRA == msa) ?? entry.SensesOS.FirstOrDefault();
+        var text = sense?.Gloss?.BestAnalysisAlternative?.Text;
+        return string.IsNullOrWhiteSpace(text) || text == "***" ? null : text;
+    }
+
     private static void AssertParity(string path)
     {
         var streamed = MorphCatalog.FromFwdata(path, withForms: true);
         using var read = BaselineReadCache.Open(path);
-        var oracle = MorphCatalog.FromProject(read.Cache);
+        var oracle = FromProject(read.Cache);
         var entries = read.Cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances().ToList();
         Assert.Equal(oracle.Analyses, streamed.Analyses);
         Assert.True(streamed.Analyses > 0);

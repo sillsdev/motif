@@ -1,11 +1,9 @@
 using System.Collections.Concurrent;
-using SIL.LCModel;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Contract.Query.Readings;
 using SIL.Motif.Contract.Responses;
-using SIL.Motif.Host.Baselines;
 
 namespace SIL.Motif.Commands.Queries;
 
@@ -74,53 +72,6 @@ internal sealed class MorphCatalog
         catch (Exception exception) when (exception is not (OperationCanceledException or QueryRefusalException))
         {
             failure = $"The project '{path}' could not be read to name the morphs' entries: {exception.Message}";
-            return null;
-        }
-    }
-
-    /// <summary>Reads every analysis of every entry of the project; an analysis belongs to exactly one entry, so the map is exact.</summary>
-    public static MorphCatalog FromProject(LcmCache cache) => From(
-        from entry in cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances()
-        from msa in entry.MorphoSyntaxAnalysesOC
-        select (msa.Guid.ToString("D"), entry.Guid.ToString("D"), KindOf(msa.ClassName), GlossOf(entry, msa)));
-
-    /// <summary>The gloss of the sense that uses the analysis, else of the first sense; null when none.</summary>
-    private static string? GlossOf(ILexEntry entry, IMoMorphSynAnalysis msa)
-    {
-        var sense = entry.SensesOS.FirstOrDefault(candidate => candidate.MorphoSyntaxAnalysisRA == msa) ?? entry.SensesOS.FirstOrDefault();
-        var text = sense?.Gloss?.BestAnalysisAlternative?.Text;
-        return string.IsNullOrWhiteSpace(text) || text == "***" ? null : text;
-    }
-
-    private static string KindOf(string className) => className switch
-    {
-        "MoStemMsa" => MorphKinds.Stem,
-        "MoDerivAffMsa" => MorphKinds.Derivational,
-        "MoInflAffMsa" => MorphKinds.Inflectional,
-        _ => MorphKinds.Affix,
-    };
-
-    /// <summary>
-    /// Opens the project and reads its catalog. The project is the one named, else the grammar when it is a FieldWorks project file;
-    /// null when neither is, or the project cannot be opened.
-    /// </summary>
-    public static MorphCatalog? TryLoad(string? projectPath, string? grammarPath, out string? failure, Action<LcmCache>? alsoRead = null,
-        ProjectSession? session = null)
-    {
-        failure = null;
-        var path = !string.IsNullOrWhiteSpace(projectPath) ? projectPath
-            : grammarPath is { } grammar && grammar.EndsWith(".fwdata", StringComparison.OrdinalIgnoreCase) ? grammar : null;
-        if (path is null) return null;
-        if (session is not null) return session.Catalog(path, out failure, alsoRead);
-        try
-        {
-            using var read = BaselineReadCache.Open(path);
-            alsoRead?.Invoke(read.Cache);
-            return FromProject(read.Cache);
-        }
-        catch (Exception exception) when (exception is not (OperationCanceledException or QueryRefusalException))
-        {
-            failure = $"The project '{path}' could not be opened to name the morphs' entries: {exception.Message}";
             return null;
         }
     }

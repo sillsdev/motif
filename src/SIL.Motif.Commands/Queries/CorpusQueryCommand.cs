@@ -59,7 +59,7 @@ public static class CorpusQueryCommand
         CancellationToken cancellationToken,
         IRealizesIndexBuilder? indexBuilder = null, string? cacheRoot = null, Action<string>? notice = null, MorphCatalog? catalog = null,
         IRealizesGrammar? realizesGrammar = null, Func<MorphItem, string?>? entryOfForm = null, bool allowIndexBuild = true,
-        IDictionary<string, double>? phases = null, ProjectSession? session = null)
+        IDictionary<string, double>? phases = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (!allowIndexBuild)

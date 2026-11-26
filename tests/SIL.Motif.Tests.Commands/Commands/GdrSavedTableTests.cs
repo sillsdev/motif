@@ -197,30 +197,6 @@ public sealed class GdrSavedTableTests(PristineProjectFixture pristine)
     }
 
     [Fact]
-    public async Task AReleaseInTheBackgroundNeverWaitsForALoadAndStillClosesTheProject()
-    {
-        var path = ProjectWithBlock(3);
-        using var session = new ProjectSession();
-        var inside = new ManualResetEventSlim();
-        var go = new ManualResetEventSlim();
-        var load = Task.Run(() => MorphCatalog.TryLoad(path, null, out _, _ => { inside.Set(); go.Wait(); }, session));
-        Assert.True(inside.Wait(TimeSpan.FromSeconds(60)));
-        var copy = session.CopyDirectoryUnlocked;
-        var before = session.Epoch;
-
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        var released = session.ReleaseInBackground();
-
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(2));
-        Assert.Equal(before + 1, session.Epoch);
-        go.Set();
-        Assert.NotNull(await load);
-        await released;
-        Assert.False(Directory.Exists(copy));
-        Assert.Null(session.CopyDirectory);
-    }
-
-    [Fact]
     public void ATimedOutBlocksLateRunIsNotKeptForTheAdvice()
     {
         var gdr = "GDR-2";
@@ -242,55 +218,6 @@ public sealed class GdrSavedTableTests(PristineProjectFixture pristine)
 
     private static Func<GdrSavedTableSource, GuideEvidenceResult?> Live(string path) =>
         table => GdrTableCommands.LiveTable(table.Query, path, null, CancellationToken.None);
-
-    [Fact]
-    public void TwoBlocksOfOneProjectLoadItOnceAndAChangedProjectLoadsAgain()
-    {
-        var path = ProjectWithBlock(3);
-        var other = ProjectWithBlock(3);
-        using var session = new ProjectSession();
-        var seen = 0;
-
-        Assert.NotNull(MorphCatalog.TryLoad(path, null, out var failure, _ => seen++, session));
-        Assert.NotNull(MorphCatalog.TryLoad(path, null, out failure, _ => seen++, session));
-        Assert.Null(failure);
-        Assert.Equal((1, 2), (session.Loads, seen));
-
-        File.AppendAllText(path, " ");
-        Assert.NotNull(MorphCatalog.TryLoad(path, null, out failure, null, session));
-        Assert.Equal(2, session.Loads);
-        Assert.NotNull(MorphCatalog.TryLoad(other, null, out failure, null, session));
-        Assert.Equal(3, session.Loads);
-    }
-
-    [Fact]
-    public void TheSessionDeletesItsProjectCopyWhenReleasedDisposedOrIdle()
-    {
-        var path = ProjectWithBlock(3);
-        using var session = new ProjectSession();
-        Assert.NotNull(MorphCatalog.TryLoad(path, null, out _, null, session));
-        var copy = session.CopyDirectory;
-        Assert.True(Directory.Exists(copy));
-        session.Release();
-        Assert.False(Directory.Exists(copy));
-        Assert.Null(session.CopyDirectory);
-
-        var disposed = new ProjectSession();
-        Assert.NotNull(MorphCatalog.TryLoad(path, null, out _, null, disposed));
-        copy = disposed.CopyDirectory;
-        Assert.True(Directory.Exists(copy));
-        disposed.Dispose();
-        Assert.False(Directory.Exists(copy));
-
-        using var idle = new ProjectSession(TimeSpan.FromMilliseconds(200));
-        Assert.NotNull(MorphCatalog.TryLoad(path, null, out _, null, idle));
-        copy = idle.CopyDirectory;
-        Assert.True(Directory.Exists(copy));
-        var deadline = DateTime.UtcNow.AddSeconds(30);
-        while (idle.CopyDirectory is not null && DateTime.UtcNow < deadline) Thread.Sleep(50);
-        Assert.Null(idle.CopyDirectory);
-        Assert.False(Directory.Exists(copy));
-    }
 
     [Fact]
     public void TextTypedBetweenABlockAndItsTableDoesNotLeaveASecondCopyAndTheCheckReadsNone()

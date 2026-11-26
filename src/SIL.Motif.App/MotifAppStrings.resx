@@ -7764,7 +7764,6 @@ Never included unless you tick it in the preview: local details, which may conta
   <data name="MotifApp.GuideQueryRun" xml:space="preserve"><value>Run</value></data>
   <data name="MotifApp.GuideQueryEdit" xml:space="preserve"><value>Edit Query</value></data>
   <data name="MotifApp.GuideQuerySave" xml:space="preserve"><value>Save Query</value></data>
-  <data name="MotifApp.GuideQueryProjectChanged" xml:space="preserve"><value>The project changed before this query finished, so its answer was dropped.</value></data>
   <data name="MotifApp.GuideQuerySaveTable" xml:space="preserve"><value>Save Table</value></data>
   <data name="MotifApp.GuideQueryTableSavedFormat" xml:space="preserve"><value>Staged a table of {0} of {1} rows in the pending changes. Apply them and it shows in FieldWorks.</value></data>
   <data name="MotifApp.GuideQueryTableNotSavedFormat" xml:space="preserve"><value>The table was not saved: {0}</value></data>

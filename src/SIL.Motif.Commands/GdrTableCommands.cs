@@ -21,11 +21,9 @@ public static class GdrTableCommands
     /// A block whose query is refused, has no built parse index or is another kind of line keeps the table it has, and is named in the answer.
     /// </summary>
     public static CommandOutcome<GdrRefreshTablesResponse> Refresh(GdrRefreshTablesRequest request, string? parserPath = null,
-        CancellationToken cancellationToken = default, DateOnly? today = null, ProjectSession? session = null)
+        CancellationToken cancellationToken = default, DateOnly? today = null)
     {
         ArgumentNullException.ThrowIfNull(request);
-        using var own = session is null ? new ProjectSession() : null;
-        session ??= own;
         var ids = new List<string>();
         if (string.IsNullOrWhiteSpace(request.Id))
         {
@@ -59,7 +57,7 @@ public static class GdrTableCommands
             foreach (var site in sites.Where(site => request.QueryId is null || site.QueryId == request.QueryId))
             {
                 var query = definitions.First(definition => definition.Id == site.QueryId);
-                done.Add(RefreshOne(query, site, paragraphs, basis, request.ProjectPath, parserPath, cancellationToken, date, tables, session));
+                done.Add(RefreshOne(query, site, paragraphs, basis, request.ProjectPath, parserPath, cancellationToken, date, tables));
             }
             sections.Add(new GdrRefreshedSection(shown.Value!.Record.Id, shown.Value.Record.Abbreviation, done));
             if (tables.Count == 0) continue;
@@ -78,12 +76,12 @@ public static class GdrTableCommands
 
     private static GdrRefreshedTable RefreshOne(GuideQueryDefinition query, GdrSavedTableSite site, IReadOnlyList<Paragraph> paragraphs,
         GdrShowResponse basis, string projectPath, string? parserPath, CancellationToken cancellationToken, DateOnly date,
-        Dictionary<string, IReadOnlyList<Paragraph>?> tables, ProjectSession? session)
+        Dictionary<string, IReadOnlyList<Paragraph>?> tables)
     {
         GdrRefreshedTable Skipped(string why) => new(query.Id, "skipped", why, 0, 0);
         if (!QueryRunLine.TryParseRun(query.Run, out var line, out _) || line.Corpus is null)
             return Skipped("only a 'motif query corpus forms' run line has a table to save.");
-        var live = LiveTable(query, projectPath, parserPath, cancellationToken, session);
+        var live = LiveTable(query, projectPath, parserPath, cancellationToken);
         if (live.Status != GuideEvidenceStatus.Ready || live.Table is not { } table) return Skipped(live.Message);
         var rows = table.Rows.Take(GdrSavedTables.MaxRows).ToArray();
         var total = table.Rows.Count + table.Truncated;
@@ -114,8 +112,7 @@ public static class GdrTableCommands
     internal static bool IsFormColumn(string column) => column == "form" || column.EndsWith(".form", StringComparison.Ordinal) || column == "example";
 
     /// <summary>One block's query as it runs now, shaped with the block's own columns and sort and no limit.</summary>
-    internal static GuideEvidenceResult LiveTable(GuideQueryDefinition query, string projectPath, string? parserPath, CancellationToken cancellationToken,
-        ProjectSession? session = null) =>
-        GuideEvidenceRunner.Evaluate(query.Run, GuideEvidenceRunner.BaseDirectoryOf(projectPath), parserPath, cancellationToken, projectPath, session: session)
+    internal static GuideEvidenceResult LiveTable(GuideQueryDefinition query, string projectPath, string? parserPath, CancellationToken cancellationToken) =>
+        GuideEvidenceRunner.Evaluate(query.Run, GuideEvidenceRunner.BaseDirectoryOf(projectPath), parserPath, cancellationToken, projectPath)
             .Shaped(query.Columns, query.Sort, null);
 }
