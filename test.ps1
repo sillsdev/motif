@@ -66,6 +66,10 @@
   bin/<Configuration>/test-results/coverage/: one row per Motif assembly, plus a subtotal over every source file
   in a Parsimony or Retirement folder. Off by default, and a normal run pays nothing for it. Instrumented
   tests run slower, and the summary covers only the projects this run selected, so pair it with -Project.
+  Coverlet instruments the product assemblies in place, so when the run has more than one test process each
+  process gets a private copy of the test output (bin/map-run-<label>, product assemblies copied, the rest
+  linked; removed afterwards) and no two processes touch the same instrumented files. If a process aborts or
+  reports no results, no percentage is printed: the coverage is incomplete and the process is named.
 
   .PARAMETER Changed
   Run only the test classes the current diff can affect, for a landing that should take a minute or two. The diff is
@@ -439,6 +443,8 @@ if ($changedClasses) {
 }
 if ($Coverage) {
     Import-Module (Join-Path $repoRoot 'tools/MotifCoverage.psm1') -Force
+    # Private per-process output directories (New-MotifMapRunDirectory) keep concurrent coverlet runs apart.
+    Import-Module (Join-Path $repoRoot 'tools/MotifChangedTests.psm1') -Force
     Write-Step 'coverage collector'
     $coverageAdapter = Install-MotifCoverageCollector -RepoRoot $repoRoot
     $coverageSettings = Join-Path $repoRoot 'tools/coverage/coverage.runsettings'
@@ -526,9 +532,11 @@ $jobs = foreach ($run in $testRuns) {
     [IO.File]::WriteAllText($projectInput, $inputToken)
     $runSettings = $coverageSettings
     $runAssembly = $run.Assembly
-    if ($BuildMap) {
+    if ($BuildMap -or ($Coverage -and $testRuns.Count -gt 1)) {
         $runAssembly = New-MotifMapRunDirectory -ProductDirectory (Join-Path $repoRoot "bin/$Configuration") `
             -Destination (Join-Path $repoRoot 'bin') -Label $run.Label -Assembly $run.Assembly
+    }
+    if ($BuildMap) {
         $runSettings = New-MotifMapRunSettings -Template $coverageSettings -Project $run.Project `
             -TestProjects @($testProjects.Name) -OutputPath (Join-Path $resultsRoot "$($run.Label).runsettings")
     }
@@ -657,6 +665,7 @@ foreach ($run in $regressionRuns) {
 $failed = $regressionFailed
 $totals = @{ total = 0; passed = 0; failed = 0; notExecuted = 0 }
 $skipCategories = [ordered]@{ platform = 0; capture = 0; harness = 0; 'parser-absent' = 0; capability = 0; other = 0 }
+$incompleteCoverage = [System.Collections.Generic.List[string]]::new()
 $missingParserTests = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
 foreach ($outcome in $outcomes) {
     $counters = @{ total = 0; passed = 0; failed = 0; notExecuted = 0 }
@@ -691,6 +700,7 @@ foreach ($outcome in $outcomes) {
     # A host that Blame aborted still prints a passing summary for the tests that ran, so the evidence is read too.
     $abortReasons = @(Get-MotifShardAbortReasons -ResultsDirectory $outcome.ResultsDirectory `
         -LogPaths @($outcome.Log, $outcome.ErrorLog) -ExitCode $outcome.ExitCode)
+    if ($abortReasons.Count -gt 0 -or $stale) { $incompleteCoverage.Add($outcome.Name) }
     $ok = $outcome.ExitCode -eq 0 -and -not $stale -and $abortReasons.Count -eq 0
     # The tests that never ran cannot be counted, so an aborted shard counts as one failure at least.
     if ($abortReasons.Count -gt 0 -and $counters.failed -eq 0) { $counters.failed = 1; $totals.failed++; $totals.total++ }
@@ -727,10 +737,18 @@ if ($missingParserTests.Count -gt 0) {
     Write-Host "Parser validation incomplete: $($missingParserTests.Count) PanGloss-dependent test(s) skipped because pangloss was not found." -ForegroundColor Yellow
 }
 if ($Coverage) {
+    if (-not $BuildMap) {
+        Get-ChildItem -LiteralPath (Join-Path $repoRoot 'bin') -Directory -Filter 'map-run-*' -ErrorAction SilentlyContinue |
+            Remove-Item -Recurse -Force
+    }
     $coverageSummary = Merge-MotifCoverage -ResultsDirectory $resultsRoot -OutputDirectory (Join-Path $resultsRoot 'coverage')
-    Write-Host ('  line coverage: Parsimony and Retirement folders {0}% ({1} of {2} lines); per assembly in {3}' -f
+    if ($incompleteCoverage.Count -gt 0) {
+        Write-Host ('  line coverage is incomplete, so no percentage is printed: {0} aborted or reported no results; partial per-assembly rows are in {1}' -f
+            ($incompleteCoverage -join ', '), (Join-Path $resultsRoot 'coverage/coverage-summary.md')) -ForegroundColor Red
+    }
+    else { Write-Host ('  line coverage: Parsimony and Retirement folders {0}% ({1} of {2} lines); per assembly in {3}' -f
         $coverageSummary.parsimony.percent, $coverageSummary.parsimony.covered, $coverageSummary.parsimony.total,
-        (Join-Path $resultsRoot 'coverage/coverage-summary.md'))
+        (Join-Path $resultsRoot 'coverage/coverage-summary.md')) }
 }
 if ($BuildMap) {
     $mapTarget = if ($MapPath) { $MapPath } else { $defaultMapPath }
