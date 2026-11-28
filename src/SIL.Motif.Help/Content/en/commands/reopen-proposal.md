@@ -9,8 +9,10 @@ Use it when you change your mind about a Proposal you declined, or want to take 
 ## Example
 
 ```text
-motif reopen --proposal <id> --project <project> --json
+motif reopen --proposal <id> --project <project> [--draft <name>] --json
 ```
+
+`--draft <name>` names the Draft; without it the Draft is `review/<id>`. It is an Autonomous-mode command: an agent declares that with `--autonomous` or `MOTIF_AUTONOMOUS=1`.
 
 ## What it prints
 

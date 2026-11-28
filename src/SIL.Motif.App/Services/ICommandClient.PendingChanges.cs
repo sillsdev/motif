@@ -72,9 +72,6 @@ public partial interface ICommandClient
     Task<CommandOutcome<OperationsRemovedResponse>> RemoveOperationsAsync(
         RemoveOperationsRequest request, CancellationToken cancellationToken);
 
-    Task<CommandOutcome<ReopenedResponse>> ReopenAsync(
-        ReopenRequest request, CancellationToken cancellationToken);
-
     Task<CommandOutcome<ApplyPendingResult>> ApplyProposalAsync(
         ApplyProposalRequest request, CancellationToken cancellationToken);
 

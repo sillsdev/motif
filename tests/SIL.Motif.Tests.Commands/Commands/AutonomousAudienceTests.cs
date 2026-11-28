@@ -82,7 +82,6 @@ public sealed class AutonomousAudienceTests
     [Theory]
     [InlineData("discard-draft")]
     [InlineData("discard-empty-drafts")]
-    [InlineData("reopen")]
     [InlineData("duplicate")]
     [InlineData("defer")]
     [InlineData("undefer")]

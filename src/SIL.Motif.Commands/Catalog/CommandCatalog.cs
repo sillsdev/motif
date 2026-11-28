@@ -151,7 +151,6 @@ public static class CommandCatalog
         new CommandDescriptor("finalize", typeof(FinalizeRequest), typeof(ProposalFinalizedResponse), CommandSurface.AdvancedAi, AgentClass.Draft),
         new CommandDescriptor("discard-draft", typeof(DiscardDraftRequest), typeof(DraftDiscardedResponse), CommandSurface.Autonomous, AgentClass.HumanOnly),
         new CommandDescriptor("discard-empty-drafts", typeof(DiscardEmptyDraftsRequest), typeof(EmptyDraftsDiscardedResponse), CommandSurface.Autonomous, AgentClass.HumanOnly),
-        new CommandDescriptor("reopen", typeof(ReopenRequest), typeof(ReopenedResponse), CommandSurface.Autonomous, AgentClass.Draft),
         new CommandDescriptor("duplicate", typeof(DuplicateRequest), typeof(DuplicatedResponse), CommandSurface.Autonomous, AgentClass.Draft),
         new CommandDescriptor(
             "remove-operations", typeof(RemoveOperationsRequest), typeof(OperationsRemovedResponse), CommandSurface.AdvancedAi, AgentClass.Draft),
@@ -366,7 +365,7 @@ public static class CommandCatalog
         new CommandDescriptor("reject --proposal", typeof(DeclineProposalRequest),
             typeof(ProposalStatusChangedResponse), CommandSurface.Released, AgentClass.HumanOnly),
         new CommandDescriptor("reopen --proposal", typeof(ReopenProposalRequest), typeof(ReopenedResponse),
-            CommandSurface.Released, AgentClass.HumanOnly),
+            CommandSurface.Autonomous, AgentClass.Draft),
         new CommandDescriptor("withdraw", typeof(WithdrawProposalRequest), typeof(ProposalStatusChangedResponse),
             CommandSurface.AdvancedAi, AgentClass.Draft),
         new CommandDescriptor("proposal review", typeof(ProposalReviewRequest), typeof(ProposalReviewResponse),

@@ -20,6 +20,38 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
     private static string Version => MotifProductVersion.CurrentText;
 
     [Fact]
+    public void ReopenProposalIsAnAgentCallableAutonomousCommandWithAnOptionalDraftName()
+    {
+        var command = Assert.Single(CommandCatalog.All, c => c.Name == "reopen --proposal");
+        Assert.Equal(CommandSurface.Autonomous, command.Surface);
+        Assert.Equal(AgentClass.Draft, command.Agent);
+        Assert.Null(new ReopenProposalRequest("p", "id").DraftName);
+    }
+
+    [Fact]
+    public void ReopeningWithADraftNameNamesTheDraft()
+    {
+        var (path, id) = Finalized("named-reopen");
+        Assert.True(ProposalLifecycleCommand.Decline(new DeclineProposalRequest(path, id)).Succeeded);
+
+        var reopened = ProposalLifecycleCommand.Reopen(new ReopenProposalRequest(path, id, "my-draft"));
+
+        Assert.True(reopened.Succeeded, reopened.Refusal?.Message);
+        Assert.Equal("my-draft", Record(path, id).DraftName);
+    }
+
+    [Theory]
+    [InlineData("reopen --proposal")]
+    [InlineData("reject --proposal")]
+    [InlineData("delete --proposal")]
+    public void EachProposalLifecycleMoveHasOneCatalogForm(string name)
+    {
+        Assert.Single(CommandCatalog.All, command => command.Name == name);
+        var verb = name.Split(' ')[0];
+        Assert.DoesNotContain(CommandCatalog.All, command => command.Name == verb);
+    }
+
+    [Fact]
     public void ADeclinedProposalIsKeptAndReopensAsADraftUnderTheSameId()
     {
         var (path, id) = Finalized("declined");

@@ -101,10 +101,6 @@ public sealed partial class CommandClient
         RemoveOperationsRequest request, CancellationToken cancellationToken) =>
         OneAtATime(() => ProposalCommands.RemoveOperations(request), cancellationToken);
 
-    public Task<CommandOutcome<ReopenedResponse>> ReopenAsync(
-        ReopenRequest request, CancellationToken cancellationToken) =>
-        OneAtATime(() => ProposalCommands.Reopen(request), cancellationToken);
-
     public Task<CommandOutcome<ApplyPendingResult>> ApplyProposalAsync(
         ApplyProposalRequest request, CancellationToken cancellationToken) =>
         cancellationToken.IsCancellationRequested

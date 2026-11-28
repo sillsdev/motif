@@ -269,8 +269,6 @@ public static class CliVerbCatalog
             "Commands", "discard-empty-drafts", "discard-empty-drafts",
             new[] { "discard-empty-drafts --project <fwdata> [--prefix <text>] [--json]" }),
         new CliVerbDescriptor(
-            "Commands", "reopen", "reopen", new[] { "reopen --project <fwdata> --draft <name> <proposalId> [--json]" }),
-        new CliVerbDescriptor(
             "Commands", "duplicate", "duplicate",
             new[] { "duplicate --project <fwdata> --draft <newName> <proposalId> [--json]" }),
         new CliVerbDescriptor(
@@ -708,7 +706,7 @@ public static class CliVerbCatalog
         new CliVerbDescriptor("Commands", "reject", "reject --proposal",
             new[] { "reject --proposal <id> --project <fwdata> [--json]" }),
         new CliVerbDescriptor("Commands", "reopen", "reopen --proposal",
-            new[] { "reopen --proposal <id> --project <fwdata> [--json]" }),
+            new[] { "reopen --proposal <id> --project <fwdata> [--draft <name>] [--json]" }),
         new CliVerbDescriptor("Commands", "withdraw", "withdraw",
             new[] { "withdraw --proposal <id> --project <fwdata> [--json]" }),
         new CliVerbDescriptor("Commands", "proposal", "proposal review",
