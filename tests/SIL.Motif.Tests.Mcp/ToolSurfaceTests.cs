@@ -185,7 +185,6 @@ public sealed class ToolSurfaceTests
             "compose-merge-boundary-markers",
             "compose-move-example",
             "compose-move-sense-to-entry",
-            "compose-record-parsimony-disposition",
             "compose-record-source-validated-decision",
             "compose-remove-alternate-form",
             "compose-remove-exception-feature",
@@ -234,9 +233,8 @@ public sealed class ToolSurfaceTests
                 "compose-merge-boundary-markers" or "compose-edit-text-notes" or
                 "compose-delete-environment" or "compose-edit-environment" or "compose-delete-exception-feature" or
                 "compose-delete-natural-class" or "compose-delete-text-segment-note" or "compose-delete-inflection-class" or
-                "compose-tag-stems-by-query" or "compose-remove-exception-feature" or
-                "compose-record-parsimony-disposition").ToArray();
-        Assert.Equal(26, numeralEditors.Length);
+                "compose-tag-stems-by-query" or "compose-remove-exception-feature").ToArray();
+        Assert.Equal(25, numeralEditors.Length);
         Assert.All(numeralEditors, command =>
         {
             Assert.Equal(CommandSurface.AdvancedAi, command.Surface);
@@ -486,7 +484,6 @@ public sealed class ToolSurfaceTests
             "compose-author-text",
             "compose-edit-analysis-decision",
         }.Order(StringComparer.Ordinal), verbs.Order(StringComparer.Ordinal));
-        Assert.DoesNotContain("compose-record-parsimony-disposition", verbs);
         Assert.DoesNotContain("retire-allomorph", verbs);
         Assert.DoesNotContain("retire-redundant-zero-affix", verbs);
         Assert.DoesNotContain("compose-retire-allomorph", verbs);

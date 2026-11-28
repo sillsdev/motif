@@ -165,17 +165,6 @@
       "parse"
     ]
   },
-  "parsimony-rulings": {
-    "title": "Parsimony rulings",
-    "description": "A recorded decision to keep, fix, ask about or defer a finding that points to a possible simplification of the grammar.",
-    "terms": [
-      "parsimony",
-      "finding",
-      "ruling",
-      "intentional",
-      "warning"
-    ]
-  },
   "infixation": {
     "title": "Infixation",
     "description": "Affixes that are inserted inside a root or stem rather than before or after it, authored as an affix process with a stem pattern and an insertion.",

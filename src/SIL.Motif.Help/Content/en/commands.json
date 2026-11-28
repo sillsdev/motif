@@ -1550,31 +1550,6 @@
     ],
     "redirect": "Use only if one rule feeds or bleeds another; otherwise leave the order. Each rule reads the output of the one before it, so Trial a word that needs the chain (guide nasal-assimilation)."
   },
-  "compose-record-parsimony-disposition": {
-    "title": "Stage a Parsimony ruling",
-    "description": "Stages a keep, fix, ask, or defer decision for one exact Parsimony finding in a Draft Proposal. A pending keep does not suppress current findings, and only a person can Apply it.",
-    "source": "Hand-written from command behavior.",
-    "fields": {
-      "draft": "Draft name.",
-      "recordTypeId": "Id of an existing possibility in the Notebook record type list.",
-      "measureId": "The registered Parsimony measure id.",
-      "subject": "The exact finding subject: kind, plus the fields that kind needs. An edge role is membership, precedence, rhs, left-context, right-context or constraint-use; a computed-group role is alternation-family, duplicate-pair, adhoc-cluster or adhoc-slot-order.",
-      "disposition": "The proposed decision: fix, keep, ask or defer.",
-      "evidenceDigest": "Canonical sha256 digest from the exact finding.",
-      "evidenceContract": "Versioned evidence contract for the finding.",
-      "subjectCaption": "Readable name for the exact finding subject.",
-      "measureCaption": "Readable name for the Parsimony measure.",
-      "reason": "Optional explanation, stored with the readable record.",
-      "question": "Required only when disposition is ask.",
-      "reportId": "Optional source Parsimony Report id."
-    },
-    "goals": [
-      "Keep a finding as it is",
-      "Decide to fix a finding later",
-      "Record a question about a finding"
-    ],
-    "redirect": "Use only if you reviewed one Parsimony finding and chose keep, fix, ask or defer; otherwise fix the grammar with the composer the finding names. A keep records a choice and hides nothing."
-  },
   "compose-record-source-validated-decision": {
     "title": "Stage a source-validated decision",
     "description": "Stages, in a Draft, a decision a named program made from cited sources: an approval or disapproval of one existing analysis under a non-human agent, or the evidence for a wordform or analysis alone. It is never a person's decision and never sets spelling status; only a person can Apply.",
