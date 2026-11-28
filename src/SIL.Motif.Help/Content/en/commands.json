@@ -2855,11 +2855,6 @@
     "description": "Puts a Motif backup back beside the project after checking every file against its receipt. It refuses while the store is open or busy, when the backup is of a newer schema or a different project (unless --force is given), and when a file does not match its sha256. It never deletes: the old store, its -wal and -shm, and any owned file the backup lacks move into a pre-restore folder before the restored files are renamed in.",
     "source": "Hand-written from the store backup behavior."
   },
-  "store upgrade": {
-    "title": "Upgrade project store",
-    "description": "Carries authored work into the current store and keeps a backup of the old store. Computed results are discarded and can be recreated. --dry-run reports what an upgrade would carry and drop without changing the store.",
-    "source": "Hand-written from the project store upgrade behavior."
-  },
   "texts list": {
     "title": "List project Texts",
     "description": "Lists Text records from the project's current Baseline with their identity and interlinearization data. Use it to find Text ids for a Default Selection or Assessment.",
@@ -2927,7 +2922,7 @@
   },
   "worker stop": {
     "title": "Stop the background runner",
-    "description": "Ends the background runner that holds a project's store open, or the one for the current worker root, so a store upgrade or a stuck queue can proceed. Jobs it was running are taken back by the next runner.",
+    "description": "Ends the background runner that holds a project's store open, or the one for the current worker root, so a stuck queue can proceed. Jobs it was running are taken back by the next runner.",
     "source": "Hand-written from the runner holder and stop behavior."
   },
   "writing-systems": {
