@@ -161,7 +161,8 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         { Losses = losses, StoppedWords = named.StoppedWords, HeldWords = named.HeldWords, DeclaredGate = inputs.DeclaredGate,
             Sample = input.Sample, SampleWords = input.SampleWords, WordListDigest = input.WordListDigest };
         report = report with { Gate = TrialGateEvaluation.GateOf(new AvailableTrialResult(report), input.ExpectedLosses ?? [],
-            new TrialGateEvaluation.GateWords(losses.Words, named.BlockingStoppedWords)) };
+            new TrialGateEvaluation.GateWords(losses.Words, named.BlockingStoppedWords),
+            CompetingParse.ParseWaivers(input.ExpectedGoldDoubled).Waivers.Select(item => item.Word).ToArray()) };
         if (report.Gate!.State == TrialGateState.Green &&
             DeclaredTrialGateEvaluation.Reason(inputs, summary, requiredIncomplete, parsimony) is { } policyReason)
             report = report with { Gate = report.Gate with { State = TrialGateState.Unmeasured, Reason = policyReason } };

@@ -19,7 +19,7 @@ public static class ReadingDeltaClasses
     /// <summary>Keeps every Reading it had and gains more.</summary>
     public const string Doubled = "doubled";
 
-    /// <summary>An approved (gold) word that gained an unapproved Reading; see <see cref="CompetingParse"/>.</summary>
+    /// <summary>An approved (gold) word that kept every Reading and gained an unapproved one; see <see cref="CompetingParse"/>.</summary>
     public const string NewCompetingParse = CompetingParse.Name;
 
     /// <summary>A known non-word that parsed before the change and no longer parses.</summary>
@@ -233,15 +233,16 @@ public static class ReadingDeltaBuilder
 
     /// <summary>Adds the new-competing-parse class to each approved word that gained an unapproved Reading.</summary>
     /// <param name="forms">The computed deltas.</param>
-    /// <param name="approvedWords">The words of the gold sets, folded as <paramref name="comparer"/> folds them.</param>
-    /// <param name="comparer">How a word is matched against <paramref name="approvedWords"/>.</param>
+    /// <param name="approvedReadings">Each approved (gold) word with its approved Reading count when known, else null.</param>
+    /// <param name="comparer">How a word is matched against <paramref name="approvedReadings"/>.</param>
     public static IReadOnlyList<ReadingDeltaForm> MarkCompetingParses(IReadOnlyList<ReadingDeltaForm> forms,
-        IReadOnlySet<string> approvedWords, StringComparer comparer)
+        IReadOnlyDictionary<string, long?> approvedReadings, StringComparer comparer)
     {
         ArgumentNullException.ThrowIfNull(forms);
-        ArgumentNullException.ThrowIfNull(approvedWords);
-        var folded = approvedWords.ToHashSet(comparer);
-        return [.. forms.Select(form => folded.Contains(form.Word.Normalize(System.Text.NormalizationForm.FormC)) && CompetingParse.Gains(form)
+        ArgumentNullException.ThrowIfNull(approvedReadings);
+        var folded = approvedReadings.ToDictionary(pair => pair.Key, pair => pair.Value, comparer);
+        return [.. forms.Select(form => folded.TryGetValue(form.Word.Normalize(System.Text.NormalizationForm.FormC), out var count) &&
+            CompetingParse.Gains(form, count)
             ? form with { Classes = new HashSet<string>(form.Classes, StringComparer.Ordinal) { ReadingDeltaClasses.NewCompetingParse } }
             : form)];
     }

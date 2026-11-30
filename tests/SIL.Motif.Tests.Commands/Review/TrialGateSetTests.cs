@@ -113,6 +113,51 @@ public sealed partial class TrialReadingDeltaTests
     }
 
     [Fact]
+    public void AnUnusedWaiverIsReportedAndDoesNotBlockAndAReceiptListsTheWaivedWordsWithReasons()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        DeclareGate(fixture.Project, ("gold", "regression", ["twice", "same"]));
+        var proposal = Publish(fixture.Project, Form("twice", [3], [3, 4]), Form("same", [8], [8]));
+        var receipt = Path.Combine(fixture.Root, "receipt.json");
+        var waivers = CapsOnly with { GoldDoubledRows = ["twice\tdoubles on purpose", "same\tnever doubles"] };
+
+        var green = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), waivers,
+            receiptPath: receipt).Value!;
+
+        Assert.Equal(ReadingExpectationStates.Green, green.Expectations!.State);
+        Assert.Equal(["twice"], green.Expectations.GoldDoubled!.Waived);
+        Assert.Equal(["same"], green.Expectations.GoldDoubled.Unused);
+        var written = System.Text.Json.JsonSerializer.Deserialize<TrialReceipt>(File.ReadAllText(receipt), SIL.Motif.Contract.MotifJson.CreateOptions())!;
+        Assert.Equal(["twice\tdoubles on purpose"], written.WaivedGoldDoubled);
+    }
+
+    [Fact]
+    public void AGoldWordThatRetiresAReadingAndAddsTwoIsAPartialLossNotAGoldDouble()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        DeclareGate(fixture.Project, ("gold", "regression", ["more"]));
+        var proposal = Publish(fixture.Project, Form("more", [3, 4], [3, 5, 6]));
+
+        var delta = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), CapsOnly).Value!;
+
+        Assert.Equal(0, delta.Counts.NewCompetingParse);
+        Assert.DoesNotContain(delta.Expectations!.Sets.SelectMany(set => set.Findings), item => item.Kind == "new-competing-parse");
+    }
+
+    [Fact]
+    public void ASampledSiblingThatGainsAReadingDoesNotBlockTheGate()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        DeclareGate(fixture.Project, ("gold", "regression", ["same"]));
+        var proposal = PublishWithSiblings(fixture.Project, ["sib"], [], Form("same", [8], [8]), Form("sib", [3], [3, 4]));
+
+        var delta = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), CapsOnly).Value!;
+
+        Assert.Equal(0, delta.Counts.NewCompetingParse);
+        Assert.Equal(ReadingExpectationStates.Green, delta.Expectations!.State);
+    }
+
+    [Fact]
     public void AGoldWordNotInAnyGoldSetIsNotFlaggedAndAWaiverWithoutAReasonIsRefused()
     {
         using var fixture = new ReviewAcceptanceFixture();

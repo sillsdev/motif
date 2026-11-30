@@ -15,8 +15,6 @@ internal sealed class TrialGateEvidence
     internal void Add(ReviewCaseDelta item)
     {
         if (item.Before.Completion == Completion.Complete && item.After.Completion == Completion.Complete &&
-            (item.Memberships.Any(member => member.Role == "sampled-tokens") ||
-             item.Assertions.Any(assertion => assertion.Eligible && assertion.Approved && !assertion.WholeWordNegative)) &&
             item.Readings is { } readings)
             AddSecondReadingEvidence(item, readings);
         if (item.NewNoParse) _noParse.Add(item.Word);
@@ -54,7 +52,10 @@ internal sealed class TrialGateEvidence
         var mostBefore = unapprovedBefore + novelUnsignedBefore.Count(Unapproved);
         var mostAfter = unapprovedAfter + novelUnsignedAfter.Count(Unapproved);
         var morePossible = exactAfter.Length + novelUnsignedAfter.Length > exactBefore.Length + novelUnsignedBefore.Length;
-        if (CompetingParse.Gains(mostBefore, unapprovedAfter) && exactAfter.Length > exactBefore.Length + novelUnsignedBefore.Length)
+        // A doubled word keeps every Reading it had; one that retires any is a partial loss, which has its own finding.
+        var keepsAll = novelUnsignedBefore.Length == 0 &&
+            exactBefore.All(old => exactAfter.Any(now => now.IdentityDigest == old.IdentityDigest));
+        if (keepsAll && CompetingParse.Gains(mostBefore, unapprovedAfter) && exactAfter.Length > exactBefore.Length)
             _held.Add(item.Word);
         else if (morePossible && CompetingParse.Gains(unapprovedBefore, mostAfter))
             HoldIdentityUnavailable = true;

@@ -51,8 +51,7 @@ public static class HumanAgreementDifferenceClassifier
                 Add(ProposalDifferenceBucket.Regression, lostApproved);
 
             if (beforeComplete && afterComplete && after.MatchedApprovedMorphologyCount > 0 && CompetingParse.Gains(
-                    CompetingParse.Unapproved(before.ProducedIdentityCount, before.MatchedApprovedMorphologyCount),
-                    CompetingParse.Unapproved(after.ProducedIdentityCount, after.MatchedApprovedMorphologyCount)))
+                    before.UnmatchedProducedIdentities.Count, after.UnmatchedProducedIdentities.Count))
                 Add(ProposalDifferenceBucket.NewCompetingParse, after.MatchedApprovedAnalysisIds);
 
             if (SpellingComplete(before) && before.ProducedIdentityCount == 0 &&
