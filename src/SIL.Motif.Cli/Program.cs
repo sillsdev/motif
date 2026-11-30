@@ -2173,6 +2173,18 @@ try
                 flags.GetValueOrDefault("case"), flags.ContainsKey("trace"), reviewSide, flags.GetValueOrDefault("cursor"), reviewLimit,
                 Latest: flags.ContainsKey("latest"));
             if (reviewRequest.Validate() is { } reviewProblem) return Usage(reviewProblem, asJson);
+            if (flags.TryGetValue("out", out var retirementOut))
+            {
+                if (retirementOut == "true" || retirementOut.Length == 0 || reviewRequest.Latest || flags.ContainsKey("refresh-report") ||
+                    reviewRequest.Detail is not null || reviewRequest.Section is not null || reviewRequest.Set is not null ||
+                    reviewRequest.Outcome is not null || reviewRequest.Flag is not null || reviewRequest.Filter is not null ||
+                    reviewRequest.Word is not null || reviewRequest.Case is not null || reviewRequest.Trace ||
+                    reviewRequest.Side is not null || reviewRequest.Cursor is not null || reviewRequest.Limit is not null)
+                    return Usage("--out takes a file and combines only with --job or --report. " + UsageLineFor("proposal trial"), asJson);
+                result = RenderCommand(TrialReportRowsExport.Write(trialReadProject, reviewRequest, retirementOut,
+                    JobRunnerLaunchOptions.ResolveParserPath()));
+                break;
+            }
             var refresh = flags.ContainsKey("refresh-report");
             if (refresh && (reviewRequest.Latest || reviewRequest.Section is not null || reviewRequest.Set is not null || reviewRequest.Outcome is not null ||
                 reviewRequest.Flag is not null || reviewRequest.Filter is not null || reviewRequest.Word is not null || reviewRequest.Case is not null ||
