@@ -121,13 +121,13 @@ public sealed class WordformsQueryTests(PristineProjectFixture pristine) : IDisp
         var path = InstallBaseline(fixture);
         var baha = MarkSpellings(path);
         // The saved time orders the marks, not the Proposal id.
-        StageAppliedMark(fixture, baha, "{\"intendedForm\":\"bahaan\",\"note\":\"typo\"}", "2026-01-01T00:00:01.0000000+00:00");
-        StageAppliedMark(fixture, baha, "{}", "2026-01-01T00:00:02.0000000+00:00", WfiWordformSpellingStatusOperationKinds.ClearSpellingStatus);
+        StageAppliedMark(fixture, baha, "{\"intendedForm\":\"bahaan\",\"intendedFormWritingSystem\":\"en\",\"note\":\"typo\"}", "2026-01-01T00:00:01.0000000+00:00");
+        StageAppliedMark(fixture, baha, "{\"intendedForm\":\"bahaan\",\"intendedFormWritingSystem\":\"en\"}", "2026-01-01T00:00:02.0000000+00:00", WfiWordformSpellingStatusOperationKinds.ClearSpellingStatus);
 
         var cleared = Run(fixture, new QueryCondition("form", "is", "baha")).Result.Items!.Single();
         Assert.Equal(("incorrect", "", ""), (Item(cleared, "spelling-status"), Item(cleared, "intended-form"), Item(cleared, "note")));
 
-        StageAppliedMark(fixture, baha, "{\"intendedForm\":\"baha-b\",\"note\":\"second\"}", "2026-01-01T00:00:03.0000000+00:00");
+        StageAppliedMark(fixture, baha, "{\"intendedForm\":\"baha-b\",\"intendedFormWritingSystem\":\"en\",\"note\":\"second\"}", "2026-01-01T00:00:03.0000000+00:00");
         var again = Run(fixture, new QueryCondition("form", "is", "baha")).Result.Items!.Single();
         Assert.Equal(("baha-b", "second"), (Item(again, "intended-form"), Item(again, "note")));
     }
@@ -143,7 +143,7 @@ public sealed class WordformsQueryTests(PristineProjectFixture pristine) : IDisp
         var one = request(new QueryRecord(QuerySources.Wordforms, [], [], Examples: 1)).Value!.Result.Items!;
         var limited = request(new QueryRecord(QuerySources.Wordforms, [], [], Limit: 2)).Value!.Result.Items!;
 
-        Assert.True(byDefault.Count > 5, "the fixture must have more wordforms than the default examples count");
+        Assert.True(byDefault.Count > 2, "Examples: 1 and Limit: 2 must both have something to cut");
         Assert.Equal(byDefault.Count, one.Count);
         Assert.Equal(2, limited.Count);
     }
