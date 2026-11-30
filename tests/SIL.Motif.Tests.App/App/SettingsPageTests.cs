@@ -246,7 +246,7 @@ public sealed class SettingsPageTests
                 PageScreenshots.Settle(window);
                 var scroll = page.FindControl<ScrollViewer>("SettingsListScroll")!;
                 Assert.NotNull(scroll);
-                Assert.Equal(8, settings.PageGroupOptions.Count);
+                Assert.Equal(7, settings.PageGroupOptions.Count);
                 Assert.NotEmpty(settings.ShortcutEntries);
                 Assert.Single(page.GetVisualDescendants().OfType<Border>()
                     .Single(border => border.Classes.Contains("settingsHeader"))
@@ -1034,7 +1034,7 @@ public sealed class SettingsPageTests
                     Assert.Equal(Group.HelpAndReports, Assert.IsType<SettingsGroupOption>(
                         page.Navigation.FindControl<ListBox>("SettingsGroups")!.SelectedItem).Group);
                 }
-                Assert.Equal(8, settings.PageGroupOptions.Count);
+                Assert.Equal(7, settings.PageGroupOptions.Count);
             }
             finally
             {
