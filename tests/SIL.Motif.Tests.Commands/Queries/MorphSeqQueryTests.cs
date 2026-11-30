@@ -66,7 +66,7 @@ public sealed class MorphSeqQueryTests : IDisposable
     {
         public string Identity { get; } = (capped ? "seq-capped" : "seq-clean").PadRight(16, '0');
 
-        public string Build(string grammarPath, IReadOnlyList<string> words, CancellationToken cancellationToken)
+        public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken)
         {
             var path = Path.Combine(Directory.CreateTempSubdirectory("recorded-seq").FullName, "analyses.jsonl");
             File.WriteAllText(path, recording);

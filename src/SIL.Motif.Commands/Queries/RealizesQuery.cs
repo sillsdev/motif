@@ -130,7 +130,8 @@ internal static class RealizesQuery
                     try
                     {
                         index ??= RealizesParseIndexCache.GetOrBuild(context.CacheRoot, context.GrammarPath, [.. corpus.Select(word => word.Form)],
-                            context.IndexBuilder(), context.Notice, cancellationToken);
+                            context.IndexBuilder(), context.Notice, cancellationToken, context.ProjectPath,
+                            RealizesParseIndexCache.IsScratch(context.GrammarPath));
                     }
                     catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed(failed.Message); }
                     var (variants, parse) = RealizesCorpusSource.Collect(index.Value.Index, (index.Value.Built, index.Value.Seconds),

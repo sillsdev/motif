@@ -68,7 +68,7 @@ public sealed class TwinQueryTests : IDisposable
 
         public string Identity { get; } = "twin-recording".PadRight(16, '0');
 
-        public string Build(string grammarPath, IReadOnlyList<string> words, CancellationToken cancellationToken)
+        public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken)
         {
             Builds++;
             if (Builds == FailAt) throw new RealizesIndexException("the twin batch failed");

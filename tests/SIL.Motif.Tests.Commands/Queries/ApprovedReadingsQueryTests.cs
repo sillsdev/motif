@@ -65,7 +65,7 @@ public sealed class ApprovedReadingsQueryTests : IDisposable
     {
         public string Identity { get; } = "approved-clean".PadRight(16, '0');
 
-        public string Build(string grammarPath, IReadOnlyList<string> words, CancellationToken cancellationToken)
+        public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken)
         {
             var path = Path.Combine(Directory.CreateTempSubdirectory("recorded-approved").FullName, "analyses.jsonl");
             File.WriteAllText(path, recording);

@@ -55,7 +55,7 @@ public sealed class GuideEvidenceRunnerTests : IDisposable
 
         public string Identity { get; } = "evidence-recorded".PadRight(16, '0');
 
-        public string Build(string grammarPath, IReadOnlyList<string> words, CancellationToken cancellationToken)
+        public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken)
         {
             Builds++;
             var path = Path.Combine(Directory.CreateTempSubdirectory("recorded-evidence").FullName, "analyses.jsonl");
@@ -252,6 +252,6 @@ public sealed class GuideEvidenceRunnerTests : IDisposable
     {
         public string Identity => throw new FormatException("boom");
 
-        public string Build(string grammarPath, IReadOnlyList<string> words, CancellationToken cancellationToken) => throw new FormatException("boom");
+        public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken) => throw new FormatException("boom");
     }
 }
