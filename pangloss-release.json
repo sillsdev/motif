@@ -1,8 +1,8 @@
 {
-  "version": "0.35.6",
-  "tag": "v0.35.6",
+  "version": "0.35.7",
+  "tag": "v0.35.7",
   "interfaces": {
-    "sourceTag": "v0.35.6",
+    "sourceTag": "v0.35.7",
     "describeSchemaVersion": 1,
     "grammarHealthSchemaVersion": 5,
     "traceDetailsSchemaId": "pangloss.trace-details.v5",
@@ -81,12 +81,12 @@
   },
   "assets": {
     "win-x64": {
-      "url": "https://github.com/sillsdev/PanGloss/releases/download/v0.35.6/pangloss-win-x64.exe",
-      "sha256": "20318803c2cf0e9f7dc5ab4065dfd78e44b934e7b3dd0c5be9af07a1d7131e77"
+      "url": "https://github.com/sillsdev/PanGloss/releases/download/v0.35.7/pangloss-win-x64.exe",
+      "sha256": "d069075177b6640b95adfc6cbff0c0aee26940e0257a07efa7525c3e53be43af"
     },
     "linux-x64": {
-      "url": "https://github.com/sillsdev/PanGloss/releases/download/v0.35.6/pangloss-linux-x64",
-      "sha256": "39688d9bfb3672d1c1d9d4bc0f66ba9c0be2243a227d11225c524aeebc9d1e63"
+      "url": "https://github.com/sillsdev/PanGloss/releases/download/v0.35.7/pangloss-linux-x64",
+      "sha256": "f4a4d8e38c1bb621d83fc95b3413e18b54b7532af96f7d84bd849d42161db99c"
     }
   }
 }
