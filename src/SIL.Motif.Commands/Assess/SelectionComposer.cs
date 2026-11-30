@@ -87,7 +87,22 @@ public static class SelectionComposer
             .Where(word => word.Length > 0)
             .Select(word => word.Normalize(NormalizationForm.FormD))
             .ToArray();
-        if (request.Words.Count > 0) Contribute(provenance, words, "pasted-words", pasted);
+        if (request.Words.Count > 0)
+        {
+            var (resolvedWords, unresolvedWords) = SIL.Motif.Host.Texts.WordformSpellings.ResolveToDefault(cache, pasted);
+            if (unresolvedWords.Count > 0)
+            {
+                return CommandOutcome<SelectionComposition>.Refused(new Refusal(
+                    RefusalCodes.SelectionWordsUnresolved, FailureReason.InvalidArgument,
+                    $"{unresolvedWords.Count} named word(s) are spelled in a non-default vernacular writing system whose " +
+                    "wordform has no default spelling, so they cannot be parsed: " + string.Join(", ", unresolvedWords) +
+                    ". Run forms transduce into the default vernacular writing system first.",
+                    new Dictionary<string, string>(StringComparer.Ordinal)
+                    { ["unresolvedWords"] = string.Join(" ", unresolvedWords) }));
+            }
+            pasted = resolvedWords.ToArray();
+            Contribute(provenance, words, "pasted-words", pasted);
+        }
 
         AssessmentRecord? retrySource = null;
         if (request.RetryFailed || request.RetryWorkOver is not null)

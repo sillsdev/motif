@@ -190,6 +190,9 @@ public sealed record WordTraceResponse(
     int ElapsedMs,
     WordTraceReading Reading)
 {
+    /// <summary>The word's spelling in the project's other vernacular writing system, read from the same wordform; null when it has none.</summary>
+    public string? ScriptSpelling { get; init; }
+
     /// <summary>Total parser work for this word, when the trace reported it.</summary>
     public long? ParserWork { get; init; }
     public double? ParserElapsedMs { get; init; }

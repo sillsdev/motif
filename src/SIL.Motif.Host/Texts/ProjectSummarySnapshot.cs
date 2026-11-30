@@ -12,6 +12,9 @@ public sealed record ProjectSummarySnapshot(
     IReadOnlyList<string> Wordforms,
     IReadOnlyList<ProjectTextSummary> Texts)
 {
+    /// <summary>Each spelling held only in a non-default vernacular writing system, mapped to its wordform's default spelling.</summary>
+    public IReadOnlyDictionary<string, string> DefaultSpellingByOtherSpelling { get; init; } = new Dictionary<string, string>();
+
     [System.Text.Json.Serialization.JsonRequired]
     public IReadOnlyDictionary<string, string?> WordWritingSystems { get; init; } = new Dictionary<string, string?>();
 

@@ -53,6 +53,9 @@ public sealed record CurrentEvidenceSnapshot(
     /// <summary>Whether the selected Baseline word context was successfully read, including an empty result.</summary>
     public bool WordContextAvailable { get; init; }
 
+    /// <summary>Each word's other-vernacular spelling, keyed by its default spelling.</summary>
+    public IReadOnlyDictionary<string, string> ScriptSpellingsByWord { get; init; } = new Dictionary<string, string>();
+
     /// <summary>The Selection's stored Baseline analyses, including added words, keyed by word form.</summary>
     public IReadOnlyDictionary<string, IReadOnlyList<ParserReading>> StoredAnalysesByWord { get; init; } =
         new Dictionary<string, IReadOnlyList<ParserReading>>(StringComparer.Ordinal);
@@ -214,6 +217,7 @@ public static class CurrentEvidenceQuery
             {
                 Navigation = navigation,
                 WordContextAvailable = true,
+                ScriptSpellingsByWord = context.ScriptSpellings,
                 StoredAnalysesByWord = context.Analyses,
                 WordAnalysesLinksByWord = context.WordLinks,
                 WordformsPresent = context.PresentWords,
@@ -251,7 +255,8 @@ public static class CurrentEvidenceQuery
             }
         }
         forms.AddRange(saved.AddedWords.Select(word => word.Trim())
-            .Where(word => word.Length > 0).Select(word => word.Normalize(System.Text.NormalizationForm.FormD)));
+            .Where(word => word.Length > 0).Select(word => word.Normalize(System.Text.NormalizationForm.FormD))
+            .Select(word => summary.DefaultSpellingByOtherSpelling.GetValueOrDefault(word, word)));
         var selection = Selection.Create(saved.Name, forms);
         if (selection.Words.Count == 0)
             return CommandOutcome<ResolvedSelectionSnapshot>.Refused(new Refusal(

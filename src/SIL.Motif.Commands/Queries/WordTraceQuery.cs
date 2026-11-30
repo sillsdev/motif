@@ -213,7 +213,10 @@ public static class WordTraceQuery
             if (result.Succeeded) refusals.Clear(baseline.Token);
             else if (result.Refusal?.ParserDiagnostic is not null) refusals.Save(baseline.Token, result.Refusal);
             return result.Succeeded ? CommandOutcome<WordTraceResponse>.Success(
-                TraceDiagnosticCapture.Attach(result.Value!, baseline, project, elapsedMs, hostEvidence)) : result;
+                TraceDiagnosticCapture.Attach(result.Value!, baseline, project, elapsedMs, hostEvidence) with
+                {
+                    ScriptSpelling = ScriptSpellingLookup.Of(baseline.FwDataPath, request.Word),
+                }) : result;
         });
     }
 

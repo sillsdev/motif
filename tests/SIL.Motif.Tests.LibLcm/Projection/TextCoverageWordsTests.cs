@@ -125,6 +125,24 @@ public sealed class TextCoverageWordsTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void ScriptSpellingsShowAndResolveBackToTheDefaultSpelling()
+    {
+        using var cache = pristine.NewScratch();
+        var services = cache.ServiceLocator;
+        var script = services.WritingSystems.VernacularWritingSystems.First(ws => ws.Handle != cache.DefaultVernWs);
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            Wordform(cache, "phonemic", vernacular: true).Form.set_String(script.Handle, "scriptboth");
+            services.GetInstance<IWfiWordformFactory>().Create(TsStringUtils.MakeString("scriptonly", script.Handle));
+        });
+
+        Assert.Equal("scriptboth", WordformSpellings.ScriptByDefault(cache)["phonemic"]);
+        var (words, unresolved) = WordformSpellings.ResolveToDefault(cache, ["scriptboth", "phonemic", "unknown", "scriptonly"]);
+        Assert.Equal(["phonemic", "phonemic", "unknown"], words);
+        Assert.Equal(["scriptonly"], unresolved);
+    }
+
+    [Fact]
     public void ProjectSummaryRequiresTheTextCoverageCategoryCounts()
     {
         var summary = new ProjectSummarySnapshot(0, 0, 0, 0, 0, [],

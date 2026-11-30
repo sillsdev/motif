@@ -13,6 +13,9 @@ internal sealed record BaselineWordContext(
 {
     internal IReadOnlyDictionary<string, string?> WordWritingSystems { get; init; } = new Dictionary<string, string?>();
 
+    /// <summary>The other-vernacular spelling of each wordform, keyed by its default spelling.</summary>
+    internal IReadOnlyDictionary<string, string> ScriptSpellings { get; init; } = new Dictionary<string, string>();
+
     /// <summary>Projects all opinions and links before the caller disposes its Baseline cache.</summary>
     internal static BaselineWordContext Read(LcmCache cache, SavedProjectNavigation navigation, IReadOnlyList<string> words)
     {
@@ -45,7 +48,10 @@ internal sealed record BaselineWordContext(
                 navigation.LinkFor(new("Analyses", identities.Single())) is { } link) links[word] = link;
         var present = forms.Keys.ToHashSet(StringComparer.Ordinal);
         return new(analyses, links, present)
-        { WordWritingSystems = SIL.Motif.Host.Texts.ProjectSummaryReader.ReadWordWritingSystems(cache) };
+        {
+            WordWritingSystems = SIL.Motif.Host.Texts.ProjectSummaryReader.ReadWordWritingSystems(cache),
+            ScriptSpellings = SIL.Motif.Host.Texts.WordformSpellings.ScriptByDefault(cache),
+        };
     }
 
     /// <summary>Names the stored opinions in the same order for fresh and reopened rows.</summary>

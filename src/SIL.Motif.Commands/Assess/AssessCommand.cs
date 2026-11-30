@@ -754,6 +754,7 @@ public static class AssessCommand
                                 TryWordLink = storedContext.WordLinks.GetValueOrDefault(word.Word),
                                 HasNoWordform = !storedContext.PresentWords.Contains(word.Word),
                                 WordWritingSystem = storedContext.WordWritingSystems.GetValueOrDefault(word.Word),
+                                ScriptSpelling = storedContext.ScriptSpellings.GetValueOrDefault(word.Word),
                                 ReadingGrades = readingGrades,
                                 ProjectStanding = projectStanding,
                                 OccurrenceCount = wordContext.HasTextSelection

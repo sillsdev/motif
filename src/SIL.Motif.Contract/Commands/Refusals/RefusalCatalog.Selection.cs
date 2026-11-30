@@ -12,6 +12,7 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.SelectionNotFound, FailureReason.NotFound),
         Spec(RefusalCodes.SelectionParsimonyNameIsDefault, FailureReason.Refused),
         Spec(RefusalCodes.SelectionTextNotFound, FailureReason.InvalidArgument),
+        Spec(RefusalCodes.SelectionWordsUnresolved, FailureReason.InvalidArgument),
         Spec(RefusalCodes.SelectionInvalidLimits, FailureReason.InvalidArgument),
         Spec(RefusalCodes.SelectionRetrySourceInvalid, FailureReason.InvalidArgument),
         Spec(RefusalCodes.SelectionRetrySourceMismatch, FailureReason.InvalidArgument),

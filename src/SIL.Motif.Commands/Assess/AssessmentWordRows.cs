@@ -122,6 +122,7 @@ internal static class AssessmentWordRows
             row = snapshot.WordformsPresent is { } present
                 ? row with { HasNoWordform = !present.Contains(word.Word) } : row;
             row = row with { WordWritingSystem = snapshot.ProjectSummary?.WordWritingSystems.GetValueOrDefault(word.Word) };
+            row = row with { ScriptSpelling = snapshot.ScriptSpellingsByWord.GetValueOrDefault(word.Word) };
             row = row with { StoredAnalysesAvailable = snapshot.WordContextAvailable };
             row = snapshot.ResolvedReadingsByWord.TryGetValue(word.Word, out var readings)
                 ? row with { Readings = readings } : row;

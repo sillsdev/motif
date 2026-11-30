@@ -98,6 +98,9 @@ public sealed record AssessmentWordResult(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.Never)]
     public string? WordWritingSystem { get; init; }
 
+    /// <summary>The word's spelling in the project's other vernacular writing system, read from the same wordform; null when it has none.</summary>
+    public string? ScriptSpelling { get; init; }
+
     /// <summary>The shared comparison supplied by the command, including analysis matches and meaning identity.</summary>
     public WordComparison? Comparison { get; init; }
 
