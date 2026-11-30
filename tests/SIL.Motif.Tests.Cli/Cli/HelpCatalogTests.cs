@@ -141,7 +141,6 @@ public sealed class HelpCatalogTests
         ["compose-strip-variant-senses"] = "repairs existing variant entries rather than encoding a grammar rule",
         ["compose-author-variant-entry"] = "creates a variant entry rather than encoding a grammar rule",
         ["compose-merge-lexical-entries"] = "merges two entries into one, a lexical clean-up rather than a grammar rule",
-        ["compose-record-parsimony-disposition"] = "records a review decision about a Parsimony finding",
         ["compose-record-source-validated-decision"] = "records a decision a program made from cited sources, not a grammar rule",
         ["compose-add-source"] = "edits the project's Motif Sources list, not a grammar rule",
         ["compose-set-source-name"] = "edits the project's Motif Sources list, not a grammar rule",
@@ -250,7 +249,7 @@ public sealed class HelpCatalogTests
                  {
                      "parsimony", "parsimony --wait", "parsimony show", "parsimony latest", "parsimony record-types",
                      "parsimony dispose", "parsimony revise", "parsimony retract",
-                     "compose-record-parsimony-disposition", "retire-allomorph",
+                     "retire-allomorph",
                      "retire-redundant-zero-affix",
                      "compose-author-phonological-rule",
                      "compose-author-affix-slot",
