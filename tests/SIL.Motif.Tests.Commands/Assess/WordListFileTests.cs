@@ -77,7 +77,8 @@ public sealed class WordListFileTests : IDisposable
         var outcome = WordListFile.Resolve(null, path);
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
-        Assert.Equal(["café", "kaon", "ᜊᜄᜀ", "x\uFEFFy", "fin"], outcome.Value!);
+        // Words come back decomposed (NFD) whichever form the file used (ADR 0037).
+        Assert.Equal(new[] { "café", "kaon", "ᜊᜄᜀ", "x\uFEFFy", "fin" }.Select(word => word.Normalize(NormalizationForm.FormD)), outcome.Value!);
     }
 
     [Fact]

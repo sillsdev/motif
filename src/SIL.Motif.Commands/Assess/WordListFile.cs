@@ -46,7 +46,7 @@ public static class WordListFile
             var inlineLines = inline.Select((word, index) => (Number: index + 1, Text: word.Trim()))
                 .Where(line => HasInnerSpace(line.Text)).ToArray();
             return inlineLines.Length == 0
-                ? CommandOutcome<WordListContents>.Success(new WordListContents([.. inline.Select(OutputText.Nfd)], null))
+                ? CommandOutcome<WordListContents>.Success(new WordListContents(inline.All(word => word.IsNormalized(NormalizationForm.FormD)) ? inline : [.. inline.Select(OutputText.Nfd)], null))
                 : MultiWord(inlineLines, "The word list", "entry", "");
         }
         if (inline.Count > 0)
