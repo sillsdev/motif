@@ -5,7 +5,7 @@
   "title": "Show phonology examples",
   "description": "Reads a bounded page from one exact saved Example Set revision, including its citations. It reads stored evidence without capturing a project or running PanGloss.",
   "usage": [
-    "Usage: motif phonology-examples show --project \u003Cfwdata\u003E \u003CrevisionId\u003E [--page-size \u003Cn\u003E] [--continuation \u003Ccursor-json\u003E] [--json]"
+    "Usage: motif phonology-examples show --project \u003Cfwdata\u003E \u003CrevisionId\u003E [--limit \u003C1-100\u003E] [--cursor \u003Cc\u003E] [--json]"
   ],
   "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/phonology-examples-show/"

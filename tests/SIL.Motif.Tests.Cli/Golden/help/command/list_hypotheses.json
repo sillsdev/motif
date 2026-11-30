@@ -5,7 +5,7 @@
   "title": "List the hypotheses",
   "description": "Lists hypotheses in id order with their tests, Proposals, Guide link and graded numbers, or shows one by id.",
   "usage": [
-    "Usage: motif list hypotheses --project \u003Cfwdata\u003E [--id \u003CH-n\u003E | --status proposed|passed|failed|superseded] [--offset \u003Cn\u003E] [--limit \u003Cn\u003E] [--json]"
+    "Usage: motif list hypotheses --project \u003Cfwdata\u003E [--id \u003CH-n\u003E | --status proposed|passed|failed|superseded] [--cursor \u003Cc\u003E] [--limit \u003Cn\u003E] [--json]"
   ],
   "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/list-hypotheses/"

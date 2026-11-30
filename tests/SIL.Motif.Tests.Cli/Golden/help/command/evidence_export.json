@@ -5,7 +5,7 @@
   "title": "Export decision evidence",
   "description": "Writes every source-validated decision\u0027s evidence as one JSON file, or to standard output, read a page at a time so a large store stays out of memory. An agent reads the same records page by page with a cursor. It changes nothing.",
   "usage": [
-    "Usage: motif evidence export --project \u003Cfwdata\u003E [--out \u003Cpath.json\u003E] [--tier \u003Ctier\u003E] [--page-size \u003Cn\u003E] [--json]"
+    "Usage: motif evidence export --project \u003Cfwdata\u003E [--out \u003Cpath.json\u003E] [--tier \u003Ctier\u003E] [--limit \u003C1-500\u003E] [--json]"
   ],
   "surface": "AdvancedAi",
   "url": "https://motif-docs.pages.dev/reference/commands/evidence-export/"

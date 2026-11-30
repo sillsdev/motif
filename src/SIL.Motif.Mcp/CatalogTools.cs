@@ -145,17 +145,18 @@ internal static class CatalogTools
         var schema = Schema.Object(command.RequestType.GetProperties().Where(property => !IsContext(property.Name) && !IsInternal(property))
             .Select(property => (Schema.Snake(JsonNamingPolicy.CamelCase.ConvertName(property.Name)),
                 FieldSchema(property.PropertyType), Required(command.RequestType, property))).ToArray());
+        if (command.RequestType.GetProperty("Cursor") is { } cursorProperty &&
+            schema["properties"]?["cursor"] is JsonObject cursorSchema &&
+            RequestFieldDescription(command.RequestType, cursorProperty) is { } cursorDescription)
+            cursorSchema["description"] = cursorDescription;
         if (PageLimits.TryGetValue(command.RequestType, out var page) && schema["properties"]?["limit"] is JsonObject limit)
         {
             limit["minimum"] = page.Minimum;
             limit["maximum"] = page.Maximum;
             limit["default"] = page.Default;
         }
-        if (command.RequestType == typeof(ReadTrialExportRequest))
-            schema["properties"]!["page"]!["minimum"] = 1;
         if (command.RequestType == typeof(CompareProposalsRequest))
         {
-            schema["properties"]!["page"]!["minimum"] = 1;
             schema["properties"]!["proposal_ids"]!["minItems"] = 2;
             schema["properties"]!["proposal_ids"]!["maxItems"] = ProposalComparison.MaxProposals;
         }
@@ -169,7 +170,6 @@ internal static class CatalogTools
             properties["limit"]!["minimum"] = 1;
             properties["limit"]!["maximum"] = WordGrouping.MaxLimit;
             properties["limit"]!["default"] = WordGrouping.DefaultLimit;
-            properties["page"]!["minimum"] = 1;
             properties["min_stem"]!["minimum"] = 1;
             properties["min_stem"]!["default"] = WordGrouping.DefaultMinStem;
             properties["pattern"]!["maxLength"] = WordGrouping.MaxPatternLength;
@@ -181,7 +181,6 @@ internal static class CatalogTools
             properties["limit"]!["minimum"] = 1;
             properties["limit"]!["maximum"] = WordTypeDispositionCommands.MaxLimit;
             properties["limit"]!["default"] = WordTypeDispositionCommands.DefaultLimit;
-            properties["page"]!["minimum"] = 1;
         }
         if (command.RequestType == typeof(CoverageRequest))
         {

@@ -39,11 +39,9 @@
         "type": "boolean",
         "description": "True keeps entries with a gloss; false keeps those without one."
       },
-      "offset": {
-        "type": "integer",
-        "description": "Entries to skip; a result\u0027s nextOffset is the value for the next page.",
-        "minimum": 0,
-        "maximum": 100000
+      "cursor": {
+        "type": "string",
+        "description": "Opaque cursor from a previous response\u0027s nextCursor; omit for the first page."
       },
       "at": {
         "type": "string",

@@ -241,10 +241,10 @@ public sealed record ProposalDifferenceOccurrencePlace(
 /// <param name="Word">The word whose places are listed.</param>
 /// <param name="Places">The requested page, in Text order (line, then position in the line).</param>
 /// <param name="Total">How many places the word has in the Text, whether or not they are all listed.</param>
-/// <param name="NextOffset">The offset of the next page, or null at the end of the places that are stored.</param>
+/// <param name="NextCursor">The cursor of the next page of places, or null at the end of the places that are stored.</param>
 /// <param name="Listed">How many of the places are stored and can be paged; null means all of them, as before the bound.</param>
 public sealed record ProposalDifferenceOccurrencePage(
-    string Word, IReadOnlyList<ProposalDifferenceOccurrencePlace> Places, int Total, int? NextOffset,
+    string Word, IReadOnlyList<ProposalDifferenceOccurrencePlace> Places, int Total, string? NextCursor,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Listed = null)
 {
     /// <summary>How many places can be paged; the rest of <see cref="Total"/> are counted but not listed.</summary>
@@ -318,7 +318,7 @@ public static class ProposalDifferenceDamagedFacts
 /// <param name="Summary">The totals, matrix and category counts, always first.</param>
 /// <param name="Words">The requested page of matching words, ordered by word.</param>
 /// <param name="MatchingWords">How many words match the filter, before paging.</param>
-/// <param name="NextOffset">The offset of the next page, or null at the end.</param>
+/// <param name="NextCursor">The cursor of the next page, or null at the end.</param>
 /// <param name="WordDetailKept">
 /// False once the Proposal has been decided or deferred: the summary stays, the word detail is gone, and
 /// <paramref name="Words"/> is empty. A deferred Proposal can make the Difference again to see its words.
@@ -353,7 +353,7 @@ public static class ProposalDifferenceDamagedFacts
 /// </param>
 public sealed record ProposalDifferenceResponse(
     ProposalDifferenceSummary Summary, IReadOnlyList<ProposalDifferenceWord> Words, int MatchingWords,
-    int? NextOffset, bool WordDetailKept, ProposalDifferenceOccurrencePage? Occurrences = null,
+    string? NextCursor, bool WordDetailKept, ProposalDifferenceOccurrencePage? Occurrences = null,
     IReadOnlyList<ProposalDifferenceUnreadableEvidence>? UnreadableEvidence = null,
     IReadOnlyList<ProposalDifferenceSaved>? Saved = null, int SavedTotal = 0, int SavedUnreadable = 0,
     IReadOnlyList<ProposalDifferenceDamaged>? SavedDamaged = null, int? WordsListed = null,
