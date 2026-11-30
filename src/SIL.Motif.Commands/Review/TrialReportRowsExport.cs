@@ -3,6 +3,7 @@ using System.Text.Json;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
+using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Projects;
 
 namespace SIL.Motif.Commands.Review;
@@ -11,6 +12,8 @@ namespace SIL.Motif.Commands.Review;
 /// Writes every row a Trial gate reads from a saved report to one JSON Lines file in a single call: the retirement rows
 /// the cursor pages return, then the rows of each loss flag the wordforms section lists. Loss rows are read a page at a
 /// time and written as they arrive, so only one page of them is held; retirement rows already travel in the loaded report.
+/// Last come the witness rows: every case of the Trial's retained export (each carries its <c>explicitInput</c>), read a page
+/// at a time in the export's frozen order.
 /// </summary>
 public static class TrialReportRowsExport
 {
@@ -18,7 +21,11 @@ public static class TrialReportRowsExport
 
     /// <summary>Writes the file at <paramref name="outPath"/> and returns what it holds, or a refusal that leaves no file.</summary>
     public static CommandOutcome<TrialReportRowsSummary> Write(string projectPath, ReviewReadRequest request, string outPath,
-        string? parserPath = null, Func<ReviewReadRequest, CommandOutcome<TrialReviewResult>, CommandOutcome<TrialReviewResult>>? interceptPage = null)
+        string? parserPath = null) => Write(projectPath, request, outPath, interceptPage: null, parserPath);
+
+    internal static CommandOutcome<TrialReportRowsSummary> Write(string projectPath, ReviewReadRequest request, string outPath,
+        Func<ReviewReadRequest, CommandOutcome<TrialReviewResult>, CommandOutcome<TrialReviewResult>>? interceptPage,
+        string? parserPath = null, Func<TrialExportReceipt, TrialExportReceipt?>? interceptWitnessPage = null)
     {
         var absent = CommandOutcome<TrialReportRowsSummary>.Refused(NotFound(TrialReviewReads.Absent(request)));
         return ProjectStoreCommand.ReadExisting(projectPath, absent, (database, project) =>
@@ -40,6 +47,8 @@ public static class TrialReportRowsExport
                 long bytes = 0;
                 var lines = 0;
                 var lists = new List<TrialLossList>();
+                var witnesses = 0;
+                var comparisonComplete = false;
                 Refusal? pageRefusal = null;
                 using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 {
@@ -95,6 +104,50 @@ public static class TrialReportRowsExport
                         if (pageRefusal is not null) break;
                         lists.Add(new TrialLossList(Wire(flag), total, written, availability));
                     }
+                    if (pageRefusal is null)
+                    {
+                        var jobId = report.Pins.TrialJobId;
+                        int? offset = 0;
+                        var total = 0;
+                        TrialExportReceipt? pinned = null;
+                        while (offset is { } start)
+                        {
+                            TrialExportReceipt? receipt;
+                            try { receipt = TrialExportArtifact.Read(database, jobId, null, start, 200); }
+                            catch (Exception exception) when (exception is InvalidDataException or System.Text.Json.JsonException)
+                            {
+                                receipt = null;
+                            }
+                            if (receipt is not null && interceptWitnessPage is not null) receipt = interceptWitnessPage(receipt);
+                            if (receipt?.Page is not { } items)
+                            {
+                                pageRefusal = IncompleteWitnesses(witnesses, receipt?.Denominators.Submitted, jobId, report.ReportId);
+                                break;
+                            }
+                            pinned ??= receipt;
+                            if (receipt.Sha256 != pinned.Sha256 || receipt.ReportId != report.ReportId || receipt.ReportDigest != report.ReportDigest ||
+                                receipt.Denominators.Submitted != pinned.Denominators.Submitted)
+                            {
+                                pageRefusal = IncompleteWitnesses(witnesses, pinned.Denominators.Submitted, jobId, report.ReportId);
+                                break;
+                            }
+                            comparisonComplete = pinned.ComparisonComplete;
+                            total = pinned.Denominators.Submitted;
+                            if (items.Words.Count != Math.Min(200, total - start))
+                            {
+                                pageRefusal = IncompleteWitnesses(witnesses, total, jobId, report.ReportId);
+                                break;
+                            }
+                            foreach (var word in items.Words)
+                            {
+                                Line("witness", null, word);
+                                witnesses++;
+                            }
+                            offset = items.NextCursor is null ? null : start + items.Words.Count;
+                        }
+                        if (pageRefusal is null && witnesses != total)
+                            pageRefusal = IncompleteWitnesses(witnesses, total, jobId, report.ReportId);
+                    }
                     file.Flush(flushToDisk: true);
                 }
                 if (pageRefusal is not null) return CommandOutcome<TrialReportRowsSummary>.Refused(pageRefusal);
@@ -105,7 +158,7 @@ public static class TrialReportRowsExport
                     attestation is null ? 0 : losses!.NewlyLostReadings.Count, attestation is null ? 0 : losses!.NewlyLostReadings.Count(row => row.Signature is not null),
                     bytes, Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant(), report.ReportId, report.ReportDigest,
                     attestation is not null, attestation?.Complete ?? false, attestation?.WaivedWords ?? [],
-                    attestation?.Limitations ?? [], lists));
+                    attestation?.Limitations ?? [], report.Pins.TrialJobId, witnesses, comparisonComplete, lists));
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
             {
@@ -130,6 +183,13 @@ public static class TrialReportRowsExport
             $"{total?.ToString() ?? "an unknown number"} rows), so no file was written and no stub rows are ever written. " +
             $"Read the rows with: motif proposal trial --project <fwdata> <proposalId> --report {reportId} --detail full " +
             $"--section wordforms --flag {Wire(flag)} --limit 200 (follow nextCursor), or rerun the Trial.");
+
+    private static Refusal IncompleteWitnesses(int written, int? total, string jobId, string reportId) =>
+        new(RefusalCodes.TrialWitnessListIncomplete, FailureReason.Refused,
+            $"The retained export of Trial {jobId} cannot list every case ({written} of {total?.ToString() ?? "an unknown number"} read; " +
+            $"the export is missing, short or unreadable), so no file was written and no stub rows are ever written. " +
+            $"Read the cases with: motif proposal trial export {jobId} --project <fwdata> --limit 200 (follow page.nextCursor), or rerun the Trial " +
+            $"(report {reportId}).");
 
     private static string Wire<T>(T value) => JsonSerializer.Serialize(value, ReviewJson.Options).Trim('"');
 

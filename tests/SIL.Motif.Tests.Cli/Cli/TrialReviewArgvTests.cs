@@ -308,7 +308,8 @@ public sealed class TrialReviewArgvTests
     private static (string Project, string Proposal, string Job, string Root) SeedTrial(
         Func<string, (TrialReviewObservation[] Before, TrialReviewObservation[] After)> observe, string[] words,
         ReviewAssertion[]? assertions = null, string[]? expectedLosses = null, bool declaredGate = false,
-        GainGatePolicy? gainGate = null, string[]? blockOn = null, bool addsObject = false, bool recordImport = false)
+        GainGatePolicy? gainGate = null, string[]? blockOn = null, bool addsObject = false, bool recordImport = false, bool publishExport = true,
+        IReadOnlySet<string>? nonExplicit = null)
     {
         var root = Path.Combine(Path.GetTempPath(), "motif-cli-review-job-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -345,6 +346,7 @@ public sealed class TrialReviewArgvTests
                 "{}", "2026-01-01T00:00:00Z", JobStatus.Failed);
             var (before, after) = observe("");
             TrialReviewEvidence.Save(database, new TrialReviewLedger(job, reference, before, after, []));
+            if (publishExport) SIL.Motif.Tests.TestFixtures.TrialExportSeed.Publish(database, job, proposal, words, nonExplicit);
             return CommandOutcome<string>.Success("seeded");
         });
         Assert.True(seeded.Succeeded, seeded.Refusal?.Message);
@@ -654,6 +656,13 @@ public sealed class TrialReviewArgvTests
             Assert.Equal(pagedLosses, parsed.Where(line => line.GetProperty("kind").GetString() == "loss" &&
                 line.GetProperty("flag").GetString() == "new-word-failures").Select(line => line.GetProperty("row").GetRawText()));
             using var summary = JsonDocument.Parse(output.ToString());
+            var witnesses = parsed.Where(line => line.GetProperty("kind").GetString() == "witness").Select(line => line.GetProperty("row")).ToArray();
+            Assert.Equal(words.Length, witnesses.Length);
+            Assert.Equal(Enumerable.Range(1, words.Length), witnesses.Select(row => row.GetProperty("explicitInput").GetProperty("ordinal").GetInt32()));
+            Assert.Equal(words, witnesses.Select(row => row.GetProperty("explicitInput").GetProperty("submittedForm").GetString()));
+            Assert.Equal(parsed.Length - witnesses.Length, parsed.TakeWhile(line => line.GetProperty("kind").GetString() != "witness").Count());
+            Assert.Equal(words.Length, summary.RootElement.GetProperty("witnessRows").GetInt32());
+            Assert.Equal(seed.Job, summary.RootElement.GetProperty("trialJobId").GetString());
             Assert.Equal(lines.Length, summary.RootElement.GetProperty("rows").GetInt32());
             Assert.Equal(pagedLosses.Count, summary.RootElement.GetProperty("lossLists").EnumerateArray().First(list => list.GetProperty("flag").GetString() == "new-word-failures").GetProperty("written").GetInt32());
             Assert.Equal(new FileInfo(file).Length, summary.RootElement.GetProperty("bytes").GetInt64());
@@ -673,6 +682,7 @@ public sealed class TrialReviewArgvTests
     [InlineData("unavailable", "new-word-failures")]
     [InlineData("failure", "confirmed-readings-lost")]
     [InlineData("short", "new-word-failures")]
+    [InlineData("non-word-row", "new-word-failures")]
     public void OutRefusesAndWritesNoFileWhenALossListIsNotWhole(string scenario, string flag)
     {
         var reader = new SIL.Motif.Host.PanGloss.ReadingSignatureReader(null);
@@ -700,22 +710,105 @@ public sealed class TrialReviewArgvTests
                 {
                     "partial" => page with { ListAvailability = ListAvailability.Partial },
                     "unavailable" => page with { ListAvailability = ListAvailability.Unavailable, TotalMatching = null, Items = [] },
+                    "non-word-row" => page with { Items = page.Items.Select(_ => (ReviewRow)new NotAWordRow()).ToArray() },
                     _ => page with { Items = page.Items.Take(1).ToArray() },
                 };
                 return CommandOutcome<TrialReviewResult>.Success(new AvailableTrialResult(((AvailableTrialResult)real.Value!).Report with { Page = page }));
             }
             var outcome = TrialReportRowsExport.Write(seed.Project, new ReviewReadRequest("project", seed.Proposal, seed.Job), file,
-                interceptPage: Intercept);
+                Intercept);
             Assert.False(outcome.Succeeded);
             Assert.Equal(scenario == "failure" ? RefusalCodes.TrialProposalGone : RefusalCodes.TrialLossListIncomplete, outcome.Refusal!.Code);
             if (scenario != "failure")
             {
                 Assert.Contains(flag, outcome.Refusal.Message);
-                Assert.Contains(scenario == "short" ? "listAvailability complete, 1 of 5" : "listAvailability " + scenario, outcome.Refusal.Message);
+                Assert.Contains(scenario switch
+                {
+                    "short" => "listAvailability complete, 1 of 5",
+                    "non-word-row" => "listAvailability complete, 0 of 5",
+                    _ => "listAvailability " + scenario,
+                }, outcome.Refusal.Message);
             }
             Assert.Equal("KEEP", File.ReadAllText(file));
             Assert.Equal([file], Directory.GetFiles(seed.Root).Where(path => path.Contains("kept")));
             Assert.DoesNotContain(Directory.GetFiles(seed.Root), path => path.EndsWith(".tmp", StringComparison.Ordinal));
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    [Theory]
+    [InlineData("missing-page")]
+    [InlineData("short-page")]
+    [InlineData("short-final-page")]
+    [InlineData("other-export-on-page-two")]
+    [InlineData("premature-end")]
+    public void OutRefusesAndWritesNoFileWhenTheWitnessListIsNotWhole(string scenario)
+    {
+        var words = Enumerable.Range(0, 450).Select(index => "w" + index.ToString("D4")).ToArray();
+        var seed = SeedTrial(_ => ([], []), words);
+        try
+        {
+            Assert.True(TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job).Succeeded);
+            var file = Path.Combine(seed.Root, "kept.jsonl");
+            File.WriteAllText(file, "KEEP");
+            var calls = 0;
+            TrialExportReceipt? Intercept(TrialExportReceipt page)
+            {
+                calls++;
+                return scenario switch
+                {
+                    "missing-page" when calls == 2 => null,
+                    "short-page" when calls == 2 => page with { Page = page.Page! with { Words = page.Page.Words.Take(10).ToArray() } },
+                    "short-final-page" when calls == 3 => page with { Page = page.Page! with { Words = page.Page.Words.Take(49).ToArray(), NextCursor = null } },
+                    "other-export-on-page-two" when calls == 2 => page with { Sha256 = "sha256:" + new string('b', 64) },
+                    "premature-end" when calls == 1 => page with { Page = page.Page! with { NextCursor = null } },
+                    _ => page,
+                };
+            }
+            var outcome = TrialReportRowsExport.Write(seed.Project, new ReviewReadRequest("project", seed.Proposal, seed.Job), file,
+                interceptPage: null, interceptWitnessPage: Intercept);
+            Assert.False(outcome.Succeeded);
+            Assert.Equal(RefusalCodes.TrialWitnessListIncomplete, outcome.Refusal!.Code);
+            Assert.Contains("no file was written", outcome.Refusal.Message);
+            Assert.Equal("KEEP", File.ReadAllText(file));
+            Assert.Equal([file], Directory.GetFiles(seed.Root).Where(path => path.Contains("kept")));
+            Assert.DoesNotContain(Directory.GetFiles(seed.Root), path => path.EndsWith(".tmp", StringComparison.Ordinal));
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    [Fact]
+    public void OutRefusesWhenTheTrialRetainedNoExport()
+    {
+        var seed = SeedTrial(_ => ([], []), ["word"], publishExport: false);
+        try
+        {
+            Assert.True(TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job).Succeeded);
+            var file = Path.Combine(seed.Root, "kept.jsonl");
+            File.WriteAllText(file, "KEEP");
+            var outcome = TrialReportRowsExport.Write(seed.Project, new ReviewReadRequest("project", seed.Proposal, seed.Job), file);
+            Assert.Equal(RefusalCodes.TrialWitnessListIncomplete, outcome.Refusal!.Code);
+            Assert.Equal("KEEP", File.ReadAllText(file));
+            Assert.DoesNotContain(Directory.GetFiles(seed.Root), path => path.EndsWith(".tmp", StringComparison.Ordinal));
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    [Fact]
+    public void OutWritesAWitnessRowWithoutExplicitInputForANonExplicitCase()
+    {
+        var seed = SeedTrial(_ => ([], []), ["aa", "bb", "cc"], nonExplicit: new HashSet<string> { "bb" });
+        try
+        {
+            Assert.True(TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job).Succeeded);
+            var file = Path.Combine(seed.Root, "rows.jsonl");
+            var outcome = TrialReportRowsExport.Write(seed.Project, new ReviewReadRequest("project", seed.Proposal, seed.Job), file);
+            Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+            var rows = File.ReadAllLines(file).Select(line => JsonDocument.Parse(line).RootElement)
+                .Where(line => line.GetProperty("kind").GetString() == "witness").Select(line => line.GetProperty("row")).ToArray();
+            Assert.Equal(3, rows.Length);
+            Assert.Equal([true, false, true], rows.Select(row => row.TryGetProperty("explicitInput", out var input) && input.ValueKind == JsonValueKind.Object));
+            Assert.Equal(1, rows[0].GetProperty("explicitInput").GetProperty("ordinal").GetInt32());
         }
         finally { Directory.Delete(seed.Root, recursive: true); }
     }
@@ -740,6 +833,8 @@ public sealed class TrialReviewArgvTests
         }
         finally { Directory.Delete(seed.Root, recursive: true); }
     }
+
+    private sealed record NotAWordRow : ReviewRow;
 
     private static string Wire(ReviewFlagId flag) => JsonSerializer.Serialize(flag, ReviewJson.Options).Trim('"');
 
