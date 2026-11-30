@@ -59,7 +59,7 @@ public static class CorpusQueryCommand
         CancellationToken cancellationToken,
         IRealizesIndexBuilder? indexBuilder = null, string? cacheRoot = null, Action<string>? notice = null, MorphCatalog? catalog = null,
         IRealizesGrammar? realizesGrammar = null, Func<MorphItem, string?>? entryOfForm = null, bool allowIndexBuild = true,
-        IDictionary<string, double>? phases = null)
+        IDictionary<string, double>? phases = null, CatalogRead? read = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (!allowIndexBuild)
@@ -213,7 +213,11 @@ public static class CorpusQueryCommand
                 var formEntries = new Dictionary<string, string?>(StringComparer.Ordinal);
                 var projectStart = clock.Elapsed.TotalMilliseconds;
                 if (needsClasses && loaded is null)
-                    loaded = MorphCatalog.Load(request.ProjectPath, request.GrammarPath, out catalogFailure, seqItems.Any(item => item.NeedsLexiconForm));
+                    {
+                    var withForms = seqItems.Any(item => item.NeedsLexiconForm);
+                    loaded = read is null ? MorphCatalog.Load(request.ProjectPath, request.GrammarPath, out catalogFailure, withForms)
+                        : read.Load(request.ProjectPath, request.GrammarPath, out catalogFailure, withForms);
+                }
                 if (loaded?.Forms is { } lexicon)
                     foreach (var item in seqItems.Where(item => item.NeedsLexiconForm))
                         formEntries[item.Kind + ":" + item.Value] = lexicon.EntryOf(item.Value, item.Kind == "root");

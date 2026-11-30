@@ -110,6 +110,28 @@ public sealed class FwdataLexiconParityTests(PristineProjectFixture pristine)
             var empty = Entry("xx", MoMorphTypeTags.kguidMorphPrefix, true);
             ((IMoForm)empty.LexemeFormOA).Form.set_String(vern, TsStringUtils.EmptyString(vern));
             empty.MorphoSyntaxAnalysesOC.Add(services.GetInstance<IMoUnclassifiedAffixMsaFactory>().Create());
+            // Affix shapes: cited suffix, alternate-only entry, affix process, deriv step, unglossed sense over a subsense.
+            var citedSuffix = Entry("-ak", MoMorphTypeTags.kguidMorphSuffix, true, "ak");
+            citedSuffix.MorphoSyntaxAnalysesOC.Add(services.GetInstance<IMoInflAffMsaFactory>().Create());
+            var noLexeme = services.GetInstance<ILexEntryFactory>().Create();
+            var onlyForm = services.GetInstance<IMoAffixAllomorphFactory>().Create();
+            noLexeme.AlternateFormsOS.Add(onlyForm);
+            onlyForm.MorphTypeRA = types.GetObject(MoMorphTypeTags.kguidMorphSuffix);
+            onlyForm.Form.set_String(vern, "-nolex");
+            noLexeme.MorphoSyntaxAnalysesOC.Add(services.GetInstance<IMoInflAffMsaFactory>().Create());
+            var process = Entry("pr", MoMorphTypeTags.kguidMorphSuffix, true);
+            var processForm = services.GetInstance<IMoAffixProcessFactory>().Create();
+            process.AlternateFormsOS.Add(processForm);
+            processForm.Form.set_String(vern, "-proc");
+            process.MorphoSyntaxAnalysesOC.Add(services.GetInstance<IMoDerivStepMsaFactory>().Create());
+            var nested = Entry("nest", MoMorphTypeTags.kguidMorphStem, false);
+            var nestedMsa = services.GetInstance<IMoStemMsaFactory>().Create();
+            nested.MorphoSyntaxAnalysesOC.Add(nestedMsa);
+            var top = Sense(nested, nestedMsa, null, anal);
+            var sub = services.GetInstance<ILexSenseFactory>().Create();
+            top.SensesOS.Add(sub);
+            sub.MorphoSyntaxAnalysisRA = nestedMsa;
+            sub.Gloss.set_String(anal, TsStringUtils.MakeString("inner", anal));
             var unused = Entry("ba", MoMorphTypeTags.kguidMorphStem, false);
             unused.MorphoSyntaxAnalysesOC.Add(services.GetInstance<IMoStemMsaFactory>().Create());
             unused.MorphoSyntaxAnalysesOC.Add(services.GetInstance<IMoStemMsaFactory>().Create());
@@ -124,6 +146,26 @@ public sealed class FwdataLexiconParityTests(PristineProjectFixture pristine)
 
     [Fact]
     public void ASyntheticProjectReadsAsLibLcmReadsIt() => AssertParity(Synthetic());
+
+    [Fact]
+    public void TheHomographsAreNumberedAsLibLcmNumbersThem()
+    {
+        var lexicon = FwdataLexicon.Read(Synthetic(), withForms: true);
+        var kaon = lexicon.Forms!.Entries.Where(entry => entry.HeadWord.StartsWith("kaon", StringComparison.Ordinal)).Select(entry => entry.HeadWord).Order().ToList();
+        Assert.Equal(["kaon1", "kaon2"], kaon);
+    }
+
+    [Fact]
+    public void AGlossStoredDecomposedReadsAsLibLcmReadsIt()
+    {
+        var copy = CopyOf(Synthetic());
+        try
+        {
+            File.WriteAllText(copy, File.ReadAllText(copy).Replace(">eat \u00e9<", ">eat e\u0301<", StringComparison.Ordinal));
+            AssertParity(copy);
+        }
+        finally { Directory.Delete(Path.GetDirectoryName(copy)!, recursive: true); }
+    }
 
     // A project is its folder: the writing systems LibLCM reads sit beside the file.
     private static string CopyOf(string path)
@@ -141,10 +183,19 @@ public sealed class FwdataLexiconParityTests(PristineProjectFixture pristine)
     {
         var path = Synthetic();
         var older = CopyOf(path);
-        File.WriteAllText(older, File.ReadAllText(path).Replace("version=\"7000072\"", "version=\"7000071\"", StringComparison.Ordinal));
-        Assert.Throws<UnsupportedModelVersionException>(() => FwdataLexicon.Read(older, withForms: false));
-        Assert.Null(MorphCatalog.Load(older, null, out var failure, withForms: true));
-        Assert.Contains("7000071", failure);
+        try
+        {
+            File.WriteAllText(older, File.ReadAllText(path).Replace("version=\"7000072\"", "version=\"7000071\"", StringComparison.Ordinal));
+            Assert.Throws<UnsupportedModelVersionException>(() => FwdataLexicon.Read(older, withForms: false));
+            Assert.Null(MorphCatalog.Load(older, null, out var failure, withForms: true));
+            Assert.Contains("7000071", failure);
+            Assert.Contains("open it in FieldWorks", failure);
+            File.WriteAllText(older, File.ReadAllText(path).Replace("version=\"7000072\"", "version=\"7000073\"", StringComparison.Ordinal));
+            Assert.Null(MorphCatalog.Load(older, null, out failure, withForms: true));
+            Assert.Contains("newer", failure);
+            Assert.DoesNotContain("open it in FieldWorks", failure);
+        }
+        finally { Directory.Delete(Path.GetDirectoryName(older)!, recursive: true); }
     }
 
     [Fact]
@@ -152,22 +203,31 @@ public sealed class FwdataLexiconParityTests(PristineProjectFixture pristine)
     {
         var path = Synthetic();
         var copy = CopyOf(path);
-        File.WriteAllText(copy, File.ReadAllText(path).Replace(">nominal<", ">nomi&#x1F;nal<", StringComparison.Ordinal));
-        // LibLCM throws inside its own reader on this character, so only the streamed reader is checked.
-        Assert.Contains("nomi\u001Fnal", FwdataLexicon.Read(copy, false).Analyses.Select(row => row.Gloss ?? ""));
+        try
+        {
+            File.WriteAllText(copy, File.ReadAllText(path).Replace(">nominal<", ">nomi&#x1F;nal<", StringComparison.Ordinal));
+            // LibLCM throws inside its own reader on this character, so only the streamed reader is checked.
+            Assert.Contains("nomi\u001Fnal", FwdataLexicon.Read(copy, false).Analyses.Select(row => row.Gloss ?? ""));
+        }
+        finally { Directory.Delete(Path.GetDirectoryName(copy)!, recursive: true); }
     }
 
     [Fact]
     public async Task ABusyFileIsReadOnceItIsFreeAgain()
     {
         var path = Synthetic();
-        var copy = Path.Combine(Directory.CreateTempSubdirectory("busy-file").FullName, "busy.fwdata");
-        File.Copy(path, copy);
-        var gone = copy + ".away";
-        File.Move(copy, gone);
-        var restore = Task.Run(() => { Thread.Sleep(300); File.Move(gone, copy); });
-        Assert.True(FwdataLexicon.Read(copy, withForms: false).Analyses.Count > 0);
-        await restore;
+        var folder = Directory.CreateTempSubdirectory("busy-file").FullName;
+        try
+        {
+            var copy = Path.Combine(folder, "busy.fwdata");
+            File.Copy(path, copy);
+            var gone = copy + ".away";
+            File.Move(copy, gone);
+            var restore = Task.Run(() => { Thread.Sleep(300); File.Move(gone, copy); });
+            Assert.True(FwdataLexicon.Read(copy, withForms: false).Analyses.Count > 0);
+            await restore;
+        }
+        finally { Directory.Delete(folder, recursive: true); }
     }
 
     [Fact]
@@ -206,6 +266,8 @@ public sealed class FwdataLexiconParityTests(PristineProjectFixture pristine)
                 specs.Add(msa.Guid.ToString("D"));
             }
             specs.Add(id);
+            foreach (var sense in entry.SensesOS) specs.Add(sense.Guid.ToString("D"));
+            foreach (var form in entry.AllAllomorphs) specs.Add(form.Guid.ToString("D"));
             specs.Add("entry-not-an-entry");
             if (entry.HeadWord?.Text is { } head) specs.Add(head);
             foreach (var form in entry.AllAllomorphs)

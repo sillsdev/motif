@@ -92,7 +92,7 @@ public static class GuideEvidenceRunner
         CurrentBaselineQuery.Query(new CurrentBaselineRequest(projectPath)) is { Succeeded: true, Value: { } baseline } ? baseline.Token?.BundleDigest : null;
 
     internal static GuideEvidenceResult Evaluate(string runLine, string baseDirectory,
-        string? parserPath, CancellationToken cancellationToken, IRealizesIndexBuilder? indexBuilder, string? cacheRoot, bool allowIndexBuild = false)
+        string? parserPath, CancellationToken cancellationToken, IRealizesIndexBuilder? indexBuilder, string? cacheRoot, bool allowIndexBuild = false, CatalogRead? read = null)
     {
         ArgumentNullException.ThrowIfNull(runLine);
         ArgumentNullException.ThrowIfNull(baseDirectory);
@@ -108,7 +108,7 @@ public static class GuideEvidenceRunner
         CommandOutcome<CorpusFormsResponse> outcome;
         try
         {
-            outcome = CorpusQueryCommand.Forms(request, parserPath, cancellationToken, indexBuilder, cacheRoot, allowIndexBuild: allowIndexBuild, phases: phases);
+            outcome = CorpusQueryCommand.Forms(request, parserPath, cancellationToken, indexBuilder, cacheRoot, allowIndexBuild: allowIndexBuild, phases: phases, read: read);
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception exception)

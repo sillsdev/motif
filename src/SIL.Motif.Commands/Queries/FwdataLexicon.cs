@@ -96,12 +96,14 @@ internal sealed class FwdataLexicon
         if (reader.Name != "languageproject") throw new InvalidDataException("it is not a FieldWorks project file");
         var version = reader.GetAttribute("version");
         if (version != SupportedVersion) throw new UnsupportedModelVersionException(version);
+        var objectIds = withForms ? new HashSet<string>(StringComparer.OrdinalIgnoreCase) : null;
         reader.Read();
         while (!reader.EOF)
         {
             if (reader.NodeType != XmlNodeType.Element || reader.Name != "rt") { reader.Read(); continue; }
             var cls = reader.GetAttribute("class") ?? "";
             var guid = reader.GetAttribute("guid") ?? "";
+            objectIds?.Add(guid);
             switch (cls)
             {
                 case "LexEntry":
@@ -182,23 +184,15 @@ internal sealed class FwdataLexicon
             foreach (var msa in entry.Msas)
             {
                 var sense = own.FirstOrDefault(candidate => string.Equals(candidate!.Msa, msa, StringComparison.OrdinalIgnoreCase)) ?? own.FirstOrDefault();
-                rows.Add(new LexiconAnalysis(msa, entry.Guid, KindOf(msaClass.GetValueOrDefault(msa)), sense is null ? null : GlossOf(sense.Gloss, analysisWss)));
+                rows.Add(new LexiconAnalysis(msa, entry.Guid, MorphCatalog.KindOf(msaClass.GetValueOrDefault(msa) ?? ""), sense is null ? null : GlossOf(sense.Gloss, analysisWss)));
             }
         }
         var lexicon = new FwdataLexicon { Analyses = rows };
         if (!withForms) return lexicon;
         var known = entries.Select(entry => new LexiconEntry(entry.Guid, HeadWordOf(entry, forms, affixMarks, vernacularWss),
             FormsOf(entry, forms), [.. entry.Msas.Select(msa => (msa, msaClass.GetValueOrDefault(msa) ?? ""))])).ToList();
-        return new FwdataLexicon { Analyses = rows, Forms = new LexiconForms(known) };
+        return new FwdataLexicon { Analyses = rows, Forms = new LexiconForms(known, objectIds!.Contains) };
     }
-
-    private static string KindOf(string? className) => className switch
-    {
-        "MoStemMsa" => MorphKinds.Stem,
-        "MoDerivAffMsa" => MorphKinds.Derivational,
-        "MoInflAffMsa" => MorphKinds.Inflectional,
-        _ => MorphKinds.Affix,
-    };
 
     // LibLCM hands back text in NFD, and the file holds NFC.
     private static string? GlossOf(List<(string Ws, string Text)> alternatives, List<string> analysisWss)
@@ -282,7 +276,13 @@ internal sealed class FwdataLexicon
 }
 
 /// <summary>The project's model version is not the one the streaming reader reads.</summary>
-internal sealed class UnsupportedModelVersionException(string? version) : Exception($"its model version is {version ?? "unknown"}, not {FwdataLexicon.SupportedVersion}; open it in FieldWorks once to upgrade it");
+internal sealed class UnsupportedModelVersionException(string? version) : Exception(Describe(version))
+{
+    private static string Describe(string? version) =>
+        int.TryParse(version, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) && number > int.Parse(FwdataLexicon.SupportedVersion, CultureInfo.InvariantCulture)
+            ? $"its model version is {version}, newer than the {FwdataLexicon.SupportedVersion} this Motif reads; use a Motif that is as new as the project"
+            : $"its model version is {version ?? "unknown"}, not {FwdataLexicon.SupportedVersion}; open it in FieldWorks once to upgrade it";
+}
 
 /// <summary>One entry as a person names it: the headword shown for it and every form it is written with.</summary>
 internal sealed record LexiconEntry(string Guid, string HeadWord, IReadOnlyList<string> Forms, IReadOnlyList<(string Msa, string Class)> Msas);
@@ -296,8 +296,11 @@ internal sealed class LexiconForms
     private readonly Dictionary<string, LexiconEntry> _entries;
     private readonly Dictionary<string, (LexiconEntry Owner, string Class)> _msas = new(StringComparer.OrdinalIgnoreCase);
 
-    public LexiconForms(IReadOnlyList<LexiconEntry> entries)
+    private readonly Func<string, bool> _exists;
+
+    public LexiconForms(IReadOnlyList<LexiconEntry> entries, Func<string, bool> exists)
     {
+        _exists = exists;
         _entries = entries.ToDictionary(entry => entry.Guid, StringComparer.OrdinalIgnoreCase);
         foreach (var entry in entries)
             foreach (var (msa, cls) in entry.Msas) _msas[msa] = (entry, cls);
@@ -319,7 +322,9 @@ internal sealed class LexiconForms
         {
             if (_msas.TryGetValue(guid, out var single)) return Found(single.Owner, guid, single.Class, asRoot, spec);
             if (_entries.TryGetValue(guid, out var entry)) return OfEntry(entry, asRoot, spec);
-            return FormsMorphemeResolver.Unresolved(spec, $"No entry or analysis has the id '{spec}' in the project.");
+            return FormsMorphemeResolver.Unresolved(spec, _exists(guid)
+                ? $"The id '{spec}' names neither an entry nor an analysis."
+                : $"No entry or analysis has the id '{spec}' in the project.");
         }
         return ByForm(spec, asRoot);
     }

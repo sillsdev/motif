@@ -88,6 +88,27 @@ internal sealed class MorphCatalog
     }
 }
 
+/// <summary>
+/// One project read that the blocks of a single call share, so a refresh of many blocks streams the file once. It is a local of that call:
+/// nothing holds it afterwards, and a read made without the forms is made again when a later block asks for them.
+/// </summary>
+internal sealed class CatalogRead
+{
+    private MorphCatalog? _catalog;
+    private string? _path;
+    private bool _withForms;
+
+    /// <summary>The catalog of the project, as <see cref="MorphCatalog.Load"/> reads it, reusing this call's earlier read of the same file.</summary>
+    public MorphCatalog? Load(string? projectPath, string? grammarPath, out string? failure, bool withForms)
+    {
+        var path = !string.IsNullOrWhiteSpace(projectPath) ? projectPath : grammarPath;
+        if (_catalog is not null && string.Equals(path, _path, StringComparison.Ordinal) && (_withForms || !withForms)) { failure = null; return _catalog; }
+        var loaded = MorphCatalog.Load(projectPath, grammarPath, out failure, withForms);
+        if (loaded is not null) { _catalog = loaded; _path = path; _withForms = withForms; }
+        return loaded;
+    }
+}
+
 /// <summary>The cached corpus parse as <see cref="IReadingSource"/>: PanGloss's morphs, each given its entry and class from the catalog when there is one.</summary>
 internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? catalog) : IReadingSource
 {
