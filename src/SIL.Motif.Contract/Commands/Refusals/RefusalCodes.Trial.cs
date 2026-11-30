@@ -13,6 +13,8 @@ public static partial class RefusalCodes
     public const string TrialRowsOutUnwritable = "trial.rows-out-unwritable";
     /// <summary>A loss flag's word rows are partial, unavailable or short of the report's count, so <c>--out</c> writes no file.</summary>
     public const string TrialLossListIncomplete = "trial.loss-list-incomplete";
+    /// <summary>The retained export's cases are missing, short or unreadable, so <c>--out</c> writes no witness rows and no file.</summary>
+    public const string TrialWitnessListIncomplete = "trial.witness-list-incomplete";
     /// <summary>The exact Trial has no readable retained evidence export.</summary>
     public const string TrialExportUnavailable = "trial.export-unavailable";
     /// <summary>A Reading delta request names no Trial, two Trials or an unknown class.</summary>

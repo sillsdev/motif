@@ -54,7 +54,7 @@ public static class ProposalCommandRenderer
             DecisionEvidenceShowResponse r => RenderEvidenceShow(r),
             DecisionEvidenceListResponse r => RenderEvidenceList(r),
             DecisionEvidenceExportSummary r => RenderEvidenceExport(r),
-            TrialReportRowsSummary r => $"Wrote {r.Rows} row(s) ({r.RetirementRows} retirement, {r.Rows - r.RetirementRows} loss; {r.Bytes} bytes, sha256 {r.Sha256}) to {r.Path}; attestation {(!r.HasAttestation ? "absent" : r.Complete ? "complete" : "incomplete: " + string.Join(", ", r.Limitations))}.{Environment.NewLine}",
+            TrialReportRowsSummary r => $"Wrote {r.Rows} row(s) ({r.RetirementRows} retirement, {r.Rows - r.RetirementRows - r.WitnessRows} loss, {r.WitnessRows} witness; {r.Bytes} bytes, sha256 {r.Sha256}) to {r.Path}; attestation {(!r.HasAttestation ? "absent" : r.Complete ? "complete" : "incomplete: " + string.Join(", ", r.Limitations))}.{Environment.NewLine}",
             DraftCreatedResponse r => RenderDraftCreated(r),
             SetGlossAddedResponse r => RenderSetGlossAdded(r),
             DeleteLexemeFormAddedResponse r => RenderDeleteLexemeFormAdded(r),

@@ -14,6 +14,7 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.TrialReviewBaselineChanged, FailureReason.Refused),
         Spec(RefusalCodes.TrialRowsOutUnwritable, FailureReason.InvalidArgument),
         Spec(RefusalCodes.TrialLossListIncomplete, FailureReason.Refused),
+        Spec(RefusalCodes.TrialWitnessListIncomplete, FailureReason.Refused),
         Spec(RefusalCodes.TrialExportUnavailable, FailureReason.Refused),
         Spec(RefusalCodes.TrialDeltaRequestInvalid, FailureReason.InvalidArgument),
         Spec(RefusalCodes.TrialDeltaGroupUnsupported, FailureReason.Refused),
