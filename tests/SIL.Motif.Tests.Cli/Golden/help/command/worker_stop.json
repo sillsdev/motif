@@ -3,7 +3,7 @@
   "code": "worker stop",
   "slug": "worker-stop",
   "title": "Stop the background runner",
-  "description": "Ends the background runner that holds a project\u0027s store open, or the one for the current worker root, so a store upgrade or a stuck queue can proceed. Jobs it was running are taken back by the next runner.",
+  "description": "Ends the background runner that holds a project\u0027s store open, or the one for the current worker root, so a stuck queue can proceed. Jobs it was running are taken back by the next runner.",
   "usage": [
     "Usage: motif worker stop [--project \u003Cfwdata\u003E] [--json]"
   ],
