@@ -308,7 +308,8 @@ public sealed class TrialReviewArgvTests
     private static (string Project, string Proposal, string Job, string Root) SeedTrial(
         Func<string, (TrialReviewObservation[] Before, TrialReviewObservation[] After)> observe, string[] words,
         ReviewAssertion[]? assertions = null, string[]? expectedLosses = null, bool declaredGate = false,
-        GainGatePolicy? gainGate = null, string[]? blockOn = null, bool addsObject = false, bool recordImport = false)
+        GainGatePolicy? gainGate = null, string[]? blockOn = null, bool addsObject = false, bool recordImport = false, bool publishExport = true,
+        IReadOnlySet<string>? nonExplicit = null)
     {
         var root = Path.Combine(Path.GetTempPath(), "motif-cli-review-job-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -345,7 +346,7 @@ public sealed class TrialReviewArgvTests
                 "{}", "2026-01-01T00:00:00Z", JobStatus.Failed);
             var (before, after) = observe("");
             TrialReviewEvidence.Save(database, new TrialReviewLedger(job, reference, before, after, []));
-            SIL.Motif.Tests.TestFixtures.TrialExportSeed.Publish(database, job, proposal, words);
+            if (publishExport) SIL.Motif.Tests.TestFixtures.TrialExportSeed.Publish(database, job, proposal, words, nonExplicit);
             return CommandOutcome<string>.Success("seeded");
         });
         Assert.True(seeded.Succeeded, seeded.Refusal?.Message);
@@ -739,7 +740,8 @@ public sealed class TrialReviewArgvTests
     [InlineData("missing-page")]
     [InlineData("short-page")]
     [InlineData("short-final-page")]
-    [InlineData("no-export")]
+    [InlineData("other-export-on-page-two")]
+    [InlineData("premature-end")]
     public void OutRefusesAndWritesNoFileWhenTheWitnessListIsNotWhole(string scenario)
     {
         var words = Enumerable.Range(0, 450).Select(index => "w" + index.ToString("D4")).ToArray();
@@ -758,7 +760,8 @@ public sealed class TrialReviewArgvTests
                     "missing-page" when calls == 2 => null,
                     "short-page" when calls == 2 => page with { Page = page.Page! with { Words = page.Page.Words.Take(10).ToArray() } },
                     "short-final-page" when calls == 3 => page with { Page = page.Page! with { Words = page.Page.Words.Take(49).ToArray(), NextCursor = null } },
-                    "no-export" => null,
+                    "other-export-on-page-two" when calls == 2 => page with { Sha256 = "sha256:" + new string('b', 64) },
+                    "premature-end" when calls == 1 => page with { Page = page.Page! with { NextCursor = null } },
                     _ => page,
                 };
             }
@@ -770,6 +773,42 @@ public sealed class TrialReviewArgvTests
             Assert.Equal("KEEP", File.ReadAllText(file));
             Assert.Equal([file], Directory.GetFiles(seed.Root).Where(path => path.Contains("kept")));
             Assert.DoesNotContain(Directory.GetFiles(seed.Root), path => path.EndsWith(".tmp", StringComparison.Ordinal));
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    [Fact]
+    public void OutRefusesWhenTheTrialRetainedNoExport()
+    {
+        var seed = SeedTrial(_ => ([], []), ["word"], publishExport: false);
+        try
+        {
+            Assert.True(TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job).Succeeded);
+            var file = Path.Combine(seed.Root, "kept.jsonl");
+            File.WriteAllText(file, "KEEP");
+            var outcome = TrialReportRowsExport.Write(seed.Project, new ReviewReadRequest("project", seed.Proposal, seed.Job), file);
+            Assert.Equal(RefusalCodes.TrialWitnessListIncomplete, outcome.Refusal!.Code);
+            Assert.Equal("KEEP", File.ReadAllText(file));
+            Assert.DoesNotContain(Directory.GetFiles(seed.Root), path => path.EndsWith(".tmp", StringComparison.Ordinal));
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    [Fact]
+    public void OutWritesAWitnessRowWithoutExplicitInputForANonExplicitCase()
+    {
+        var seed = SeedTrial(_ => ([], []), ["aa", "bb", "cc"], nonExplicit: new HashSet<string> { "bb" });
+        try
+        {
+            Assert.True(TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job).Succeeded);
+            var file = Path.Combine(seed.Root, "rows.jsonl");
+            var outcome = TrialReportRowsExport.Write(seed.Project, new ReviewReadRequest("project", seed.Proposal, seed.Job), file);
+            Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+            var rows = File.ReadAllLines(file).Select(line => JsonDocument.Parse(line).RootElement)
+                .Where(line => line.GetProperty("kind").GetString() == "witness").Select(line => line.GetProperty("row")).ToArray();
+            Assert.Equal(3, rows.Length);
+            Assert.Equal([true, false, true], rows.Select(row => row.TryGetProperty("explicitInput", out var input) && input.ValueKind == JsonValueKind.Object));
+            Assert.Equal(1, rows[0].GetProperty("explicitInput").GetProperty("ordinal").GetInt32());
         }
         finally { Directory.Delete(seed.Root, recursive: true); }
     }

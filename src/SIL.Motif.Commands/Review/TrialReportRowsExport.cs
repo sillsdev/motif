@@ -109,6 +109,7 @@ public static class TrialReportRowsExport
                         var jobId = report.Pins.TrialJobId;
                         int? offset = 0;
                         var total = 0;
+                        TrialExportReceipt? pinned = null;
                         while (offset is { } start)
                         {
                             TrialExportReceipt? receipt;
@@ -123,8 +124,15 @@ public static class TrialReportRowsExport
                                 pageRefusal = IncompleteWitnesses(witnesses, receipt?.Denominators.Submitted, jobId, report.ReportId);
                                 break;
                             }
-                            comparisonComplete = receipt.ComparisonComplete;
-                            total = receipt.Denominators.Submitted;
+                            pinned ??= receipt;
+                            if (receipt.Sha256 != pinned.Sha256 || receipt.ReportId != report.ReportId || receipt.ReportDigest != report.ReportDigest ||
+                                receipt.Denominators.Submitted != pinned.Denominators.Submitted)
+                            {
+                                pageRefusal = IncompleteWitnesses(witnesses, pinned.Denominators.Submitted, jobId, report.ReportId);
+                                break;
+                            }
+                            comparisonComplete = pinned.ComparisonComplete;
+                            total = pinned.Denominators.Submitted;
                             if (items.Words.Count != Math.Min(200, total - start))
                             {
                                 pageRefusal = IncompleteWitnesses(witnesses, total, jobId, report.ReportId);
