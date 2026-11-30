@@ -26,7 +26,8 @@
           "forms",
           "stems",
           "uses",
-          "objects"
+          "objects",
+          "wordforms"
         ]
       },
       "where": {
