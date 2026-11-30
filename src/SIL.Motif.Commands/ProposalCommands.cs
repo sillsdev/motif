@@ -2102,31 +2102,40 @@ public static partial class ProposalCommands
         }
     }
 
-    private static void BindBeforeAssessment(MotifDatabase database, AssessmentRepository assessments,
+    private static BeforeEvidenceReport BindBeforeAssessment(MotifDatabase database, AssessmentRepository assessments,
         CanonicalId proposalId, AssessmentRecord candidate, LcmCache current)
     {
-        try { BindVerifiedBeforeAssessment(database, assessments, proposalId, candidate, current); }
+        try { return BindVerifiedBeforeAssessment(database, assessments, proposalId, candidate, current); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
-            JsonException or ArgumentException or InvalidDataException or InvalidOperationException) { }
+            JsonException or ArgumentException or InvalidDataException or InvalidOperationException)
+        {
+            return BeforeEvidenceReport.Unbound("binding failed: " + exception.Message);
+        }
     }
 
-    private static void BindVerifiedBeforeAssessment(MotifDatabase database, AssessmentRepository assessments,
+    private static BeforeEvidenceReport BindVerifiedBeforeAssessment(MotifDatabase database, AssessmentRepository assessments,
         CanonicalId proposalId, AssessmentRecord candidate, LcmCache current)
     {
         var invocation = candidate.Invocation;
-        if (invocation?.ApprovedExpectationsSha256 is null ||
-            BatchInvocationEvidence.DigestFile(invocation.SourcePath) != invocation.SourceBytesSha256) return;
+        if (invocation?.ApprovedExpectationsSha256 is null)
+            return BeforeEvidenceReport.Unbound("the Trial's after-evidence has no approved-expectations digest");
+        if (BatchInvocationEvidence.DigestFile(invocation.SourcePath) != invocation.SourceBytesSha256)
+            return BeforeEvidenceReport.Unbound("the evidence's source grammar file changed since it was parsed");
         var baseline = JsonSerializer.Deserialize<BaselineToken>(candidate.BaselineToken, MotifJson.CreateOptions());
-        if (baseline is null || baseline.ProjectionVersion != BaselineSemanticDigest.ProjectionVersion) return;
+        if (baseline is null || baseline.ProjectionVersion != BaselineSemanticDigest.ProjectionVersion)
+            return BeforeEvidenceReport.Unbound("the evidence's baseline projection version is not current");
         var digest = BaselineSemanticDigest.Compute(current);
         using var sourceLock = StatsCacheLock.AcquireForFile(invocation.SourcePath);
         using var isolated = AssessmentSourceScratch.Create(invocation.SourcePath, invocation.SourceBytesSha256);
         using var source = new FwDataProjectLoader().LoadScratchCache(isolated.Path);
         if (BaselineSemanticDigest.Compute(source) != digest ||
-            BatchInvocationEvidence.DigestFile(invocation.SourcePath) != invocation.SourceBytesSha256) return;
+            BatchInvocationEvidence.DigestFile(invocation.SourcePath) != invocation.SourceBytesSha256)
+            return BeforeEvidenceReport.Unbound("the parsed grammar differs from the saved grammar");
         var before = assessments.ListByProposal(proposalId).LastOrDefault(record =>
             record.Kind == AssessmentKinds.ParseTime && record.Invocation?.InvocationId == invocation.InvocationId);
-        if (before is null) return;
+        if (before is null) return BeforeEvidenceReport.Unbound("the Trial's parse-time assessment was not found");
+        if (ShouldFailBindForTest(current.ProjectId.Path))
+            throw new IOException("Injected before-evidence binding failure.");
         var binding = new BeforeAssessmentBindingRepository(database);
         var identity = new BaselineSemanticIdentity(baseline.ProjectIdentity, digest, baseline.ProjectionVersion);
         var timing = assessments.ListByInvocationAndKind(invocation.InvocationId, AssessmentKinds.ObjectTiming)
@@ -2135,7 +2144,11 @@ public static partial class ProposalCommands
         var ids = new List<string> { candidate.AssessmentId, before.AssessmentId };
         if (timing is not null) ids.Add(timing.AssessmentId);
         binding.BindAll(ids, identity);
+        return new BeforeEvidenceReport(true, before.Selection.Words.Count, invocation.PerWordTimeoutMs, before.AssessmentId);
     }
+
+    private static bool ShouldFailBindForTest(string fwDataPath) =>
+        IsTestTarget("MOTIF_TEST_FAIL_BIND_FOR", fwDataPath);
 
     internal static IReadOnlyCollection<string> ChangedWords(SIL.Motif.Contract.Model.Proposal proposal) =>
         Distinct(proposal, FitWord);
@@ -2442,13 +2455,16 @@ public static partial class ProposalCommands
                     if (ShouldFailAfterReceiptForTest(project.FullFwDataPath))
                         throw new IOException("Injected post-receipt failure.");
                 });
+                BeforeEvidenceReport? beforeEvidence = null;
                 if (candidate is not null)
                 {
                     TryPostApplyStep("Assessment promotion", promoteNext, () =>
                         assessments.PromoteToCurrent(candidate.AssessmentId));
+                    beforeEvidence = BeforeEvidenceReport.Unbound("binding did not complete");
                     TryPostApplyStep("Before Assessment binding", bindNext, () =>
-                        BindBeforeAssessment(database, assessments, canonicalId, candidate, cache));
+                        beforeEvidence = BindBeforeAssessment(database, assessments, canonicalId, candidate, cache));
                 }
+                else beforeEvidence = BeforeEvidenceReport.Unbound("the Apply had no Trial after-evidence to bind");
                 if (configuration.PurgeOnApply)
                 {
                     TryPostApplyStep("Assessment cleanup", cleanupNext, () =>
@@ -2495,6 +2511,7 @@ public static partial class ProposalCommands
                 {
                     NotePostApplyFailure("Apply completed, but Motif could not close the project cleanly.", exception);
                 }
+                projection = projection with { BeforeEvidence = beforeEvidence };
                 if (postApplyNotes.Count > 0)
                     projection = projection with { ResultNote = projection.ResultNote + " " +
                         string.Join(" ", postApplyNotes) };

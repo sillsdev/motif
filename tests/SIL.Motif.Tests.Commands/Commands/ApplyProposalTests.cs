@@ -84,6 +84,10 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine)
         var applied = await Task.Run(() => PendingChangesWorkflow.Apply(
             new ApplyProposalRequest(path, pending.DraftId!, pending.Revision), parserPath: FakeParser.ExecutablePath)).WaitAsync(StepBound);
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
+        var evidence = applied.Value!.Receipt!.BeforeEvidence;
+        Assert.True(evidence?.Bound, evidence?.Reason);
+        Assert.Equal(1, evidence!.Words);
+        Assert.NotNull(evidence.AssessmentId);
         var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path));
         Assert.True(captured.Succeeded, captured.Refusal?.Message);
         using var database = ProjectMotifDatabase.Open(path);
@@ -102,6 +106,29 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine)
 
         Assert.True(before.Succeeded, before.Refusal?.Message);
         Assert.Equal([bound], before.Value!.AssessmentIds);
+    }
+
+    [Fact]
+    public async Task AFailedBeforeEvidenceBindingDoesNotFailTheApplyAndIsReported()
+    {
+        var (path, pending) = await TriedPendingChange("bind-failure");
+        var previous = Environment.GetEnvironmentVariable("MOTIF_TEST_FAIL_BIND_FOR");
+        try
+        {
+            Environment.SetEnvironmentVariable("MOTIF_TEST_FAIL_BIND_FOR", path);
+            var applied = await Task.Run(() => PendingChangesWorkflow.Apply(
+                new ApplyProposalRequest(path, pending.DraftId!, pending.Revision), parserPath: FakeParser.ExecutablePath))
+                .WaitAsync(StepBound);
+
+            Assert.True(applied.Succeeded, applied.Refusal?.Message);
+            var report = applied.Value!.Receipt!.BeforeEvidence;
+            Assert.False(report!.Bound);
+            Assert.Contains("Injected before-evidence binding failure.", report.Reason, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("MOTIF_TEST_FAIL_BIND_FOR", previous);
+        }
     }
 
     [Trait("Quarantine", "#504")]

@@ -162,6 +162,9 @@ public static class TrialBaselines
         var beforeStarted = 0L;
         var beforeSeconds = 0.0;
         var allReused = true;
+        var reusedWords = 0;
+        var parsedWords = 0;
+        string? refusal = null;
         foreach (var partition in partitions)
         {
             beforeStarted = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -212,13 +215,19 @@ public static class TrialBaselines
             }
             beforeSeconds += System.Diagnostics.Stopwatch.GetElapsedTime(beforeStarted).TotalSeconds;
             allReused &= before.Value!.ReusedEvidence;
+            if (before.Value!.ParseReuse is { } reuse)
+            {
+                reusedWords += reuse.ReusedWords;
+                parsedWords += reuse.ParsedWords;
+                refusal ??= reuse.Refusal;
+            }
             assessmentIds.AddRange(before.Value!.AssessmentIds);
             baselines.Add(new(partition.WritingSystemId, partition.CaseKeys, before.Value.AssessmentIds));
         }
         return JobCommands.EnqueueTrialAdmitted(ReleasedRead(request with
         {
             BeforeParsePhase = new TrialPhase(TrialPhaseNames.ParseBefore, Math.Round(beforeSeconds, 3))
-                { Note = allReused ? TrialPhaseNames.Reused : null, Detail = request.AdoptedNetDetail },
+                { Note = allReused ? TrialPhaseNames.Reused : null, Detail = BeforeParseDetail(request.AdoptedNetDetail, new ParseReuseReport(reusedWords, parsedWords, refusal)) },
             Words = request.ReviewSnapshot is null ? request.Words : words,
             BaselineAssessmentIds = assessmentIds,
             ReviewBaselines = request.ReviewSnapshot is null ? null : baselines,
@@ -241,6 +250,9 @@ public static class TrialBaselines
             ReviewBeforeDispatches = dispatched.ToArray(),
         };
     }
+
+    private static string BeforeParseDetail(string? adoptedNet, ParseReuseReport reuse) =>
+        (adoptedNet is null ? string.Empty : adoptedNet + "; ") + reuse.Describe();
 
     private sealed record SelectionPresent;
 }

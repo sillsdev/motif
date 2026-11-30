@@ -24,6 +24,10 @@ public sealed record ApplyProjection(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ReadinessProjection? Readiness = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<CitedOperationRow>? Citations = null)
 {
+    /// <summary>Whether the Trial's after-evidence was bound as the next before-evidence, and why not when it was not.</summary>
+    [JsonPropertyName("beforeEvidence"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public BeforeEvidenceReport? BeforeEvidence { get; init; }
+
     /// <summary>The operation kinds in the applied Proposal.</summary>
     [JsonIgnore]
     public IReadOnlyList<string> OperationKinds { get; init; } = [];
@@ -39,4 +43,20 @@ public sealed record ApplyProjection(
     /// <summary>The operation counts, warning previews and effects-file path for this result.</summary>
     public OperationEffectSummary EffectsSummary => OperationEffectSummary.Create(
         OperationKinds, Effects.Count, Warnings, effectsFile: EffectsFile);
+}
+
+/// <summary>What Apply did with the Trial's after-evidence so the next Trial can reuse it.</summary>
+/// <param name="Bound">True when the evidence was bound as the next before-evidence.</param>
+/// <param name="Words">The words the bound evidence covers.</param>
+/// <param name="LimitMs">The per-word time limit the bound evidence was parsed under.</param>
+/// <param name="AssessmentId">The bound assessment.</param>
+/// <param name="Reason">Why nothing was bound; null when bound.</param>
+public sealed record BeforeEvidenceReport(
+    [property: JsonPropertyName("bound")] bool Bound,
+    [property: JsonPropertyName("words"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Words = null,
+    [property: JsonPropertyName("limitMs"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? LimitMs = null,
+    [property: JsonPropertyName("assessmentId"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AssessmentId = null,
+    [property: JsonPropertyName("reason"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Reason = null)
+{
+    public static BeforeEvidenceReport Unbound(string reason) => new(false, Reason: reason);
 }

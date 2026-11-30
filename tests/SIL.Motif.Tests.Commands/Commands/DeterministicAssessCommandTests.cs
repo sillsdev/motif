@@ -112,7 +112,7 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         Assert.Equal(first, ParseId(request, parser, limits));
         var otherWords = new AssessRequest(seeded.FwDataPath, new SelectionRequest(false, [], ["balay", "ba"], false, null));
         Assert.NotEqual(first, ParseId(otherWords, parser, limits));
-        Assert.NotEqual(first, ParseId(request, parser, limits with { PerWordLimit = TimeSpan.FromSeconds(2) }));
+        Assert.NotEqual(first, ParseId(request, parser, limits with { PerWordLimit = TimeSpan.FromMilliseconds(500) }));
         Assert.NotEqual(first, ParseId(request, parser, limits with { PerWordParserWorkLimit = ParserWorkLimit.Unbounded }));
         var other = FakeParser.Copy(Path.Combine(_managedRootsParent, "key-parser-other"));
         FakeParser.BehaveBesideExecutable(other, new { words = new[] { new { word = "balay", outcome = "complete" } } });
@@ -210,6 +210,106 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         Assert.DoesNotContain(id, second.Value!.AssessmentIds);
     }
 
+    [Fact]
+    public void AnApplyBoundBeforeAssessmentBeatsANewerHeaderWithAnotherLimit()
+    {
+        using var seeded = NewSeededScratch();
+        var (parser, request, root) = NetFixture(seeded, "bound-wins");
+        var bound = AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None,
+            new TrialLimits(TimeSpan.FromSeconds(5), ParserWorkLimit.Default), reuseBefore: false);
+        var boundId = bound.Value!.Measurements.Single(item => item.Kind == "ParseTime").AssessmentId;
+        var newer = AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None,
+            new TrialLimits(TimeSpan.FromSeconds(2), ParserWorkLimit.Default), reuseBefore: false);
+        Assert.NotEqual(boundId, newer.Value!.Measurements.Single(item => item.Kind == "ParseTime").AssessmentId);
+        using (var database = OpenDatabase(seeded.FwDataPath))
+            new SIL.Motif.Worker.Store.BeforeAssessmentBindingRepository(database)
+                .Bind(boundId, CurrentBaselineToken(seeded.FwDataPath).SemanticIdentity);
+
+        var adopted = AdoptNet(seeded, new TrialLimits(TimeSpan.FromSeconds(1), ParserWorkLimit.Default), parser);
+        Assert.Equal(TimeSpan.FromSeconds(5), adopted.Limits.PerWordLimit);
+        Assert.Contains("Apply-bound", adopted.Detail);
+
+        var reused = AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None,
+            adopted.Limits, reuseBefore: true);
+        Assert.True(reused.Value!.ReusedEvidence);
+        Assert.Contains(boundId, reused.Value.AssessmentIds);
+        Assert.Equal(new ParseReuseReport(1, 0, null), reused.Value.ParseReuse);
+    }
+
+    [Fact]
+    public void WordsThatCompletedUnderASmallerLimitAreReusedUnderALargerOne()
+    {
+        using var seeded = NewSeededScratch();
+        var (parser, request, root) = NetFixture(seeded, "smaller-limit");
+        var first = AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None,
+            new TrialLimits(TimeSpan.FromSeconds(1), ParserWorkLimit.Default), reuseBefore: true);
+        var id = first.Value!.Measurements.Single(item => item.Kind == "ParseTime").AssessmentId;
+
+        var second = AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None,
+            new TrialLimits(TimeSpan.FromSeconds(3), ParserWorkLimit.Default), reuseBefore: true);
+
+        Assert.Equal([id], second.Value!.AssessmentIds);
+        Assert.Equal(new ParseReuseReport(1, 0, null), second.Value.ParseReuse);
+        Assert.Equal("1 words reused, 0 parsed", second.Value.ParseReuse!.Describe());
+    }
+
+    [Fact]
+    public void WordsThatCompletedUnderALargerLimitAreNotReusedUnderASmallerOne()
+    {
+        using var seeded = NewSeededScratch();
+        var (parser, request, root) = NetFixture(seeded, "larger-limit");
+        var first = AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None,
+            new TrialLimits(TimeSpan.FromSeconds(3), ParserWorkLimit.Default), reuseBefore: true);
+        var id = first.Value!.Measurements.Single(item => item.Kind == "ParseTime").AssessmentId;
+
+        var second = AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None,
+            new TrialLimits(TimeSpan.FromSeconds(1), ParserWorkLimit.Default), reuseBefore: true);
+
+        Assert.DoesNotContain(id, second.Value!.AssessmentIds);
+        Assert.Equal(0, second.Value.ParseReuse!.ReusedWords);
+        Assert.Equal(1, second.Value.ParseReuse.ParsedWords);
+        Assert.Contains("per-word time limit", second.Value.ParseReuse.Refusal);
+    }
+
+    [Fact]
+    public void ATimedOutWordUnderASmallerLimitIsParsedAgainUnderALargerOne()
+    {
+        using var seeded = NewSeededScratch();
+        var parser = FakeParser.Copy(Path.Combine(_managedRootsParent, "timed-out-smaller"));
+        FakeParser.BehaveBesideExecutable(parser, new { words = new[] { new { word = "balay", outcome = "timed-out" } } });
+        var request = new AssessRequest(seeded.FwDataPath, new SelectionRequest(false, [], ["balay"], false, null));
+        var root = NewManagedRoot();
+        var first = AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None,
+            new TrialLimits(TimeSpan.FromSeconds(1), ParserWorkLimit.Default), reuseBefore: true);
+        var id = first.Value!.Measurements.Single(item => item.Kind == "ParseTime").AssessmentId;
+
+        var second = AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None,
+            new TrialLimits(TimeSpan.FromSeconds(3), ParserWorkLimit.Default), reuseBefore: true);
+
+        Assert.DoesNotContain(id, second.Value!.AssessmentIds);
+        Assert.Equal(1, second.Value.ParseReuse!.ParsedWords);
+        Assert.NotNull(second.Value.ParseReuse.Refusal);
+    }
+
+    [Fact]
+    public void AGrammarChangeRefusesReuseAndSaysSo()
+    {
+        using var seeded = NewSeededScratch();
+        var (parser, request, root) = NetFixture(seeded, "grammar-change");
+        var limits = new TrialLimits(TimeSpan.FromSeconds(1), ParserWorkLimit.Default);
+        var first = AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None, limits, reuseBefore: true);
+        var id = first.Value!.Measurements.Single(item => item.Kind == "ParseTime").AssessmentId;
+        NonUndoableUnitOfWorkHelper.Do(seeded.Cache.ActionHandlerAccessor,
+            () => seeded.Cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create());
+        new FwDataProjectLoader().Save(seeded.Cache);
+        File.SetLastWriteTimeUtc(seeded.FwDataPath, first.Value.Baseline.SourceLastWriteUtc.AddMinutes(5).UtcDateTime);
+
+        var second = AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None, limits, reuseBefore: true);
+
+        Assert.DoesNotContain(id, second.Value!.AssessmentIds);
+        Assert.Equal(new ParseReuseReport(0, 1, "no earlier before-evidence for this grammar"), second.Value.ParseReuse);
+    }
+
     private (string Parser, AssessRequest Request, string Root) NetFixture(SeededScratch seeded, string name)
     {
         var parser = FakeParser.Copy(Path.Combine(_managedRootsParent, name));
@@ -287,7 +387,7 @@ public sealed class DeterministicAssessCommandTests : IDisposable
 
         if (changed == "selection") request = request with
             { Selection = new SelectionRequest(false, [], ["mutu"], false, null) };
-        if (changed == "time-limit") limits = limits with { PerWordLimit = TimeSpan.FromSeconds(2) };
+        if (changed == "time-limit") limits = limits with { PerWordLimit = TimeSpan.FromMilliseconds(500) };
         if (changed == "work-limit") limits = limits with { PerWordParserWorkLimit = new ParserWorkLimit(100) };
         if (changed == "artifact")
         {
