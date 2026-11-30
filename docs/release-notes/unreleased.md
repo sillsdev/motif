@@ -19,10 +19,10 @@ There is no Advanced AI mode and no AI Handoff. They are removed with no aliases
 - CLI verbs: `motif settings advanced-ai [on|off]` and `motif handoff` are unknown commands. `MOTIF_ADVANCED_AI_MODE_PATH` and the `advanced-ai-mode.json` preference file are no longer read.
 - MCP: the `motif_advanced_ai_setup` prompt is gone. An assistant-eligible command is a tool whenever the launch profile selects it; no setting hides it.
 - Settings: the **Assistant Access** group and **Let Assistants Use Motif's Tools**, and the **Show Hand Off by Copying Files** choice, are gone. A saved value for either is ignored.
-- Window: the AI Handoff panel and its Copy path, starter prompt and question copy buttons, and dragging its files, are gone. Copy for a chat model on a Try a Word diagnostic stays.
+- Window: the AI Handoff panel and its Copy path, starter prompt and question copy buttons, and dragging its files, are gone. Copy for a chat model on a Try a Word diagnostic is gone too; Copy Trace and Copy diagnostic JSON stay.
 - Refusal codes `command.advanced-ai-mode-required`, `advanced-ai.disabled`, and `handoff.cancelled`, `handoff.destination-exists`, `handoff.invocation-mismatch`, `handoff.invocation-not-found`, `handoff.invocation-required`, `handoff.parser-unavailable`, `handoff.source-unavailable`, `handoff.statistics-unavailable`, `handoff.text-not-found`, `handoff.trace-baseline-unavailable` and `handoff.trace-unavailable` no longer occur.
 - Docs: `docs/handoff/assessment-format.md` and `flextext-json-format.md` are deleted. `docs/handoff/trace-diagnostic-format.md` and `grammar-health-format.md` stay at their URLs.
-- Unchanged: Apply stays a person's act and is never an MCP tool. The Autonomous surface still needs `MOTIF_AUTONOMOUS=1` or `--autonomous`, and an autonomous Apply still needs a green Gate and `--message`, never `--force`. View, Diagnostics is still the only window mode.
+- Unchanged: Apply stays a person's act and is never an MCP tool. The Autonomous surface still needs `MOTIF_AUTONOMOUS=1` or `--autonomous`, and an autonomous Apply still needs a green Gate and `--message`, never `--force`. View > Diagnostics is still the only window mode.
 - To connect an assistant, add `motif mcp` to its MCP configuration and restart it. See Connect an assistant in Help.
 
 ## Corpus queries

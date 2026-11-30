@@ -210,16 +210,46 @@ exists. That route runs neither another Assessment nor another trace.
 
 Preserve PanGloss fields and summarize only reason codes actually in the tree, not neighbouring events.
 Use `completion: "unknown"` for clean exit without cap information, `incomplete` for an explicit stop and
-`not-run` for an invalid word shape. Released `motif trace` and `motif trace --load` have Help and the same typed
+`not-run` for an invalid word shape. The window's "Copy for a chat model" is removed ([ADR 0038](0038-advanced-ai-mode-and-the-ai-handoff-are-retired.md)). Released `motif trace` and `motif trace --load` have Help and the same typed
 interpretation for live and saved diagnostics.
 
-### D17. ChatGPT tunnel (not shipped)
+### D17. ChatGPT reaches local stdio MCP through a supervised bundled tunnel
 
-Not shipped; connect through a local MCP server (`motif mcp`). The tunnel design that stood here is retired.
+Ship pinned OpenAI `tunnel-client` with adjacent cloudflared in the per-runtime Velopack payload. On explicit
+Connect, Motif launches its hidden uncatalogued `motif tunnel-supervise` for each `init` and `run`. It
+forwards tunnel output; tunnel-client wraps adjacent `motif mcp` using a private temporary local-stdio
+profile. Do not expose the machine as a separate public server or run two clients for one tunnel ID:
+replicas cannot route stdio sessions.
 
-### D18. Tunnel credentials (not shipped)
+On Windows the supervisor enters a kill-on-close Job before starting the tunnel, which inherits membership.
+On Unix it creates a separate session/process group first; Linux also makes it a child subreaper. Watch
+the owner Motif PID and process-start identity. Owner death, closed input, tunnel exit, Disconnect,
+desktop-session close and unexpected supervisor exit invoke cleanup. On Unix send group SIGTERM then
+SIGKILL after a grace period only while the recorded leader's start identity matches. If unverifiable,
+enumerate and signal only members whose resolved executables are inside the recorded bundle directory.
+Linux uses `/proc` groups/executables and kernel start ticks; macOS uses `proc_listpgrppids`/`proc_pidpath`
+from [Apple libproc](https://github.com/apple-oss-distributions/xnu/blob/main/libsyscall/wrappers/libproc/libproc.h).
 
-Not shipped with the tunnel in D17; there are no tunnel credentials or packaged tunnel inputs.
+Keep a locked run record per owner with owner PID/start, tunnel PID/start and actual executable; Unix also
+records group, leader identity and resolved bundle directory before tunnel start. Startup and pre-Connect
+recovery stop only a dead owner's matching group, independently of the current install path. Never
+interrupt a live owner. With verified leader, retain the record until no live group member remains; with
+unverifiable leader, leave unrelated members alone and drop it when no verified bundled executable remains.
+On Windows the Job kills the supervisor/tree. Tunnel-client may restart a failed stdio child; Motif never
+automatically restarts a failed tunnel. A later Connect starts fresh.
+
+### D18. Tunnel credentials and package inputs have explicit boundaries
+
+The runtime key has Tunnels Read and Use access. Store it only in Windows Credential Manager, macOS
+Keychain or Linux Secret Service. Pass it via supervisor to the tunnel in `CONTROL_PLANE_API_KEY`, never
+arguments, Motif files or logs. If Linux libsecret/Secret Service is absent, hold it only in memory and
+explain that re-entry is needed. Profiles name the variable, never embed its literal value.
+
+Pin every supported archive and verify SHA-256 before extraction; a missing pin blocks packaging. Keep
+both executables adjacent. Include tunnel-client's Apache-2.0 licence/NOTICE and cloudflared's licence
+information and upstream third-party report. Upstream contracts are the
+[OpenAI secure MCP tunnels guide](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels) and
+[tunnel-client configuration](https://github.com/openai/tunnel-client/blob/master/docs/configuration.md); packaging cannot assume an unpinned installed client.
 
 ## Open
 
@@ -231,5 +261,5 @@ activity log remain undecided.
 ## Consequences
 
 The same semantic work is discoverable and readable through CLI, local assistants and the remote connector.
-Trials remain the sole source of Proposal evidence. Host limitations produce explicit missing/unverified results rather than plausible answers or
-invented trace completeness. Credentials and supervised processes remain bound to their owning installation.
+Trials remain the sole source of Proposal evidence. Host limitations produce explicit missing/unverified
+results rather than plausible answers or invented trace completeness. Credentials and supervised processes remain bound to their owning installation.

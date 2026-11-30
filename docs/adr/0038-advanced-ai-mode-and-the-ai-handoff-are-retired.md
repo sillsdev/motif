@@ -36,8 +36,8 @@ panel, its folder and file-path copy buttons, its starter prompt and "try asking
 drag-out of its files, its Settings switch, and the Help pages that taught them are deleted. The FlexText-JSON and
 Assessment-JSON writers existed only for it and are deleted with it.
 
-An assistant reads the grammar, Texts and Assessments through the MCP tools. A person who wants to ask a chat model a
-question uses the window's Copy for a chat model on a Try a Word diagnostic, which stays.
+An assistant reads the grammar, Texts and Assessments through the MCP tools. The window's Copy for a chat model on a Try a Word diagnostic is removed with the
+Handoff; Copy Trace and Copy diagnostic JSON remain as ordinary clipboard copies.
 
 ### D3. The setup story is one route
 

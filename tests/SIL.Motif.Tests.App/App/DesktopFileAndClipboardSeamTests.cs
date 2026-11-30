@@ -19,12 +19,6 @@ public sealed class DesktopFileAndClipboardSeamTests
          "result":{"signature":"-","guessed":false,"analyses":[]},"categories":{},"trace":null}
         """;
 
-    private const string InvalidShapeDiagnosticJson = """
-        {"schemaVersion":"pangloss.trace-details.v5","word":"word",
-         "search":{"completed":false,"capped":false,"timedOut":false,"invalidShape":true,"elapsedNs":0},
-         "result":{"signature":"-","guessed":false,"analyses":[]},"categories":{},"trace":null}
-        """;
-
     private readonly RecordingClipboard _clipboard = new();
     private readonly ScriptedDiagnosticFiles _files = new();
 
