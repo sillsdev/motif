@@ -137,23 +137,14 @@ public sealed class FwdataLexiconParityTests(PristineProjectFixture pristine)
     }
 
     [Fact]
-    public void AProjectOfAnotherModelVersionIsReadThroughLibLcmWithTheSameAnswer()
+    public void AProjectOfAnotherModelVersionIsRefusedByNameWithNoLibLcmLoad()
     {
         var path = Synthetic();
         var older = CopyOf(path);
         File.WriteAllText(older, File.ReadAllText(path).Replace("version=\"7000072\"", "version=\"7000071\"", StringComparison.Ordinal));
         Assert.Throws<UnsupportedModelVersionException>(() => FwdataLexicon.Read(older, withForms: false));
-        var streamed = MorphCatalog.FromFwdata(path, withForms: true);
-        var loaded = MorphCatalog.Load(older, null, out var failure, withForms: true);
-        Assert.Null(failure);
-        Assert.NotNull(loaded);
-        Assert.Equal(streamed.Analyses, loaded!.Analyses);
-        foreach (var entry in streamed.Forms!.Entries)
-        {
-            foreach (var (msa, _) in entry.Msas) Assert.Equal(streamed.Of(msa), loaded.Of(msa));
-            foreach (var asRoot in new[] { true, false })
-                Assert.Equal(streamed.Forms.Resolve(entry.HeadWord, asRoot).Refusal?.Code, loaded.Forms!.Resolve(entry.HeadWord, asRoot).Refusal?.Code);
-        }
+        Assert.Null(MorphCatalog.Load(older, null, out var failure, withForms: true));
+        Assert.Contains("7000071", failure);
     }
 
     [Fact]
@@ -187,11 +178,19 @@ public sealed class FwdataLexiconParityTests(PristineProjectFixture pristine)
         foreach (var path in Directory.EnumerateFiles(folder, "*.fwdata")) AssertParity(path);
     }
 
+    // The oracle: the catalog as LibLCM reads it from an open project.
+    private static MorphCatalog LibLcmCatalog(LcmCache cache) => MorphCatalog.From(
+        from entry in cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances()
+        from msa in entry.MorphoSyntaxAnalysesOC
+        let sense = entry.SensesOS.FirstOrDefault(candidate => candidate.MorphoSyntaxAnalysisRA == msa) ?? entry.SensesOS.FirstOrDefault()
+        let gloss = sense?.Gloss?.BestAnalysisAlternative?.Text
+        select (msa.Guid.ToString("D"), entry.Guid.ToString("D"), MorphCatalog.KindOf(msa.ClassName), string.IsNullOrWhiteSpace(gloss) || gloss == "***" ? null : gloss));
+
     private static void AssertParity(string path)
     {
         var streamed = MorphCatalog.FromFwdata(path, withForms: true);
         using var read = BaselineReadCache.Open(path);
-        var oracle = MorphCatalog.FromProject(read.Cache);
+        var oracle = LibLcmCatalog(read.Cache);
         var entries = read.Cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances().ToList();
         Assert.Equal(oracle.Analyses, streamed.Analyses);
         Assert.True(streamed.Analyses > 0);

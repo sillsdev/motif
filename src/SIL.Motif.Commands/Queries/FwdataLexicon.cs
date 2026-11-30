@@ -14,12 +14,12 @@ internal readonly record struct LexiconAnalysis(string Msa, string Entry, string
 /// <summary>
 /// The lexicon fields the readings queries use, read by streaming the <c>.fwdata</c> XML without loading the project through LibLCM:
 /// each entry's analyses and senses, each sense's gloss, and, when asked, the forms by which a person names an entry.
-/// It reads the file as last saved, as the LibLCM read of a private copy did. Like Motif's own LibLCM read it ignores FieldWorks's
+/// It reads the file as last saved, as the LibLCM read of a private copy did. Like LibLCM's own read it ignores FieldWorks's
 /// homograph display settings, and its best analysis alternative leaves out the user-interface steps LibLCM ends with, which depend on the machine.
 /// </summary>
 internal sealed class FwdataLexicon
 {
-    /// <summary>The model version this reader understands; LibLCM migrates an older project on load, so the caller reads those through LibLCM.</summary>
+    /// <summary>The one model version this reader understands; a project of any other is refused by name.</summary>
     internal const string SupportedVersion = "7000072";
 
     private sealed class RawEntry
@@ -282,7 +282,7 @@ internal sealed class FwdataLexicon
 }
 
 /// <summary>The project's model version is not the one the streaming reader reads.</summary>
-internal sealed class UnsupportedModelVersionException(string? version) : Exception($"its model version is {version ?? "unknown"}, not {FwdataLexicon.SupportedVersion}");
+internal sealed class UnsupportedModelVersionException(string? version) : Exception($"its model version is {version ?? "unknown"}, not {FwdataLexicon.SupportedVersion}; open it in FieldWorks once to upgrade it");
 
 /// <summary>One entry as a person names it: the headword shown for it and every form it is written with.</summary>
 internal sealed record LexiconEntry(string Guid, string HeadWord, IReadOnlyList<string> Forms, IReadOnlyList<(string Msa, string Class)> Msas);
