@@ -549,12 +549,13 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
         var seed = Seeded(3);
         WriteFile(seed, seed.Entries[0], "create0.fw.md", asNew: true);
         WriteFile(seed, seed.Entries[1], "update1.fw.md", Regloss);
-        var before = RecordImportCommand.DigestReplans;
+        var replans = new int[1];
+        RecordImportCommand.DigestReplans.Value = replans;
 
         var staged = RecordImportCommand.Run(Dry(seed, "dir-same"));
 
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
-        Assert.Equal(before, RecordImportCommand.DigestReplans);
+        Assert.Equal(0, replans[0]);
         Assert.True(staged.Value!.OperationCount > 0);
     }
 
@@ -578,11 +579,12 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
         var seed = Seeded(3);
         WriteFile(seed, seed.Entries[1], "update1.fw.md", Regloss);
         RecordImportCommand.BeforeStage = () => ChangeGloss(seed.Project, seed.Entries[2], "elsewhere");
-        var before = RecordImportCommand.DigestReplans;
+        var replans = new int[1];
+        RecordImportCommand.DigestReplans.Value = replans;
 
         var outcome = RecordImportCommand.Run(Dry(seed, "dir-elsewhere"));
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
-        Assert.Equal(before + 1, RecordImportCommand.DigestReplans);
+        Assert.Equal(1, replans[0]);
     }
 }

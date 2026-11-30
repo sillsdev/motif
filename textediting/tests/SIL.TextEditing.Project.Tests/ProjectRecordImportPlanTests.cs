@@ -166,6 +166,28 @@ namespace SIL.TextEditing.Project.Tests
         }
 
         [Fact]
+        public void PlanningAFileAlreadyReadGivesThePlanOfItsText()
+        {
+            using var fixture = new ProjectFixture();
+            var w = Build(fixture);
+            var exporter = LexiconExporter(fixture);
+            var importer = new ProjectRecordImporter(exporter);
+            var text = exporter.Export(w.Entry.Guid).Text!;
+
+            var fromText = importer.Plan(text);
+            var read = importer.Read(text);
+            var newObjects = importer.NewObjects(read);
+            var fromRead = importer.Plan(read);
+
+            Assert.Equal(importer.NewObjects(text), newObjects);
+            Assert.Equal(fromText.BaseVerdict, fromRead.BaseVerdict);
+            Assert.Equal(fromText.RecordGuid, fromRead.RecordGuid);
+            Assert.Equal(fromText.IsEmpty, fromRead.IsEmpty);
+            Assert.Equal(fromText.ChangeSet.Changes.Count, fromRead.ChangeSet.Changes.Count);
+            Assert.Equal(fromText.ChangeSet.Refusals.Count, fromRead.ChangeSet.Refusals.Count);
+        }
+
+        [Fact]
         public void PlanningAnEditChangesNothingInTheProjectEither()
         {
             using var fixture = new ProjectFixture();

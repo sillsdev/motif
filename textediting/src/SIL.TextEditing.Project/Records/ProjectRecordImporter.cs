@@ -124,8 +124,21 @@ namespace SIL.TextEditing.Project
         public ProjectRecordPlan Plan(string fileText, WritableFields? writable = null)
         {
             if (fileText == null) throw new ArgumentNullException(nameof(fileText));
+            return Plan(Read(fileText), writable);
+        }
+
+        /// <summary>Reads <paramref name="fileText"/> as this project's schema reads it, so a host that asks <see cref="NewObjects(RecordReadResult)"/> and then plans parses each file once.</summary>
+        public RecordReadResult Read(string fileText)
+        {
+            if (fileText == null) throw new ArgumentNullException(nameof(fileText));
+            return RecordFileReader.Read(fileText, Schema, _exporter.CreateReadOptions());
+        }
+
+        /// <summary>Plans a file already read with <see cref="Read(string)"/> of this importer. The read result is not changed.</summary>
+        public ProjectRecordPlan Plan(RecordReadResult read, WritableFields? writable = null)
+        {
+            if (read == null) throw new ArgumentNullException(nameof(read));
             _exporter.ClearLinked();
-            var read = RecordFileReader.Read(fileText, Schema, _exporter.CreateReadOptions());
             var file = read.Document;
             if (file == null || Schema.Kind(file.Kind) == null)
                 return Whole(file, ProjectRecordBaseVerdict.NotChecked, null, null, read, MapDiagnostics(read, RecordRefusalKind.UnreadableFile, "The text is not a record file of this project's schema."));
@@ -263,8 +276,14 @@ namespace SIL.TextEditing.Project
         public IReadOnlyDictionary<Guid, string> NewObjects(string fileText)
         {
             if (fileText == null) throw new ArgumentNullException(nameof(fileText));
+            return NewObjects(Read(fileText));
+        }
+
+        /// <summary>The objects a file already read with <see cref="Read(string)"/> would create; see <see cref="NewObjects(string)"/>.</summary>
+        public IReadOnlyDictionary<Guid, string> NewObjects(RecordReadResult read)
+        {
+            if (read == null) throw new ArgumentNullException(nameof(read));
             var found = new Dictionary<Guid, string>();
-            var read = RecordFileReader.Read(fileText, Schema, _exporter.CreateReadOptions());
             var file = read.Document;
             if (file == null || Schema.Kind(file.Kind) is not { } kind || file.Base != null || file.Data.Guid is not { } guid) return found;
             if (!IsWholeFile(kind, file) || !IsCreatableKind(kind.Name) || Exists(guid) || GuidProblem(guid) != null) return found;
