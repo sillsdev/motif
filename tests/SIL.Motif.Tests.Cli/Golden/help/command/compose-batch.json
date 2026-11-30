@@ -3,7 +3,7 @@
   "code": "compose-batch",
   "slug": "compose-batch",
   "title": "Compose many intents",
-  "description": "Stages every intent in a JSON file in one Draft with one project load, through the same checks as each composing command alone. If any intent is refused, nothing is added, and both a label and a Rationale are still required before Finalize. Only a person can Apply. The report lists the first 25 operations and says how to read the rest with show.",
+  "description": "Stages every intent in a JSON file in one Draft with one project load, through the same checks as each composing command alone. If any intent is refused nothing is added, and a label and a Rationale are still required before Finalize. The report lists the first 25 operations and says how to read the rest with show; only a person can Apply.",
   "usage": [
     "Usage: motif compose-batch --draft \u003Cname\u003E --project \u003Cfwdata\u003E --intents \u003Cfile.json\u003E [--json]"
   ],

@@ -147,8 +147,10 @@ public sealed class ReleaseSurfaceTests : IDisposable
             .Select(command => command.Name);
 
         Assert.Equal(1, result.ExitCode);
+        // A flag form such as `trial --wait` prints as `trial --project <fwdata> ... --wait`, so each word must appear.
         foreach (var name in releasedNames)
-            Assert.Contains(name, result.Error, StringComparison.Ordinal);
+            foreach (var word in name.Split(' '))
+                Assert.Contains(word, result.Error, StringComparison.Ordinal);
         foreach (var name in developerNames)
         {
             // `reject` also has a Released `--proposal` form, so its Developer line is matched whole.

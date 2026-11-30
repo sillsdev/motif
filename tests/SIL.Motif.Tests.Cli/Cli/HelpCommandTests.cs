@@ -238,7 +238,7 @@ public sealed class HelpCommandTests
         var mcp = Run("help", "mcp", "--full");
         Assert.Equal(0, mcp.ExitCode);
         Assert.Contains("Usage: motif mcp", mcp.Output, StringComparison.Ordinal);
-        Assert.Contains("complete initialization", mcp.Output, StringComparison.Ordinal);
+        Assert.Contains("waiting for initialization", mcp.Output, StringComparison.Ordinal);
         Assert.Contains("Apply is never a tool", mcp.Output, StringComparison.Ordinal);
         Assert.DoesNotContain("Advanced AI", mcp.Output, StringComparison.Ordinal);
         Assert.Contains("A clean exit after standard input reaches EOF means the session ended", mcp.Output,
