@@ -82,7 +82,11 @@ internal sealed class ToolArgs
 
     public string? Optional(string name) =>
         _arguments.TryGetPropertyValue(name, out var node) && node is JsonValue value && value.TryGetValue<string>(out var text)
-            && !string.IsNullOrWhiteSpace(text) ? text.Trim() : null;
+            && !string.IsNullOrWhiteSpace(text) ? Matchable(name, text.Trim()) : null;
+
+    // A word may arrive composed or decomposed; matching is decomposed (ADR 0037).
+    private static string Matchable(string name, string text) =>
+        name is "word" or "words" or "negative_words" or "expect" or "with" or "filter" ? SIL.Motif.Contract.Responses.OutputText.Nfd(text) : text;
 
     public bool RequiredBoolean(string name)
     {
@@ -172,7 +176,7 @@ internal sealed class ToolArgs
         foreach (var item in array)
         {
             if (item is JsonValue value && value.TryGetValue<string>(out var text) && !string.IsNullOrWhiteSpace(text))
-                values.Add(text);
+                values.Add(Matchable(name, text));
             else
                 throw new ToolArgumentException("tool.invalid-argument", $"Every item in '{name}' must be a nonempty string.");
         }
@@ -189,7 +193,7 @@ internal sealed class ToolArgs
         foreach (var item in array)
         {
             if (item is JsonValue value && value.TryGetValue<string>(out var text) && !string.IsNullOrWhiteSpace(text))
-                values.Add(text);
+                values.Add(Matchable(name, text));
             else
                 throw new ToolArgumentException("tool.invalid-argument", $"Every item in '{name}' must be a nonempty string.");
         }

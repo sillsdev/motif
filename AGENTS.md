@@ -432,7 +432,11 @@ site step and uploads bin/Release/media.
 13. Every LibLCM model member must be classified by a generated coverage inventory. Unclassified
     model changes fail CI.
 14. Semantic snapshots must follow LibLCM normalization conventions, including NFD for plain
-    Unicode and NFSC for rich strings.
+    Unicode and NFSC for rich strings. Text is NFD inside Motif (matching, keys, the parser, as in FieldWorks'
+    `ParserWorker`) and NFC at every boundary a person or agent sees (JSON, files Motif writes, display, as
+    FieldWorks saves `.fwdata`); input in either form is accepted and normalized before comparison. The one
+    output step is `OutputText` (`ProjectionJson`, `ReviewJson` and the CLI writer use it); never write a word
+    to a person or agent without it, and never change an internal key to NFC.
 15. The runner is storage-agnostic. Do not add Git, database, review, permission, or hosting logic.
 16. Do not vendor or submodule LibLCM. Use pinned packages with a documented local-package override.
 17. **Every ADR opens with one or two sentences a non-specialist can read**,

@@ -480,7 +480,7 @@ public static class HandoffCommand
                     var handoffMarkdown = HandoffWriter.BuildHandoffMarkdown(
                         request.Assess, sampleTextKey ?? "text", sampleWord, handoffTrace is not null,
                         request.SelectedTrace is not null, request.WarningScope, openRequests.Length > 0, timingNote);
-                    File.WriteAllText(Path.Combine(incoming, HandoffWriter.HandoffMarkdownFileName), handoffMarkdown);
+                    File.WriteAllText(Path.Combine(incoming, HandoffWriter.HandoffMarkdownFileName), OutputText.Nfc(handoffMarkdown));
 
                     return null;
                 }, includeTrace: handoffTrace is not null);

@@ -113,6 +113,9 @@ internal static int Run(
     Action<string, Action<string>?> startRunner,
     Func<AssessRequest, CommandOutcome<AssessCommandResponse>>? assess = null)
 {
+    // What a person or agent reads is composed text (NFC); matching stays decomposed (ADR 0037).
+    output = OutputText.Displaying(output);
+    error = OutputText.Displaying(error);
     using var ambient = AmbientEnvironment.Push(environment);
     using var storeUpgrades = StoreUpgradeNotices.Begin();
     void NoteStoreUpgrades() => StoreUpgradeReport.Apply(storeUpgrades.Notices, new CommandResult(1, string.Empty), false, error);
@@ -3182,7 +3185,7 @@ try
             }
             var rejectionAt = flags.GetValueOrDefault("at");
             result = RunWithConsoleCancellation(token => RenderCommand(RejectionTraceQuery.Parse(
-                new ParseTraceRequest(rejectionProject, positionals[0], rejectionAt, rejectionMax), token)));
+                new ParseTraceRequest(rejectionProject, OutputText.Nfd(positionals[0]), rejectionAt, rejectionMax), token)));
             break;
         }
 
@@ -3202,7 +3205,7 @@ try
                 return Usage("Usage: motif " + UsageLineFor("forms explain"), asJson);
             int? formsTimeout = timeoutText is null ? null : int.Parse(timeoutText, CultureInfo.InvariantCulture);
             long? formsMaxWork = workText is null ? null : long.Parse(workText, CultureInfo.InvariantCulture);
-            var formsRequest = new FormsExplainRequest(formsProject, wordFlag is null ? positionals[1] : null,
+            var formsRequest = new FormsExplainRequest(formsProject, wordFlag is null ? OutputText.Nfd(positionals[1]) : null,
                 ReadRepeatedFlagValues(flags, "with"), wordFlag, flags.GetValueOrDefault("at"), formsTimeout, formsMaxWork);
             result = RunWithConsoleCancellation(token => RenderCommand(FormsExplainQuery.Explain(formsRequest, token)));
             break;
@@ -3216,7 +3219,7 @@ try
                 return Usage("Usage: motif " + UsageLineFor("why-not"), asJson);
             var whyNotAt = flags.GetValueOrDefault("at");
             result = RunWithConsoleCancellation(token => RenderCommand(WhyNotQuery.Explain(
-                new WhyNotRequest(whyNotProject, positionals[0], ReadRepeatedFlagValues(flags, "expect"), whyNotAt), token)));
+                new WhyNotRequest(whyNotProject, OutputText.Nfd(positionals[0]), ReadRepeatedFlagValues(flags, "expect"), whyNotAt), token)));
             break;
         }
 
@@ -4187,6 +4190,8 @@ static (Dictionary<string, string> Flags, List<string> Positionals, IReadOnlyLis
             else
             {
                 var value = tokens[++i];
+                // A word a caller types or pastes may be composed or decomposed; matching is decomposed (ADR 0037).
+                if (name is "word" or "with" or "expect" or "filter") value = OutputText.Nfd(value);
                 var joins = name is "assessment" or "expect" or "job" or "with" or "twin" || (name == "corpus" && joinRepeatedCorpus);
                 flags[name] = joins && flags.TryGetValue(name, out var previous)
                     ? previous + "\n" + value
