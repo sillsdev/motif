@@ -5,7 +5,7 @@
   "title": "Read phonology check results",
   "description": "Reads the stored result of one advisory phonology check as a page of per-example summaries or one complete example. It reads stored evidence without capturing a project or running PanGloss.",
   "usage": [
-    "Usage: motif phonology-examples results --project \u003Cfwdata\u003E \u003CassessmentId\u003E [--page-size \u003Cn\u003E] [--continuation \u003Ccursor-json\u003E] [--json]",
+    "Usage: motif phonology-examples results --project \u003Cfwdata\u003E \u003CassessmentId\u003E [--limit \u003C1-100\u003E] [--cursor \u003Cc\u003E] [--json]",
     "Usage: motif phonology-examples results --project \u003Cfwdata\u003E \u003CassessmentId\u003E --example \u003CexampleId\u003E [--out \u003Cpath.json\u003E] [--json]"
   ],
   "surface": "Released",

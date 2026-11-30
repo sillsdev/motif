@@ -5,7 +5,7 @@
   "title": "Group words by stem",
   "description": "Lists the word types of the project\u0027s Texts that end or start in a string, or match a pattern, grouped by candidate stem, and marks each stem known, fitting or not fitting. It reads and never writes.",
   "usage": [
-    "Usage: motif group \u003Csuffix|prefix\u003E --project \u003Cfwdata\u003E (--ending \u003Ctext\u003E | --start \u003Ctext\u003E | --pattern \u003Cregex\u003E) [--parse-state parsed|unparsed|approved|all] [--limit \u003C1-200\u003E] [--page \u003CN\u003E] [--min-stem \u003CN\u003E] [--fold \u003Cset\u003E] [--as-of baseline|\u003CproposalId\u003E] [--format table|json] [--json]"
+    "Usage: motif group \u003Csuffix|prefix\u003E --project \u003Cfwdata\u003E (--ending \u003Ctext\u003E | --start \u003Ctext\u003E | --pattern \u003Cregex\u003E) [--parse-state parsed|unparsed|approved|all] [--limit \u003C1-200\u003E] [--cursor \u003Cc\u003E] [--min-stem \u003CN\u003E] [--fold \u003Cset\u003E] [--as-of baseline|\u003CproposalId\u003E] [--format table|json] [--json]"
   ],
   "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/group/"

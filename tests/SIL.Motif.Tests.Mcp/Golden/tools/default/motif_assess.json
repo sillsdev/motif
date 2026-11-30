@@ -19,11 +19,9 @@
         "type": "string",
         "description": "A stored Assessment id from an earlier result: page its words instead of measuring again."
       },
-      "offset": {
-        "type": "integer",
-        "description": "Words to skip when paging. Default 0.",
-        "minimum": 0,
-        "maximum": 10000000
+      "cursor": {
+        "type": "string",
+        "description": "Opaque cursor from a previous response\u0027s nextCursor; omit for the first page."
       },
       "no_background": {
         "type": "boolean",

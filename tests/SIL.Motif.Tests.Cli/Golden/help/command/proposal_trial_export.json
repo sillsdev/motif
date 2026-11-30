@@ -5,7 +5,7 @@
   "title": "Read a Trial export",
   "description": "Finds the retained evidence file for an exact Trial job. The file contains the observed forms and Readings on both sides, the completion counts and the provenance used to measure the Trial.",
   "usage": [
-    "Usage: motif proposal trial export \u003CjobId\u003E --project \u003Cfwdata\u003E [--at \u003Cdigest\u003E] [--page \u003CN\u003E] [--json]"
+    "Usage: motif proposal trial export \u003CjobId\u003E --project \u003Cfwdata\u003E [--at \u003Cdigest\u003E] [--cursor \u003Cc\u003E] [--limit \u003Cn\u003E] [--json]"
   ],
   "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/proposal-trial-export/"

@@ -41,15 +41,9 @@
         "type": "boolean",
         "description": "With records: list only the files the import refused."
       },
-      "offset": {
-        "type": "integer",
-        "description": "How many rows to skip; a result that was cut names the offset of the next page as nextOffset.",
-        "minimum": 0,
-        "maximum": 2147483647
-      },
-      "all": {
-        "type": "boolean",
-        "description": "Return every row instead of one page; the page size is limit, or the default, without it."
+      "cursor": {
+        "type": "string",
+        "description": "Opaque cursor from a previous response\u0027s nextCursor; omit for the first page."
       },
       "detail": {
         "type": "string",
