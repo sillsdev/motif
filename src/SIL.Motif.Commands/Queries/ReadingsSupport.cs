@@ -98,12 +98,16 @@ internal sealed class CatalogRead
     private string? _path;
     private bool _withForms;
 
+    /// <summary>How many times the file was actually read; a test counts them.</summary>
+    public int Loads { get; private set; }
+
     /// <summary>The catalog of the project, as <see cref="MorphCatalog.Load"/> reads it, reusing this call's earlier read of the same file.</summary>
     public MorphCatalog? Load(string? projectPath, string? grammarPath, out string? failure, bool withForms)
     {
         var path = !string.IsNullOrWhiteSpace(projectPath) ? projectPath : grammarPath;
         if (_catalog is not null && string.Equals(path, _path, StringComparison.Ordinal) && (_withForms || !withForms)) { failure = null; return _catalog; }
         var loaded = MorphCatalog.Load(projectPath, grammarPath, out failure, withForms);
+        Loads++;
         if (loaded is not null) { _catalog = loaded; _path = path; _withForms = withForms; }
         return loaded;
     }

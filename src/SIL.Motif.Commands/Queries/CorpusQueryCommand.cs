@@ -213,7 +213,7 @@ public static class CorpusQueryCommand
                 var formEntries = new Dictionary<string, string?>(StringComparer.Ordinal);
                 var projectStart = clock.Elapsed.TotalMilliseconds;
                 if (needsClasses && loaded is null)
-                    {
+                {
                     var withForms = seqItems.Any(item => item.NeedsLexiconForm);
                     loaded = read is null ? MorphCatalog.Load(request.ProjectPath, request.GrammarPath, out catalogFailure, withForms)
                         : read.Load(request.ProjectPath, request.GrammarPath, out catalogFailure, withForms);

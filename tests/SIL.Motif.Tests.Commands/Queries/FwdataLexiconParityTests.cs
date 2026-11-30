@@ -156,12 +156,36 @@ public sealed class FwdataLexiconParityTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void ABatchOfBlocksReadsTheFileOnceUntilOneNeedsTheForms()
+    {
+        var path = Synthetic();
+        var read = new CatalogRead();
+        Assert.NotNull(read.Load(path, null, out _, withForms: false));
+        Assert.NotNull(read.Load(path, null, out _, withForms: false));
+        Assert.Equal(1, read.Loads);
+        Assert.NotNull(read.Load(path, null, out _, withForms: true)?.Forms);
+        Assert.Equal(2, read.Loads);
+        Assert.NotNull(read.Load(path, null, out _, withForms: true));
+        Assert.NotNull(read.Load(path, null, out _, withForms: false));
+        Assert.Equal(2, read.Loads);
+        var other = CopyOf(path);
+        try
+        {
+            Assert.NotNull(read.Load(other, null, out _, withForms: false));
+            Assert.Equal(3, read.Loads);
+        }
+        finally { Directory.Delete(Path.GetDirectoryName(other)!, recursive: true); }
+    }
+
+    [Fact]
     public void AGlossStoredDecomposedReadsAsLibLcmReadsIt()
     {
         var copy = CopyOf(Synthetic());
         try
         {
-            File.WriteAllText(copy, File.ReadAllText(copy).Replace(">eat \u00e9<", ">eat e\u0301<", StringComparison.Ordinal));
+            var original = File.ReadAllText(copy);
+            Assert.Contains(">eat \u00e9<", original);
+            File.WriteAllText(copy, original.Replace(">eat \u00e9<", ">eat e\u0301<", StringComparison.Ordinal));
             AssertParity(copy);
         }
         finally { Directory.Delete(Path.GetDirectoryName(copy)!, recursive: true); }

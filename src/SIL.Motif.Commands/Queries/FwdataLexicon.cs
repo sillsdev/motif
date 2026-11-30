@@ -96,14 +96,14 @@ internal sealed class FwdataLexicon
         if (reader.Name != "languageproject") throw new InvalidDataException("it is not a FieldWorks project file");
         var version = reader.GetAttribute("version");
         if (version != SupportedVersion) throw new UnsupportedModelVersionException(version);
-        var objectIds = withForms ? new HashSet<string>(StringComparer.OrdinalIgnoreCase) : null;
+        var objectIds = withForms ? new List<Guid>() : null;
         reader.Read();
         while (!reader.EOF)
         {
             if (reader.NodeType != XmlNodeType.Element || reader.Name != "rt") { reader.Read(); continue; }
             var cls = reader.GetAttribute("class") ?? "";
             var guid = reader.GetAttribute("guid") ?? "";
-            objectIds?.Add(guid);
+            if (objectIds is not null && Guid.TryParse(guid, out var objectId)) objectIds.Add(objectId);
             switch (cls)
             {
                 case "LexEntry":
@@ -191,7 +191,7 @@ internal sealed class FwdataLexicon
         if (!withForms) return lexicon;
         var known = entries.Select(entry => new LexiconEntry(entry.Guid, HeadWordOf(entry, forms, affixMarks, vernacularWss),
             FormsOf(entry, forms), [.. entry.Msas.Select(msa => (msa, msaClass.GetValueOrDefault(msa) ?? ""))])).ToList();
-        return new FwdataLexicon { Analyses = rows, Forms = new LexiconForms(known, objectIds!.Contains) };
+        return new FwdataLexicon { Analyses = rows, Forms = new LexiconForms(known, KnownIds(objectIds!)) };
     }
 
     // LibLCM hands back text in NFD, and the file holds NFC.
@@ -232,6 +232,13 @@ internal sealed class FwdataLexicon
         }
         if (entry.Homograph > 0) text += entry.Homograph.ToString(CultureInfo.InvariantCulture);
         return text.Normalize(NormalizationForm.FormD);
+    }
+
+    private static Func<string, bool> KnownIds(List<Guid> ids)
+    {
+        var sorted = ids.ToArray();
+        Array.Sort(sorted);
+        return text => Guid.TryParse(text, out var id) && Array.BinarySearch(sorted, id) >= 0;
     }
 
     private static List<string> FormsOf(RawEntry entry, Dictionary<string, RawForm> forms)
