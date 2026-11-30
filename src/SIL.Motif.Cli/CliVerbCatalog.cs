@@ -628,6 +628,16 @@ public static class CliVerbCatalog
             }),
 
         new CliVerbDescriptor(
+            "Trace", "forms", "forms transduce",
+            new[]
+            {
+                "forms transduce --from <ws> --to <ws> --converter <icu-id> --project <fwdata> [--overwrite] [--write --draft <name>] [--json]",
+                "Fills the --to writing system's forms from the --from forms with an ICU transliterator such as Tamil-Latin, once, as FieldWorks' Bulk Edit,",
+                "Transduce does: lexeme forms, allomorphs, phoneme codes and wordforms. Without --write it only counts what it would fill, skip (the target already",
+                "holds text, kept unless --overwrite, or already equals the result) and fail (the converter gave nothing). --write stages the writes in the Draft; a person Applies.",
+            }),
+
+        new CliVerbDescriptor(
             "Handoff", "handoff", "handoff",
             new[]
             {

@@ -76,6 +76,9 @@ public static partial class SnapshotFields
     /// <summary>Whether one wordform exists in the project and the form it was authored with; never the whole inventory.</summary>
     public const string LangProjectWordforms = "analysis/langProject/wordforms";
 
+    /// <summary>One wordform's spelling in each writing system; never the rest of the wordform.</summary>
+    public const string WfiWordformForm = "analysis/wfiWordform/form";
+
     /// <summary>One Text's identity, name, paragraph, segment and occurrence bindings; never every Text.</summary>
     public const string LangProjectTexts = "texts/langProject/texts";
 

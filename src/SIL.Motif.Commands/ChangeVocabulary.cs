@@ -186,6 +186,7 @@ public static class ChangeVocabulary
             ["SetNotOnClitics"] = ("Change rules on clitics", "Choose whether sound rules also apply to a word with its clitic"),
             ["SetCharacterClass"] = ("Change character class", "Make characters of a writing system word-forming or punctuation"),
             ["AddVernacularWritingSystem"] = ("Add vernacular writing system", "Add a vernacular writing system to the project"),
+            ["TransduceForms"] = ("Fill forms by converting", "Fill one writing system's forms from another's with a script converter"),
             ["SetDefaultVernacular"] = ("Change default vernacular", "Make a vernacular writing system the project's default"),
             ["RewriteLexemeForm"] = ("Change lexeme form", "Rewrite the lexeme form of existing entries"),
             ["EditDerivationalAffixRestriction"] = ("Restrict derivational affix", "Restrict the stems a derivational affix attaches to"),

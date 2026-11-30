@@ -156,6 +156,7 @@ public static class CommandTextRenderer
             WhyNotResponse r => WhyNotRenderer.Render(r),
             WhyLostResponse r => WhyLostRenderer.Render(r),
             FormsExplainResponse r => FormsExplainMarkdown.Render(r),
+            FormsTransduceResponse r => RenderFormsTransduce(r),
             GenerateBatchResponse r => GenerateBatchMarkdown.Render(r),
             FormsQueryResponse r => RenderFormsQuery(r),
             GrammarReadResponse r => GrammarReadTextRenderer.Render(r),
@@ -1151,6 +1152,20 @@ public static class CommandTextRenderer
         if (cursor is null) return;
         builder.Append("Next page: --cursor ");
         builder.AppendLine(cursor);
+    }
+
+    private static string RenderFormsTransduce(FormsTransduceResponse r)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine(r.Written
+            ? $"Staged {r.Filled} writes of '{r.To}' from '{r.From}' with {r.Converter} in Draft '{r.Draft}'; Finish it, Dry Run, Trial and Apply."
+            : $"Dry run: {r.Filled} forms of '{r.To}' would be filled from '{r.From}' with {r.Converter}; nothing was written (add --write --draft <name>).");
+        sb.AppendLine($"  filled {r.Filled}, skipped {r.Skipped}, failed {r.Failed}");
+        foreach (var kind in r.ByKind)
+            sb.AppendLine($"  {kind.Kind}: filled {kind.Filled}, skipped {kind.Skipped}, failed {kind.Failed}");
+        foreach (var example in r.Examples)
+            sb.AppendLine($"  {example.Kind}: {example.Source} -> {example.Result}");
+        return sb.ToString();
     }
 
     private static string RenderProjectWordForming(ProjectWordFormingResponse r)
