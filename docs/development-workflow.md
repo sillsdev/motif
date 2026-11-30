@@ -154,8 +154,9 @@ Standing orders from the owner (2026-11-26). The landing lead acts on these with
   is `git ls-remote origin 'refs/heads/gh-readonly-queue/*'`). Dequeue and requeue an entry that is
   UNMERGEABLE or was dropped. Rebase your own pull-request branches and push with `--force-with-lease`;
   never force-push another team's branch, tell its owner instead.
-- **A Windows-only failure does not stop merging.** The Windows job runs on every pull request and queue group,
-  but it is not a required check: only the Linux and macOS jobs are (owner, 2026-11-26). A red Windows job is
+- **A Windows-only or macOS-only failure does not stop merging.** The Windows and macOS jobs run on every pull request
+  but not in the queue, and they are not required checks: only the Linux job, `build-and-test (ubuntu-22.04, linux-x64)`,
+  is (owner, 2026-11-30; before that macOS was required too). A red Windows or macOS job is
   still read. Fix it separately, in its own issue and pull request, but don't hold the queue for it. A known flake
   on any platform, in a test outside the diff, is requeued and fixed the same way.
 - **A failure in a file the pull request touches is that pull request's to fix.** Don't requeue it.
@@ -202,5 +203,5 @@ build-order, and ticket-shape assumptions, and adds Motif's authority, vocabular
 constraints. The source root instructions are context, not binding on Motif. The source checkout and
 SHA are provenance, not a live dependency.
 
-- **macOS runs only in the merge queue** (owner, 2026-11-26). On a pull request the macOS jobs report a placeholder success; enqueue once the Linux job is green, and the queue group runs the real macOS build; the macOS release check runs on main.
-- **Quarantine a flake when it's filed** (owner, 2026-11-26): tag it `[Trait("Quarantine", "#NNN")]`; it runs in the non-required `quarantined-tests` job until its fix PR removes the trait. Never quarantine a test the PR's own diff touches.
+- **Windows and macOS run on pull requests, the merge queue runs Linux only** (owner, 2026-11-30). A red macOS or Windows job on a pull request is read but does not block the queue. `ci` has no run on the push to main: the queue's run tested that exact commit. A change that touches only prose reports every check without building. `package` runs its release checks on a pull request only when a packaging-relevant path changed.
+- **Quarantine a flake when it's filed** (owner, 2026-11-26): tag it `[Trait("Quarantine", "#NNN")]`; it runs in the non-failing `Test (quarantined tests only)` step of each pull request's `build-and-test` jobs (not in the queue) until its fix PR removes the trait. Never quarantine a test the PR's own diff touches.
