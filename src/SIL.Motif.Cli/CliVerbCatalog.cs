@@ -735,7 +735,7 @@ public static class CliVerbCatalog
         new CliVerbDescriptor("Commands", "hypothesis", "hypothesis add",
             new[] { "hypothesis add --project <fwdata> --file <hypothesis.json> [--json]" }),
         new CliVerbDescriptor("Commands", "hypothesis", "hypothesis test",
-            new[] { "hypothesis test <H-n> --project <fwdata> --file <control-test.json> [--command <text>] [--json]" }),
+            new[] { "hypothesis test <H-n> --project <fwdata> --file <control.json> [--command <text>] [--json]" }),
         new CliVerbDescriptor("Commands", "hypothesis", "hypothesis decide",
             new[]
             {

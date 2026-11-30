@@ -12,7 +12,7 @@
    Incomplete evidence, limitations, named losses. No red flags means only not bad, never good. An incomplete
    search is not a rejection. Page with `--cursor` and `--limit`.
 5. Page failures and retained cases, unchanged ones included: `motif proposal trial delta` for Reading changes;
-   `motif difference produce --proposal <id> --text <guid>` against FieldWorks decisions, then
+   `motif difference produce --project <p>.fwdata --proposal <id> --text <guid>` against FieldWorks decisions, then
    `motif difference show`. MCP `motif_difference` (default). Request a case trace only when it would help, and
    keep that diagnostic apart from batch evidence.
 6. Measure a word list against the Baseline: `motif assess <p>.fwdata --words work.tsv`. MCP `motif_assess` (default).

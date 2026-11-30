@@ -7,4 +7,4 @@
 2. Add the replacement with the same `compose-*` verb ([draft.md](draft.md)).
 3. Repeat Dry Run, Trial and the report review ([trial-and-gate.md](trial-and-gate.md)).
 4. A word that lost a Reading: `motif proposal why-lost <word> --project <p>.fwdata --proposal <proposalId>`.
-5. Update the Rationale (`motif proposal rationale`) so it matches the revised Proposal.
+5. Update the Rationale (`motif proposal rationale <proposalId> --project <p>.fwdata`) so it matches the revised Proposal.

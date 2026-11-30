@@ -19,5 +19,5 @@
      MCP `motif_query` (default). For questions about a corpus, use the table in
      `grammar-discovery-loop/references/question-command-table.md`.
 6. `motif list requests --project <p>.fwdata` lists what the linguist asked an assistant to do (open ones
-   first). Start a Draft for one with `motif new ... --request <requestId>`. MCP `motif_list_requests` (default).
+   first). Start a Draft for one with `motif new --project <p>.fwdata --draft <name> --request <requestId>`. MCP `motif_list_requests` (default).
 7. `motif proposals --project <p>.fwdata` shows Proposals already open. MCP `motif_proposals` (default).

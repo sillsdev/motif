@@ -1,4 +1,4 @@
-# Reading a control-test result
+# Reading a rule-hypothesis-test result
 
 Thresholds are provisional. The defaults (20 hits, 2x the best control) come from two calibration cases;
 re-fit them when a third case exists and write the new values here.

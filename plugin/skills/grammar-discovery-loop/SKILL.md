@@ -22,7 +22,7 @@ the New Testament (discovery, held-out, dev), the live grammar and speakers.
 
 ## Steps
 
-Each step names its verb; `motif help <verb>` gives the syntax.
+Each step names its verb; `motif help <verb>` gives the syntax. Project commands take `--project <p>.fwdata`.
 0. **Orthography and segments** (scripts with combining signs). One segment inventory and one normal form before
    any import; queries compose to NFC, so one pattern gives one count. Done when each vowel sign is a named segment.
    [references/mine-and-neighbour.md](references/mine-and-neighbour.md)
@@ -38,11 +38,11 @@ Each step names its verb; `motif help <verb>` gives the syntax.
 4. **Test:** run `rule-hypothesis-test`; it returns PASS, FAIL or UNDECIDED with numbers, then record it with
    `motif hypothesis test <H-n> --project <p>.fwdata --file control.json`.
 5. **Ask speakers** only what the corpus cannot settle, in batches of 5-10 word judgements; record each with
-   `motif hypothesis answer`. [references/ask-speakers.md](references/ask-speakers.md)
+   `motif hypothesis answer --project <p>.fwdata`. [references/ask-speakers.md](references/ask-speakers.md)
 6. **Encode default-first**: the rule is the default, the minority is tagged by the encoding that tags the
    fewest objects. A list only after a FAIL on record or for a lexical fact.
    [references/encode-and-record.md](references/encode-and-record.md)
-7. **Update the Guide in the same Proposal** (`motif guide edit`), then record: `hypothesis link`, `hypothesis decide`.
+7. **Update the Guide in the same Proposal** (`motif guide edit --project <p>.fwdata`), then `hypothesis link` and `hypothesis decide` (both with `--project`).
    Read [references/gdr-sync.md](references/gdr-sync.md) and [references/black-guidance.md](references/black-guidance.md) first.
 8. **Sweep weekly**: disable, Trial, bisect, delete what a rule context already implies.
    [references/encode-and-record.md](references/encode-and-record.md)
