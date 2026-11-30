@@ -155,7 +155,7 @@ Standing orders from the owner (2026-11-26). The landing lead acts on these with
   UNMERGEABLE or was dropped. Rebase your own pull-request branches and push with `--force-with-lease`;
   never force-push another team's branch, tell its owner instead.
 - **A Windows-only or macOS-only failure does not stop merging.** The Windows and macOS jobs run on every pull request
-  but not in the queue, and they are not required checks: only the Linux job, `build-and-test (ubuntu-22.04, linux-x64)`,
+  (as skipped placeholders that report success when the change is docs-only) but not in the queue, and they are not required checks: only the Linux job, `build-and-test (ubuntu-22.04, linux-x64)`,
   is (owner, 2026-11-30; before that macOS was required too). A red Windows or macOS job is
   still read. Fix it separately, in its own issue and pull request, but don't hold the queue for it. A known flake
   on any platform, in a test outside the diff, is requeued and fixed the same way.
