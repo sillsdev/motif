@@ -32,12 +32,18 @@ internal static class TrialDeltaCli
         if (expectationRefusal is not null) return CommandTextRenderer.Render(CommandOutcome<ReadingDelta>.Refused(expectationRefusal), asJson);
         if (held is not null)
         {
-            if (flags.ContainsKey("write-manifests")) return Fail(out usage, "usage");
+            var draftDirectory = flags.GetValueOrDefault("write-manifests");
+            if (draftDirectory is "true" or "") return Fail(out usage, "usage");
             var receiptPath = flags.GetValueOrDefault("write-receipt");
             if (receiptPath is "true" or "") return Fail(out usage, "usage");
+            // A rerun replaces the drafts it left, so reviewed drafts passed back are copied to another name first.
+            if (draftDirectory is not null && new[] { "expect-retired", "expect-added" }.Any(name => flags.TryGetValue(name, out var given) &&
+                given is not ("true" or "") && Path.GetFileName(given).StartsWith(TrialReadingDelta.DraftPrefix, StringComparison.Ordinal) &&
+                SameDirectory(Path.GetDirectoryName(Path.GetFullPath(given))!, draftDirectory)))
+                return Fail(out usage, "usage");
             var alias = flags.GetValueOrDefault("alias-created", "true");
             if (alias is not ("true" or "false")) return Fail(out usage, "usage");
-            var checkedDelta = TrialReadingDelta.Check(request, held, new ManifestOptions(alias == "true", flags.GetValueOrDefault("keep-case") == "true"), receiptPath);
+            var checkedDelta = TrialReadingDelta.Check(request, held, new ManifestOptions(alias == "true", flags.GetValueOrDefault("keep-case") == "true"), receiptPath, draftDirectory);
             var printed = CommandTextRenderer.Render(checkedDelta, asJson);
             // A gate that is not green fails the command, so a script reads the exit code; the state is in the result.
             return printed.ExitCode == 0 && checkedDelta.Value?.Expectations is { State: not ReadingExpectationStates.Green } gate
@@ -96,5 +102,11 @@ internal static class TrialDeltaCli
     {
         usage = value;
         return null;
+    }
+
+    private static bool SameDirectory(string left, string right)
+    {
+        static string Normal(string path) => Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        return string.Equals(Normal(left), Normal(right), OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
     }
 }

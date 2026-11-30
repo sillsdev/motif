@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Review;
@@ -7,6 +8,12 @@ using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Store;
 
 namespace SIL.Motif.Commands.Review;
+
+/// <summary>A declared gate word set with its role and its words, in NFC and ordinal order.</summary>
+/// <param name="Id">The set's id.</param>
+/// <param name="Role">The declared role.</param>
+/// <param name="Words">The set's words.</param>
+internal sealed record ResolvedGateSet(string Id, string Role, IReadOnlyList<string> Words);
 
 /// <summary>
 /// States which words the expectations speak for that the Trial never measured: the project's declared gate word sets,
@@ -25,32 +32,36 @@ internal static class TrialCoverage
     /// <summary>The set id a gap reports for the siblings the Trial sampled.</summary>
     internal const string SiblingsSet = "siblings";
 
+    /// <summary>The comparer that decides whether two spellings are one word: strict when the project keeps case.</summary>
+    internal static StringComparer Comparer(bool keepCase) => keepCase ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
+
     /// <summary>A gap naming <paramref name="required"/> words that <paramref name="measured"/> lacks, or null when none lack.</summary>
-    internal static ReadingCoverageGap? Gap(string set, IEnumerable<string> required, IReadOnlySet<string> measured)
+    /// <remarks><paramref name="measured"/> must use <see cref="Comparer"/> for the same <paramref name="keepCase"/>.</remarks>
+    internal static ReadingCoverageGap? Gap(string set, IEnumerable<string> required, IReadOnlySet<string> measured, bool keepCase)
     {
-        var missing = required.Select(word => word.Normalize(NormalizationForm.FormC)).Distinct(StringComparer.OrdinalIgnoreCase)
+        var missing = required.Select(word => word.Normalize(NormalizationForm.FormC)).Distinct(Comparer(keepCase))
             .Where(word => !measured.Contains(word)).Order(StringComparer.Ordinal).ToArray();
         return missing.Length == 0 ? null : new ReadingCoverageGap(set, missing.Length, [.. missing.Take(SampleSize)]);
     }
 
     /// <summary>
-    /// The gaps of the project's declared gate word sets, read as they stand now: a manifest set from its file, a
-    /// Selection set as the Trial's own capture resolves it. Empty when the project declares no gate. The problem is set
-    /// when a declared set cannot be read, which no Trial can then be held to.
+    /// The project's declared gate word sets as they stand now: a manifest set from its file, a Selection set as the
+    /// Trial's own capture resolves it. Empty when the project declares no gate. The problem is set when a declared set
+    /// cannot be read, which no Trial can then be held to.
     /// </summary>
-    internal static (IReadOnlyList<ReadingCoverageGap> Gaps, string? Problem) Declared(MotifDatabase database,
-        ProjectLocator project, IReadOnlySet<string> measured)
+    internal static (IReadOnlyList<ResolvedGateSet> Sets, string? Problem) Resolve(MotifDatabase database, ProjectLocator project)
     {
         try
         {
             var configuration = new ProjectConfigurationReader().Read(project);
             if (configuration.GateWordSets is not { Count: > 0 } ids) return ([], null);
             var configurationPath = ProjectConfigurationReader.PathFor(project);
-            var gaps = new List<ReadingCoverageGap>();
+            var sets = new List<ResolvedGateSet>();
             CurrentEvidenceSnapshot? evidence = null;
             foreach (var id in ids.Order(StringComparer.Ordinal))
             {
-                var set = configuration.ReviewWordSets.Single(item => item.Id == id);
+                var set = configuration.ReviewWordSets.SingleOrDefault(item => item.Id == id);
+                if (set is null) return ([], $"The declared gate set '{id}' is not a review word set of the project.");
                 IEnumerable<string> words;
                 if (set.Manifest is not null)
                     words = ReviewWordSetManifestReader.Read(set.ResolveManifestPath(configurationPath)!, set.Role).Members
@@ -62,7 +73,7 @@ internal static class TrialCoverage
                     if (evidence is null)
                     {
                         var current = CurrentEvidenceQuery.ReadCurrentEvidence(database, project, includeResolvedReadings: false,
-                            includeWordContext: false);
+                            includeWordContext: false, includeDefaultSelection: false);
                         if (!current.Succeeded || current.Value!.ProjectSummary is null)
                             return ([], $"The words of the declared gate set '{id}' cannot be read: the project has no current Baseline.");
                         evidence = current.Value;
@@ -71,15 +82,41 @@ internal static class TrialCoverage
                     if (!resolved.Succeeded) return ([], $"The words of the declared gate set '{id}' cannot be read: {resolved.Refusal!.Message}");
                     words = resolved.Value!.Selection.Words;
                 }
-                if (Gap(id, words, measured) is { } gap) gaps.Add(gap);
+                sets.Add(new ResolvedGateSet(id, set.Role, [.. words.Select(word => word.Normalize(NormalizationForm.FormC))
+                    .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)]));
             }
-            return (gaps, null);
+            return (sets, null);
         }
         catch (Exception exception) when (exception is ProjectConfigurationException or IOException or UnauthorizedAccessException
-            or InvalidOperationException)
+            or InvalidOperationException or JsonException or InvalidDataException or FormatException)
         {
             return ([], "The project's declared gate word sets could not be read: " + exception.Message);
         }
+    }
+
+    /// <summary>The words the Trial was asked to sample as siblings, in NFC and ordinal order; empty when it sampled none.</summary>
+    internal static IReadOnlyList<string> SampledSiblings(MotifDatabase database, SIL.Motif.Contract.Jobs.JobRecord job) =>
+        SIL.Motif.Worker.Jobs.TrialJobInput.Parse(job.InputJson).Siblings is { } input
+            ? [.. SIL.Motif.Worker.Jobs.JobWordLists.Read(database, input.Words).Select(word => word.Normalize(NormalizationForm.FormC))
+                .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)]
+            : [];
+
+    /// <summary>The gaps of the resolved gate sets: the words each names that <paramref name="measured"/> lacks.</summary>
+    internal static IReadOnlyList<ReadingCoverageGap> Gaps(IEnumerable<ResolvedGateSet> sets, IReadOnlySet<string> measured,
+        bool keepCase) => [.. sets.Select(set => Gap(set.Id, set.Words, measured, keepCase)).OfType<ReadingCoverageGap>()];
+
+    /// <summary>
+    /// A digest of the gate a receipt vouches for: each resolved set's id, role and words, and the sampled siblings.
+    /// Apply recomputes it, so a manifest, Selection or configuration edited after the receipt is refused.
+    /// </summary>
+    internal static string GateDigest(IEnumerable<ResolvedGateSet> sets, IEnumerable<string> siblings)
+    {
+        var text = new StringBuilder();
+        foreach (var set in sets.OrderBy(item => item.Id, StringComparer.Ordinal))
+            text.Append(set.Id).Append('\u001e').Append(set.Role).Append('\u001e').Append(string.Join('\u001f', set.Words)).Append('\n');
+        text.Append("siblings\u001e").Append(string.Join('\u001f', siblings.Select(word => word.Normalize(NormalizationForm.FormC))
+            .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)));
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString()))).ToLowerInvariant();
     }
 
     /// <summary>The reason a Trial that left declared words unmeasured cannot be held to the expectations.</summary>

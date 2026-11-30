@@ -59,6 +59,8 @@ selection = "Gold words"
 
 Save that Selection before running a Trial. To use a review word-set JSONL manifest instead, replace `selection` with `manifest = "gold.jsonl"`; relative paths resolve beside the TOML file. The list must be nonempty and name distinct declared review sets. An absent `[gate]` refuses Autonomous Apply with `apply.gate-undeclared`; it does not imply a default gate. `config show --json` reports the required ids as `gateWordSets` when declared and omits that field otherwise.
 
+A set's `role` is `regression` or `reference` for gold words, `negative` for known non-words or `control` for exact-spelling positive controls; `proposal trial delta` holds each to the delta (see its page).
+
 Required sets are measured even with `trial --review-set none`. The Trial freezes their source, membership, expectation and policy digests. Autonomous Apply requires complete measurement and the current declaration; changing a Selection, manifest or policy requires a fresh Trial.
 
 The gate reuses these existing settings:

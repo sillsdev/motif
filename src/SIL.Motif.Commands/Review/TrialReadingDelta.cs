@@ -34,15 +34,20 @@ public static class TrialReadingDelta
     /// <remarks>
     /// With <paramref name="receiptPath"/>, a green state also writes the receipt that <c>apply --receipt</c> honours;
     /// any other state writes none, and a file left by an earlier run is removed so it cannot be mistaken for this one.
+    /// With <paramref name="draftDirectory"/>, a state that fails only where a reviewed manifest would mend it writes draft
+    /// manifests there, and any other state removes the drafts an earlier run left.
     /// </remarks>
     public static CommandOutcome<ReadingDelta> Check(ReadTrialDeltaRequest request, TrialExpectations expectations,
-        ManifestOptions? options = null, string? receiptPath = null)
+        ManifestOptions? options = null, string? receiptPath = null, string? draftDirectory = null)
     {
         ArgumentNullException.ThrowIfNull(expectations);
         if (TrialExpectationCheck.Invalid(expectations) is { } invalid) return Invalid(invalid);
+        if (draftDirectory is not null && !expectations.Any)
+            return Invalid("Draft manifests are offered against expectations: give --expect-retired, --expect-added, --max-doubled or --max-doubled-frac.");
         if (receiptPath is not null && !expectations.Any)
             return Invalid("A receipt records what the Trial was held to: give --expect-retired, --expect-added, --max-doubled or --max-doubled-frac.");
-        return Run(request, null, options ?? new ManifestOptions(), expectations.Any ? expectations : null, receiptPath);
+        return Run(request, null, options ?? new ManifestOptions(), expectations.Any ? expectations : null, receiptPath,
+            draftDirectory: draftDirectory);
     }
 
     /// <summary>Reads the delta and writes the two manifests into <paramref name="manifestDirectory"/>.</summary>
@@ -52,7 +57,7 @@ public static class TrialReadingDelta
 
     private static CommandOutcome<ReadingDelta> Run(ReadTrialDeltaRequest request, string? manifestDirectory,
         ManifestOptions? options = null, TrialExpectations? expectations = null, string? receiptPath = null,
-        IReadingCauseSource? causes = null)
+        IReadingCauseSource? causes = null, string? draftDirectory = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (request.GroupBy == ReadingDeltaGroupings.Rule)
@@ -79,7 +84,7 @@ public static class TrialReadingDelta
             {
                 var receipt = Locate(database, project, request);
                 if (receipt is null) return Unavailable("No retained evidence export matches this Trial.");
-                return Build(database, receipt, request, classes, manifestDirectory, options ?? new ManifestOptions(), expectations, receiptPath, causes);
+                return Build(database, receipt, request, classes, manifestDirectory, options ?? new ManifestOptions(), expectations, receiptPath, causes, draftDirectory);
             }
             catch (Exception exception) when (exception is IOException or InvalidDataException or
                 UnauthorizedAccessException or JsonException)
@@ -101,7 +106,7 @@ public static class TrialReadingDelta
 
     private static CommandOutcome<ReadingDelta> Build(MotifDatabase database, TrialExportReceipt receipt,
         ReadTrialDeltaRequest request, IReadOnlyList<string> classes, string? manifestDirectory, ManifestOptions options,
-        TrialExpectations? expectations, string? receiptPath, IReadingCauseSource? causes)
+        TrialExpectations? expectations, string? receiptPath, IReadingCauseSource? causes, string? draftDirectory)
     {
         var inputs = new List<ReadingDeltaInput>();
         var unmeasured = new HashSet<string>(StringComparer.Ordinal);
@@ -164,9 +169,10 @@ public static class TrialReadingDelta
                     FailureReason.InvalidArgument, $"The manifests could not be written to '{manifestDirectory}': {exception.Message}"));
             }
         }
-        var (siblings, siblingsProblem, siblingGap) = SiblingsOf(database, receipt, forms);
+        var (siblings, siblingsProblem, siblingGap) = SiblingsOf(database, receipt, forms, options.KeepCase);
         if (siblingsProblem is not null) limitations.Add(siblings is null ? "siblings-unreadable" : "siblings-unmeasured");
         ReadingExpectationResult? held = null;
+        IReadOnlyList<ResolvedGateSet> resolved = [], judgedSets = [];
         if (expectations is not null)
         {
             Dictionary<string, Dictionary<string, long>>? retired = null, added = null;
@@ -184,12 +190,27 @@ public static class TrialReadingDelta
             }
             var (expectedAliases, expectedRefusal) = Aliases(database, receipt, request, options);
             if (expectedRefusal is not null) return expectedRefusal;
-            var folded = measuredWords.ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var (declaredGaps, declaredProblem) = TrialCoverage.Declared(database, database.Project, folded);
+            var folded = measuredWords.ToHashSet(TrialCoverage.Comparer(options.KeepCase));
+            var (declaredSets, declaredProblem) = TrialCoverage.Resolve(database, database.Project);
+            resolved = declaredSets;
+            var declaredGaps = TrialCoverage.Gaps(declaredSets, folded, options.KeepCase);
             IReadOnlyList<ReadingCoverageGap> gaps = siblingGap is null ? declaredGaps : [.. declaredGaps, siblingGap];
-            held = TrialExpectationCheck.Evaluate(forms, counts, expectations, retired, added, expectedAliases, options.KeepCase,
-                NotCurrent(database, receipt, request, counts) ?? siblingsProblem ?? declaredProblem, gaps,
-                WordSources(database, receipt));
+            var job = JobDeclarations(database, receipt);
+            var problem = NotCurrent(database, receipt, request, counts) ?? siblingsProblem ?? declaredProblem ?? job.Problem;
+            // The sampled siblings are an implicit gold set: a lost one fails the gate unless a declared loss waives it.
+            judgedSets = job.Siblings.Count == 0 ? declaredSets
+                : [.. declaredSets, new ResolvedGateSet(TrialCoverage.SiblingsSet, "reference", job.Siblings)];
+            var gate = new TrialExpectationCheck.GateContext(judgedSets, job.IntendedLosses);
+            var judged = TrialExpectationCheck.Evaluate(forms, counts, expectations, retired, added, expectedAliases, options.KeepCase,
+                gaps, gate, problem, job.Sources);
+            held = judged.Result;
+            if (draftDirectory is not null)
+            {
+                var drafted = Draft(draftDirectory, forms, expectedAliases, options, expectations, counts, gaps, gate, problem,
+                    job.Sources, judged);
+                if (drafted.Refusal is not null) return CommandOutcome<ReadingDelta>.Refused(drafted.Refusal);
+                if (drafted.Drafts is not null) held = held with { Drafts = drafted.Drafts };
+            }
         }
         TrialReceiptSummary? written = null;
         if (receiptPath is not null && expectations is not null)
@@ -197,7 +218,10 @@ public static class TrialReadingDelta
             if (File.Exists(receiptPath)) File.Delete(receiptPath);
             if (held?.State == ReadingExpectationStates.Green)
             {
-                var issued = IssueReceipt(database, receipt, expectations, counts);
+                if (TrialGateVerdict.Vacuous(forms, judgedSets, options.KeepCase))
+                    return CommandOutcome<ReadingDelta>.Refused(new Refusal(RefusalCodes.TrialDeltaIncomplete, FailureReason.Refused,
+                        "No gold word parsed before the Trial, so a receipt would vouch for nothing; declare a reference or regression set that parses."));
+                var issued = IssueReceipt(database, receipt, expectations, counts, held, resolved);
                 if (issued.Refusal is not null) return CommandOutcome<ReadingDelta>.Refused(issued.Refusal);
                 if (TrialReceiptFile.Write(receiptPath, issued.Receipt!) is { } unwritable) return CommandOutcome<ReadingDelta>.Refused(unwritable);
                 written = new TrialReceiptSummary(Path.GetFullPath(receiptPath), issued.Receipt!.ReceiptDigest, issued.Receipt.GateCodeDigest);
@@ -209,7 +233,8 @@ public static class TrialReadingDelta
 
     // The receipt of a green Trial, bound to the revision and Baseline just proved current.
     private static (TrialReceipt? Receipt, Refusal? Refusal) IssueReceipt(MotifDatabase database, TrialExportReceipt receipt,
-        TrialExpectations expectations, ReadingDeltaCounts counts)
+        TrialExpectations expectations, ReadingDeltaCounts counts, ReadingExpectationResult held,
+        IReadOnlyList<ResolvedGateSet> resolved)
     {
         try
         {
@@ -219,7 +244,10 @@ public static class TrialReadingDelta
             var intent = Trials.ReadCurrentIntentDigest(record) ?? throw new InvalidDataException("The Proposal's revision cannot be read.");
             var baseline = TrialExportArtifact.ReadBaselineSemantic(database, receipt.JobId)
                 ?? throw new InvalidDataException("The Trial's Baseline cannot be read.");
-            return (TrialReceiptFile.Build(proposalId, intent, baseline, receipt.JobId, expectations, counts), null);
+            return (TrialReceiptFile.Build(proposalId, intent, baseline, receipt.JobId, expectations, counts,
+                TrialCoverage.GateDigest(resolved, TrialCoverage.SampledSiblings(database, job)),
+                [.. held.Sets.Select(set => new TrialReceiptSet(set.Id, set.Role, set.Words, set.State))],
+                held.IntendedLosses?.Waived ?? []), null);
         }
         catch (Exception exception) when (exception is JsonException or InvalidDataException or KeyNotFoundException or
             ArgumentException or ContractParseException or InvalidOperationException)
@@ -230,8 +258,8 @@ public static class TrialReadingDelta
     }
 
     // The sampled siblings and, when they cannot be held to expectations, why.
-    private static (TrialSiblings? Siblings, string? Problem, ReadingCoverageGap? Gap) SiblingsOf(MotifDatabase database,
-        TrialExportReceipt receipt, IReadOnlyList<ReadingDeltaForm> forms)
+    private static (TrialSiblings? Siblings, string? Problem, ReadingCoverageGap? Gap) SiblingsOf(
+        MotifDatabase database, TrialExportReceipt receipt, IReadOnlyList<ReadingDeltaForm> forms, bool keepCase)
     {
         try
         {
@@ -239,7 +267,7 @@ public static class TrialReadingDelta
                 TrialJobInput.Parse(job.InputJson).Siblings is not { } input)
                 return (null, null, null);
             var sampled = JobWordLists.Read(database, input.Words)
-                .Select(word => word.Normalize(NormalizationForm.FormC)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                .Select(word => word.Normalize(NormalizationForm.FormC)).ToHashSet(TrialCoverage.Comparer(keepCase));
             var mine = forms.Where(form => sampled.Contains(form.Word)).ToArray();
             string[] Sample(string name) => [.. mine.Where(form => form.Classes.Contains(name))
                 .Select(form => form.Word).Order(StringComparer.Ordinal).Take(20)];
@@ -254,7 +282,8 @@ public static class TrialReadingDelta
             };
             return (block, mine.Length < sampled.Count
                 ? $"{sampled.Count - mine.Length} of {sampled.Count} sampled siblings were not measured on both sides, so the delta cannot be held to the expectations."
-                : null, TrialCoverage.Gap(TrialCoverage.SiblingsSet, sampled, mine.Select(form => form.Word).ToHashSet(StringComparer.OrdinalIgnoreCase)));
+                : null, TrialCoverage.Gap(TrialCoverage.SiblingsSet, sampled,
+                    mine.Select(form => form.Word).ToHashSet(TrialCoverage.Comparer(keepCase)), keepCase));
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or JsonException or
             UnauthorizedAccessException)
@@ -264,12 +293,14 @@ public static class TrialReadingDelta
         }
     }
 
-    // What put words in the Trial's list, from its frozen inputs; an older Trial falls back to its job input.
-    private static IReadOnlyList<string> WordSources(MotifDatabase database, TrialExportReceipt receipt)
+    // Word sources and declared losses from the job input; an unreadable input is a problem, never empty.
+    private static (IReadOnlyList<string> Sources, IReadOnlyList<string> IntendedLosses, IReadOnlyList<string> Siblings, string? Problem) JobDeclarations(
+        MotifDatabase database, TrialExportReceipt receipt)
     {
         try
         {
-            if (new JobRepository(database).Get(receipt.JobId) is not { } job) return [];
+            if (new JobRepository(database).Get(receipt.JobId) is not { } job)
+                return ([], [], [], "The Trial job is gone, so what it was asked to measure and to expect cannot be read.");
             var input = TrialJobInput.Parse(job.InputJson);
             var sources = new List<string>();
             if (input.AllWords) sources.Add("all-words");
@@ -285,12 +316,62 @@ public static class TrialReadingDelta
                 if (cases.Any(item => item.ExplicitInput is null && item.Memberships.Count == 0)) sources.Add("proposal-touched");
             }
             if (input.Siblings is not null) sources.Add("siblings");
-            return sources;
+            return (sources, input.ExpectedLosses ?? [], TrialCoverage.SampledSiblings(database, job), null);
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or JsonException or
-            UnauthorizedAccessException or InvalidDataException)
+            UnauthorizedAccessException or InvalidDataException or ContractParseException or KeyNotFoundException or FormatException)
         {
-            return [];
+            return ([], [], [], "The Trial's job input could not be read (" + exception.Message + "), so the delta cannot be held to the expectations.");
+        }
+    }
+
+    /// <summary>The prefix of a draft manifest's file name, so a draft never replaces a manifest the caller passed in.</summary>
+    internal const string DraftPrefix = "draft-";
+
+    /// <summary>The draft file of <paramref name="name"/> in <paramref name="directory"/>.</summary>
+    internal static string DraftPath(string directory, string name) => Path.GetFullPath(Path.Combine(directory, DraftPrefix + name));
+
+    // Draft manifests of the whole measured delta, kept only when passing them back would make this delta green.
+    private static (ReadingDraftManifests? Drafts, Refusal? Refusal) Draft(string directory, IReadOnlyList<ReadingDeltaForm> forms,
+        IReadOnlyDictionary<string, string>? aliases, ManifestOptions options, TrialExpectations expectations, ReadingDeltaCounts counts,
+        IReadOnlyList<ReadingCoverageGap> gaps, TrialExpectationCheck.GateContext gate, string? problem, IReadOnlyList<string> sources,
+        TrialExpectationCheck.Held judged)
+    {
+        var retiredPath = DraftPath(directory, ReadingManifestFormat.RetiredFile);
+        var addedPath = DraftPath(directory, ReadingManifestFormat.AddedFile);
+        try
+        {
+            // A green rerun may be consuming drafts it was given; any other state replaces what an earlier run left.
+            if (judged.Result.State != ReadingExpectationStates.Green)
+            {
+                if (File.Exists(retiredPath)) File.Delete(retiredPath);
+                if (File.Exists(addedPath)) File.Delete(addedPath);
+            }
+            if (!judged.Draftable) return (null, null);
+            var summaries = ManifestWriter.Write(directory, forms, aliases, options.KeepCase, DraftPrefix);
+            var retiredLines = File.ReadAllLines(retiredPath);
+            var addedLines = File.ReadAllLines(addedPath);
+            var retired = TrialExpectationCheck.Parse(ReadingExpectationKinds.Retired, retiredLines, options.KeepCase);
+            var added = TrialExpectationCheck.Parse(ReadingExpectationKinds.Added, addedLines, options.KeepCase);
+            var again = retired.Error is null && added.Error is null
+                ? TrialExpectationCheck.Evaluate(forms, counts, expectations with { RetiredRows = retiredLines, AddedRows = addedLines },
+                    retired.Rows, added.Rows, aliases, options.KeepCase, gaps, gate, problem, sources)
+                : null;
+            if (again?.Result.State != ReadingExpectationStates.Green)
+            {
+                File.Delete(retiredPath);
+                File.Delete(addedPath);
+                return (null, null);
+            }
+            var rejected = forms.Where(form => form.Classes.Contains(ReadingDeltaClasses.Rejected)).Select(form => form.Word)
+                .Order(StringComparer.Ordinal).ToArray();
+            return (new ReadingDraftManifests("DRAFT, not accepted: review every entry, then pass them back with --expect-retired and --expect-added.",
+                summaries[0], summaries[1], rejected), null);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return (null, new Refusal(RefusalCodes.TrialDeltaManifestUnwritable, FailureReason.InvalidArgument,
+                $"The draft manifests could not be written to '{directory}': {exception.Message}"));
         }
     }
 

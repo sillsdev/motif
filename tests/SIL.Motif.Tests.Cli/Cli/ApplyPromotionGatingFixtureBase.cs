@@ -173,7 +173,7 @@ public abstract class ApplyPromotionGatingFixtureBase
     }
 
     // The receipt a green Trial of this Proposal would write, bound to the Baseline as it stands now.
-    protected string WriteReceipt(string proposalId, string name)
+    protected string WriteReceipt(string proposalId, string name, IReadOnlyList<string>? waivedLosses = null)
     {
         using var database = ProjectMotifDatabase.Open(_fwDataPath);
         var project = new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath));
@@ -181,7 +181,8 @@ public abstract class ApplyPromotionGatingFixtureBase
         var job = Trials.NewestFirst(Trials.JobsFor(database, project, CanonicalId.Parse(proposalId))).First();
         var baseline = new BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(project))!.Token;
         var receipt = TrialReceiptFile.Build(proposalId, Trials.ReadCurrentIntentDigest(record)!, baseline.SemanticSnapshotDigest,
-            job.JobId, new TrialExpectations([], []), new ReadingDeltaCounts(1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0));
+            job.JobId, new TrialExpectations([], []), new ReadingDeltaCounts(1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+            TrialCoverage.GateDigest(TrialCoverage.Resolve(database, project).Sets, TrialCoverage.SampledSiblings(database, job)), [], waivedLosses ?? []);
         var path = Path.Combine(Path.GetDirectoryName(_fwDataPath)!, name);
         Assert.Null(TrialReceiptFile.Write(path, receipt));
         return path;

@@ -238,6 +238,23 @@ public sealed class TrialDeltaArgvTests
     }
 
     [Fact]
+    public async Task ADraftPassedBackFromTheSameDirectoryIsAUsageErrorEvenWithATrailingSeparatorAndKeepsTheFile()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        var runnerRoot = Directory.CreateDirectory(Path.Combine(fixture.Root, "worker")).FullName;
+        var directory = Directory.CreateDirectory(Path.Combine(fixture.Root, "out")).FullName;
+        var draft = Path.Combine(directory, "draft-expect-retired.jsonl");
+        File.WriteAllText(draft, "reviewed");
+
+        var result = await CliProcess.RunAsync(runnerRoot, null, false, "proposal", "trial", "delta", "--project", fixture.Project,
+            "--proposal", "proposal/00000000-0000-0000-0000-000000000000", "--expect-retired", draft,
+            "--write-manifests", directory + Path.DirectorySeparatorChar, "--json");
+
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Equal("reviewed", File.ReadAllText(draft));
+    }
+
+    [Fact]
     public async Task WriteReceiptWritesTheFileOnlyForAGreenTrialAndAllPendingTakesNoReceipt()
     {
         using var fixture = new ReviewAcceptanceFixture();
@@ -245,7 +262,8 @@ public sealed class TrialDeltaArgvTests
         var published = ProjectStoreCommand.Run<string>(fixture.Project, MotifProductVersion.CurrentText, (database, project) =>
         {
             proposal = ProposalCompareExports.AddTrial(database, project,
-                [new("lost", [], []) { BeforeSignatures = [Sig(1)], AfterSignatures = [] }]);
+                [new("lost", [], []) { BeforeSignatures = [Sig(1)], AfterSignatures = [] }, new("same", [], []) { BeforeSignatures = [Sig(8)], AfterSignatures = [Sig(8)] }],
+                siblings: ["same"]);
             ProposalCompareExports.RecordCurrentBaseline(database, project);
             return CommandOutcome<string>.Success("");
         });
