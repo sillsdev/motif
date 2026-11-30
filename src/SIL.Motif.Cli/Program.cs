@@ -4179,7 +4179,7 @@ static (Dictionary<string, string> Flags, List<string> Positionals, IReadOnlyLis
             {
                 var value = tokens[++i];
                 // A word a caller types or pastes may be composed or decomposed; matching is decomposed (ADR 0037).
-                if (name is "word" or "with" or "expect") value = OutputText.Nfd(value);
+                if (name is "word" or "with" or "expect" or "filter") value = OutputText.Nfd(value);
                 var joins = name is "assessment" or "expect" or "job" or "with" or "twin" || (name == "corpus" && joinRepeatedCorpus);
                 flags[name] = joins && flags.TryGetValue(name, out var previous)
                     ? previous + "\n" + value

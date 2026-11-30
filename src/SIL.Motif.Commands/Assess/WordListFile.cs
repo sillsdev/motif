@@ -8,7 +8,7 @@ using SIL.Motif.Contract.Responses;
 namespace SIL.Motif.Commands.Assess;
 
 /// <summary>The words a list names and, for a file, where it came from and the counts it gave.</summary>
-/// <param name="Words">The words in file order, once trimmed and decomposed (NFD) so composed and decomposed input match the same word; duplicates are kept.</param>
+/// <param name="Words">The words in file order, as written once trimmed; duplicates are kept.</param>
 /// <param name="List">The file's name, hash and counts; null when the words were typed.</param>
 public sealed record WordListContents(IReadOnlyList<string> Words, SelectionWordList? List);
 
@@ -46,7 +46,7 @@ public static class WordListFile
             var inlineLines = inline.Select((word, index) => (Number: index + 1, Text: word.Trim()))
                 .Where(line => HasInnerSpace(line.Text)).ToArray();
             return inlineLines.Length == 0
-                ? CommandOutcome<WordListContents>.Success(new WordListContents(inline.All(word => word.IsNormalized(NormalizationForm.FormD)) ? inline : [.. inline.Select(OutputText.Nfd)], null))
+                ? CommandOutcome<WordListContents>.Success(new WordListContents(inline, null))
                 : MultiWord(inlineLines, "The word list", "entry", "");
         }
         if (inline.Count > 0)
@@ -115,7 +115,7 @@ public static class WordListFile
             if (word.Length == 0 || columns.Length > 2 || !TryCount(columns.Length == 2 ? columns[1] : null, out var count))
                 return Refused(RefusalCodes.AssessWordsFileBadRow,
                     $"Line {number} of the words file '{Path.GetFileName(wordsFile)}' is not a word, or a word, a tab and a whole-number count; there is no header line.", wordsFile);
-            words.Add(OutputText.Nfd(word));
+            words.Add(word);
             if (HasInnerSpace(word)) multiWord.Add((number, word));
             if (count is null) continue;
             var key = word.Normalize(NormalizationForm.FormD);

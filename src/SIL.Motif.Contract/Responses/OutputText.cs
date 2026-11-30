@@ -17,7 +17,6 @@ public static class OutputText
     /// <summary>The text in NFC, unchanged when it already is.</summary>
     public static string Nfc(string text) => text.IsNormalized(NormalizationForm.FormC) ? text : text.Normalize(NormalizationForm.FormC);
 
-    /// <summary>The text in NFD, the form matching and keys use; accepts input in either form.</summary>
     /// <summary>
     /// Rewrites every string of a JSON tree to NFC, in place, and returns it. A node built by hand keeps the text it
     /// was given, so a tree about to be shown goes through here.
@@ -44,7 +43,7 @@ public static class OutputText
         return node;
     }
 
-    // A run of \uXXXX escapes (not preceded by an escaped backslash), which is how JSON writers spell non-ASCII text.
+    // A run of JSON \uXXXX escapes, not preceded by an escaped backslash.
     private static readonly Regex EscapedRun = new(@"(?<!\\)((?:\\\\)*)((?:\\u[0-9A-Fa-f]{4})+)", RegexOptions.Compiled);
 
     /// <summary>
@@ -60,11 +59,20 @@ public static class OutputText
         {
             var units = match.Groups[2].Value.Split(new[] { "\\u" }, StringSplitOptions.RemoveEmptyEntries)
                 .Select(hex => (char)int.Parse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture)).ToArray();
-            if (units.Any(unit => unit < 0x80)) return match.Value;
-            var decoded = new string(units);
-            var composed = Nfc(decoded);
-            if (string.Equals(composed, decoded, StringComparison.Ordinal)) return match.Value;
-            return match.Groups[1].Value + string.Concat(composed.Select(unit => "\\u" + ((int)unit).ToString("X4", CultureInfo.InvariantCulture)));
+            // Only the non-ASCII stretches are composed; an ASCII escape such as \\u0022 stays as written.
+            var pieces = new StringBuilder(match.Groups[1].Value);
+            for (var start = 0; start < units.Length;)
+            {
+                var ascii = units[start] < 0x80;
+                var end = start;
+                while (end < units.Length && (units[end] < 0x80) == ascii) end++;
+                var run = new string(units, start, end - start);
+                if (!ascii) run = Nfc(run);
+                foreach (var unit in run) pieces.Append(ascii || unit >= 0x80 ? "\\u" + ((int)unit).ToString("X4", CultureInfo.InvariantCulture) : unit.ToString());
+                start = end;
+            }
+            var rewritten = pieces.ToString();
+            return string.Equals(rewritten, match.Value, StringComparison.OrdinalIgnoreCase) ? match.Value : rewritten;
         });
     }
 
@@ -75,6 +83,7 @@ public static class OutputText
     {
         public override Encoding Encoding => inner.Encoding;
         public override IFormatProvider FormatProvider => inner.FormatProvider;
+        // A lone character is passed through, so a separately written combining mark is not recomposed.
         public override void Write(char value) => inner.Write(value);
         public override void Write(string? value) => inner.Write(value is null ? null : Display(value));
         public override void Write(char[] buffer, int index, int count) => Write(new string(buffer, index, count));
@@ -83,6 +92,7 @@ public static class OutputText
         public override void Flush() => inner.Flush();
     }
 
+    /// <summary>The text in NFD, the form matching and keys use; accepts input in either form.</summary>
     public static string Nfd(string text) => text.IsNormalized(NormalizationForm.FormD) ? text : text.Normalize(NormalizationForm.FormD);
 }
 

@@ -20,11 +20,7 @@ public static class TrialExportArtifact
     /// <summary>The stored Report kind for an export that carries its evidence by value.</summary>
     internal const string BindingKind = "trial-export-binding";
 
-    private static readonly JsonSerializerOptions Json = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        Converters = { new NfcStringJsonConverter() },
-    };
+    private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
     /// <summary>Reads the receipt and, when <paramref name="offset"/> is given, the <paramref name="limit"/> words from that offset of the same immutable evidence file.</summary>
     public static TrialExportReceipt? Read(MotifDatabase database, string jobId, string? at = null, int? offset = null,

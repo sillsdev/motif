@@ -39,7 +39,8 @@ public sealed class AssessWordNormalizationTests
         foreach (var form in new Func<string, string>[] { word => word, Nfd })
         {
             var back = WordListFile.ResolveWithCounts([.. emitted.Select(form)], null).Value!.Words;
-            Assert.Equal(Words.Length, back.Count(measured.Contains));
+            // The consumers match on NFD, whatever form the list was typed in.
+            Assert.Equal(Words.Length, back.Count(word => measured.Contains(Nfd(word))));
         }
     }
 

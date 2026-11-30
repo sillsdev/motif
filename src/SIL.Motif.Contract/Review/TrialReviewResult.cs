@@ -14,8 +14,14 @@ public static class ReviewJson
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         PropertyNameCaseInsensitive = false,
         NumberHandling = JsonNumberHandling.Strict,
-        Converters = { new NfcStringJsonConverter(), new ReviewBaselineTokenConverter() },
+        Converters = { new ReviewBaselineTokenConverter() },
     };
+
+    /// <summary>
+    /// <see cref="Options"/> with every string written as NFC, for a report a person or agent reads. <see cref="Options"/>
+    /// itself also writes stored rows, digests and keys, which stay NFD (ADR 0037).
+    /// </summary>
+    public static JsonSerializerOptions Output { get; } = new(Options) { Converters = { new NfcStringJsonConverter() } };
 
 }
 

@@ -9,8 +9,7 @@ namespace SIL.Motif.Tests.Contract.Responses;
 /// <summary>ADR 0037, issue #313: NFD inside, NFC at every boundary a person or agent sees.</summary>
 public sealed class OutputTextTests
 {
-    // Tamil ko, koo, kau: each has a precomposed vowel sign (U+0BCA, U+0BCB, U+0BCC) that decomposes to two signs.
-    // kai (U+0BC8) does not decompose, so it is no test of this.
+    // Tamil ko, koo, kau (U+0BCA-0BCC) decompose to two signs; kai (U+0BC8) does not.
     public static TheoryData<string> TamilWords => new() { "கொ", "கோ", "கௌ", "கொண்டு" };
 
     private static string Nfd(string text) => text.Normalize(NormalizationForm.FormD);
@@ -72,5 +71,29 @@ public sealed class OutputTextTests
         writer.Write(Nfd(word));
         writer.WriteLine(Nfd(word));
         Assert.Equal(word + word + inner.NewLine, inner.ToString());
+    }
+
+    [Theory]
+    [MemberData(nameof(TamilWords))]
+    public void DisplayComposesAroundAnAsciiEscapeInTheSameRun(string word)
+    {
+        var escaped = new JsonObject { ["w"] = Nfd(word) + "\"" + Nfd(word) }.ToJsonString();
+        Assert.Equal(word + "\"" + word, JsonNode.Parse(OutputText.Display(escaped))!["w"]!.GetValue<string>());
+    }
+
+    // ReviewJson.Options also writes stored rows and digests, so only Output composes.
+    [Theory]
+    [MemberData(nameof(TamilWords))]
+    public void ReviewJsonKeepsStoredBytesAsTheyWereAndOnlyItsOutputIsComposed(string word)
+    {
+        var row = new Row(Nfd(word), [Nfd(word)]);
+        var asStored = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(row, SIL.Motif.Contract.Review.ReviewJson.Options);
+        var main = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(row, new JsonSerializerOptions(JsonSerializerDefaults.Web)
+            { UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow, PropertyNameCaseInsensitive = false,
+              NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.Strict });
+        Assert.Equal(main, asStored);
+        Assert.Equal(
+            System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new Row(word, [word]), SIL.Motif.Contract.Review.ReviewJson.Options),
+            System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(row, SIL.Motif.Contract.Review.ReviewJson.Output));
     }
 }

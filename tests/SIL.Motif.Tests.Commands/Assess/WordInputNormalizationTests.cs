@@ -13,24 +13,26 @@ public sealed class WordInputNormalizationTests
 
     [Theory]
     [MemberData(nameof(TamilWords))]
-    public void InlineWordsMatchWhicheverFormTheyAreGivenIn(string word)
+    public void InlineWordsKeepTheirFormAndMatchOnNfd(string word)
     {
         var composed = WordListFile.ResolveWithCounts([word], null).Value!.Words;
         var decomposed = WordListFile.ResolveWithCounts([Nfd(word)], null).Value!.Words;
-        Assert.Equal(decomposed, composed);
-        Assert.Equal(Nfd(word), composed[0]);
+        // The list keeps the form typed (a Trial records it as the submitted form); the consumers match on NFD.
+        Assert.Equal(word, composed[0]);
+        Assert.Equal(Nfd(word), decomposed[0]);
+        Assert.Equal(Nfd(composed[0]), Nfd(decomposed[0]));
     }
 
     [Theory]
     [MemberData(nameof(TamilWords))]
-    public void AWordsFileMatchesWhicheverFormItIsWrittenIn(string word)
+    public void AWordsFileCountsEitherFormAsTheSameWord(string word)
     {
         var path = Path.GetTempFileName();
         try
         {
             File.WriteAllText(path, word + "\t3\n" + Nfd(word) + "\t4\n", new UTF8Encoding(false));
             var contents = WordListFile.ResolveWithCounts(null, path).Value!;
-            Assert.All(contents.Words, listed => Assert.Equal(Nfd(word), listed));
+            Assert.Equal([word, Nfd(word)], contents.Words);
             Assert.Equal(7, contents.List!.Counts[Nfd(word)]);
         }
         finally { File.Delete(path); }
