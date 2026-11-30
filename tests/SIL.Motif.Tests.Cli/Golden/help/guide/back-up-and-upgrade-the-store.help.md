@@ -41,7 +41,7 @@ Motif refuses a store made by a newer version. Install the newer Motif, or resto
 
 [`store prune`](cmd:store%20prune) removes old measurements that no retained evidence needs, and reclaims space.
 
-[`store relocate`](cmd:store%20relocate) points a store at a project that you copied or moved. Use it when Motif says the store belongs to a different project.
+[`store relocate`](cmd:store%20relocate) points a store at a project that you copied or moved. Use it when Motif says the store belongs to a different project. It requires `--confirm "<phrase>"`; the command page gives the phrase.
 
 ## Related pages
 
