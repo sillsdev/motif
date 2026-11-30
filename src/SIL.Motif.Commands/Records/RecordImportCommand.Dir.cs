@@ -240,7 +240,7 @@ public static partial class RecordImportCommand
             var same = untouched && found.ProjectFingerprint is { } preview && FingerprintOf(cache) == preview;
             if (!same)
             {
-                DigestReplans++;
+                if (DigestReplans.Value is { } replans) Interlocked.Increment(ref replans[0]);
                 if (PlanBatch(cache, inputs, validate: false).Digest != found.Digest)
                     throw new RecordImportChangedException();
             }
@@ -303,8 +303,8 @@ public static partial class RecordImportCommand
         return JsonSerializer.SerializeToElement(node);
     }
 
-    /// <summary>How many stages planned the folder again to compare its digest; tests read it to see that an unchanged project does not.</summary>
-    internal static int DigestReplans;
+    /// <summary>A test sets a one-element array here to count the stages of its own call that planned the folder again to compare its digest; an unchanged project does not. Per call, so parallel collections do not mix counts.</summary>
+    internal static readonly AsyncLocal<int[]?> DigestReplans = new();
 
     /// <summary>A hash of the saved project files a plan reads: data, writing systems, shared settings.</summary>
     private static string FingerprintOf(LcmCache cache)

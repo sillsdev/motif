@@ -24,8 +24,17 @@ namespace SIL.Motif.Tests.Commands;
 [Collection(LcmCacheParallelCollections.Group2)]
 public sealed partial class RecordImportScaleTests(PristineProjectFixture pristine, ITestOutputHelper output) : IDisposable
 {
-    private static readonly int Entries = int.Parse(Environment.GetEnvironmentVariable("MOTIF_RECORD_ENTRIES") ?? "5000");
-    private static readonly int Variants = Entries / 10;
+    private static int Entries => EntriesFromEnvironment();
+    private static int EntriesFromEnvironment()
+    {
+        var text = Environment.GetEnvironmentVariable("MOTIF_RECORD_ENTRIES");
+        if (text is null) return 5000;
+        Assert.True(int.TryParse(text, out var entries) && entries >= 10,
+            "MOTIF_RECORD_ENTRIES must be a whole number of at least 10, not '" + text + "'.");
+        return entries;
+    }
+
+    private static int Variants => Entries / 10;
     private const int FilesPerFolder = 1000;
     private static readonly Guid Namespace = new("5f1d8c1e-3b8a-4f0e-9c52-0d6a7b2e41aa");
     private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-record-scale-" + Guid.NewGuid().ToString("N"));
