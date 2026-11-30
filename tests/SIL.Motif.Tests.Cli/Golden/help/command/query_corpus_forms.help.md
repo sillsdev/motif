@@ -17,6 +17,10 @@ The forms compile to one search over the words' surface text, anchored at the st
 
 `realizes(<id>, generated)` picks real roots (or affixes, for a stem) from the project's lexicon whose edge satisfies each rule environment, two per environment (three with `--thorough`), plus a control that triggers nothing, generates the morpheme on each with PanGloss, and reads the morpheme's own piece of each surface from the engine's morph spans. Where the engine cannot place the morpheme, the whole word stands in, labelled `whole-word`. Each surface carries the rules that fired and the test root. An environment no real root satisfies is named as uncovered and the set is not complete.
 
+## Which command answers my question
+
+A lane question usually has a command here already, so no script is needed. The grammar-discovery-loop skill keeps a table of questions with the exact command for each (`plugin/skills/grammar-discovery-loop/references/question-command-table.md`). In short: readings per word with their entries is `--group-by cause --json`; the words that parse only through an entry is `only-via(entry:<guid>)`; the words an entry's retirement would lose is `--what-if-retire`; the words of a stem list is `realizes(@stems.txt, attested)` with `--by-morph`; types and tokens per class is `--group-by ... --sum tokens`; a seeded working set is `--sample --seed --write-words`; an affix that must apply twice is `compose-set-affix-max-apps`.
+
 ## Readings, causes and retirement
 
 With `--grammar <path>` the corpus is parsed once (the same cached parse index as `realizes`) and each word type gets its readings. Three things read them.
