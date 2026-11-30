@@ -242,7 +242,8 @@ public static class CorpusQueryCommand
                 try
                 {
                     built = RealizesParseIndexCache.GetOrBuild(cacheRoot ?? RealizesParseIndexCache.DefaultRoot, request.GrammarPath!, words,
-                        indexBuilder ?? RealizesQuery.BatchBuilder(parserPath), notice ?? (_ => { }), cancellationToken);
+                        indexBuilder ?? RealizesQuery.BatchBuilder(parserPath), notice ?? (_ => { }), cancellationToken, request.ProjectPath,
+                        RealizesParseIndexCache.IsScratch(request.GrammarPath!));
                 }
                 catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed(failed.Message); }
                 Phase(built.Built ? "index-build" : "index-load", indexStart);
@@ -257,7 +258,8 @@ public static class CorpusQueryCommand
                     try
                     {
                         before = RealizesParseIndexCache.GetOrBuild(cacheRoot ?? RealizesParseIndexCache.DefaultRoot, request.BaselineGrammarPath!, words,
-                            indexBuilder ?? RealizesQuery.BatchBuilder(parserPath), notice ?? (_ => { }), cancellationToken);
+                            indexBuilder ?? RealizesQuery.BatchBuilder(parserPath), notice ?? (_ => { }), cancellationToken, request.ProjectPath,
+                            RealizesParseIndexCache.IsScratch(request.BaselineGrammarPath!));
                     }
                     catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed("The baseline grammar: " + failed.Message); }
                     var beforeReadings = new ParsedReadings(before.Index, null);
@@ -398,7 +400,8 @@ public static class CorpusQueryCommand
             {
                 // Their own folder, so a run of twin batches never evicts the corpus index.
                 var built = RealizesParseIndexCache.GetOrBuild(Path.Combine(cacheRoot ?? RealizesParseIndexCache.DefaultRoot, "twins"), grammarPath, absent,
-                    indexBuilder ?? RealizesQuery.BatchBuilder(parserPath), notice ?? (_ => { }), cancellationToken);
+                    indexBuilder ?? RealizesQuery.BatchBuilder(parserPath), notice ?? (_ => { }), cancellationToken,
+                    scratch: RealizesParseIndexCache.IsScratch(grammarPath));
                 extra = new ParsedReadings(built.Index, catalog);
             }
             catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed(failed.Message); }

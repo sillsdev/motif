@@ -130,7 +130,8 @@ internal static class RealizesQuery
                     try
                     {
                         index ??= RealizesParseIndexCache.GetOrBuild(context.CacheRoot, context.GrammarPath, [.. corpus.Select(word => word.Form)],
-                            context.IndexBuilder(), context.Notice, cancellationToken);
+                            context.IndexBuilder(), context.Notice, cancellationToken, context.ProjectPath,
+                            RealizesParseIndexCache.IsScratch(context.GrammarPath));
                     }
                     catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed(failed.Message); }
                     var (variants, parse) = RealizesCorpusSource.Collect(index.Value.Index, (index.Value.Built, index.Value.Seconds),
@@ -207,7 +208,8 @@ internal static class RealizesQuery
     {
         if (context.GrammarPath is null || context.IndexBuilder is null) return [];
         RealizesParseIndex? index;
-        try { index = RealizesParseIndexCache.TryLoad(context.CacheRoot, context.GrammarPath, context.Corpus.Words.Select(word => word.Form).ToList(), context.IndexBuilder().Identity); }
+        try { index = RealizesParseIndexCache.TryLoad(context.CacheRoot, context.GrammarPath, context.Corpus.Words.Select(word => word.Form).ToList(), context.IndexBuilder().Identity,
+            RealizesParseIndexCache.IsScratch(context.GrammarPath)); }
         catch (QueryRefusalException) { return []; }
         if (index is null) return [];
         var weight = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);

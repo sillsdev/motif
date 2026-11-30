@@ -206,7 +206,7 @@ public sealed class CorpusGroupsQueryTests : IDisposable
     {
         public string Identity { get; } = "groups-recorded".PadRight(16, '0');
 
-        public string Build(string grammarPath, IReadOnlyList<string> words, CancellationToken cancellationToken)
+        public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken)
         {
             var path = Path.Combine(Directory.CreateTempSubdirectory("recorded-groups").FullName, "analyses.jsonl");
             File.WriteAllText(path, recording);
@@ -286,7 +286,7 @@ public sealed class CorpusGroupsQueryTests : IDisposable
     {
         public string Identity => "must-not-run".PadRight(16, '0');
 
-        public string Build(string grammarPath, IReadOnlyList<string> words, CancellationToken cancellationToken) =>
+        public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("the parse index was built");
     }
 
