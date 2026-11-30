@@ -136,7 +136,7 @@ Experts look underneath the Guide, and agents use the same tools under review.
 
 ### Faster, never by guessing
 
-Measured on 30 November 2026, on Tamil with start-up excluded: on one core PanGloss parses about **50 times** as many words per second as HermitCrab 2025, and with all cores about **85 times** (PanGloss 16 threads, HermitCrab 8 threads). On Cebuano, HermitCrab could not finish a 50-word sample that PanGloss parsed in a third of a second.
+Measured on 30 November 2026, on Tamil with start-up excluded: on one core PanGloss parses about **50 times** as many words per second as HermitCrab 2025, and against HermitCrab 2025's best measured multi-core run (8 threads, server GC) PanGloss on 16 of 20 logical cores is about **85 times**. On Cebuano, the HermitCrab builds that load the grammar could not finish a 50-word sample that PanGloss parsed in a third of a second.
 
 ### Checked against HermitCrab
 
