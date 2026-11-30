@@ -1,0 +1,69 @@
+# 0037. FieldWorks already has the answer
+
+**Status:** Accepted, 2026-11-30.
+
+## Context
+
+FieldWorks has modelled lexicons, morphology, phonology, writing systems and text analysis for more than twenty
+years, across hundreds of languages and scripts. Its data model (LibLCM) and its parsers (Hermit Crab, XAmple)
+record the answers to most linguistic modelling problems a grammar lane meets.
+
+Motif has repeatedly been tempted to invent its own linguistic structure for a problem FieldWorks already
+solves. The case that prompted this ADR: Tamil rules could not see the unwritten inherent vowel. The first
+design for #399 was a Motif-only script-to-phoneme transform applied at export. FieldWorks' answer was already
+there: make a phonemic writing system the default vernacular, which the parser reads, and keep the script as a
+second vernacular writing system filled by a converter. The Motif-only design would also have made FLEx's own
+parser disagree with Motif on the same project.
+
+## Decisions
+
+### D1. Stop and find the FieldWorks answer first
+
+When a design would add grammar, phonological, lexical, writing-system or other linguistic structure that is
+not a LibLCM object, STOP. First find how FieldWorks represents and handles it. Look in:
+
+- the LibLCM model;
+- FLEx's tools and Bulk Edit;
+- the Hermit Crab and XAmple loaders;
+- FieldWorks Help and SIL's guidance, including Black (ADR 0004).
+
+The design record (ADR, issue or PR) names that answer, with a file or Help reference. "FieldWorks has no
+answer" is a claim that needs the same evidence, and is expected to be rare.
+
+### D2. Use the FieldWorks data model; improve the path to it
+
+Motif may do better than FieldWorks in how work is done:
+
+- faster: one call instead of hundreds;
+- clearer: Markdown or text instead of forms and dialogs;
+- checked: Trials, receipts, Grammar Health;
+- agent-friendly: one catalog behind the CLI and MCP.
+
+The underlying representation stays FieldWorks'. Motif's own notation lowers to LibLCM objects, and FLEx and
+FieldWorks' parser must see the same grammar Motif parses. ADR 0003 limits what Motif writes; this ADR covers
+what Motif designs.
+
+### D3. A deliberate departure is a named exception
+
+A departure needs a named exception in its own ADR. The ADR says:
+
+- what FieldWorks does;
+- why that answer fails here, with evidence;
+- what interop the departure costs (FLEx display, FLEx's parser, C# Hermit Crab conformance).
+
+Parser-only performance structure, such as indexes, caches and compiled forms, is not linguistic structure and
+is out of scope.
+
+### D4. Reviews ask the question
+
+Design reviews, issue triage and PR reviews of linguistic features ask: "What does FieldWorks do here?"
+
+A missing answer is a review finding. A grammar lane that hits a modelling wall first asks how a FLEx user
+would model it, and the motif-cli lead records the FieldWorks answer on the issue before any Motif design.
+
+## Consequences
+
+- Fewer Motif-only concepts for agents and people to learn; FLEx users recognise the model.
+- FLEx, C# Hermit Crab and PanGloss stay able to replay the same project.
+- Some work moves from building to finding. A design starts with a FieldWorks search, which is cheaper than an
+  invented structure that later has to be removed.
