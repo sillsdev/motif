@@ -60,7 +60,7 @@ The CLI, the window and the MCP tools are one command catalog ([ADR 0018](docs/a
 
 ## Under the hood
 
-Motif runs [PanGloss](https://github.com/sillsdev/PanGloss), a parser for FieldWorks grammars. On one core PanGloss parses about 50 times as many words per second as HermitCrab 2025, and about 85 times as many as HermitCrab's best multi-core setting when it uses all cores (Tamil, November 2026; HermitCrab could not finish a 50-word Cebuano sample). The [benchmark](https://github.com/sillsdev/PanGloss/pull/618) is PanGloss PR #618. Motif reads your FieldWorks project and writes to it only when you Apply. Its own work (Proposals, Trials, the Guide's queries, the call log) lives in a record store beside the project.
+Motif runs [PanGloss](https://github.com/sillsdev/PanGloss), a parser for FieldWorks grammars. PanGloss parses about 50 times as many words per second as HermitCrab 2025 on one core, and about 85 times its best measured multi-core run (Tamil, November 2026). On Cebuano, the HermitCrab builds that load the grammar could not finish a 50-word sample. The [benchmark](https://github.com/sillsdev/PanGloss/pull/618) is PanGloss PR #618. Motif reads your FieldWorks project and writes to it only when you Apply. Its own work (Proposals, Trials, the Guide's queries, the call log) lives in a record store beside the project.
 
 ## Documentation
 
