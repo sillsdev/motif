@@ -1,12 +1,11 @@
 # Fill forms by converting
 
-```sh
-motif compose-transduce-forms --project language.fwdata --draft <name> \
-  --intent '{"from":"ta","to":"ta-Latn","converter":"Tamil-Latin"}'
+This is the composer behind `motif forms transduce --write --draft <name>`, which is the one CLI route. An agent in the full MCP profile reaches the same write as `motif_transduce_forms`; it is not in the default profile.
+
+```json
+{"draft": "transduce-tamil", "from": "ta", "to": "ta-Latn", "converter": "Tamil-Latin"}
 ```
 
-Stages one write for every lexeme form, allomorph, phoneme code and wordform that has a form in `from` and an empty (or, with `"overwrite":true`, different) form in `to`, converted with the ICU transliterator `converter`. `to` must already be a vernacular writing system of the project. `motif forms transduce` counts the same writes first and stages them with `--write`.
+Stages one write for every lexeme form, allomorph, phoneme code and wordform that has a form in `from` and an empty (or, with `"overwrite":true`, different) form in `to`, converted with the ICU transliterator `converter`. `to` must already be a vernacular writing system of the project. The reply gives counts by kind and at most 20 examples of each outcome of each kind, never a line for every write. A wordform whose result is text another wordform already holds, or another write of the same run gives, is counted as failed and not staged: two wordforms may not share a form. Run `motif forms transduce` first to read the counts.
 
-The command stages the writes in the Draft. It does not change the FieldWorks project; only a person can Apply.
-
-Add `--cite-source <text>` and optionally `--cite-locator <text>` (at most 300 characters) to record the source on the operations this command produces.
+The writes are staged in the Draft. They do not change the FieldWorks project; only a person can Apply.
