@@ -160,7 +160,7 @@ Grammar fixtures hold PanGloss to HermitCrab's answers. Where the two differ, th
 Measured parallel-batch example: Motif 0.2.0-beta002 release notes record 300 Mbugwe words on a
 20-processor Windows machine at 1,608 s before and 424 s after, with identical analyses.
 Source: docs/release-notes/0.2.0-beta002.md; commit e83791a74.
-Speed: PanGloss benchmark, 30 Nov 2026 (sillsdev/PanGloss PR 618), https://github.com/sillsdev/PanGloss/pull/618.
+Speed: PanGloss benchmark, 30 November 2026, https://github.com/sillsdev/PanGloss/blob/main/docs/benchmarks/2026-11-30-hc2025-multicore.md.
 -->
 
 ---
