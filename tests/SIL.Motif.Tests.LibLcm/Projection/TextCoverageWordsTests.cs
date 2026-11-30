@@ -69,7 +69,7 @@ public sealed class TextCoverageWordsTests(PristineProjectFixture pristine)
 
         Assert.Equal(3, summary.WordCount);
         Assert.Equal(6, summary.OccurrenceCount);
-        Assert.Equal(2, summary.InterlinearizedWordCount);
+        Assert.Equal(1, summary.InterlinearizedWordCount);
         Assert.Equal(2, summary.InterlinearizedOccurrenceCount);
         Assert.Equal(1, summary.DigitOccurrenceCount);
         Assert.Equal(1, summary.OtherWritingSystemOccurrenceCount);

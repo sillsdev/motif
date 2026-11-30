@@ -500,7 +500,7 @@ public sealed class EvidenceQueryBaselineTests : IDisposable
     {
         var project = Capture(includeOtherOpinions: true, secondaryForm: "beta");
         Assert.True(SelectionCommands.SetDefault(new SetDefaultSelectionRequest(project.Path, "Default",
-            addedOnly ? [] : [project.TextId], addedOnly ? ["beta"] : [])).Succeeded);
+            addedOnly ? [] : [project.TextId], ["beta"])).Succeeded);
         var forms = addedOnly ? new[] { "beta" } : new[]
             { SeededProject.AnalysedWordForm, SeededProject.UnanalysedWordForm, "beta" };
         RecordAssessment(project, forms, parsed: false);
