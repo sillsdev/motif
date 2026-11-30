@@ -41,7 +41,7 @@ public static class ProjectSummaryReader
             inventory.RuleCount, inventory.LexemeCount, wordforms, texts)
         { WritingSystems = WritingSystemDisplayReader.Read(cache), WordWritingSystems = ReadWordWritingSystems(cache),
             StemsWithoutInflectionClass = UntaggedStemReader.Read(cache),
-            DefaultSpellingByOtherSpelling = WordformSpellings.ResolutionMap(cache),
+            ScriptWords = ScriptWordIndex.Read(cache),
             OtherWritingSystemOccurrencesByTag = elsewhere.OrderBy(pair => pair.Key, StringComparer.Ordinal)
                 .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal) };
     }

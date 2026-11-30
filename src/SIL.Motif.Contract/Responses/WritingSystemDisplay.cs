@@ -38,6 +38,6 @@ public sealed record WritingSystemsResponse(bool HasBaseline, IReadOnlyList<Writ
 {
     public BaselineToken? Baseline { get; init; }
 
-    /// <summary>Cautions about the writing-system setup, such as a corpus the parser cannot read; empty when none.</summary>
-    public IReadOnlyList<string> Warnings { get; init; } = [];
+    /// <summary>Cautions about the writing-system setup, such as a corpus the parser cannot read; null when none.</summary>
+    public IReadOnlyList<string>? Warnings { get; init; }
 }

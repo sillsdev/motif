@@ -579,15 +579,18 @@ public sealed class EvidenceQueryBaselineTests : IDisposable
         var shared = Assert.Single(overview.Value!.LookFirst.SharedLostMorphemes, item => item.NamedByWarning);
         Assert.Equal(uses.Value!.Uses!.Words.Count, shared.WordCount);
         Assert.Equal(2, shared.WordCount);
+        Assert.True(shared.NamedByWarning);
+        Assert.Equal(2, overview.Value.TextCoverage.NoParseWords);
         File.Delete(project.Baseline.FwDataPath);
         var missing = SIL.Motif.Commands.Catalog.OverviewCommand.Overview(new OverviewRequest(project.Path));
         Assert.True(missing.Succeeded, missing.Refusal?.Message);
-        Assert.Empty(missing.Value!.LookFirst.SharedLostMorphemes);
+        Assert.Equal(overview.Value.TextCoverage, missing.Value!.TextCoverage);
+        Assert.Empty(missing.Value.LookFirst.SharedLostMorphemes);
         Assert.Contains("\"sharedLostMorphemesAvailable\": false", ProjectionJson.Serialize(missing.Value.LookFirst));
     }
 
     [Fact]
-    public void AMorphWithNoStoredScriptSpellingFallsBackToItsPhonemicFormAndShowsAStoredOne()
+    public void AMorphWithNoStoredScriptSpellingHasNoScriptFormAndShowsAStoredOne()
     {
         using var cache = _pristine.NewScratch();
         var id = _pristine.Seed.FirstLexemeFormId;
@@ -601,7 +604,7 @@ public sealed class EvidenceQueryBaselineTests : IDisposable
         });
 
         var fallback = Assert.Single(ParserReadingReader.ReadMorphs(cache, string.Empty, [morph]));
-        Assert.Equal(fallback.Form, fallback.ScriptForm);
+        Assert.Null(fallback.ScriptForm);
 
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {

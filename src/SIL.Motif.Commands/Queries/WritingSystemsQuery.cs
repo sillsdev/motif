@@ -22,6 +22,6 @@ public static class WritingSystemsQuery
                 evidence.Summary.OtherWritingSystemOccurrencesByTag);
             return CommandOutcome<WritingSystemsResponse>.Success(new(evidence is not null,
                 evidence?.Summary.WritingSystems ?? [])
-                { Baseline = evidence?.Baseline.Token, Warnings = warning is null ? [] : [warning] });
+                { Baseline = evidence?.Baseline.Token, Warnings = warning is null ? null : [warning] });
         });
 }

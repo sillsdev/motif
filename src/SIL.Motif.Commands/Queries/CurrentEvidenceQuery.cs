@@ -254,9 +254,11 @@ public static class CurrentEvidenceQuery
                 occurrences[word] = occurrences.GetValueOrDefault(word) + count;
             }
         }
-        forms.AddRange(saved.AddedWords.Select(word => word.Trim())
-            .Where(word => word.Length > 0).Select(word => word.Normalize(System.Text.NormalizationForm.FormD))
-            .Select(word => summary.DefaultSpellingByOtherSpelling.GetValueOrDefault(word, word)));
+        var added = summary.ScriptWords.Apply(saved.AddedWords.Select(word => word.Trim())
+            .Where(word => word.Length > 0).Select(word => word.Normalize(System.Text.NormalizationForm.FormD)).ToArray());
+        if (ScriptWordRefusal.For(added) is { } scriptRefusal)
+            return CommandOutcome<ResolvedSelectionSnapshot>.Refused(scriptRefusal);
+        forms.AddRange(added.Words);
         var selection = Selection.Create(saved.Name, forms);
         if (selection.Words.Count == 0)
             return CommandOutcome<ResolvedSelectionSnapshot>.Refused(new Refusal(

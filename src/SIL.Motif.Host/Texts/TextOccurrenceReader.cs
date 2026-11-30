@@ -41,6 +41,7 @@ public static class TextOccurrenceReader
         var other = 0;
         var byWordform = new Dictionary<Guid, (TextWordKind Kind, string[] Forms)>();
         var elsewhere = new Dictionary<string, int>(StringComparer.Ordinal);
+        var tags = new Dictionary<Guid, string?>();
         foreach (var id in textIds.Distinct())
         {
             if (!repository.TryGetObject(id, out var text))
@@ -57,7 +58,9 @@ public static class TextOccurrenceReader
                 if (classified.Kind == TextWordKind.OtherWritingSystem)
                 {
                     other++;
-                    if (TextWordForms.RecordedElsewhere(cache, wordform) is { } tag)
+                    if (!tags.TryGetValue(wordform.Guid, out var tag))
+                        tags[wordform.Guid] = tag = TextWordForms.RecordedElsewhere(cache, wordform);
+                    if (tag is not null)
                         elsewhere[tag] = elsewhere.GetValueOrDefault(tag) + 1;
                     continue;
                 }

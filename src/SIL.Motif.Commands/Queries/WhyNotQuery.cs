@@ -53,11 +53,13 @@ public static class WhyNotQuery
             if (parseLease is null) return CommandOutcome<WhyNotResponse>.Refused(ProjectParseLease.BusyRefusal());
             var resolved = TracedGrammar.Resolve(database, project, proposalId);
             if (!resolved.Succeeded) return CommandOutcome<WhyNotResponse>.Refused(resolved.Refusal!);
-            var answered = Run(invoker, resolved.Value!.FwDataPath, request.ProjectPath, request.Word, candidates,
+            using var copy = ScriptSpellingLookup.OpenIfNeeded(database, project, resolved.Value!.FwDataPath);
+            var lookup = ScriptSpellingLookup.Resolve(copy, request.Word);
+            if (lookup.Refusal is not null) return CommandOutcome<WhyNotResponse>.Refused(lookup.Refusal);
+            var answered = Run(invoker, resolved.Value.FwDataPath, request.ProjectPath, lookup.Word, candidates,
                 resolved.Value.TracedAgainst, cancellationToken);
             return answered.Succeeded
-                ? CommandOutcome<WhyNotResponse>.Success(answered.Value! with
-                    { ScriptSpelling = ScriptSpellingLookup.Of(resolved.Value.FwDataPath, request.Word) })
+                ? CommandOutcome<WhyNotResponse>.Success(answered.Value! with { ScriptSpelling = lookup.ScriptSpelling })
                 : answered;
         });
     }

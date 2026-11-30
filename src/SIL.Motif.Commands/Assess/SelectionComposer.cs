@@ -89,18 +89,10 @@ public static class SelectionComposer
             .ToArray();
         if (request.Words.Count > 0)
         {
-            var (resolvedWords, unresolvedWords) = SIL.Motif.Host.Texts.WordformSpellings.ResolveToDefault(cache, pasted);
-            if (unresolvedWords.Count > 0)
-            {
-                return CommandOutcome<SelectionComposition>.Refused(new Refusal(
-                    RefusalCodes.SelectionWordsUnresolved, FailureReason.InvalidArgument,
-                    $"{unresolvedWords.Count} named word(s) are spelled in a non-default vernacular writing system whose " +
-                    "wordform has no default spelling, so they cannot be parsed: " + string.Join(", ", unresolvedWords) +
-                    ". Run forms transduce into the default vernacular writing system first.",
-                    new Dictionary<string, string>(StringComparer.Ordinal)
-                    { ["unresolvedWords"] = string.Join(" ", unresolvedWords) }));
-            }
-            pasted = resolvedWords.ToArray();
+            var resolution = SIL.Motif.Host.Texts.WordformSpellings.ResolveToDefault(cache, pasted);
+            if (SIL.Motif.Commands.Queries.ScriptWordRefusal.For(resolution) is { } refusal)
+                return CommandOutcome<SelectionComposition>.Refused(refusal);
+            pasted = resolution.Words.ToArray();
             Contribute(provenance, words, "pasted-words", pasted);
         }
 

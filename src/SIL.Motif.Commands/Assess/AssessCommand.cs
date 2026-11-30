@@ -699,12 +699,20 @@ public static class AssessCommand
                 {
                     return CommandOutcome<AssessCommandResponse>.Refused(Stop());
                 }
-                var corpusWarning = baselines.GetCurrentEvidence(workspaceKey) is { } corpusEvidence
-                    ? SIL.Motif.Host.Texts.CorpusWritingSystemWarning.Text(
-                        corpusEvidence.Summary.WritingSystems
-                            .FirstOrDefault(ws => ws.Kind == WritingSystemKind.Vernacular && ws.IsDefault)?.Id,
-                        corpusEvidence.Summary.OtherWritingSystemOccurrencesByTag)
-                    : null;
+                // Best-effort: a missing or malformed Baseline summary omits the warning and never fails a finished assess.
+                string? corpusWarning = null;
+                try
+                {
+                    if (baselines.GetCurrentEvidence(workspaceKey) is { } corpusEvidence)
+                        corpusWarning = SIL.Motif.Host.Texts.CorpusWritingSystemWarning.Text(
+                            corpusEvidence.Summary.WritingSystems
+                                .FirstOrDefault(ws => ws.Kind == WritingSystemKind.Vernacular && ws.IsDefault)?.Id,
+                            corpusEvidence.Summary.OtherWritingSystemOccurrencesByTag);
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    corpusWarning = null;
+                }
                 var currentBaseline = baselines.GetCurrentPublished(workspaceKey);
                 if (currentBaseline is null || currentBaseline.Token != baseline.Token)
                     return CommandOutcome<AssessCommandResponse>.Refused(new Refusal(

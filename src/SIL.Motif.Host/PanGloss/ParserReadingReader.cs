@@ -115,7 +115,7 @@ public static class ParserReadingReader
             InflectionTypeWritingSystem = WritingSystemTextReader.SingleId(cache, inflectionType?.Abbreviation.BestAnalysisAlternative),
             EntryWritingSystem = WritingSystemTextReader.SingleId(cache, entry?.LexemeFormOA?.Form.VernacularDefaultWritingSystem),
             Entry = entry?.LexemeFormOA is { } lexemeForm ? Marked(lexemeForm) : null,
-            ScriptForm = morph.GuessedString is null && form is not null ? ScriptMarked(cache, form, formText) : null,
+            ScriptForm = morph.GuessedString is null && form is not null ? ScriptMarked(cache, form) : null,
             AllomorphId = IdOf(morph.Form),
             GrammaticalInfoId = IdOf(morph.Msa),
         };
@@ -133,15 +133,15 @@ public static class ParserReadingReader
         return type is null ? text : (type.Prefix ?? string.Empty) + text + (type.Postfix ?? string.Empty);
     }
 
-    // The stored spelling in the first non-default vernacular ws, else the default spelling.
-    private static string? ScriptMarked(LcmCache cache, IMoForm form, string phonemic)
+    // The stored spelling in the first non-default vernacular ws, or null when the form has none.
+    private static string? ScriptMarked(LcmCache cache, IMoForm form)
     {
         var defaultWs = cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Handle;
         var others = cache.ServiceLocator.WritingSystems.VernacularWritingSystems.Select(ws => ws.Handle)
             .Where(handle => handle != defaultWs).ToArray();
         if (others.Length == 0) return null;
         var text = others.Select(handle => form.Form.get_String(handle)?.Text).FirstOrDefault(value => !string.IsNullOrEmpty(value));
-        if (text is null) return phonemic;
+        if (text is null) return null;
         var type = form.MorphTypeRA;
         return type is null ? text : (type.Prefix ?? string.Empty) + text + (type.Postfix ?? string.Empty);
     }

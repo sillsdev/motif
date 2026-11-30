@@ -137,9 +137,30 @@ public sealed class TextCoverageWordsTests(PristineProjectFixture pristine)
         });
 
         Assert.Equal("scriptboth", WordformSpellings.ScriptByDefault(cache)["phonemic"]);
-        var (words, unresolved) = WordformSpellings.ResolveToDefault(cache, ["scriptboth", "phonemic", "unknown", "scriptonly"]);
-        Assert.Equal(["phonemic", "phonemic", "unknown"], words);
-        Assert.Equal(["scriptonly"], unresolved);
+        var resolution = WordformSpellings.ResolveToDefault(cache, ["scriptboth", "phonemic", "unknown", "scriptonly"]);
+        Assert.Equal(["phonemic", "phonemic", "unknown"], resolution.Words);
+        Assert.Equal(["scriptonly"], resolution.Unresolved);
+        Assert.Empty(resolution.Ambiguous);
+    }
+
+    [Fact]
+    public void ASpellingTwoWordformsShareIsAmbiguousAndATypedScriptWordNoWordformHasIsUnresolved()
+    {
+        using var cache = pristine.NewScratch();
+        var services = cache.ServiceLocator;
+        var script = services.WritingSystems.VernacularWritingSystems.First(ws => ws.Handle != cache.DefaultVernWs);
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            Wordform(cache, "first", vernacular: true).Form.set_String(script.Handle, "\u0BA4\u0BAE\u0BBF\u0BB4\u0BCD");
+            Wordform(cache, "second", vernacular: true).Form.set_String(script.Handle, "\u0BA4\u0BAE\u0BBF\u0BB4\u0BCD");
+        });
+
+        var resolution = WordformSpellings.ResolveToDefault(cache, ["\u0BA4\u0BAE\u0BBF\u0BB4\u0BCD", "\u0BA4\u0BA4", "plain"]);
+
+        var ambiguous = Assert.Single(resolution.Ambiguous);
+        Assert.Equal(["first", "second"], ambiguous.Value);
+        Assert.Equal(["\u0BA4\u0BA4"], resolution.Unresolved);
+        Assert.Equal(["plain"], resolution.Words);
     }
 
     [Fact]
