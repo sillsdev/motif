@@ -89,6 +89,45 @@ public sealed partial class TrialReadingDeltaTests
     }
 
     [Fact]
+    public void AGoldWordThatGainsAnUnapprovedReadingFailsTheGateUnlessWaivedAndShowsTheClassInTheDelta()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        DeclareGate(fixture.Project, ("gold", "regression", ["twice", "same"]));
+        var proposal = Publish(fixture.Project, Form("twice", [3], [3, 4]), Form("same", [8], [8]), Form("loose", [5], [5, 6]));
+
+        var failed = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), CapsOnly).Value!;
+
+        Assert.Equal(ReadingExpectationStates.GateFailed, failed.Expectations!.State);
+        var finding = Assert.Single(failed.Expectations.Sets.Single().Findings, item => item.Blocks && item.Kind == "new-competing-parse");
+        Assert.Equal(["twice"], finding.Words);
+        Assert.Contains("--expect-gold-doubled", failed.Expectations.Reason);
+        Assert.Equal(1, failed.Counts.NewCompetingParse);
+        var delta = Assert.Single(failed.Classes, item => item.Class == "new-competing-parse");
+        Assert.Equal(["twice"], delta.Rows.Select(row => row.Word));
+
+        var waived = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal),
+            CapsOnly with { GoldDoubledRows = ["twice\tthe new suffix doubles it on purpose"] }).Value!;
+
+        Assert.Equal(ReadingExpectationStates.Green, waived.Expectations!.State);
+        Assert.Contains(waived.Expectations.Sets.Single().Findings, item => !item.Blocks && item.Kind == "new-competing-parse-waived");
+    }
+
+    [Fact]
+    public void AGoldWordNotInAnyGoldSetIsNotFlaggedAndAWaiverWithoutAReasonIsRefused()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        DeclareGate(fixture.Project, ("gold", "regression", ["same"]));
+        var proposal = Publish(fixture.Project, Form("same", [8], [8]), Form("loose", [5], [5, 6]));
+
+        var delta = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), CapsOnly).Value!;
+        Assert.Equal(0, delta.Counts.NewCompetingParse);
+
+        var refused = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal),
+            CapsOnly with { GoldDoubledRows = ["loose"] });
+        Assert.Null(refused.Value);
+    }
+
+    [Fact]
     public void ANegativeThatStoppedParsingIsAnImprovementAndDoesNotFailItsSet()
     {
         using var fixture = new ReviewAcceptanceFixture();

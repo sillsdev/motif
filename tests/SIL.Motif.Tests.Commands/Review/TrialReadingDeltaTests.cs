@@ -122,6 +122,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void SiblingsAreReportedSeparatelyAndJudgedByTheSameExpectations()
     {
+        string[] Waiver = ["kuishe\ta sampled sibling doubles on purpose"];
         using var fixture = new ReviewAcceptanceFixture();
         var forms = new[] { Form("gold", [1], [1]), Form("kuish", [2], []), Form("kuishe", [3], [3, 4]), Form("kuishi", [5], [5]) };
         var proposal = "";
@@ -148,7 +149,7 @@ public sealed partial class TrialReadingDeltaTests
         var directory = Path.Combine(fixture.Root, "manifests");
         TrialReadingDelta.ReadAndWrite(request, directory);
         var green = TrialReadingDelta.Check(request, new TrialExpectations(Rows(directory, "expect-retired.jsonl"),
-            Rows(directory, "expect-added.jsonl"))).Value!;
+            Rows(directory, "expect-added.jsonl"), GoldDoubledRows: Waiver)).Value!;
         Assert.Equal(ReadingExpectationStates.Green, green.Expectations!.State);
         Assert.Equal(1, green.Siblings!.Lost);
         // A sibling lost with no manifest row is a mismatch, and no new state is added for it.
@@ -159,7 +160,7 @@ public sealed partial class TrialReadingDeltaTests
         Assert.Contains(gate.Mismatches, item => item.Word == "kuish");
         // A doubled sibling counts toward the doubled cap.
         var capped = TrialReadingDelta.Check(request, new TrialExpectations(Rows(directory, "expect-retired.jsonl"),
-            Rows(directory, "expect-added.jsonl"), MaxDoubled: 0)).Value!.Expectations!;
+            Rows(directory, "expect-added.jsonl"), MaxDoubled: 0, GoldDoubledRows: Waiver)).Value!.Expectations!;
         Assert.Equal(ReadingExpectationStates.DoubledOverCap, capped.State);
     }
 

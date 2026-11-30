@@ -37,7 +37,9 @@ internal static class TrialReceiptFile
             text.Append(rows is null ? "-" : string.Join('\n', rows.Where(line => !string.IsNullOrWhiteSpace(line)))).Append('\u001f');
         }
         text.Append(expectations.MaxDoubled?.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append('\u001f');
-        text.Append(expectations.MaxDoubledFrac?.ToString("R", System.Globalization.CultureInfo.InvariantCulture));
+        text.Append(expectations.MaxDoubledFrac?.ToString("R", System.Globalization.CultureInfo.InvariantCulture)).Append('\u001f');
+        if (expectations.GoldDoubledRows is { } waivers)
+            text.Append(string.Join('\n', waivers.Where(line => !string.IsNullOrWhiteSpace(line))));
         return Hex(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())));
     }
 

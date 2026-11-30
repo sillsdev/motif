@@ -53,7 +53,8 @@ internal static class TrialGateVerdict
     };
 
     internal static TrialGateVerdictResult Judge(IReadOnlyList<ReadingDeltaForm> forms, IEnumerable<ResolvedGateSet> sets,
-        IReadOnlyCollection<string> declaredLosses, bool retiredDeclared, bool keepCase)
+        IReadOnlyCollection<string> declaredLosses, bool retiredDeclared, bool keepCase,
+        IReadOnlyCollection<string>? goldDoubled = null)
     {
         // Every kind folds case exactly as coverage does, so a word coverage counted as measured is judged here.
         var comparer = TrialCoverage.Comparer(keepCase);
@@ -66,6 +67,7 @@ internal static class TrialGateVerdict
         }
         var declared = declaredLosses.Select(word => word.Normalize(NormalizationForm.FormC)).ToHashSet(comparer);
         var waived = new HashSet<string>(comparer);
+        var competingWaived = (goldDoubled ?? []).Select(word => word.Normalize(NormalizationForm.FormC)).ToHashSet(comparer);
         var verdicts = new List<ReadingGateSet>();
         var draftable = true;
         var flagged = new HashSet<string>(comparer);
@@ -103,6 +105,11 @@ internal static class TrialGateVerdict
                         }
                         else if (!retiredDeclared && before && after && changed) { Add("changed", true, word); flagged.Add(key); }
                         else if (!retiredDeclared && before && after && form.Retired.Count > 0) { Add("partial-loss", true, word); flagged.Add(key); }
+                        if (form.Classes.Contains(ReadingDeltaClasses.NewCompetingParse))
+                        {
+                            if (competingWaived.Contains(key)) Add(CompetingParse.Name + "-waived", false, word);
+                            else { Add(CompetingParse.Name, true, word); draftable = false; }
+                        }
                         break;
                     case "negative":
                         if (form.Classes.Contains(ReadingDeltaClasses.Rejected)) Add("newly-rejected", false, word);
@@ -146,6 +153,8 @@ internal static class TrialGateVerdict
         var text = string.Join("; ", failed
             .Select(set => $"{set.Id} ({KindOf(set.Role) ?? set.Role}): " + string.Join(", ", set.Findings.Where(item => item.Blocks)
                 .Select(item => $"{item.Kind} {item.Count} [{string.Join(", ", item.Words.Take(5))}{(item.Count > 5 ? ", ..." : "")}]"))));
+        if (failed.Any(set => set.Findings.Any(item => item.Blocks && item.Kind == CompetingParse.Name)))
+            text += " (a gold word gained an unapproved reading: fix the rule, or declare it with --expect-gold-doubled word<TAB>reason)";
         return failed.Any(set => set.Findings.Any(item => item.Blocks && item.Kind is "partial-loss" or "changed"))
             ? text + " (review them, then pass --expect-retired; --write-manifests drafts it)"
             : text;

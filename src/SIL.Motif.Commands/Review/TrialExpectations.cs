@@ -9,11 +9,13 @@ namespace SIL.Motif.Commands.Review;
 /// <param name="AddedRows">The lines of an expect-added manifest, or null to hold nothing against the added side.</param>
 /// <param name="MaxDoubled">The most doubled words allowed, or null for no cap.</param>
 /// <param name="MaxDoubledFrac">The most doubled words as a fraction of the measured words that parsed before, 0 to 1, or null for no cap.</param>
+/// <param name="GoldDoubledRows">The lines of an expect-gold-doubled file, <c>word</c> TAB <c>reason</c>: gold words allowed to gain an unapproved reading, or null for none.</param>
 public sealed record TrialExpectations(IReadOnlyList<string>? RetiredRows = null, IReadOnlyList<string>? AddedRows = null,
-    long? MaxDoubled = null, double? MaxDoubledFrac = null)
+    long? MaxDoubled = null, double? MaxDoubledFrac = null, IReadOnlyList<string>? GoldDoubledRows = null)
 {
-    /// <summary>Whether any manifest or cap was given.</summary>
-    public bool Any => RetiredRows is not null || AddedRows is not null || MaxDoubled is not null || MaxDoubledFrac is not null;
+    /// <summary>Whether any manifest, cap or waiver was given.</summary>
+    public bool Any => RetiredRows is not null || AddedRows is not null || MaxDoubled is not null || MaxDoubledFrac is not null ||
+        GoldDoubledRows is not null;
 }
 
 /// <summary>
@@ -31,7 +33,25 @@ internal static class TrialExpectationCheck
         if (expectations.MaxDoubled is < 0) return "--max-doubled must be zero or more.";
         if (expectations.MaxDoubledFrac is { } fraction && !(fraction is >= 0 and <= 1))
             return "--max-doubled-frac must be between 0 and 1.";
-        return null;
+        return GoldDoubled(expectations).Error;
+    }
+
+    /// <summary>The words an expect-gold-doubled file waives, or the message of the line that is not <c>word</c> TAB <c>reason</c>.</summary>
+    internal static (IReadOnlyList<string> Words, string? Error) GoldDoubled(TrialExpectations expectations)
+    {
+        var words = new List<string>();
+        var rows = expectations.GoldDoubledRows ?? [];
+        for (var index = 0; index < rows.Count; index++)
+        {
+            if (string.IsNullOrWhiteSpace(rows[index])) continue;
+            var parts = rows[index].Split('\t', 2);
+            if (parts.Length < 2 || string.IsNullOrWhiteSpace(parts[0]) || string.IsNullOrWhiteSpace(parts[1]))
+                return ([], $"--expect-gold-doubled line {index + 1}: each line is word<TAB>reason and the reason is required.");
+            var word = parts[0].Trim().Normalize(System.Text.NormalizationForm.FormC);
+            if (words.Contains(word, StringComparer.Ordinal)) return ([], $"--expect-gold-doubled line {index + 1}: {word} is declared twice.");
+            words.Add(word);
+        }
+        return (words, null);
     }
 
     /// <summary>Reads the manifest lines into the Readings each word expects, refusing a line that is not a row.</summary>
@@ -123,7 +143,8 @@ internal static class TrialExpectationCheck
         var overCap = parts.Count > 0;
         var capReason = overCap ? string.Create(CultureInfo.InvariantCulture, $"doubled {doubled.Length} > cap ") + string.Join(" and ", parts) : null;
 
-        var verdict = TrialGateVerdict.Judge(forms, gate.Sets, gate.IntendedLosses, retiredRows is not null, keepCase);
+        var verdict = TrialGateVerdict.Judge(forms, gate.Sets, gate.IntendedLosses, retiredRows is not null, keepCase,
+            GoldDoubled(expectations).Words);
         string state;
         string? reason;
         if (notCurrent is not null)

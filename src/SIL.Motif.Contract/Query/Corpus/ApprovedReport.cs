@@ -29,9 +29,12 @@ public sealed record ApprovedWord(string Word, long Tokens, bool InCorpus, strin
 /// <param name="TokensAllKeptNoExtras">Tokens of words whose approved readings are all produced and that have no extra reading.</param>
 /// <param name="ApprovedShareTokens"><paramref name="TokensAllKeptNoExtras"/> over <paramref name="Tokens"/>; null when there are no tokens.</param>
 /// <param name="ApprovedShareTokensIgnoringExtras"><paramref name="TokensAllKept"/> over <paramref name="Tokens"/>, which ignores extra readings; null when there are no tokens.</param>
+/// <param name="ApprovedWordsWithExtras">Words whose approved readings are all produced and that also have an extra reading, by the unapproved-reading test of <see cref="SIL.Motif.Contract.Review.CompetingParse"/>; a word that misses an approved reading is not counted, and a capped, timed-out or failed word is left out.</param>
+/// <param name="ApprovedTokensWithExtras">Corpus tokens of those words.</param>
 public sealed record ApprovedTotals(int ApprovedWords, int ApprovedWordsInCorpus, int ApprovedWordsNotInCorpus, int WordsWithoutApprovedReading, int ApprovedReadings, int Kept, int Missing, int Extra,
     int IncompleteWords, long IncompleteTokens, long Tokens,
-    long TokensAllKept, long TokensAllKeptNoExtras, double? ApprovedShareTokens, double? ApprovedShareTokensIgnoringExtras);
+    long TokensAllKept, long TokensAllKeptNoExtras, double? ApprovedShareTokens, double? ApprovedShareTokensIgnoringExtras,
+    int ApprovedWordsWithExtras = 0, long ApprovedTokensWithExtras = 0);
 
 /// <summary>What <c>--approved</c> found: each word of the file against the grammar's readings, and the totals.</summary>
 /// <param name="Complete">Mirrors <c>readingsInfo.complete</c>: false when a capped, timed-out or unanswered word may hide readings, so kept and missing are then not final.</param>

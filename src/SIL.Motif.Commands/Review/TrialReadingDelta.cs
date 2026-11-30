@@ -120,12 +120,18 @@ public static class TrialReadingDelta
         var measuredWords = inputs.Select(item => item.Word).ToHashSet(StringComparer.Ordinal);
         unmeasured.ExceptWith(measuredWords);
 
-        var forms = ReadingDeltaBuilder.Compute(inputs);
+        var (declaredSets, declaredProblem) = TrialCoverage.Resolve(database, database.Project);
+        var job = JobDeclarations(database, receipt);
+        var goldWords = declaredSets.Where(set => TrialGateVerdict.KindOf(set.Role) == "gold").SelectMany(set => set.Words)
+            .Concat(job.Siblings).Select(word => word.Normalize(NormalizationForm.FormC)).ToHashSet(StringComparer.Ordinal);
+        var forms = ReadingDeltaBuilder.MarkCompetingParses(ReadingDeltaBuilder.Compute(inputs), goldWords,
+            TrialCoverage.Comparer(options.KeepCase));
         var counts = new ReadingDeltaCounts(forms.Count, forms.Count(form => form.BeforeCount > 0),
             Count(forms, ReadingDeltaClasses.Lost), Count(forms, ReadingDeltaClasses.Gained),
             Count(forms, ReadingDeltaClasses.Changed), Count(forms, ReadingDeltaClasses.Doubled),
             Count(forms, ReadingDeltaClasses.Rejected), forms.Sum(form => form.Retired.Sum(item => item.Count)),
-            forms.Sum(form => form.Added.Sum(item => item.Count)), unmeasured.Count, forms.Sum(form => form.SenseChanged));
+            forms.Sum(form => form.Added.Sum(item => item.Count)), unmeasured.Count, forms.Sum(form => form.SenseChanged))
+        { NewCompetingParse = Count(forms, ReadingDeltaClasses.NewCompetingParse) };
         var grouped = request.GroupBy is not null;
         var shown = classes.Distinct(StringComparer.Ordinal).Select(name =>
         {
@@ -191,11 +197,9 @@ public static class TrialReadingDelta
             var (expectedAliases, expectedRefusal) = Aliases(database, receipt, request, options);
             if (expectedRefusal is not null) return expectedRefusal;
             var folded = measuredWords.ToHashSet(TrialCoverage.Comparer(options.KeepCase));
-            var (declaredSets, declaredProblem) = TrialCoverage.Resolve(database, database.Project);
             resolved = declaredSets;
             var declaredGaps = TrialCoverage.Gaps(declaredSets, folded, options.KeepCase);
             IReadOnlyList<ReadingCoverageGap> gaps = siblingGap is null ? declaredGaps : [.. declaredGaps, siblingGap];
-            var job = JobDeclarations(database, receipt);
             var problem = NotCurrent(database, receipt, request, counts) ?? siblingsProblem ?? declaredProblem ?? job.Problem;
             // The sampled siblings are an implicit gold set: a lost one fails the gate unless a declared loss waives it.
             judgedSets = job.Siblings.Count == 0 ? declaredSets

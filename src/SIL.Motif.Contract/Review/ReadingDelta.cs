@@ -19,14 +19,17 @@ public static class ReadingDeltaClasses
     /// <summary>Keeps every Reading it had and gains more.</summary>
     public const string Doubled = "doubled";
 
+    /// <summary>An approved (gold) word that gained an unapproved Reading; see <see cref="CompetingParse"/>.</summary>
+    public const string NewCompetingParse = CompetingParse.Name;
+
     /// <summary>A known non-word that parsed before the change and no longer parses.</summary>
     public const string Rejected = "stopped-negative";
 
     /// <summary>The classes a read shows by default.</summary>
-    public static readonly IReadOnlyList<string> Default = [Lost, Gained, Changed, Doubled];
+    public static readonly IReadOnlyList<string> Default = [Lost, Gained, Changed, Doubled, NewCompetingParse];
 
     /// <summary>Every class a read can show.</summary>
-    public static readonly IReadOnlyList<string> All = [Lost, Gained, Changed, Doubled, Rejected];
+    public static readonly IReadOnlyList<string> All = [Lost, Gained, Changed, Doubled, NewCompetingParse, Rejected];
 }
 
 /// <summary>One Reading by signature with the number of copies the parser emitted or stopped emitting.</summary>
@@ -117,6 +120,9 @@ public sealed record ReadingDeltaCounts(long Measured, long ParsedBefore, long L
 {
     /// <summary>The Reading changes with each sense-resolution pair counted once.</summary>
     public long ReadingChanges => RetiredReadings + AddedReadings - SenseChanged;
+
+    /// <summary>Approved (gold) words of the new-competing-parse class.</summary>
+    public long NewCompetingParse { get; init; }
 }
 
 /// <summary>Reading copies grouped by one object a manifest row names.</summary>
@@ -223,6 +229,21 @@ public static class ReadingDeltaBuilder
                 SenseChangePairs(retired, added)));
         }
         return result;
+    }
+
+    /// <summary>Adds the new-competing-parse class to each approved word that gained an unapproved Reading.</summary>
+    /// <param name="forms">The computed deltas.</param>
+    /// <param name="approvedWords">The words of the gold sets, folded as <paramref name="comparer"/> folds them.</param>
+    /// <param name="comparer">How a word is matched against <paramref name="approvedWords"/>.</param>
+    public static IReadOnlyList<ReadingDeltaForm> MarkCompetingParses(IReadOnlyList<ReadingDeltaForm> forms,
+        IReadOnlySet<string> approvedWords, StringComparer comparer)
+    {
+        ArgumentNullException.ThrowIfNull(forms);
+        ArgumentNullException.ThrowIfNull(approvedWords);
+        var folded = approvedWords.ToHashSet(comparer);
+        return [.. forms.Select(form => folded.Contains(form.Word.Normalize(System.Text.NormalizationForm.FormC)) && CompetingParse.Gains(form)
+            ? form with { Classes = new HashSet<string>(form.Classes, StringComparer.Ordinal) { ReadingDeltaClasses.NewCompetingParse } }
+            : form)];
     }
 
     // Pairs by equal sense-free identity, one copy to one.
