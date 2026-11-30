@@ -1,6 +1,6 @@
-# Reading a control-test result
+# Reading a rule-hypothesis-test result
 
-Thresholds are provisional. The script defaults (20 hits, 2x the best control) come from two calibration cases;
+Thresholds are provisional. The defaults (20 hits, 2x the best control) come from two calibration cases;
 re-fit them when a third case exists and write the new values here.
 
 | Case (CEB audit, 2026-11-13) | Rule hits | Controls | Reading |
@@ -15,10 +15,9 @@ re-fit them when a third case exists and write the new values here.
 - **Minimum N.** Under 20 attested hits the verdict is UNDECIDED, even with a large ratio. A rule is FAIL
   below that only when a control itself reaches the minimum and beats it.
 - **Controls.** Same class as the target letter (consonant for consonant), nearest in place or manner first,
-  drawn from the letters the language uses; override with `--control-letters`. Controls that are not plausible
-  letters make PASS too easy. The calibration rows above used l, n, g, t, h, s; re-run d>r with the script and
+  drawn from the letters the language uses;. Controls that are not plausible
+  letters make PASS too easy. The calibration rows above used l, n, g, t, h, s; re-run d>r with the count recipe and
   update the thresholds (#172) before trusting a PASS.
-- **Exit codes.** 0 PASS, 1 FAIL, 2 UNDECIDED.
 - **Attested only.** Generated forms that no book attests are overgeneration exposure; report them beside the
   hit count and never add them to it.
 - **Absence is not a negative.** A predicted form missing from the held-out books is not evidence against the

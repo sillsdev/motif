@@ -156,7 +156,7 @@ public sealed class HypothesisQueryTests
         var result = FormQuery.RunHypothesis(new QueryRecord(QuerySources.Stems, [], [], Change: change, Score: ["control"], Examples: 0),
             stems, [], Inputs(discovery: discovery, heldOut: heldOut));
         var control = result.Scores!.Single();
-        // Expected values are the output of the skill's control_test.py on these inputs.
+        // Expected values are the hit counts for these inputs.
         Assert.Equal(48, control.Counts["predicted"]);
         Assert.Equal(31, control.Counts["rule_hits"]);
         Assert.Equal(new Dictionary<string, long> { ["l"] = 8, ["n"] = 6, ["b"] = 0, ["g"] = 0, ["s"] = 0 }, control.Controls);

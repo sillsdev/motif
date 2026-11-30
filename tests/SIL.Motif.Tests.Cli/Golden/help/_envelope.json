@@ -231,7 +231,7 @@
         },
         {
           "name": "hypothesis test",
-          "summary": "Records a rule-hypothesis-test result for a hypothesis from the JSON that control_test.py prints,...",
+          "summary": "Records a rule-hypothesis-test result for a hypothesis from a control.json you fill from \u0060query c...",
           "gate": "Released",
           "helpTopic": "motif help hypothesis test"
         }
