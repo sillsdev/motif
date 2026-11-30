@@ -668,6 +668,32 @@ public sealed class TrialReviewArgvTests
         finally { Directory.Delete(seed.Root, recursive: true); }
     }
 
+    [Fact]
+    public void OutOnACleanTrialStillListsBothLossFlagsWithNoRows()
+    {
+        var seed = SeedTrial(_ => ([new("case-word", "word", "analysed", Analysed("word"))],
+            [new("case-word", "word", "analysed", Analysed("word"))]), ["word"]);
+        try
+        {
+            Assert.True(TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job).Succeeded);
+            var file = Path.Combine(seed.Root, "clean.jsonl");
+            using var output = new StringWriter();
+            var code = SIL.Motif.Cli.Program.Run(["proposal", "trial", "--project", seed.Project, seed.Proposal, "--out", file,
+                "--json"], output, new StringWriter(), new Dictionary<string, string?>(StringComparer.Ordinal), static (_, _) => { });
+            Assert.Equal(0, code);
+            using var summary = JsonDocument.Parse(output.ToString());
+            var lists = summary.RootElement.GetProperty("lossLists").EnumerateArray().ToArray();
+            Assert.Equal(["new-word-failures", "confirmed-readings-lost"], lists.Select(list => list.GetProperty("flag").GetString()));
+            Assert.All(lists, list =>
+            {
+                Assert.Equal(0, list.GetProperty("totalMatching").GetInt64());
+                Assert.Equal(0, list.GetProperty("written").GetInt32());
+            });
+            Assert.DoesNotContain(File.ReadAllLines(file), line => line.Contains("\"kind\":\"loss\""));
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
     [Theory]
     [InlineData(false, GainGateMode.Hold, false, TrialGateState.Green)]
     [InlineData(true, GainGateMode.Hold, false, TrialGateState.Unmeasured)]

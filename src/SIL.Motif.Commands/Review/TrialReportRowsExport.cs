@@ -40,6 +40,7 @@ public static class TrialReportRowsExport
                 long bytes = 0;
                 var lines = 0;
                 var lists = new List<TrialLossList>();
+                Refusal? pageRefusal = null;
                 using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 {
                     void Line(string kind, string? flag, object row)
@@ -68,7 +69,11 @@ public static class TrialReportRowsExport
                         {
                             var page = commands.Read(new ReviewReadRequest(key, request.ProposalId, ReportId: report.ReportId,
                                 Detail: DetailLevel.Full, Section: "wordforms", Flag: flag, Cursor: cursor, Limit: 200));
-                            if (!page.Succeeded || page.Value is not AvailableTrialResult { Report.Page: { } items }) break;
+                            if (!page.Succeeded || page.Value is not AvailableTrialResult { Report.Page: { } items })
+                            {
+                                pageRefusal = NotFound(page);
+                                break;
+                            }
                             total = items.TotalMatching;
                             availability = Wire(items.ListAvailability);
                             foreach (var row in items.Items.OfType<SIL.Motif.Contract.Review.WordRow>())
@@ -78,10 +83,12 @@ public static class TrialReportRowsExport
                             }
                             cursor = items.NextCursor;
                         } while (cursor is not null);
+                        if (pageRefusal is not null) break;
                         lists.Add(new TrialLossList(Wire(flag), total, written, availability));
                     }
                     file.Flush(flushToDisk: true);
                 }
+                if (pageRefusal is not null) return CommandOutcome<TrialReportRowsSummary>.Refused(pageRefusal);
                 File.Move(temporary, fullPath, overwrite: true);
                 moved = true;
                 var attestation = losses?.RetirementAttestation;
