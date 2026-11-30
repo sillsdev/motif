@@ -62,6 +62,8 @@ internal static class ComposerDefinitions
         new SetAffixMaxAppsDefinition(),
         new SetNotOnCliticsDefinition(),
         new SetCharacterClassDefinition(),
+        new AddVernacularWritingSystemDefinition(),
+        new SetDefaultVernacularDefinition(),
         new AuthorCircumfixDefinition(),
         new AddMorphoSyntaxAnalysisDefinition(),
         new SetEntryDoNotParseDefinition(),

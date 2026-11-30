@@ -189,6 +189,25 @@
     ],
     "redirect": "Use only if the project needs a new Paratext Source in its Motif Sources list; otherwise edit one with compose-set-source-name, compose-set-source-context or compose-set-source-status."
   },
+  "compose-add-vernacular-writing-system": {
+    "title": "Add a vernacular writing system",
+    "description": "Stages one change that adds a writing system to the project's vernacular writing systems, such as a phonemic Latin one beside a native script. Fill it with forms transduce; only a person can Apply.",
+    "source": "Hand-written from the closed intent and composer contract.",
+    "fields": {
+      "draft": "Draft name.",
+      "ws": "The language tag, for example ta-Latn.",
+      "name": "The language name for a writing system the project does not have yet."
+    },
+    "goals": [
+      "Add a phonemic writing system for a script that cannot be phoneme codes",
+      "Add a second vernacular writing system"
+    ],
+    "guides": [
+      "workflow",
+      "ask-the-linguist"
+    ],
+    "redirect": "Use when the project needs a vernacular writing system it lacks; a tag already listed changes nothing (guide workflow)."
+  },
   "compose-author-adhoc-prohibition": {
     "title": "Create an ad hoc prohibition",
     "description": "Creates a morpheme or allomorph co-occurrence prohibition, FieldWorks' ad hoc rule, naming a first morpheme or allomorph and the ones it cannot occur with. The Dry Run says plainly what is prohibited next to what; duplicates and unknown morphemes or allomorphs are refused, and only a person can Apply the Draft.",
@@ -1730,6 +1749,24 @@
       "ask-the-linguist"
     ],
     "redirect": "Use only if a character is wrongly read as part of a word or as punctuation; otherwise leave writing-system settings alone. Trial the affected Texts and ask the linguist (guide workflow)."
+  },
+  "compose-set-default-vernacular": {
+    "title": "Make a vernacular writing system the default",
+    "description": "Stages one change that moves a current vernacular writing system to the front of the list so the parser and phoneme inventory read it. Only a person can Apply.",
+    "source": "Hand-written from the closed intent and composer contract.",
+    "fields": {
+      "draft": "Draft name.",
+      "ws": "The language tag of a current vernacular writing system."
+    },
+    "goals": [
+      "Make the phonemic writing system the default",
+      "Change which vernacular writing system the parser reads"
+    ],
+    "guides": [
+      "workflow",
+      "ask-the-linguist"
+    ],
+    "redirect": "Use after the writing system exists and its forms are filled (forms transduce); Trial the Texts after (guide workflow)."
   },
   "compose-set-entry-attribution": {
     "title": "Tag entries with their source",

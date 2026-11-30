@@ -55,8 +55,8 @@ public sealed record GrammarWritingSystem(
 /// have been computed under.
 /// </para>
 /// <para>
-/// <b>Read-only, deliberately.</b> Motif reports writing systems and never edits them — see
-/// <see cref="EditingIsAFieldWorksJob"/>.
+/// <b>Read-only here, deliberately.</b> This inventory only reports; adding a vernacular writing system or
+/// reordering the list is a Proposal — see <see cref="EditingIsAFieldWorksJob"/>.
 /// </para>
 /// </remarks>
 /// <param name="Digest">
@@ -94,9 +94,10 @@ public sealed record WritingSystemInventory(
     /// </para>
     /// </remarks>
     public const string EditingIsAFieldWorksJob =
-        "Writing systems are edited in FieldWorks, not in Motif. Their order decides which one the parser " +
-        "uses, so changing it changes the grammar — but it also changes how every multilingual field in the " +
-        "project displays, which is more than a grammar tool should reach.";
+        "Writing systems are edited in FieldWorks, apart from adding a vernacular one and choosing the default, " +
+        "which compose-add-vernacular-writing-system and compose-set-default-vernacular stage as a Proposal. " +
+        "Their order decides which one the parser uses, so changing it changes the grammar and how every " +
+        "multilingual field in the project displays.";
 
     /// <summary>The writing system the parser actually uses, or <c>null</c> if the project declares none.</summary>
     public GrammarWritingSystem? DefaultVernacular => Vernacular.FirstOrDefault();

@@ -185,6 +185,8 @@ public static class ChangeVocabulary
             ["SetAffixMaxApps"] = ("Change affix repeat count", "Let one affix apply more than once in a word"),
             ["SetNotOnClitics"] = ("Change rules on clitics", "Choose whether sound rules also apply to a word with its clitic"),
             ["SetCharacterClass"] = ("Change character class", "Make characters of a writing system word-forming or punctuation"),
+            ["AddVernacularWritingSystem"] = ("Add vernacular writing system", "Add a vernacular writing system to the project"),
+            ["SetDefaultVernacular"] = ("Change default vernacular", "Make a vernacular writing system the project's default"),
             ["RewriteLexemeForm"] = ("Change lexeme form", "Rewrite the lexeme form of existing entries"),
             ["EditDerivationalAffixRestriction"] = ("Restrict derivational affix", "Restrict the stems a derivational affix attaches to"),
             ["EditAffixSlot"] = ("Change affix slot", "Change an affix slot"),
