@@ -268,7 +268,8 @@ they do not replace Motif's Proposal, Dry Run, or Assessment contracts.
 A known flake is quarantined when its issue is filed: `[Trait("Quarantine", "#NNN")]` (see the development workflow).
 
 Before you add, change, rename or remove a CLI verb, MCP tool, option or output shape, read
-[`agent-api-design`](.claude/skills/agent-api-design/SKILL.md): no migrations, no legacy.
+[`agent-api-design`](.claude/skills/agent-api-design/SKILL.md): first check the call log (what are agents
+actually calling, and is that what was expected?), keep skills and Help in the same PR, no migrations, no legacy.
 
 **Landing:** before you enqueue, requeue or cancel anything in the merge queue, read
 [Landing through the merge queue](docs/development-workflow.md#landing-through-the-merge-queue). It holds the
