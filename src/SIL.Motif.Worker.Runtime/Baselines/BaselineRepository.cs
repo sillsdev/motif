@@ -543,7 +543,7 @@ public sealed class BaselineRepository
     }
 
     private static InvalidDataException DamagedTextWords(string detail, Exception? cause = null) =>
-        new("Motif's stored words for this Baseline are missing or damaged. Delete the refused store and let Motif recreate it.",
+        new("Motif's stored words for this Baseline are missing or damaged. Restore a backup with `motif store restore <backup-dir> --project <fwdata>`.",
             new InvalidDataException(detail, cause));
 
     // BaselinePublication is internal: every caller (BaselineCapturePublisher, BaselineRefresh) lives here too.
