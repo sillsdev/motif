@@ -56,7 +56,7 @@ internal static class TrialExpectationCheck
     internal static ReadingExpectationResult Evaluate(IReadOnlyList<ReadingDeltaForm> forms, ReadingDeltaCounts counts,
         TrialExpectations expectations, Dictionary<string, Dictionary<string, long>>? retiredRows,
         Dictionary<string, Dictionary<string, long>>? addedRows, IReadOnlyDictionary<string, string>? aliases, bool keepCase,
-        string? notCurrent = null)
+        string? notCurrent = null, IReadOnlyList<ReadingCoverageGap>? gaps = null, IReadOnlyList<string>? trialWordSources = null)
     {
         // A known non-word that stopped parsing needs no manifest row.
         var judged = forms.Where(form => !form.Classes.Contains(ReadingDeltaClasses.Rejected))
@@ -67,6 +67,7 @@ internal static class TrialExpectationCheck
         var mismatches = new List<ReadingExpectationMismatch>();
         long mismatched = 0;
         long notMeasured = 0;
+        var uncovered = (gaps ?? []).ToList();
         foreach (var (kind, rows, pick) in new (string, Dictionary<string, Dictionary<string, long>>?,
                      Func<ReadingDeltaForm, IReadOnlyList<(SIL.Motif.Contract.HandAnalysis.ReadingSignature Signature, long Count)>>)[]
                  {
@@ -76,6 +77,9 @@ internal static class TrialExpectationCheck
         {
             if (rows is null) continue;
             notMeasured += rows.Keys.Count(word => !measured.Contains(word));
+            if (TrialCoverage.Gap(kind == ReadingExpectationKinds.Retired ? TrialCoverage.RetiredManifestSet : TrialCoverage.AddedManifestSet,
+                    rows.Keys, measured) is { } manifestGap)
+                uncovered.Add(manifestGap);
             foreach (var (word, form) in judged)
             {
                 var actual = new Dictionary<string, (long Count, SIL.Motif.Contract.HandAnalysis.ReadingSignature Signature)>(StringComparer.Ordinal);
@@ -118,6 +122,8 @@ internal static class TrialExpectationCheck
             reason = string.Create(CultureInfo.InvariantCulture,
                 $"{counts.Unmeasured} forms were not measured on both sides or have no complete Reading identity, so the delta cannot be held to the expectations.");
         }
+        else if (uncovered.Count > 0)
+            (state, reason) = (ReadingExpectationStates.Unmeasured, TrialCoverage.Reason(uncovered));
         else if (mismatched > 0)
         {
             state = ReadingExpectationStates.Mismatch;
@@ -134,7 +140,12 @@ internal static class TrialExpectationCheck
         return new ReadingExpectationResult(state, reason, mismatched,
             [.. mismatches.OrderBy(item => item.Kind, StringComparer.Ordinal).ThenBy(item => item.Word, StringComparer.Ordinal).Take(MaxMismatchRows)],
             notMeasured, doubled.Length, [.. doubled.Take(DoubledSampleSize)], parsedBefore, expectations.MaxDoubled,
-            expectations.MaxDoubledFrac, overCap);
+            expectations.MaxDoubledFrac, overCap)
+        {
+            TrialWordCount = measured.Count,
+            TrialWordSources = trialWordSources ?? [],
+            Uncovered = [.. uncovered.OrderBy(gap => gap.Set, StringComparer.Ordinal)],
+        };
     }
 
     private static JsonElement KeyElement(string key)
