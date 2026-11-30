@@ -110,6 +110,9 @@ internal sealed class TransduceFormsDefinition : ComposerDefinition<TransduceFor
     }
 
     /// <inheritdoc />
+    public override bool WritesDraftRationale => true;
+
+    /// <inheritdoc />
     public override string? DraftRationale(TransduceFormsIntent intent) =>
         $"Fills `{intent.To}` from `{intent.From}` with the ICU converter {intent.Converter}, once, and stores the result, as " +
         "FieldWorks' Bulk Edit, Transduce does (ADR 0037). Existing forms are kept" +

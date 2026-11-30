@@ -74,7 +74,7 @@ public static class FormsTransduceCommand
                 var stagedCount = staged.Value!.OperationTotal ?? staged.Value.Operations.Count;
                 var planned = plan.Counts.Values.Sum(count => count.Filled);
                 if (stagedCount != planned)
-                    return Refused(RefusalCodes.FormsTransduceRequestInvalid, FailureReason.Refused,
+                    return Refused(RefusalCodes.FormsTransduceRequestInvalid, FailureReason.InvalidArgument,
                         $"The project changed while staging: {planned} writes were counted and {stagedCount} were staged into Draft " +
                         $"'{request.Draft}'. Check that Draft, then run again.");
             }

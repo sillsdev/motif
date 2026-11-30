@@ -32,7 +32,7 @@ public static partial class ProposalCommands
     public static CommandOutcome<ComposedOperationsResponse> ComposeIntent(ComposeIntentRequest request)
     {
         var outcome = ComposeIntentCore(request);
-        if (outcome.Succeeded && DraftComposers.TryGetValue(request.Verb, out var composer))
+        if (outcome.Succeeded && DraftComposers.TryGetValue(request.Verb, out var composer) && composer.WritesDraftRationale)
         {
             using var document = JsonDocument.Parse(request.IntentJson);
             if (composer.DraftRationale(document.RootElement) is { } text) SetRationaleIfNone(request, text);

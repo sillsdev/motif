@@ -61,4 +61,7 @@ internal interface IComposerDefinition
     /// writes none. It is set only when the Draft has no Rationale yet.
     /// </summary>
     string? DraftRationale(JsonElement authored) => null;
+
+    /// <summary>Whether <see cref="DraftRationale"/> writes one; checked first, as it parses the intent as authored.</summary>
+    bool WritesDraftRationale => false;
 }
