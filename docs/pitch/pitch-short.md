@@ -117,7 +117,7 @@ The Guide says what to work on, corpus queries harvest the evidence, a Proposal 
 
 Experts look underneath the Guide, and agents use the same tools under review.
 
-- **Diagnostics** Why not says why one word did not parse as expected and names the first constraint that failed. Speed by Rule shows which rules cost the parser most. Parsimony points to duplication and broad conditions; it is advisory, and a person's choice is a Ruling.
+- **Diagnostics** Ask why a word does not parse as expected (`why-not`, command line and agents), or read the trace of the analysis it got (the Why This Analysis? fold, under Diagnostics). Speed by Rule shows which rules cost the parser most. Parsimony points to duplication and broad conditions; it is advisory, and a person's choice is a Ruling.
 - **Agents** The command line, window and MCP tools share one catalogue ([ADR 0018](../adr/0018-one-command-catalog-behind-the-cli-window-and-mcp.md)). An assistant can draft, Dry Run, Trial and revise. It cannot Apply, and every call is logged. An opt-in Autonomous mode exists for experiments and still needs a current green Trial.
 - **The command line is the mature surface** Queries, the Guide, Proposals and Trials, corpus ingestion, word dispositions, and store backup and restore.
 
@@ -174,7 +174,7 @@ Speed ratios: PanGloss v0.35.7 vs v0.12.2 and HermitCrab (sillsdev/machine 27743
 | | Now | Being redone | Planned |
 |---|---|---|---|
 | **Engine** | PanGloss v0.35.x, checked against HermitCrab | Faster again as shared algorithms land | PanGloss 2.0, compiled grammars (Phase 2) |
-| **Tools** | Proposals, Dry Runs and Trials; corpus queries; Why not; command-line and MCP tools | The window, with the Guide at the centre | Automated proposals and statistical lexicon harvesting (Phase 2) |
+| **Tools** | Proposals, Dry Runs and Trials; corpus queries; `why-not`; command-line and MCP tools | The window, with the Guide at the centre | Automated proposals and statistical lexicon harvesting (Phase 2) |
 | **Reach** | FieldWorks `.fwdata` projects | What works moves into FieldWorks | **LcmCrdt**, a project kept in FW Lite's change history; a **Paratext 10 app** |
 
 Motif is not meant to be one more program to install. What works goes home to FieldWorks: PanGloss as a parser FieldWorks can call, the Grammar Guide and corpus queries, and Proposals with a Dry Run and a Trial first. Motif is built on .NET 10 and Avalonia, like FieldWorks' own interface work, so a later merge is a move, not a rewrite. In **Paratext**, a real grammar can drive back-translations and spelling checks; the Paratext 10 app is planned, not built.

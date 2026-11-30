@@ -29,9 +29,9 @@ Carrying forty years of SIL's parsing work into the hands of every translation t
 2. Groundwork and the next step *5*
 3. If all five moved forward *10*
 4. Phase 1: Bible translation *15*
-5. Phase 2: Every language community *27*
-6. Risks, costs and next steps *34*
-7. Glossary and sources *38*
+5. Phase 2: Every language community *28*
+6. Risks, costs and next steps *35*
+7. Glossary and sources *39*
 
 ---
 
@@ -52,13 +52,13 @@ What those grammars need next is tooling that keeps pace as they grow: faster re
 **What you'll find here:**
 
 - Forty years of groundwork, and the five things that decide how far a grammar reaches
-- **Phase 1**, built for Bible translation inside SIL, which serves translation from day one
+- **Phase 1**, built for Bible translation inside SIL, which serves translation from day one. Chapter 3 follows a user through Motif: the Grammar Guide at the centre, harvesting a corpus, the improvement loop and Trials, Diagnostics and agents, PanGloss, Paratext, and the path into FieldWorks
 - **Phase 2**, built for every language community, which needs partners
 
 **Who this is for:** SIL leadership deciding whether to fund Phase 1; language technology and Bible translation leaders who would deploy it; the FieldWorks and HermitCrab teams it builds on; and prospective partners for Phase 2.
 
 **Two ways to read this**
-In a hurry? Read the next page, then Chapter 3 (*Phase 1*) and Chapter 5 (*Risks, costs and next steps*). A shorter companion, *Motif in Brief*, covers the working demonstration and the Guide-centred window now being built, in nine pages.
+In a hurry? Read the next page, then Chapter 3 (*Phase 1*) and Chapter 5 (*Risks, costs and next steps*). A shorter companion, *Motif in Brief*, covers the same demonstration in nine pages.
 
 > **The one idea** A grammar is software for a language. Once it is fast, easy to build and runs everywhere, every tool that handles text in that language gets better at once.
 
@@ -71,8 +71,8 @@ In a hurry? Read the next page, then Chapter 3 (*Phase 1*) and Chapter 5 (*Risks
 
 | | Today | Phase 1 — Bible translation | Phase 2 — Every language community |
 |---|---|---|---|
-| **Speed** | Slows as a grammar grows: minutes to hours for a text | **50× faster (target)**: algorithm improvements shared with HermitCrab in SIL.Machine, plus what Rust adds: careful memory use and every processor core | **Near-instant, as fast as typing (goal, to be proven)**: grammars compiled into a much faster form |
-| **Easy to build** | A trace per word; needs specialist support and years | Statistics, timing, progress and grammar-health diagnostics, with AI assistance, in FieldWorks | AI proposes grammar changes; statistical harvesting of the lexicon |
+| **Speed** | Slows as a grammar grows: minutes to hours for a text | **50× faster (target)**, with a measured 27× over HermitCrab on Tamil (Nov 2026): algorithm improvements shared with HermitCrab in SIL.Machine, plus what Rust adds: careful memory use and every processor core | **Near-instant, as fast as typing (goal, to be proven)**: grammars compiled into a much faster form |
+| **Easy to build** | A trace per word; needs specialist support and years | **Grammar Guide, corpus harvesting, Trials, AI consultant**, with statistics, timing and grammar-health diagnostics, in FieldWorks | AI proposes grammar changes; statistical harvesting of the lexicon |
 | **Deployment** | FieldWorks and FLExTrans, where people already publish | **FieldWorks** and **Paratext**: back-translations and spelling checks where translators work | Firefox, LibreOffice, Wikipedia, Keyman prediction, literacy apps |
 | **Languages using it** | A committed few, many more in progress | **Hundreds**: a clear win for every Bible translation project | A **shared library** of grammars anyone can use |
 | **Completeness** | Scripture first, where today's incentive lies | Scripture first | Grammar coverage checks and report cards for news, health, literacy and school |
@@ -183,6 +183,10 @@ To be sure of every answer, a parser considers many ways a word *could* have bee
 
 A trace shows the parser's reasoning for one word. What is missing is the view across a whole text: which rules are expensive, which never fire, which let in forms the language does not have. Without it, improving a grammar relies on long experience reading traces.
 
+### Tested by agents, November 2026
+
+Agents used Motif on Tamil, Cebuano and Swahili grammars. One Tamil Proposal, tried across the whole corpus first, gained 403 of 89,584 word types and lost none; the 41 findings the agents logged are being fixed upstream (see Sources).
+
 <div class="break"></div>
 
 ![](figures/search.dc.html)
@@ -270,7 +274,7 @@ HermitCrab, and the grammars built with it over years, give a proven model and r
 
 ### A working demonstration exists
 
-**Motif** shows which words parse, where the time goes and what to inspect. Invited testers have a Windows installer and macOS and Linux previews. It remains a demonstration where ideas meet real grammars before moving into FieldWorks.
+**Motif** shows the Grammar Guide, corpus harvesting and Trials, and where the time goes. In November 2026 agents stress-tested it on Tamil, Cebuano and Swahili grammars. Invited testers have a Windows installer and macOS and Linux previews. It remains a demonstration where ideas meet real grammars before moving into FieldWorks.
 
 ![](figures/stack.dc.html)
 
@@ -286,7 +290,7 @@ PanGloss and Motif were begun in the summer of 2026 by a small team working with
 
 ### AI makes grammar-building more accessible
 
-An assistant can explain a parser trace and propose a fix. Current Motif development adds an opt-in connection: draft supported changes, try them on a copy, inspect the differences and revise. A person always Applies.
+An assistant can explain a parser trace and propose a fix. Motif ships an AI consultant, the `linguistic-consultant` skill in its plugin, with a starter morphology interview that gathers evidence from the person who knows the language, one question at a time. Agents draft supported changes, try them on a copy, inspect the differences and revise. A person always Applies.
 
 > **Phase 1 serves translation from day one** Bible translation already needs faster checking, back-translations and consistent spelling. Everything Phase 2 needs is built on the same foundation.
 
@@ -325,8 +329,8 @@ Usable for Bible translation within SIL.
 
 | | Today | Phase 1 | How |
 |---|---|---|---|
-| **Speed** | Slows as a grammar grows | **50× faster (target)** | Shared HermitCrab and SIL.Machine algorithms, plus Rust memory use and parallel word batches |
-| **Easy to build** | A trace per word; specialist support and years | **Stats, timing, progress and health diagnostics, with AI help** | PanGloss measures; Motif demonstrates the views on real grammars, and they move into FieldWorks |
+| **Speed** | Slows as a grammar grows | **50× faster (target)**; measured 27× over HermitCrab on Tamil (Nov 2026) | Shared HermitCrab and SIL.Machine algorithms, plus Rust memory use and parallel word batches |
+| **Easy to build** | A trace per word; specialist support and years | **Grammar Guide, corpus harvesting, Trials, AI consultant** | Motif demonstrates them on real grammars, and they move into FieldWorks; PanGloss measures |
 | **Deployment** | FieldWorks and FLExTrans | **FieldWorks and Paratext**: faster parsing where grammars are built; back-translations and spelling detection where translators work | PanGloss runs as a single native program or library, with no FieldWorks dependency |
 | **Languages** | A committed few, many in progress | **Hundreds (goal)** | A clear win for any translation team that already has a FieldWorks lexicon |
 | **Completeness** | Scripture first, where today's incentive lies | Scripture | By design: Phase 1 stays focused on the use that justifies it; nothing stops a team going wider |
@@ -338,25 +342,233 @@ Usable for Bible translation within SIL.
 ---
 
 <!-- _class: cols dense -->
+<!-- header: Chapter 3 · Motif -->
+
+# Motif: the Grammar Guide at the centre
+
+**Motif** is a demonstration, not a finished product. It is a desktop application and a command-line tool with the same abilities, working on the FieldWorks project a team already uses. It shows on real grammars what these tools could be, so the ones that prove themselves can move into FieldWorks.
+
+### One path for a normal user
+
+The window is being redone so that a person who is not a specialist can make progress. The **Grammar Guide**, a readable account of how the grammar works that lives in the FieldWorks project, becomes the centre. The design is set out in [ADR 0001](../adr/0001-people-work-through-five-things-diagnostics-are-behind-a-switch.md), ADR 0005 and the window decisions of 30 November 2026.
+
+1. The Guide says **what phenomenon to work on next**.
+2. It shows **an example** from real text.
+3. After a change, it shows **whether the grammar now covers it**.
+
+Everything advanced sits behind one switch, **Diagnostics**, off by default.
+
+![wide](figures/guide-centre.dc.html)
+
+<div class="break"></div>
+
+### Where each part stands
+
+- **Now.** The engine (PanGloss, pinned at v0.35.x) and its speed work; Proposals and Trials; the command-line and MCP tools; corpus ingestion and corpus queries; the Guide's query blocks; `why-not` on the command line and for agents.
+- **Being redone.** The window. Today it has Progress, Texts, Words, Grammar Guide and Proposals pages and a Diagnostics switch; the Guide-centred layout above is the target.
+- **Planned, not built.** **LcmCrdt**: keeping a project in FW Lite's change history as well as a `.fwdata` file (ADR 0026, still Proposed). A **Paratext 10 app**, *motif-Bible*: an interlinearizer with a small Guide panel and one proposed grammar update at a time (ADR 0025).
+
+---
+
+<!-- _class: cols dense -->
+<!-- header: Chapter 3 · Motif -->
+
+# Harvesting a corpus
+
+Progress at scale does not come one word at a time. It comes from asking a body of real text what recurs, which affixes are in use and which phenomenon the grammar misses next.
+
+### A corpus is not a Text
+
+- A **Text** is an interlinear document in the FieldWorks project, with analyses people have approved.
+- A **Corpus** is running text collected for the project: its documents in order, with repetitions, source, licence and tokenisation recorded. Its files stay outside the FieldWorks model, in Motif's own folder beside the project, and are never copied into it. The window has a read-only Corpus Viewer: corpora, their documents, the wordforms in them and each word's contexts.
+- A corpus is unapproved material until a person decides each word type. That decision is a **Disposition**: approved, parsed, or needing no analysis, such as a number or a misspelling. It is recorded once per word type, for every corpus.
+
+<div class="break"></div>
+
+### How a corpus gets in
+
+An outside tool fetches and cleans the text (for example eBible or OPUS); Motif ingests and records it. A small JSON bundle carries the origin, the tokenisation, and what each document's licence allows. `motif add-corpus-bundle` reads it. Tokenisation follows the project's writing system, as FieldWorks does, so Motif does not invent gaps.
+
+Licences are recorded per document: reading text to measure coverage is allowed where building a model from it may not be. Ingestion is a command-line step (`add-corpus-bundle`, `add-corpus`, `add-document`); the window does not offer it yet, and Motif never watches a source for changes.
+
+---
+
+<!-- _class: cols dense -->
+<!-- header: Chapter 3 · Motif -->
+
+# Harvesting a corpus: one query, one result
+
+`motif query corpus forms` runs one query language, a JSON structure with a text form and a builder form that always agree ([ADR 0036](../adr/0036-motif-query-v2-is-one-json-ast-with-a-text-and-a-builder-view.md)). With a grammar, PanGloss parses every word type of the corpus once and Motif keeps the result as a cached parse index, so later questions are quick.
+
+- **Find affixes and patterns**: words that carry a morpheme in any surface form (`realizes`), `morph()` and `seq()` conditions, sound-pattern conditions, and pairs of words that differ only by an affix
+- **Count and sample**: group by any column with token totals, count by morpheme sequence, draw a seeded sample, write the matching words to a file
+- **Weigh a change before drafting it**: readings per word, and an estimate of what retiring an entry would lose, labelled as an estimate (`--what-if-retire`); a `--twin` template that rewrites forms from regex groups; `--baseline-grammar` to compare two grammars word by word
+
+The Guide runs the same queries. A block's run line can be a read-only corpus query, shown as a table with an "at least N" count when the parse is incomplete. `guide check` reruns the blocks, `guide check --build` builds the parse index, and an `expect:` bound flags a count that has moved.
+
+<div class="break"></div>
+
+### One example: Swahili words ending in -ana
+
+```
+motif query --corpus words.txt forms \
+  where 'form ~ ".*ana"' \
+  --group-by parse.state --grammar swh.fwdata
+```
+
+| parse.state | word types |
+|---|---|
+| parsed | 198 |
+| none | 26 |
+
+224 of 3,000 word types match (30 November 2026). Adding `parse.state = none` and `--sample 3` lists three of the 26 unparsed words, as candidates for the next rule.
+
+> **At corpus scale** In the November stress test, an agent tried one Proposal on a copy of the whole Tamil corpus, 89,584 word types: 403 more word types parsed, and none were lost. It was applied on 28 November 2026.
+
+---
+
+<!-- _class: dense -->
+<!-- header: Chapter 3 · The loop -->
+
+# The grammar-improvement loop
+
+The Grammar Guide says what to work on, queries over a corpus harvest the evidence, a Proposal is drafted by a person or an assistant, a Trial tests it, and a person reviews and applies it. Every grammar change follows this Proposal lifecycle. Phase 1 must prove the loop with pilot teams and finish the redone window.
+
+![](diagrams/loop.svg)
+
+<div class="trio">
+
+**What the author needs** A good understanding of their language, and the judgement to say whether a proposed change is right. *Not* years of training in computational linguistics.
+
+**What makes it fast** Corpus queries that find the pattern; a parser that does less work per word; an assistant that reads traces so the author does not have to; changes that are safe to try.
+
+**What keeps it honest** The grammar is tuned, never the parser. Evidence names the exact change and project state it measured; the assistant cannot Apply, and a person decides.
+
+</div>
+
+---
+
+<!-- _class: cols dense -->
+<!-- header: Chapter 3 · Trials -->
+
+# From evidence to a tested change
+
+### A Trial tests the change before anything is applied
+
+A Proposal is tried on a copy of the project. The Trial can pull in the corpus words that share a form the change touches (`trial --siblings`), report how they fared, and be held to the same expectations as the rest, so a change is measured on text it was not written from. The report has three levels (summary, failures, full) and names five red flags, among them new word failures and confirmed readings lost. It gives no verdict; a person reads the counts.
+
+> **Still to come** Choosing the next phenomenon from corpus evidence, and showing the Trial through the Guide, is the redone window. Today these are command-line and Guide steps.
+
+<div class="break"></div>
+
+### One Trial, one outcome
+
+A second Tamil Proposal, applied on 30 November 2026, was tried on a copy first. On the whole corpus (89,584 word types) it gained 197 word types, lost 2 and left 13 with fewer readings. The Trial named both losses, which were bare forms of an import stub the Proposal deleted, and the lane lead accepted them before Apply.
+
+> **Built for review** A change is checked before it lands, not cleaned up after. That is what makes it safe to let an AI suggest changes to a grammar a translation team depends on.
+
+---
+
+<!-- _class: cols dense -->
+<!-- header: Chapter 3 · Motif -->
+
+# Diagnostics, agents and the command line
+
+### Diagnostics, for experts
+
+- **Proposals**: the single unit of change. A Draft is tried as a Dry Run, then a Trial, then Reviewed, then Applied in one step; a Proposal keeps its rationale and comments ([ADR 0007](../adr/0007-a-proposal-has-one-lifecycle-a-conversation-citations-and-one-apply-path.md)).
+- **Trials**: before-and-after evidence on a scratch copy ([ADR 0017](../adr/0017-dry-runs-and-trials-use-a-scratch-copy-and-apply-is-read-back.md), [ADR 0021](../adr/0021-a-trial-review-report-has-three-levels-and-no-verdict.md)).
+- **Parsimony**: duplication and broad conditions a sound rule might explain. Advisory unless a project opts in; a person's choice is recorded as a **Ruling**.
+- **Speed by Rule**: which rules cost the parser the most work.
+- **Why not**: ask why one word did not parse as you expected. `why-not <word> --expect <morphs>` (command line and agents) asks PanGloss, which answers accepted, rejected or unknown, and names the first constraint that failed. The window cannot reach it yet. Separately, the **Why This Analysis?** fold in the Texts word panel, visible with Diagnostics on, shows the trace of the analysis a word got. Diagnostics, not the place to start.
+- **Timing, statistics and grammar health** over a whole word list: the next page.
+
+### Agents work through the same tools
+
+One command catalogue sits behind the command line, the window and the MCP tools ([ADR 0018](../adr/0018-one-command-catalog-behind-the-cli-window-and-mcp.md)). An assistant can draft, Dry Run, Trial, read the differences and revise. It cannot Apply, and every call is logged. An opt-in Autonomous mode exists for experiments and still needs a current green Trial.
+
+<div class="break"></div>
+
+### The command line is the mature surface
+
+The command line has grown well past the demonstration it began as:
+
+- **Query**: `query`, `query corpus forms`, `forms explain`, `lexicon find` with filters and batches, `why-not`
+- **Guide**: `guide show`, `guide edit`, `guide check`
+- **Proposals**: Draft, Dry Run, `proposal trial` and `trial delta`, review, Apply
+- **Corpora and words**: `add-corpus-bundle`, `add-corpus`, `add-document`, `corpora`, `wordform dispose`
+- **Project safety**: `store backup`, `store restore`, a verified backup before any store upgrade, `record export` and `record import` with a dry-run review
+
+The next release renames the Guide's verbs and MCP tools (`gdr` becomes `guide`), which will break existing scripts.
+
+> **Stress-tested by agents** In November 2026 agents ran this loop on Tamil, Cebuano and Swahili grammars. The ledger holds 41 findings from 26 to 30 November; 23 name a Motif or PanGloss issue, and 7 of those are fixed.
+
+> **Settings, not a page** The optional file Handoff, which writes a package of grammar, words and results for a person to share with an AI chat, now lives in Settings.
+
+---
+
+<!-- _class: cols dense -->
+<!-- header: Chapter 3 · Diagnostics -->
+
+# Diagnostics: timing, statistics and grammar health
+
+A grammar author cannot fix what they cannot see. `why-not` explains one word that did not parse as expected; Diagnostics adds three measures across a whole word list, all from PanGloss.
+
+### Timing
+
+Every word is timed. The slowest words are listed, and a runaway word is stopped at a fixed search limit and reported, instead of hanging the batch.
+
+### Statistics
+
+Run over a representative word list, the statistics answer the questions an author actually asks:
+
+- Where did the time go, and in which parts of the grammar?
+- Which rules never produced anything?
+- Which rules build forms that no root can finish?
+
+<div class="break"></div>
+
+### Grammar health
+
+`grammar-health` reports structural problems and rules behind stored analyses that no longer parse. It keeps reporting when a comparison cannot finish, and says what it did not measure.
+
+![](figures/health.dc.html)
+
+- **A partial morpheme.** A stem with no category, or an affix with no slot, can attach almost anywhere. The parser then explores far more paths, and **one such entry can slow down every word**, not just the words that use it.
+- **Two phonemes that look identical** on screen but are stored differently, so one is silently skipped or the two are confused.
+
+> **The principle** A diagnostic reports evidence; it does not edit the grammar. An unfinished search never proves that a reading is absent.
+
+> > **Why it matters** Statistics make improvement measurable. Motif's new Parsimony checks add evidence about duplication and broad conditions, with the decision left to the linguist.
+
+---
+
+<!-- _class: cols dense -->
 <!-- header: Chapter 3 · PanGloss -->
 
 # PanGloss: the engine
 
 **PanGloss** carries HermitCrab into a form that runs anywhere. *Words in, morphemes out.*
 
+### Faster, never by guessing
+
+The rule is strict: **a speedup may cost memory or start-up time, never a correct answer.** Motif pins PanGloss v0.35.x. On 30 November 2026, on one loaded machine, one thread and the same random word types, v0.35.7 parsed **2.46 times** as many words per second as v0.12.2 on Tamil, **2.42 times** on Swahili and **2.19 times** on Cebuano, and loaded the 171 MB Cebuano project in 4.6 s instead of 19.6 s. Against HermitCrab it parsed **27 times** as many words per second on Tamil. HermitCrab could not load the Swahili project and stalled for over four minutes on one Cebuano word that PanGloss parses in milliseconds, so there is no ratio for those two.
+
+Ratios are medians of five interleaved runs; the machine was heavily loaded, so treat them as approximate. Measurements name their grammar and word set; a result on one is not a promise for every language.
+
+- **Shared with HermitCrab.** Better algorithms are being built in HermitCrab and SIL.Machine. PanGloss follows them, and a speedup found on either side can move to the other.
+- **Less work per word.** Separate deterministic counts agree: an affix prefilter cut Tamil instructions by 84.94% on a 24-word set (Windows) and work steps 3.9 to 7.5 times (Linux), while on Swahili and Sena Linux work steps rose slightly (1.6%, 0.6%).
+- **Parallel work.** Batches spread words across several threads; Motif uses at most half the machine. One 300-word Mbugwe batch went from 1,608 s to 424 s with identical analyses. A difficult single word still sets the floor.
+
+<div class="break"></div>
+
 ### Faithful where it matters
 
-PanGloss ports HermitCrab's algorithms and checks their behavior against its conformance fixtures. It opens FieldWorks projects directly, with no export step. Documented differences include fixes proposed upstream; XAMPLE comparisons use separate FieldWorks witnesses.
+PanGloss ports HermitCrab's algorithms and checks their behavior against its conformance fixtures. It opens FieldWorks projects directly, with no export step. Where it differs from HermitCrab, the difference is documented and tracked, and fixes found along the way are proposed upstream. XAMPLE comparisons use separate FieldWorks witnesses.
 
 ![](figures/conformance.dc.html)
 
-### Faster, never by guessing
-
-The rule is strict: **a speedup may cost memory or start-up time, never a correct answer.** Measurements name their grammar and word set; a result on one is not a promise for every language.
-
-- **Shared with HermitCrab.** Better algorithms are being built in HermitCrab and SIL.Machine. PanGloss follows them, and a speedup found on either side can move to the other.
-- **Faster than a month ago.** Motif pins PanGloss v0.35.x. On 30 November 2026, on one loaded machine, one thread and the same random word types, v0.35.7 parsed 2.46 times as many words per second as v0.12.2 on Tamil, 2.42 times on Swahili and 2.19 times on Cebuano, and loaded the 171 MB Cebuano project in 4.6 s instead of 19.6 s. Against HermitCrab, measured on Tamil only, it parsed 27 times as many words per second; HermitCrab could not load the Swahili project and stalled for over four minutes on one Cebuano word that PanGloss parses in milliseconds. Ratios are medians of five interleaved runs; the machine was heavily loaded, so treat them as approximate. Separate deterministic counts agree: an affix prefilter cut Tamil instructions by 84.94% on a 24-word set (Windows) and work steps 3.9 to 7.5 times (Linux), while on Swahili and Sena Linux work steps rose slightly (1.6%, 0.6%).
-- **Parallel work.** Batches now spread words across several threads; Motif uses at most half the machine. One 300-word Mbugwe batch went from 1,608 s to 424 s with identical analyses. A difficult single word still sets the floor.
+> **Checked, not assumed** Documented differences and unsupported patterns stay visible, so an author can judge the engine on their own data.
 
 ---
 
@@ -394,159 +606,27 @@ speedup or evidence that the 50× Phase 1 target has been met.
 Source: docs/release-notes/0.2.0-beta002.md; commit e83791a74.
 -->
 
-
 ---
 
-<!-- _class: cols dense -->
-<!-- header: Chapter 3 · PanGloss -->
+<!-- _class: cards2 dense -->
+<!-- header: Chapter 3 · Deployment -->
 
-# Stats, health and timing
+# Putting grammars to work in Paratext
 
-A grammar author cannot fix what they cannot see. Why-not explains one word that did not parse as expected; PanGloss adds three measures across a whole word list.
+Paratext is where Bible translation happens: more than 15,000 users in nearly 550 organisations. It already has a word list, a spelling-status workflow, a prefix-and-suffix morphology check and a word-for-word interlinearizer. Phase 1 puts a real grammar behind them, as two features translators feel on the first day. **The Paratext 10 app is planned, not built**: *motif-Bible* would be an interlinearizer with a small Guide panel and one proposed grammar update at a time ([ADR 0025](../adr/0025-motif-bible-is-an-expanded-interlinearizer-on-fw-lite.md)).
 
-### Timing
+- **Automatic back-translations** Each verse gets a literal, word-by-word gloss built from the grammar's analysis: root meaning plus what each affix contributes. Consultants read a draft in a language they don't speak; teams spot where a word does not say what they meant. Later work turns morpheme glosses into natural phrases.
+- **Spelling detection** A word the grammar cannot build is flagged. Unlike a word list, the grammar accepts the thousands of correct forms no list contains, and catches the misspellings a list would miss. Inconsistent spellings of the same word across a book are grouped for the team to resolve.
 
-Every word is timed. The slowest words are listed, and a runaway word is stopped at a fixed search limit and reported, instead of hanging the batch.
+![narrow](figures/verse-checked.dc.html)
 
-### Statistics
+### Why hundreds of languages, not a handful
 
-Run over a representative word list, the statistics answer the questions an author actually asks:
+Any translation team with a FieldWorks lexicon and some interlinear text already has most of a grammar's raw material, and many already have a grammar under way. With better diagnostics and an AI assistant, turning that into a working grammar becomes a project of weeks. The reward, back-translations and spelling checks, is something every team wants. **For Bible translation, this is a clear win.**
 
-- Where did the time go, and in which parts of the grammar?
-- Which rules never produced anything?
-- Which rules build forms that no root can finish?
+### Why it serves translation from day one
 
-<div class="break"></div>
-
-### Grammar health
-
-`grammar-health` reports structural problems and rules behind stored analyses that no longer parse. It keeps reporting when a comparison cannot finish, and says what it did not measure.
-
-![](figures/health.dc.html)
-
-- **A partial morpheme.** A stem with no category, or an affix with no slot, can attach almost anywhere. The parser then explores far more paths, and **one such entry can slow down every word**, not just the words that use it.
-- **Two phonemes that look identical** on screen but are stored differently, so one is silently skipped or the two are confused.
-
-> **The principle** A diagnostic reports evidence; it does not edit the grammar. An unfinished search never proves that a reading is absent.
-
-> > **Why it matters** Statistics make improvement measurable. Motif's new Parsimony checks add evidence about duplication and broad conditions, with the decision left to the linguist.
-
----
-
-<!-- _class: cols dense -->
-<!-- header: Chapter 3 · Motif -->
-
-# Motif: the Grammar Guide at the centre
-
-**Motif** is a demonstration, not a finished product. It is a desktop application and a command-line tool with the same abilities, working on the FieldWorks project a team already uses. It shows on real grammars what these tools could be, so the ones that prove themselves can move into FieldWorks.
-
-### One path for a normal user
-
-The window is being redone so that a person who is not a specialist can make progress. The **Grammar Guide**, a readable account of how the grammar works that lives in the FieldWorks project, becomes the centre. The design is set out in [ADR 0001](../adr/0001-people-work-through-five-things-diagnostics-are-behind-a-switch.md), ADR 0005 and the window decisions of 30 November 2026.
-
-1. The Guide says **what phenomenon to work on next**.
-2. It shows **an example** from real text.
-3. After a change, it shows **whether the grammar now covers it**.
-
-Everything advanced sits behind one switch, **Diagnostics**, off by default. This is the target layout, not today's window.
-
-![wide](figures/guide-centre.dc.html)
-
-<div class="break"></div>
-
-### Where each part stands
-
-- **Now.** The engine (PanGloss, pinned at v0.35.x) and its speed work; Proposals and Trials; the command-line and MCP tools; corpus ingestion and corpus queries; the Guide's query blocks; Why not.
-- **Being redone.** The window. Today it has Progress, Texts, Words, Grammar Guide and Proposals pages and a Diagnostics switch; the Guide-centred layout above is the target.
-- **Planned, not built.** **LcmCrdt**: keeping a project in FW Lite's change history as well as a `.fwdata` file (ADR 0026, still Proposed). A **Paratext 10 app**, *motif-Bible*: an interlinearizer with a small Guide panel and one proposed grammar update at a time (ADR 0025).
-
----
-
-<!-- _class: cols dense -->
-<!-- header: Chapter 3 · Motif -->
-
-# Harvesting a corpus
-
-Progress at scale does not come one word at a time. It comes from asking a body of real text what recurs, which affixes are in use and which phenomenon the grammar misses next.
-
-### A corpus is not a Text
-
-- A **Text** is an interlinear document in the FieldWorks project, with analyses people have approved.
-- A **Corpus** is running text collected for the project: its documents in order, with repetitions, source, licence and tokenisation recorded. Its files stay outside the FieldWorks model, in Motif's own folder beside the project, and are never copied into it. The window has a read-only Corpus Viewer: corpora, their documents, the wordforms in them and each word's contexts.
-- A corpus is unapproved material until a person decides each word type. That decision is a **Disposition**: approved, parsed, or needing no analysis, such as a number or a misspelling. It is recorded once per word type, for every corpus.
-
-### How a corpus gets in
-
-An outside tool fetches and cleans the text (for example eBible or OPUS); Motif ingests and records it. A small JSON bundle carries the origin, the tokenisation, and what each document's licence allows. `motif add-corpus-bundle` reads it. Tokenisation follows the project's writing system, as FieldWorks does, so Motif does not invent gaps. Licences are recorded per document: reading text to measure coverage is allowed where building a model from it may not be. Ingestion is a command-line step (`add-corpus-bundle`, `add-corpus`, `add-document`); the window does not offer it yet, and Motif never watches a source for changes.
-
-<div class="break"></div>
-
-### Filters and queries find the evidence
-
-`motif query corpus forms` runs one query language, a JSON structure with a text form and a builder form that always agree ([ADR 0036](../adr/0036-motif-query-v2-is-one-json-ast-with-a-text-and-a-builder-view.md)). With a grammar, PanGloss parses every word type of the corpus once and Motif keeps the result as a cached parse index, so later questions are quick.
-
-- **Find affixes and patterns**: words that carry a morpheme in any surface form (`realizes`), `morph()` and `seq()` conditions, sound-pattern conditions, and pairs of words that differ only by an affix
-- **Count and sample**: group by any column with token totals, count by morpheme sequence, draw a seeded sample, write the matching words to a file
-- **Weigh a change before drafting it**: readings per word, and an estimate of what retiring an entry would lose, labelled as an estimate; a `--twin` template that rewrites forms from regex groups; `--baseline-grammar` to compare two grammars word by word
-
-The Guide runs the same queries. A block's run line can be a read-only corpus query, shown as a table with an "at least N" count when the parse is incomplete. `guide check` reruns the blocks, `guide check --build` builds the parse index, and an `expect:` bound flags a count that has moved.
-
----
-
-
-<!-- _class: cols dense -->
-<!-- header: Chapter 3 · Motif -->
-
-# From evidence to a tested change
-
-### A Trial tests the change before anything is applied
-
-A Proposal is tried on a copy of the project. The Trial can pull in the corpus words that share a form the change touches, report how they fared, and be held to the same expectations as the rest, so a change is measured on text it was not written from. The report has three levels (summary, failures, full) and names five red flags, among them new word failures and confirmed readings lost. It gives no verdict; a person reads the counts.
-
-> **Still to come** Choosing the next phenomenon from corpus evidence, and showing the Trial through the Guide, is the redone window. Today these are command-line and Guide steps.
-
-<div class="break"></div>
-
-### Experts look underneath
-
-**Diagnostics** holds the machinery: Proposals as the single unit of change (Draft, Dry Run, Trial, Review, Apply), Trial reports, Parsimony findings, Speed by Rule and Why not. An assistant works through the same command-line and MCP tools, under review. **An agent cannot Apply.**
-
-> **Built for review** A change is checked before it lands, not cleaned up after. That is what makes it safe to let an AI suggest changes to a grammar a translation team depends on.
-
----
-
-<!-- _class: cols dense -->
-<!-- header: Chapter 3 · Motif -->
-
-# Diagnostics, agents and the command line
-
-### Diagnostics, for experts
-
-- **Proposals**: the single unit of change. A Draft is tried as a Dry Run, then a Trial, then Reviewed, then Applied in one step; a Proposal keeps its rationale and comments ([ADR 0007](../adr/0007-a-proposal-has-one-lifecycle-a-conversation-citations-and-one-apply-path.md)).
-- **Trials**: before-and-after evidence on a scratch copy ([ADR 0017](../adr/0017-dry-runs-and-trials-use-a-scratch-copy-and-apply-is-read-back.md), [ADR 0021](../adr/0021-a-trial-review-report-has-three-levels-and-no-verdict.md)).
-- **Parsimony**: duplication and broad conditions a sound rule might explain. Advisory unless a project opts in; a person's choice is recorded as a **Ruling**.
-- **Speed by Rule**: which rules cost the parser the most work.
-- **Why not**: why one word did not parse as expected. `why-not <word> --expect <morphs>` asks PanGloss, which answers accepted, rejected or unknown, and names the first constraint that failed. The window words each refusal. A diagnostic, not the place to start.
-
-### Agents work through the same tools
-
-One command catalogue sits behind the command line, the window and the MCP tools ([ADR 0018](../adr/0018-one-command-catalog-behind-the-cli-window-and-mcp.md)). An assistant can draft, Dry Run, Trial, read the differences and revise. It cannot Apply, and every call is logged. An opt-in Autonomous mode exists for experiments and still needs a current green Trial.
-
-<div class="break"></div>
-
-### The command line is the mature surface
-
-The command line has grown well past the demonstration it began as:
-
-- **Query**: `query`, `query corpus forms`, `forms explain`, `lexicon find` with filters and batches, `why-not`
-- **Guide**: `guide show`, `guide edit`, `guide check`
-- **Proposals**: Draft, Dry Run, `proposal trial` and `trial delta`, review, Apply
-- **Corpora and words**: `add-corpus-bundle`, `add-corpus`, `add-document`, `corpora`, `wordform dispose`
-- **Project safety**: `store backup`, `store restore`, a verified backup before any store upgrade, `record export` and `record import` with a dry-run review
-
-The next release renames the Guide's verbs and MCP tools (`gdr` becomes `guide`), which will break existing scripts.
-
-> **Settings, not a page** The optional file Handoff, which writes a package of grammar, words and results for a person to share with an AI chat, now lives in Settings.
+Consultant checking, back-translation and spelling consistency already cost translation projects real time and money. Phase 1 reduces all three, using software SIL already stewards, on content SIL already works with.
 
 ---
 
@@ -563,7 +643,7 @@ Motif is not meant to become one more program for a translation team to install.
 
 ### How the move stays small
 
-Motif is built on .NET 10 and Avalonia, the same move FieldWorks' own interface work is making, and keeps its views and command core separable, so that a later merge is a move, not a rewrite. Until then, the two are designed to meet at one point: at a save, FieldWorks releases the project, asks Motif to apply the pending changes, and reloads.
+Motif is built on .NET 10 and Avalonia, the same move FieldWorks' own interface work is making, and keeps its views and command core separable, so that a later merge is a move, not a rewrite. **LcmCrdt** is the planned storage route: keeping a project in FW Lite's change history as well as a `.fwdata` file ([ADR 0026](../adr/0026-a-project-home-is-fwdata-or-a-harmony-log-everything-else-is-built.md), still Proposed). It is planned, not built. Until then, the two are designed to meet at one point: at a save, FieldWorks releases the project, asks Motif to apply the pending changes, and reloads.
 
 <div class="break"></div>
 
@@ -576,49 +656,6 @@ Phase 2 works with parallel texts and statistical word harvesting: tens to hundr
 HermitCrab's maintainers and FieldWorks' developers know these grammars, and the people who build them, better than anyone. Speedups, diagnostics and interface work should flow both ways.
 
 > > **A demonstration, not a new product** Motif lets new ideas meet real grammars quickly, without putting a stable, widely used FieldWorks at risk. What works goes home to FieldWorks.
-
----
-
-<!-- _class: dense -->
-<!-- header: Chapter 3 · The loop -->
-
-# The grammar-improvement loop
-
-The Grammar Guide says what to work on, queries over a corpus harvest the evidence, a Proposal is drafted by a person or an assistant, a Trial tests it, and a person reviews and applies it. Every grammar change follows this Proposal lifecycle. Phase 1 must prove the loop with pilot teams and finish the redone window.
-
-![](diagrams/loop.svg)
-
-<div class="trio">
-
-**What the author needs** A good understanding of their language, and the judgement to say whether a proposed change is right. *Not* years of training in computational linguistics.
-
-**What makes it fast** Corpus queries that find the pattern; a parser that does less work per word; an assistant that reads traces so the author does not have to; changes that are safe to try.
-
-**What keeps it honest** The grammar is tuned, never the parser. Evidence names the exact change and project state it measured; the assistant cannot Apply, and a person decides.
-
-</div>
-
----
-
-<!-- _class: cards2 dense -->
-<!-- header: Chapter 3 · Deployment -->
-
-# Putting grammars to work in Paratext
-
-Paratext is where Bible translation happens: more than 15,000 users in nearly 550 organisations. It already has a word list, a spelling-status workflow, a prefix-and-suffix morphology check and a word-for-word interlinearizer. Phase 1 puts a real grammar behind them, as two features translators feel on the first day.
-
-- **Automatic back-translations** Each verse gets a literal, word-by-word gloss built from the grammar's analysis: root meaning plus what each affix contributes. Consultants read a draft in a language they don't speak; teams spot where a word does not say what they meant. Later work turns morpheme glosses into natural phrases.
-- **Spelling detection** A word the grammar cannot build is flagged. Unlike a word list, the grammar accepts the thousands of correct forms no list contains, and catches the misspellings a list would miss. Inconsistent spellings of the same word across a book are grouped for the team to resolve.
-
-![narrow](figures/verse-checked.dc.html)
-
-### Why hundreds of languages, not a handful
-
-Any translation team with a FieldWorks lexicon and some interlinear text already has most of a grammar's raw material, and many already have a grammar under way. With better diagnostics and an AI assistant, turning that into a working grammar becomes a project of weeks. The reward, back-translations and spelling checks, is something every team wants. **For Bible translation, this is a clear win.**
-
-### Why it serves translation from day one
-
-Consultant checking, back-translation and spelling consistency already cost translation projects real time and money. Phase 1 reduces all three, using software SIL already stewards, on content SIL already works with.
 
 ---
 
@@ -729,7 +766,7 @@ In Phase 1, the AI explains and drafts one change at a time. In Motif 2.0 it wor
 
 ### Statistical harvesting of the lexicon
 
-Words the grammar cannot yet parse are the work queue. Statistical tools cluster them, suggest likely roots and affixes, and rank them by how often they occur, so authors spend their time where it matters most.
+Parts of this already ship. `query corpus forms` finds, counts and samples the words a grammar cannot parse, and `--what-if-retire` estimates what retiring an entry would lose. Words the grammar cannot yet parse are the work queue. Statistical tools cluster them, suggest likely roots and affixes, and rank them by how often they occur, so authors spend their time where it matters most. This automated proposal stays in Phase 2.
 
 <div class="break"></div>
 
@@ -813,6 +850,7 @@ Report cards travel with the Language Pack, so a host can decide whether a gramm
 - **Working apart** Building beside HermitCrab instead of with it would split effort and lose decades of knowledge. **Mitigation:** plan with the SIL.Machine and FieldWorks maintainers from the start; conformance keeps PanGloss answering to HermitCrab, and improvements flow both ways.
 - **Adoption outside SIL** Browser makers and encyclopedias will not ship tools they cannot evaluate. **Mitigation:** report cards, data-only Language Packs, open formats, and early partner conversations.
 - **Prior art** Giellatekno and Divvun have built fast spelling and language tools for minority languages since 2001, now across more than 100 languages. **Mitigation:** PanGloss is complementary: it starts from grammars FLEx users already have, and checks every fast answer against the full engine. We learn from their best techniques.
+- **The window redesign** The window is being redone around the Grammar Guide so that a normal user makes progress. The risk is UX: a new layout may not help the people it is for. **Mitigation:** the design in ADR 0001 (five working things, Diagnostics behind a switch), and testing with pilot teams before it replaces today's window.
 - **Community ownership** Publishing a grammar is publishing a community's knowledge. **Mitigation:** consent and licensing built into the shared library from the start.
 
 ---
@@ -854,11 +892,11 @@ Phase 2 reaches beyond SIL's own software, so it needs others:
 
 ### For Phase 1
 
-1. **Plan together.** Agree a shared plan with the FieldWorks and HermitCrab maintainers, so speedups and tools flow both ways.
-2. **Choose pilot projects.** Five to ten Bible translation teams with a FieldWorks lexicon, interlinear texts, a grammar under way and a willing consultant.
-3. **Publish a baseline.** Measure today's parse speed and Text Coverage on their data, so every later claim has a before.
-4. **Prove the loop.** Finish the before-and-after window review and measure the assistant-to-Proposal workflow with pilot teams.
-5. **Bring it home.** Move what Motif has demonstrated into FieldWorks, and ship back-translations and spelling detection in Paratext to the pilot teams.
+1. **Finish the redesign** (being redone). The Guide-centred window, tested with pilot teams.
+2. **Run pilots** (to start). Choose five to ten Bible translation teams with a FieldWorks lexicon, interlinear texts, a grammar under way and a willing consultant, and publish a baseline of today's parse speed and Text Coverage on their data.
+3. **FieldWorks integration** (planned with the maintainers). Agree a shared plan with the FieldWorks and HermitCrab teams, so speedups and tools flow both ways, and move what Motif has demonstrated into FieldWorks.
+4. **LcmCrdt** (planned, not built). Keep a project in FW Lite's change history, as ADR 0026 proposes.
+5. **Paratext** (planned, not built). The Paratext 10 app, with back-translations and spelling detection for the pilot teams.
 6. **Report.** Time to a working grammar, speedup achieved, and what translators and consultants say.
 
 <div class="break"></div>
@@ -872,7 +910,6 @@ Phase 2 reaches beyond SIL's own software, so it needs others:
 > > **The decision in front of us** Phase 1 is a Bible translation tool that serves translation from day one and builds on decades of SIL's work. Say yes to it, and the foundation for a working grammar for every language gets built along the way.
 
 ---
-
 <!-- _class: cols dense -->
 <!-- header: Appendix -->
 
@@ -884,7 +921,11 @@ Phase 2 reaches beyond SIL's own software, so it needs others:
 
 **Assessment** A stored PanGloss measurement of one kind; unfinished searches are recorded as incomplete.
 
-**Dry Run** The actual effects of a Proposal, read back from a throwaway copy of the project before Apply.
+**Corpus** A body of running text collected for a project: its documents in order, with repetitions and source information. Its files sit outside the FieldWorks project. Not a Text.
+
+**Disposition** A word type's final state in a Corpus: approved, parsed, or decided to need no analysis, such as a number or a misspelling.
+
+**Dry Run** What a Proposal would do, computed by applying it to a throwaway copy of the project and reading the effects back from the engine, never by predicting them.
 
 **FieldWorks (FLEx)** SIL's desktop software for lexicons, texts and grammars.
 
@@ -892,17 +933,13 @@ Phase 2 reaches beyond SIL's own software, so it needs others:
 
 **Grammar** A description of how the words of a language are built.
 
-**Grammar Guide** A readable account of how a grammar works, kept in the FieldWorks project and read in Motif.
-
-**Handoff** An optional package of grammar, words, texts and traces that Motif writes to a folder for a person to share with an AI assistant.
+**Grammar Guide** The readable story of a language's grammar, kept in the FieldWorks project and read in Motif.
 
 **HermitCrab** SIL's rule-based morphological parser, designed by Mike Maxwell and built into FieldWorks by Damien Daspit; now part of SIL.Machine.
 
-<div class="break"></div>
-
 **Keyman** SIL's keyboard platform, with predictive text.
 
-**Corpus** Running text collected for a project, kept outside the FieldWorks project, with its source, licence and tokenisation recorded. Not a Text.
+<div class="break"></div>
 
 **Language Pack** One data-only file holding a compiled grammar, loadable by any PanGloss host.
 
@@ -916,9 +953,15 @@ Phase 2 reaches beyond SIL's own software, so it needs others:
 
 **Parser** Software that works out what a word is made of.
 
-**Proposal** Named intent to change a project, authored as a Draft and applied as one unit.
+**Proposal** A stored, named set of changes to a project, reviewed as one unit and then applied or discarded.
 
-**Trial** A Proposal tried on a copy: its Dry Run plus one or more Assessments.
+**Ruling** A person's durable choice on one Parsimony recommendation: fix, keep, ask or defer.
+
+**Trial** One attempt at a Proposal on a throwaway copy of the project: its Dry Run plus one or more Assessments.
+
+**Why not** A tool (`why-not`, on the command line and for agents) that takes the morphs you expected for a word and names the first constraint that blocks them.
+
+**Why This Analysis?** A fold in the Texts word panel, visible with Diagnostics on, that shows the trace of the analysis a word got.
 
 **XAMPLE** FieldWorks' AMPLE-based morphological parser.
 
@@ -943,13 +986,23 @@ Phase 2 reaches beyond SIL's own software, so it needs others:
 - PanGloss: README, the grammar diagnostics guide and the spell-checking plan
 - Motif: current architecture, beta release notes, shared Help, corpus ingestion, and ADRs 0001, 0005, 0007, 0017, 0021 and 0036
 
+<div class="break"></div>
+
 ### Measurements quoted
 
 - Half an hour for 7,000 Amharic words, one in six stopped at five seconds: a Motif cross-repository measurement, August 2026
 - Mbugwe parallel batch, 1,608 s to 424 s for 300 words: Motif beta002 release notes, October 2026; one 20-processor Windows machine
 - 5–10× from algorithm work: HermitCrab development in SIL.Machine, 2026
+- PanGloss speed, 30 November 2026: v0.35.7 against v0.12.2 (2.46× Tamil, 2.42× Swahili, 2.19× Cebuano) and against HermitCrab (27× on Tamil). The Motif team's benchmark: 3,000 Tamil, 3,000 Swahili and 1,000 Cebuano random word types, one thread, medians of five interleaved runs, on a machine under load; HermitCrab is `hc` from sillsdev/machine at 277435b6, run on Tamil only
+- Agent stress test, November 2026, from the grammars-rig repository: `docs/STRESS-LEDGER.md` (41 findings from 26 to 30 November; 23 name a Motif or PanGloss issue, 7 of those fixed); `status/tam.md`, entries of 2026-11-28T13:19Z (Proposal R2: whole-corpus Trial of 89,584 word types, 0 lost, 403 types gained) and 2026-11-30T19:03Z (R2-finish: 197 gained, 2 lost and accepted)
+- Swahili `query corpus forms` example: 3,000 word types, 30 November 2026
 
-<div class="break"></div>
+---
+
+<!-- _class: cols dense -->
+<!-- header: Appendix -->
+
+# Sources and further reading, continued
 
 ### Background figures
 
