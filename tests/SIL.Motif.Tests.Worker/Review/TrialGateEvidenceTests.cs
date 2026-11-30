@@ -41,8 +41,8 @@ public sealed class TrialGateEvidenceTests
             Row(Side.After, "a", true), Row(Side.After, "b", false), Row(Side.After, "c", false))));
 
     [Fact]
-    public void AnApprovedWordThatParsedNothingAndNowGivesItsApprovedReadingPlusAnExtraIsHeld() =>
-        Assert.Equal(["w"], Held(Case("w", true, Row(Side.After, "a", true), Row(Side.After, "b", false))));
+    public void AnApprovedWordThatParsedNothingAndNowGivesItsApprovedReadingPlusAnExtraIsGainedAndNotHeld() =>
+        Assert.Empty(Held(Case("w", true, Row(Side.After, "a", true), Row(Side.After, "b", false))));
 
     [Fact]
     public void AnApprovedWordThatGainsOnlyItsApprovedReadingIsNotHeld() =>

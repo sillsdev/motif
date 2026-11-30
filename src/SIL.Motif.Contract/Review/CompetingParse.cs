@@ -2,7 +2,7 @@ namespace SIL.Motif.Contract.Review;
 
 /// <summary>
 /// The one definition of a new competing parse: an approved word whose after-state has more unapproved Reading identities
-/// than its before-state, counting from zero parses. The App's difference view, the Trial Reading delta, the Trial gate
+/// than its before-state. The App's difference view, the Trial Reading delta, the Trial gate
 /// verdict and the held words of a Trial report all judge with it.
 /// </summary>
 public static class CompetingParse
@@ -19,20 +19,16 @@ public static class CompetingParse
     public static long Unapproved(long identities, long approvedMatched) => Math.Max(0, identities - approvedMatched);
 
     /// <summary>
-    /// Whether an approved (gold) word of a Reading delta is doubled: it keeps every Reading it had and has more after, as
-    /// the lane gate counts it. A delta holds no approvals, so a word that parsed before takes its Baseline Readings as the
-    /// approved reference and every Reading it gains is unapproved. A swap, or a word that retires any Reading, is not
-    /// doubled: partial loss judges it. A word that parsed nothing before has no reference, so the caller gives how many
-    /// approved Readings the word has (from the Trial's frozen inputs) and the rest are unapproved.
+    /// Whether an approved (gold) word of a Reading delta is doubled: it parsed before, keeps every Reading it had and has
+    /// more after, as the lane gate counts it. A delta holds no approvals, so the Baseline Readings are the approved
+    /// reference and every Reading gained is unapproved. A swap, or a word that retires any Reading, is not doubled: partial
+    /// loss judges it. A word that parsed nothing before has gained its first parse, which is never a competing parse.
     /// </summary>
     /// <param name="form">The word's delta.</param>
-    /// <param name="approvedReadings">The approved Readings of a word with no Baseline Reading, or null when unknown.</param>
-    public static bool Gains(ReadingDeltaForm form, long? approvedReadings = null)
+    public static bool Gains(ReadingDeltaForm form)
     {
         ArgumentNullException.ThrowIfNull(form);
-        if (form.BeforeCount > 0)
-            return form.Retired.Count == 0 && Gains(0, form.AfterCount - form.BeforeCount);
-        return approvedReadings is { } approved && Gains(0, Unapproved(form.AfterCount, approved));
+        return form.BeforeCount > 0 && form.Retired.Count == 0 && Gains(0, form.AfterCount - form.BeforeCount);
     }
 
     /// <summary>

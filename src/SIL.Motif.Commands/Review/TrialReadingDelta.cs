@@ -123,12 +123,7 @@ public static class TrialReadingDelta
         var (declaredSets, declaredProblem) = TrialCoverage.Resolve(database, database.Project);
         var job = JobDeclarations(database, receipt);
         // Only declared gold sets are approved words; sampled siblings are corpus words and stay under the doubled cap.
-        var goldWords = new Dictionary<string, long?>(StringComparer.Ordinal);
-        foreach (var word in declaredSets.Where(set => TrialGateVerdict.KindOf(set.Role) == "gold").SelectMany(set => set.Words))
-        {
-            var folded = word.Normalize(NormalizationForm.FormC);
-            goldWords[folded] = job.ApprovedReadings.TryGetValue(folded, out var approved) ? approved : null;
-        }
+        var goldWords = declaredSets.Where(set => TrialGateVerdict.KindOf(set.Role) == "gold").SelectMany(set => set.Words).ToArray();
         var forms = ReadingDeltaBuilder.MarkCompetingParses(ReadingDeltaBuilder.Compute(inputs), goldWords,
             TrialCoverage.Comparer(options.KeepCase));
         var counts = new ReadingDeltaCounts(forms.Count, forms.Count(form => form.BeforeCount > 0),
@@ -269,9 +264,8 @@ public static class TrialReadingDelta
     private static IReadOnlyList<string> WaivedWithReasons(TrialExpectations expectations, IReadOnlyList<string> queued,
         ReadingExpectationResult held)
     {
-        var reasons = TrialExpectationCheck.Waivers(expectations, queued) ?? new Dictionary<string, string>();
-        return [.. (held.GoldDoubled?.Waived ?? []).Select(word => word + "\t" +
-            reasons.FirstOrDefault(pair => string.Equals(pair.Key, word, StringComparison.OrdinalIgnoreCase)).Value)];
+        var reasons = TrialExpectationCheck.Waivers(expectations, queued).Waivers;
+        return [.. (held.GoldDoubled?.Waived ?? []).Select(word => word + "\t" + reasons[word])];
     }
 
     // The sampled siblings and, when they cannot be held to expectations, why.
@@ -311,7 +305,7 @@ public static class TrialReadingDelta
     }
 
     private sealed record JobFacts(IReadOnlyList<string> Sources, IReadOnlyList<string> IntendedLosses,
-        IReadOnlyList<string> Siblings, string? Problem, IReadOnlyDictionary<string, long> ApprovedReadings,
+        IReadOnlyList<string> Siblings, string? Problem,
         IReadOnlyList<string> GoldDoubled);
 
     // Word sources, declared losses and waivers from the job input; an unreadable input is a problem, never empty.
@@ -320,12 +314,11 @@ public static class TrialReadingDelta
         try
         {
             if (new JobRepository(database).Get(receipt.JobId) is not { } job)
-                return new([], [], [], "The Trial job is gone, so what it was asked to measure and to expect cannot be read.", new Dictionary<string, long>(), []);
+                return new([], [], [], "The Trial job is gone, so what it was asked to measure and to expect cannot be read.", []);
             var input = TrialJobInput.Parse(job.InputJson);
             var sources = new List<string>();
             if (input.AllWords) sources.Add("all-words");
             var cases = input.ReviewInputs is { } reference ? ReviewInputArtifacts.Read(database, reference)?.Inputs.Cases : null;
-            var approved = new Dictionary<string, long>(StringComparer.Ordinal);
             if (cases is null)
             {
                 if (input.Words is { Count: > 0 } || input.WordList is not null) sources.Add("explicit-words");
@@ -335,19 +328,16 @@ public static class TrialReadingDelta
                 if (cases.Any(item => item.ExplicitInput is not null)) sources.Add("explicit-words");
                 if (cases.Any(item => item.Memberships.Count > 0)) sources.Add("word-sets");
                 if (cases.Any(item => item.ExplicitInput is null && item.Memberships.Count == 0)) sources.Add("proposal-touched");
-                foreach (var item in cases)
-                    approved[item.Word.Normalize(NormalizationForm.FormC)] =
-                        item.Assertions.Count(assertion => assertion.Eligible && assertion.Approved && !assertion.WholeWordNegative);
             }
             if (input.Siblings is not null) sources.Add("siblings");
-            return new(sources, input.ExpectedLosses ?? [], TrialCoverage.SampledSiblings(database, job), null, approved,
+            return new(sources, input.ExpectedLosses ?? [], TrialCoverage.SampledSiblings(database, job), null,
                 input.ExpectedGoldDoubled ?? []);
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or JsonException or
             UnauthorizedAccessException or InvalidDataException or ContractParseException or KeyNotFoundException or FormatException)
         {
             return new([], [], [], "The Trial's job input could not be read (" + exception.Message + "), so the delta cannot be held to the expectations.",
-                new Dictionary<string, long>(), []);
+                []);
         }
     }
 

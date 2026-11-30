@@ -38,18 +38,19 @@ internal static class TrialExpectationCheck
 
     /// <summary>
     /// The gold words waived from the new-competing-parse rule and why: those the Trial was queued with, then those of
-    /// <paramref name="expectations"/>, which win a word both name. Null when a line is not <c>word</c> TAB <c>reason</c>.
+    /// <paramref name="expectations"/>, which win a word both name. The error is the message of a line that is not <c>word</c> TAB <c>reason</c>.
     /// </summary>
-    internal static IReadOnlyDictionary<string, string>? Waivers(TrialExpectations expectations, IReadOnlyList<string>? queued)
+    internal static (IReadOnlyDictionary<string, string> Waivers, string? Error) Waivers(TrialExpectations expectations,
+        IReadOnlyList<string>? queued)
     {
         var all = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var lines in new[] { queued, expectations.GoldDoubledRows })
         {
             var (waivers, error) = CompetingParse.ParseWaivers(lines);
-            if (error is not null) return null;
+            if (error is not null) return (all, error);
             foreach (var (word, reason) in waivers) all[word] = reason;
         }
-        return all;
+        return (all, null);
     }
 
     /// <summary>Reads the manifest lines into the Readings each word expects, refusing a line that is not a row.</summary>
@@ -143,12 +144,15 @@ internal static class TrialExpectationCheck
         var overCap = parts.Count > 0;
         var capReason = overCap ? string.Create(CultureInfo.InvariantCulture, $"doubled {doubled.Length} > cap ") + string.Join(" and ", parts) : null;
 
+        var (waived, waiverError) = Waivers(expectations, gate.QueuedGoldDoubled);
         var verdict = TrialGateVerdict.Judge(forms, gate.Sets, gate.IntendedLosses, retiredRows is not null, keepCase,
-            Waivers(expectations, gate.QueuedGoldDoubled)?.Keys.ToArray());
+            waived.Keys.ToArray());
         string state;
         string? reason;
         if (notCurrent is not null)
             (state, reason) = (ReadingExpectationStates.Unmeasured, notCurrent);
+        else if (waiverError is not null)
+            (state, reason) = (ReadingExpectationStates.Unmeasured, "The Trial's queued gold-doubled waivers are unreadable: " + waiverError);
         else if (counts.Unmeasured > 0)
         {
             state = ReadingExpectationStates.Unmeasured;

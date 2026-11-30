@@ -155,14 +155,19 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             losses = losses with { NewlyLostReadings = losses.NewlyLostReadings.Concat(retirement.Rows)
                 .OrderBy(item => item.Word, StringComparer.Ordinal).ThenBy(item => item.ReadingIdentity, StringComparer.Ordinal)
                 .ThenBy(item => item.CaseKey, StringComparer.Ordinal).ToArray() };
+        var goldWaivers = CompetingParse.ParseWaivers(input.ExpectedGoldDoubled).Waivers
+            .ToDictionary(item => item.Word, item => item.Reason, StringComparer.Ordinal);
+        var unwaivedHeld = named.HeldWords.Where(word => !goldWaivers.ContainsKey(word.Normalize(System.Text.NormalizationForm.FormC))).ToArray();
+        var heldWaived = named.HeldWords.Where(word => goldWaivers.ContainsKey(word.Normalize(System.Text.NormalizationForm.FormC)))
+            .Select(word => word + "\t" + goldWaivers[word.Normalize(System.Text.NormalizationForm.FormC)]).ToArray();
         var report = new ReportView("motif.proposal-review-report", 1, "pending", digest, DetailLevel.Summary,
             pins, new Freshness(FreshnessRelation.Unknown, ["freshness-not-checked"]), summary, evidence,
             limitations, DetailAvailability.Available, [], null, null, null, [])
-        { Losses = losses, StoppedWords = named.StoppedWords, HeldWords = named.HeldWords, DeclaredGate = inputs.DeclaredGate,
+        { Losses = losses, StoppedWords = named.StoppedWords, HeldWords = unwaivedHeld,
+            HeldWaivedWords = heldWaived.Length == 0 ? null : heldWaived, DeclaredGate = inputs.DeclaredGate,
             Sample = input.Sample, SampleWords = input.SampleWords, WordListDigest = input.WordListDigest };
         report = report with { Gate = TrialGateEvaluation.GateOf(new AvailableTrialResult(report), input.ExpectedLosses ?? [],
-            new TrialGateEvaluation.GateWords(losses.Words, named.BlockingStoppedWords),
-            CompetingParse.ParseWaivers(input.ExpectedGoldDoubled).Waivers.Select(item => item.Word).ToArray()) };
+            new TrialGateEvaluation.GateWords(losses.Words, named.BlockingStoppedWords)) };
         if (report.Gate!.State == TrialGateState.Green &&
             DeclaredTrialGateEvaluation.Reason(inputs, summary, requiredIncomplete, parsimony) is { } policyReason)
             report = report with { Gate = report.Gate with { State = TrialGateState.Unmeasured, Reason = policyReason } };

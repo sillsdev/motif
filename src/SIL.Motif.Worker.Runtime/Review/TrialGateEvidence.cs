@@ -52,12 +52,12 @@ internal sealed class TrialGateEvidence
         var mostBefore = unapprovedBefore + novelUnsignedBefore.Count(Unapproved);
         var mostAfter = unapprovedAfter + novelUnsignedAfter.Count(Unapproved);
         var morePossible = exactAfter.Length + novelUnsignedAfter.Length > exactBefore.Length + novelUnsignedBefore.Length;
-        // A doubled word keeps every Reading it had; one that retires any is a partial loss, which has its own finding.
-        var keepsAll = novelUnsignedBefore.Length == 0 &&
+        // Doubled: parsed before and keeps every Reading.
+        var keepsAll = before.Length > 0 && novelUnsignedBefore.Length == 0 &&
             exactBefore.All(old => exactAfter.Any(now => now.IdentityDigest == old.IdentityDigest));
         if (keepsAll && CompetingParse.Gains(mostBefore, unapprovedAfter) && exactAfter.Length > exactBefore.Length)
             _held.Add(item.Word);
-        else if (morePossible && CompetingParse.Gains(unapprovedBefore, mostAfter))
+        else if (before.Length > 0 && morePossible && CompetingParse.Gains(unapprovedBefore, mostAfter))
             HoldIdentityUnavailable = true;
     }
 

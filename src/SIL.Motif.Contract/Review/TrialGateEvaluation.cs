@@ -20,9 +20,7 @@ public static class TrialGateEvaluation
     /// <param name="result">The report to judge.</param>
     /// <param name="expectedLosses">Words the author intends to lose.</param>
     /// <param name="words">The rows behind the flags, when the report can list them.</param>
-    /// <param name="waivedGoldDoubled">Gold words the author allows to gain a Reading; they do not hold the report.</param>
-    public static TrialGate GateOf(AvailableTrialResult result, IReadOnlyCollection<string> expectedLosses, GateWords words,
-        IReadOnlyCollection<string>? waivedGoldDoubled = null)
+    public static TrialGate GateOf(AvailableTrialResult result, IReadOnlyCollection<string> expectedLosses, GateWords words)
     {
         ArgumentNullException.ThrowIfNull(result);
         var summary = result.Report.Summary;
@@ -55,10 +53,9 @@ public static class TrialGateEvaluation
                 (stopped.Length > 0 ? stopped.Length + " word(s)" : "Some words") +
                 " that had an analysis in the Baseline were stopped before they finished, so their loss is not measured.",
                 lostCount, matched, [], stopped);
-        var waivedDoubled = (waivedGoldDoubled ?? []).Select(Key).ToHashSet(StringComparer.Ordinal);
-        if (result.Report.HeldWords?.Where(word => !waivedDoubled.Contains(Key(word))).ToArray() is { Length: > 0 } held)
+        if (result.Report.HeldWords is { Count: > 0 } held)
             return new TrialGate(TrialGateState.Unmeasured,
-                held.Length + " attested word(s) have a new competing reading held for review (declare a deliberate one with --expect-gold-doubled).", lostCount, matched, [], stopped);
+                held.Count + " attested word(s) have a new competing reading held for review (declare a deliberate one with --expect-gold-doubled).", lostCount, matched, [], stopped);
         if (result.Report.Limitations.FirstOrDefault(limitation => limitation.Code == HoldIdentityUnavailable) is { } unmeasuredHold)
             return new TrialGate(TrialGateState.Unmeasured, unmeasuredHold.Text, lostCount, matched, [], stopped);
         return new TrialGate(TrialGateState.Green, null, lostCount, matched, [], []);
