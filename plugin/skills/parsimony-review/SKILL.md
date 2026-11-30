@@ -6,7 +6,8 @@ description: Use when interpreting a Motif Parsimony finding, checking its evide
 # Review Motif Parsimony findings
 
 A Parsimony finding is an advisory reason to review one part of a grammar. Keep the finding's
-evidence, its limits, and the linguist's decision connected throughout the review.
+evidence, its limits, and the linguist's decision connected throughout the review. CLI: `motif parsimony show`;
+the tools below (`motif_parsimony_report`, `_view`, `_dispose`) are in the parsimony profile only.
 
 ## Read the evidence
 

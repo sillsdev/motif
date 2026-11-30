@@ -2,8 +2,7 @@
 
 Look here before writing a script. No Python in lanes: Motif and PanGloss answer these questions. Every row was run on a
 Swahili sample project (800 corpus types, PanGloss parse) against Motif at main `de0f02c89`, except rows marked
-"(help only; not run)". `G` below is `--grammar <p>.fwdata --project <p>.fwdata`; `C` is `--corpus <words.tsv|weights.json|folder>`
-(`form<TAB>count` per line). A guid or a canonical id works wherever an id is asked (`motif id convert <id>` prints both).
+"(help only; not run)". In the commands, `--corpus` takes a `form<TAB>count` list, a weights.json or a folder, and `<p>` is the project name; copy them as written. A guid or a canonical id works wherever an id is asked (`motif id convert <id>` prints both).
 Read the Help page with `motif help <page>`; add `--full` for the examples.
 
 The first query on a grammar and corpus builds a cached parse index (minutes on a large grammar); later queries load it
@@ -13,38 +12,38 @@ in seconds. `readings`, `only-via`, `--what-if-retire`, `--group-by cause`, `seq
 
 | Question | Command | Help page |
 |---|---|---|
-| Which words have more than one reading, and how many? | `motif query C forms where 'readings > 1' G --limit 20` | `query corpus forms` |
-| What are one word's readings, and the entries behind them? | `motif query C forms where 'form = "katika"' --group-by cause G --json` (each reading's morphs carry `entry`, `msa`, `form`, `kind`, `gloss`) | `query corpus forms` |
-| What morph chains does every word that uses entry X have, with glosses? | `motif query C forms where 'morph(entry:<guid>)' --count-by morph-seq G` | `query corpus forms` |
-| Which chains read stem + APPL + STAT, in what order, and how many tokens? | `motif query C forms where 'seq(APPL, STAT)' --count-by morph-seq G` (add `adjacent=true` for neighbours) | `query corpus forms` |
-| Why are words ambiguous: homophone, lexicalised vs derived, boundary shift? | `motif query C forms --group-by cause G` (types, tokens and one example per cause) | `query corpus forms` |
-| Which words parse only through entry X? | `motif query C forms where 'only-via(entry:<guid>)' G` | `query corpus forms` |
-| Which words parse only through one analysis (MSA) or form? | `motif query C forms where 'only-via(msa:<guid>)' G` (`form:<guid>` for a form) | `query corpus forms` |
-| If I retire entry X, which words lose every reading, and which keep some? | `motif query C forms --what-if-retire entry:<guid> G --limit 20` (comma-separate several ids; `--json` has `whatIf.words`; it is an estimate, so Trial before Apply) | `query corpus forms` |
-| How many words have 1, 2, 3 readings, in types and tokens? | `motif query C forms --group-by parse.state,readings --sum tokens G` | `query corpus forms` |
-| Which words does a list of stems carry, per stem? | `motif query C forms where 'realizes(@stems.txt, attested)' --by-morph G --json` (one `entry:<guid>` or `root:<form>` per line, `#` comments) | `query corpus forms` |
-| Which words carry one affix or stem in any surface form? | `motif query C forms where 'realizes(entry:msa, attested)' G` | `query corpus forms` |
+| Which words have more than one reading, and how many? | `motif query --corpus <words.tsv> forms where 'readings > 1' --grammar <p>.fwdata --project <p>.fwdata --limit 20` | `query corpus forms` |
+| What are one word's readings, and the entries behind them? | `motif query --corpus <words.tsv> forms where 'form = "katika"' --group-by cause --grammar <p>.fwdata --project <p>.fwdata --json` (each reading's morphs carry `entry`, `msa`, `form`, `kind`, `gloss`) | `query corpus forms` |
+| What morph chains does every word that uses entry X have, with glosses? | `motif query --corpus <words.tsv> forms where 'morph(entry:<guid>)' --count-by morph-seq --grammar <p>.fwdata --project <p>.fwdata` | `query corpus forms` |
+| Which chains read stem + APPL + STAT, in what order, and how many tokens? | `motif query --corpus <words.tsv> forms where 'seq(APPL, STAT)' --count-by morph-seq --grammar <p>.fwdata --project <p>.fwdata` (add `adjacent=true` for neighbours) | `query corpus forms` |
+| Why are words ambiguous: homophone, lexicalised vs derived, boundary shift? | `motif query --corpus <words.tsv> forms --group-by cause --grammar <p>.fwdata --project <p>.fwdata` (types, tokens and one example per cause) | `query corpus forms` |
+| Which words parse only through entry X? | `motif query --corpus <words.tsv> forms where 'only-via(entry:<guid>)' --grammar <p>.fwdata --project <p>.fwdata` | `query corpus forms` |
+| Which words parse only through one analysis (MSA) or form? | `motif query --corpus <words.tsv> forms where 'only-via(msa:<guid>)' --grammar <p>.fwdata --project <p>.fwdata` (`form:<guid>` for a form) | `query corpus forms` |
+| If I retire entry X, which words lose every reading, and which keep some? | `motif query --corpus <words.tsv> forms --what-if-retire entry:<guid> --grammar <p>.fwdata --project <p>.fwdata --limit 20` (comma-separate several ids; `--json` has `whatIf.words`; it is an estimate, so Trial before Apply) | `query corpus forms` |
+| How many words have 1, 2, 3 readings, in types and tokens? | `motif query --corpus <words.tsv> forms --group-by parse.state,readings --sum tokens --grammar <p>.fwdata --project <p>.fwdata` | `query corpus forms` |
+| Which words does a list of stems carry, per stem? | `motif query --corpus <words.tsv> forms where 'realizes(@stems.txt, attested)' --by-morph --grammar <p>.fwdata --project <p>.fwdata --json` (one `entry:<guid>` or `root:<form>` per line, `#` comments) | `query corpus forms` |
+| Which words carry one affix or stem in any surface form? | `motif query --corpus <words.tsv> forms where 'realizes(entry:msa, attested)' --grammar <p>.fwdata --project <p>.fwdata` | `query corpus forms` |
 
 ## Counts, samples and working sets
 
 | Question | Command | Help page |
 |---|---|---|
-| How many types and tokens parse, fail, or are unsegmentable? | `motif query C forms --group-by parse.state --sum tokens G` | `query corpus forms` |
-| Tokens of a pattern, parsed against unparsed? | `motif query C forms where 'form ~ ".*ni$"' --group-by parse.state --sum tokens G` | `query corpus forms` |
-| A reproducible random sample of the unparsed words, saved as a working set with counts? | `motif query C forms where 'parse.state = none' G --sample 50 --seed 7 --write-words work.tsv --with-counts` (`--force` overwrites) | `query corpus forms` |
-| Which words from my list parse now? One call for the whole list. | `motif query --corpus work.tsv forms --group-by parse.state --sum tokens G`, then `motif query --corpus work.tsv forms where 'parse.state = parsed' G --write-words now-parse.tsv --with-counts` | `query corpus forms` |
+| How many types and tokens parse, fail, or are unsegmentable? | `motif query --corpus <words.tsv> forms --group-by parse.state --sum tokens --grammar <p>.fwdata --project <p>.fwdata` | `query corpus forms` |
+| Tokens of a pattern, parsed against unparsed? | `motif query --corpus <words.tsv> forms where 'form ~ ".*ni$"' --group-by parse.state --sum tokens --grammar <p>.fwdata --project <p>.fwdata` | `query corpus forms` |
+| A reproducible random sample of the unparsed words, saved as a working set with counts? | `motif query --corpus <words.tsv> forms where 'parse.state = none' --grammar <p>.fwdata --project <p>.fwdata --sample 50 --seed 7 --write-words work.tsv --with-counts` (`--force` overwrites) | `query corpus forms` |
+| Which words from my list parse now? One call for the whole list. | `motif query --corpus work.tsv forms --group-by parse.state --sum tokens --grammar <p>.fwdata --project <p>.fwdata`, then `motif query --corpus work.tsv forms where 'parse.state = parsed' --grammar <p>.fwdata --project <p>.fwdata --write-words now-parse.tsv --with-counts` | `query corpus forms` |
 | Several books or weight files as one corpus? | `--corpus a.weights.json,b.tsv` (or repeat the flag); counts are summed | `query corpus forms` |
-| What did a variant grammar gain and lose against the original? | `motif query C forms --grammar variant/p.fwdata --baseline-grammar base/p.fwdata --group-by change --sum tokens` (then `where 'change = lost'`) | `query corpus forms` |
-| Does the word without the suffix exist, and does it parse? | `motif query C forms where 'form ~ "(.*)ni$"' --twin '${1}' --group-by parse.state,twin.parse.state G` | `query corpus forms` |
-| How does the grammar compare with a linguist's approved readings? | `motif query C forms --approved approved.jsonl G` | `query corpus forms` |
-| Which affix candidates are there, ranked by distinct stems? | `motif query C pairs --differ suffix` (or `prefix`; needs no project) | `query pairs` |
-| Which words match a sound pattern? | `motif query C forms where 'phon(Cvl V C V)' --grammar <p>.fwdata` (class names from `motif query values --values classes --project <p>.fwdata`) | `query corpus forms` |
+| What did a variant grammar gain and lose against the original? | `motif query --corpus <words.tsv> forms --grammar variant/p.fwdata --baseline-grammar base/p.fwdata --group-by change --sum tokens` (then `where 'change = lost'`) | `query corpus forms` |
+| Does the word without the suffix exist, and does it parse? | `motif query --corpus <words.tsv> forms where 'form ~ "(.*)ni$"' --twin '${1}' --group-by parse.state,twin.parse.state --grammar <p>.fwdata --project <p>.fwdata` | `query corpus forms` |
+| How does the grammar compare with a linguist's approved readings? | `motif query --corpus <words.tsv> forms --approved approved.jsonl --grammar <p>.fwdata --project <p>.fwdata` | `query corpus forms` |
+| Which affix candidates are there, ranked by distinct stems? | `motif query --corpus <words.tsv> pairs --differ suffix` (or `prefix`; needs no project) | `query pairs` |
+| Which words match a sound pattern? | `motif query --corpus <words.tsv> forms where 'phon(Cvl V C V)' --grammar <p>.fwdata` (class names from `motif query values --values classes --project <p>.fwdata`) | `query corpus forms` |
 
 ## Stacked affixes and rule changes
 
 | Question | Command | Help page |
 |---|---|---|
-| Can an affix apply twice? Find the doubled words first. | `motif query C forms where 'parse.state = none and form ~ ".*(ik)(ik).*"' G` (the engine has no back-references, so write the doubled string out). A parsed repeat shows as `seq(APPL, APPL)` with `--count-by morph-seq` | `query corpus forms` |
+| Can an affix apply twice? Find the doubled words first. | `motif query --corpus <words.tsv> forms where 'parse.state = none and form ~ ".*(ik)(ik).*"' --grammar <p>.fwdata --project <p>.fwdata` (the engine has no back-references, so write the doubled string out). A parsed repeat shows as `seq(APPL, APPL)` with `--count-by morph-seq` | `query corpus forms` |
 | Then let the affix apply twice (1 to 3). | `motif compose-set-affix-max-apps --draft <d> --project <p>.fwdata --intent '{"msa":"<msa id>","expectedMaxApps":1,"maxApps":2}'`; Trial with the repeated forms | `compose-set-affix-max-apps` |
 | Is a neighbouring rule already on record for this change? | `motif hypothesis neighbours --project <p>.fwdata --change d>r --environment "_ an"` | `hypothesis neighbours` |
 | Retire many entries in one Draft. | `motif compose-batch --draft <d> --project <p>.fwdata --intents retire.json`, each intent `{"verb":"compose-delete-lexical-entry","intent":{"entry":"<canonical id>"}}` | `compose-batch` |
