@@ -1743,6 +1743,7 @@ public static class CommandTextRenderer
             text.AppendLine($"  {ws.FontFamily}; {(ws.RightToLeft ? "right to left" : "left to right")}; features: {ws.FontFeatures}");
             foreach (var size in ws.StyleSizes) text.AppendLine($"  {size.Key}: {size.Value.ToString(CultureInfo.InvariantCulture)} pt");
         }
+        foreach (var warning in response.Warnings) text.AppendLine("warning: " + warning);
         text.AppendLine("Change fonts and direction in FieldWorks: Format > Set up Vernacular/Analysis Writing Systems; sizes: Format > Styles.");
         return text.ToString();
     }

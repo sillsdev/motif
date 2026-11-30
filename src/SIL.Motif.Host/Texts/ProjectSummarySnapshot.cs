@@ -22,6 +22,13 @@ public sealed record ProjectSummarySnapshot(
     [System.Text.Json.Serialization.JsonRequired]
     public UntaggedStems StemsWithoutInflectionClass { get; init; } = UntaggedStems.None;
 
+    /// <summary>
+    /// The Text occurrences recorded in no corpus-writing-system spelling but in another vernacular writing system,
+    /// by that writing system's tag. A Baseline stored before this field existed reads as empty.
+    /// </summary>
+    public IReadOnlyDictionary<string, int> OtherWritingSystemOccurrencesByTag { get; init; } =
+        new Dictionary<string, int>();
+
     /// <summary>An empty summary for synthetic Baselines that have no readable project model.</summary>
     public static ProjectSummarySnapshot Empty { get; } = new(0, 0, 0, 0, 0, [], []);
 }

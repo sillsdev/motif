@@ -156,7 +156,7 @@ public static class TextWordsProjectionBuilder
     {
         var sawVernacular = false;
         var available = wordform.Form.AvailableWritingSystemIds.ToHashSet();
-        foreach (var ws in cache.ServiceLocator.WritingSystems.VernacularWritingSystems)
+        foreach (var ws in new[] { cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem })
         {
             if (!available.Contains(ws.Handle)) continue;
             var text = wordform.Form.get_String(ws.Handle)?.Text?.Trim();

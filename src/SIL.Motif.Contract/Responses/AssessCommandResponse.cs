@@ -38,6 +38,11 @@ public sealed record AssessCommandResponse(
     public string CorrectnessStatus { get; init; } = "Correctness unavailable: authoritative analysis identities are not supplied.";
     public IReadOnlyList<string>? GrammarWarnings { get; init; }
     /// <summary>
+    /// Set when Text words have no spelling in the default vernacular writing system, so they are left out of the
+    /// parse until forms transduce fills it. Null when every Text word has one.
+    /// </summary>
+    public string? CorpusWritingSystemWarning { get; init; }
+    /// <summary>
     /// Set when per-object timing was skipped or its detail cut to fit the row budget, so a caller reads the fact
     /// rather than inferring it from missing rows. Null when timing was collected in full or never asked for.
     /// </summary>

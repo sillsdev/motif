@@ -3,8 +3,7 @@ using SIL.LCModel;
 namespace SIL.Motif.Host.Texts;
 
 /// <summary>
-/// Counts each vernacular Text occurrence once under its first available spelling in declared vernacular order.
-/// Alternate spellings remain keys and carry no occurrence weight unless another token is assigned to them.
+/// Counts each Text occurrence once under its spelling in the default vernacular writing system, which the parser reads.
 /// </summary>
 public sealed record TextOccurrenceSnapshot(
     IReadOnlyDictionary<string, int> OccurrencesByWord,
@@ -12,7 +11,15 @@ public sealed record TextOccurrenceSnapshot(
     int TotalOccurrences,
     int InterlinearizedOccurrences,
     int DigitOccurrences = 0,
-    int OtherWritingSystemOccurrences = 0);
+    int OtherWritingSystemOccurrences = 0)
+{
+    /// <summary>
+    /// The occurrences whose wordform has no spelling in the default vernacular writing system but has one in
+    /// another vernacular writing system, by that writing system's tag: words that need <c>forms transduce</c>.
+    /// </summary>
+    public IReadOnlyDictionary<string, int> OtherWritingSystemOccurrencesByTag { get; init; } =
+        new Dictionary<string, int>();
+}
 
 /// <summary>Reads token occurrence counts through LibLCM's interlinear Text projection.</summary>
 public static class TextOccurrenceReader
@@ -33,6 +40,7 @@ public static class TextOccurrenceReader
         var digits = 0;
         var other = 0;
         var byWordform = new Dictionary<Guid, (TextWordKind Kind, string[] Forms)>();
+        var elsewhere = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var id in textIds.Distinct())
         {
             if (!repository.TryGetObject(id, out var text))
@@ -46,7 +54,13 @@ public static class TextOccurrenceReader
                     byWordform.Add(wordform.Guid, classified);
                 }
                 if (classified.Kind == TextWordKind.Digits) { digits++; continue; }
-                if (classified.Kind == TextWordKind.OtherWritingSystem) { other++; continue; }
+                if (classified.Kind == TextWordKind.OtherWritingSystem)
+                {
+                    other++;
+                    if (TextWordForms.RecordedElsewhere(cache, wordform) is { } tag)
+                        elsewhere[tag] = elsewhere.GetValueOrDefault(tag) + 1;
+                    continue;
+                }
                 total++;
                 if (isAnalysed) analyzed++;
                 foreach (var form in classified.Forms)
@@ -59,6 +73,7 @@ public static class TextOccurrenceReader
                 if (isAnalysed) interlinearized[primaryForm]++;
             }
         }
-        return new TextOccurrenceSnapshot(occurrences, interlinearized, total, analyzed, digits, other);
+        return new TextOccurrenceSnapshot(occurrences, interlinearized, total, analyzed, digits, other)
+            { OtherWritingSystemOccurrencesByTag = elsewhere };
     }
 }
