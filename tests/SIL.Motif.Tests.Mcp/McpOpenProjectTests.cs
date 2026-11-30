@@ -4,7 +4,6 @@ using ModelContextProtocol.Protocol;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Worker.Store;
-using SIL.Motif.Commands.Preferences;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Mcp;
@@ -30,9 +29,7 @@ public sealed class McpOpenProjectTests
         {
             var fwDataPath = CreateBlankProject(projectRoot);
             var sourceHash = HashProject(fwDataPath);
-            var preferencePath = Path.Combine(workerRoot, "advanced-ai-mode.json");
-            new FileAdvancedAiModePreferenceStore(preferencePath).SetEnabled(true);
-            await using var client = await StartClient(workerRoot, preferencePath);
+            await using var client = await StartClient(workerRoot);
 
             var tools = await client.ListToolsAsync();
             Assert.Contains(tools, tool => tool.Name == "motif_open");
@@ -127,10 +124,8 @@ public sealed class McpOpenProjectTests
             var workerRootParent = Path.Combine(root, "worker-root-parent");
             File.WriteAllText(workerRootParent, "A file prevents creation of the worker root.");
             var workerRoot = Path.Combine(workerRootParent, "worker");
-            var preferencePath = Path.Combine(root, "advanced-ai-mode.json");
-            new FileAdvancedAiModePreferenceStore(preferencePath).SetEnabled(true);
 
-            await using var client = await StartClient(workerRoot, preferencePath);
+            await using var client = await StartClient(workerRoot);
             var result = await client.CallToolAsync("motif_open", new Dictionary<string, object?>
             {
                 ["path"] = fwDataPath,
@@ -170,9 +165,7 @@ public sealed class McpOpenProjectTests
         {
             var fwDataPath = CreateBlankProject(projectRoot);
             var sourceHash = HashProject(fwDataPath);
-            var preferencePath = Path.Combine(workerRoot, "advanced-ai-mode.json");
-            new FileAdvancedAiModePreferenceStore(preferencePath).SetEnabled(true);
-            await using var client = await StartClient(workerRoot, preferencePath, Path.Combine(workerRoot, "motif.db"));
+            await using var client = await StartClient(workerRoot, Path.Combine(workerRoot, "motif.db"));
 
             var initiallyKnown = await client.CallToolAsync("motif_list_projects", new Dictionary<string, object?>());
             Assert.True(initiallyKnown.IsError != true, ErrorText(initiallyKnown));
@@ -253,18 +246,17 @@ public sealed class McpOpenProjectTests
         }
     }
 
-    private static async Task<OpenedClient> StartClient(string workerRoot, string preferencePath, string? shortTimeoutPath = null)
+    private static async Task<OpenedClient> StartClient(string workerRoot, string? shortTimeoutPath = null)
     {
         var environment = new Dictionary<string, string?>
         {
-            [FileAdvancedAiModePreferenceStore.PathEnvironmentVariable] = preferencePath,
             [RunnerOptions.RootVariable] = workerRoot,
             ["MOTIF_TEST_SQLITE_SHORT_TIMEOUT_FOR"] = shortTimeoutPath,
         };
         var toServer = new Pipe();
         var fromServer = new Pipe();
         var stop = new CancellationTokenSource();
-        var options = new McpLaunchOptions(AdvancedAiModeEnabled: true, Environment: environment);
+        var options = new McpLaunchOptions(Environment: environment);
         var server = Task.Run(() => MotifMcpServer.RunAsync(options, toServer.Reader.AsStream(),
             fromServer.Writer.AsStream(), TextWriter.Null, stop.Token));
         var connecting = McpClient.CreateAsync(

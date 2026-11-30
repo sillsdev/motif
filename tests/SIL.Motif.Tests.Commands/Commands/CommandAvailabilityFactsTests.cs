@@ -33,13 +33,6 @@ public sealed class CommandAvailabilityFactsTests
                 Assert.Contains("--autonomous", facts.Remedy);
                 Assert.False(facts.AgentEligible);
             }
-            if (command.Surface == CommandSurface.AdvancedAi)
-            {
-                Assert.Equal("advanced-ai", facts.Setting);
-                Assert.Contains("motif settings advanced-ai on", facts.Remedy);
-                Assert.Equal("MOTIF_ADVANCED_AI_MODE_PATH", facts.RefusalFacts()["preferencePathEnvironmentVariable"]);
-                Assert.Equal("true", facts.RefusalFacts()["reconnectRequired"]);
-            }
         }
     }
 }

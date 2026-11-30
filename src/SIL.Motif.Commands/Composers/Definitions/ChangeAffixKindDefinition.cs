@@ -28,7 +28,7 @@ internal sealed class ChangeAffixKindDefinition : ComposerDefinition<ChangeAffix
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_change_affix_kind");
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_change_affix_kind");
 
     /// <inheritdoc />
     public override ChangeAffixKindIntent Parse(JsonElement authored) => ChangeAffixKindIntentParser.Parse(authored);

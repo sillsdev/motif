@@ -4,7 +4,6 @@ using SIL.Motif.App.Services;
 using SIL.Motif.App.ViewModels;
 using SIL.Motif.App.Views;
 using SIL.Motif.Commands.Queries;
-using SIL.Motif.Commands.Preferences;
 using SIL.Motif.Contract.Responses;
 using Xunit;
 
@@ -33,7 +32,7 @@ public sealed class WorkspaceContextWidthTests
             typeof(IDiagnosticFilePicker), typeof(IDiagnosticWindowDialogs), typeof(IUriLauncher), typeof(IPictureIntake),
             typeof(IAsyncRelayCommand), typeof(IAsyncRelayCommand<string>), typeof(IRelayCommand),
             typeof(System.Collections.ObjectModel.ObservableCollection<KnownProjectSummary>),
-            typeof(IAdvancedAiModePreferenceStore), typeof(ITryWordSessions),
+            typeof(ITryWordSessions),
             typeof(SIL.Motif.Host.Preferences.IDefaultProposalChecksStore), typeof(ProjectViewMemory),
             // The stage and its page entries are navigation metadata, not page-owned models.
             typeof(IReadOnlyList<PageEntry>),

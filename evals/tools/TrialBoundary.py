@@ -59,7 +59,6 @@ def environment():
         "MOTIF_WRITING_SYSTEM_REPOSITORY_PATH": "/session/state/writing-systems",
         "MOTIF_TEST_SLDR_CACHE_PATH": "/session/state/sldr",
         "MOTIF_DEVELOPER_COMMANDS": "1",
-        "MOTIF_ADVANCED_AI_MODE_PATH": "/session/state/choice.json",
         "MOTIF_RUNNER_IDLE_SECONDS": "2", "MOTIF_PANGLOSS_EXE": "/opt/product/pangloss",
     }
 
@@ -526,7 +525,6 @@ def run(config):
         session = Path(config["session"])
         for directory in ("output", "state/home", "state/work", "state/writing-systems", "state/sldr"):
             (session / directory).mkdir(parents=True, exist_ok=True)
-        write_json(session / "state/choice.json", {"advancedAiMode": True})
         initial = hashes(session / "project")
         input_hashes = {source: hashes(source, allow_links=True) for source, _ in config["mounts"] if Path(source).is_dir()}
         check = "import os; paths=" + repr(protected) + "; assert all(not os.path.exists(p) for p in paths)\nfor p in paths:\n try:\n  open(p,'rb'); raise RuntimeError('protected path readable')\n except (FileNotFoundError,PermissionError): pass\nassert not any(k in os.environ for k in ['OPENAI_API_KEY','ANTHROPIC_API_KEY','MOTIF_INFERENCE_OPENAI_KEY','MOTIF_INFERENCE_ANTHROPIC_KEY','MOTIF_TEST_GRAMMARS','MOTIF_CONFIRMATION_GRAMMARS','SSH_AUTH_SOCK']); print('boundary checked')"

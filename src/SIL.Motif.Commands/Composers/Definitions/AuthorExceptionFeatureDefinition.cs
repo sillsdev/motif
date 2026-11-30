@@ -25,7 +25,7 @@ internal sealed class AuthorExceptionFeatureDefinition : ComposerDefinition<Auth
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_author_exception_feature");
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_author_exception_feature");
 
     /// <inheritdoc />
     public override AuthorExceptionFeatureIntent Parse(JsonElement authored) =>

@@ -24,7 +24,6 @@ using SIL.Motif.Commands.Handoff;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Records;
-using SIL.Motif.Commands.Preferences;
 using SIL.Motif.Commands.Review;
 using SIL.Motif.Contract.Canonicalization;
 using SIL.Motif.Contract;
@@ -66,9 +65,6 @@ public static int Main(string[] args)
     if (args.Length > 0 && args[0] == "mcp")
         return McpCommand.Run(args[1..], Console.Error);
 
-    if (args.Length > 0 && args[0] == "settings")
-        return AdvancedAiModeCommand.Run(args[1..], Console.Out, Console.Error);
-
     if (args.Length > 0 && args[0] == "uninstall")
     {
         Console.WriteLine(MotifInstallLifecycle.RemoveRegistration());
@@ -89,10 +85,6 @@ public static int Main(string[] args)
     var environment = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
     foreach (System.Collections.DictionaryEntry entry in Environment.GetEnvironmentVariables())
         environment[(string)entry.Key] = entry.Value?.ToString();
-    if (!environment.TryGetValue(FileAdvancedAiModePreferenceStore.PathEnvironmentVariable, out var preferencePath) ||
-        string.IsNullOrWhiteSpace(preferencePath))
-        environment[FileAdvancedAiModePreferenceStore.PathEnvironmentVariable] =
-            FileAdvancedAiModePreferenceStore.DefaultPath;
     return CliCallNote.Run(environment, args, () => Run(args, Console.Out, Console.Error, environment,
         static (project, reportWarning) => ProcessRunnerLauncher.FromEnvironment().Start(project, reportWarning)));
 }
@@ -150,7 +142,7 @@ CliCallNote.Current?.Name(usageCommand, usageArguments.Item1, usageArguments.Ite
 
 var autonomousFlag = usageArguments.Item1.TryGetValue("autonomous", out var autonomousRaw) && IsTruthyFlag(autonomousRaw);
 var commandPolicy = CommandSurfacePolicy.FromEnvironment(
-    environment.GetValueOrDefault(CommandSurfacePolicy.DeveloperCommandsEnvironmentVariable), advancedAiModeEnabled: true,
+    environment.GetValueOrDefault(CommandSurfacePolicy.DeveloperCommandsEnvironmentVariable),
     autonomousValue: environment.GetValueOrDefault(CommandSurfacePolicy.AutonomousEnvironmentVariable),
     autonomousFlag: autonomousFlag);
 

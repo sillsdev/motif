@@ -28,7 +28,6 @@ using SIL.Motif.App.Services;
 using SIL.Motif.App.Views;
 using SIL.Motif.App.Walkthroughs;
 using SIL.Motif.Commands;
-using SIL.Motif.Commands.Preferences;
 using SIL.Motif.Commands.Store;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Host;
@@ -374,8 +373,7 @@ internal static class WalkthroughReplayTestRunner
                     WalkthroughFonts.Register();
                     using var walkthrough = new WalkthroughWindow(
                         project.ManagedRoot, project.FwDataPath, Path.Combine(project.ManagedRoot, "handoff-output"),
-                        parserPath: parserPath, timeProvider: clock,
-                        advancedAiModePreferences: WalkthroughFixtureSeeder.AdvancedAiModeFor(script, project));
+                        parserPath: parserPath, timeProvider: clock);
                     if (script.Id == "right-to-left-text")
                         walkthrough.Workspace.Context.TextStyles.SetFallbackFamilies(
                             ["fonts:MotifWalkthrough#DejaVu Sans"]);
@@ -1187,15 +1185,6 @@ internal static class WalkthroughFixtureSeeder
                 ["motif-parsimony-finding-finding-1"] =
                     "motif-parsimony-finding-" + report.Findings[0].FindingId,
             });
-    }
-
-    // The Parsimony walkthrough is the one script that shows Advanced AI mode on; its fixture stores the Report.
-    internal static IAdvancedAiModePreferenceStore? AdvancedAiModeFor(WalkthroughScript script, WalkthroughProjectContext project)
-    {
-        if (script.Fixture != "parsimony-report-ready") return null;
-        var store = new FileAdvancedAiModePreferenceStore(Path.Combine(project.ManagedRoot, "advanced-ai-mode.json"));
-        store.SetEnabled(true);
-        return store;
     }
 
     private static async Task<WalkthroughFixturePreparation> SeedWarningsReadyAsync(

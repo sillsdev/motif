@@ -6,7 +6,6 @@ using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.SelectionReading;
 using SIL.Motif.App.ViewModels;
 using SIL.Motif.App.Views;
-using SIL.Motif.Commands.Preferences;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Projects;
@@ -1239,7 +1238,6 @@ public sealed class WorkspaceContextTests
 
     internal static WorkspaceContext NewContext(
         ICommandClient commands,
-        IAdvancedAiModePreferenceStore? advancedAiModePreferences = null,
         IUriLauncher? uriLauncher = null,
         IClipboard? clipboard = null)
     {
@@ -1255,7 +1253,6 @@ public sealed class WorkspaceContextTests
             new NoDragSource(),
             new BaselineViewModel(commands),
             clipboard: clipboard,
-            advancedAiModePreferences: advancedAiModePreferences,
             uriLauncher: uriLauncher);
     }
 

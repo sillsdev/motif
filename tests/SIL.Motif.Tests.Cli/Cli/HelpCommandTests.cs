@@ -6,7 +6,6 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using SIL.Motif.Cli;
 using SIL.Motif.Commands.Catalog;
-using SIL.Motif.Commands.Preferences;
 using SIL.Motif.Help;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -21,7 +20,7 @@ public sealed class HelpCommandTests
         var failures = HelpCatalog.Load().Entries
             .Where(entry => entry.Kind == HelpEntryKind.Command && entry.Code.Contains(' ', StringComparison.Ordinal))
             .Select(entry => entry.Code)
-            .Where(code => Run(true, true, ["help", .. code.Split(' ')]).ExitCode != 0)
+            .Where(code => Run(["help", .. code.Split(' ')]).ExitCode != 0)
             .ToArray();
 
         Assert.Empty(failures);
@@ -81,7 +80,7 @@ public sealed class HelpCommandTests
         var failures = new System.Collections.Generic.List<string>();
         foreach (var (group, verbs) in HelpCommand.VerbGroups)
         {
-            var result = Run(true, true, "help", group);
+            var result = Run(true, "help", group);
             Assert.DoesNotContain("No summary yet", result.Output, StringComparison.Ordinal);
             if (result.ExitCode != 0) { failures.Add($"{group}: exit {result.ExitCode}"); continue; }
             if (!result.Output.Contains($"motif help {group} <verb>", StringComparison.Ordinal))
@@ -90,7 +89,7 @@ public sealed class HelpCommandTests
             {
                 var line = result.Output.Split('\n').FirstOrDefault(l => l.TrimStart().StartsWith(verb + " ", StringComparison.Ordinal));
                 var surface = CommandCatalog.All.First(command => command.Name == verb).Surface;
-                var gate = surface == CommandSurface.AdvancedAi ? "Advanced AI" : surface.ToString();
+                var gate = surface.ToString();
                 if (line is null || !line.Contains($"[{gate}]", StringComparison.Ordinal))
                     failures.Add($"{group}: verb '{verb}' missing or without gate [{gate}]");
             }
@@ -102,22 +101,22 @@ public sealed class HelpCommandTests
     [Fact]
     public void AVerbGroupTopicHasNoPlaceholderSummaryAndHidesDeveloperVerbsUntilEnabled()
     {
-        var guide = Run(true, false, "help", "guide");
+        var guide = Run(false, "help", "guide");
         Assert.Equal(0, guide.ExitCode);
         Assert.DoesNotContain("No summary yet", guide.Output, StringComparison.Ordinal);
         Assert.Matches(@"guide show\s+\[Released\]", guide.Output);
-        Assert.Matches(@"guide edit\s+\[Advanced AI\]", guide.Output);
+        Assert.Matches(@"guide edit\s+\[Released\]", guide.Output);
         Assert.Matches(@"guide decide\s+\[Autonomous\]", guide.Output);
         Assert.Matches(@"guide check\s+\[Autonomous\] \S", guide.Output);
 
-        Assert.DoesNotContain("[Developer]", Run(true, false, "help", "store").Output, StringComparison.Ordinal);
-        Assert.Contains("[Developer]", Run(true, true, "help", "store").Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("[Developer]", Run(false, "help", "store").Output, StringComparison.Ordinal);
+        Assert.Contains("[Developer]", Run(true, "help", "store").Output, StringComparison.Ordinal);
     }
 
     [Fact]
     public void AVerbGroupTopicHasJsonAndIsListedInTheExport()
     {
-        var result = Run(true, false, "help", "guide", "--json");
+        var result = Run(false, "help", "guide", "--json");
         Assert.Equal(0, result.ExitCode);
         using var document = JsonDocument.Parse(result.Output);
         Assert.Equal("guide", document.RootElement.GetProperty("group").GetString());
@@ -127,7 +126,7 @@ public sealed class HelpCommandTests
         Assert.Equal("motif help guide show", verb.GetProperty("helpTopic").GetString());
         Assert.False(string.IsNullOrWhiteSpace(verb.GetProperty("summary").GetString()));
 
-        using var export = JsonDocument.Parse(Run(false, false, "help", "--all", "--json").Output);
+        using var export = JsonDocument.Parse(Run(false, "help", "--all", "--json").Output);
         Assert.Contains(export.RootElement.GetProperty("verbGroups").EnumerateArray(),
             item => item.GetProperty("group").GetString() == "guide");
     }
@@ -135,7 +134,7 @@ public sealed class HelpCommandTests
     [Fact]
     public void AVerbGroupThatIsAlsoATopicKeepsItsPageAndGainsAVerbsSection()
     {
-        var result = Run(true, true, "help", "parsimony");
+        var result = Run(true, "help", "parsimony");
 
         Assert.Equal(0, result.ExitCode);
         Assert.Equal(HelpCatalog.Load().Find(HelpEntryKind.Command, "parsimony")!.Title, result.Output.Split('\n')[0].TrimEnd('\r'));
@@ -163,7 +162,7 @@ public sealed class HelpCommandTests
 
         foreach (var arguments in new[] { new[] { "help", "compose-author-phonological-rule" }, ["help", "compose-author-phonological-rule", "--full"] })
         {
-            var result = Run(true, arguments);
+            var result = Run(arguments);
             Assert.Equal(0, result.ExitCode);
             var lines = result.Output.Split('\n').Select(l => l.TrimEnd('\r')).ToArray();
             Assert.Equal(line, lines[1]);
@@ -188,16 +187,13 @@ public sealed class HelpCommandTests
     }
 
     [Fact]
-    public void HelpDiscoversAdvancedAiAndDeveloperCommandsWhenBothModesAreOff()
+    public void HelpDiscoversAutonomousAndDeveloperCommandsWhenBothAreOff()
     {
         var result = Run("help");
 
         Assert.Equal(0, result.ExitCode);
-        Assert.Contains("Advanced AI commands", result.Output, StringComparison.Ordinal);
-        Assert.Contains("Advanced AI commands (enabled)", result.Output, StringComparison.Ordinal);
-        Assert.Contains("label", result.Output, StringComparison.Ordinal);
-        Assert.Contains("parsimony show", result.Output, StringComparison.Ordinal);
-        Assert.Contains("store prune", result.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Advanced AI", result.Output, StringComparison.Ordinal);
+        Assert.Contains("Autonomous commands", result.Output, StringComparison.Ordinal);
         Assert.Contains("Developer commands", result.Output, StringComparison.Ordinal);
         Assert.Contains("MOTIF_DEVELOPER_COMMANDS=1", result.Output, StringComparison.Ordinal);
         Assert.Contains("pending-changes", result.Output, StringComparison.Ordinal);
@@ -210,13 +206,13 @@ public sealed class HelpCommandTests
 
         Assert.Equal(0, result.ExitCode);
         var lines = result.Output.Split(Environment.NewLine);
-        var advancedHeader = Array.FindIndex(lines, line => line.StartsWith("Advanced AI commands", StringComparison.Ordinal));
+        var autonomousHeader = Array.FindIndex(lines, line => line.StartsWith("Autonomous commands", StringComparison.Ordinal));
         var developerHeader = Array.FindIndex(lines, line => line.StartsWith("Developer commands", StringComparison.Ordinal));
-        Assert.True(advancedHeader >= 0 && developerHeader > advancedHeader);
+        Assert.True(autonomousHeader >= 0 && developerHeader > autonomousHeader);
 
-        var advancedNames = lines[advancedHeader + 1].Split("  ", StringSplitOptions.RemoveEmptyEntries);
+        var autonomousNames = lines[autonomousHeader + 1].Split("  ", StringSplitOptions.RemoveEmptyEntries);
         var developerNames = lines[developerHeader + 1].Split("  ", StringSplitOptions.RemoveEmptyEntries);
-        Assert.Equal(CommandsForSurface(CommandSurface.AdvancedAi), advancedNames);
+        Assert.Equal(CommandsForSurface(CommandSurface.Autonomous), autonomousNames);
         Assert.Equal(CommandsForSurface(CommandSurface.Developer), developerNames);
 
         var projectCreate = CommandCatalog.All.SingleOrDefault(command => command.Name == "project create");
@@ -233,25 +229,18 @@ public sealed class HelpCommandTests
     }
 
     [Fact]
-    public void HelpDocumentsTheMcpEntryPointAndAdvancedAiModeStatus()
+    public void HelpDocumentsTheMcpEntryPoint()
     {
         var list = Run("help");
         Assert.Contains("Other entry points:", list.Output, StringComparison.Ordinal);
         Assert.Contains("mcp", list.Output, StringComparison.Ordinal);
-        Assert.Contains("settings advanced-ai", list.Output, StringComparison.Ordinal);
 
         var mcp = Run("help", "mcp", "--full");
         Assert.Equal(0, mcp.ExitCode);
         Assert.Contains("Usage: motif mcp", mcp.Output, StringComparison.Ordinal);
-        Assert.Contains("motif settings advanced-ai", mcp.Output, StringComparison.Ordinal);
         Assert.Contains("complete initialization", mcp.Output, StringComparison.Ordinal);
-        Assert.Contains("zero tools", mcp.Output, StringComparison.Ordinal);
-        Assert.Contains("MOTIF_ADVANCED_AI_MODE_PATH", mcp.Output, StringComparison.Ordinal);
-        Assert.Contains("restart the Motif MCP server and reconnect the assistant", mcp.Output,
-            StringComparison.Ordinal);
-        Assert.Contains("tools/list result stays empty", mcp.Output, StringComparison.Ordinal);
-        Assert.Contains("motif_advanced_ai_setup", mcp.Output, StringComparison.Ordinal);
-        Assert.Contains("without reading project data or changing settings", mcp.Output, StringComparison.Ordinal);
+        Assert.Contains("Apply is never a tool", mcp.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Advanced AI", mcp.Output, StringComparison.Ordinal);
         Assert.Contains("A clean exit after standard input reaches EOF means the session ended", mcp.Output,
             StringComparison.Ordinal);
         Assert.Contains("by itself, it does not show that startup failed", mcp.Output, StringComparison.Ordinal);
@@ -272,12 +261,11 @@ public sealed class HelpCommandTests
     }
 
     [Fact]
-    public void HelpShowsAdvancedAiAndDeveloperCommandsWhenBothModesAreEnabled()
+    public void HelpShowsAutonomousAndDeveloperCommandsWhenEnabled()
     {
-        var result = Run(true, true, "help");
+        var result = Run(true, "help");
 
         Assert.Equal(0, result.ExitCode);
-        Assert.Contains("Advanced AI commands (enabled)", result.Output, StringComparison.Ordinal);
         Assert.Contains("Developer commands (enabled)", result.Output,
             StringComparison.Ordinal);
         Assert.Contains("Start a Proposal", result.Output, StringComparison.Ordinal);
@@ -380,7 +368,7 @@ public sealed class HelpCommandTests
     [Fact]
     public void ParsimonyHelpShowsTheBaselineReportPathAndAssessmentInputBoundary()
     {
-        var parsimony = Run(true, "help", "parsimony", "--full");
+        var parsimony = Run("help", "parsimony", "--full");
 
         Assert.True(parsimony.ExitCode == 0, parsimony.Error);
         Assert.Contains("motif baseline capture --project \"<fwdata>\" --json", parsimony.Output,
@@ -484,7 +472,7 @@ public sealed class HelpCommandTests
         var commands = entries.Where(entry => entry.GetProperty("kind").GetString() == "command").ToArray();
         var guides = entries.Where(entry => entry.GetProperty("kind").GetString() == "guide").ToArray();
         Assert.Equal(
-            CommandCatalog.All.Where(command => command.Surface is CommandSurface.Released or CommandSurface.AdvancedAi)
+            CommandCatalog.All.Where(command => command.Surface is CommandSurface.Released or CommandSurface.Released)
                 .Select(command => command.Name).Order(StringComparer.Ordinal),
             commands.Select(entry => entry.GetProperty("code").GetString()!).Order(StringComparer.Ordinal));
         Assert.All(entries, entry =>
@@ -552,7 +540,7 @@ public sealed class HelpCommandTests
             .Where(path => path.EndsWith(".json", StringComparison.Ordinal))
             .Select(path => JsonDocument.Parse(actual[path]).RootElement.GetProperty("code").GetString()!)
             .Order(StringComparer.Ordinal);
-        Assert.Equal(releasedNames, CommandCatalog.All.Where(command => command.Surface is CommandSurface.Released or CommandSurface.AdvancedAi)
+        Assert.Equal(releasedNames, CommandCatalog.All.Where(command => command.Surface is CommandSurface.Released or CommandSurface.Released)
             .Select(command => command.Name).Order(StringComparer.Ordinal));
     }
 
@@ -573,9 +561,9 @@ public sealed class HelpCommandTests
     }
 
     [Fact]
-    public void AdvancedAiHelpListsEveryCommandWithAUsageLine()
+    public void HelpListsEveryCommandWithAUsageLine()
     {
-        var result = Run(true, "help", "--all", "--json");
+        var result = Run("help", "--all", "--json");
 
         Assert.True(result.ExitCode == 0, result.Error);
         using var help = JsonDocument.Parse(result.Output);
@@ -595,8 +583,8 @@ public sealed class HelpCommandTests
     [InlineData("compose-author-lexical-entry")]
     public void AVerbFollowedByHelpFlagPrintsTheSameHelpAndExitsZero(params string[] verb)
     {
-        var viaFlag = Run(true, true, [.. verb, "--help"]);
-        var viaHelp = Run(true, true, ["help", .. verb]);
+        var viaFlag = Run(true, [.. verb, "--help"]);
+        var viaHelp = Run(true, ["help", .. verb]);
 
         Assert.Equal(0, viaFlag.ExitCode);
         Assert.Equal(0, viaHelp.ExitCode);
@@ -607,10 +595,10 @@ public sealed class HelpCommandTests
     [Fact]
     public void TheHelpFlagAfterOtherFlagsStillFindsTheVerb()
     {
-        var viaFlag = Run(true, true, "trial", "--project", "x.fwdata", "--help");
+        var viaFlag = Run(true, "trial", "--project", "x.fwdata", "--help");
 
         Assert.Equal(0, viaFlag.ExitCode);
-        Assert.Equal(Run(true, true, "help", "trial").Output, viaFlag.Output);
+        Assert.Equal(Run(true, "help", "trial").Output, viaFlag.Output);
     }
 
     [Fact]
@@ -635,7 +623,7 @@ public sealed class HelpCommandTests
 
         var failures = topics
             .SelectMany(topic => new[] { new[] { "help", topic }, ["help", topic, "--full"], ["help", topic, "--json"] })
-            .Where(arguments => Run(true, true, arguments).ExitCode != 0)
+            .Where(arguments => Run(true, arguments).ExitCode != 0)
             .Select(arguments => string.Join(' ', arguments))
             .ToArray();
 
@@ -645,7 +633,7 @@ public sealed class HelpCommandTests
     [Fact]
     public void ComposeHelpTellsWhereTheIntentSchemaAndTheCitationLimitAre()
     {
-        var result = Run(true, true, "compose-author-lexical-entry", "--help");
+        var result = Run(true, "compose-author-lexical-entry", "--help");
 
         Assert.Equal(0, result.ExitCode);
         Assert.Contains("--intent", result.Output, StringComparison.Ordinal);
@@ -671,7 +659,7 @@ public sealed class HelpCommandTests
     [InlineData("dry-run")]
     public void WaitHelpStatesTheDefaultTimeoutAndWhatItsExpiryMeans(string command)
     {
-        var result = Run(true, true, "help", command, "--full");
+        var result = Run(true, "help", command, "--full");
 
         Assert.Equal(0, result.ExitCode);
         Assert.Contains("120 seconds", result.Output, StringComparison.Ordinal);
@@ -699,37 +687,23 @@ public sealed class HelpCommandTests
 
     private static bool HelpOpensWith(string code, string[] trailing)
     {
-        var result = Run(true, true, ["help", .. code.Split(' '), .. trailing]);
+        var result = Run(["help", .. code.Split(' '), .. trailing]);
         var title = HelpCatalog.Load().Find(HelpEntryKind.Command, code)?.Title ?? code;
         return result.ExitCode == 0 && result.Output.Split('\n')[0].TrimEnd('\r') == title;
     }
 
     private static CliRun Run(params string[] arguments) => Run(false, arguments);
 
-    private static CliRun Run(bool advancedAi, params string[] arguments) => Run(advancedAi, false, arguments);
-
-    private static CliRun Run(bool advancedAi, bool developerCommands, params string[] arguments)
+    private static CliRun Run(bool developerCommands, params string[] arguments)
     {
         var start = new ProcessStartInfo(BuildOutput.Cli);
         if (developerCommands)
             start.Environment[CommandSurfacePolicy.DeveloperCommandsEnvironmentVariable] = "1";
         else
             start.Environment.Remove(CommandSurfacePolicy.DeveloperCommandsEnvironmentVariable);
-        var preferencePath = Path.Combine(Path.GetTempPath(), "motif-help-preferences", Guid.NewGuid().ToString("N"),
-            "advanced-ai-mode.json");
-        new FileAdvancedAiModePreferenceStore(preferencePath).SetEnabled(advancedAi);
-        start.Environment[FileAdvancedAiModePreferenceStore.PathEnvironmentVariable] = preferencePath;
 
-        try
-        {
-            var result = CliInProcess.Run(start, arguments);
-            return new CliRun(result.ExitCode, result.Output, result.Error);
-        }
-        finally
-        {
-            var directory = Path.GetDirectoryName(preferencePath)!;
-            if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
-        }
+        var result = CliInProcess.Run(start, arguments);
+        return new CliRun(result.ExitCode, result.Output, result.Error);
     }
 
     private static string[] CommandsForSurface(CommandSurface surface) => CliVerbCatalog.All

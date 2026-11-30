@@ -47,9 +47,6 @@ public static class MotifAppStrings
     public static string ImportRecordRefusalNameTaken => Text("MotifApp.ImportRecordRefusalNameTaken");
     public static string ImportRecordRefusalPage => Text("MotifApp.ImportRecordRefusalPage");
     // round3-assistant-access
-    public static string AssistantAccessHeading => Text("MotifApp.AssistantAccessHeading");
-    public static string AssistantAccessExplanation => Text("MotifApp.AssistantAccessExplanation");
-    public static string AssistantAccessSwitch => Text("MotifApp.AssistantAccessSwitch");
     public static string MeasureCheckingWords => Text("MotifApp.MeasureCheckingWords");
     public static string MeasurePreparingWords => Text("MotifApp.MeasurePreparingWords");
     public static string MeasureWordsCheckedFormat => Text("MotifApp.MeasureWordsCheckedFormat");

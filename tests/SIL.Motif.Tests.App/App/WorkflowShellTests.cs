@@ -824,7 +824,7 @@ public sealed class WorkflowShellTests
             selection,
             new AssessViewModel(fake, selection),
             new NoFolderPicker(), DragSource,
-            fake, advancedAiModeEnabled: true);
+            fake);
     }
 
     private static (WorkspaceShellViewModel Workspace, MainWindow Window) NewComposedWindow() =>
@@ -840,7 +840,7 @@ public sealed class WorkflowShellTests
             selection,
             new AssessViewModel(fake, selection),
             new NoFolderPicker(), DragSource,
-            fake, clipboard: new AvaloniaClipboard(window), advancedAiModeEnabled: true);
+            fake, clipboard: new AvaloniaClipboard(window));
 
         window.Compose(workspace);
         workspace.Context.Diagnostics = true;

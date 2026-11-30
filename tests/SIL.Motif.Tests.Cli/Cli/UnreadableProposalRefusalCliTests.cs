@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using SIL.Motif.Cli;
-using SIL.Motif.Commands.Preferences;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Tests.TestFixtures;
@@ -74,12 +73,9 @@ public sealed class UnreadableProposalRefusalCliTests : IDisposable
     private CliProcessResult Run(params string[] arguments)
     {
         Directory.CreateDirectory(_workerRoot);
-        var preferencePath = Path.Combine(_workerRoot, "advanced-ai-mode.json");
-        new FileAdvancedAiModePreferenceStore(preferencePath).SetEnabled(true);
         var environment = new Dictionary<string, string?>(StringComparer.Ordinal)
         {
             [RunnerOptions.RootVariable] = _workerRoot,
-            [FileAdvancedAiModePreferenceStore.PathEnvironmentVariable] = preferencePath,
         };
         using var output = new StringWriter();
         using var error = new StringWriter();

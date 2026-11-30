@@ -7,7 +7,6 @@ using SIL.Motif.App.Services;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Queries;
-using SIL.Motif.Commands.Preferences;
 using SIL.Motif.Host.Preferences;
 using SIL.Motif.Projection.Usage;
 using SIL.Motif.App.Views;
@@ -59,8 +58,7 @@ public sealed partial class WorkspaceShellViewModel : ObservableObject, IAsyncDi
         ICommandClient commandClient, TimeProvider? clock = null, IClipboard? clipboard = null,
         IDiagnosticFilePicker? diagnosticFiles = null, IDiagnosticWindowDialogs? diagnosticDialogs = null,
         TechDemoNoticeViewModel? techDemoNotice = null,
-        IAdvancedAiModePreferenceStore? advancedAiModePreferences = null,
-        IUriLauncher? uriLauncher = null, bool advancedAiModeEnabled = false,
+        IUriLauncher? uriLauncher = null,
         IDefaultProposalChecksStore? defaultProposalChecks = null,
         ITryWordSessions? tryWordSessions = null, IPictureIntake? pictureIntake = null,
         IReadOnlyList<PageEntry>? pageEntries = null)
@@ -91,10 +89,9 @@ public sealed partial class WorkspaceShellViewModel : ObservableObject, IAsyncDi
             CanOpenRecentProjectFolder);
         Context = new WorkspaceContext(selection, assess, new ChangesViewModel(commandClient), commandClient, folderPicker,
             dragSource, baseline, clock, clipboard, diagnosticFiles, diagnosticDialogs,
-            advancedAiModePreferences, uriLauncher, defaultProposalChecks, tryWordSessions,
+            uriLauncher, defaultProposalChecks, tryWordSessions,
             pictureIntake)
         {
-            AdvancedAiModeEnabled = advancedAiModeEnabled,
             PageEntries = pageEntries ?? PageRegistry.Entries,
             KnownProjects = project.KnownProjects,
             BrowseForProjectCommand = project.BrowseCommand,

@@ -37,7 +37,6 @@ public sealed class ProgressArgvTests(PristineProjectFixture pristine) : IDispos
         var files = StoreFiles().ToDictionary(file => file, File.ReadAllBytes);
         var project = File.ReadAllBytes(path);
         var start = CliProcess.CreateStartInfo(_root, null, false, "progress", "--project", path, "--json");
-        CliProcess.EnableAdvancedAiMode(start, _root);
         var result = await CliProcess.RunAsync(start);
         Assert.Equal(older ? RefusalCodes.StoreOtherVersion : RefusalCodes.ProgressIndexNotReady,
             ProjectionJson.Deserialize<FailureEnvelope>(result.Error)!.Code);
@@ -53,7 +52,6 @@ public sealed class ProgressArgvTests(PristineProjectFixture pristine) : IDispos
         Directory.CreateDirectory(_root);
         var path = pristine.CopyProjectFile();
         var start = CliProcess.CreateStartInfo(_root, null, false, "progress", "--project", path, "--source", "WEB", "--json");
-        CliProcess.EnableAdvancedAiMode(start, _root);
         var result = await CliProcess.RunAsync(start);
         Assert.Equal(RefusalCodes.SourceIndexMissing, ProjectionJson.Deserialize<FailureEnvelope>(result.Error)!.Code);
         Assert.False(File.Exists(Path.ChangeExtension(path, ".motif.db")));
@@ -75,7 +73,6 @@ public sealed class ProgressArgvTests(PristineProjectFixture pristine) : IDispos
         {
             var start = CliProcess.CreateStartInfo(_root, null, false,
                 "progress", "--project", path, "--detail", detail, "--json");
-            CliProcess.EnableAdvancedAiMode(start, _root);
             var cli = await CliProcess.RunAsync(start);
             Assert.True(cli.ExitCode == 0, cli.Error + cli.Output);
             var expected = ProgressQuery.Query(new ProgressRequest(path, new ProgressScope("texts"), detail));
@@ -85,13 +82,11 @@ public sealed class ProgressArgvTests(PristineProjectFixture pristine) : IDispos
         }
         var invalid = CliProcess.CreateStartInfo(_root, null, false,
             "progress", "--project", path, "--trial", "example", "--json");
-        CliProcess.EnableAdvancedAiMode(invalid, _root);
         var rejected = await CliProcess.RunAsync(invalid);
         Assert.NotEqual(0, rejected.ExitCode);
 
         var page = CliProcess.CreateStartInfo(_root, null, false,
             "progress", "--project", path, "--detail", "passages");
-        CliProcess.EnableAdvancedAiMode(page, _root);
         var rendered = await CliProcess.RunAsync(page);
         Assert.True(rendered.ExitCode == 0, rendered.Error + rendered.Output);
         Assert.Contains("tokens ", rendered.Output);
@@ -99,7 +94,6 @@ public sealed class ProgressArgvTests(PristineProjectFixture pristine) : IDispos
 
         File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddSeconds(5));
         var stale = CliProcess.CreateStartInfo(_root, null, false, "progress", "--project", path);
-        CliProcess.EnableAdvancedAiMode(stale, _root);
         var text = await CliProcess.RunAsync(stale);
         Assert.True(text.ExitCode == 0, text.Error + text.Output);
         Assert.Contains("Judgements may be stale", text.Output);

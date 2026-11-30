@@ -4,7 +4,6 @@ using SIL.LCModel;
 using SIL.LCModel.DomainServices;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
-using SIL.Motif.Commands.Preferences;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Host.LcmUtils;
@@ -21,7 +20,6 @@ public sealed class ComposeEditAffixSlotTests : IDisposable
         "motif-edit-affix-slot-" + Guid.NewGuid().ToString("N"));
     private readonly string _projectPath;
     private readonly string _workerRoot;
-    private readonly string _preferencePath;
     private readonly CanonicalId _slotId;
     private readonly CanonicalId[] _relatedIds;
 
@@ -30,7 +28,6 @@ public sealed class ComposeEditAffixSlotTests : IDisposable
         System.IO.Directory.CreateDirectory(_root);
         _projectPath = pristine.CopyProjectFile();
         _workerRoot = System.IO.Path.Combine(_root, "worker");
-        _preferencePath = System.IO.Path.Combine(_root, "advanced-ai-mode.json");
 
         using var cache = new FwDataProjectLoader().LoadCache(_projectPath);
         var repository = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
@@ -72,7 +69,6 @@ public sealed class ComposeEditAffixSlotTests : IDisposable
     public async Task CliReportsEverySharedUserAndReplacesPriorSlotEditsInTheDraft()
     {
         Assert.True(ProposalCommands.New(new NewDraftRequest(_projectPath, ProductVersion, "slot-edit", null)).Succeeded);
-        new FileAdvancedAiModePreferenceStore(_preferencePath).SetEnabled(true);
 
         var first = await RunComposeAsync(optional: true);
         Assert.True(first.ExitCode == 0, first.Error + Environment.NewLine + first.Output);
@@ -102,8 +98,8 @@ public sealed class ComposeEditAffixSlotTests : IDisposable
             expectedOptional = false,
             optional,
         });
-        var start = CliProcess.CreateStartInfoWithAdvancedAiModePath(_workerRoot, null,
-            developerCommands: false, _preferencePath,
+        var start = CliProcess.CreateStartInfo(_workerRoot, null,
+            developerCommands: false,
             "compose-edit-affix-slot", "--project", _projectPath, "--draft", "slot-edit",
             "--intent", intent);
         return CliProcess.RunAsync(start);

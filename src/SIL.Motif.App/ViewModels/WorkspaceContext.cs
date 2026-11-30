@@ -5,7 +5,6 @@ using CommunityToolkit.Mvvm.Input;
 using SIL.Motif.App.Services;
 using SIL.Motif.App.Views;
 using SIL.Motif.Commands.Handoff;
-using SIL.Motif.Commands.Preferences;
 using SIL.Motif.Host.Preferences;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.SelectionReading;
@@ -145,7 +144,6 @@ public sealed partial class WorkspaceContext : ObservableObject, IProjectStatePa
         SelectionViewModel selection, AssessViewModel assess, ChangesViewModel changes, ICommandClient commands, IHandoffFolderPicker folderPicker,
         IFileDragSource dragSource, BaselineViewModel baseline, TimeProvider? clock = null, IClipboard? clipboard = null,
         IDiagnosticFilePicker? diagnosticFiles = null, IDiagnosticWindowDialogs? diagnosticDialogs = null,
-        IAdvancedAiModePreferenceStore? advancedAiModePreferences = null,
         IUriLauncher? uriLauncher = null,
         IDefaultProposalChecksStore? defaultProposalChecks = null, ITryWordSessions? tryWordSessions = null,
         IPictureIntake? pictureIntake = null)
@@ -185,7 +183,6 @@ public sealed partial class WorkspaceContext : ObservableObject, IProjectStatePa
         TextStyles = new TextStyles();
         Health = new HealthStripViewModel(this);
         Assess.Trace.SetTextStyles(TextStyles);
-        AdvancedAiModePreferences = advancedAiModePreferences;
         DefaultProposalChecks = defaultProposalChecks ?? new MemoryDefaultProposalChecksStore();
         UriLauncher = uriLauncher;
         PictureIntake = pictureIntake;
@@ -269,9 +266,6 @@ public sealed partial class WorkspaceContext : ObservableObject, IProjectStatePa
 
     /// <summary>Where a page puts text a person copies; one composed without it fails each copy.</summary>
     public IClipboard Clipboard { get; }
-
-    /// <summary>The saved choice that determines whether AI assistants receive project tools.</summary>
-    public IAdvancedAiModePreferenceStore? AdvancedAiModePreferences { get; }
 
     /// <summary>The saved per-user choices behind the checks a grammar gets without being asked.</summary>
     public IDefaultProposalChecksStore DefaultProposalChecks { get; }
@@ -942,9 +936,6 @@ public sealed partial class WorkspaceContext : ObservableObject, IProjectStatePa
         if (ProjectPath is not null && !IsOpeningProject && SelectionReads.Reader is null)
             _ = PublishToPagesAsync(CancellationToken.None);
     }
-
-    /// <summary>Whether Advanced AI mode is on for this window, which the Parsimony page needs to exist at all.</summary>
-    public bool AdvancedAiModeEnabled { get; init; }
 
     /// <summary>Whether <paramref name="page"/> is shown and can be opened in this window.</summary>
     public bool CanOpenPage(WorkspacePage page) =>

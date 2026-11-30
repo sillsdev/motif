@@ -222,8 +222,7 @@ public sealed class SettingsPageTests
                 Assert.Equal(settings.PageGroupOptions.IndexOf(writingSystems) + 1,
                     settings.PageGroupOptions.IndexOf(settings.PageGroupOptions.Single(option => option.Group == Group.HelpAndReports)));
                 Assert.DoesNotContain(settings.PageGroupOptions, option => option.Group.ToString().Contains("Connections"));
-                var access = settings.PageGroupOptions.Single(option => option.Group == Group.AssistantAccess);
-                Assert.Equal("Assistant Access", access.Title);
+                Assert.DoesNotContain(settings.PageGroupOptions, option => option.Group.ToString().Contains("Assistant"));
             }
             finally
             {
@@ -1180,32 +1179,5 @@ public sealed class SettingsPageTests
         using var capture = window.CaptureRenderedFrame() ??
             throw new InvalidOperationException("The registered Settings page did not render.");
         capture.Save(Path.Combine(folder, name + ".png"), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
-    }
-
-
-    [Fact]
-    public void TheAssistantAccessSwitchReadsAndWritesTheAdvancedAiModePreference()
-    {
-        AvaloniaHeadlessFixture.RunUntilComplete(async () =>
-        {
-            var store = new SIL.Motif.Commands.Preferences.FileAdvancedAiModePreferenceStore(
-                Path.Combine(Path.GetTempPath(), "motif-assistant-access-tests", Guid.NewGuid().ToString("N"), "advanced-ai-mode.json"));
-            var (workspace, frame) = FakeComposedWindow.Create(advancedAiModePreferences: store);
-            try
-            {
-                frame.Show();
-                var settings = SettingsTestAccess.Model(frame);
-                Assert.True(settings.AssistantsMayUseTools);
-                settings.AssistantsMayUseTools = false;
-                Assert.False(store.IsEnabled);
-                store.SetEnabled(true);
-                Assert.True(settings.AssistantsMayUseTools);
-            }
-            finally
-            {
-                frame.Close();
-                await workspace.DisposeAsync();
-            }
-        }, TimeSpan.FromMinutes(2));
     }
 }

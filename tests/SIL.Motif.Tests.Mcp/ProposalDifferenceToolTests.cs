@@ -14,7 +14,7 @@ namespace SIL.Motif.Tests.Mcp;
 public sealed class ProposalDifferenceToolTests
 {
     [Fact]
-    public void TheReadToolAndTheProduceToolAreExposedInAdvancedAiMode()
+    public void TheReadToolAndTheProduceToolAreExposed()
     {
         var names = MotifMcpServer.Expose(ToolProfile.Load("full")).Select(tool => tool.Name).ToArray();
 
@@ -75,7 +75,7 @@ public sealed class ProposalDifferenceToolTests
                     new ProjectLocator(project, "project")), project, DateTimeOffset.UtcNow);
             var context = new ServerContext(project, "1.0", new NoRunnerLauncher(
                 new JobRunnerLaunchOptions(RunnerOptions.ResolveRoot(), null)), new ActivityLog(),
-                ToolProfile.Load("full"), TextWriter.Null, advancedAiModeEnabled: true);
+                ToolProfile.Load("full"), TextWriter.Null);
             var arguments = new Dictionary<string, JsonElement>
             {
                 ["project"] = JsonSerializer.SerializeToElement(project),
@@ -110,7 +110,7 @@ public sealed class ProposalDifferenceToolTests
                     new ProjectLocator(project, "project")), project, DateTimeOffset.UtcNow);
             var context = new ServerContext(project, "1.0", new NoRunnerLauncher(
                 new JobRunnerLaunchOptions(RunnerOptions.ResolveRoot(), null)), new ActivityLog(),
-                ToolProfile.Load("full"), TextWriter.Null, advancedAiModeEnabled: true);
+                ToolProfile.Load("full"), TextWriter.Null);
             var arguments = new Dictionary<string, JsonElement>
             {
                 ["project"] = JsonSerializer.SerializeToElement(project),
@@ -143,7 +143,7 @@ public sealed class ProposalDifferenceToolTests
                     new ProjectLocator(project, "project")), project, DateTimeOffset.UtcNow);
             var context = new ServerContext(project, "1.0", new NoRunnerLauncher(
                 new JobRunnerLaunchOptions(RunnerOptions.ResolveRoot(), null)), new ActivityLog(),
-                ToolProfile.Load("full"), TextWriter.Null, advancedAiModeEnabled: true);
+                ToolProfile.Load("full"), TextWriter.Null);
             var arguments = new Dictionary<string, JsonElement>
             {
                 ["project"] = JsonSerializer.SerializeToElement(project),
@@ -203,7 +203,7 @@ public sealed class ProposalDifferenceToolTests
             var profile = ToolProfile.Load(SourceValidatedProfile());
             var context = new ServerContext(project, "1.0", new NoRunnerLauncher(
                 new JobRunnerLaunchOptions(RunnerOptions.ResolveRoot(), null)), new ActivityLog(),
-                profile, TextWriter.Null, advancedAiModeEnabled: true);
+                profile, TextWriter.Null);
             var arguments = new Dictionary<string, JsonElement>
             {
                 ["project"] = JsonSerializer.SerializeToElement(project),

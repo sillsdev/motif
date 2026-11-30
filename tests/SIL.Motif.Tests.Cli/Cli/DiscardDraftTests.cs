@@ -239,7 +239,6 @@ public sealed class DiscardDraftTests : IDisposable
         };
         start.Environment[RunnerOptions.RootVariable] = _root;
         start.Environment[CommandSurfacePolicy.AutonomousEnvironmentVariable] = "1";
-        CliProcess.EnableAdvancedAiMode(start, _root);
         using var process = Process.Start(start)!;
         // Both pipes drain concurrently: a sequential read deadlocks past the pipe buffer.
         var outputTask = process.StandardOutput.ReadToEndAsync();

@@ -110,7 +110,7 @@ public sealed class CatalogExecutionTests
     {
         var context = new ServerContext("", "1.0", new NoRunnerLauncher(
             new JobRunnerLaunchOptions("root", null)), new ActivityLog(), ToolProfile.Builtin,
-            TextWriter.Null, advancedAiModeEnabled: true);
+            TextWriter.Null);
         var command = CommandCatalog.All.Single(item => item.Name == "setup skip");
         var arguments = new ToolArgs(new JsonObject(), []);
         var invoke = typeof(CatalogTools).GetMethod("Invoke", BindingFlags.Static | BindingFlags.NonPublic)!;
@@ -127,7 +127,7 @@ public sealed class CatalogExecutionTests
     {
         var context = new ServerContext("unused.fwdata", "1.0", new NoRunnerLauncher(
             new JobRunnerLaunchOptions("root", null)), new ActivityLog(), ToolProfile.Builtin,
-            TextWriter.Null, advancedAiModeEnabled: true);
+            TextWriter.Null);
         var agent = new AgentTool("motif_throwing_catalog_handler", "", AgentClass.Read,
             new JsonObject { ["type"] = "object", ["properties"] = new JsonObject() }, true, true,
             false, false, (_, _, _) => Task.FromException<ToolOutcome>(
@@ -151,7 +151,7 @@ public sealed class CatalogExecutionTests
     {
         var context = new ServerContext("unused.fwdata", "1.0", new NoRunnerLauncher(
             new JobRunnerLaunchOptions("root", null)), new ActivityLog(), ToolProfile.Builtin,
-            TextWriter.Null, advancedAiModeEnabled: true);
+            TextWriter.Null);
         var agent = new AgentTool("motif_memory_hungry_handler", "", AgentClass.Read,
             new JsonObject { ["type"] = "object", ["properties"] = new JsonObject() }, true, true,
             false, false, (_, _, _) => Task.FromException<ToolOutcome>(new OutOfMemoryException("injected"))) { NeedsProject = false };
@@ -185,7 +185,7 @@ public sealed class CatalogExecutionTests
             var expectedJson = JsonNode.Parse(ProjectionJson.Serialize(expected.Value!));
             var context = new ServerContext(projectPath, "1.0", new NoRunnerLauncher(
                 new JobRunnerLaunchOptions(RunnerOptions.ResolveRoot(), null)), new ActivityLog(),
-                ToolProfile.Builtin, TextWriter.Null, advancedAiModeEnabled: true);
+                ToolProfile.Builtin, TextWriter.Null);
             var arguments = new JsonObject { ["job_id"] = "job-1" };
             var command = CommandCatalog.All.Single(item => item.Name == "jobs show");
             var invoke = typeof(CatalogTools).GetMethod("Invoke", BindingFlags.Static | BindingFlags.NonPublic)!;
@@ -246,7 +246,7 @@ public sealed class CatalogExecutionTests
         {
             var context = new ServerContext(project, "1.0", new NoRunnerLauncher(
                 new JobRunnerLaunchOptions(RunnerOptions.ResolveRoot(), null)), new ActivityLog(),
-                ToolProfile.Builtin, TextWriter.Null, advancedAiModeEnabled: true);
+                ToolProfile.Builtin, TextWriter.Null);
             var tool = AgentTools.All.Single(item => item.Name == "motif_coverage");
             ToolArgs Args(string ledgerPath) => new(new JsonObject
             {

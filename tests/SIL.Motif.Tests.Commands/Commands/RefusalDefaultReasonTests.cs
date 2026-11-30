@@ -137,7 +137,6 @@ public sealed class RefusalDefaultReasonTests
         ["guide.record-moved"] = "reason not determinable statically: GdrMarkdownRefusal carries Refused for each code",
         ["guide.move-cycle"] = "reason not determinable statically: GdrSectionRefusal defaults to InvalidArgument for each code",
         ["guide.move-position"] = "reason not determinable statically: GdrSectionRefusal defaults to InvalidArgument for each code",
-        ["command.advanced-ai-mode-required"] = "reason not determinable statically: chosen by the caller of the availability facts, not where the code is spelled",
         ["command.autonomous-required"] = "reason not determinable statically: chosen by the caller of the availability facts, not where the code is spelled",
         ["command.developer-commands-required"] = "reason not determinable statically: chosen by the caller of the availability facts, not where the code is spelled",
         ["machine-store.inconsistent"] = "reason not determinable statically: a window problem report, which carries no FailureReason",

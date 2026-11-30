@@ -29,7 +29,7 @@ internal sealed class EditNaturalClassFeaturesDefinition : ComposerDefinition<Ed
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_edit_natural_class_features");
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_edit_natural_class_features");
 
     /// <inheritdoc />
     public override EditFeatureValuesIntent Parse(JsonElement authored) => EditFeatureValuesIntentParser.Parse(authored, "EditNaturalClassFeatures");

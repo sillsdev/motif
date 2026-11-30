@@ -1,5 +1,4 @@
 using SIL.Motif.Mcp;
-using SIL.Motif.Commands.Preferences;
 using SIL.Motif.Host;
 using SIL.Motif.Worker;
 
@@ -35,8 +34,7 @@ internal static class McpCommand
             using var cancellation = new CancellationTokenSource();
             Console.CancelKeyPress += (_, eventArgs) => { eventArgs.Cancel = true; cancellation.Cancel(); };
             var calls = CallLog.FromEnvironment(AmbientEnvironment.Get, RunnerOptions.ResolveRoot());
-            MotifMcpServer.RunAsync(new McpLaunchOptions(profile, AdvancedAiModeEnabled:
-                FileAdvancedAiModePreferenceStore.ForInstallation().IsEnabled, Calls: calls),
+            MotifMcpServer.RunAsync(new McpLaunchOptions(profile, Calls: calls),
                 Console.OpenStandardInput(),
                 Console.OpenStandardOutput(), error, cancellation.Token).GetAwaiter().GetResult();
             return 0;

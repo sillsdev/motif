@@ -11,7 +11,7 @@ public sealed class RunnerWarningTests
     {
         var launcher = new ScriptedLauncher();
         var context = new ServerContext("unused.fwdata", "1.0", launcher, new ActivityLog(), ToolProfile.Builtin,
-            TextWriter.Null, advancedAiModeEnabled: true);
+            TextWriter.Null);
 
         launcher.Warning = "no runner";
         context.StartRunner();

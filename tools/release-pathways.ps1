@@ -283,12 +283,9 @@ Seed-Selection $first.ProjectPath $first.TextId
 [void] (Invoke-Cli @('assess', $first.ProjectPath, '--texts', $first.TextId))
 [void] (Invoke-CliJson @('overview', '--project', $first.ProjectPath))
 
-$previousAdvancedAiPath = $env:MOTIF_ADVANCED_AI_MODE_PATH
 $previousDeveloperCommands = $env:MOTIF_DEVELOPER_COMMANDS
-$env:MOTIF_ADVANCED_AI_MODE_PATH = Join-Path $releaseRoot 'advanced-ai-mode.json'
 Remove-Item Env:MOTIF_DEVELOPER_COMMANDS -ErrorAction SilentlyContinue
 try {
-    [void] (Invoke-Cli @('settings', 'advanced-ai', 'on'))
     $authoringDraft = 'release-authoring-sequence'
     $authoringIntents = Join-Path $releaseRoot 'authoring-intents.json'
     @{ intents = @(@{
@@ -399,8 +396,6 @@ try {
     }
 }
 finally {
-    if ($null -eq $previousAdvancedAiPath) { Remove-Item Env:MOTIF_ADVANCED_AI_MODE_PATH -ErrorAction SilentlyContinue }
-    else { $env:MOTIF_ADVANCED_AI_MODE_PATH = $previousAdvancedAiPath }
     if ($null -eq $previousDeveloperCommands) { Remove-Item Env:MOTIF_DEVELOPER_COMMANDS -ErrorAction SilentlyContinue }
     else { $env:MOTIF_DEVELOPER_COMMANDS = $previousDeveloperCommands }
 }

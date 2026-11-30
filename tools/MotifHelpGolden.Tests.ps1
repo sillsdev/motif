@@ -39,14 +39,14 @@ if (-not $IsWindows) {
         $cli = Join-Path $root 'bin/Debug/motif'
         $answer = Join-Path $root 'answer.json'
         # The fake also records the redirected state variables, proving Help runs away from per-user state.
-        [IO.File]::WriteAllText($cli, "#!/bin/sh`necho `"`$MOTIF_WORKER_ROOT`" > '$root/worker-root.txt'`necho `"`$MOTIF_ADVANCED_AI_MODE_PATH`" > '$root/ai-path.txt'`ncat '$answer'`n")
+        [IO.File]::WriteAllText($cli, "#!/bin/sh`necho `"`$MOTIF_WORKER_ROOT`" > '$root/worker-root.txt'`ncat '$answer'`n")
         & chmod 0755 $cli
 
         [IO.File]::WriteAllText($answer, $golden)
         $same = Compare-MotifHelpGolden -RepoRoot $root -Configuration Debug
         if ($null -ne $same) { throw "A matching golden must return null, got '$same'." }
         $tmp = [IO.Path]::GetTempPath()
-        foreach ($name in 'worker-root.txt', 'ai-path.txt') {
+        foreach ($name in 'worker-root.txt') {
             $value = (Get-Content -LiteralPath (Join-Path $root $name) -Raw).Trim()
             if (-not $value.StartsWith($tmp)) { throw "$name points at '$value', outside the temporary folder." }
         }

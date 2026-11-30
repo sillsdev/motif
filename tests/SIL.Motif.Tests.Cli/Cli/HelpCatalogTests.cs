@@ -15,14 +15,14 @@ namespace SIL.Motif.Tests.Cli;
 public sealed class HelpCatalogTests
 {
     [Fact]
-    public void GdrShowHelpExplainsTheMarkdownFormatAndAdvancedAiMode()
+    public void GdrShowHelpExplainsTheMarkdownFormat()
     {
         var entry = HelpCatalog.Load(System.Globalization.CultureInfo.GetCultureInfo("en"))
             .Find(HelpEntryKind.Command, "guide show")!;
         Assert.Contains("format fw-md", entry.Description, StringComparison.Ordinal);
         Assert.DoesNotContain("--format", entry.Description, StringComparison.Ordinal);
         Assert.DoesNotContain("--json", entry.Description, StringComparison.Ordinal);
-        Assert.DoesNotContain("Advanced AI mode", entry.Description, StringComparison.Ordinal);
+        Assert.DoesNotContain("Advanced AI", entry.Description, StringComparison.Ordinal);
         Assert.Contains("--json", entry.HelpPage!, StringComparison.Ordinal);
         Assert.Contains("--format fw-md", CliVerbCatalog.All.Single(verb => verb.CommandName == "guide show").UsageLines.Single());
     }
@@ -236,7 +236,7 @@ public sealed class HelpCatalogTests
         var catalog = HelpCatalog.Load(System.Globalization.CultureInfo.GetCultureInfo("en"));
         var exportedEntries = catalog.Entries.Where(entry => entry.Kind != HelpEntryKind.Command ||
             CommandCatalog.All.Any(command => command.Name == entry.Code &&
-                command.Surface is CommandSurface.Released or CommandSurface.AdvancedAi)).ToArray();
+                command.Surface is CommandSurface.Released)).ToArray();
         var subjectPages = catalog.Subjects.Where(subject => subject.HelpPage is not null)
             .Select(subject => new HelpEntry(HelpEntryKind.Guide, "subject/" + subject.Id, subject.Id,
                 subject.Title, subject.Description, "Subject Markdown", subject.HelpPage, ""));
@@ -248,7 +248,7 @@ public sealed class HelpCatalogTests
     }
 
     [Fact]
-    public void AdvancedAiParsimonyCommandsHaveCompleteHelpEntries()
+    public void ParsimonyCommandsHaveCompleteHelpEntries()
     {
         var catalog = HelpCatalog.Load(System.Globalization.CultureInfo.GetCultureInfo("en"));
 

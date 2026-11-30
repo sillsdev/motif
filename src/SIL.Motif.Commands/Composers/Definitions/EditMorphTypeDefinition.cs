@@ -15,7 +15,7 @@ internal sealed class EditMorphTypeDefinition : ComposerDefinition<EditMorphType
         Field.Id("target", IdRole.Target, required: true),
         Field.Id("morphType", IdRole.Reference, required: true));
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_edit_morph_type");
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_edit_morph_type");
     public override EditMorphTypeIntent Parse(JsonElement authored) => EditMorphTypeIntentParser.Parse(authored);
     public override IReadOnlyList<OperationEnvelope> Lower(ComposeContext context, EditMorphTypeIntent intent) =>
         EditMorphTypeComposer.Build(context.Cache, intent);

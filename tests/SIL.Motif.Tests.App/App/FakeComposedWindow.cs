@@ -21,8 +21,7 @@ internal static class FakeComposedWindow
         string? settingsFilePath = null, IUriLauncher? uriLauncher = null,
         SIL.Motif.Host.Preferences.IDefaultProposalChecksStore? defaultProposalChecks = null,
         ApplicationFacts? applicationFacts = null, IUserPreferencesStore? preferencesStore = null,
-        TechDemoNoticeViewModel? techDemoNotice = null,
-        SIL.Motif.Commands.Preferences.IAdvancedAiModePreferenceStore? advancedAiModePreferences = null)
+        TechDemoNoticeViewModel? techDemoNotice = null)
     {
         fake ??= new FakeCommandClient();
         var selection = new SelectionViewModel(fake);
@@ -38,7 +37,7 @@ internal static class FakeComposedWindow
             new AssessViewModel(fake, selection),
             new NoFolderPicker(), new NoDragSource(), fake,
             clipboard: new AvaloniaClipboard(window), defaultProposalChecks: defaultProposalChecks,
-            techDemoNotice: techDemoNotice, advancedAiModePreferences: advancedAiModePreferences);
+            techDemoNotice: techDemoNotice);
         window.Compose(workspace);
         if (preferencesStore is null && settingsFilePath is null) workspace.Context.Diagnostics = true;
         return (workspace, window);

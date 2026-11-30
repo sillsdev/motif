@@ -1,5 +1,3 @@
-using SIL.Motif.Commands.Preferences;
-
 namespace SIL.Motif.Commands.Catalog;
 
 /// <summary>The catalog facts explaining a command's opt-in and independent agent eligibility.</summary>
@@ -12,8 +10,6 @@ public sealed record CommandAvailabilityFacts(
         ArgumentNullException.ThrowIfNull(command);
         return command.Surface switch
         {
-            CommandSurface.AdvancedAi => new(command.Name, command.Surface, command.Agent, command.IsAgentTool,
-                "advanced-ai", FileAdvancedAiModePreferenceStore.DisabledMessage),
             CommandSurface.Developer => new(command.Name, command.Surface, command.Agent, command.IsAgentTool,
                 CommandSurfacePolicy.DeveloperCommandsEnvironmentVariable,
                 $"Set {CommandSurfacePolicy.DeveloperCommandsEnvironmentVariable}=1 to enable them."),
@@ -29,7 +25,6 @@ public sealed record CommandAvailabilityFacts(
     /// <summary>The stable refusal code for a disabled opt-in surface.</summary>
     public string RefusalCode => Surface switch
     {
-        CommandSurface.AdvancedAi => "command.advanced-ai-mode-required",
         CommandSurface.Developer => "command.developer-commands-required",
         CommandSurface.Autonomous => "command.autonomous-required",
         _ => throw new InvalidOperationException("Released commands do not require an opt-in."),
@@ -47,11 +42,6 @@ public sealed record CommandAvailabilityFacts(
             ["remedy"] = Remedy,
         };
         if (Setting is not null) facts["setting"] = Setting;
-        if (Surface == CommandSurface.AdvancedAi)
-        {
-            facts["preferencePathEnvironmentVariable"] = FileAdvancedAiModePreferenceStore.PathEnvironmentVariable;
-            facts["reconnectRequired"] = "true";
-        }
         return facts;
     }
 }
@@ -65,7 +55,6 @@ public static class CommandAvailabilityText
         ArgumentNullException.ThrowIfNull(facts);
         var message = facts.Surface switch
         {
-            CommandSurface.AdvancedAi => $"Command '{facts.Command}' requires Advanced AI mode. " + facts.Remedy,
             CommandSurface.Developer => $"Command '{facts.Command}' requires Developer commands. " + facts.Remedy,
             CommandSurface.Autonomous => $"'{facts.Command}' is an Autonomous-mode command. " + facts.Remedy,
             CommandSurface.Released => $"Command '{facts.Command}' is Released.",
