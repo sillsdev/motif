@@ -13,6 +13,12 @@
         "timestampUtc": "\u003Cstring\u003E",
         "user": "\u003Cstring\u003E"
       },
+      "beforeEvidence": {
+        "assessmentId": "\u003Cstring\u003E",
+        "bound": "\u003Ctrue\u003E",
+        "limitMs": "\u003Cnumber\u003E",
+        "words": "\u003Cnumber\u003E"
+      },
       "effectDigest": "\u003Cstring\u003E",
       "effects": [
         {
