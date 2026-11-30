@@ -20,7 +20,6 @@ using SIL.Motif.Commands;
 using SIL.Motif.Commands.Assess;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Catalog;
-using SIL.Motif.Commands.Handoff;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Records;
@@ -3566,37 +3565,6 @@ try
                 cancellationToken)));
             break;
 
-        case "handoff":
-            if (positionals.Count != 1 || !flags.TryGetValue("out", out var handoffOut))
-                return Usage(HandoffUsage(), asJson);
-            var handoffNoAssess = flags.ContainsKey("no-assess");
-            var hasHandoffInvocation = flags.TryGetValue("invocation", out var handoffInvocation);
-            if (!handoffNoAssess && !hasHandoffInvocation)
-                return Usage(HandoffUsage(), asJson);
-            if (hasHandoffInvocation && flags.ContainsKey("texts"))
-                return Usage(HandoffUsage(), asJson);
-            if (!TryParseGuidList(flags.GetValueOrDefault("texts"), out var handoffTextIds))
-                return Usage(HandoffUsage(), asJson);
-            // No --texts means every wordform and every Text; a chosen list means only those Texts' words.
-            var handoffSelection = new SelectionRequest(
-                handoffTextIds.Count == 0, handoffTextIds, Array.Empty<string>(), false, null);
-            if (handoffNoAssess)
-            {
-                result = RunWithConsoleCancellation(cancellationToken => RenderCommand(HandoffCommand.Handoff(
-                    new HandoffRequest(positionals[0], handoffOut, handoffSelection, false, handoffInvocation),
-                    asJson ? null : progress => error.WriteLine(progress.Message), cancellationToken)));
-            }
-            else
-            {
-                using var activityLease = MotifUpdateGate.TryAcquire();
-                if (activityLease is null)
-                    return RefuseActivityDuringUpdate();
-                result = RunWithConsoleCancellation(cancellationToken => RenderCommand(HandoffCommand.Handoff(
-                    new HandoffRequest(positionals[0], handoffOut, handoffSelection, true, handoffInvocation),
-                    asJson ? null : progress => error.WriteLine(progress.Message), cancellationToken)));
-            }
-            break;
-
         case "jobs":
             if (positionals.Count == 0)
                 return Usage(JobsUsage(), asJson);
@@ -3809,7 +3777,7 @@ int Usage(string message, bool asJson = false, bool withUsageBanner = false)
 
 int RefuseActivityDuringUpdate()
 {
-    error.WriteLine("Motif cannot update while a Worker job, Assessment, Handoff, or pending apply is running.");
+    error.WriteLine("Motif cannot update while a Worker job, Assessment, or pending apply is running.");
     return 3;
 }
 
@@ -3854,7 +3822,6 @@ static string AssessUsage() => "Usage: motif " + UsageLineFor("assess");
 
 static string StatsUsage() => "Usage: motif " + UsageLineFor("stats");
 
-static string HandoffUsage() => "Usage: motif " + UsageLineFor("handoff");
 
 // Guid or canonical id (ObjectId); a prefixed id such as an operation id is never a text id.
 static bool TryObjectGuid(string? text, out Guid guid)
@@ -4055,9 +4022,6 @@ static void PrintUsage(TextWriter writer, CommandSurfacePolicy policy)
     PrintSection(
         writer, "Trace",
         "Trace (one word through the Baseline grammar, attempt by attempt, as Why This Analysis? reads it):", policy);
-    PrintSection(
-        writer, "Handoff",
-        "AI Handoff (the self-explaining folder a chat model reads, written atomically):", policy);
     PrintSection(
         writer, "Jobs", "Jobs (the durable queue; --project selects which project's queue, except list --all):", policy);
     var jsonVerbs = CliVerbCatalog.All

@@ -410,10 +410,6 @@ internal sealed class TooltipScenes
                 await Until(() => Visible<HyperlinkButton>().Any(button =>
                     button.Classes.Contains("warningObjectLink")), "a recorded finding's FieldWorks link");
                 break;
-            case TooltipScene.Handoff:
-                SettingsTestAccess.Model(Window).ShowHandoffByCopyingFiles = true;
-                Show(WorkspacePage.Settings);
-                break;
             case TooltipScene.FrameStatus:
                 Show(WorkspacePage.Texts, TextsTab.AnalyzeTexts);
                 await AnalyzeTextsLayoutTests.SettleReaderAsync(Workspace, Window);

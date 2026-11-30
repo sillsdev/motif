@@ -16,4 +16,4 @@ motif guide move --project Koro.fwdata GDR-9 --before GDR-2 --json
 
 Without `--draft` the move joins the pending changes. A named Draft must already exist. The `--json` answer carries `draftName`, `id`, `abbreviation`, `parentId`, `previousParentId` and `operationCount`. A Guide move changes no word, so its Trial is exempt from the Autonomous gate. After Apply, run `baseline capture --project <fwdata>`: the Guide reads see only the Baseline.
 
-Availability: `guide move` needs Advanced AI mode (`motif settings advanced-ai on`). In Advanced AI mode, the generated `motif_guide_move` MCP tool takes `project`, `id`, and the optional `parent`, `after`, `before` and `draft`.
+The generated `motif_guide_move` MCP tool takes `project`, `id`, and the optional `parent`, `after`, `before` and `draft`.

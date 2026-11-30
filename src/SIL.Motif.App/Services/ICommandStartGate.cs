@@ -4,7 +4,6 @@ namespace SIL.Motif.App.Services;
 public enum GatedCommand
 {
     Assess,
-    Handoff,
     WordReadState,
 }
 

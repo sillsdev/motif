@@ -11,7 +11,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Corpus;
 
 /// <summary>
-/// The handoff format: what an external fetching tool writes, and Motif reads.
+/// The bundle format: what an external fetching tool writes, and Motif reads.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -41,7 +41,7 @@ public class CorpusBundleTests : IDisposable
         MotifSchema.CurrentSchema,
         new Version(1, 0));
 
-    public CorpusBundleTests() => Directory.CreateDirectory(Path.Combine(_root, "handoff"));
+    public CorpusBundleTests() => Directory.CreateDirectory(Path.Combine(_root, "bundle"));
 
     public void Dispose()
     {
@@ -50,17 +50,17 @@ public class CorpusBundleTests : IDisposable
         GC.SuppressFinalize(this);
     }
 
-    private string HandoffDirectory => Path.Combine(_root, "handoff");
+    private string BundleDirectory => Path.Combine(_root, "bundle");
 
     private string WriteBundle(string json)
     {
-        var path = Path.Combine(HandoffDirectory, "bundle.json");
+        var path = Path.Combine(BundleDirectory, "bundle.json");
         File.WriteAllText(path, json, new UTF8Encoding(false));
         return path;
     }
 
     private void WriteText(string name, string text) =>
-        File.WriteAllText(Path.Combine(HandoffDirectory, name), text, new UTF8Encoding(false));
+        File.WriteAllText(Path.Combine(BundleDirectory, name), text, new UTF8Encoding(false));
 
     private const string EBibleBundle = """
     {
@@ -91,7 +91,7 @@ public class CorpusBundleTests : IDisposable
     """;
 
     [Fact]
-    public async Task AnEBibleHandoffIngestsWholesale_WithLicencesResolvedPerDocument()
+    public async Task AnEBibleBundleIngestsWholesale_WithLicencesResolvedPerDocument()
     {
         WriteText("tstNT.txt", "Mbali ninga mbali.\n");
         WriteText("tstPD.txt", "Nyumba ikulu.\n");
@@ -134,7 +134,7 @@ public class CorpusBundleTests : IDisposable
             var source = Assert.IsType<DocumentSource.File>(bundle.Documents[0].Source);
             Assert.True(Path.IsPathRooted(source.Path));
             Assert.Equal(
-                Path.GetFullPath(Path.Combine(HandoffDirectory, "tstNT.txt")),
+                Path.GetFullPath(Path.Combine(BundleDirectory, "tstNT.txt")),
                 Path.GetFullPath(source.Path));
         }
         finally
@@ -153,7 +153,7 @@ public class CorpusBundleTests : IDisposable
           "tokenisation": { "method": "opustools", "version": "1.6.2" },
           "documents": [ { "documentId": "d", "source": "https://opus.nlpl.eu/download/x.txt" } ]
         }
-        """).RootElement, HandoffDirectory);
+        """).RootElement, BundleDirectory);
 
         Assert.IsType<DocumentSource.Url>(bundle.Documents[0].Source);
 
@@ -178,7 +178,7 @@ public class CorpusBundleTests : IDisposable
         """.Replace($"\"{omit}\"", "\"omitted\"", StringComparison.Ordinal);
 
         var ex = Assert.Throws<InvalidDataException>(() =>
-            CorpusBundle.Read(System.Text.Json.JsonDocument.Parse(json).RootElement, HandoffDirectory));
+            CorpusBundle.Read(System.Text.Json.JsonDocument.Parse(json).RootElement, BundleDirectory));
 
         // The message says why: a fetching tool's author has to fix this and will not be reading the ADR.
         Assert.Contains(expectedReason, ex.Message);
@@ -198,7 +198,7 @@ public class CorpusBundleTests : IDisposable
         """;
 
         var ex = Assert.Throws<InvalidDataException>(() =>
-            CorpusBundle.Read(System.Text.Json.JsonDocument.Parse(json).RootElement, HandoffDirectory));
+            CorpusBundle.Read(System.Text.Json.JsonDocument.Parse(json).RootElement, BundleDirectory));
 
         Assert.Contains("more than once", ex.Message);
     }
@@ -218,7 +218,7 @@ public class CorpusBundleTests : IDisposable
 
         // An unsourced permission claim is worse than no claim: it looks like somebody checked.
         var ex = Assert.Throws<InvalidDataException>(() =>
-            CorpusBundle.Read(System.Text.Json.JsonDocument.Parse(json).RootElement, HandoffDirectory));
+            CorpusBundle.Read(System.Text.Json.JsonDocument.Parse(json).RootElement, BundleDirectory));
 
         Assert.Contains("basis", ex.Message);
     }
@@ -258,7 +258,7 @@ public class CorpusBundleTests : IDisposable
         }
         """;
 
-        var bundle = CorpusBundle.Read(System.Text.Json.JsonDocument.Parse(json).RootElement, HandoffDirectory);
+        var bundle = CorpusBundle.Read(System.Text.Json.JsonDocument.Parse(json).RootElement, BundleDirectory);
 
         Assert.True(bundle.Provenance.SupportsAccuracyClaims);
         Assert.Equal("A. Linguist", bundle.Provenance.Qualification!.Attestor);

@@ -326,7 +326,6 @@ public sealed class WindowRefusalDetailsTests
     [InlineData(RefusalCodes.StatsParserUnavailable)]
     [InlineData(RefusalCodes.GrammarCheckParserUnavailable)]
     [InlineData(RefusalCodes.WordTraceParserUnavailable)]
-    [InlineData(RefusalCodes.HandoffParserUnavailable)]
     public void OnlyAMissingParserIsToldToInstallPanGloss(string code)
     {
         var missing = WindowRefusal.From(new Refusal(code, FailureReason.Refused, "Could not find it.",
@@ -364,7 +363,7 @@ public sealed class WindowRefusalDetailsTests
         var selection = new SelectionViewModel(fake);
         var workspace = new WorkspaceShellViewModel(new ProjectViewModel(fake, new NoProjectPicker()),
             new BaselineViewModel(fake), selection, new AssessViewModel(fake, selection),
-            new NoFolderPicker(), new NoDragSource(), fake);
+            fake);
 
         await workspace.OpenRecentProjectCommand.ExecuteAsync(new RecentProjectViewModel(
             Path.Combine(Root, "projects", "one.fwdata")));
@@ -422,16 +421,5 @@ public sealed class WindowRefusalDetailsTests
             Task.FromResult<string?>(null);
     }
 
-    private sealed class NoFolderPicker : IHandoffFolderPicker
-    {
-        public Task<string?> PickFolderAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<string?>(null);
-    }
 
-    private sealed class NoDragSource : IFileDragSource
-    {
-        public Task<Avalonia.Input.DragDropEffects> StartDragAsync(Avalonia.Input.PointerPressedEventArgs trigger,
-            IReadOnlyList<string> filePaths, Avalonia.Input.DragDropEffects allowedEffects) =>
-            Task.FromResult(allowedEffects);
-    }
 }

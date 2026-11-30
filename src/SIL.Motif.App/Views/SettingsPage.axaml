@@ -27,8 +27,6 @@
               <CheckBox IsChecked="{Binding Diagnostics}" AutomationProperties.Name="{x:Static app:MotifAppStrings.BoardDiagnostics}">
                 <TextBlock Text="{x:Static app:MotifAppStrings.BoardDiagnostics}" TextWrapping="Wrap" />
               </CheckBox>
-              <CheckBox x:Name="ShowHandoffByCopyingFiles" Content="{x:Static app:MotifAppStrings.ShowHandoffByCopyingFiles}"
-                        IsChecked="{Binding ShowHandoffByCopyingFiles}" AutomationProperties.AutomationId="{x:Static app:AutomationIds.SettingsShowHandoff}" />
               <views:CopyableTextBlock Classes="settingsPersistenceRefusal" Text="{Binding PreferenceProblemText}"
                          IsVisible="{Binding HasPreferenceProblem}" TextWrapping="Wrap" />
               <Button Classes="settingsAction" Content="{x:Static app:MotifAppStrings.ResetSavedPreferences}"
@@ -419,9 +417,6 @@
     <views:CopyableTextBlock Classes="settingsFooterText" Text="{x:Static app:MotifAppStrings.WritingSystemRefreshHint}" TextWrapping="Wrap" />
   </StackPanel>
 </Border>
-<StackPanel Classes="settingsPage" IsVisible="{Binding ShowHandoffByCopyingFiles}">
-  <ContentControl x:Name="SettingsHandoffHost" />
-</StackPanel>
 <StackPanel x:Name="SettingsHelpAndReportsSection" Classes="settingsPage">
               <views:CopyableTextBlock Classes="settingsGroupHeading" Text="{x:Static app:MotifAppStrings.HelpAndProblemReports}" />
               <Border Classes="settingsRow">

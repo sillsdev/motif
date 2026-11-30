@@ -150,7 +150,6 @@ public static class CommandTextRenderer
             ActivitySummary r => RenderActivity(r),
             ObjectUsesResponse r => RenderUses(r),
             InspectResponse r => RenderInspect(r),
-            HandoffCommandResponse r => RenderHandoff(r),
             WordTraceResponse r => RenderTrace(r),
             RejectionTraceResponse r => RenderRejectionTrace(r),
             WhyNotResponse r => WhyNotRenderer.Render(r),
@@ -2469,20 +2468,6 @@ public static class CommandTextRenderer
 
         static string MorphText(TraceMorph morph) =>
             (morph.Form ?? morph.GuessedString ?? "?") + (morph.Gloss is { Length: > 0 } gloss ? $" ({gloss})" : "");
-    }
-
-    private static string RenderHandoff(HandoffCommandResponse response)
-    {
-        var text = new StringBuilder();
-        text.AppendLine("Wrote Handoff folder to " + response.OutputDirectory);
-        text.AppendLine("  Last save:   " + response.Baseline.SourceLastWriteUtc.ToString("O") +
-            "  (as of FieldWorks' last save)");
-        text.AppendLine("  Selection:   " + response.Selection.Words.Count + " word(s)");
-        text.AppendLine("  Files:       " + response.Files.Count);
-        text.AppendLine("  Assessments: " + (response.AssessmentIds.Count == 0
-            ? "(none; --no-assess)"
-            : string.Join(", ", response.AssessmentIds)));
-        return text.ToString();
     }
 
     private static string RenderJobAssessments(JobAssessmentsResponse response)

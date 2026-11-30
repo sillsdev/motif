@@ -20,9 +20,7 @@ namespace SIL.Motif.Commands.Queries;
 /// <remarks>
 /// The store keeps one current-Baseline row per project (<see cref="BaselineRepository"/>'s
 /// <c>ON CONFLICT(ProjectKey) DO UPDATE</c>), not a capture history, so at most one Baseline entry is ever
-/// produced here. Nothing in the store records a Handoff write, so no <see cref="ProjectHistoryKind.Handoff"/>
-/// entry is ever produced either — omitted rather than guessed at, the same discipline
-/// <see cref="SIL.Motif.Host.Analysis.ApprovedMorphologyReader"/> and its neighbours apply to unmeasured evidence.
+/// produced here.
 /// </remarks>
 public static class ProjectHistoryQuery
 {

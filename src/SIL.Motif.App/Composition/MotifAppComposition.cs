@@ -12,12 +12,10 @@ namespace SIL.Motif.App.Composition;
 /// <param name="ParserPath">The parser the window's commands run, or <see langword="null"/> for none.</param>
 /// <param name="RunnerLauncher">Starts the job runner, for the same root and parser.</param>
 /// <param name="TimeProvider">
-/// The clock every part of the window reads: when an Assessment completed, when a Handoff was written, how long a
+/// The clock every part of the window reads: when an Assessment completed, how long a
 /// grammar check has run, and what the freshness sentence calls today.
 /// </param>
 /// <param name="ProjectPicker">Chooses a project, or <see langword="null"/> for the native dialog.</param>
-/// <param name="HandoffFolderPicker">Chooses a Handoff folder, or <see langword="null"/> for the native dialog.</param>
-/// <param name="FileDragSource">Drags Handoff files out, or <see langword="null"/> for the native drag.</param>
 /// <param name="Clipboard">Takes what a person copies, or <see langword="null"/> for the window's own clipboard.</param>
 /// <param name="DiagnosticDialogs">
 /// Gives each window that opens and saves diagnostic JSON its dialogs, or <see langword="null"/> for the native
@@ -40,8 +38,6 @@ public sealed record MotifAppOptions(
     IJobRunnerLauncher RunnerLauncher,
     TimeProvider TimeProvider,
     IProjectPicker? ProjectPicker = null,
-    IHandoffFolderPicker? HandoffFolderPicker = null,
-    IFileDragSource? FileDragSource = null,
     IClipboard? Clipboard = null,
     IDiagnosticWindowDialogs? DiagnosticDialogs = null,
     CrashWindowServices? CrashWindow = null,
@@ -83,7 +79,7 @@ public static class MotifAppComposition
     /// <summary>Creates the window and workspace that the App installs into its desktop lifetime.</summary>
     /// <param name="options">The inputs a test may replace; everything else is the product's own.</param>
     /// <param name="startGate">
-    /// Holds the real command client's Assessment or Handoff before it starts, so a test can observe the
+    /// Holds the real command client's Assessment before it starts, so a test can observe the
     /// window mid-run. It can delay a command but not replace the client, which is always the
     /// <see cref="CommandClient"/> built from <paramref name="options"/>.
     /// </param>
@@ -115,8 +111,6 @@ public static class MotifAppComposition
             new BaselineViewModel(commandClient, options.TimeProvider),
             selection,
             assess,
-            options.HandoffFolderPicker ?? nativePickers,
-            options.FileDragSource ?? nativePickers,
             commandClient,
             options.TimeProvider,
             options.Clipboard ?? new AvaloniaClipboard(window),

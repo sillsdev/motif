@@ -68,15 +68,6 @@ public sealed class SettingsPageTests
                 Assert.Same(settings, page.Navigation.DataContext);
                 Assert.DoesNotContain(workspace.VisiblePages, item => item.Page == WorkspacePage.Settings);
                 var display = page.FindControl<StackPanel>("SettingsDisplaySection")!;
-                var handoff = Assert.IsType<CheckBox>(page.FindControl<CheckBox>("ShowHandoffByCopyingFiles"));
-                Assert.False(handoff.IsChecked);
-                page.ConfigureHandoff(workspace.PageModel<SettingsPageModel>().Handoff);
-                var handoffSection = page.FindControl<ContentControl>("SettingsHandoffHost")!;
-                Assert.False(handoffSection.IsEffectivelyVisible);
-                settings.ShowHandoffByCopyingFiles = true;
-                Assert.True(handoffSection.IsEffectivelyVisible);
-                Assert.True(preferences.GetExpanded(SettingsExpanderKeys.ShowHandoff));
-                Assert.True(new SettingsViewModel(workspace, preferences).ShowHandoffByCopyingFiles);
                 var themeReset = display.GetVisualDescendants().OfType<Button>().Single(button =>
                     AutomationProperties.GetName(button) == "Reset theme to match the operating system");
                 var zoomReset = display.GetVisualDescendants().OfType<Button>().Single(button =>

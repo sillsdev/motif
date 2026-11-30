@@ -268,7 +268,7 @@ public sealed class ExternalApplyActivationRealClientTests(PristineProjectFixtur
         var selection = new SelectionViewModel(client);
         return new WorkspaceShellViewModel(new ProjectViewModel(client, new ProjectPicker()),
             new BaselineViewModel(client), selection, new AssessViewModel(client, selection),
-            new FolderPicker(), new DragSource(), client);
+            client);
     }
 
     private static string ProjectSha256(string path) =>
@@ -280,17 +280,6 @@ public sealed class ExternalApplyActivationRealClientTests(PristineProjectFixtur
             Task.FromResult<string?>(null);
     }
 
-    private sealed class FolderPicker : IHandoffFolderPicker
-    {
-        public Task<string?> PickFolderAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<string?>(null);
-    }
 
-    private sealed class DragSource : IFileDragSource
-    {
-        public Task<DragDropEffects> StartDragAsync(PointerPressedEventArgs trigger,
-            IReadOnlyList<string> filePaths, DragDropEffects allowedEffects) =>
-            Task.FromResult(allowedEffects);
-    }
 
 }

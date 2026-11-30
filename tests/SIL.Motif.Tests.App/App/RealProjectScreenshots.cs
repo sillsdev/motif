@@ -33,7 +33,7 @@ public sealed class RealProjectScreenshotFactAttribute : FactAttribute
 
 /// <summary>
 /// Walks each <c>.fwdata</c> in <c>MOTIF_SCREENSHOT_PROJECTS</c> through the real window, host and parser —
-/// Baseline, grammar check, Texts, Assessment, Diagnostics and AI Handoff — and saves every page.
+/// Baseline, grammar check, Texts, Assessment and Diagnostics — and saves every page.
 /// Each project is copied first, so the originals are never opened for writing.
 /// </summary>
 [Collection(AvaloniaHeadlessCollection.Name)]
@@ -80,10 +80,8 @@ public sealed class RealProjectScreenshots(ITestOutputHelper output)
         var scratch = Path.Combine(Path.GetTempPath(), "SIL.Motif.RealScreens", Guid.NewGuid().ToString("N"));
         var projectDirectory = Path.Combine(scratch, "projects", name);
         var managedRoot = Path.Combine(scratch, "managed");
-        var handoffFolder = Path.Combine(scratch, "handoff");
         Directory.CreateDirectory(projectDirectory);
         Directory.CreateDirectory(managedRoot);
-        Directory.CreateDirectory(handoffFolder);
         var fwDataPath = Path.Combine(projectDirectory, name + ".fwdata");
         File.Copy(original, fwDataPath);
         foreach (var shared in new[] { "WritingSystemStore", "SharedSettings" })
@@ -96,7 +94,7 @@ public sealed class RealProjectScreenshots(ITestOutputHelper output)
         {
             AvaloniaHeadlessFixture.RunUntilComplete(async () =>
             {
-                using var walkthrough = new WalkthroughWindow(managedRoot, fwDataPath, handoffFolder);
+                using var walkthrough = new WalkthroughWindow(managedRoot, fwDataPath);
                 walkthrough.Window.Width = 1240;
                 walkthrough.Window.Height = 780;
                 walkthrough.Show();
@@ -194,9 +192,6 @@ public sealed class RealProjectScreenshots(ITestOutputHelper output)
         var inText = tokens.FirstOrDefault(token => token.Verdict == OccurrenceVerdict.Differs) ?? tokens.FirstOrDefault();
         if (inText is not null) workspace.PageModel<TextsPageModel>().ResultsInText.SelectToken(inText);
 
-        workspace.PageModel<SettingsPageModel>().Handoff.Handoff.RunCommand.Execute(null);
-        walkthrough.WaitUntil(() => workspace.PageModel<SettingsPageModel>().Handoff.Handoff.State is RunState.Completed or RunState.Cancelled or RunState.Refused,
-            TimeSpan.FromMinutes(5), "the Handoff did not finish");
 
     }
 

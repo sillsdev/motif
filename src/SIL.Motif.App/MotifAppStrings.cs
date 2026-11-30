@@ -1549,9 +1549,7 @@ public static class MotifAppStrings
 
     public static string SetupCancel => Text("MotifApp.SetupCancel");
 
-    public static string AiHandoffHeading => Text("MotifApp.AiHandoffHeading");
 
-    public static string WriteTheAIHandoffFolderAccessibleName => Text("MotifApp.WriteTheAIHandoffFolderAccessibleName");
 
     public static string Judgment => Text("MotifApp.Judgment");
 
@@ -1586,51 +1584,28 @@ public static class MotifAppStrings
 
     public static string CompareParseAgainTip => Text("MotifApp.CompareParseAgainTip");
 
-    public static string HandoffIntro => Text("MotifApp.HandoffIntro");
 
-    public static string WhatGoesIn => Text("MotifApp.WhatGoesIn");
 
-    public static string GetAChatModelsHelp => Text("MotifApp.GetAChatModelsHelp");
 
-    public static string CopyTheStarterPrompt => Text("MotifApp.CopyTheStarterPrompt");
 
-    public static string HandoffStarterPromptDetail => Text("MotifApp.HandoffStarterPromptDetail");
 
-    public static string OpenAChat => Text("MotifApp.OpenAChat");
 
-    public static string ClaudeChatGPTOrGemini => Text("MotifApp.ClaudeChatGPTOrGemini");
 
-    public static string AddTheFilesThenPaste => Text("MotifApp.AddTheFilesThenPaste");
 
-    public static string HandoffAddFilesDetail => Text("MotifApp.HandoffAddFilesDetail");
 
-    public static string HandoffTryAskingHeading => Text("MotifApp.HandoffTryAskingHeading");
 
-    public static string HandoffTryAskingDetail => Text("MotifApp.HandoffTryAskingDetail");
 
-    public static string HandOffEveryParsedWordInstead => Text("MotifApp.HandOffEveryParsedWordInstead");
 
-    public static string CopyPath => Text("MotifApp.CopyPath");
 
-    public static string CopyStarterPrompt => Text("MotifApp.CopyStarterPrompt");
 
-    public static string HandoffFolderTip => Text("MotifApp.HandoffFolderTip");
 
-    public static string CopyThisQuestionTip => Text("MotifApp.CopyThisQuestionTip");
 
-    public static string WordsChosenInCompareAccessibleName => Text("MotifApp.WordsChosenInCompareAccessibleName");
 
-    public static string TheAIHandoffIsOutOfDateAccessibleName => Text("MotifApp.TheAIHandoffIsOutOfDateAccessibleName");
 
-    public static string AIHandoffProgressAccessibleName => Text("MotifApp.AIHandoffProgressAccessibleName");
 
-    public static string CancelTheRunningAIHandoffAccessibleName => Text("MotifApp.CancelTheRunningAIHandoffAccessibleName");
 
-    public static string WhatTheAIHandoffWillContainAccessibleName => Text("MotifApp.WhatTheAIHandoffWillContainAccessibleName");
 
-    public static string AIHandoffFilesAccessibleName => Text("MotifApp.AIHandoffFilesAccessibleName");
 
-    public static string CopyTheStarterPromptAccessibleName => Text("MotifApp.CopyTheStarterPromptAccessibleName");
 
     public static string DifferenceEmptyState => Text("MotifApp.DifferenceEmptyState");
 
@@ -1672,7 +1647,6 @@ public static class MotifAppStrings
 
     public static string LearnMore => Text("MotifApp.LearnMore");
 
-    public static string AIHandoffForThisWarning => Text("MotifApp.AIHandoffForThisWarning");
 
     public static string ParseTheseWordsAgain => Text("MotifApp.ParseTheseWordsAgain");
 
@@ -1857,7 +1831,6 @@ public static class MotifAppStrings
     public static string TechDemoVersionFormat => Text("MotifApp.TechDemoVersionFormat");
     public static string ShortcutOpenProject => Text("MotifApp.ShortcutOpenProject");
     public static string TraceCategoryStatisticsNote => Text("MotifApp.TraceCategoryStatisticsNote");
-    public static string ShowHandoffByCopyingFiles => Text("MotifApp.ShowHandoffByCopyingFiles");
 
     public static string WordCardChangeSentenceAccessibleName => Text("MotifApp.WordCardChangeSentenceAccessibleName");
 
@@ -1917,57 +1890,31 @@ public static class MotifAppStrings
 
     public static string ParsimonyDescribeFormat => Text("MotifApp.ParsimonyDescribeFormat");
 
-    public static string HandoffWriteAgain => Text("MotifApp.HandoffWriteAgain");
 
-    public static string HandoffWrite => Text("MotifApp.HandoffWrite");
 
-    public static string HandoffNoParseResultsFormat => Text("MotifApp.HandoffNoParseResultsFormat");
 
-    public static string HandoffParseAllWordsFirst => Text("MotifApp.HandoffParseAllWordsFirst");
 
-    public static string HandoffCoverageTextsPattern => Text("MotifApp.HandoffCoverageTextsPattern");
 
-    public static string HandoffCoveragePastedWordsPattern => Text("MotifApp.HandoffCoveragePastedWordsPattern");
 
-    public static string HandoffCoverageJoinFormat => Text("MotifApp.HandoffCoverageJoinFormat");
 
-    public static string HandoffCoverageOnFormat => Text("MotifApp.HandoffCoverageOnFormat");
 
-    public static string HandoffCoverageOnFromFormat => Text("MotifApp.HandoffCoverageOnFromFormat");
 
-    public static string HandoffCoverageLatestFormat => Text("MotifApp.HandoffCoverageLatestFormat");
 
-    public static string HandoffCoverageLatestFromFormat => Text("MotifApp.HandoffCoverageLatestFromFormat");
 
-    public static string HandoffDataSensitivity => Text("MotifApp.HandoffDataSensitivity");
 
-    public static string HandoffLastWrittenFormat => Text("MotifApp.HandoffLastWrittenFormat");
 
-    public static string HandoffNotWrittenYet => Text("MotifApp.HandoffNotWrittenYet");
 
-    public static string HandoffOutOfDateFormat => Text("MotifApp.HandoffOutOfDateFormat");
 
-    public static string HandoffKeepsTraceFormat => Text("MotifApp.HandoffKeepsTraceFormat");
 
-    public static string HandoffWarningWordsPattern => Text("MotifApp.HandoffWarningWordsPattern");
 
-    public static string HandoffWarningNoWords => Text("MotifApp.HandoffWarningNoWords");
 
-    public static string HandoffChosenWordsPattern => Text("MotifApp.HandoffChosenWordsPattern");
 
-    public static string HandoffFileHandoffMd => Text("MotifApp.HandoffFileHandoffMd");
 
-    public static string HandoffFileParseResults => Text("MotifApp.HandoffFileParseResults");
 
-    public static string HandoffFileTexts => Text("MotifApp.HandoffFileTexts");
 
-    public static string HandoffFileGrammar => Text("MotifApp.HandoffFileGrammar");
 
-    public static string HandoffFileReader => Text("MotifApp.HandoffFileReader");
 
-    public static string HandoffDragAccessibleNameFormat => Text("MotifApp.HandoffDragAccessibleNameFormat");
 
-    public static string HandoffCopyPathAccessibleNameFormat => Text("MotifApp.HandoffCopyPathAccessibleNameFormat");
 
     public static string StatsAdviceParserLimit => Text("MotifApp.StatsAdviceParserLimit");
     public static string StatsAdviceParserAndTimeLimits => Text("MotifApp.StatsAdviceParserAndTimeLimits");
@@ -2323,17 +2270,12 @@ public static class MotifAppStrings
 
     public static string WindowParsingSeeTopRow => Text("MotifApp.WindowParsingSeeTopRow");
 
-    public static string WindowAiHandoffForThisList => Text("MotifApp.WindowAiHandoffForThisList");
 
-    public static string WindowAiHandoffForTickedWordsAccessibleName => Text("MotifApp.WindowAiHandoffForTickedWordsAccessibleName");
 
-    public static string WindowAiHandoffForThisWord => Text("MotifApp.WindowAiHandoffForThisWord");
 
-    public static string WindowAiHandoff => Text("MotifApp.WindowAiHandoff");
 
     public static string WindowChooseAWordListFirst => Text("MotifApp.WindowChooseAWordListFirst");
 
-    public static string WindowNoWordsInListForHandoff => Text("MotifApp.WindowNoWordsInListForHandoff");
 
     public static string WindowNoWordsInListToTick => Text("MotifApp.WindowNoWordsInListToTick");
 
@@ -2341,9 +2283,7 @@ public static class MotifAppStrings
 
     public static string WindowFieldWorksSavedSince => Text("MotifApp.WindowFieldWorksSavedSince");
 
-    public static string WindowDragAllAiHandoffFilesAccessibleName => Text("MotifApp.WindowDragAllAiHandoffFilesAccessibleName");
 
-    public static string WindowAiHandoffForWordsPattern => Text("MotifApp.WindowAiHandoffForWordsPattern");
 
     public static string ProgressSlowestFormat => Text("MotifApp.ProgressSlowestFormat");
 
@@ -2735,21 +2675,13 @@ public static class MotifAppStrings
 
     public static string RefusalDifferenceUnexpectedOpinion => Text("MotifApp.RefusalDifferenceUnexpectedOpinion");
 
-    public static string RefusalHandoffCancelled => Text("MotifApp.RefusalHandoffCancelled");
 
-    public static string RefusalHandoffDestinationExists => Text("MotifApp.RefusalHandoffDestinationExists");
 
-    public static string RefusalHandoffInvocationMismatch => Text("MotifApp.RefusalHandoffInvocationMismatch");
 
-    public static string RefusalHandoffInvocationNotFound => Text("MotifApp.RefusalHandoffInvocationNotFound");
 
-    public static string RefusalHandoffInvocationRequired => Text("MotifApp.RefusalHandoffInvocationRequired");
 
-    public static string RefusalHandoffSourceUnavailable => Text("MotifApp.RefusalHandoffSourceUnavailable");
 
-    public static string RefusalHandoffStatisticsUnavailable => Text("MotifApp.RefusalHandoffStatisticsUnavailable");
 
-    public static string RefusalHandoffTextNotFound => Text("MotifApp.RefusalHandoffTextNotFound");
 
     public static string RefusalJobParserUnavailable => Text("MotifApp.RefusalJobParserUnavailable");
 
@@ -3854,11 +3786,8 @@ public static class MotifAppStrings
 
     public static string DifferenceNowUnknownPattern => Text("MotifApp.DifferenceNowUnknownPattern");
 
-    public static string HandoffStepOneMark => Text("MotifApp.HandoffStepOneMark");
 
-    public static string HandoffStepTwoMark => Text("MotifApp.HandoffStepTwoMark");
 
-    public static string HandoffStepThreeMark => Text("MotifApp.HandoffStepThreeMark");
 
     public static string ChosenCellSeparatorMark => Text("MotifApp.ChosenCellSeparatorMark");
 

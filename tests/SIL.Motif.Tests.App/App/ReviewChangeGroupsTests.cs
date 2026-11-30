@@ -180,7 +180,7 @@ public sealed class ReviewChangeGroupsTests
                     : ChangeFitStatus.Fits, [])).ToArray()));
         var selection = new SelectionViewModel(fake);
         var context = new WorkspaceContext(selection, new AssessViewModel(fake, selection),
-            new ChangesViewModel(fake), fake, new FolderPicker(), new DragSource(), new BaselineViewModel(fake));
+            new ChangesViewModel(fake), fake, new BaselineViewModel(fake));
         if (occurrenceLocation is not null) context.RegisterOccurrenceLocationProvider(occurrenceLocation);
         await context.OpenProjectAsync(ProjectPath);
         return (context, fake);
@@ -202,15 +202,5 @@ public sealed class ReviewChangeGroupsTests
         };
     }
 
-    private sealed class FolderPicker : IHandoffFolderPicker
-    {
-        public Task<string?> PickFolderAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<string?>(null);
-    }
 
-    private sealed class DragSource : IFileDragSource
-    {
-        public Task<DragDropEffects> StartDragAsync(PointerPressedEventArgs trigger,
-            IReadOnlyList<string> filePaths, DragDropEffects allowedEffects) => Task.FromResult(allowedEffects);
-    }
 }

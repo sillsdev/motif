@@ -2215,7 +2215,7 @@
   },
   "guide add": {
     "title": "Add a Grammar Guide section or part",
-    "description": "Stages a new Grammar Guide item in a Draft: a title, the part or section it goes under, where it goes, and optionally its body as FieldWorks Markdown in the ADR 0005 template. It takes the next permanent GDR-n number. A project with no Grammar Guide list gets the list too. Nothing reaches the FieldWorks project until a person applies the Draft. On a new project the order is guide add, apply, baseline capture, then guide check: the Guide reads see only the Baseline. Available in Advanced AI mode.",
+    "description": "Stages a new Grammar Guide item in a Draft: a title, the part or section it goes under, where it goes, and optionally its body as FieldWorks Markdown in the ADR 0005 template. It takes the next permanent GDR-n number. A project with no Grammar Guide list gets the list too. Nothing reaches the FieldWorks project until a person applies the Draft. On a new project the order is guide add, apply, baseline capture, then guide check: the Guide reads see only the Baseline.",
     "source": "Hand-written from the Grammar Guide staging path shared with the window.",
     "fields": {
       "title": "The new item's title, plain text on one line.",
@@ -2238,7 +2238,7 @@
   },
   "guide edit": {
     "title": "Edit a Grammar Guide section",
-    "description": "Stages an edit of one existing Grammar Guide section, given as FieldWorks Markdown, in a Draft: the whole record that guide show prints with format fw-md, or the Discussion body alone. Nothing reaches the FieldWorks project until a person applies the Draft; a Guide edit changes no word, so its Trial is exempt from the Autonomous gate. A new section is added with guide add. When the Draft already holds an edit of the section, start from guide show with asOf set to that Draft. Available in Advanced AI mode.",
+    "description": "Stages an edit of one existing Grammar Guide section, given as FieldWorks Markdown, in a Draft: the whole record that guide show prints with format fw-md, or the Discussion body alone. Nothing reaches the FieldWorks project until a person applies the Draft; a Guide edit changes no word, so its Trial is exempt from the Autonomous gate. A new section is added with guide add. When the Draft already holds an edit of the section, start from guide show with asOf set to that Draft.",
     "source": "Hand-written from the Grammar Guide staging path shared with the window.",
     "fields": {
       "id": "The section's GDR-n number or canonical id.",
@@ -2253,7 +2253,7 @@
   },
   "guide move": {
     "title": "Move a Grammar Guide section",
-    "description": "Stages the move of one Grammar Guide section, with its subtree, under another parent or to another place among its siblings in a Draft. The section keeps its GDR-n number and its id, so links to it stay valid. Nothing reaches the FieldWorks project until a person applies the Draft. Available in Advanced AI mode.",
+    "description": "Stages the move of one Grammar Guide section, with its subtree, under another parent or to another place among its siblings in a Draft. The section keeps its GDR-n number and its id, so links to it stay valid. Nothing reaches the FieldWorks project until a person applies the Draft.",
     "source": "Hand-written from the Grammar Guide staging path shared with the window.",
     "fields": {
       "id": "The section's GDR-n number or canonical id.",
@@ -2265,7 +2265,7 @@
   },
   "guide refresh-tables": {
     "title": "Save the tables of a Grammar Guide's query blocks",
-    "description": "Runs each motif query corpus forms block of a Grammar Guide section, or of every section, read-only and stages its saved table in a Draft: a caption and the first ten rows, stored right after the block as an ordinary FieldWorks table, so FieldWorks shows it without Motif. Only this command and the window's Save table write a table; Motif always shows a recomputed result. Nothing reaches the FieldWorks project until a person applies the Draft. Available in Advanced AI mode.",
+    "description": "Runs each motif query corpus forms block of a Grammar Guide section, or of every section, read-only and stages its saved table in a Draft: a caption and the first ten rows, stored right after the block as an ordinary FieldWorks table, so FieldWorks shows it without Motif. Only this command and the window's Save table write a table; Motif always shows a recomputed result. Nothing reaches the FieldWorks project until a person applies the Draft.",
     "source": "Hand-written from the Grammar Guide staging path shared with the window.",
     "fields": {
       "id": "The section's GDR-n number or canonical id; omit for every section with a query block.",
@@ -2282,11 +2282,6 @@
     "title": "Check a Hand Analysis",
     "description": "Validates a hand-analysis JSON file and resolves its saved FieldWorks identities without changing project records. Reports matching wordforms and allomorphs, marker defaults and type-mismatch consequences; Home and external Source guards remain unverified.",
     "source": "Hand-written from the hand-analysis contract and read-only project resolver."
-  },
-  "handoff": {
-    "title": "Prepare an AI Handoff",
-    "description": "Writes a folder with the grammar and selected Texts, plus retained parse evidence when an invocation is selected. The files contain real project data, so review them before sharing.",
-    "source": "Hand-written from docs/cli-api.md and command behavior."
   },
   "hypothesis add": {
     "title": "State a hypothesis",

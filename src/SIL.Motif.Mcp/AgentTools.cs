@@ -1039,7 +1039,7 @@ internal static class AgentTools
             (c, a, ct) => Task.FromResult(ToolOutcome.From(JobCommands.Show(
                 new ShowJobRequest(c.ProjectPath, a.Required("job"), c.ProductVersion))))) { Requests = [typeof(ShowJobRequest)] },
 
-        // Hand off
+        // Finalize
         new("motif_finalize_proposal",
             string.Empty,
             AgentClass.Draft,

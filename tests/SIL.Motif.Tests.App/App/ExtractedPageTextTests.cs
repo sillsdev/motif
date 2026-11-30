@@ -12,7 +12,6 @@ public sealed partial class ExtractedPageTextTests
 {
     public static TheoryData<string> ExtractedViews() =>
     [
-        "Views/HandoffPanel.axaml",
         "Views/Pages/ProgressPage.axaml",
         "Views/Pages/TextsPage.axaml",
         "Views/Pages/WordsPage.axaml",

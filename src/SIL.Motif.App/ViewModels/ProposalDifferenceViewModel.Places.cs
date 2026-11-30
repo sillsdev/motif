@@ -6,15 +6,14 @@ namespace SIL.Motif.App.ViewModels;
 
 public sealed partial class ProposalDifferenceViewModel
 {
-    private ProposalDifferenceShowRequest PlacesRequest(string word, int offset) =>
-        new(_projectPath!, _proposalId, _differenceId, Limit: 1, Word: word, OccurrenceOffset: offset,
-            OccurrenceLimit: PageSize);
+    private ProposalDifferenceShowRequest PlacesRequest(string word, string? cursor) =>
+        new(_projectPath!, _proposalId, _differenceId, Cursor: cursor, Limit: PageSize, Word: word);
 
     private void ClearSelectedWord()
     {
         _placesGeneration++;
         Stop(ref _placesCancellation);
-        _nextPlaceOffset = null;
+        _nextPlaceCursor = null;
         _placesTotal = 0;
         _placesListed = 0;
         SelectedWord = null;
@@ -30,7 +29,7 @@ public sealed partial class ProposalDifferenceViewModel
         if (lifting) return;
         chip.IsActive = true;
         var generation = _placesGeneration;
-        var read = await ReadAsync(PlacesRequest(chip.Code, 0), Restart(ref _placesCancellation)).ConfigureAwait(true);
+        var read = await ReadAsync(PlacesRequest(chip.Code, null), Restart(ref _placesCancellation)).ConfigureAwait(true);
         if (generation != _placesGeneration || read is null) return;
         if (!read.Succeeded)
         {
@@ -46,9 +45,9 @@ public sealed partial class ProposalDifferenceViewModel
 
     private async Task ShowMorePlacesAsync()
     {
-        if (SelectedWord is not { } word || _nextPlaceOffset is not { } offset) return;
+        if (SelectedWord is not { } word || _nextPlaceCursor is not { } cursor) return;
         var generation = ++_placesGeneration;
-        var read = await ReadAsync(PlacesRequest(word.Word, offset), Restart(ref _placesCancellation)).ConfigureAwait(true);
+        var read = await ReadAsync(PlacesRequest(word.Word, cursor), Restart(ref _placesCancellation)).ConfigureAwait(true);
         if (generation != _placesGeneration || read is null) return;
         if (!read.Succeeded)
         {
@@ -69,7 +68,7 @@ public sealed partial class ProposalDifferenceViewModel
         _placesListed = page?.PlacesListed ?? 0;
         OnPropertyChanged(nameof(PlacesStatusText));
         OnPropertyChanged(nameof(ShowsPlacesStatus));
-        _nextPlaceOffset = page?.NextOffset;
-        CanShowMorePlaces = page?.NextOffset is not null && Places.Count < MostShown;
+        _nextPlaceCursor = page?.NextCursor;
+        CanShowMorePlaces = page?.NextCursor is not null && Places.Count < MostShown;
     }
 }

@@ -16,7 +16,7 @@ internal static class PackageUpdateSmoke
         using var updateLease = MotifUpdateGate.TryAcquireForUpdate();
         if (updateLease is null)
         {
-            Console.Error.WriteLine("Motif cannot update while a Worker job, Assessment, Handoff, or pending apply is running.");
+            Console.Error.WriteLine("Motif cannot update while a Worker job, Assessment, or pending apply is running.");
             return 3;
         }
 

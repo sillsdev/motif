@@ -24,4 +24,4 @@ A project with no Grammar Guide list gets the list created by the same Draft, so
 
 Without `--draft` the item joins the pending changes. A named Draft must already exist. Adding two sections in one Draft numbers them in order.
 
-Availability: `guide add` needs Advanced AI mode (`motif settings advanced-ai on`). In Advanced AI mode, the generated `motif_guide_add` MCP tool takes `project`, `title`, and the optional `parent`, `after`, `markdown`, `writingSystem` and `draft`.
+The generated `motif_guide_add` MCP tool takes `project`, `title`, and the optional `parent`, `after`, `markdown`, `writingSystem` and `draft`.

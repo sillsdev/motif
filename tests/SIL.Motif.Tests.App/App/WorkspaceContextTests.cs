@@ -236,12 +236,11 @@ public sealed class WorkspaceContextTests
     }
 
     [Fact]
-    public async Task OpeningAProjectRestoresTheStoredMatrixAndHandoff()
+    public async Task OpeningAProjectRestoresTheStoredMatrix()
     {
         var (fake, context) = NewContextWithFake();
         _ = new ProgressPageModel(context);
         var texts = new TextsPageModel(context);
-        var handoff = new SettingsPageModel(context).Handoff;
         Assert.Same(context.Changes, texts.Assess.Compare.Changes);
         var baseline = new BaselineRecord("project-1", Token, "root", ProjectPath,
             DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
@@ -274,8 +273,6 @@ public sealed class WorkspaceContextTests
         Assert.Equal(assessment.AssessmentId, context.Changes.AssessmentId);
         Assert.Contains(context.Assess.Result!.Measurements,
             item => item.Kind == "Correctness" && item.AssessmentId == "correctness-1");
-        Assert.NotNull(handoff.Handoff.LatestAssessmentAt);
-        Assert.Equal("invocation/one", handoff.Handoff.InvocationId);
     }
 
     [Fact]
@@ -305,23 +302,6 @@ public sealed class WorkspaceContextTests
     [InlineData("parser", "Parser")]
     public void TimingDisplaysReadableRuleKindLabels(string storedKind, string label) =>
         Assert.Equal(label, TimingShare.KindName(storedKind));
-
-    [UiThreadFact]
-    public async Task AnAiHandoffPageModelBuiltFromAContextAloneCoversThePublishedAssessmentAndForgetsItOnClear()
-    {
-        var context = NewContext();
-        var handoff = new SettingsPageModel(context).Handoff;
-        Assert.Equal("Write the AI Handoff", handoff.HandoffActionText);
-
-        await context.OpenProjectAsync(ProjectPath);
-        context.PublishEvidence(new WorkspaceEvidence(Assessment(), DateTimeOffset.Now, WasRerun: false));
-        Assert.Equal("invocation/one", handoff.Handoff.InvocationId);
-        Assert.StartsWith("Covers the words parsed on ", handoff.Handoff.CoverageText);
-
-        context.ClearProject();
-        Assert.Null(handoff.Handoff.InvocationId);
-        Assert.False(context.HasEvidence);
-    }
 
     [UiThreadFact]
     public async Task PendingChangesFollowAProjectSwitchOnlyThroughTheirSlot()
@@ -472,32 +452,6 @@ public sealed class WorkspaceContextTests
     }
 
     [Fact]
-    public void AnalyzeTextsCanHandOffOnlyTheTickedWords()
-    {
-        AvaloniaHeadlessFixture.RunUntilComplete(async () =>
-        {
-            var (fake, context) = NewContextWithFake();
-            var texts = new TextsPageModel(context);
-            var handoff = new SettingsPageModel(context).Handoff;
-            var captured = new TextWordsResponse(
-                [new TextWord("dogs", null,
-                        [new WordOccurrence(TextId, "Alpha", 1, "dogs", "unanalysed", null)], [], []),
-                    new TextWord("cats", null,
-                        [new WordOccurrence(TextId, "Alpha", 2, "cats", "unanalysed", null)], [], [])],
-                [new TextLines(TextId, "Alpha", [new TextLine(1, [new TextToken("dogs", "dogs", null, null)]),
-                    new TextLine(2, [new TextToken("cats", "cats", null, null)])])],
-                HasBaseline: true, OccurrenceCount: 2);
-            await using var fixture = await OpenCapturedSelectionAsync(fake, context, captured);
-            texts.Words.Rows.Single(row => row.Form == "cats").IsChecked = true;
-
-            Assert.True(texts.Words.HandOffCheckedWordsCommand.CanExecute(null));
-            texts.Words.HandOffCheckedWordsCommand.Execute(null);
-
-            Assert.Equal(["cats"], handoff.Handoff.ChosenWords);
-        }, TimeSpan.FromSeconds(60));
-    }
-
-    [Fact]
     public void ReaderAndWordsShowTheSameSelection()
     {
         AvaloniaHeadlessFixture.RunUntilComplete(async () =>
@@ -569,7 +523,7 @@ public sealed class WorkspaceContextTests
             var selection = new SelectionViewModel(fake);
             var changes = new ChangesViewModel(fake);
             var context = new WorkspaceContext(selection, new AssessViewModel(fake, selection), changes, fake,
-                new NoFolderPicker(), new NoDragSource(), new BaselineViewModel(fake));
+                new BaselineViewModel(fake));
             var texts = new TextsPageModel(context);
             var first = new ParseAnalysis([new ParseMorph("typed-only", "bbbbbbbb-0000-0000-0000-000000000001", null, null)]);
             var second = new ParseAnalysis([new ParseMorph("typed-only", "bbbbbbbb-0000-0000-0000-000000000002", null, null)]);
@@ -766,19 +720,6 @@ public sealed class WorkspaceContextTests
                 await context.StopProjectWorkAsync();
             }
         }, TimeSpan.FromSeconds(30));
-    }
-
-    [Fact]
-    public void HandingOffWordsThroughTheContextOpensSettingsOnThoseWords()
-    {
-        var context = NewContext();
-        var settings = new SettingsPageModel(context);
-
-        context.HandOff(["dogs", "cats"]);
-
-        Assert.Equal(WorkspacePage.Settings, context.CurrentPage);
-        Assert.Equal(["dogs", "cats"], settings.Handoff.Handoff.ChosenWords);
-        Assert.Equal(1, settings.HandoffRequestVersion);
     }
 
     [Fact]
@@ -1249,8 +1190,6 @@ public sealed class WorkspaceContextTests
             new AssessViewModel(commands, selection),
             new ChangesViewModel(commands),
             commands,
-            new NoFolderPicker(),
-            new NoDragSource(),
             new BaselineViewModel(commands),
             clipboard: clipboard,
             uriLauncher: uriLauncher);
@@ -1307,16 +1246,5 @@ public sealed class WorkspaceContextTests
         }
     }
 
-    private sealed class NoFolderPicker : IHandoffFolderPicker
-    {
-        public Task<string?> PickFolderAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<string?>(null);
-    }
 
-    private sealed class NoDragSource : IFileDragSource
-    {
-        public Task<DragDropEffects> StartDragAsync(
-            PointerPressedEventArgs trigger, IReadOnlyList<string> filePaths, DragDropEffects allowedEffects) =>
-            Task.FromResult(allowedEffects);
-    }
 }

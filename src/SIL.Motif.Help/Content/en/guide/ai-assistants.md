@@ -4,7 +4,7 @@ Claude is not in Motif's window. You work with Claude in Claude Desktop, through
 
 The one exception is Autonomous mode, which is for scripted and agent work on the command line. When `MOTIF_AUTONOMOUS=1` is set, `motif apply` is allowed only with a green Gate and a `--message`. It never accepts `--force`. See [apply](cmd:apply).
 
-To turn the tools on, open **Settings**, find **Assistant Access** and select **Let Assistants Use Motif's Tools**. Then add `motif mcp` to Claude's MCP configuration. Upload the Motif plugin ZIP (`motif-plugin.zip`) in **Customize → Plugins**, and restart Claude Desktop. After a Motif update, upload the latest ZIP again to refresh the skills saved to your Claude account.
+Motif's tools are always available to an assistant that can launch a local MCP server; there is nothing to turn on in Motif. Add `motif mcp` to Claude's MCP configuration. Upload the Motif plugin ZIP (`motif-plugin.zip`) in **Customize → Plugins**, and restart Claude Desktop. After a Motif update, upload the latest ZIP again to refresh the skills saved to your Claude account.
 
 A new setup affects new Claude sessions. Restart Claude Desktop to apply it to a session that is already open.
 

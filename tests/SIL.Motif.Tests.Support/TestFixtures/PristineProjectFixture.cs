@@ -133,7 +133,7 @@ public sealed class PristineProjectFixture : IDisposable
     /// </remarks>
     public string CopyProjectFile()
     {
-        var scratchRoot = Path.Combine(_tempRoot, "handoff-" + Interlocked.Increment(ref _next));
+        var scratchRoot = Path.Combine(_tempRoot, "copy-" + Interlocked.Increment(ref _next));
         var projectFolder = Path.Combine(scratchRoot, NewLangProjFixture.ProjectName);
         Directory.CreateDirectory(projectFolder);
         _scratchRoots.Add(scratchRoot);

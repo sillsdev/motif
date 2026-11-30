@@ -27,7 +27,6 @@ public sealed class RefusalDefaultReasonTests
         ["baseline.text-words-unreadable"] = ("Refused+StoreInconsistent", PerSite),
         ["comparison.assessment-not-found"] = ("InvalidArgument+NotFound", PerSite),
         ["draft.invalid"] = ("InvalidArgument+Refused", PerSite),
-        ["handoff.trace-unavailable"] = ("InvalidArgument+Refused", PerSite),
         ["hand-analysis.invalid-link"] = ("InvalidArgument+Refused", PerSite),
         ["operation.invalid-dependency"] = ("InvalidArgument+Refused", PerSite),
         ["operation.invalid-id"] = ("InvalidArgument+Refused", PerSite),

@@ -1,7 +1,7 @@
 namespace SIL.Motif.Contract.Responses;
 
 /// <summary>
-/// One boundary a synchronous <c>assess</c> or <c>handoff</c> run passes through.
+/// One boundary a synchronous <c>assess</c> run passes through.
 /// Parsing progress comes from the sequential parser's flushed word rows.
 /// </summary>
 public enum AssessmentStage

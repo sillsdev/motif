@@ -28,7 +28,7 @@ public sealed class WorkspaceContextWidthTests
             typeof(HealthStripViewModel), typeof(ProposalApplyViewModel), typeof(PendingChangesMeasurement),
             typeof(WordTraceSessionViewModel),
             typeof(SetupViewModel), typeof(TextStyles),
-            typeof(ICommandClient), typeof(IHandoffFolderPicker), typeof(IFileDragSource), typeof(IClipboard),
+            typeof(ICommandClient), typeof(IClipboard),
             typeof(IDiagnosticFilePicker), typeof(IDiagnosticWindowDialogs), typeof(IUriLauncher), typeof(IPictureIntake),
             typeof(IAsyncRelayCommand), typeof(IAsyncRelayCommand<string>), typeof(IRelayCommand),
             typeof(System.Collections.ObjectModel.ObservableCollection<KnownProjectSummary>),

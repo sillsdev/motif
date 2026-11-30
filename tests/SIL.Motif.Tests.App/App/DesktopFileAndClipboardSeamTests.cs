@@ -8,7 +8,7 @@ using Xunit;
 namespace SIL.Motif.Tests.App;
 
 /// <summary>
-/// Pins what the shared trace tools and AI Handoff hand the clipboard and the diagnostic file
+/// Pins what the shared trace tools hand the clipboard and the diagnostic file
 /// dialogs, through scripted doubles rather than the window's own clipboard and storage provider.
 /// </summary>
 public sealed class DesktopFileAndClipboardSeamTests
@@ -323,74 +323,13 @@ public sealed class DesktopFileAndClipboardSeamTests
         Assert.Contains("Trace diagnostic JSON:\nNot recorded.", copied, StringComparison.Ordinal);
     }
 
-    [UiThreadFact]
-    public async Task SettingsHandoffCopiesThroughTheComposedClipboard()
-    {
-        var page = new SettingsPageModel(NewContext()).Handoff;
-        page.Handoff.PastedHeader = "the starter prompt";
-
-        await page.Handoff.CopyStarterPromptAsync();
-
-        Assert.Equal("the starter prompt", Assert.Single(_clipboard.Copied));
-    }
-
-    [UiThreadFact]
-    public async Task HandoffCopiesTheExactFolderPathQuestionAndStarterPrompt()
-    {
-        var handoff = NewHandoff();
-        handoff.OutputDirectory = @"C:\handoff";
-        var file = new HandoffFileViewModel("grammar.json", @"C:\handoff\grammar.json");
-        handoff.Files.Add(file);
-        handoff.PastedHeader = "Read handoff.md first.";
-
-        await handoff.CopyFolderAsync();
-        await handoff.CopyFilePathAsync(file);
-        await handoff.CopyQuestionAsync("Which words did not parse?");
-        await handoff.CopyStarterPromptAsync();
-
-        Assert.Equal(
-            [@"C:\handoff", @"C:\handoff\grammar.json", "Which words did not parse?", "Read handoff.md first."],
-            _clipboard.Copied);
-    }
-
-    [UiThreadFact]
-    public async Task HandoffCopiesNothingBeforeTheFilesAreWritten()
-    {
-        var handoff = NewHandoff();
-
-        await handoff.CopyFolderAsync();
-        await handoff.CopyStarterPromptAsync();
-
-        Assert.Empty(_clipboard.Copied);
-    }
-
-    private HandoffViewModel NewHandoff()
-    {
-        var fake = new FakeCommandClient();
-        return new HandoffViewModel(fake, new SelectionViewModel(fake), new NoFolderPicker(), new NoDragSource(),
-            clipboard: _clipboard);
-    }
-
     private WorkspaceContext NewContext()
     {
         var fake = new FakeCommandClient();
         fake.CurrentBaselineCompletesWith(new CurrentBaselineResponse(null, null, false));
         var selection = new SelectionViewModel(fake);
         return new WorkspaceContext(selection, new AssessViewModel(fake, selection), new ChangesViewModel(fake), fake,
-            new NoFolderPicker(), new NoDragSource(), new BaselineViewModel(fake), clipboard: _clipboard,
+            new BaselineViewModel(fake), clipboard: _clipboard,
             diagnosticFiles: _files, diagnosticDialogs: _files);
-    }
-
-    private sealed class NoFolderPicker : IHandoffFolderPicker
-    {
-        public Task<string?> PickFolderAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<string?>(null);
-    }
-
-    private sealed class NoDragSource : IFileDragSource
-    {
-        public Task<DragDropEffects> StartDragAsync(
-            PointerPressedEventArgs trigger, IReadOnlyList<string> filePaths, DragDropEffects allowedEffects) =>
-            Task.FromResult(allowedEffects);
     }
 }

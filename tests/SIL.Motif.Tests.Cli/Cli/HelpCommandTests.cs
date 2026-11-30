@@ -407,16 +407,6 @@ public sealed class HelpCommandTests
         Assert.Contains("No released command, glossary term, or Guide", result.Error, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void HandoffUsageIncludesTheTextsOption()
-    {
-        var descriptor = Assert.Single(CliVerbCatalog.All, item => item.CommandName == "handoff");
-
-        var usage = Assert.Single(descriptor.UsageLines);
-        Assert.Contains("OR motif handoff", usage, StringComparison.Ordinal);
-        Assert.Contains("--no-assess [--texts <id,…>]", usage, StringComparison.Ordinal);
-    }
-
     [Theory]
     [InlineData("dry-run --wait")]
     [InlineData("trial --wait")]
