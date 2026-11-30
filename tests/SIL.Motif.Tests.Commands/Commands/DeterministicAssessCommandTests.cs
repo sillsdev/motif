@@ -378,6 +378,90 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         Assert.Equal(new ParseReuseReport(0, 1, "no earlier before-evidence for this grammar"), second.Value.ParseReuse);
     }
 
+    private static void ParserTakes(string parser, double elapsedMs) =>
+        FakeParser.BehaveBesideExecutable(parser, new
+        {
+            words = new[] { new { word = "balay", outcome = "complete", elapsedMs, parserWork = 1_000_000L } },
+        });
+
+    private static AssessCommandResponse Ok(SIL.Motif.Contract.Commands.CommandOutcome<AssessCommandResponse> outcome)
+    {
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        return outcome.Value!;
+    }
+
+    [Fact]
+    public void TwoAssessRunsWithDifferentLatestRatesResolveTheSameTimeLimit()
+    {
+        using var seeded = NewSeededScratch();
+        var (parser, request, root) = NetFixture(seeded, "rate-stable");
+        ParserTakes(parser, 50_000);
+        // Each run sizes its net from the run before it; a run after a slow one asks for a long net.
+        var typical = Ok(AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None, null));
+        ParserTakes(parser, 1);
+        var afterSlow = Ok(AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None, null));
+        // The latest rate is now fast, which alone would size a short net; the longer one stays.
+        var afterFast = Ok(AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None, null));
+
+        Assert.True(afterSlow.PerWordTimeLimitMs > typical.PerWordTimeLimitMs);
+        Assert.Equal(afterSlow.PerWordTimeLimitMs, afterFast.PerWordTimeLimitMs);
+    }
+
+    [Fact]
+    public void AnAssessAfterATrialResolvesTheTrialsLimitSoTheNextTrialReusesItsBeforeParse()
+    {
+        using var seeded = NewSeededScratch();
+        var (parser, request, root) = NetFixture(seeded, "assess-after-trial");
+        ParserTakes(parser, 1);
+        var trialLimits = SIL.Motif.Commands.JobCommands.FreezeTrialLimitsForReuse(
+            new SIL.Motif.Commands.Requests.EnqueueTrialRequest(seeded.FwDataPath, "1.0", "x") { Limits = null }, parser).Value!.Limits!;
+        Ok(AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None, trialLimits, reuseBefore: true));
+
+        // The latest rate now sizes a shorter net than the Trial used; the assess keeps the Trial's.
+        var assessed = Ok(AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None, null));
+        Assert.Equal((long)trialLimits.PerWordLimit!.Value.TotalMilliseconds, assessed.PerWordTimeLimitMs);
+        Assert.Equal(trialLimits.PerWordParserWorkLimit, assessed.PerWordParserWorkLimit);
+
+        var nextTrial = SIL.Motif.Commands.JobCommands.FreezeTrialLimitsForReuse(
+            new SIL.Motif.Commands.Requests.EnqueueTrialRequest(seeded.FwDataPath, "1.0", "x") { Limits = null }, parser).Value!.Limits!;
+        var before = Ok(AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None, nextTrial, reuseBefore: true));
+        Assert.Equal(new ParseReuseReport(1, 0, null), before.ParseReuse);
+    }
+
+    [Fact]
+    public void AnExplicitTimeLimitOrWorkLimitOverridesTheResolvedOne()
+    {
+        using var seeded = NewSeededScratch();
+        var (parser, _, root) = NetFixture(seeded, "explicit-wins");
+        Ok(AssessCommand.AssessWithLimits(new AssessRequest(seeded.FwDataPath, new SelectionRequest(false, [], ["balay"], false, null)),
+            root, parser, null, CancellationToken.None, new TrialLimits(TimeSpan.FromHours(5), ParserWorkLimit.Default)));
+        var typed = new AssessRequest(seeded.FwDataPath, new SelectionRequest(false, [], ["balay"], false, null),
+            PerWordLimitMs: 7_000, PerWordParserWorkLimit: new ParserWorkLimit(123));
+
+        var assessed = Ok(AssessCommand.AssessWithLimits(typed, root, parser, null, CancellationToken.None, null));
+
+        Assert.Equal(7_000, assessed.PerWordTimeLimitMs);
+        Assert.Equal(new ParserWorkLimit(123), assessed.PerWordParserWorkLimit);
+    }
+
+    [Fact]
+    public void TheAssessJsonCarriesTheResolvedLimits()
+    {
+        using var seeded = NewSeededScratch();
+        var (parser, request, root) = NetFixture(seeded, "json-limits");
+        var assessed = Ok(AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None,
+            new TrialLimits(TimeSpan.FromSeconds(9), new ParserWorkLimit(555))));
+
+        var full = SIL.Motif.Commands.Assess.AssessSummary.Full(assessed);
+        var page = SIL.Motif.Commands.Assess.AssessSummary.Page(assessed, 0, 10, detailed: false);
+
+        foreach (var node in new[] { full, page })
+        {
+            Assert.Equal(9_000, node["perWordTimeLimitMs"]!.GetValue<long>());
+            Assert.Equal(555, node["perWordParserWorkLimit"]!["work"]!.GetValue<long>());
+        }
+    }
+
     private (string Parser, AssessRequest Request, string Root) NetFixture(SeededScratch seeded, string name)
     {
         var parser = FakeParser.Copy(Path.Combine(_managedRootsParent, name));

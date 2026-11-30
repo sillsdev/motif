@@ -31,7 +31,8 @@ public sealed class AssessmentCostPresentationTests
         var detail = AssessSummary.Page(response, 0, 10, detailed: true).ToJsonString();
         foreach (var output in new[] { full, detail })
         {
-            Assert.DoesNotContain("parserWork", output, StringComparison.OrdinalIgnoreCase);
+            // The per-word limit is a setting the run was held to, not a cost it measured.
+            Assert.DoesNotContain("parserWork", output.Replace("perWordParserWorkLimit", string.Empty, StringComparison.Ordinal), StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("elapsedMs", output, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("attempts", output, StringComparison.OrdinalIgnoreCase);
             Assert.Contains("costComparison", output, StringComparison.Ordinal);
