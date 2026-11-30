@@ -245,7 +245,8 @@ public sealed class TrialDeltaArgvTests
         var published = ProjectStoreCommand.Run<string>(fixture.Project, MotifProductVersion.CurrentText, (database, project) =>
         {
             proposal = ProposalCompareExports.AddTrial(database, project,
-                [new("lost", [], []) { BeforeSignatures = [Sig(1)], AfterSignatures = [] }]);
+                [new("lost", [], []) { BeforeSignatures = [Sig(1)], AfterSignatures = [] }, new("same", [], []) { BeforeSignatures = [Sig(8)], AfterSignatures = [Sig(8)] }],
+                siblings: ["same"]);
             ProposalCompareExports.RecordCurrentBaseline(database, project);
             return CommandOutcome<string>.Success("");
         });

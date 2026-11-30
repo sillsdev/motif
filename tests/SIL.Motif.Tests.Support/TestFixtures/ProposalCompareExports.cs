@@ -48,7 +48,7 @@ public static class ProposalCompareExports
         string? proposalId = null, char baseline = 'a', int minute = 0, bool completed = true,
         string? sample = null, string? wordListDigest = null, int second = 0, string? jobId = null,
         string? parserBefore = null, string? parserAfter = null, IReadOnlyList<object>? operations = null,
-        IReadOnlyList<string>? siblings = null, string siblingPattern = "per-form")
+        IReadOnlyList<string>? siblings = null, string siblingPattern = "per-form", IReadOnlyList<string>? expectedLosses = null)
     {
         proposalId ??= CanonicalId.Mint("proposal/").Value;
         jobId ??= "job/" + Guid.NewGuid().ToString("D");
@@ -59,7 +59,7 @@ public static class ProposalCompareExports
             proposalId, operations = operations ?? (IReadOnlyList<object>)Array.Empty<object>(),
         });
         var input = new TrialJobInput(proposalJson, null) {
-            Sample = sample, WordListDigest = wordListDigest,
+            Sample = sample, WordListDigest = wordListDigest, ExpectedLosses = expectedLosses,
             Siblings = siblings is null ? null : new TrialSiblingsInput(JobWordLists.Store(database, siblings), siblingPattern, 42, 1000,
                 ["ish"], "abc", siblings.Count + 3, 2),
         };

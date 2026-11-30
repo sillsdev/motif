@@ -13,7 +13,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands.Review;
 
-public sealed class TrialReadingDeltaTests
+public sealed partial class TrialReadingDeltaTests
 {
     private static string Id(int value) => CanonicalId.FromGuid(new Guid(value, 0, 0, [1, 2, 3, 4, 5, 6, 7, 8])).Value;
 
@@ -127,7 +127,7 @@ public sealed class TrialReadingDeltaTests
         var proposal = "";
         var result = ProjectStoreCommand.Run<string>(fixture.Project, MotifProductVersion.CurrentText, (database, located) =>
         {
-            proposal = ProposalCompareExports.AddTrial(database, located, forms, siblings: ["kuish", "kuishe", "kuishi"]);
+            proposal = ProposalCompareExports.AddTrial(database, located, forms, siblings: ["kuish", "kuishe", "kuishi"], expectedLosses: ["kuish"]);
             ProposalCompareExports.RecordCurrentBaseline(database, located);
             return CommandOutcome<string>.Success("");
         });
@@ -171,7 +171,7 @@ public sealed class TrialReadingDeltaTests
         var proposal = "";
         var stored = ProjectStoreCommand.Run<string>(fixture.Project, MotifProductVersion.CurrentText, (database, located) =>
         {
-            proposal = ProposalCompareExports.AddTrial(database, located, forms, siblings: ["kuish", "kuishi"]);
+            proposal = ProposalCompareExports.AddTrial(database, located, forms, siblings: ["kuish", "kuishi"], expectedLosses: ["kuish"]);
             ProposalCompareExports.RecordCurrentBaseline(database, located);
             return CommandOutcome<string>.Success("");
         });
@@ -364,7 +364,8 @@ public sealed class TrialReadingDeltaTests
         var capOnly = TrialReadingDelta.Check(request, new TrialExpectations(MaxDoubled: 5)).Value!.Expectations!;
         var both = TrialReadingDelta.Check(request, new TrialExpectations(RetiredRows: [], MaxDoubled: 0)).Value!.Expectations!;
 
-        Assert.Equal(ReadingExpectationStates.Green, capOnly.State);
+        Assert.Equal(ReadingExpectationStates.GateFailed, capOnly.State);
+        Assert.Contains("partial-loss", capOnly.Reason);
         Assert.Equal(ReadingExpectationStates.Mismatch, both.State);
         Assert.True(both.DoubledOverCap);
         Assert.Contains("--max-doubled 0", both.Reason);
@@ -378,7 +379,7 @@ public sealed class TrialReadingDeltaTests
         Assert.Contains(ReadingDeltaClasses.Rejected, forms.Single().Classes);
         var counts = new ReadingDeltaCounts(1, 1, 0, 0, 0, 0, 1, 1, 0, 0, 0);
         Assert.Equal(ReadingExpectationStates.Green, TrialExpectationCheck.Evaluate(forms, counts, new TrialExpectations([], []),
-            [], [], null, false).State);
+            [], [], null, false, [], new TrialExpectationCheck.GateContext([], [])).Result.State);
 
         using var other = new ReviewAcceptanceFixture();
         var odd = new ProposalCompareExports.FormSpec("odd", [], []) { BeforeSignatures = [ProposalCompareExports.Signature(5)], AfterSignatures = [] };
@@ -729,6 +730,7 @@ public sealed class TrialReadingDeltaTests
     public void AGreenTrialWritesAReceiptThatApplyHonoursUntilTheRevisionOrBaselineMoves()
     {
         using var fixture = new ReviewAcceptanceFixture();
+        DeclareGate(fixture.Project, ("gold", "regression", ["same"]));
         var proposal = ProposalWithAllClasses(fixture);
         var directory = Path.Combine(fixture.Root, "manifests");
         var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal);
@@ -750,6 +752,7 @@ public sealed class TrialReadingDeltaTests
     public void AReceiptIsRefusedAfterTheProposalChangesOrTheFileIsEditedOrAnotherBuildIssuedIt()
     {
         using var fixture = new ReviewAcceptanceFixture();
+        DeclareGate(fixture.Project, ("gold", "regression", ["same"]));
         var proposal = ProposalWithAllClasses(fixture);
         var directory = Path.Combine(fixture.Root, "manifests");
         var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal);

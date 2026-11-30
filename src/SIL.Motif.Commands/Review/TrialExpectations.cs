@@ -52,11 +52,22 @@ internal static class TrialExpectationCheck
         return (rows, null);
     }
 
+    /// <summary>The state of a delta and whether draft manifests could mend it.</summary>
+    /// <param name="Result">The delta held to the expectations.</param>
+    /// <param name="Draftable">Whether the delta fails only where a reviewed manifest would mend it.</param>
+    internal sealed record Held(ReadingExpectationResult Result, bool Draftable);
+
+    /// <summary>What the declared gate holds the delta to: the resolved sets and the losses the Trial declared as intended.</summary>
+    /// <param name="Sets">The resolved gold, negative and control sets.</param>
+    /// <param name="IntendedLosses">The words the Trial declared as intended losses.</param>
+    internal sealed record GateContext(IReadOnlyList<ResolvedGateSet> Sets, IReadOnlyCollection<string> IntendedLosses);
+
     /// <summary>Evaluates the delta; the manifests are already parsed with <see cref="Parse"/>.</summary>
-    internal static ReadingExpectationResult Evaluate(IReadOnlyList<ReadingDeltaForm> forms, ReadingDeltaCounts counts,
+    internal static Held Evaluate(IReadOnlyList<ReadingDeltaForm> forms, ReadingDeltaCounts counts,
         TrialExpectations expectations, Dictionary<string, Dictionary<string, long>>? retiredRows,
         Dictionary<string, Dictionary<string, long>>? addedRows, IReadOnlyDictionary<string, string>? aliases, bool keepCase,
-        string? notCurrent = null, IReadOnlyList<ReadingCoverageGap>? gaps = null, IReadOnlyList<string>? trialWordSources = null)
+        IReadOnlyList<ReadingCoverageGap> gaps, GateContext gate, string? notCurrent = null,
+        IReadOnlyList<string>? trialWordSources = null)
     {
         // A known non-word that stopped parsing needs no manifest row.
         var judged = forms.Where(form => !form.Classes.Contains(ReadingDeltaClasses.Rejected))
@@ -67,7 +78,7 @@ internal static class TrialExpectationCheck
         var mismatches = new List<ReadingExpectationMismatch>();
         long mismatched = 0;
         long notMeasured = 0;
-        var uncovered = (gaps ?? []).ToList();
+        var uncovered = gaps.ToList();
         foreach (var (kind, rows, pick) in new (string, Dictionary<string, Dictionary<string, long>>?,
                      Func<ReadingDeltaForm, IReadOnlyList<(SIL.Motif.Contract.HandAnalysis.ReadingSignature Signature, long Count)>>)[]
                  {
@@ -78,7 +89,7 @@ internal static class TrialExpectationCheck
             if (rows is null) continue;
             notMeasured += rows.Keys.Count(word => !measured.Contains(word));
             if (TrialCoverage.Gap(kind == ReadingExpectationKinds.Retired ? TrialCoverage.RetiredManifestSet : TrialCoverage.AddedManifestSet,
-                    rows.Keys, measured) is { } manifestGap)
+                    rows.Keys, measured, keepCase) is { } manifestGap)
                 uncovered.Add(manifestGap);
             foreach (var (word, form) in judged)
             {
@@ -112,6 +123,7 @@ internal static class TrialExpectationCheck
         var overCap = parts.Count > 0;
         var capReason = overCap ? string.Create(CultureInfo.InvariantCulture, $"doubled {doubled.Length} > cap ") + string.Join(" and ", parts) : null;
 
+        var verdict = TrialGateVerdict.Judge(forms, gate.Sets, gate.IntendedLosses, retiredRows is not null, keepCase);
         string state;
         string? reason;
         if (notCurrent is not null)
@@ -128,7 +140,13 @@ internal static class TrialExpectationCheck
         {
             state = ReadingExpectationStates.Mismatch;
             reason = string.Create(CultureInfo.InvariantCulture,
-                $"{mismatched} words differ from the manifests") + (capReason is null ? "." : "; " + capReason + ".");
+                $"{mismatched} words differ from the manifests") + (verdict.Failed ? "; " + TrialGateVerdict.Reason(verdict.Sets) : "") +
+                (capReason is null ? "." : "; " + capReason + ".");
+        }
+        else if (verdict.Failed)
+        {
+            state = ReadingExpectationStates.GateFailed;
+            reason = TrialGateVerdict.Reason(verdict.Sets) + (capReason is null ? "." : "; " + capReason + ".");
         }
         else if (overCap)
         {
@@ -137,7 +155,7 @@ internal static class TrialExpectationCheck
         }
         else (state, reason) = (ReadingExpectationStates.Green, null);
 
-        return new ReadingExpectationResult(state, reason, mismatched,
+        var result = new ReadingExpectationResult(state, reason, mismatched,
             [.. mismatches.OrderBy(item => item.Kind, StringComparer.Ordinal).ThenBy(item => item.Word, StringComparer.Ordinal).Take(MaxMismatchRows)],
             notMeasured, doubled.Length, [.. doubled.Take(DoubledSampleSize)], parsedBefore, expectations.MaxDoubled,
             expectations.MaxDoubledFrac, overCap)
@@ -145,7 +163,11 @@ internal static class TrialExpectationCheck
             TrialWordCount = measured.Count,
             TrialWordSources = trialWordSources ?? [],
             Uncovered = [.. uncovered.OrderBy(gap => gap.Set, StringComparer.Ordinal)],
+            Sets = verdict.Sets,
+            IntendedLosses = verdict.Losses,
         };
+        var draftable = state is ReadingExpectationStates.Mismatch or ReadingExpectationStates.GateFailed && !overCap && verdict.Draftable;
+        return new Held(result, draftable);
     }
 
     private static JsonElement KeyElement(string key)
