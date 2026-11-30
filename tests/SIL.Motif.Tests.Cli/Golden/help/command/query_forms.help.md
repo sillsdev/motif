@@ -71,6 +71,16 @@ The JSON keeps the usual fields and adds `sides` (the usual `result.rows` repeat
 
 A side that was not read, is pending, or lacks the form is omitted from its row. A ready Proposal state also gives `trialId`. `mode` is `baseline`, `proposal` or `both`.
 
+## Variant entries by Variant Type
+
+A variant entry's FieldWorks Variant Type (Spelling Variant, Dialectal Variant, Free Variant) is the `variant-type` column of a `kind=variant` row. This lists the accepted variants of the Baseline grouped by type, with the forms as examples; it is the command the Grammar Guide section "Spelling variants and non-standard forms" runs, and it also works as a Guide `run:` line:
+
+```powershell
+motif query forms --project "project.fwdata" --as-of baseline --where kind=variant --group variant-type --examples 100 --json
+```
+
+A variant with no type has an empty `variant-type`. The rejected forms are not lexicon forms: list them with [List decision evidence](cmd:evidence%20list) `--tier misspelled`.
+
 ## Other sources
 
 | Source | One row per | Columns |

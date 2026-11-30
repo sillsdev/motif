@@ -16,6 +16,12 @@ When the pending changes (or the named `--draft`) change objects of the project 
 
 `guide decide` is an Autonomous command: pass `--autonomous` or set MOTIF_AUTONOMOUS=1. It does not imply Advanced AI mode, which `guide edit` and `guide add` need (`motif settings advanced-ai on`); `guide show` needs neither. An agent that edits sections and records decisions needs both. A value flag left without a value is refused. The section must already exist and the project's styles must include Heading 3 and Bulleted List, which a FieldWorks project has.
 
+Any section takes a decision by its `GDR-n`, including the required section "Spelling variants and non-standard forms" under Orthography and segments, where the call about each deliberately unparsed attested form is recorded:
+
+```text
+motif guide decide --project Koro.fwdata GDR-3 --choosing "nitakuitika is incorrect" --over "nitakuitika parses" --because "a non-standard form of nitakuitikia" --autonomous
+```
+
 ## Record many decisions at once
 
 `guide decide --project <fwdata> --from <file.jsonl | -> [--dry-run] [--draft <name>]` stages a batch, so a lane records its decisions with one command and no script. The file holds one JSON object per line, with the string keys `section`, `choosing`, `over` and `because`, optionally `rung` and `tried`, and no others. The Guide template has no field for a rung or for what was tried, so `tried` takes the place of `over` (or, when `over` is also given, is added to it as `(tried: X)`) and `rung` is added to the end of `because` as `(rung: X)`; blank lines are skipped:

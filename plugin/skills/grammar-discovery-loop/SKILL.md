@@ -70,6 +70,14 @@ discovery set, a held-out set nobody mines, and a small dev set), the live gramm
    hypothesis, tests, verdict and size delta to the ledger (`hypothesis add`, `test`, `link`, `decide`). Done when the
    Proposal carries the rule change, its Guide change and the ledger row together, Black's guidance was consulted, and the Guide and the `decide` record name the
    mechanism rung chosen, the rungs tried, and why a lower rung did not do.
+   **Spelling calls.** A form the grammar should parse in more than one spelling: a variant entry with a Variant
+   Type (*corona*/*korona*: Spelling Variant), an allomorph or a phonological rule when the variation is regular
+   (*muigizaji*, mu- beside mw-), or Dialectal or Free Variant for dialect and register. Every attested word the lane
+   deliberately does not parse (*nitakuitika* for *nitakuitikia*; a typo such as *yatakusanika* for *yatakusanyika*)
+   gets SpellingStatus incorrect, the standard form as `intendedForm` and a note
+   (`compose-edit-analysis-decision` with `{"decision":"misspelled",...}`), plus a `guide decide` line in the Guide section
+   "Spelling variants and non-standard forms". See [references/gdr-sync.md](references/gdr-sync.md). A word that is
+   not the language's (a name, loan, number) is a `wordform dispose`, not a spelling call.
 8. **Sweep weekly**: disable, Trial, bisect, delete over alternates, variants, one-host features and tags that
    a rule context already implies. Done when removed objects, identical parses and newly opened hypotheses are
    reported.

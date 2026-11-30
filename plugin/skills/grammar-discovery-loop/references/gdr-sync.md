@@ -10,7 +10,7 @@ evidence, decisions and uncertainty alongside the change. Consult [black-guidanc
 **Outline (required).** File each decision under the object it changes, never under a hypothesis ID. Parts
 (`#`), in order:
 
-1. Orthography and segments
+1. Orthography and segments, with the required section **Spelling variants and non-standard forms** (below)
 2. Phonological rules
 3. Word classes and inflection classes
 4. Templates and slots
@@ -19,6 +19,32 @@ evidence, decisions and uncertainty alongside the change. Consult [black-guidanc
 7. Irregular forms (stem names, exception features, variants)
 8. Ad hoc rules
 9. Records (measurement policy, sources, process)
+
+**Spelling variants and non-standard forms (required, `##` under part 1).** Every Guide has it, even when it is empty
+(say so). It records the calls a lane makes about attested words; FieldWorks holds the data and the section only
+points at it. Its **How it works** states four things:
+
+- *Accepted variants*: each parsed variant, and the mechanism: a variant entry with a Variant Type (Spelling Variant,
+  Dialectal Variant, Free Variant), an allomorph, or a phonological rule when the variation is regular (swh: *muigizaji*
+  with mu- before a vowel beside mw-: an allomorph or rule; *corona*/*korona*: a Spelling Variant entry).
+- *Rejected non-standard forms*: each attested form the lane deliberately does not parse, with its standard form
+  (swh: *nitakuitika* for *nitakuitikia*; *akakuwa*, *nikikuwa*). Each is a wordform with SpellingStatus incorrect.
+- *Typos and disposition policy*: a typo of X is also incorrect, with X as the intended form; what counts as a typo
+  and when a word gets `wordform dispose` instead.
+- *Dialect and register forms*: variant entries of type Dialectal or Free Variant, with the dialect or usage label.
+
+The lists are computed, never pasted. **Grouping commands** holds this definition for the accepted variants; the
+rejected forms are listed by the second command, which is not a `motif-query` block, so name it in **How it works**:
+
+```text
+run: motif query forms --as-of baseline --where kind=variant --group variant-type --examples 100
+motif evidence list --project <fwdata> --tier misspelled --json
+```
+
+The first lists variant entries grouped by Variant Type (an allomorph is `kind=alternate`). The second lists the
+wordforms marked incorrect through Motif with their `intendedForm` (the standard form) and `note`; `evidence show
+<wordformId>` gives one. A mark made directly in FieldWorks has no note, so it is not listed. Record each call with
+`motif guide decide --project <fwdata> GDR-n --choosing "<A>" --over "<B>" --because "<reason>"`.
 
 Each section carries a paradigm or interlinear example. A `decide` that changes the mechanism rewrites **How it
 works** in the same Proposal; only **Decisions** keeps history. Process notes go under Records. An existing Guide restructures once, in one Guide-only Proposal, keeping GDR

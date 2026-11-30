@@ -5,6 +5,17 @@ namespace SIL.Motif.Tests.Contract.Query;
 
 public sealed class QueryRunLineTests
 {
+    // Issue 675: the Guide's variants list is a motif-query block over the variant-type column.
+    [Fact]
+    public void TheVariantsByTypeLineOfTheSpellingVariantsSectionParses()
+    {
+        Assert.True(QueryRunLine.TryParse(
+            "motif query forms --as-of baseline --where kind=variant --group variant-type --examples 100", out var record, out var refusal), refusal?.Message);
+        Assert.Equal([new QueryCondition("kind", "is", "variant")], record.Where);
+        Assert.Equal(["variant-type"], record.Group);
+        Assert.Equal(("baseline", 100), (record.AsOf, record.Examples));
+    }
+
     [Fact]
     public void TheAdrExampleParsesToTheSameRecordTheCliBuilds()
     {
