@@ -636,10 +636,26 @@ public sealed class TrialReviewArgvTests
                 "--json"], output, error, new Dictionary<string, string?>(StringComparer.Ordinal), static (_, _) => { });
             Assert.Equal(0, code);
             var lines = File.ReadAllLines(file);
-            Assert.Equal(150, lines.Length);
-            Assert.Equal(paged, lines);
+            var parsed = lines.Select(line => JsonDocument.Parse(line).RootElement).ToArray();
+            Assert.Equal(paged, parsed.Where(line => line.GetProperty("kind").GetString() == "retirement")
+                .Select(line => line.GetProperty("row").GetRawText()));
+            Assert.Equal(150, parsed.Count(line => line.GetProperty("kind").GetString() == "retirement"));
+            var pagedLosses = new List<string>();
+            string? lossCursor = null;
+            do
+            {
+                var lossPage = RunTrialJson(seed.Project, seed.Proposal, ["--detail", "full", "--section", "wordforms",
+                    "--flag", "new-word-failures", "--limit", "40", .. lossCursor is null ? [] : new[] { "--cursor", lossCursor }])
+                    .GetProperty("report").GetProperty("page");
+                pagedLosses.AddRange(lossPage.GetProperty("items").EnumerateArray().Select(row => row.GetRawText()));
+                lossCursor = lossPage.GetProperty("nextCursor").GetString();
+            } while (lossCursor is not null);
+            Assert.NotEmpty(pagedLosses);
+            Assert.Equal(pagedLosses, parsed.Where(line => line.GetProperty("kind").GetString() == "loss" &&
+                line.GetProperty("flag").GetString() == "new-word-failures").Select(line => line.GetProperty("row").GetRawText()));
             using var summary = JsonDocument.Parse(output.ToString());
-            Assert.Equal(150, summary.RootElement.GetProperty("rows").GetInt32());
+            Assert.Equal(lines.Length, summary.RootElement.GetProperty("rows").GetInt32());
+            Assert.Equal(pagedLosses.Count, summary.RootElement.GetProperty("lossLists").EnumerateArray().First(list => list.GetProperty("flag").GetString() == "new-word-failures").GetProperty("written").GetInt32());
             Assert.Equal(new FileInfo(file).Length, summary.RootElement.GetProperty("bytes").GetInt64());
             Assert.Equal(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(file))).ToLowerInvariant(),
                 summary.RootElement.GetProperty("sha256").GetString());

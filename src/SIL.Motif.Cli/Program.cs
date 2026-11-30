@@ -2181,9 +2181,8 @@ try
                     reviewRequest.Word is not null || reviewRequest.Case is not null || reviewRequest.Trace ||
                     reviewRequest.Side is not null || reviewRequest.Cursor is not null || reviewRequest.Limit is not null)
                     return Usage("--out takes a file and combines only with --job or --report. " + UsageLineFor("proposal trial"), asJson);
-                alreadyRendered = true;
-                result = TrialRetirementExportCli.Run(trialReadProject, reviewRequest, retirementOut,
-                    JobRunnerLaunchOptions.ResolveParserPath(), asJson);
+                result = RenderCommand(TrialReportRowsExport.Write(trialReadProject, reviewRequest, retirementOut,
+                    JobRunnerLaunchOptions.ResolveParserPath()));
                 break;
             }
             var refresh = flags.ContainsKey("refresh-report");
