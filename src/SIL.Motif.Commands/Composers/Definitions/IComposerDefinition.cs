@@ -55,4 +55,10 @@ internal interface IComposerDefinition
 
     /// <summary>Existing objects the change affects, reported for review; null when the composer reports none.</summary>
     IReadOnlyList<ComposedRelatedObject>? RelatedObjects(LcmCache cache, JsonElement authored);
+
+    /// <summary>
+    /// The Rationale one composer writes for the whole Draft, in place of a line on every operation; null when it
+    /// writes none. It is set only when the Draft has no Rationale yet.
+    /// </summary>
+    string? DraftRationale(JsonElement authored) => null;
 }

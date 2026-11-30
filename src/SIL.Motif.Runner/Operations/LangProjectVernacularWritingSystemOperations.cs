@@ -143,10 +143,7 @@ internal sealed class AddVernacularHandler : IOperationHandler
         return new ExpectedEffect(id, SnapshotFields.LangProjectWritingSystemVernacular, current, current);
     }
 
-    /// <summary>
-    /// Lists the tag last among the current vernacular writing systems. The name applies only to a definition this
-    /// creates; a different name for one that exists is refused, as nothing records a rename.
-    /// </summary>
+    // Lists the tag last among the current ones; a name applies only to a new definition, a rename is refused.
     private static void Add(LcmCache cache, string tag, string? name)
     {
         var manager = cache.ServiceLocator.WritingSystemManager;

@@ -109,7 +109,13 @@ internal sealed class TransduceFormsDefinition : ComposerDefinition<TransduceFor
         return lines.ToArray();
     }
 
-    // Lower and RelatedObjects run in turn on the same project, so the plan, which runs ICU over every form, is made once.
+    /// <inheritdoc />
+    public override string? DraftRationale(TransduceFormsIntent intent) =>
+        $"Fills `{intent.To}` from `{intent.From}` with the ICU converter {intent.Converter}, once, and stores the result, as " +
+        "FieldWorks' Bulk Edit, Transduce does (ADR 0037). Existing forms are kept" +
+        (intent.Overwrite ? ", except where overwrite replaces them." : ".");
+
+    // Lower and RelatedObjects share one plan, so ICU runs over every form once.
     [ThreadStatic] private static (LcmCache Cache, TransduceFormsIntent Intent, TransduceFormsPlan Plan)? _last;
 
     private static TransduceFormsPlan PlanFor(LcmCache cache, TransduceFormsIntent intent)

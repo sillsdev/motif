@@ -29,7 +29,27 @@ public static partial class ProposalCommands
     /// An unknown verb is refused as <c>draft.invalid</c>. A second edit of an earlier request's target replaces
     /// that earlier edit; only within one batch is a second edit of the same target refused.
     /// </remarks>
-    public static CommandOutcome<ComposedOperationsResponse> ComposeIntent(ComposeIntentRequest request) =>
+    public static CommandOutcome<ComposedOperationsResponse> ComposeIntent(ComposeIntentRequest request)
+    {
+        var outcome = ComposeIntentCore(request);
+        if (outcome.Succeeded && DraftComposers.TryGetValue(request.Verb, out var composer))
+        {
+            using var document = JsonDocument.Parse(request.IntentJson);
+            if (composer.DraftRationale(document.RootElement) is { } text) SetRationaleIfNone(request, text);
+        }
+        return outcome;
+    }
+
+    // One Rationale for the whole Draft, never over the author's own, however the composer was reached.
+    private static void SetRationaleIfNone(ComposeIntentRequest request, string text)
+    {
+        var shown = Show(new ShowProposalRequest(request.FwDataPath, request.ProductVersion, request.DraftName));
+        if (!shown.Succeeded || !string.IsNullOrWhiteSpace(shown.Value!.Rationale?.Markdown)) return;
+        _ = ProposalTexts.SetRationale(new SetRationaleRequest(
+            request.FwDataPath, request.ProductVersion, shown.Value.ProposalId, text));
+    }
+
+    private static CommandOutcome<ComposedOperationsResponse> ComposeIntentCore(ComposeIntentRequest request) =>
         ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
         {
             try

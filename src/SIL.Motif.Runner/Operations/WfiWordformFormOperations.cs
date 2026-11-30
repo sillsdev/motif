@@ -26,7 +26,9 @@ public static class WfiWordformFormOperationKinds
     internal static void Register()
     {
         OperationKindRegistry.Register(SetForm);
-        OperationHandlerRegistry.Register(SetForm, WfiWordformFormSetHandler.Instance);
+        OperationHandlerRegistry.Register(SetForm, WfiWordformFormSetHandler.Instance,
+            new FieldWriteCapability("WfiWordform", "Form", RecordWriteVerb.SetAlternative)
+            { Payload = FieldWritePayload.Generic });
         OperationSlotRegistry.RegisterAlternative(SetForm, SnapshotFields.WfiWordformForm);
     }
 #pragma warning restore CA2255
@@ -40,7 +42,7 @@ public static class WfiWordformFormSetPayload
         var kind = WfiWordformFormOperationKinds.SetForm;
         ClosedPayloadParsing.RequireObject(after, kind);
         ClosedPayloadParsing.RejectUnknownProperties(after, ["ws", "text"], kind);
-        return (ClosedPayloadParsing.GetRequiredString(after, "ws", kind),
+        return (VernacularWritingSystemPayload.Canonical(ClosedPayloadParsing.GetRequiredString(after, "ws", kind)),
             ClosedPayloadParsing.GetRequiredString(after, "text", kind));
     }
 }
@@ -79,10 +81,7 @@ internal sealed class WfiWordformFormSetHandler : IOperationHandler
 
     private const string NoOwner = "none";
 
-    /// <summary>
-    /// The wordform's alternatives plus the owner of <paramref name="text"/> in <paramref name="tag"/>, compared as
-    /// NFD as LCM stores it, so a duplicate that appears after a Dry Run is drift and refuses the Apply.
-    /// </summary>
+    // The alternatives plus the NFD owner of the text in the ws, so a later duplicate is footprint drift.
     private static Dictionary<string, string> ReadField(LcmCache cache, IWfiWordform wordform, string tag, string text)
     {
         var values = new Dictionary<string, string>(MultiAlternativesFieldSnapshotting.ReadAlternatives(cache, wordform.Form),

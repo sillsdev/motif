@@ -175,7 +175,7 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
     public void ForTheCommandWriteStagesOneDraftThatAnApplyFills()
     {
         var (cache, from) = ProjectWithTarget();
-        var seeded = Seed(cache, from, [("tamil", null), .. Enumerable.Range(0, 200).Select(index => ($"word{index}", (string?)null))], null);
+        var seeded = Seed(cache, from, [("tamil", null), .. Enumerable.Range(0, 200).Select(index => ($"{TamilLike[index % TamilLike.Length]}{index}", (string?)null))], null);
         new FwDataProjectLoader().Save(cache);
         var path = cache.ProjectId.Path;
         var version = SIL.Motif.Host.MotifProductVersion.CurrentText;
@@ -201,18 +201,54 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
             stored = envelope;
             json = record.ProposalJson!;
         }
-        // 90,000 wordforms must not put tens of megabytes in the Draft: one write is its id, kind, target and text only.
+        // One write is its id, kind, target and text only; 90,000 wordforms must stay in the low tens of megabytes.
         var bytesPerOperation = Encoding.UTF8.GetByteCount(json) / stored.Operations.Count;
-        Assert.True(bytesPerOperation < 300, $"{bytesPerOperation} bytes per operation");
+        Assert.True(bytesPerOperation < 350, $"{bytesPerOperation} bytes per operation");
         Assert.Equal(written.Value.Filled, stored.Operations.Count);
         Assert.All(stored.Operations, operation => Assert.Null(operation.Rationale));
         ProposalApplier.Apply(cache, stored, ScratchDryRun.Of(cache, stored).Anchor, "motif-tests");
         Assert.Equal("TAMIL", seeded.Wordforms[0].Form.get_String(cache.WritingSystemFactory.GetWsFromStr("ta-Latn")).Text);
     }
 
+    private static readonly string[] TamilLike = ["kaṭaiyai", "koṇṭu", "maṉitaṉ", "tamiḻ"];
+
+    [Fact]
+    public void ComposingTheTransduceVerbAloneSetsTheDraftRationaleOnceAndNeverOverAnAuthors()
+    {
+        var (cache, from) = ProjectWithTarget();
+        Seed(cache, from, [("tamil", null)], null);
+        new FwDataProjectLoader().Save(cache);
+        var path = cache.ProjectId.Path;
+        var version = SIL.Motif.Host.MotifProductVersion.CurrentText;
+        var intent = $$"""{"from":"{{from}}","to":"ta-Latn","converter":"Any-Upper"}""";
+        foreach (var draft in new[] { "bare", "authored" })
+            Assert.True(ProposalCommands.New(new(path, version, draft, "Fill ta-Latn")).Succeeded);
+        var proposal = ProposalCommands.Show(new(path, version, "authored")).Value!.ProposalId;
+        Assert.True(ProposalTexts.SetRationale(new(path, version, proposal, "My own words.")).Succeeded);
+
+        Assert.True(ProposalCommands.ComposeIntent(new(path, version, "bare", "compose-transduce-forms", intent)).Succeeded);
+        Assert.True(ProposalCommands.ComposeIntent(new(path, version, "authored", "compose-transduce-forms", intent)).Succeeded);
+
+        Assert.Contains("Any-Upper", ProposalCommands.Show(new(path, version, "bare")).Value!.Rationale!.Markdown, StringComparison.Ordinal);
+        Assert.Equal("My own words.", ProposalCommands.Show(new(path, version, "authored")).Value!.Rationale!.Markdown);
+    }
+
+    [Fact]
+    public void AWordformWriteNamesItsWritingSystemInCanonicalForm()
+    {
+        var (cache, _) = ProjectWithTarget();
+        var word = Seed(cache, "ta-Latn", [("x", null)], null).Wordforms[0];
+        var write = new OperationEnvelope(CanonicalId.Mint(), SIL.Motif.Runner.Operations.WfiWordformFormOperationKinds.SetForm,
+            target: CanonicalId.FromGuid(word.Guid), after: System.Text.Json.JsonSerializer.SerializeToElement(new { ws = "ta-latn", text = "y" }));
+        Assert.Equal(("ta-Latn", "y"), SIL.Motif.Runner.Operations.WfiWordformFormSetPayload.Parse(write.After!.Value));
+        var proposal = new Proposal(new Dictionary<string, string> { ["grammar"] = "1.0" }, CanonicalId.Mint(), null, [write]);
+        ProposalApplier.Apply(cache, proposal, ScratchDryRun.Of(cache, proposal).Anchor, "motif-tests");
+        Assert.Equal("y", word.Form.get_String(cache.WritingSystemFactory.GetWsFromStr("ta-Latn")).Text);
+    }
+
     private sealed record Seeded(IWfiWordform[] Wordforms, IPhCode Code, IMoStemAllomorph? Allomorph);
 
-    /// <summary>Adds wordforms (source, optional existing target), one phoneme with one code, and optionally an alternate form.</summary>
+    // Adds wordforms (source, optional target), one phoneme with a code, and optionally an alternate form.
     private static Seeded Seed(LcmCache cache, string from, (string Source, string? Target)[] words, string? code, string? allomorph = null)
     {
         var fromWs = cache.WritingSystemFactory.GetWsFromStr(from);

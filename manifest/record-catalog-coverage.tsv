@@ -1473,7 +1473,7 @@ ComputedFields	LexEntry	head-word	LexEntry.HeadWord	ClearRich	none	ComputedField
 # Handler	analysis/wfiMorphBundle/setMsa	WfiMorphBundle	Msa	Set	Forbidden	-		Unspecified	False
 # Handler	analysis/wfiWordform/clearSpellingStatus	WfiWordform	SpellingStatus	Clear	Forbidden	-		Unspecified	False
 # Handler	analysis/wfiWordform/createAnalyses	WfiWordform	Analyses	AddObject	Forbidden	-	WfiAnalysis	Unspecified	False
-# Handler	analysis/wfiWordform/setForm	(no direct field edit)
+# Handler	analysis/wfiWordform/setForm	WfiWordform	Form	SetAlternative	Forbidden	-		Unspecified	False
 # Handler	analysis/wfiWordform/setSpellingStatus	WfiWordform	SpellingStatus	Set	Forbidden	-		Unspecified	False
 # Handler	customField/addReference	CustomField	ReferenceCollection	AddReference	Forbidden	-		Unspecified	False
 # Handler	customField/clearAlternative	CustomField	MultiString	ClearRich	Forbidden	-		Unspecified	False

@@ -51,7 +51,7 @@ public sealed class ScriptConverter : IDisposable
         FwDataProjectLoader.Init();
         try
         {
-            // The ICU data is staged by Init above, so the normalizer is made here, never by a static initialiser that could run first.
+            // Init has staged the ICU data; a static initialiser could run before it.
             return new ScriptConverter(trimmed, Transliterator.CreateInstance(trimmed),
                 Normalizer2.GetInstance(null, "nfc", Normalizer2.Mode.COMPOSE));
         }
