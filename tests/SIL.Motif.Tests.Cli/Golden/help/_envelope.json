@@ -100,6 +100,12 @@
           "summary": "Asks PanGloss to generate every form of a root, alone or with the morphemes you list, and shows e...",
           "gate": "Released",
           "helpTopic": "motif help forms explain"
+        },
+        {
+          "name": "forms transduce",
+          "summary": "Fills one vernacular writing system\u0027s forms from another\u0027s with an ICU transliterator such as Tam...",
+          "gate": "Released",
+          "helpTopic": "motif help forms transduce"
         }
       ]
     },
