@@ -13,9 +13,9 @@ Motif helps you understand and improve a FieldWorks grammar using your own texts
 
 Diagnostics, including parser trace and grammar warnings, is available behind a switch. Motif works with your saved FieldWorks project; review changes before applying them.
 
-Planned: a Corpus concept beyond single Texts, for harvesting affixes and patterns at scale with corpus-wide filters, queries and Trials (see [getting text into Motif](docs/corpus-ingestion.md)).
+The window has a read-only Corpus viewer (Corpus menu) for browsing a project's corpora, their documents, wordforms and source contexts, and Guide evidence run lines resolve corpus files against the project folder; the viewer's boundaries are marked interim. Planned, not yet built: corpus-wide filters, queries and Trials for harvesting affixes and patterns at scale (see [getting text into Motif](docs/corpus-ingestion.md)). When a word does not parse, the word panel's trace explains why not, and a refused why-not request is reported in plain words (five refusal codes) rather than as a raw error.
 
-Planned, not yet shipped: the window is being redesigned with the Grammar Guide at the centre and the advanced tools under Diagnostics ([ADR 0001](docs/adr/0001-people-work-through-five-things-diagnostics-are-behind-a-switch.md)).
+Planned, not yet shipped: the window is being redesigned so the Grammar Guide is its centre and the advanced tools sit under Diagnostics, to help a normal user make progress ([ADR 0001](docs/adr/0001-people-work-through-five-things-diagnostics-are-behind-a-switch.md)).
 
 For the case for the whole effort, see the [pitch](docs/pitch/README.md).
 
