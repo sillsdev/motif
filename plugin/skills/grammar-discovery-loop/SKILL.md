@@ -25,6 +25,10 @@ the Grammar Guide and comment on the Proposals that change them (the Guide takes
 **Sources.** The default is no dictionary or reference grammar. The evidence is the New Testament (split into a
 discovery set, a held-out set nobody mines, and a small dev set), the live grammar, and speakers.
 
+**Questions the corpus can answer.** Before you write a script, look the question up in
+[references/question-command-table.md](references/question-command-table.md): each row is a lane question, the
+Motif command that answers it, and the Help page. No Python in lanes.
+
 ## Steps
 
 0. **Orthography and segments (abugidas and other scripts with combining signs).** Settle the segment inventory
