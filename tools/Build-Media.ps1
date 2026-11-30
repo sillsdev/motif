@@ -9,7 +9,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $repositoryRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-$configurationRoot = Join-Path $repositoryRoot "bin\$Configuration"
+$configurationRoot = Join-Path $repositoryRoot (Join-Path 'bin' $Configuration)
 $mediaRoot = Join-Path $configurationRoot 'media'
 $screenshotsRoot = Join-Path $mediaRoot 'screenshots'
 $walkthroughOutput = Join-Path $mediaRoot 'walkthroughs'
@@ -35,7 +35,9 @@ function Invoke-Native {
     param([string] $File, [string[]] $Arguments)
 
     $command = $File
-    if ($File -eq 'npm') {
+    # Windows runs npm through its npm.cmd shim; elsewhere (and in Windows PowerShell 5.1, which lacks $IsWindows) npm is found as is.
+    $onWindows = $PSVersionTable.PSVersion.Major -lt 6 -or $IsWindows
+    if ($File -eq 'npm' -and $onWindows) {
         $windowsShim = Get-Command 'npm.cmd' -CommandType Application -ErrorAction SilentlyContinue |
             Select-Object -First 1
         if ($windowsShim) {

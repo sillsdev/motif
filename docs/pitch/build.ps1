@@ -27,6 +27,18 @@ function Get-OutputName([string] $deck) {
 
 $marpBase = @('--yes', '@marp-team/marp-cli@4')
 $marpOptions = @('--theme', 'theme/pitch.css', '--html', '--allow-local-files')
+# On Windows Marp finds Edge or Chrome itself. On Linux there is usually neither, so use CHROME_PATH, or the
+# chrome-headless-shell that README.md's one-time setup puts under ~/.cache/motif-pitch.
+$onWindows = $PSVersionTable.PSVersion.Major -lt 6 -or $IsWindows
+if (-not $onWindows) {
+    $browser = $env:CHROME_PATH
+    if (-not $browser) {
+        $cache = Join-Path ([Environment]::GetFolderPath('UserProfile')) '.cache/motif-pitch/chrome-headless-shell'
+        $browser = Get-ChildItem -Path $cache -Recurse -File -Filter 'chrome-headless-shell' -ErrorAction SilentlyContinue |
+            Sort-Object FullName | Select-Object -Last 1 -ExpandProperty FullName
+    }
+    if ($browser) { $marpOptions += @('--browser-path', $browser) }
+}
 New-Item -ItemType Directory -Force dist | Out-Null
 # The HTML build references art/ relatively, so it travels with the output.
 Copy-Item -Recurse -Force art dist/
