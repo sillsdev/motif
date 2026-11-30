@@ -297,6 +297,7 @@ public static class MotifMcpServer
             ? ResultShaper.Concise(outcome.Value, limit) : outcome.Value;
         var envelope = new JsonObject { ["ok"] = true, ["result"] = value?.DeepClone() };
         if (outcome.Next is not null) envelope["next"] = outcome.Next;
+        OutputText.NfcTree(envelope);
         var text = envelope.ToJsonString(Json);
         var content = new List<ContentBlock> { new TextContentBlock { Text = outcome.Next is null ? text : text + "\nNext: " + outcome.Next } };
         if (tool.Tool.Name is "motif_trial" or "motif_difference")

@@ -14,7 +14,7 @@ public static class ReviewJson
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         PropertyNameCaseInsensitive = false,
         NumberHandling = JsonNumberHandling.Strict,
-        Converters = { new ReviewBaselineTokenConverter() },
+        Converters = { new NfcStringJsonConverter(), new ReviewBaselineTokenConverter() },
     };
 
 }

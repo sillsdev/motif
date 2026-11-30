@@ -20,7 +20,7 @@ Each word in the Assessment Selection has one record from the batch pass:
 
 | Field | What it holds |
 |---|---|
-| `word` | The parsed surface form in NFC (composed Unicode). |
+| `word` | The parsed surface form in NFC (composed Unicode), in every file and `--json` output Motif writes. Motif matches words in NFD internally and accepts a word you give it in either form (ADR 0037). |
 | `outcome` | The outcome recorded by PanGloss, such as `analysed`, `no-analysis`, `capped`, `timed-out`, or `refused`. |
 | `signature` | PanGloss's opaque analysis signature, unchanged when it recorded one. |
 | `refusal` | For a refused word, the parser refusal `code` and its `reason`. |

@@ -77,8 +77,11 @@ public sealed class GdrScriptsRoundTripTests(PristineProjectFixture pristine) : 
         return path;
     }
 
-    // FieldWorks stores and shows text decomposed (NFD), so what comes back is the NFD of what went in.
+    // FieldWorks stores text decomposed (NFD), so what the project holds is the NFD of what went in.
     private static string D(string text) => text.Normalize(NormalizationForm.FormD);
+
+    // Motif shows text composed (NFC), as FieldWorks saves it, whichever form went in (ADR 0037).
+    private static string C(string text) => text.Normalize(NormalizationForm.FormC);
 
     private static void Same(string expected, string actual) =>
         Assert.True(expected == actual, "expected " + System.Text.Json.JsonSerializer.Serialize(expected) +
@@ -165,7 +168,7 @@ public sealed class GdrScriptsRoundTripTests(PristineProjectFixture pristine) : 
         Apply(path);
 
         // FieldWorks stores text decomposed, so it comes back as the NFD of what was written.
-        Same(D(markdown), await ShowAsync(path, "GDR-2"));
+        Same(C(markdown), await ShowAsync(path, "GDR-2"));
         var held = FromLcm(path, "GDR-2");
         Same(D(TamilTitle), held.Title);
         foreach (var conjunct in Conjuncts.Split(' '))
@@ -209,7 +212,7 @@ public sealed class GdrScriptsRoundTripTests(PristineProjectFixture pristine) : 
     }
 
     [Fact]
-    public async Task AnNfdFileRoundTripsByteExactWhileAnNfcFileComesBackDecomposed()
+    public async Task AnNfdFileIsHeldDecomposedAndShownComposed()
     {
         var path = Project();
         // Two-part Tamil vowel signs are the letters whose NFC and NFD forms differ.
@@ -224,7 +227,7 @@ public sealed class GdrScriptsRoundTripTests(PristineProjectFixture pristine) : 
         var held = FromLcm(path, "GDR-2");
         Same(nfd, held.Title);
         Same(nfd, held.Paragraphs.Single().Single().Split('|')[0]);
-        Same(markdown, await ShowAsync(path, "GDR-2"));
+        Same(C(markdown), await ShowAsync(path, "GDR-2"));
     }
 
     [Fact]
@@ -238,7 +241,7 @@ public sealed class GdrScriptsRoundTripTests(PristineProjectFixture pristine) : 
         await EditAsync(path, "GDR-2", markdown);
         Apply(path);
 
-        Same(D(markdown), await ShowAsync(path, "GDR-2"));
+        Same(C(markdown), await ShowAsync(path, "GDR-2"));
         var held = FromLcm(path, "GDR-2").Paragraphs;
         Assert.Equal(["مرحبا بالعالم|ar"], held[0]);
         Assert.Equal(["English |en", "كتاب|ar", " then |en", D("புத்தகம்") + "|ta", " and ASCII.|en"], held[1]);
@@ -264,7 +267,7 @@ public sealed class GdrScriptsRoundTripTests(PristineProjectFixture pristine) : 
         Assert.Equal(["Table Header", "Table Row", "Table Row"], held.Styles);
         Assert.Contains(D("புத்தகம்") + "|ta", held.Paragraphs[1]);
         Assert.Contains(D("வினைச்சொல்") + "|ta", held.Paragraphs[2]);
-        Same(D(markdown), await ShowAsync(path, "GDR-2"));
+        Same(C(markdown), await ShowAsync(path, "GDR-2"));
     }
 
     [Fact]
@@ -278,7 +281,7 @@ public sealed class GdrScriptsRoundTripTests(PristineProjectFixture pristine) : 
         await EditAsync(path, "GDR-2", markdown);
         Apply(path);
 
-        Same(D(markdown), await ShowAsync(path, "GDR-2"));
+        Same(C(markdown), await ShowAsync(path, "GDR-2"));
         var check = await CliProcess.RunAsync(_root, null, true, "guide", "check", "--project", path, "--json", "--autonomous");
         Assert.True(check.ExitCode == 0, check.Error + check.Output);
         Assert.DoesNotContain("fwmd.", check.Output, StringComparison.Ordinal);

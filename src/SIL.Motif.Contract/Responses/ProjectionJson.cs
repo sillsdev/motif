@@ -20,6 +20,7 @@ public static class ProjectionJson
         // Names not ordinals, domain converters first so JobStatus stays "queued" rather than "Queued".
         Converters =
         {
+            new NfcStringJsonConverter(),
             new SIL.Motif.Contract.Jobs.JobStatusJsonConverter(),
             new SIL.Motif.Contract.Jobs.JobFailureCategoryJsonConverter(),
             new JsonStringEnumConverter(),
