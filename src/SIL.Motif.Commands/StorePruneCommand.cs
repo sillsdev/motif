@@ -102,7 +102,7 @@ public static class StorePruneCommand
                     cancellationToken, progress, byteBudget);
                 removed += AssessmentRetention.SweepSupersededTrials(connection, transaction, lease, out var supersededRuns);
                 removedInvocations = [.. removedInvocations, .. supersededRuns];
-                var closed = ClosedProposalEvidence.Evict(connection, transaction, lease, cancellationToken);
+                var closed = ClosedProposalEvidence.Evict(connection, transaction, lease, roots, fullPass: sweepUserData);
                 removed += closed.Assessments;
                 removedInvocations = [.. removedInvocations, .. closed.RemovedInvocations];
                 closedEvicted = closed;
@@ -111,7 +111,8 @@ public static class StorePruneCommand
                 transaction.Commit();
             }
             var sidecars = ClosedProposalEvidence.SweepFiles(database);
-            var schemaBackups = StoreBackupRetention.RemoveSchemaBackups(database.FullPath, MotifSchema.CurrentSchema);
+            var schemaBackups = StoreBackupRetention.RemoveSchemaBackups(database.FullPath,
+                StoreBackups.BackupsRoot(database.FullPath, project), StoreBackups.PreUpgrade, MotifSchema.CurrentSchema);
             // A stopped sweep committed whole removals; the rest wait for the next prune, so skip the slow compaction.
             var stopped = cancellationToken.IsCancellationRequested;
             var root = managedRoot ?? RunnerOptions.ResolveRoot();

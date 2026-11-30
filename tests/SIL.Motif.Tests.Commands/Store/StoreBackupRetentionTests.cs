@@ -167,24 +167,29 @@ public sealed class StoreBackupRetentionTests : IDisposable
     }
 
     [Fact]
-    public void LeftoverSchemaBakFilesAreRemovedWithTheirPartsExceptNewerAndUnverifiedOnes()
+    public void ASchemaBakGoesOnlyWhenAVerifiedFolderOfTheSameOrANewerSchemaCoversItAndNewerOrUnverifiedOnesStay()
     {
         var store = Path.Combine(_root, "project.motif.db");
         Directory.CreateDirectory(_root);
         var old = store + ".schema60.bak";
         var second = store + ".schema70.bak2";
+        var uncovered = store + ".schema75.bak";
         var newer = store + ".schema500.bak";
         var unverified = store + ".schema61.bak";
-        foreach (var file in new[] { old, old + "-wal", old + "-shm", second, newer, unverified, unverified + StoreBackupRetention.UnverifiedMarker })
+        foreach (var file in new[] { old, old + "-wal", old + "-shm", second, uncovered, newer, unverified, unverified + StoreBackupRetention.UnverifiedMarker })
             File.WriteAllBytes(file, new byte[10]);
 
-        var (removed, bytes) = StoreBackupRetention.RemoveSchemaBackups(store, 79);
+        Assert.Empty(StoreBackupRetention.RemoveSchemaBackups(store, _root, "pre-upgrade", 79).Removed);
+
+        Make("20261103T000000000Z", schema: 70);
+        var (removed, bytes) = StoreBackupRetention.RemoveSchemaBackups(store, _root, "pre-upgrade", 79);
 
         Assert.Equal(2, removed.Count);
         Assert.Equal(40, bytes);
         Assert.False(File.Exists(old));
         Assert.False(File.Exists(old + "-wal"));
         Assert.False(File.Exists(second));
+        Assert.True(File.Exists(uncovered));
         Assert.True(File.Exists(newer));
         Assert.True(File.Exists(unverified));
     }

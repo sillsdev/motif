@@ -34,7 +34,8 @@ public sealed class ClosedProposalEvidenceTests : IDisposable
     {
         var live = Seed(status);
 
-        var eviction = Evict();
+        var eviction = Evict(fullPass: true);
+        ClosedProposalEvidence.SweepFiles(_database);
 
         Assert.Equal(0, eviction.Proposals);
         Assert.True(live.Survives(this));
@@ -46,7 +47,8 @@ public sealed class ClosedProposalEvidenceTests : IDisposable
         var draft = Seed("rejected");
         Execute($"UPDATE Proposals SET DraftName = 'd' WHERE ProposalId = '{draft.Proposal.Value}';");
 
-        Evict();
+        Evict(fullPass: true);
+        ClosedProposalEvidence.SweepFiles(_database);
 
         Assert.True(draft.Survives(this));
     }
@@ -77,7 +79,8 @@ public sealed class ClosedProposalEvidenceTests : IDisposable
         var applied = Enumerable.Range(0, 5).Select(index =>
         {
             var seeded = Seed("applied");
-            Execute($"INSERT INTO AppliedIndex (ProposalId, IntentDigest, AppliedUtc) VALUES ('{seeded.Proposal.Value}', 'x', '2026-01-0{index + 1}T00:00:00Z');");
+            Execute($"INSERT INTO Receipts (ReceiptId, ProposalId, IntentDigest, ReceiptJson, RecordedUtc) VALUES " +
+                $"('receipt-{index}', '{seeded.Proposal.Value}', 'x', '{{}}', '2026-01-0{index + 1}T00:00:00Z');");
             return seeded;
         }).ToArray();
 
@@ -134,7 +137,7 @@ public sealed class ClosedProposalEvidenceTests : IDisposable
     }
 
     [Fact]
-    public void LiveEvidenceAloneOverTheSidecarTargetIsReportedNotEvicted()
+    public void ASidecarSweepIsOverBudgetOnlyAboveTheTargetAndNeverEvictsLiveFiles()
     {
         var live = Seed("proposed");
 
@@ -143,15 +146,120 @@ public sealed class ClosedProposalEvidenceTests : IDisposable
         Assert.False(sweep.OverBudget);
         Assert.True(sweep.BytesKept > 0);
         Assert.True(live.Survives(this));
+        Assert.False(new SidecarSweep(0, ClosedProposalEvidence.SidecarBudgetBytes).OverBudget);
         Assert.True(new SidecarSweep(0, ClosedProposalEvidence.SidecarBudgetBytes + 1).OverBudget);
     }
 
-    private ClosedEvidenceEviction Evict()
+    [Fact]
+    public void ASecondPassOverAnEvictedStoreFindsNothingAndRemovesNothing()
+    {
+        Seed("withdrawn");
+        Evict();
+        ClosedProposalEvidence.SweepFiles(_database);
+
+        var again = Evict();
+        var sweep = ClosedProposalEvidence.SweepFiles(_database);
+
+        Assert.Equal((0, 0, 0), (again.Proposals, again.Jobs, again.Assessments));
+        Assert.Equal(0, sweep.BytesRemoved);
+    }
+
+    [Fact]
+    public void AClosedAssessmentACitedLiveTrialInputNeedsStays()
+    {
+        var closed = Seed("rejected");
+        var live = Seed("proposed");
+        var proposalJson = System.Text.Json.JsonSerializer.Serialize(new { proposalId = live.Proposal.Value });
+        var input = System.Text.Json.JsonSerializer.Serialize(new { proposalJson, baselineAssessmentIds = new[] { closed.Before } });
+        new JobRepository(_database).Create("live-second", "project", "trial", input, "2026-01-02T00:00:00Z");
+
+        Evict();
+
+        Assert.Contains(closed.Before, Ids("SELECT AssessmentId FROM Assessments;"));
+        Assert.DoesNotContain(closed.After, Ids("SELECT AssessmentId FROM Assessments;"));
+    }
+
+    [Fact]
+    public void AClosedAssessmentALiveReviewReportCitesStays()
+    {
+        var closed = Seed("rejected");
+        var live = Seed("proposed");
+        Execute($"UPDATE ReviewReports SET InputReferencesJson = '[\"{closed.Before}\"]' WHERE ProposalId = '{live.Proposal.Value}';");
+
+        Evict();
+
+        Assert.Contains(closed.Before, Ids("SELECT AssessmentId FROM Assessments;"));
+    }
+
+    [Fact]
+    public void AClosedAssessmentAReceiptNamesStays()
+    {
+        var closed = Seed("withdrawn");
+        Execute($"INSERT INTO Receipts (ReceiptId, ProposalId, IntentDigest, ReceiptJson, RecordedUtc) VALUES " +
+            $"('r', '{closed.Proposal.Value}', 'x', '{{\"assessmentIds\":[\"{closed.Before}\"]}}', '2026-01-01T00:00:00Z');");
+
+        Evict();
+
+        Assert.Equal([closed.Before], Ids("SELECT AssessmentId FROM Assessments;"));
+    }
+
+    [Fact]
+    public void AnOrdinaryPassLeavesAnAssessmentAPinReleasedLaterToTheFullPass()
+    {
+        var closed = Seed("rejected");
+        Execute($"INSERT INTO AssessmentPins VALUES ('{closed.Before}', 'person', '2026-01-01T00:00:00Z');");
+        Evict();
+        Execute("DELETE FROM AssessmentPins;");
+
+        var ordinary = Evict();
+        var full = Evict(fullPass: true);
+
+        Assert.Equal(0, ordinary.Assessments);
+        Assert.Equal(1, full.Assessments);
+        Assert.Equal(1, full.Proposals);
+        Assert.Empty(Ids("SELECT AssessmentId FROM Assessments;"));
+    }
+
+    [Fact]
+    public void AnActiveTrialsReviewReportIsNotRemoved()
+    {
+        var closed = Seed("withdrawn");
+        Execute($"UPDATE Jobs SET Status = 'running' WHERE JobId = '{closed.Job}';");
+
+        Evict();
+
+        Assert.Equal(1, Count("ReviewReports", "ProposalId", closed.Proposal.Value));
+    }
+
+    [Fact]
+    public void ACompletedTrialReleasesClosedEvidenceThroughTheTrialRetention()
+    {
+        var closed = Seed("rejected");
+        var live = Seed("proposed");
+        using var lease = ProjectParseLease.TryAcquire(_database)!;
+
+        var released = SupersededTrialRetention.Run(_database, lease, Path.Combine(_root, "worker-root"));
+
+        Assert.Equal(2, released.Assessments);
+        Assert.True(closed.Gone(this));
+        Assert.True(live.Survives(this));
+    }
+
+    [Fact]
+    public void ARetentionPassWithNothingToReleaseReportsZero()
+    {
+        Seed("proposed");
+        using var lease = ProjectParseLease.TryAcquire(_database)!;
+
+        Assert.Equal((0, 0), SupersededTrialRetention.Run(_database, lease, Path.Combine(_root, "worker-root")));
+    }
+
+    private ClosedEvidenceEviction Evict(bool fullPass = false)
     {
         using var lease = ProjectParseLease.TryAcquire(_database)!;
         using var connection = _database.OpenConnection();
         using var transaction = connection.BeginTransaction();
-        var eviction = ClosedProposalEvidence.Evict(connection, transaction, lease);
+        var eviction = ClosedProposalEvidence.Evict(connection, transaction, lease, [], fullPass);
         transaction.Commit();
         return eviction;
     }

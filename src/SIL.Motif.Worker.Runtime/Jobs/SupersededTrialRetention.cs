@@ -31,10 +31,10 @@ internal static class SupersededTrialRetention
         {
             removed = AssessmentRetention.SweepSupersededTrials(connection, transaction, lease, out invocations,
                 cancellationToken);
-            closed = ClosedProposalEvidence.Evict(connection, transaction, lease, cancellationToken);
+            closed = ClosedProposalEvidence.Evict(connection, transaction, lease, []);
             transaction.Commit();
         }
-        if (closed.Jobs > 0) ClosedProposalEvidence.SweepFiles(database, cancellationToken);
+        if (closed.ExportKeys.Count > 0) ClosedProposalEvidence.SweepFiles(database, cancellationToken);
         removed += closed.Assessments;
         if (removed == 0) return (0, 0);
         var cache = new StatsCacheStore(WorkspaceOwnership.Bootstrap(workerRoot), database.FullPath);

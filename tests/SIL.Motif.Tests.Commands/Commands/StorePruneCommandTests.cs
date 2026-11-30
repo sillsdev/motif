@@ -191,6 +191,74 @@ public sealed class StorePruneCommandTests : IDisposable
         Assert.True(RefusalCatalog.Specs.ContainsKey(RefusalCodes.AssessmentExpired));
     }
 
+    [Fact]
+    public void PruneReleasesAClosedProposalsTrialEvidenceAndItsFiles()
+    {
+        var project = Path.Combine(_root, "closed.fwdata");
+        File.WriteAllText(project, "fixture");
+        string export = "";
+        var seeded = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, _) =>
+        {
+            Execute(database, "INSERT INTO Proposals (ProposalId, Status) VALUES ('closed', 'withdrawn'), ('live', 'proposed');");
+            var input = System.Text.Json.JsonSerializer.Serialize(new
+            {
+                proposalJson = System.Text.Json.JsonSerializer.Serialize(new { proposalId = "closed" }),
+            });
+            new SIL.Motif.Worker.Jobs.JobRepository(database).Create("job-closed", "project", "trial", input, "2026-01-01T00:00:00Z");
+            Execute(database, "UPDATE Jobs SET Status = 'completed' WHERE JobId = 'job-closed';");
+            var key = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes("job-closed")));
+            Execute(database, $"INSERT INTO Reports (ReportId, ReportJson, CreatedUtc, Kind) VALUES ('trial-export/{key}', " +
+                "'{\"proposalId\":\"closed\"}', '2026-01-01T00:00:00Z', 'trial-export-binding');");
+            var directory = MotifDatabase.TrialExportDirectory(database.FullPath);
+            Directory.CreateDirectory(directory);
+            export = Path.Combine(directory, key + "." + new string('e', 64) + ".json");
+            File.WriteAllText(export, "{}");
+            File.SetLastWriteTimeUtc(export, DateTime.UtcNow.AddDays(-2));
+            return CommandOutcome<string>.Success("seeded");
+        });
+        Assert.True(seeded.Succeeded, seeded.Refusal?.Message);
+
+        var result = StorePruneCommand.Run(new StorePruneRequest(project));
+
+        Assert.True(result.Succeeded, result.Refusal?.Message);
+        Assert.Equal(1, result.Value!.ClosedProposalsEvicted);
+        Assert.Equal(1, result.Value.TrialJobsRemoved);
+        Assert.True(result.Value.SidecarBytesRemoved > 0);
+        Assert.False(File.Exists(export));
+    }
+
+    [Fact]
+    public void PruneDeletesAnOldSchemaBakOnlyWhenAVerifiedBackupFolderCoversIt()
+    {
+        var project = Path.Combine(_root, "baks.fwdata");
+        File.WriteAllText(project, "fixture");
+        var seeded = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText,
+            (_, _) => CommandOutcome<string>.Success("seeded"));
+        Assert.True(seeded.Succeeded, seeded.Refusal?.Message);
+        var store = Path.Combine(_root, "baks.motif.db");
+        var bak = store + ".schema60.bak";
+        File.WriteAllBytes(bak, new byte[10]);
+
+        Assert.Equal(0, StorePruneCommand.Run(new StorePruneRequest(project)).Value!.SchemaBackupsRemoved);
+        Assert.True(File.Exists(bak));
+
+        var folder = Path.Combine(_root, "baks.motif-backups", "pre-upgrade-schema60-20261101T000000000Z");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, StoreBackups.ReceiptName), "{}");
+
+        Assert.Equal(1, StorePruneCommand.Run(new StorePruneRequest(project)).Value!.SchemaBackupsRemoved);
+        Assert.False(File.Exists(bak));
+    }
+
+    private static void Execute(MotifDatabase database, string sql)
+    {
+        using var connection = database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
+    }
+
     public void Dispose()
     {
         try { Directory.Delete(_root, recursive: true); }

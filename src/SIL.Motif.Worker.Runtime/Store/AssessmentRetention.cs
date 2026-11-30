@@ -195,11 +195,10 @@ internal static class AssessmentRetention
     /// after the transaction commits.
     /// </summary>
     public static int SweepClosedProposals(SqliteConnection connection, SqliteTransaction transaction,
-        ProjectParseLease lease, IReadOnlyCollection<string> proposalIds, out IReadOnlyList<string> removedInvocations,
-        CancellationToken cancellationToken = default)
+        ProjectParseLease lease, IReadOnlyCollection<string> proposalIds, IReadOnlyCollection<string> currentEvidence,
+        out IReadOnlyList<string> removedInvocations)
     {
         removedInvocations = [];
-        cancellationToken.ThrowIfCancellationRequested();
         lease.EnsureHeld(connection, transaction);
         if (proposalIds.Count == 0) return 0;
         var owners = proposalIds.ToHashSet(StringComparer.Ordinal);
@@ -212,7 +211,7 @@ internal static class AssessmentRetention
                 if (owners.Contains(reader.GetString(1))) removable.Add(reader.GetString(0));
         if (removable.Count == 0) return 0;
         var artifacts = new List<(string Artifact, string[] Requires)>();
-        var deleted = RemoveUnneeded(connection, transaction, removable, null, [], all, artifacts, cancellationToken, null, null);
+        var deleted = RemoveUnneeded(connection, transaction, removable, null, currentEvidence, all, artifacts, default, null, null);
         removedInvocations = artifacts.Where(entry => entry.Requires.All(deleted.Contains))
             .Select(entry => entry.Artifact).Distinct(StringComparer.Ordinal).ToArray();
         return deleted.Count;
