@@ -1,0 +1,8 @@
+{
+  "kind": "guide",
+  "code": "back-up-and-upgrade-the-store",
+  "slug": "back-up-and-upgrade-the-store",
+  "title": "Back up and upgrade the project store",
+  "description": "Motif keeps its own records for each project in a store beside the .fwdata file. The store holds your pending changes, Proposals, selections and measurements. It is not a copy of the FieldWorks project. These commands protect the store.",
+  "url": "https://motif-docs.pages.dev/guide/back-up-and-upgrade-the-store/"
+}

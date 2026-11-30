@@ -3,6 +3,6 @@
   "code": "ask-claude",
   "slug": "ask-claude",
   "title": "Working with Claude",
-  "description": "Claude is not in Motif\u0027s window. You work with Claude in Claude Desktop, through the MCP, and there is no Ask Claude action, Claude button or panel in Motif.",
+  "description": "You work with Claude in Claude Desktop, through the MCP. Motif\u0027s window has no Claude button or panel.",
   "url": "https://motif-docs.pages.dev/guide/ask-claude/"
 }

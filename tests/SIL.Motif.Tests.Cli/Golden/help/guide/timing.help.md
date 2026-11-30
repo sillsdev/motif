@@ -1,6 +1,6 @@
 # Speed by Rule
 
-Turn on **View → Diagnostics**, open **Diagnostics**, and choose **Speed by Rule**. This tab reads recorded rule work for the current parse and its contributing reruns. Opening it never starts a parse.
+Turn on **View → Diagnostics**, open **Diagnostics**, and choose **Speed by Rule**. This tab reads recorded rule work for the current parse and its contributing reruns. Opening it does not start a parse.
 
 Each count is the rule's recorded parser steps divided by the number of words that recorded parser work. The denominator states both the measured-word count and the requested word count. Motif does not turn milliseconds or statistics call counts into parser steps. Missing work or a missing denominator stays unavailable. The unattributed remainder is retained.
 

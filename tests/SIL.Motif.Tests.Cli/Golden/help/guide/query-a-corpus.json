@@ -1,0 +1,8 @@
+{
+  "kind": "guide",
+  "code": "query-a-corpus",
+  "slug": "query-a-corpus",
+  "title": "Query a corpus",
+  "description": "A corpus query asks what your texts show about your grammar. It can tell you which words carry an affix, how many words parse, and which words a change would lose. The query only reads. It does not change your project.",
+  "url": "https://motif-docs.pages.dev/guide/query-a-corpus/"
+}

@@ -9,13 +9,53 @@ motif query --corpus texts/ forms --where 'env([V] / # _ Stop) and tokens > 2' -
 
 `phon` and `env` need `--grammar <path>`, the grammar file `pangloss serve` loads; PanGloss segments the words with its surface character table and names the natural classes. Without it they are refused with `query.phon-needs-grammar`. Rows come by token count then form, `--limit` (default 100) keeps the first; a cut says `TRUNCATED`. The header counts the words the grammar cannot segment and lists a sample; `--json` writes `motif.query.corpus-forms.v1` with each row's `matches`. See `query forms` for the pattern language.
 
-`realizes(<morpheme>, attested)` finds the words that carry a morpheme in any surface form the grammar gives it. With `--grammar <path>`, PanGloss parses every word type of the corpus once with `batch --analyses --morph-spans` (PanGloss v0.34.0 or later; an older one is refused as `query.realizes-index-failed` with `needs-pangloss-v0.34.0`) and Motif keeps the result as a parse index under its cache folder (`SIL/Motif/cache/realizes-parse-index` in the user data folder), keyed by the grammar file, the corpus's word types and the PanGloss build; the first query writes "building parse index" to standard error and takes about a minute and a half on a large grammar, and later queries load the index in a few seconds. The index records, for each analysis, each morph's ids and the surface text PanGloss places it at, so a matching word gives the morpheme's own piece with nothing traced. A morph PanGloss could not place (a typed null such as `span_lost_by_rule`, `span_ambiguous_copy` or `compound_unsupported`), or whose spans do not add up to the word's surface, stands in as its whole word and the header says `piece_unplaced` or `piece_inconsistent`. With `--project <fwdata>`, Motif also reads that project's stored analyses (never writing it), and the forms from both sources are joined and labelled. The morpheme is `entry:msa` or one id (an analysis or form id), which need no project; a form such as `sfx:-an` (optionally led by `root:`, `pfx:` or `sfx:`) needs `--project` to name the entry.
+## Find the words that carry a morpheme: `realizes`
 
-The forms compile to one search over the words' surface text, anchored at the start for a prefix and the end for a suffix. The header says what was searched for, whether the set is complete, how many word types the parse index answered, how many pieces came from spans and how many words stand in whole, and that the search can over-match, because it reads characters and not the grammar's segments; each row names the forms it carries. A word the grammar cannot segment, a parse stopped at a limit, a word the batch gave no answer for and a missing or untrusted surface piece each make the set not complete, so `not realizes(...)` is refused as `query.realizes-negation-incomplete`. If PanGloss fails to parse the corpus, or what it wrote is malformed, the query is refused as `query.realizes-index-failed` with the error output or the line number. An unreadable cached index is deleted and rebuilt once, with a note on standard error, and the cache keeps the eight newest indexes. A morpheme found in no parsed word type is refused as `query.realizes-no-parses`. The tiers `possible` and `generated` parse and are refused as not yet available.
+`realizes(<morpheme>, <tier>)` finds the words that carry a morpheme in any surface form the grammar gives it. The tier says how Motif looks: `attested`, `possible` or `generated`. The tiers `possible` and `generated` are described below.
 
-`realizes(<id>, possible)` asks PanGloss which phonological rules can change the morpheme (`effects`), drops the rules its form rules out, and lists "These N rules can change M" with each rule's environment. It searches the words for the written form and for every surface variant it can compute by applying the rule's replacement, and, for a rule it cannot apply by hand, for PanGloss's own pattern for the rule's target, narrowed to the morpheme's edge. The morpheme must be named by `entry:msa` ids and the grammar must be given (`--grammar` or `--project`). The set is not complete, and `not realizes(...)` is refused, when a rule is unknown, unprintable, non-local or a metathesis, or the written form is only part of the morpheme.
+### `realizes(<morpheme>, attested)`
 
-`realizes(<id>, generated)` picks real roots (or affixes, for a stem) from the project's lexicon whose edge satisfies each rule environment, two per environment (three with `--thorough`), plus a control that triggers nothing, generates the morpheme on each with PanGloss, and reads the morpheme's own piece of each surface from the engine's morph spans. Where the engine cannot place the morpheme, the whole word stands in, labelled `whole-word`. Each surface carries the rules that fired and the test root. An environment no real root satisfies is named as uncovered and the set is not complete.
+With `--grammar <path>`, PanGloss parses every word type of the corpus once with `batch --analyses --morph-spans`. This needs PanGloss v0.34.0 or later. An older PanGloss is refused as `query.realizes-index-failed` with `needs-pangloss-v0.34.0`.
+
+Motif keeps the result as a parse index under its cache folder (`SIL/Motif/cache/realizes-parse-index` in the user data folder). The index is keyed by the grammar file, the corpus's word types and the PanGloss build. The first query writes "building parse index" to standard error and takes about a minute and a half on a large grammar. Later queries load the index in a few seconds.
+
+The index records, for each analysis, each morph's ids and the surface text PanGloss places it at. A matching word therefore gives the morpheme's own piece, with nothing traced.
+
+- PanGloss may not be able to place a morph. This happens with a typed null such as `span_lost_by_rule`, `span_ambiguous_copy` or `compound_unsupported`, or when the spans do not add up to the word's surface. The morph then stands in as its whole word, and the header says `piece_unplaced` or `piece_inconsistent`.
+- With `--project <fwdata>`, Motif also reads that project's stored analyses. It never writes them. The forms from both sources are joined and labelled.
+- The morpheme is `entry:msa` or one id (an analysis or form id). These need no project. A form such as `sfx:-an` needs `--project` to name the entry. It can start with `root:`, `pfx:` or `sfx:`.
+
+The forms compile to one search over the words' surface text. The search is anchored at the start for a prefix and at the end for a suffix. The header says:
+
+- what was searched for, and whether the set is complete;
+- how many word types the parse index answered;
+- how many pieces came from spans, and how many words stand in whole;
+- that the search can over-match, because it reads characters and not the grammar's segments.
+
+Each row names the forms it carries.
+
+Each of these makes the set not complete: a word the grammar cannot segment, a parse stopped at a limit, a word the batch gave no answer for, and a missing or untrusted surface piece. Motif then refuses `not realizes(...)` as `query.realizes-negation-incomplete`.
+
+Motif refuses the query in these cases:
+
+- PanGloss fails to parse the corpus, or what it wrote is malformed. The refusal is `query.realizes-index-failed`, with the error output or the line number.
+- No parsed word type holds the morpheme. The refusal is `query.realizes-no-parses`.
+
+Motif deletes an unreadable cached index and rebuilds it once, with a note on standard error. The cache keeps the eight newest indexes.
+
+### `realizes(<id>, possible)`
+
+This asks PanGloss which phonological rules can change the morpheme (`effects`). Motif drops the rules the morpheme's form rules out. It lists "These N rules can change M", with each rule's environment.
+
+Motif searches the words for the written form and for every surface variant it can compute by applying the rule's replacement. For a rule it cannot apply by hand, it searches for PanGloss's own pattern for the rule's target, narrowed to the morpheme's edge.
+
+Name the morpheme with `entry:msa` ids, and give the grammar with `--grammar` or `--project`. The set is not complete, and `not realizes(...)` is refused, when a rule is unknown, unprintable, non-local or a metathesis, or when the written form is only part of the morpheme.
+
+### `realizes(<id>, generated)`
+
+Motif picks real roots (or affixes, for a stem) from the project's lexicon whose edge satisfies each rule environment. It takes two per environment, or three with `--thorough`. It also adds a control that triggers nothing.
+
+Motif generates the morpheme on each root with PanGloss. It reads the morpheme's own piece of each surface from the engine's morph spans. Where the engine cannot place the morpheme, the whole word stands in, labelled `whole-word`. Each surface carries the rules that fired and the test root. If no real root satisfies an environment, Motif names it as uncovered, and the set is not complete.
 
 ## Which command answers my question
 
@@ -26,7 +66,21 @@ A lane question usually has a command here already, so no script is needed. The 
 With `--grammar <path>` the corpus is parsed once (the same cached parse index as `realizes`) and each word type gets its readings. Three things read them.
 
 - `readings` is a number column: `forms where 'readings > 3'`. `parse.state` then comes from the parse, not the word list: `parsed`, `none`, `capped`, `timed-out`, `unsegmentable` or `failed`. Rows show the reading count.
-- `--group-by cause` groups the matching words that have more than one reading by why, and returns `{groups:[{cause, detail?, benign, words, tokens, example:{word, readings:[{morphs:[{form, msa, text, entry, kind, gloss}]}]}}]}` (under `causes`). Each word gets its most specific cause, narrowest first: the structural kinds that any pair of its readings shows come first, then the kinds every differing pair must show, then the segmentation differences. In priority order: `lexicalised-vs-derived` (one reading has a single stem over a span another covers with a root plus derivational affixes), `same-morphs-reordered` (the same morphs in another order), `homophonous-affix` (readings differ only in inflectional affixes that spell the same but have different analyses, such as SM and OM; `benign:true`; a stem, a derivational affix or a morph of unknown class is never benign), `same-segmentation` (every reading cuts the word at the same places with the same text, and only the entry or analysis of some morphs differs; never benign; `detail` is `stems` for homograph roots, `affixes` when only affixes differ, `mixed` when both do or a class is unknown), `clitic-or-stem-split` (one reading has a single stem over a span another splits into several morphs, such as a stem and a clitic), `boundary-shift` (the same number of morphs cut at different places, or the same morphs at shifted spans), and `other`. A word with many homograph readings and one boundary-shifted reading is `boundary-shift`, the narrower claim. `--group-by cause` needs `--project <fwdata>` (or a `.fwdata` as `--grammar`): each morph then carries its entry, class and gloss, so a harmless homophone is told from a different root; without one it is refused with `query.readings-needs-project`.
+- `--group-by cause` groups the matching words that have more than one reading by why they differ. It returns `{groups:[{cause, detail?, benign, words, tokens, example:{word, readings:[{morphs:[{form, msa, text, entry, kind, gloss}]}]}}]}` under `causes`.
+
+  Each word gets its most specific cause, narrowest first. Motif first tests the structural kinds that any pair of the word's readings shows. Then it tests the kinds that every differing pair must show. Segmentation differences come last. In priority order the causes are:
+
+  - `lexicalised-vs-derived`: one reading has a single stem over a span that another reading covers with a root plus derivational affixes.
+  - `same-morphs-reordered`: the same morphs in another order.
+  - `homophonous-affix`: the readings differ only in inflectional affixes that spell the same but have different analyses, such as SM and OM. This cause is `benign:true`. A stem, a derivational affix or a morph of unknown class is never benign.
+  - `same-segmentation`: every reading cuts the word at the same places with the same text, and only the entry or analysis of some morphs differs. This cause is never benign. `detail` is `stems` for homograph roots, `affixes` when only affixes differ, and `mixed` when both do or a class is unknown.
+  - `clitic-or-stem-split`: one reading has a single stem over a span that another reading splits into several morphs, such as a stem and a clitic.
+  - `boundary-shift`: the same number of morphs cut at different places, or the same morphs at shifted spans.
+  - `other`.
+
+  A word with many homograph readings and one boundary-shifted reading is `boundary-shift`, the narrower claim.
+
+  `--group-by cause` needs `--project <fwdata>`, or a `.fwdata` as `--grammar`. Each morph then carries its entry, class and gloss, so a harmless homophone is told from a different root. Without a project the query is refused with `query.readings-needs-project`.
 - `only-via(entry:<guid>)` (JSON `{"only-via": {"entry": "<guid>"}}`) matches words that have a reading and whose every reading uses the morpheme; `msa:` and `form:` name an analysis or a form id. PanGloss's batch gives each morph its form and analysis ids but not its entry; an analysis belongs to exactly one entry, so `entry:` needs `--project` (or a `.fwdata` as `--grammar`) and is refused with `query.readings-needs-project` otherwise.
 - `--what-if-retire <id>[,<id>...]` (ids as `entry:`, `msa:`, `form:` or a bare id) lists, for the matching words, `readings`, `readingsVia`, `readingsOther`, `lost` (every reading goes) and `reduced` (some stay), with type and token totals. It is an estimate read from the cached reading sets and is labelled `estimate: true`: confirm with a Trial. Words with a finished parse are counted in `affected`, `lost` and `reduced`, and a `reduced` word lists the readings that stay as `alternative`. A word whose parse was capped or timed out goes in its own `capped` count and a word the batch gave no answer for in `failed`, so the totals add up and nothing capped is called lost. An id that no morph of the parse carries (a bare entry id with no `--project`, a misspelt guid, an entry the project does not have) is refused with `query.retire-id-unknown`, never answered with zero. A morph whose analysis the project's lexicon lacks is counted in `readingsInfo.unknownMsa` and makes the result incomplete.
 

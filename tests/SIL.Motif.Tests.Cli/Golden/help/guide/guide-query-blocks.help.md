@@ -1,0 +1,36 @@
+# Query blocks in the Grammar Guide
+
+A Grammar Guide section can carry a live query over a corpus. The window shows the answer as a table beside the text that explains it. The query only reads.
+
+## Write a block
+
+A block is a fenced `motif-query` block. Its `run:` line is one `motif query` line.
+
+````text
+```motif-query
+id: ing-forms
+title: Words in -ing
+run: motif query --corpus words.tsv --grammar Testlang.fwdata forms --group-by parse.state
+columns: parse.state, types, tokens
+expect: >=1
+```
+````
+
+`expect:` is optional. It says how many rows the block should give. Use a number, a range such as `100..150`, or a bound such as `>=1`. A block is refused if its `run:` line would change something or names a file outside the project folder.
+
+## Use a block in the window
+
+On **Grammar Guide**, a block shows **Run**, **Edit Query** and **Save Table**. Choose **Run** to run the query. **Edit Query** lets you change the text of the block, then **Save Query** keeps it with your pending changes. **Save Table** stages a small copy of the result as ordinary FieldWorks paragraphs after the block, so a linguist who opens the project in FieldWorks sees the table. Nothing reaches FieldWorks until you apply it.
+
+Motif always shows a fresh result. The saved table is only a copy for people who read the Guide without Motif.
+
+## Check the blocks
+
+`motif guide check --project <fwdata>` runs every block read-only. It needs Advanced AI mode. It reports a block that was refused, failed, or has no parse index yet. A block that has none is reported with the command that builds it. A block whose count is outside its `expect:` bound is reported as `guide.query-count-mismatch`. These findings are advice. They do not block a Proposal, a Trial or Apply.
+
+`motif guide refresh-tables --project <fwdata>` stages fresh saved tables from the command line. It also needs Advanced AI mode.
+
+## Related pages
+
+- [Query a corpus](guide:query-a-corpus) explains the queries.
+- [Grammar Guide](guide:grammar-guide) describes the page.

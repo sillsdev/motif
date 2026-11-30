@@ -3,6 +3,6 @@
   "code": "settings",
   "slug": "settings",
   "title": "Settings",
-  "description": "Open Settings from the bottom of the left navigation rail to change how Motif looks and to find its keyboard shortcuts, project parsing limits, grammar-check defaults, problem reports, and version information. Help beside it opens guidance for the current page. Display choices are remembered for this user on this computer; a project\u0027s parsing limits are saved with that project\u0027s Default Selection.",
+  "description": "Open Settings from the bottom of the left navigation rail, or choose Tools \u2192 Options\u2026. Settings changes how Motif looks. It also holds the keyboard shortcut list, project parsing limits, grammar-check defaults, assistant access, problem reports and version information. Help \u2192 Help Topics opens guidance for the current page. Display choices are remembered for this user on this computer; a project\u0027s parsing limits are saved with that project\u0027s Default Selection.",
   "url": "https://motif-docs.pages.dev/guide/settings/"
 }

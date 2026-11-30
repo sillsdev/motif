@@ -3,6 +3,6 @@
   "code": "timing",
   "slug": "timing",
   "title": "Speed by Rule",
-  "description": "Turn on View \u2192 Diagnostics, open Diagnostics, and choose Speed by Rule. This tab reads recorded rule work for the current parse and its contributing reruns. Opening it never starts a parse.",
+  "description": "Turn on View \u2192 Diagnostics, open Diagnostics, and choose Speed by Rule. This tab reads recorded rule work for the current parse and its contributing reruns. Opening it does not start a parse.",
   "url": "https://motif-docs.pages.dev/guide/timing/"
 }
