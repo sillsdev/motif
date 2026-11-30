@@ -8,6 +8,6 @@
     "Usage: motif import --project \u003Cfwdata\u003E --file \u003Cpath\u003E [--draft \u003Cname\u003E [--strict]] [--cursor \u003Cc\u003E] [--limit \u003Cn\u003E] [--json]",
     "Usage: motif import --project \u003Cfwdata\u003E --dir \u003Cfolder\u003E [--draft \u003Cname\u003E [--strict]] [--rows [--cursor \u003Cc\u003E] [--limit \u003Cn\u003E] [--refused-only]] [--report \u003Cfile.jsonl\u003E] [--source \u003Ctext\u003E] [--revision \u003Ctext\u003E] [--licence \u003Ctext\u003E] [--json]"
   ],
-  "surface": "AdvancedAi",
+  "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/import/"
 }

@@ -7,6 +7,6 @@
   "usage": [
     "Usage: motif parsimony --project \u003Cfwdata\u003E --rule-attempts --plan \u003Cintents.json\u003E [--json]"
   ],
-  "surface": "AdvancedAi",
+  "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/parsimony-rule-attempts/"
 }

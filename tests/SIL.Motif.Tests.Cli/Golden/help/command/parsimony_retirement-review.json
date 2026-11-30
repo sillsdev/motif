@@ -8,6 +8,6 @@
   "usage": [
     "Usage: motif parsimony retirement-review \u003Cdraft-id\u003E --project \u003Cfwdata\u003E [--json]"
   ],
-  "surface": "AdvancedAi",
+  "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/parsimony-retirement-review/"
 }

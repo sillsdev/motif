@@ -36,4 +36,4 @@ A removal that would leave another operation depending on it is refused; remove 
 
 The result lists each step's operations and the Draft's operation count afterwards. Add `--json` for the structured result.
 
-The MCP tool is `motif_compose`, with `draft`, `steps` and `remove` arguments; it requires Advanced AI mode and a profile that selects it. `compose` names its Draft with `--draft`, as the other Draft verbs do; `compose-batch` takes the same steps from a file and does not remove.
+The MCP tool is `motif_compose`, with `draft`, `steps` and `remove` arguments; it needs a profile that selects it. `compose` names its Draft with `--draft`, as the other Draft verbs do; `compose-batch` takes the same steps from a file and does not remove.

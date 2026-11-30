@@ -3,10 +3,10 @@
   "code": "guide refresh-tables",
   "slug": "guide-refresh-tables",
   "title": "Save the tables of a Grammar Guide\u0027s query blocks",
-  "description": "Runs each motif query corpus forms block of a Grammar Guide section, or of every section, read-only and stages its saved table in a Draft: a caption and the first ten rows, stored right after the block as an ordinary FieldWorks table, so FieldWorks shows it without Motif. Only this command and the window\u0027s Save table write a table; Motif always shows a recomputed result. Nothing reaches the FieldWorks project until a person applies the Draft. Available in Advanced AI mode.",
+  "description": "Runs each motif query corpus forms block of a Grammar Guide section, or of every section, read-only and stages its saved table in a Draft: a caption and the first ten rows, stored right after the block as an ordinary FieldWorks table, so FieldWorks shows it without Motif. Only this command and the window\u0027s Save table write a table; Motif always shows a recomputed result. Nothing reaches the FieldWorks project until a person applies the Draft.",
   "usage": [
     "Usage: motif guide refresh-tables --project \u003Cfwdata\u003E [\u003CGDR-n\u003E] [--query \u003Cid\u003E] [--draft \u003Cname\u003E] [--json]"
   ],
-  "surface": "AdvancedAi",
+  "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/guide-refresh-tables/"
 }

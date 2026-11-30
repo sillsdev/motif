@@ -7,6 +7,6 @@
   "usage": [
     "Usage: motif difference show --project \u003Cfwdata\u003E (--proposal \u003Cid\u003E [--text \u003Cguid\u003E] [--reference human|source-validated] | --difference \u003Cid\u003E) [--could-be-bad] [--bucket \u003Ccode\u003E] [--limitation \u003Ccode\u003E] [--before \u003Cstate\u003E] [--after \u003Cstate\u003E] [--cursor \u003Cc\u003E] [--limit \u003Cn\u003E] [--word \u003Cword\u003E] [--json]"
   ],
-  "surface": "AdvancedAi",
+  "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/difference-show/"
 }

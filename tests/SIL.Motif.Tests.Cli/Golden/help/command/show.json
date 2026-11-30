@@ -7,6 +7,6 @@
   "usage": [
     "Usage: motif show --project \u003Cfwdata\u003E \u003CproposalId|draftName\u003E [--current | --records [--sort path|kind|batch-edges] [--refused]] [--limit \u003C1-200\u003E] [--cursor \u003Cc\u003E] [--json]"
   ],
-  "surface": "AdvancedAi",
+  "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/show/"
 }
