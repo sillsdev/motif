@@ -79,17 +79,6 @@ After the #653 fix (Debug build, load average 15 to 21, one run) the same fixtur
 project several times per operation and so grew with the square of the folder. `MOTIF_RECORD_ENTRIES` runs a smaller
 fixture, with a tenth as many variants.
 
-A second change, the stage no longer tries the operations on a scratch copy a second time when the project is
-unchanged since the preview, and each record file is read once, not twice. Release build, WSL2, one run each, load
-average above 30, same machine:
-
-| Measure | Before | After |
-|---|---|---|
-| Dry run allocated / wall time | 3.22 GB / 18.6 s | 2.38 GB / 19.1 s |
-| Stage allocated / wall time | 4.85 GB / 29.1 s | 3.50 GB / 21.9 s |
-
-The Draft is byte-for-byte the same size (34,252,213 bytes) before and after.
-
 Generating the folder took 1.6 s. The Draft is 34.3 MB and the Proposal JSON 29.2 MB. That is 10.6 operations per
 entry and about 500 bytes per operation, inside the design's estimates (40,000 to 75,000 operations, 15 to 40 MB), and
 well under the caps of 10,000 files and 250,000 operations. Allocation is cumulative, not resident: the working set

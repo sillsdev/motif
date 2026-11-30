@@ -82,8 +82,7 @@ public static partial class ProposalCommands
 
     /// <summary>Stages with the Draft's recorded input and authored form chosen by the caller, as a folder import records its manifest.</summary>
     internal static CommandOutcome<RecordImportStaged> StageRecordImport(string projectPath, string draftName,
-        JsonElement authored, Func<LcmCache, bool, RecordLowering> lower, Func<RecordLowering, JsonElement> input,
-        Func<bool>? alreadyOnScratch = null) =>
+        JsonElement authored, Func<LcmCache, bool, RecordLowering> lower, Func<RecordLowering, JsonElement> input) =>
         ProjectStoreCommand.Run(projectPath, MotifProductVersion.CurrentText, (database, project) =>
         {
             RecordLowering? lowering = null;
@@ -96,7 +95,7 @@ public static partial class ProposalCommands
                     {
                         lowering = lower(cache, untouched);
                         return (input(lowering), lowering.Operations);
-                    }, Authored: authored, AlreadyOnScratch: alreadyOnScratch),
+                    }, Authored: authored),
                     // The empty step makes the batch validate the last operation against the scratch project.
                     new(null, "Validate", (_, _) => (JsonSerializer.SerializeToElement(new { }), Array.Empty<OperationEnvelope>())),
                 };

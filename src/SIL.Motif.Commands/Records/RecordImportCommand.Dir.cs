@@ -234,13 +234,10 @@ public static partial class RecordImportCommand
         var lexicon = written.Count > 0 && written.All(file => file.Kind == RecordImportProvenance.LexiconKind);
         var summary = ManifestJson(request, found);
         var authored = JsonSerializer.SerializeToElement(new JsonObject { ["recordImport"] = JsonNode.Parse(summary.GetRawText()) });
-        // The preview tried these operations on this saved project, so an unchanged project need not try them again.
-        var triedOnScratch = false;
         var outcome = ProposalCommands.StageRecordImport(request.ProjectPath, draftName, authored, (cache, untouched) =>
         {
             // Same inputs on the same saved files plan to the same digest, so plan again only when they differ.
             var same = untouched && found.ProjectFingerprint is { } preview && FingerprintOf(cache) == preview;
-            triedOnScratch = same;
             if (!same)
             {
                 if (DigestReplans.Value is { } replans) Interlocked.Increment(ref replans[0]);
@@ -253,7 +250,7 @@ public static partial class RecordImportCommand
             ["recordImport"] = JsonNode.Parse(summary.GetRawText()),
             ["refusedChanges"] = found.RefusedChanges + found.Count(RefusedStatus),
             ["lexicon"] = lexicon,
-        }), () => triedOnScratch);
+        }));
         if (!outcome.Succeeded)
         {
             var discarded = ProposalCommands.DiscardNamedDraft(
@@ -354,21 +351,17 @@ public static partial class RecordImportCommand
         var classes = new Dictionary<Guid, string>();
         var creators = new Dictionary<Guid, string>();
         var owned = new Dictionary<string, IReadOnlyDictionary<Guid, string>>(StringComparer.Ordinal);
-        // Each file is read once here and the first plan reuses the read.
-        var reads = new Dictionary<string, RecordReadResult>(StringComparer.Ordinal);
         foreach (var input in inputs.Where(item => item.Text is not null))
         {
             if (KindName(input.Text!) is not { } kind || schemas.For(kind) is not { } tools) continue;
-            var read = tools.Importer.Read(input.Text!);
-            reads[input.Path] = read;
-            var made = tools.Importer.NewObjects(read);
+            var made = tools.Importer.NewObjects(input.Text!);
             owned[input.Path] = made;
             foreach (var (guid, cls) in made)
                 if (classes.TryAdd(guid, cls)) creators[guid] = input.Path;
         }
 
         var batch = new RecordBatch(classes, new Dictionary<Guid, string>());
-        var planned = PlanFiles(cache, inputs, schemas, batch, classes, reads);
+        var planned = PlanFiles(cache, inputs, schemas, batch, classes);
         var removed = planned.SelectMany((item, index) => (item?.Plan.Removed ?? []).Select(guid => (guid, inputs[index].Path)))
             .GroupBy(item => item.guid).ToDictionary(group => group.Key, group => group.First().Path);
         if (removed.Count > 0)
@@ -441,9 +434,8 @@ public static partial class RecordImportCommand
     }
 
     private static Planned?[] PlanFiles(LcmCache cache, IReadOnlyList<DirInput> inputs, SchemaSet schemas, RecordBatch batch,
-        IReadOnlyDictionary<Guid, string> classes, IReadOnlyDictionary<string, RecordReadResult>? reads = null) =>
-        inputs.Select(input => input.Text is null ? null : Plan(cache, input.Text, validate: false, schemas, batch.For(input.Path), classes,
-            reads is not null && reads.TryGetValue(input.Path, out var read) ? read : null)).ToArray();
+        IReadOnlyDictionary<Guid, string> classes) =>
+        inputs.Select(input => input.Text is null ? null : Plan(cache, input.Text, validate: false, schemas, batch.For(input.Path), classes)).ToArray();
 
     /// <summary>Each other file that names an object this file creates.</summary>
     private static IEnumerable<DirFile> DependentsOf(DirFile creator, IReadOnlyList<DirFile> files, IReadOnlyDictionary<Guid, string> creators) =>

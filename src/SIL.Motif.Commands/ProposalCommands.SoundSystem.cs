@@ -427,8 +427,7 @@ public static partial class ProposalCommands
         bool Independent = false,
         PendingRowSpec? PendingRow = null,
         int? ExpandedFrom = null,
-        string? Target = null,
-        Func<bool>? AlreadyOnScratch = null)
+        string? Target = null)
     {
         internal static ComposeStep From(IComposerDefinition composer, JsonElement authored,
             OperationCitation? citation = null, string? label = null, bool resolvePlacementLabels = false) =>
@@ -656,8 +655,7 @@ public static partial class ProposalCommands
                         if (index < steps.Count - 1)
                         {
                             ApplyToScratch(cache, creationMemberRemovals);
-                            // A step whose operations a preview already tried on this same saved project is not tried twice.
-                            if (step.AlreadyOnScratch?.Invoke() != true) ApplyToScratch(cache, added);
+                            ApplyToScratch(cache, added);
                         }
                         staged.Add(added);
                         validated.AddRange(added);
