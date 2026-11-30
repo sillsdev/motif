@@ -48,6 +48,8 @@ title: Wordforms marked incorrect
 run: motif query wordforms --where spelling-status=incorrect
 ```
 
+Ungrouped, the wordforms block lists every match (`--limit n` would keep only the first n; leave it out); `--examples` only sizes the example lists of a `--group` run.
+
 The first groups variant entries by FieldWorks Variant Type (an allomorph is `kind=alternate`). A variant with several
 types counts under each, one with none is `untyped`, and `--examples 1000` (the most allowed) lists every form of a type
 up to that many; the group count is always exact. The second reads each wordform's **current** SpellingStatus from the

@@ -66,18 +66,19 @@ public sealed class WordformsQueryTests(PristineProjectFixture pristine) : IDisp
         return baha;
     }
 
-    private static void StageAppliedMark(TrialsTests.ProjectFixture fixture, Guid wordform, string detail)
+    private static void StageAppliedMark(TrialsTests.ProjectFixture fixture, Guid wordform, string detail, string? savedUtc = null,
+        string kind = WfiWordformSpellingStatusOperationKinds.SetSpellingStatus)
     {
         var proposalId = CanonicalId.Mint();
         var json = $$$"""
             {"contractVersions":{"analysis":"1.0"},"proposalId":"{{{proposalId.Value}}}","requires":[],
-             "operations":[{"operationId":"{{{CanonicalId.Mint().Value}}}","kind":"{{{WfiWordformSpellingStatusOperationKinds.SetSpellingStatus}}}",
-             "target":"{{{CanonicalId.FromGuid(wordform).Value}}}","after":{"value":2},
+             "operations":[{"operationId":"{{{CanonicalId.Mint().Value}}}","kind":"{{{kind}}}",
+             "target":"{{{CanonicalId.FromGuid(wordform).Value}}}","after":{{{(kind == WfiWordformSpellingStatusOperationKinds.SetSpellingStatus ? "{\"value\":2}" : "{}")}}},
              "provenance":[{"type":"decisionEvidence","tier":"misspelled","sources":[],"detail":{{{detail}}}}]}]}
             """;
         var proposal = ProposalJsonParser.Parse(json);
         var repository = new ProposalRepository(fixture.Database);
-        repository.SaveRevision(new ProposalRevisionRecord(proposalId, IntentDigest.Compute(proposal), json, "proposed", null, null, null));
+        repository.SaveRevision(new ProposalRevisionRecord(proposalId, IntentDigest.Compute(proposal), json, "proposed", null, null, savedUtc));
         repository.SetStatus(proposalId, "applied", null);
     }
 
@@ -111,6 +112,40 @@ public sealed class WordformsQueryTests(PristineProjectFixture pristine) : IDisp
         Assert.Equal("correct", Item(all["Lisan"], "spelling-status"));
         Assert.Equal("undecided", Item(all["kaonan"], "spelling-status"));
         Assert.Equal("3", Item(all["kaonan"], "tokens"));
+    }
+
+    [Fact]
+    public void AClearedMarkDropsItsStandardFormAndNoteWhenFlexMarksTheWordIncorrectAgain()
+    {
+        using var fixture = new TrialsTests.ProjectFixture(_root);
+        var path = InstallBaseline(fixture);
+        var baha = MarkSpellings(path);
+        // The saved time orders the marks, not the Proposal id.
+        StageAppliedMark(fixture, baha, "{\"intendedForm\":\"bahaan\",\"note\":\"typo\"}", "2026-01-01T00:00:01.0000000+00:00");
+        StageAppliedMark(fixture, baha, "{}", "2026-01-01T00:00:02.0000000+00:00", WfiWordformSpellingStatusOperationKinds.ClearSpellingStatus);
+
+        var cleared = Run(fixture, new QueryCondition("form", "is", "baha")).Result.Items!.Single();
+        Assert.Equal(("incorrect", "", ""), (Item(cleared, "spelling-status"), Item(cleared, "intended-form"), Item(cleared, "note")));
+
+        StageAppliedMark(fixture, baha, "{\"intendedForm\":\"baha-b\",\"note\":\"second\"}", "2026-01-01T00:00:03.0000000+00:00");
+        var again = Run(fixture, new QueryCondition("form", "is", "baha")).Result.Items!.Single();
+        Assert.Equal(("baha-b", "second"), (Item(again, "intended-form"), Item(again, "note")));
+    }
+
+    [Fact]
+    public void AnUngroupedRunListsEveryMatchWhateverExamplesIsAndLimitCapsTheList()
+    {
+        using var fixture = new TrialsTests.ProjectFixture(_root);
+        InstallBaseline(fixture);
+        var request = (QueryRecord query) => FormsQueryCommand.Run(new FormsQueryRequest(fixture.Project.FullFwDataPath, "test", query));
+
+        var byDefault = request(new QueryRecord(QuerySources.Wordforms, [], [])).Value!.Result.Items!;
+        var one = request(new QueryRecord(QuerySources.Wordforms, [], [], Examples: 1)).Value!.Result.Items!;
+        var limited = request(new QueryRecord(QuerySources.Wordforms, [], [], Limit: 2)).Value!.Result.Items!;
+
+        Assert.True(byDefault.Count > 5, "the fixture must have more wordforms than the default examples count");
+        Assert.Equal(byDefault.Count, one.Count);
+        Assert.Equal(2, limited.Count);
     }
 
     [Fact]

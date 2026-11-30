@@ -27,6 +27,10 @@ public sealed record FormsQueryResponse(string TrialId, string GrammarHash, stri
     /// <summary>What the facts did not measure that this query's source would otherwise present as complete.</summary>
     public IReadOnlyList<string> NotMeasured { get; init; } = [];
 
+    /// <summary>The source this answer was read from when it is not the Trial's forms, for a reader that renders by source; null otherwise.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Source { get; init; }
+
     /// <summary>The sides of a query run with <c>--as-of</c>, with each row's parse state and analyses; null for a run on the latest Trial.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public QuerySidesResult? Sides { get; init; }

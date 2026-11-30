@@ -42,7 +42,7 @@ internal static class WordformsQuery
                 using var reader = BaselineReadCache.Open(baseline.FwDataPath);
                 var rows = Read(reader.Cache, evidence);
                 var result = FormQuery.RunRows(query, rows, []);
-                return CommandOutcome<FormsQueryResponse>.Success(new FormsQueryResponse("", "", "", false, 0, result));
+                return CommandOutcome<FormsQueryResponse>.Success(new FormsQueryResponse("", "", "", false, 0, result) { Source = QuerySources.Wordforms });
             }
             catch (QueryTooManyGroupsException error)
             {
@@ -59,8 +59,12 @@ internal static class WordformsQuery
     private static Dictionary<string, (string Intended, string Note)> Evidence(MotifDatabase database)
     {
         var latest = new Dictionary<string, (string, string)>(StringComparer.Ordinal);
-        foreach (var row in ProposalCommands.ReadEvidenceRows(database, out _))
+        var saved = SavedOrder(database);
+        // Oldest saved Proposal first; the stable sort keeps operations in order.
+        foreach (var row in ProposalCommands.ReadEvidenceRows(database, out _)
+                     .OrderBy(row => saved.GetValueOrDefault(row.ProposalId, ""), StringComparer.Ordinal))
         {
+            if (row.Kind == WfiWordformSpellingStatusOperationKinds.ClearSpellingStatus) { latest.Remove(row.Subject); continue; }
             if (row.Kind != WfiWordformSpellingStatusOperationKinds.SetSpellingStatus) continue;
             row.Detail.TryGetValue("intendedForm", out var intended);
             if (intended is null) row.Detail.TryGetValue("standardForm", out intended);
@@ -68,6 +72,17 @@ internal static class WordformsQuery
             latest[row.Subject] = (intended ?? "", note ?? "");
         }
         return latest;
+    }
+
+    private static Dictionary<string, string> SavedOrder(MotifDatabase database)
+    {
+        using var connection = database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT ProposalId, MAX(CreatedUtc) FROM ProposalRevisions GROUP BY ProposalId;";
+        using var reader = command.ExecuteReader();
+        var order = new Dictionary<string, string>(StringComparer.Ordinal);
+        while (reader.Read()) order[reader.GetString(0)] = reader.GetString(1);
+        return order;
     }
 
     private static List<QueryRow> Read(LcmCache cache, Dictionary<string, (string Intended, string Note)> evidence)
@@ -83,8 +98,13 @@ internal static class WordformsQuery
             var form = wordform.Form.get_String(cache.DefaultVernWs)?.Text;
             if (string.IsNullOrEmpty(form)) continue;
             var id = CanonicalId.FromGuid(wordform.Guid).Value;
-            var status = wordform.SpellingStatus switch { 1 => "correct", 2 => "incorrect", _ => "undecided" };
-            var (intended, note) = status == "incorrect" && evidence.TryGetValue(id, out var found) ? found : ("", "");
+            var status = (SpellingStatusStates)wordform.SpellingStatus switch
+            {
+                SpellingStatusStates.correct => nameof(SpellingStatusStates.correct),
+                SpellingStatusStates.incorrect => nameof(SpellingStatusStates.incorrect),
+                _ => nameof(SpellingStatusStates.undecided),
+            };
+            var (intended, note) = status == nameof(SpellingStatusStates.incorrect) && evidence.TryGetValue(id, out var found) ? found : ("", "");
             rows.Add(new QueryRow(id, [[form], [status], intended.Length == 0 ? [] : [intended], note.Length == 0 ? [] : [note],
                 [occurrences.GetValueOrDefault(wordform.Guid).ToString(System.Globalization.CultureInfo.InvariantCulture)]]));
         }
