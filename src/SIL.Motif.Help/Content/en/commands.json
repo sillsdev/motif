@@ -190,7 +190,7 @@
     "redirect": "Use only if the project needs a new Paratext Source in its Motif Sources list; otherwise edit one with compose-set-source-name, compose-set-source-context or compose-set-source-status."
   },
   "compose-add-vernacular-writing-system": {
-    "title": "Add a vernacular writing system",
+    "title": "Add a writing system",
     "description": "Stages one change that adds a writing system to the project's vernacular writing systems, such as a phonemic Latin one beside a native script. Fill it with forms transduce; only a person can Apply.",
     "source": "Hand-written from the closed intent and composer contract.",
     "fields": {
@@ -206,7 +206,7 @@
       "workflow",
       "ask-the-linguist"
     ],
-    "redirect": "Use when the project needs a vernacular writing system it lacks; a tag already listed changes nothing (guide workflow)."
+    "redirect": "Use only if the project lacks a vernacular writing system the work needs; otherwise leave its writing systems alone (guide workflow)."
   },
   "compose-author-adhoc-prohibition": {
     "title": "Create an ad hoc prohibition",
@@ -1751,7 +1751,7 @@
     "redirect": "Use only if a character is wrongly read as part of a word or as punctuation; otherwise leave writing-system settings alone. Trial the affected Texts and ask the linguist (guide workflow)."
   },
   "compose-set-default-vernacular": {
-    "title": "Make a vernacular writing system the default",
+    "title": "Set the default writing system",
     "description": "Stages one change that moves a current vernacular writing system to the front of the list so the parser and phoneme inventory read it. Only a person can Apply.",
     "source": "Hand-written from the closed intent and composer contract.",
     "fields": {
@@ -1766,7 +1766,7 @@
       "workflow",
       "ask-the-linguist"
     ],
-    "redirect": "Use after the writing system exists and its forms are filled (forms transduce); Trial the Texts after (guide workflow)."
+    "redirect": "Use only when a phonemic writing system is filled and should be the one the parser reads; otherwise keep the default (guide workflow)."
   },
   "compose-set-entry-attribution": {
     "title": "Tag entries with their source",
@@ -2056,7 +2056,7 @@
     "redirect": "Use only if the stems share no category, sound context or inflection class a rule or affix could name instead; otherwise use that. Then gate the rule with compose-edit-phonological-rule-features (guide suffix-prefix-slots)."
   },
   "compose-transduce-forms": {
-    "title": "Fill a writing system by converting another",
+    "title": "Fill forms by converting",
     "description": "Stages one write per lexeme form, allomorph, phoneme code and wordform that has a form in one writing system and none in another, converted with an ICU transliterator such as Tamil-Latin, as FieldWorks' Bulk Edit, Transduce does. The target must already be a vernacular writing system; only a person can Apply.",
     "source": "Hand-written from the closed intent and composer contract.",
     "fields": {
@@ -2074,7 +2074,7 @@
       "workflow",
       "ask-the-linguist"
     ],
-    "redirect": "Use forms transduce first to read the counts; it stages this same step with --write (guide workflow)."
+    "redirect": "Use only when forms are wanted in a second writing system converted from the first; otherwise leave them, and read the counts with forms transduce first (guide workflow)."
   },
   "config show": {
     "title": "Show project settings",
@@ -2189,7 +2189,7 @@
     "source": "Hand-written from command behavior."
   },
   "forms transduce": {
-    "title": "Fill a writing system by converting another",
+    "title": "Fill forms by converting",
     "description": "Fills one vernacular writing system's forms from another's with an ICU transliterator such as Tamil-Latin, once, and stores the result, as FieldWorks' Bulk Edit, Transduce does. It covers lexeme forms, allomorphs, phoneme codes and wordforms. Without --write it counts what it would fill, skip and fail; --write --draft stages the writes in a Draft for a person to Apply.",
     "source": "Hand-written from command behavior."
   },

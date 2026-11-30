@@ -1,4 +1,4 @@
-# Add a vernacular writing system
+# Add a writing system
 
 ```sh
 motif compose-add-vernacular-writing-system --project language.fwdata --draft <name> \

@@ -192,6 +192,7 @@ public sealed class ToolSurfaceTests
             "compose-retire-boundary-marker",
             "compose-set-stem-part-of-speech",
             "compose-tag-stems-by-query",
+            "forms transduce",
             "generate --batch",
             "hand-analysis check",
             "hypothesis neighbours",
@@ -245,7 +246,7 @@ public sealed class ToolSurfaceTests
         Assert.All(CommandCatalog.All.Except(numeralEditors).Where(command =>
             command.Name != "activity" && command.Name != "hand-analysis check" && command.Name != "query pairs" && command.Name != "query corpus forms" && command.Name != "query values" &&
             command.Name is not ("store backup" or "store restore") &&
-            command.Name != "project tag" && command.Name != "proposal trial" && command.Name != "generate --batch" &&
+            command.Name != "project tag" && command.Name != "proposal trial" && command.Name != "generate --batch" && command.Name != "forms transduce" &&
             command.Name != "store artifacts" && command.Name != "store prune" && command.Name != "store relocate" &&
             command.Name is not ("wordform dispose" or "wordform dispose --from-file" or "wordform undispose" or "worker stop") &&
             command.Name is not ("hypothesis neighbours" or "hypothesis report" or "lexicon find" or "list hypotheses")), command =>
@@ -395,7 +396,7 @@ public sealed class ToolSurfaceTests
         Assert.DoesNotContain("intentsJson", batch.Tool.ArgumentNames);
         var branches = intents["items"]!["oneOf"]!.AsArray();
         var verbs = branches.Select(branch => branch!["properties"]!["verb"]!["enum"]![0]!.GetValue<string>()).ToArray();
-        Assert.Equal(84, verbs.Length);
+        Assert.Equal(87, verbs.Length);
         Assert.Equal(new[]
         {
             "compose-author-lexeme-form",

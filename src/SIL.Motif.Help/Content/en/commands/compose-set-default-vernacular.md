@@ -1,4 +1,4 @@
-# Make a vernacular writing system the default
+# Set the default writing system
 
 ```sh
 motif compose-set-default-vernacular --project language.fwdata --draft <name> \
