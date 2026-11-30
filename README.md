@@ -10,7 +10,7 @@ The **Corpus** is the body of text Motif searches for evidence. It is separate f
 
 A change starts as a **Proposal**. You or an assistant draft it, and a **Trial** runs the changed grammar on a scratch copy of your project. The Trial report shows which words gained or lost a parse, with examples, and a few words you should check by hand. Nothing in the FieldWorks project changes during a Trial.
 
-**Apply** writes a Proposal into your FieldWorks project, and you choose when. In Words, a word's **Why not** fold traces why the parser did or did not reach an analysis. Today's Help calls it Why This Analysis, and it shows with Diagnostics on.
+**Apply** writes a Proposal into your FieldWorks project, and you choose when. To see why a word got its analysis, open Why This Analysis? in the word panel (Diagnostics). To ask why it did not parse as the morphs you expected, run `motif why-not` (command line and agents).
 
 ## Get started
 
@@ -20,7 +20,7 @@ Your first 15 minutes:
 
 1. Read the [Grammar Guide](src/SIL.Motif.Help/Content/en/guide/grammar-guide.md) page and open your project's Guide.
 2. Run one [corpus query](docs/corpus-queries.md), for example the words that end in an affix you are unsure about.
-3. Open a word on [Words](src/SIL.Motif.Help/Content/en/guide/words.md) and read its Why not fold ([Help](src/SIL.Motif.Help/Content/en/guide/why-this-analysis.md)).
+3. Open a word on [Words](src/SIL.Motif.Help/Content/en/guide/words.md) and open its Why This Analysis? fold ([Help](src/SIL.Motif.Help/Content/en/guide/why-this-analysis.md)).
 4. [Try a Proposal](src/SIL.Motif.Help/Content/en/guide/proposals.md): open one and read its [Trial review](src/SIL.Motif.Help/Content/en/guide/review-a-proposal.md).
 
 If something goes wrong, start with [when something goes wrong](src/SIL.Motif.Help/Content/en/guide/when-something-goes-wrong.md). The [release notes](docs/release-notes/) describe each build.
@@ -54,13 +54,13 @@ The CLI, the window and the MCP tools are one command catalog ([ADR 0018](docs/a
 
 | Stage | What |
 | --- | --- |
-| Now | The command line and MCP tools, the plugin, corpus queries and Guide query blocks, Trials with `trial --siblings`, Why not, store backup and upgrade, and the window with its five pages. |
+| Now | The command line and MCP tools, the plugin, corpus queries and Guide query blocks, Trials with `trial --siblings`, `motif why-not`, store backup and upgrade, and the window with its five pages. |
 | Being redone | The window, so the Grammar Guide is its centre and the advanced tools sit under Diagnostics ([ADR 0001](docs/adr/0001-people-work-through-five-things-diagnostics-are-behind-a-switch.md)). |
 | Planned | LcmCrdt storage and a Paratext 10 app ([ADR 0026](docs/adr/0026-a-project-home-is-fwdata-or-a-harmony-log-everything-else-is-built.md), [ADR 0025](docs/adr/0025-motif-bible-is-an-expanded-interlinearizer-on-fw-lite.md)). Neither is built. |
 
 ## Under the hood
 
-Motif runs [PanGloss](https://github.com/sillsdev/PanGloss), a parser for FieldWorks grammars. In November 2026 it measured 2.2 to 2.5 times faster than a month earlier, and 27 times faster than HermitCrab on Tamil. Motif reads your FieldWorks project and writes to it only when you Apply. Its own work (Proposals, Trials, the Guide's queries, the call log) lives in a record store beside the project.
+Motif runs [PanGloss](https://github.com/sillsdev/PanGloss), a parser for FieldWorks grammars. In November 2026 it measured 2.2 to 2.5 times faster than a month earlier, and 27 times faster than HermitCrab on Tamil ([benchmark](https://github.com/sillsdev/PanGloss/blob/main/docs/benchmarks/2026-11-30.md), PanGloss PR #612). Motif reads your FieldWorks project and writes to it only when you Apply. Its own work (Proposals, Trials, the Guide's queries, the call log) lives in a record store beside the project.
 
 ## Documentation
 

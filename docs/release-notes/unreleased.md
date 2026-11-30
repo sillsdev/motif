@@ -32,7 +32,7 @@ The Grammar Design Records list is now the Grammar Guide, and its commands are r
 ## Window
 
 - The window and its Help call the list the Grammar Guide, and its entries Guide sections, instead of Grammar Design Records. A project whose list is still named "Grammar Design Records" opens the Guide read-only with a sentence saying to rename it in FieldWorks (Lists). Both names present shows a sentence saying to remove one in FieldWorks.
-- The word panel has a Why not fold, shown with Diagnostics on, that traces the selected word on demand. It replaces the Try a Word page. A refused why-not request shows a plain sentence for each of its five refusal codes.
+- The word panel has a Why This Analysis? fold, shown with Diagnostics on, that traces the selected word on demand. It replaces the Try a Word page. The window shows a plain sentence for each of the five refusal codes of `motif why-not`.
 
 ## Agent plugin
 
