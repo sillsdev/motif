@@ -33,17 +33,30 @@ points at it. Its **How it works** states four things:
   and when a word gets `wordform dispose` instead.
 - *Dialect and register forms*: variant entries of type Dialectal or Free Variant, with the dialect or usage label.
 
-The lists are computed, never pasted. **Grouping commands** holds this definition for the accepted variants; the
-rejected forms are listed by the second command, which is not a `motif-query` block, so name it in **How it works**:
+The lists are computed, never pasted. **Grouping commands** holds two `motif-query` blocks. A Guide run line takes no
+`--project` and no `--as-of`: the Guide reads the Baseline itself.
 
-```text
-run: motif query forms --as-of baseline --where kind=variant --group variant-type --examples 100
-motif evidence list --project <fwdata> --tier misspelled --json
+```motif-query
+id: variants
+title: Variant entries by Variant Type
+run: motif query forms --where kind=variant --group variant-type --examples 1000
 ```
 
-The first lists variant entries grouped by Variant Type (an allomorph is `kind=alternate`). The second lists the
-wordforms marked incorrect through Motif with their `intendedForm` (the standard form) and `note`; `evidence show
-<wordformId>` gives one. A mark made directly in FieldWorks has no note, so it is not listed. Record each call with
+```motif-query
+id: rejected
+title: Wordforms marked incorrect
+run: motif query wordforms --where spelling-status=incorrect
+```
+
+The first groups variant entries by FieldWorks Variant Type (an allomorph is `kind=alternate`). A variant with several
+types counts under each, one with none is `untyped`, and `--examples 1000` (the most allowed) lists every form of a type
+up to that many; the group count is always exact. The second reads each wordform's **current** SpellingStatus from the
+Baseline, so a mark made in FieldWorks counts. Its columns are `form`, `spelling-status` (correct, incorrect,
+undecided), `intended-form` and `note` (where a mark made through Motif recorded them) and `tokens` (occurrences in the
+Texts). `motif evidence list --tier misspelled` is a different thing: the history of marks made through Motif, paged
+(follow `nextCursor`). A mark that was later cleared (a tier `undecided` row) or changed in FieldWorks still shows
+there, and the older tiers `misspelled-typo` and `nonstandard-variant` are separate `--tier` values. Use it to find who
+marked a word and why, not to list the rejected forms. Record each call with
 `motif guide decide --project <fwdata> GDR-n --choosing "<A>" --over "<B>" --because "<reason>"`.
 
 Each section carries a paradigm or interlinear example. A `decide` that changes the mechanism rewrites **How it

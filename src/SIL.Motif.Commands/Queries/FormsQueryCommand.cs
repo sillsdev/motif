@@ -62,6 +62,7 @@ public static class FormsQueryCommand
 
     private static CommandOutcome<FormsQueryResponse> RunUnlimited(FormsQueryRequest request, FormsQuerySnapshotCache? cache,
         string? parserPath) =>
+        request.Query.From == QuerySources.Wordforms ? WordformsQuery.Run(request) :
         request.Query.AsOf is not null || request.Query.Sides is not null || request.Query.Sort is not null
             ? FormsQuerySides.RunAsOf(request, parserPath)
             : ProjectStoreCommand.ReadExisting(request.FwDataPath,

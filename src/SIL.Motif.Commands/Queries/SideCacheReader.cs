@@ -27,6 +27,11 @@ internal static class SideCacheReader
         return new Side(rows, graphemes);
     }
 
+    // Every variant type of the reference, by name, as one "; "-joined value; "untyped" when it has none.
+    private static string VariantTypes(LcmCache cache, ILexEntryRef reference) =>
+        reference.VariantEntryTypesRS.Count == 0 ? "untyped"
+            : string.Join("; ", reference.VariantEntryTypesRS.Select(type => Name(cache, type)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
+
     private static string Vernacular(LcmCache cache, IMultiAccessorBase text)
     {
         var chosen = text.get_String(cache.DefaultVernWs)?.Text;
@@ -81,7 +86,7 @@ internal static class SideCacheReader
                         var basis = LexemeForm(main);
                         if (form.Length == 0 || basis.Length == 0 || !seen.Add(basis)) continue;
                         rows.Add(new QueryForm(CanonicalId.FromGuid(variant.Guid).Value + "@" + CanonicalId.FromGuid(main.Guid).Value, form, basis, "variant",
-                            CanonicalId.FromGuid(entry.Guid).Value, MorphType(cache, variant), Name(cache, reference.VariantEntryTypesRS.FirstOrDefault()),
+                            CanonicalId.FromGuid(entry.Guid).Value, MorphType(cache, variant), VariantTypes(cache, reference),
                             Environments(variant), categories));
                     }
             }

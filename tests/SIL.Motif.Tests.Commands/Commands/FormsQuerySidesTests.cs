@@ -229,8 +229,10 @@ public sealed class FormsQuerySidesTests(PristineProjectFixture pristine) : IDis
         var baseline = new BaselineRepository(fixture.Database).GetCurrent(ProjectWorkspaceKey.Compute(fixture.Project))!;
         GroupCorpusFixture.AddTypedVariants(baseline.FwDataPath,
         [
-            ("kaonn", LexEntryTypeTags.kguidLexTypSpellingVar), ("kaoon", LexEntryTypeTags.kguidLexTypSpellingVar),
-            ("kaonx", LexEntryTypeTags.kguidLexTypDialectalVar),
+            ("kaonn", [LexEntryTypeTags.kguidLexTypSpellingVar]), ("kaoon", [LexEntryTypeTags.kguidLexTypSpellingVar]),
+            ("kaonx", [LexEntryTypeTags.kguidLexTypDialectalVar]),
+            ("kaonz", [LexEntryTypeTags.kguidLexTypSpellingVar, LexEntryTypeTags.kguidLexTypDialectalVar]),
+            ("kaony", []),
         ]);
         Assert.True(QueryRunLine.TryParse("motif query forms --as-of baseline --where kind=variant --group variant-type --examples 10",
             out var record, out var refusal), refusal?.Message);
@@ -238,11 +240,12 @@ public sealed class FormsQuerySidesTests(PristineProjectFixture pristine) : IDis
         var result = Run(fixture, record!);
 
         var groups = result.Result.Groups.ToDictionary(group => group.Key[0], group => group.Count);
-        Assert.Equal(2, groups["Spelling Variant"]);
-        Assert.Equal(1, groups["Dialectal Variant"]);
-        Assert.DoesNotContain("", groups.Keys);
+        Assert.Equal(3, groups["Spelling Variant"]);
+        Assert.Equal(2, groups["Dialectal Variant"]);
+        Assert.Equal(1, groups["untyped"]);
+        Assert.Equal(3, groups.Count);
         var spelling = result.Result.Groups.Single(group => group.Key[0] == "Spelling Variant");
-        Assert.Equal(["kaonn", "kaoon"], spelling.Examples.Select(example => example.Form).Order(StringComparer.Ordinal).ToArray());
+        Assert.Equal(new[] { "kaonn", "kaonz", "kaoon" }.Order(StringComparer.Ordinal), spelling.Examples.Select(example => example.Form).Order(StringComparer.Ordinal));
     }
 
     [Fact]

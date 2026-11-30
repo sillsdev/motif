@@ -117,10 +117,10 @@ public static class GroupCorpusFixture
     }
 
     /// <summary>
-    /// Adds a variant entry of the kaon stem for each form in <paramref name="variants"/>, with its FieldWorks variant type,
+    /// Adds a variant entry of the kaon stem for each form in <paramref name="variants"/>, with its FieldWorks variant types (none for an untyped one),
     /// to the saved project at <paramref name="path"/>.
     /// </summary>
-    public static void AddTypedVariants(string path, IReadOnlyList<(string Form, Guid TypeGuid)> variants)
+    public static void AddTypedVariants(string path, IReadOnlyList<(string Form, Guid[] TypeGuids)> variants)
     {
         var loader = new FwDataProjectLoader();
         using var cache = loader.LoadCache(path);
@@ -129,7 +129,7 @@ public static class GroupCorpusFixture
         {
             var kaon = services.GetInstance<ILexEntryRepository>().AllInstances()
                 .Single(entry => entry.LexemeFormOA?.Form.get_String(cache.DefaultVernWs).Text == "kaon");
-            foreach (var (form, typeGuid) in variants)
+            foreach (var (form, typeGuids) in variants)
             {
                 var variant = services.GetInstance<ILexEntryFactory>().Create();
                 var lexeme = services.GetInstance<IMoStemAllomorphFactory>().Create();
@@ -140,7 +140,8 @@ public static class GroupCorpusFixture
                 variant.EntryRefsOS.Add(reference);
                 reference.RefType = LexEntryRefTags.krtVariant;
                 reference.ComponentLexemesRS.Add(kaon);
-                reference.VariantEntryTypesRS.Add(services.GetInstance<ILexEntryTypeRepository>().GetObject(typeGuid));
+                foreach (var typeGuid in typeGuids)
+                    reference.VariantEntryTypesRS.Add(services.GetInstance<ILexEntryTypeRepository>().GetObject(typeGuid));
             }
         });
         loader.Save(cache);

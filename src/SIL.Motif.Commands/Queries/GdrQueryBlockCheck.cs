@@ -187,7 +187,7 @@ public static class GdrQueryBlockCheck
         var outcome = seams?.Forms is { } forms ? forms(formsRequest) : FormsQueryCommand.Run(formsRequest, parserPath: parserPath);
         if (!outcome.Succeeded || outcome.Value is not { } response)
             return new Outcome(GdrQueryBlockStatus.Refused, outcome.Refusal?.Code, outcome.Refusal?.Message ?? "the query gave no answer.");
-        var rows = response.Sides?.Rows.Count ?? (response.Result.Groups.Count > 0 ? response.Result.Groups.Count : response.Result.Rows.Count);
+        var rows = response.Sides?.Rows.Count ?? (response.Result.Groups.Count > 0 ? response.Result.Groups.Count : response.Result.Items?.Count ?? response.Result.Rows.Count);
         return new Outcome(GdrQueryBlockStatus.Ok, null, $"{rows} row(s)", rows, true);
     }
 
