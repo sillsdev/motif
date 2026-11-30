@@ -40,7 +40,7 @@ public static class AddVernacularWritingSystemComposer
 {
     private const string Rationale =
         "Authored by the AddVernacularWritingSystem composer: FieldWorks adds a vernacular writing system through Writing Systems, " +
-        "Add; a script that cannot be a phoneme code is kept beside a phonemic writing system a converter fills.";
+        "Add; a script that cannot be a phoneme code is kept beside a phonemic writing system a converter fills (ADR 0037).";
 
     /// <summary>Builds the one write for the project's root.</summary>
     public static IReadOnlyList<OperationEnvelope> Build(LcmCache cache, AddVernacularWritingSystemIntent intent)
@@ -61,7 +61,7 @@ public static class SetDefaultVernacularComposer
 {
     private const string Rationale =
         "Authored by the SetDefaultVernacular composer: FieldWorks' parser reads the first current vernacular writing system, " +
-        "so ordering it first is how a phonemic writing system becomes the one the grammar sees.";
+        "so ordering it first is how a phonemic writing system becomes the one the grammar sees (ADR 0037).";
 
     /// <summary>Builds the one write, refusing a writing system that is not a current vernacular one unless an earlier step adds it.</summary>
     public static IReadOnlyList<OperationEnvelope> Build(LcmCache cache, SetDefaultVernacularIntent intent)

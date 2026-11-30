@@ -60,7 +60,7 @@ public static class TransduceFormsIntentParser
 /// <summary>
 /// Plans the writes that fill the <c>to</c> writing system of every lexeme form, allomorph, phoneme code and wordform
 /// from its <c>from</c> form. FieldWorks converts once and stores the result; the parser never converts, so nothing
-/// here is read at parse time. The converter is a function so this layer needs no ICU.
+/// here is read at parse time (ADR 0037). The converter is a function so this layer needs no ICU.
 /// </summary>
 public static class TransduceFormsComposer
 {
@@ -87,7 +87,7 @@ public static class TransduceFormsComposer
                 "add it first with compose-add-vernacular-writing-system and Apply.");
         var from = cache.WritingSystemFactory.GetWsFromStr(intent.From);
         var to = cache.WritingSystemFactory.GetWsFromStr(intent.To);
-        var rationale = $"Authored by the TransduceForms composer: '{intent.To}' filled from '{intent.From}' with {intent.Converter}, stored once as FieldWorks' Bulk Edit, Transduce does.";
+        var rationale = $"Authored by the TransduceForms composer: '{intent.To}' filled from '{intent.From}' with {intent.Converter}, stored once as FieldWorks' Bulk Edit, Transduce does (ADR 0037).";
         var counts = Kinds.ToDictionary(kind => kind, _ => new int[3], StringComparer.Ordinal);
         var operations = new List<OperationEnvelope>();
         var examples = new List<TransduceExample>();

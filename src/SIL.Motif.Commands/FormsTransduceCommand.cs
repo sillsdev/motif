@@ -13,7 +13,7 @@ namespace SIL.Motif.Commands;
 
 /// <summary>
 /// Fills one vernacular writing system's forms from another's through a script converter, once, and stores the result,
-/// as FieldWorks' Bulk Edit, Transduce does. Lexeme forms, allomorphs, phoneme codes and wordforms are covered; the
+/// as FieldWorks' Bulk Edit, Transduce does (ADR 0037). Lexeme forms, allomorphs, phoneme codes and wordforms are covered; the
 /// parser never converts. A dry run reports counts; <c>--write</c> stages the writes in a Draft, which a person Applies.
 /// </summary>
 public static class FormsTransduceCommand

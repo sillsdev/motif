@@ -16,7 +16,7 @@ namespace SIL.Motif.Runner.Operations;
 /// its Writing Systems dialog (Add, then Move Up), and its parser reads only the first vernacular writing system
 /// (<c>DefaultVernacularWritingSystem</c> is the first of the ordered <c>CurVernWss</c> list), so a project whose
 /// script cannot be a phoneme code keeps the script as a second vernacular writing system and a converter fills a
-/// phonemic first one (ADR 0014).
+/// phonemic first one (ADR 0014, ADR 0037).
 /// </summary>
 /// <remarks>
 /// The closed <c>after</c> payloads are <c>{ "ws": tag, "name": text? }</c> and <c>{ "ws": tag }</c>. The writing

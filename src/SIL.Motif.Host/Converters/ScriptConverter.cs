@@ -23,7 +23,7 @@ public sealed class UnknownConverterException : Exception
 /// stored, never regenerated.
 /// </summary>
 /// <remarks>
-/// The id is an ICU transliterator id such as <c>Tamil-Latin</c> or <c>Devanagari-Latin</c>, or a compound such as
+/// A converter is named by its ICU id, as FieldWorks names one in Bulk Edit, Transduce (ADR 0037). The id is an ICU transliterator id such as <c>Tamil-Latin</c> or <c>Devanagari-Latin</c>, or a compound such as
 /// <c>Tamil-Latin; Latin-ASCII</c>. A transliterator instance is not thread safe, so one call runs at a time.
 /// </remarks>
 public sealed class ScriptConverter : IDisposable
