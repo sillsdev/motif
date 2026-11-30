@@ -13,6 +13,10 @@ Motif helps you understand and improve a FieldWorks grammar using your own texts
 
 Diagnostics, including parser trace and grammar warnings, is available behind a switch. Motif works with your saved FieldWorks project; review changes before applying them.
 
+Planned, not yet shipped: the window is being redesigned with the Grammar Guide at the centre and the advanced tools under Diagnostics ([ADR 0001](docs/adr/0001-people-work-through-five-things-diagnostics-are-behind-a-switch.md)).
+
+For the case for the whole effort, see the [pitch](docs/pitch/README.md).
+
 ## Get started
 
 Download an invited-test build from [Releases](https://github.com/sillsdev/motif/releases) and follow the [install guide](src/SIL.Motif.Help/Content/en/guide/install.md). Then [open a project](src/SIL.Motif.Help/Content/en/guide/open-a-project.md) and read [what Motif does](src/SIL.Motif.Help/Content/en/guide/what-is-motif.md).
@@ -24,6 +28,10 @@ Paratext integration is the separate motif-Bible direction, described in [ADR 00
 ## Work with Claude
 
 For a new grammar, begin with the [starter morphology interview](plugin/skills/linguistic-consultant/references/starter-morphology-interview.md). Read about [AI assistants](src/SIL.Motif.Help/Content/en/guide/ai-assistants.md), [working with an AI consultant](src/SIL.Motif.Help/Content/en/guide/learn/working-with-an-ai-consultant.md), the [agent guide](src/SIL.Motif.Help/Content/en/guide/agents/start-here.md), and the [Motif plugin](plugin/).
+
+## Command line and agent surface
+
+The `motif` command line and the MCP tools are one command catalog ([ADR 0018](docs/adr/0018-one-command-catalog-behind-the-cli-window-and-mcp.md)) that assistants reach through one agent API ([ADR 0009](docs/adr/0009-assistants-reach-motif-through-one-agent-api.md)). The [CLI API](docs/cli-api.md) lists the commands. Every call is logged locally ([call log](docs/call-log.md)). In the next release the Grammar Design Records commands become `motif guide ...` and `motif_guide_show`, with no aliases; see the [unreleased notes](docs/release-notes/unreleased.md).
 
 ## Contribute
 

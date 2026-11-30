@@ -10,7 +10,10 @@ Users start with [Motif's Help](../src/SIL.Motif.Help/Content/en/guide/what-is-m
 - Proposal and Apply: [Proposal contract](proposal-contract.md), [lifecycle](proposal-lifecycle.md), [conflicts and rebase](conflicts-and-rebase.md), [applied log](applied-log.md), [review report](review-report-contract.md), [allomorph retirement](allomorph-retirement-contract.md), [human judgment](human-judgment-contract.md).
 - Parser and grammar: [grammar map](hc-grammar-map.md), [feature coverage](feature-coverage.md), [Parsimony evidence](parsimony-evidence-contract.md), [Try a Word acceptance](try-a-word-acceptance.md), [corpus ingestion](corpus-ingestion.md), [parser help](parser-help/README.md), [handoff formats](handoff/).
 - Testing and release: [changed-file tests](testing-changed-files.md), [slow tests](testing-slow-run.md), [agent plugin release smoke](agent-plugin-release-smoke.md), [release notes](release-notes/), [configuration](configuration.md).
+- Agent surface: [call log](call-log.md) records every CLI and MCP call.
 - Window and media: [media boundary](media-boundary-spec.md) and the [window decisions](adr/0028-the-window-is-one-workspace-of-pages-on-a-fixed-grid.md).
+
+Also here: the [pitch](pitch/README.md) for the whole HermitCrab, PanGloss and Motif effort; [UX](ux/) decisions, deviations and the FieldWorks token map; [research](research/) notes such as [invalid Trial shapes](research/trial-invalid-shape.md); and [media](media/) assets.
 
 [ADRs](adr/README.md) hold decisions in force. [References](references/README.md) combines cited sources and condensed engineering findings in one folder; the prepared Oracle pins those records.
 
