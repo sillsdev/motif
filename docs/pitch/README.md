@@ -80,7 +80,7 @@ geometry. To change one, edit its SVG in `diagrams/` directly.
 Most pages carry one figure from `figures/`. Each is a Claude Design artboard, kept verbatim from the canvas
 [Pitch image options](https://claude.ai/artifact/EjB9HVrNXq69gK6djdRjra), page *Deck figures (in use)*, where
 `figures/NAME.dc.html` is the artboard `fig-NAME`. The canvas's other pages hold the options that were not chosen. `figures/flourishing.dc.html`
-was written by hand in the same artboard shape and is not on the canvas yet. The Handoff figure's file names and sharing note have been refreshed in this checkout to match the product.
+was written by hand in the same artboard shape and is not on the canvas yet.
 
 A figure is a line of its own: `![](figures/tools.dc.html)`, with `wide` to span both columns of a `cols` page
 or `narrow` on a full-width page. `build.ps1` inlines the artboard's markup unscaled, so it is drawn at the size
