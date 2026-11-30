@@ -2262,7 +2262,7 @@
   },
   "hypothesis test": {
     "title": "Record a hypothesis test",
-    "description": "Records a rule-hypothesis-test result for a hypothesis from the JSON that control_test.py prints, with optional Trial numbers. A PASS needs 20 predicted forms and no attested loss.",
+    "description": "Records a rule-hypothesis-test result for a hypothesis from a control.json you fill from `query corpus forms` counts, with optional Trial numbers. A PASS needs 20 predicted forms and no attested loss.",
     "source": "Hand-written from command behavior."
   },
   "id convert": {

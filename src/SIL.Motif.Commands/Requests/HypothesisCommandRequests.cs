@@ -29,7 +29,7 @@ public sealed record HypothesisDraft(
     string? Falsifier = null, string? Exceptions = null, int? ObjectsAdded = null, int? AttestedTypesGained = null,
     IReadOnlyList<HypothesisQuestionDraft>? Questions = null);
 
-/// <summary>A test result as <c>hypothesis test --file</c> reads it: the JSON <c>control_test.py --json</c> prints, plus optional Trial numbers.</summary>
+/// <summary>A test result as <c>hypothesis test --file</c> reads it: a control.json of hit counts, plus optional Trial numbers.</summary>
 /// <param name="Verdict"><c>PASS</c>, <c>FAIL</c> or <c>UNDECIDED</c>.</param>
 /// <param name="Predicted">How many forms the rule predicted.</param>
 /// <param name="RuleHits">Rule hits.</param>
