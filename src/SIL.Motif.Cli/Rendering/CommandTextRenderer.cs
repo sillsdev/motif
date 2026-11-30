@@ -1164,7 +1164,7 @@ public static class CommandTextRenderer
         foreach (var kind in r.ByKind)
             sb.AppendLine($"  {kind.Kind}: filled {kind.Filled}, skipped {kind.Skipped}, failed {kind.Failed}");
         foreach (var example in r.Examples)
-            sb.AppendLine($"  {example.Kind}: {example.Source} -> {example.Result}");
+            sb.AppendLine($"  {example.Kind} ({example.Outcome}): {example.Source} -> {example.Result}");
         return sb.ToString();
     }
 

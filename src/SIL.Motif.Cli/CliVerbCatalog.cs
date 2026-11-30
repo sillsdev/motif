@@ -799,7 +799,7 @@ public static class CliVerbCatalog
             }),
         new CliVerbDescriptor("Commands", "apply", "apply --proposal",
             new[] { "apply --proposal <id> --project <fwdata> [--revision <r>] [--receipt <file>] [--autonomous] [--message <text>] [--note] [--no-background] [--effects] [--json]" }),
-    }.Concat(SIL.Motif.Commands.ProposalCommands.ComposerDescriptors.Select(composer =>
+    }.Concat(SIL.Motif.Commands.ProposalCommands.ComposerDescriptors.Where(composer => composer.CliVerb).Select(composer =>
         new CliVerbDescriptor("Commands", composer.Verb, composer.Verb, new[] { ComposerUsage(composer.Verb) })))
         .ToArray());
 

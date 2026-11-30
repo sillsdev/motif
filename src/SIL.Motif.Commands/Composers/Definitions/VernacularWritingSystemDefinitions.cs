@@ -1,6 +1,8 @@
 using System.Text.Json;
+using SIL.LCModel;
 using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Runner.Composers;
 
 namespace SIL.Motif.Commands;
@@ -24,7 +26,7 @@ internal sealed class AddVernacularWritingSystemDefinition : ComposerDefinition<
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_add_vernacular_writing_system");
+        new(CommandSurface.AdvancedAi, AgentClass.Draft, InBatch: false, ToolName: "motif_add_vernacular_writing_system");
 
     /// <inheritdoc />
     public override AddVernacularWritingSystemIntent Parse(JsonElement authored) =>
@@ -52,7 +54,7 @@ internal sealed class SetDefaultVernacularDefinition : ComposerDefinition<SetDef
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_set_default_vernacular");
+        new(CommandSurface.AdvancedAi, AgentClass.Draft, InBatch: false, ToolName: "motif_set_default_vernacular");
 
     /// <inheritdoc />
     public override SetDefaultVernacularIntent Parse(JsonElement authored) =>
@@ -84,15 +86,38 @@ internal sealed class TransduceFormsDefinition : ComposerDefinition<TransduceFor
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_transduce_forms");
+        new(CommandSurface.AdvancedAi, AgentClass.Draft, InBatch: false, ToolName: "motif_transduce_forms", CliRoute: "forms transduce");
 
     /// <inheritdoc />
     public override TransduceFormsIntent Parse(JsonElement authored) => TransduceFormsIntentParser.Parse(authored);
 
     /// <inheritdoc />
-    public override IReadOnlyList<OperationEnvelope> Lower(ComposeContext context, TransduceFormsIntent intent)
+    public override IReadOnlyList<OperationEnvelope> Lower(ComposeContext context, TransduceFormsIntent intent) =>
+        PlanFor(context.Cache, intent).Operations;
+
+    /// <summary>
+    /// The counts by kind and at most <see cref="TransduceFormsComposer.ExamplesPerKind"/> examples of each outcome of
+    /// each kind, so a reader sees what the write does without a line for every form.
+    /// </summary>
+    public override IReadOnlyList<ComposedRelatedObject>? RelatedObjects(LcmCache cache, TransduceFormsIntent intent)
     {
+        var plan = PlanFor(cache, intent);
+        var lines = TransduceFormsComposer.Kinds.Select(kind => new ComposedRelatedObject(
+            "transduceCounts", kind, $"{plan.Counts[kind].Filled} filled, {plan.Counts[kind].Skipped} skipped, {plan.Counts[kind].Failed} failed",
+            plan.Examples.Where(example => example.Kind == kind)
+                .Select(example => $"{example.Outcome}: {example.Source} -> {example.Result}").ToArray()));
+        return lines.ToArray();
+    }
+
+    // Lower and RelatedObjects run in turn on the same project, so the plan, which runs ICU over every form, is made once.
+    [ThreadStatic] private static (LcmCache Cache, TransduceFormsIntent Intent, TransduceFormsPlan Plan)? _last;
+
+    private static TransduceFormsPlan PlanFor(LcmCache cache, TransduceFormsIntent intent)
+    {
+        if (_last is { } last && ReferenceEquals(last.Cache, cache) && last.Intent == intent) return last.Plan;
         using var converter = SIL.Motif.Host.Converters.ScriptConverter.Open(intent.Converter);
-        return TransduceFormsComposer.Build(context.Cache, intent, converter.Convert);
+        var plan = TransduceFormsComposer.Plan(cache, intent, converter.Convert);
+        _last = (cache, intent, plan);
+        return plan;
     }
 }

@@ -368,7 +368,7 @@ try
 
     switch (verb)
     {
-        case var typedVerb when ProposalCommands.ComposerDescriptors.Any(composer => composer.Verb == typedVerb):
+        case var typedVerb when ProposalCommands.ComposerDescriptors.Any(composer => composer.Verb == typedVerb && composer.CliVerb):
             if (typedVerb == "compose-edit-text-notes" && flags.TryGetValue("notes-tsv", out var notesTsv))
             {
                 if (flags.ContainsKey("intent"))

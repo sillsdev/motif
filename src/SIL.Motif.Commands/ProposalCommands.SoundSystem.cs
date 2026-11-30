@@ -778,9 +778,12 @@ public static partial class ProposalCommands
                     .Select(item => new NewlyMetRule(item.Id, item.Name, item.Where ?? [])).ToArray();
                 var unchecked_ = result.Related?.Where(item => item.Kind == MergePhonemeComposer.UncheckedRuleKind)
                     .Select(item => new UncheckedRule(item.Id, item.Name, item.Where?.FirstOrDefault() ?? "")).ToArray();
-                return new ComposedOperationsResponse(draftName, step.Composer, operations,
+                var listed = operations.Length > ComposedOperationsResponse.ListedOperationLimit
+                    ? operations[..ComposedOperationsResponse.ListedOperationLimit] : operations;
+                return new ComposedOperationsResponse(draftName, step.Composer, listed,
                     draft.Operations.Count, related)
                 {
+                    OperationTotal = listed.Length < operations.Length ? operations.Length : null,
                     NewlyMetRules = newlyMet is { Length: > 0 } ? newlyMet : null,
                     UncheckedRules = unchecked_ is { Length: > 0 } ? unchecked_ : null,
                     CreatedObjects = CreatedObjectsForOperations(operations),

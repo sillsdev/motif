@@ -4,14 +4,15 @@ namespace SIL.Motif.Contract.Responses;
 /// <param name="Kind">lexemeForms, allomorphs, phonemeCodes or wordforms.</param>
 /// <param name="Filled">Forms a write was staged for (or would be).</param>
 /// <param name="Skipped">Forms left alone: already holding text and not overwritten, or already equal to the result.</param>
-/// <param name="Failed">Forms with source text the converter turned into nothing.</param>
+/// <param name="Failed">Forms the converter turned into nothing, or into text another wordform already holds.</param>
 public sealed record FormsTransduceKindCounts(string Kind, int Filled, int Skipped, int Failed);
 
 /// <summary>One conversion, to show the person what the converter made.</summary>
 /// <param name="Kind">The kind of form.</param>
 /// <param name="Source">The text read.</param>
-/// <param name="Result">The text to write.</param>
-public sealed record FormsTransduceExample(string Kind, string Source, string Result);
+/// <param name="Result">The text the converter produced.</param>
+/// <param name="Outcome"><c>filled</c>, <c>empty</c> or <c>duplicate</c> (another wordform already has, or this run gives, that text).</param>
+public sealed record FormsTransduceExample(string Kind, string Source, string Result, string Outcome = "filled");
 
 /// <summary>The counts of a transduction and, with <c>--write</c>, the Draft that holds the writes.</summary>
 /// <param name="From">The language tag read.</param>
@@ -23,7 +24,7 @@ public sealed record FormsTransduceExample(string Kind, string Source, string Re
 /// <param name="Skipped">Forms skipped in all kinds.</param>
 /// <param name="Failed">Forms that failed in all kinds.</param>
 /// <param name="ByKind">The counts by kind of form.</param>
-/// <param name="Examples">The first conversions.</param>
+/// <param name="Examples">At most 20 of each outcome of each kind; no response lists every form.</param>
 public sealed record FormsTransduceResponse(
     string From,
     string To,

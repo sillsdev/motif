@@ -1,6 +1,8 @@
 using System.Runtime.CompilerServices;
+using System.Text;
 using System.Text.Json;
 using SIL.LCModel;
+using SIL.LCModel.Core.Text;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
@@ -55,18 +57,42 @@ internal sealed class WfiWordformFormSetHandler : IOperationHandler
             $"Operation '{operation.OperationId.Value}' of kind '{Kind}' requires 'after'."));
         var (id, wordform) = TargetResolution.Resolve<IWfiWordform>(cache, operation, Kind);
         touchedTargets.Add(id);
-        var before = ReadField(cache, wordform);
+        var before = ReadField(cache, wordform, tag, text);
+        if (before[FormOwnerKey] is var owner && owner != NoOwner && owner != CanonicalId.FromGuid(wordform.Guid).Value)
+            throw new InvalidOperationException($"'{Kind}': a wordform '{text}' already exists in '{tag}' as '{owner}'; " +
+                "two wordforms may not share a form, so reuse that wordform instead of renaming this one into it.");
         MultiAlternativesFieldLowering.ApplySet(cache, wordform.Form, tag, text, Kind);
-        return new ExpectedEffect(id, SnapshotFields.WfiWordformForm, before, ReadField(cache, wordform));
+        return new ExpectedEffect(id, SnapshotFields.WfiWordformForm, before, ReadField(cache, wordform, tag, text));
     }
 
     public ExpectedEffect ReadCurrentFootprint(LcmCache cache, OperationEnvelope operation)
     {
         var (id, wordform) = TargetResolution.Resolve<IWfiWordform>(cache, operation, Kind);
-        var current = ReadField(cache, wordform);
+        var (tag, text) = WfiWordformFormSetPayload.Parse(operation.After ?? throw new InvalidOperationException(
+            $"Operation '{operation.OperationId.Value}' of kind '{Kind}' requires 'after'."));
+        var current = ReadField(cache, wordform, tag, text);
         return new ExpectedEffect(id, SnapshotFields.WfiWordformForm, current, current);
     }
 
-    private static IReadOnlyDictionary<string, string> ReadField(LcmCache cache, IWfiWordform wordform) =>
-        MultiAlternativesFieldSnapshotting.ReadAlternatives(cache, wordform.Form);
+    /// <summary>The effect key that records which wordform holds the written text in the written writing system.</summary>
+    internal const string FormOwnerKey = "formOwner";
+
+    private const string NoOwner = "none";
+
+    /// <summary>
+    /// The wordform's alternatives plus the owner of <paramref name="text"/> in <paramref name="tag"/>, compared as
+    /// NFD as LCM stores it, so a duplicate that appears after a Dry Run is drift and refuses the Apply.
+    /// </summary>
+    private static Dictionary<string, string> ReadField(LcmCache cache, IWfiWordform wordform, string tag, string text)
+    {
+        var values = new Dictionary<string, string>(MultiAlternativesFieldSnapshotting.ReadAlternatives(cache, wordform.Form),
+            StringComparer.Ordinal);
+        var ws = cache.WritingSystemFactory.GetWsFromStr(tag);
+        var owner = NoOwner;
+        if (ws != 0 && cache.ServiceLocator.GetInstance<IWfiWordformRepository>()
+                .TryGetObject(TsStringUtils.MakeString(text.Normalize(NormalizationForm.FormD), ws), out var existing))
+            owner = CanonicalId.FromGuid(existing.Guid).Value;
+        values[FormOwnerKey] = owner;
+        return values;
+    }
 }

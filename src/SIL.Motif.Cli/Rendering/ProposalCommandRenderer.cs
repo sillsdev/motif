@@ -231,7 +231,8 @@ public static class ProposalCommandRenderer
             return $"This decision is already recorded; nothing was staged in draft '{r.DraftName}'.{Environment.NewLine}";
         var sb = new StringBuilder();
         sb.AppendLine(
-            $"Composed '{r.ComposerName}' against draft '{r.DraftName}': {r.Operations.Count} operation(s) added.");
+            $"Composed '{r.ComposerName}' against draft '{r.DraftName}': {r.OperationTotal ?? r.Operations.Count} operation(s) added." +
+            (r.OperationTotal is not null ? $" The first {r.Operations.Count} are listed." : ""));
         foreach (var op in r.Operations)
             sb.AppendLine(op.EntityId is { Length: > 0 } created
                 ? $"  {op.OperationId}  ({op.Kind}) creates {created}"
