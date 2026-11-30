@@ -56,8 +56,7 @@ internal static class BeforeAssessmentReuse
             var bound = new BeforeAssessmentBindingRepository(database).Find(baseline.SemanticIdentity,
                 AssessmentKind.ParseTime.ToStoredKind());
             var candidates = assessments.ListRecentBaselineHeaders(AssessmentKind.ParseTime.ToStoredKind(), 50).ToList();
-            // The evidence the last Apply bound leads, whatever the newest header says: a later standalone assess
-            // may have used another limit, and reuse needs the limit of the evidence it will actually take.
+            // Apply-bound evidence leads: reuse needs the limit of the evidence it will take.
             if (bound is not null && assessments.GetHeader(bound) is { } promoted)
             {
                 candidates.RemoveAll(item => item.AssessmentId == bound);
@@ -201,7 +200,7 @@ internal static class BeforeAssessmentReuse
         return new(null, closest ?? "no earlier evidence matched");
     }
 
-    /// <summary>Why a candidate cannot serve the measurement, from its header alone; null when the header qualifies.</summary>
+    /// <summary>Why the header alone rules a candidate out; null when it qualifies.</summary>
     private static string? HeaderRefusal(AssessmentRecord record, string parserHash, string version, LcmCache cache,
         AssessmentScope.Words scope, string expected, Selection selection)
     {
