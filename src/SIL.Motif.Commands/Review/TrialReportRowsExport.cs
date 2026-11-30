@@ -18,7 +18,7 @@ public static class TrialReportRowsExport
 
     /// <summary>Writes the file at <paramref name="outPath"/> and returns what it holds, or a refusal that leaves no file.</summary>
     public static CommandOutcome<TrialReportRowsSummary> Write(string projectPath, ReviewReadRequest request, string outPath,
-        string? parserPath = null)
+        string? parserPath = null, Func<ReviewReadRequest, CommandOutcome<TrialReviewResult>, CommandOutcome<TrialReviewResult>>? interceptPage = null)
     {
         var absent = CommandOutcome<TrialReportRowsSummary>.Refused(NotFound(TrialReviewReads.Absent(request)));
         return ProjectStoreCommand.ReadExisting(projectPath, absent, (database, project) =>
@@ -55,8 +55,7 @@ public static class TrialReportRowsExport
                         lines++;
                     }
 
-                    var retirement = (losses?.NewlyLostReadings ?? [])
-                        .Where(row => row.Signature is null).Concat((losses?.NewlyLostReadings ?? []).Where(row => row.Signature is not null)).ToArray();
+                    var retirement = (losses?.NewlyLostReadings ?? []).OrderBy(row => row.Signature is not null).ToArray();
                     if (losses?.RetirementAttestation is not null)
                         foreach (var row in retirement) Line("retirement", null, row);
                     foreach (var flag in LossFlags)
@@ -67,8 +66,10 @@ public static class TrialReportRowsExport
                         string? cursor = null;
                         do
                         {
-                            var page = commands.Read(new ReviewReadRequest(key, request.ProposalId, ReportId: report.ReportId,
-                                Detail: DetailLevel.Full, Section: "wordforms", Flag: flag, Cursor: cursor, Limit: 200));
+                            var pageRequest = new ReviewReadRequest(key, request.ProposalId, ReportId: report.ReportId,
+                                Detail: DetailLevel.Full, Section: "wordforms", Flag: flag, Cursor: cursor, Limit: 200);
+                            var page = commands.Read(pageRequest);
+                            if (interceptPage is not null) page = interceptPage(pageRequest, page);
                             if (!page.Succeeded || page.Value is not AvailableTrialResult { Report.Page: { } items })
                             {
                                 pageRefusal = NotFound(page);
@@ -76,13 +77,21 @@ public static class TrialReportRowsExport
                             }
                             total = items.TotalMatching;
                             availability = Wire(items.ListAvailability);
-                            foreach (var row in items.Items.OfType<SIL.Motif.Contract.Review.WordRow>())
+                            var wordRows = items.Items.OfType<SIL.Motif.Contract.Review.WordRow>().ToArray();
+                            if (items.ListAvailability != ListAvailability.Complete || total is null || wordRows.Length != items.Items.Count)
+                            {
+                                pageRefusal = Incomplete(flag, availability, written + wordRows.Length, total, report.ReportId);
+                                break;
+                            }
+                            foreach (var row in wordRows)
                             {
                                 Line("loss", Wire(flag), row);
                                 written++;
                             }
                             cursor = items.NextCursor;
                         } while (cursor is not null);
+                        if (pageRefusal is null && written != total)
+                            pageRefusal = Incomplete(flag, availability, written, total, report.ReportId);
                         if (pageRefusal is not null) break;
                         lists.Add(new TrialLossList(Wire(flag), total, written, availability));
                     }
@@ -114,6 +123,13 @@ public static class TrialReportRowsExport
 
         });
     }
+
+    private static Refusal Incomplete(ReviewFlagId flag, string availability, int written, long? total, string reportId) =>
+        new(RefusalCodes.TrialLossListIncomplete, FailureReason.Refused,
+            $"The saved Trial cannot list every row of loss flag '{Wire(flag)}' (listAvailability {availability}, {written} of " +
+            $"{total?.ToString() ?? "an unknown number"} rows), so no file was written and no stub rows are ever written. " +
+            $"Read the rows with: motif proposal trial --project <fwdata> <proposalId> --report {reportId} --detail full " +
+            $"--section wordforms --flag {Wire(flag)} --limit 200 (follow nextCursor), or rerun the Trial.");
 
     private static string Wire<T>(T value) => JsonSerializer.Serialize(value, ReviewJson.Options).Trim('"');
 

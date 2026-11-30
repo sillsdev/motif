@@ -9,9 +9,11 @@ public static partial class RefusalCodes
     public const string TrialNothingPending = "trial.nothing-pending";
     /// <summary>The Baseline changed after the Trial's review inputs were captured.</summary>
     public const string TrialReviewBaselineChanged = "trial.review-baseline-changed";
-    /// <summary>The exact Trial has no readable retained evidence export.</summary>
     /// <summary>The <c>--out</c> file of a Trial's rows could not be written.</summary>
     public const string TrialRowsOutUnwritable = "trial.rows-out-unwritable";
+    /// <summary>A loss flag's word rows are partial, unavailable or short of the report's count, so <c>--out</c> writes no file.</summary>
+    public const string TrialLossListIncomplete = "trial.loss-list-incomplete";
+    /// <summary>The exact Trial has no readable retained evidence export.</summary>
     public const string TrialExportUnavailable = "trial.export-unavailable";
     /// <summary>A Reading delta request names no Trial, two Trials or an unknown class.</summary>
     public const string TrialDeltaRequestInvalid = "trial.delta-request-invalid";

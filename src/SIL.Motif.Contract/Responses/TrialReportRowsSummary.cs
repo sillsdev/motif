@@ -9,7 +9,7 @@ namespace SIL.Motif.Contract.Responses;
 /// <param name="Sha256">The SHA-256 of the file, as lower-case hex.</param>
 /// <param name="ReportId">The saved report the rows came from.</param>
 /// <param name="ReportDigest">The digest of that report.</param>
-/// <param name="Complete">The retirement attestation's verdict; false when the report has none.</param>
+/// <param name="Complete">The retirement attestation's verdict only; false when the report has none. A successful export always holds every loss row, so it has no separate loss-completeness flag.</param>
 /// <param name="HasAttestation">Whether the report carries a retirement attestation at all.</param>
 /// <param name="WaivedWords">The waived words the attestation covers.</param>
 /// <param name="Limitations">Why the attestation is incomplete; empty when it is complete.</param>
@@ -23,5 +23,5 @@ public sealed record TrialReportRowsSummary(
 /// <param name="Flag">The review flag id, such as <c>new-word-failures</c>.</param>
 /// <param name="TotalMatching">The report's count of rows with the flag.</param>
 /// <param name="Written">How many rows were written to the file.</param>
-/// <param name="ListAvailability">complete, partial or unavailable, as the report page states it.</param>
+/// <param name="ListAvailability">The report page's availability; always complete in a written file.</param>
 public sealed record TrialLossList(string Flag, long? TotalMatching, int Written, string ListAvailability);
