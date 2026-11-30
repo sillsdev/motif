@@ -54,6 +54,7 @@ public static class ProposalCommandRenderer
             DecisionEvidenceShowResponse r => RenderEvidenceShow(r),
             DecisionEvidenceListResponse r => RenderEvidenceList(r),
             DecisionEvidenceExportSummary r => RenderEvidenceExport(r),
+            TrialRetirementExportSummary r => $"Wrote {r.Rows} retirement row(s) ({r.SignatureRows} with a signature, {r.Bytes} bytes, sha256 {r.Sha256}) to {r.Path}; attestation {(r.Complete ? "complete" : "incomplete: " + string.Join(", ", r.Limitations))}.{Environment.NewLine}",
             DraftCreatedResponse r => RenderDraftCreated(r),
             SetGlossAddedResponse r => RenderSetGlossAdded(r),
             DeleteLexemeFormAddedResponse r => RenderDeleteLexemeFormAdded(r),

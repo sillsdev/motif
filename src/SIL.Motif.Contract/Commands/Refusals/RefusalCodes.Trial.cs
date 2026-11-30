@@ -10,6 +10,10 @@ public static partial class RefusalCodes
     /// <summary>The Baseline changed after the Trial's review inputs were captured.</summary>
     public const string TrialReviewBaselineChanged = "trial.review-baseline-changed";
     /// <summary>The exact Trial has no readable retained evidence export.</summary>
+    /// <summary>The <c>--out</c> file of a Trial's retirement rows could not be written.</summary>
+    public const string TrialRetirementOutUnwritable = "trial.retirement-out-unwritable";
+    /// <summary>The saved Trial holds no retirement rows because no word was waived with an expected loss.</summary>
+    public const string TrialRetirementNone = "trial.retirement-none";
     public const string TrialExportUnavailable = "trial.export-unavailable";
     /// <summary>A Reading delta request names no Trial, two Trials or an unknown class.</summary>
     public const string TrialDeltaRequestInvalid = "trial.delta-request-invalid";

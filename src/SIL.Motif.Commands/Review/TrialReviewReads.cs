@@ -24,6 +24,15 @@ public static class TrialReviewReads
                 request.EffectiveDetail == DetailLevel.Full ? null : request.Limit));
     }
 
+    /// <summary>Reads a saved report with every retirement row, unpaged, for a caller that writes them to a file.</summary>
+    public static CommandOutcome<TrialReviewResult> ReadStoredWhole(string projectPath, ReviewReadRequest request,
+        string? parserPath = null)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return ProjectStoreCommand.ReadExisting(projectPath, Absent(request), (database, project) =>
+            new TrialReviewCommands(database, parserPath).Read(request with { ProjectKey = ProjectWorkspaceKey.Compute(project) }));
+    }
+
     /// <summary>The outcome of a read when the project has no Motif store yet.</summary>
     public static CommandOutcome<TrialReviewResult> Absent(ReviewReadRequest request)
     {
