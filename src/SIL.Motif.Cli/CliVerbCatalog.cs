@@ -553,7 +553,7 @@ public static class CliVerbCatalog
             }),
         new CliVerbDescriptor(
             "Project", "activity", "activity",
-            new[] { "activity --log <file.jsonl> [--json]" }),
+            new[] { "activity --log <file.jsonl|folder> [--json]" }),
         new CliVerbDescriptor(
             "Project", "uses", "uses",
             new[]
