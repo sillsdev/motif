@@ -130,10 +130,6 @@ public sealed partial class CommandClient : ICommandClient
             ? ParseOneAtATime(Run) : Run();
     }
 
-    public Task<CommandOutcome<ProjectStoreResetResponse>> DeleteRefusedStoreAsync(
-        ProjectStoreResetRequest request, CancellationToken cancellationToken) =>
-        Task.Run(() => ProjectStoreReset.DeleteRefused(request));
-
     private async Task<CommandOutcome<T>> ParseOneAtATime<T>(Func<Task<CommandOutcome<T>>> run) where T : class
     {
         if (Interlocked.CompareExchange(ref _parseInFlight, 1, 0) != 0)

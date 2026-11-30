@@ -8,12 +8,7 @@
              x:DataType="vm:WindowRefusal">
   <ScrollViewer Classes="refusalBlockViewport">
     <StackPanel Classes="refusal">
-      <StackPanel Classes="refusalRecoveryCopy" IsVisible="{Binding OffersStoreDeletion}">
-        <TextBlock Classes="refusalTitle" Text="{Binding Heading}" />
-        <views:CopyableTextBlock Classes="error" Text="{Binding Sentence}" TextWrapping="Wrap" />
-      </StackPanel>
-      <views:CopyableTextBlock Classes="error" Text="{Binding Sentence}" TextWrapping="Wrap"
-                               IsVisible="{Binding !OffersStoreDeletion}" />
+      <views:CopyableTextBlock Classes="error" Text="{Binding Sentence}" TextWrapping="Wrap" />
       <ScrollViewer Classes="refusalViewport" IsVisible="{Binding HasCompileIssues}"
                     HorizontalScrollBarVisibility="Disabled"
                     AutomationProperties.Name="{x:Static app:MotifAppStrings.FatalGrammarIssuesAccessibleName}">
@@ -40,13 +35,6 @@
       <HyperlinkButton x:Name="ReportProblemButton" Classes="refusalReport" Content="{x:Static app:MotifAppStrings.ReportProblem}" Click="OnReportProblemClick"
               IsVisible="{Binding OffersProblemReport}"
               AutomationProperties.Name="{x:Static app:MotifAppStrings.ReviewAProblemReportAccessibleName}" HorizontalAlignment="Left" />
-      <Button x:Name="DeleteStoreButton"
-              Classes="Primary" Theme="{DynamicResource SolidButton}"
-              Content="{x:Static app:MotifAppStrings.DeleteMotifsStoreAndReopen}"
-              CommandParameter="{Binding}"
-              AutomationProperties.Name="{x:Static app:MotifAppStrings.RefusalDeleteStoreAccessibleName}"
-              HorizontalAlignment="Left"
-              IsVisible="False" />
       <Expander Classes="refusalDetails" Header="{Binding DetailsTitle}" AutomationProperties.Name="{x:Static app:MotifAppStrings.RefusalDetailsAccessibleName}"
                 IsExpanded="False" IsVisible="{Binding HasDetails}">
         <ScrollViewer Classes="refusalViewport" HorizontalScrollBarVisibility="Disabled"

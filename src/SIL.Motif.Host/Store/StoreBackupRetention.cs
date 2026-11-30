@@ -20,7 +20,7 @@ public sealed record StoreBackupRetentionPolicy(int MaxCount, long MaxBytes)
 /// <remarks>
 /// Candidates are the folders this class's naming makes (<c>pre-upgrade-schema&lt;N&gt;-&lt;stamp&gt;[-n]</c>) and, for a
 /// project store, the <c>&lt;store&gt;.schema&lt;N&gt;.bak[n]</c> files older upgrades left beside it; together they count
-/// toward one cap. A backup the person took with <c>motif store backup</c>, a pre-reset or pre-restore folder, and
+/// toward one cap. A backup the person took with <c>motif store backup</c>, a pre-restore folder, and
 /// anything else is never touched, nor is a name that does not match exactly (ASCII digits, in range). Never evicted: the
 /// backup the running upgrade just made, the newest folder that has its receipt, and any backup of a NEWER store than this
 /// build understands (not counted). When those protected backups alone exceed a cap, the cap is exceeded.

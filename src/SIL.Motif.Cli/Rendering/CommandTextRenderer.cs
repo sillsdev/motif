@@ -159,9 +159,6 @@ public static class CommandTextRenderer
             GenerateBatchResponse r => GenerateBatchMarkdown.Render(r),
             FormsQueryResponse r => RenderFormsQuery(r),
             GrammarReadResponse r => GrammarReadTextRenderer.Render(r),
-            ProjectStoreResetResponse r => r.Deleted
-                ? $"Deleted the Motif store at {r.StorePath}.{Environment.NewLine}"
-                : $"No Motif store was deleted at {r.StorePath}.{Environment.NewLine}",
             ProjectStoreUpgradeResponse r => RenderProjectStoreUpgrade(r),
             ProposalDeletedResponse r => RenderProposalDeleted(r),
             ProposalReviewResponse r => RenderProposalReview(r),

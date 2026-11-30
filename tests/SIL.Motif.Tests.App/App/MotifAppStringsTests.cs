@@ -64,10 +64,8 @@ public sealed class MotifAppStringsTests
         Assert.Equal("What Should Motif Measure Every Time?", MotifAppStrings.SetupSelectionTitle);
         Assert.Equal("How Many Parser Steps Should Each Word Get?", MotifAppStrings.SetupLimitsTitle);
         Assert.Equal("Ready for the First Run?", MotifAppStrings.SetupFirstRunTitle);
-        Assert.Equal("Delete Motif's Store?", MotifAppStrings.DeleteMotifsStore);
         Assert.Equal("Sentence When the Change Was Made", MotifAppStrings.WordCardChangeSentence);
         Assert.Equal("Approved Analyses PanGloss Did Not Build", MotifAppStrings.WordCardApprovedNotBuilt);
-        Assert.Equal("This Motif Store Is from Another Version", MotifAppStrings.RefusalStoreOtherVersionHeading);
         Assert.Equal("The Attempt That Got Furthest", MotifAppStrings.TraceClosestAttemptsHeadingOne);
         Assert.Equal("Attempts That Got Furthest", MotifAppStrings.TraceClosestAttemptsHeadingMany);
         Assert.Equal("Why the Other Attempts Failed", MotifAppStrings.TraceWhyOtherAttemptsFailed);

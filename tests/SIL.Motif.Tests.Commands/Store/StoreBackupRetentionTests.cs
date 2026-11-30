@@ -98,13 +98,11 @@ public sealed class StoreBackupRetentionTests : IDisposable
     [Fact]
     public void OtherKindsOfFolderAreNeverTouched()
     {
-        var reset = Make(Stamp(1), reason: "pre-reset");
         var manual = Path.Combine(_root, "my-own-copy");
         Directory.CreateDirectory(manual);
         var restore = Make(Stamp(2), reason: "pre-restore");
         var dirs = Enumerable.Range(3, 4).Select(n => Make(Stamp(n))).ToArray();
         StoreBackupRetention.Prune(_root, "pre-upgrade", dirs[^1], 79, new StoreBackupRetentionPolicy(1, 1));
-        Assert.True(Directory.Exists(reset));
         Assert.True(Directory.Exists(manual));
         Assert.True(Directory.Exists(restore));
         Assert.Equal(1, Names().Count(name => name!.StartsWith("pre-upgrade", StringComparison.Ordinal)));

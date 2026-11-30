@@ -63,56 +63,6 @@ public sealed partial class MotifDatabase : IDisposable
         return new MotifDatabase(MotifSqliteStore.OpenExistingReadOnly(path, descriptor), project);
     }
 
-    /// <summary>
-    /// Deletes a project database that <see cref="OpenOwned"/> would refuse with a
-    /// <see cref="MotifStoreVersionException"/>, because another version of Motif made it. Any other refusal is
-    /// thrown as <see cref="OpenOwned"/> throws it, and nothing is deleted. An older store is kept for upgrade.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// The guarantee is that this never deletes a database this version of Motif can use or upgrade. Creation
-    /// and upgrade hold the creation lock this method decides and deletes under. A database created
-    /// while this waits for that lock is found usable and kept, pinned by
-    /// `ADatabaseCreatedWhileTheDeleteWaitsIsKept`. A newer store is never deleted: it throws
-    /// <see cref="MotifStoreVersionException"/> with <see cref="MotifStoreVersionException.Newer"/> set, pinned by
-    /// `ANewerStoreIsNeverResetAndIsLeftByteForByte`.
-    /// </para>
-    /// <para>
-    /// Each open holds a shared lease on the sibling <c>.use.lock</c> file for this store's lifetime. Other Motif
-    /// processes may hold the same lease, but deletion needs an exclusive lease and refuses while any opener is
-    /// active, pinned by `AStoreSomethingElseHoldsOpenIsRefusedAndKept`. The lease file stays at a stable path on
-    /// Unix so all processes lock the same file identity.
-    /// </para>
-    /// </remarks>
-    /// <param name="path">The sibling Motif database path.</param>
-    /// <param name="project">The project locator that must match persisted metadata.</param>
-    /// <param name="supportedSchema">The schema generation this worker requires; usually <see cref="MotifSchema.CurrentSchema"/>.</param>
-    /// <param name="workerVersion">The worker version used for compatibility checks.</param>
-    /// <param name="ownershipPatience">Maximum wait for the creation lock; defaults to 30 seconds.</param>
-    /// <param name="onWaitingForOwnership">
-    /// Called once, when another opener holds the creation lock and this call starts waiting for it, so a caller
-    /// can order other work against the wait. Not called when the lock is free.
-    /// </param>
-    /// <returns>Whether the file was deleted (not when it is absent, not yet created, or usable), and the backup taken first.</returns>
-    /// <exception cref="MotifStoreUpgradeFailedException">The backup that must precede the deletion failed; nothing was deleted.</exception>
-    /// <exception cref="MotifStoreLockException">The creation lock or active-use lease is held by another process.</exception>
-    /// <exception cref="IOException">The file could not be read or deleted, for instance while it is open.</exception>
-    /// <exception cref="InvalidDataException">The file identity, metadata, or project binding is invalid.</exception>
-    public static StoreDeletion DeleteIfOtherVersion(
-        string path,
-        ProjectLocator project,
-        int supportedSchema,
-        Version workerVersion,
-        TimeSpan? ownershipPatience = null,
-        Action? onWaitingForOwnership = null) =>
-        MotifSqliteStore.DeleteIfOtherVersion(path, Describe(path, project, supportedSchema, workerVersion),
-            ownershipPatience, onWaitingForOwnership, fullPath =>
-            {
-                var evidence = TrialExportDirectory(fullPath);
-                if (Directory.Exists(evidence))
-                    Directory.Delete(evidence, recursive: (File.GetAttributes(evidence) & FileAttributes.ReparsePoint) == 0);
-            });
-
     private static MotifSqliteStoreDescriptor Describe(
         string path, ProjectLocator project, int supportedSchema, Version workerVersion,
         TimeProvider? timeProvider = null)

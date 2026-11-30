@@ -476,9 +476,6 @@ public static class CliVerbCatalog
             "Project", "store", "store upgrade",
             new[] { "store upgrade --project <fwdata> [--dry-run] [--json]", "store upgrade --source <old.db> --out <new.db> [--json]" }),
         new CliVerbDescriptor(
-            "Project", "store", "store delete-refused",
-            new[] { "store delete-refused --project <fwdata> [--json]" }),
-        new CliVerbDescriptor(
             "Project", "store", "store relocate",
             new[] { "store relocate --project <fwdata> --confirm \"" + SIL.Motif.Commands.StoreRelocateCommand.ConfirmationPhrase + "\" [--match-by-name] [--json]" }),
         new CliVerbDescriptor(

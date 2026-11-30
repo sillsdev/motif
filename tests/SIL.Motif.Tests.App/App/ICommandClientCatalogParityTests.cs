@@ -53,7 +53,6 @@ public sealed class ICommandClientCatalogParityTests
             [nameof(ICommandClient.RecheckPendingChangesAsync)] = "recheck-pending-changes",
             [nameof(ICommandClient.ReconfirmPendingChangeAsync)] = "reconfirm-pending-change",
             [nameof(ICommandClient.ReadWordStateAsync)] = "word read-state",
-            [nameof(ICommandClient.DeleteRefusedStoreAsync)] = "store delete-refused",
             [nameof(ICommandClient.TraceWordAsync)] = "trace",
             [nameof(ICommandClient.ReadWordContextAsync)] = "word-context",
             [nameof(ICommandClient.InspectAsync)] = "inspect",

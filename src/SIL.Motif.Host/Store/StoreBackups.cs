@@ -13,13 +13,8 @@ namespace SIL.Motif.Host.Store;
 /// <param name="ReceiptPath">The folder's <c>motif-backup.json</c>.</param>
 public sealed record StoreSafetyBackup(string Directory, string ReceiptPath);
 
-/// <summary>What a reset did: whether it deleted the store, and the backup it took first.</summary>
-/// <param name="Deleted">Whether the store file was deleted.</param>
-/// <param name="Backup">The backup taken before the deletion; null when nothing was deleted.</param>
-public sealed record StoreDeletion(bool Deleted, StoreSafetyBackup? Backup);
-
 /// <summary>
-/// Writes and checks the backup folder that <c>motif store backup</c>, a store upgrade and a store reset all share,
+/// Writes and checks the backup folder that <c>motif store backup</c> and a store upgrade share,
 /// so one receipt format and one set of files serve <c>motif store restore</c> whichever of them wrote it.
 /// </summary>
 /// <remarks>
@@ -30,9 +25,6 @@ public static class StoreBackups
 {
     /// <summary>The reason a backup taken before a store upgrade is named for.</summary>
     public const string PreUpgrade = "pre-upgrade";
-
-    /// <summary>The reason a backup taken before a store reset is named for.</summary>
-    public const string PreReset = "pre-reset";
 
     /// <summary>The receipt's file name inside a backup folder.</summary>
     public const string ReceiptName = "motif-backup.json";
@@ -57,7 +49,7 @@ public static class StoreBackups
     /// <summary>The JSON options a receipt is written and read with.</summary>
     public static JsonSerializerOptions ReceiptOptions => ReceiptJson;
 
-    /// <summary>The folder that holds a project's pre-upgrade, pre-reset and pre-restore backups.</summary>
+    /// <summary>The folder that holds a project's pre-upgrade and pre-restore backups.</summary>
     public static string BackupsRoot(string storePath, ProjectLocator project) =>
         Path.Combine(Path.GetDirectoryName(Path.GetFullPath(storePath))!,
             Path.GetFileNameWithoutExtension(project.FullFwDataPath) + ".motif-backups");
@@ -136,7 +128,7 @@ public static class StoreBackups
     /// </summary>
     /// <param name="project">The project the store belongs to.</param>
     /// <param name="storePath">The store being protected.</param>
-    /// <param name="reason">Names the folder: <c>pre-upgrade</c> or <c>pre-reset</c>.</param>
+    /// <param name="reason">Names the folder: <c>pre-upgrade</c>.</param>
     /// <param name="clock">The clock for the folder's name and the receipt, or <see langword="null"/> for system time.</param>
     /// <exception cref="IOException">The store could not be copied, or the folder could not be written.</exception>
     /// <exception cref="InvalidDataException">The store is not readable, or the written backup failed verification.</exception>
