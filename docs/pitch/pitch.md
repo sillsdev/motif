@@ -463,7 +463,7 @@ A Proposal is tried on a copy of the project. The Trial can pull in the corpus w
 
 ### One Trial, one outcome
 
-A second Tamil Proposal, applied on 30 November 2026, was tried on a copy first. On the whole corpus (89,584 word types) it gained 197 word types, lost 2 and left 13 with fewer readings. The Trial named both losses, which were bare forms of an import stub the Proposal deleted, and the lane lead accepted them before Apply.
+A second Tamil Proposal, applied on 30 November 2026, was tried on a copy first. On the whole corpus (89,584 word types) it gained 197 word types, lost 2 and left 13 with fewer readings. The Trial named both losses, which were bare forms of an import stub the Proposal deleted, before Apply, and they were accepted.
 
 > **Built for review** A change is checked before it lands, not cleaned up after. That is what makes it safe to let an AI suggest changes to a grammar a translation team depends on.
 
@@ -501,7 +501,7 @@ The command line has grown well past the demonstration it began as:
 
 The next release renames the Guide's verbs and MCP tools (`gdr` becomes `guide`), which will break existing scripts.
 
-> **Stress-tested by agents** In November 2026 agents ran this loop on Tamil, Cebuano and Swahili grammars. The ledger holds 41 findings from 26 to 30 November; 23 name a Motif or PanGloss issue, and 7 of those are fixed.
+> **Stress-tested by agents** In November 2026 agents ran this loop on Tamil, Cebuano and Swahili grammars. The stress-test records hold 41 findings from 26 to 30 November; 23 name a Motif or PanGloss issue, and 7 of those are fixed.
 
 > **Settings, not a page** The optional file Handoff, which writes a package of grammar, words and results for a person to share with an AI chat, now lives in Settings.
 
@@ -993,8 +993,8 @@ Phase 2 reaches beyond SIL's own software, so it needs others:
 - Half an hour for 7,000 Amharic words, one in six stopped at five seconds: a Motif cross-repository measurement, August 2026
 - Mbugwe parallel batch, 1,608 s to 424 s for 300 words: Motif beta002 release notes, October 2026; one 20-processor Windows machine
 - 5–10× from algorithm work: HermitCrab development in SIL.Machine, 2026
-- PanGloss speed, 30 November 2026: v0.35.7 against v0.12.2 (2.46× Tamil, 2.42× Swahili, 2.19× Cebuano) and against HermitCrab (27× on Tamil). The Motif team's benchmark: 3,000 Tamil, 3,000 Swahili and 1,000 Cebuano random word types, one thread, medians of five interleaved runs, on a machine under load; HermitCrab is `hc` from sillsdev/machine at 277435b6, run on Tamil only
-- Agent stress test, November 2026, from the grammars-rig repository: `docs/STRESS-LEDGER.md` (41 findings from 26 to 30 November; 23 name a Motif or PanGloss issue, 7 of those fixed); `status/tam.md`, entries of 2026-11-28T13:19Z (Proposal R2: whole-corpus Trial of 89,584 word types, 0 lost, 403 types gained) and 2026-11-30T19:03Z (R2-finish: 197 gained, 2 lost and accepted)
+- PanGloss speed, 30 November 2026: v0.35.7 against v0.12.2 (2.46× Tamil, 2.42× Swahili, 2.19× Cebuano) and against HermitCrab (27× on Tamil). PanGloss `docs/benchmarks/2026-11-30.md` ([PR 612](https://github.com/sillsdev/PanGloss/pull/612)): 3,000 Tamil, 3,000 Swahili and 1,000 Cebuano random word types, one thread, medians of five interleaved runs, on a machine under load; HermitCrab is `hc` from sillsdev/machine at 277435b6, run on Tamil only
+- Motif agent stress-test records, November 2026 (internal; available on request): 41 findings from 26 to 30 November, of which 23 name a Motif or PanGloss issue and 7 of those are fixed; a Tamil Proposal tried on the whole corpus (89,584 word types) on 28 November, 0 lost and 403 types gained; a second Tamil Proposal on 30 November, 197 gained and 2 lost, both named by the Trial before Apply and accepted
 - Swahili `query corpus forms` example: 3,000 word types, 30 November 2026
 
 ---

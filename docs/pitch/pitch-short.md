@@ -121,7 +121,7 @@ Experts look underneath the Guide, and agents use the same tools under review.
 - **Agents** The command line, window and MCP tools share one catalogue ([ADR 0018](../adr/0018-one-command-catalog-behind-the-cli-window-and-mcp.md)). An assistant can draft, Dry Run, Trial and revise. It cannot Apply, and every call is logged. An opt-in Autonomous mode exists for experiments and still needs a current green Trial.
 - **The command line is the mature surface** Queries, the Guide, Proposals and Trials, corpus ingestion, word dispositions, and store backup and restore.
 
-> **Stress-tested by agents** In November 2026 agents ran this loop on Tamil, Cebuano and Swahili grammars. The ledger holds 41 findings from 26 to 30 November; 23 name a Motif or PanGloss issue, and 7 of those are fixed.
+> **Stress-tested by agents** In November 2026 agents ran this loop on Tamil, Cebuano and Swahili grammars. The stress-test records hold 41 findings from 26 to 30 November; 23 name a Motif or PanGloss issue, and 7 of those are fixed.
 
 > **Next proof** Try the whole path with pilot teams: does the Guide help a normal user make progress, and do Trials keep valid readings and avoid forbidden ones?
 
