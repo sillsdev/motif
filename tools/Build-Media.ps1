@@ -35,8 +35,7 @@ function Invoke-Native {
     param([string] $File, [string[]] $Arguments)
 
     $command = $File
-    # Windows runs npm through its npm.cmd shim; elsewhere npm is found as is.
-    # Windows PowerShell 5.1 lacks $IsWindows, so the version check covers it.
+    # Only Windows runs npm through its npm.cmd shim.
     $onWindows = $PSVersionTable.PSVersion.Major -lt 6 -or $IsWindows
     if ($File -eq 'npm' -and $onWindows) {
         $windowsShim = Get-Command 'npm.cmd' -CommandType Application -ErrorAction SilentlyContinue |
