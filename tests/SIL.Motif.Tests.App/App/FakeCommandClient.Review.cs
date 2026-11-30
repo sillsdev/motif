@@ -134,7 +134,6 @@ public sealed partial class FakeCommandClient
     public List<ProposalReviewRequest> ProposalReviewEntryCountRequests { get; } = [];
     public List<ReviewMarkRequest> ReviewMarkRequests { get; } = [];
     public List<RemoveOperationsRequest> RemoveOperationsRequests { get; } = [];
-    public List<ReopenRequest> ReopenRequests { get; } = [];
     public List<ApplyProposalRequest> ApplyProposalRequests { get; } = [];
 
     /// <summary>The review list the fake returns; marks and removals edit it as the real commands would.</summary>
@@ -190,13 +189,6 @@ public sealed partial class FakeCommandClient
             IsDraft = true, DraftName = request.DraftName,
         };
         return Completed(new OperationsRemovedResponse(request.DraftName, request.OperationIds, [], entries.Length));
-    }
-
-    public Task<CommandOutcome<ReopenedResponse>> ReopenAsync(ReopenRequest request, CancellationToken cancellationToken)
-    {
-        ReopenRequests.Add(request);
-        Review = Review with { IsDraft = true, DraftName = request.DraftName };
-        return Completed(new ReopenedResponse(request.ProposalId, request.DraftName, "digest", Review.Entries.Count));
     }
 
     public Task<CommandOutcome<ApplyPendingResult>> ApplyProposalAsync(

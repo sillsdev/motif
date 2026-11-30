@@ -21,5 +21,5 @@ The Proposal's id and new status, `withdrawn`. A person can reopen a withdrawn P
 ## Related commands
 
 - [List Proposals](cmd:proposals) shows withdrawn Proposals with `--include-set-aside`.
-- [Reopen a Proposal](cmd:reopen%20--proposal) opens a withdrawn Proposal as a Draft.
+- `motif reopen --proposal` opens a withdrawn Proposal as a Draft.
 - [Delete a closed Proposal](cmd:delete%20--proposal) removes a withdrawn Proposal that never applied.

@@ -34,7 +34,6 @@ public sealed class ICommandClientCatalogParityTests
             [nameof(ICommandClient.ReadProposalReviewAsync)] = "proposal review",
             [nameof(ICommandClient.MarkLookedAtAsync)] = "proposal looked-at",
             [nameof(ICommandClient.RemoveOperationsAsync)] = "remove-operations",
-            [nameof(ICommandClient.ReopenAsync)] = "reopen",
             [nameof(ICommandClient.DeclineProposalAsync)] = "reject --proposal",
             [nameof(ICommandClient.DeferProposalAsync)] = "defer",
             [nameof(ICommandClient.UndeferProposalAsync)] = "undefer",

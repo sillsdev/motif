@@ -781,12 +781,14 @@ try
                 successAsJson: false);
             break;
 
-        case "reopen" when flags.ContainsKey("proposal"):
+        case "reopen":
             if (positionals.Count != 0 || !flags.TryGetValue("project", out var reopenProposalProject) ||
-                string.IsNullOrWhiteSpace(flags["proposal"]))
+                !flags.TryGetValue("proposal", out var reopenProposalId) || string.IsNullOrWhiteSpace(reopenProposalId))
+                return Usage(UsageLineFor("reopen --proposal"), asJson);
+            if (flags.TryGetValue("draft", out var reopenDraft) && string.IsNullOrWhiteSpace(reopenDraft))
                 return Usage(UsageLineFor("reopen --proposal"), asJson);
             result = RenderCommand(ProposalLifecycleCommand.Reopen(new ReopenProposalRequest(reopenProposalProject,
-                flags["proposal"])));
+                reopenProposalId, reopenDraft)));
             break;
 
         case "reject" when flags.ContainsKey("proposal"):
@@ -803,16 +805,6 @@ try
                 return Usage(UsageLineFor("withdraw"), asJson);
             result = RenderCommand(ProposalLifecycleCommand.Withdraw(new WithdrawProposalRequest(withdrawProject,
                 withdrawProposal)));
-            break;
-
-        case "reopen":
-            if (!flags.TryGetValue("project", out var reopenProject) ||
-                !flags.TryGetValue("draft", out var reopenDraftName) || positionals.Count != 1)
-                return Usage("Usage: motif reopen --project <fwdata> --draft <name> <proposalId>", asJson);
-            result = RenderProposal(
-                ProposalCommands.Reopen(
-                    new ReopenRequest(reopenProject, CliProductVersion(), reopenDraftName, positionals[0])),
-                successAsJson: false);
             break;
 
         case "duplicate":

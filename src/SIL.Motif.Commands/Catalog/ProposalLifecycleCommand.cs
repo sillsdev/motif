@@ -122,7 +122,7 @@ public static class ProposalLifecycleCommand
             !ProposalLifecycle.Allows(ProposalTransition.Reopen, record.Status))
             return Refuse<ReopenedResponse>("proposal.not-closed", id,
                 "Only a declined or withdrawn Proposal can be reopened.");
-        return ProposalCommands.Reopen(new ReopenRequest(request.ProjectPath, version, ReviewDraftPrefix + id, id));
+        return ProposalCommands.Reopen(new ReopenRequest(request.ProjectPath, version, request.DraftName ?? ReviewDraftPrefix + id, id));
     }
 
     /// <summary>The name a Proposal reopened for review takes while it is a Draft.</summary>
