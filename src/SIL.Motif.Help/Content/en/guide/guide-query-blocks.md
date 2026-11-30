@@ -28,7 +28,7 @@ Motif always shows a fresh result. The saved table is only a copy for people who
 
 `motif guide check --project <fwdata>` runs every block read-only. It runs only in Autonomous mode (`MOTIF_AUTONOMOUS=1` or `--autonomous`) and is not an MCP tool. It reports a block that was refused, failed, or has no parse index yet. A block that has none is reported with the command that builds it. A block whose count is outside its `expect:` bound is reported as `guide.query-count-mismatch`. These findings are advice. They do not block a Proposal, a Trial or Apply.
 
-`motif guide refresh-tables --project <fwdata>` stages fresh saved tables from the command line. It also needs Advanced AI mode.
+`motif guide refresh-tables --project <fwdata>` stages fresh saved tables. It is available on the command line and to connected assistants.
 
 ## Related pages
 

@@ -4,7 +4,7 @@ A short list of test words can pass a Proposal that breaks other forms of the sa
 
 ## Run it
 
-You need a corpus-types file and a word list. The word list is the `--words` list of the Trial. `motif trial` needs Advanced AI mode.
+You need a corpus-types file and a word list. The word list is the `--words` list of the Trial.
 
 ```powershell
 motif trial --project "C:\Projects\Koro\Koro.fwdata" <proposalId> --words gold.tsv --siblings --corpus-types types.tsv --wait
