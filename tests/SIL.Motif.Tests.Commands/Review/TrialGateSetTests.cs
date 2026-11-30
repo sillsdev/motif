@@ -36,7 +36,7 @@ public sealed partial class TrialReadingDeltaTests
         return id;
     }
 
-    // A delta form built by hand: its Readings are the numbered signatures, its class the one the builder would give it.
+    // A hand-built delta: Readings are the numbered signatures; the class matches the builder's choice.
     private static ReadingDeltaForm Delta(string word, int[] before, int[] after)
     {
         var retired = before.Except(after).Select(number => (ProposalCompareExports.Signature(number), 1L)).ToArray();
