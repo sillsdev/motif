@@ -202,6 +202,7 @@ public sealed class AssessRoundTripArgvTests : IDisposable
         var project = _pristine.CopyProjectFile();
         using (var cache = new FwDataProjectLoader().LoadCache(project))
         {
+            var seededText = SeededProject.SeedText(cache, _pristine.Seed);
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {
                 var services = cache.ServiceLocator;
@@ -209,7 +210,7 @@ public sealed class AssessRoundTripArgvTests : IDisposable
                 var systems = services.WritingSystems;
                 systems.VernacularWritingSystems.Add(tamil);
                 systems.CurrentVernacularWritingSystems.Add(tamil);
-                var text = services.GetInstance<ITextRepository>().AllInstances().First();
+                var text = services.GetInstance<ITextRepository>().GetObject(seededText.TextId);
                 var paragraph = text.ContentsOA.ParagraphsOS[0] as IStTxtPara;
                 var segment = services.GetInstance<ISegmentFactory>().Create();
                 paragraph!.SegmentsOS.Add(segment);
