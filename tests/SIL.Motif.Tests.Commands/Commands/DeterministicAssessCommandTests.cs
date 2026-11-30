@@ -295,7 +295,10 @@ public sealed class DeterministicAssessCommandTests : IDisposable
     public void TheWorkComparisonSurvivesASmallerLimitReuse()
     {
         using var seeded = NewSeededScratch();
-        var (parser, request, root) = NetFixture(seeded, "work-compare");
+        var parser = FakeParser.Copy(Path.Combine(_managedRootsParent, "work-compare"));
+        FakeParser.BehaveBesideExecutable(parser, new { words = new[] { new { word = "balay", outcome = "complete", parserWork = 100L } } });
+        var request = new AssessRequest(seeded.FwDataPath, new SelectionRequest(false, [], ["balay"], false, null));
+        var root = NewManagedRoot();
         var before = AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None,
             new TrialLimits(TimeSpan.FromSeconds(1), ParserWorkLimit.Default), reuseBefore: true);
         var after = AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None,
@@ -307,6 +310,27 @@ public sealed class DeterministicAssessCommandTests : IDisposable
 
         Assert.True(SIL.Motif.Commands.TrialWorkComparison.AreCompatible(beforeRecord, afterRecord, sameBaseline: true));
         Assert.False(SIL.Motif.Commands.TrialWorkComparison.AreCompatible(afterRecord, beforeRecord, sameBaseline: true));
+        Assert.NotNull(SIL.Motif.Commands.TrialWorkComparison.Compare(beforeRecord, afterRecord, sameBaseline: true).BaselineWork);
+    }
+
+    [Fact]
+    public void TheWorkComparisonStaysAtEqualLimitsWhenTheBaselineHasAWorkCappedWord()
+    {
+        using var seeded = NewSeededScratch();
+        var parser = FakeParser.Copy(Path.Combine(_managedRootsParent, "work-capped"));
+        FakeParser.BehaveBesideExecutable(parser, new { words = new[] { new { word = "balay", outcome = "capped", parserWork = 100L } } });
+        var request = new AssessRequest(seeded.FwDataPath, new SelectionRequest(false, [], ["balay"], false, null));
+        var root = NewManagedRoot();
+        var limits = new TrialLimits(TimeSpan.FromSeconds(1), ParserWorkLimit.Default);
+        var before = AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None, limits, reuseBefore: false);
+        var after = AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None, limits, reuseBefore: false);
+        using var database = OpenDatabase(seeded.FwDataPath);
+        var repository = new SIL.Motif.Worker.Store.AssessmentRepository(database);
+        var beforeRecord = repository.GetSelected(before.Value!.Measurements.Single(item => item.Kind == "ParseTime").AssessmentId);
+        var afterRecord = repository.GetSelected(after.Value!.Measurements.Single(item => item.Kind == "ParseTime").AssessmentId);
+
+        Assert.True(SIL.Motif.Commands.TrialWorkComparison.AreCompatible(beforeRecord, afterRecord, sameBaseline: true));
+        Assert.True(beforeRecord.Words!.Single().IsIncomplete);
     }
 
     [Fact]

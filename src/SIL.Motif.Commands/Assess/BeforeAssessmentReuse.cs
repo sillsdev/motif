@@ -214,7 +214,6 @@ internal static class BeforeAssessmentReuse
     {
         var invocation = record.Invocation;
         if (invocation is null) return "has no recorded invocation";
-        if (invocation.StoppedWordRetry is not null) return "was a stopped-word retry";
         if (invocation.ExecutableBytesSha256 != parserHash || invocation.ExecutableVersion != version)
             return "was parsed by a different parser";
         if (invocation.GrammarExportFormat is null ||
@@ -227,7 +226,7 @@ internal static class BeforeAssessmentReuse
         if (invocation.PerWordParserWorkLimit != scope.PerWordParserWorkLimit)
             return "used a different parser work limit";
         if (!ParserTimeLimitRule.StoredServes(invocation.PerWordTimeoutMs,
-                scope.PerWordLimit is { } wordLimit ? (int)wordLimit.TotalMilliseconds : null, everyWordCompleted: true))
+                scope.PerWordLimit is { } wordLimit ? (int)wordLimit.TotalMilliseconds : null, []))
             return $"used a per-word time limit of {invocation.PerWordTimeoutMs?.ToString() ?? "none"} ms, which is not " +
                 $"within the current {(scope.PerWordLimit is { } limit ? (int)limit.TotalMilliseconds + " ms" : "none")}";
         if (!record.Selection.HashMatchesStoredWords() || record.Selection.Sha256 != selection.Sha256 ||

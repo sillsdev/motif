@@ -31,7 +31,7 @@ internal static class TrialReviewWork
             if (after is null) return null;
             var before = Side(database, beforeParts, inputs, ledger.Before, baseline, input.ReviewCounterSemantics.Value,
                 after.Value.TimeLimits);
-            if (before is null || after is null) return null;
+            if (before is null) return null;
             return DeduplicateRequests(inputs, new ReviewWorkInputs(before.Value.Scope, after.Value.Scope,
                 inputs.Cases.Select(item => item.CaseKey).ToArray(), before.Value.Cases, after.Value.Cases));
         }
@@ -81,9 +81,9 @@ internal static class TrialReviewWork
                 invocation.ExecutableBytesSha256 != inputs.ParserDigest || !invocation.CollectStatistics) return null;
             var limitKey = partition.WritingSystemId ?? string.Empty;
             limits[limitKey] = invocation.PerWordTimeoutMs;
-            // Before-evidence parsed under a smaller limit, every word complete, compares as if under the current one.
+            // Before-evidence parsed under a smaller limit with no timed-out word compares as if under the current one.
             var timeout = currentLimits is not null && currentLimits.TryGetValue(limitKey, out var current) &&
-                ParserTimeLimitRule.StoredServes(invocation.PerWordTimeoutMs, current, words.All(item => !item.IsIncomplete))
+                ParserTimeLimitRule.StoredServes(invocation.PerWordTimeoutMs, current, words)
                 ? current : invocation.PerWordTimeoutMs;
             assessors.Add(record.Assessor);
             parsers.Add(invocation.ExecutableBytesSha256);
