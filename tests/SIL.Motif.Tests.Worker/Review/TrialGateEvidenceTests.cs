@@ -11,8 +11,11 @@ public sealed class TrialGateEvidenceTests
 
     private static ReviewAssertion Approved() => new(Approval, "id", null, default, "actor", "rev", true, false, true, []);
 
+    private static string Ids(string text) =>
+        new Guid(System.Security.Cryptography.MD5.HashData(System.Text.Encoding.UTF8.GetBytes(text))).ToString("D");
+
     private static ReadingRow Row(Side side, string digest, bool approved, bool exact = true) =>
-        new(exact ? digest : null, side, exact ? IdentityState.Exact : IdentityState.Unavailable, [new Morph(digest, "msa", [], "", "")], true,
+        new(exact ? digest : null, side, exact ? IdentityState.Exact : IdentityState.Unavailable, [new Morph(Ids(digest), Ids("msa"), [], "", "")], true,
             approved ? [Approval] : [], []);
 
     private static ReviewCaseDelta Case(string word, bool approved, params ReadingRow[] rows) =>
