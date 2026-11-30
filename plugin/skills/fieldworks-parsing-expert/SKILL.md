@@ -43,6 +43,6 @@ parser indication is human approval or a linguistic verdict.
 
 Do not answer general FLEx location/visibility here: load `motif:fieldworks-expert`. Do not decide
 which linguistic analysis is justified here: load `motif:linguistic-consultant`. Project changes go
-through `motif:motif-workflow`, which owns Motif tool use. If unavailable, explain how Advanced AI
-mode supplies the connection; do not substitute direct project/XML editing. This skill supplies
+through `motif:motif-workflow`, which owns Motif tool use. If unavailable, explain that the Motif MCP
+connection supplies the tools; do not substitute direct project/XML editing. This skill supplies
 knowledge and a diagnostic procedure, not an alternative project writer.

@@ -4,17 +4,19 @@
 
 **Amended 2026-11-17:** Hand-analysis annotation and its full-fidelity Home boundary.
 
+**Amended 2026-11-30:** Advanced AI mode and the AI Handoff are retired ([ADR 0038](0038-advanced-ai-mode-and-the-ai-handoff-are-retired.md)); D3, D12, D13 and D14 are removed and D16 is cut to the Try a Word export.
+
 ## Context
 
 An assistant needs to discover a linguistic Composer, draft a change, measure it, read what happened and
-revise before handing it over. The command line and MCP must teach the same workflow. Handoff supplies
-context to other chat clients; a bundled tunnel lets ChatGPT reach the same local server.
+revise before handing it over. The command line and MCP must teach the same workflow. A bundled tunnel lets
+ChatGPT reach the same local server.
 
 ## Decisions
 
 ### D1. One catalog defines the CLI and MCP renderings
 
-The agent API consists of Released and AdvancedAi catalog commands whose agent class is not HumanOnly.
+The agent API consists of Released catalog commands whose agent class is not HumanOnly.
 Autonomous commands, Developer commands and HumanOnly effects do not become tools. CLI verbs and MCP tools render one definition
 and response, including the same refusal code, reason, message, detail and next step. No capability or
 interpretation belongs to one rendering alone. Every command-bearing skill and guide shows both routes.
@@ -23,14 +25,14 @@ handwritten copies. Glossary terminology binds tool descriptions too; profile ve
 handler. There is no separate tool-group design.
 
 Apply, discard and store deletion remain unavailable to MCP. “Finalize” is used consistently, not finish,
-submit or commit. Individual older drafting/removal commands have AdvancedAi exposure; the default profile
+submit or commit. Individual older drafting/removal commands are Released; the default profile
 consolidates them under the tools below rather than exposing a primitive route.
 
 `discard-draft` and `discard-empty-drafts` hard-delete Drafts that were never finalized. They stay HumanOnly with no
 MCP tool, and they refuse the pending-changes Draft, which belongs to the person's window. They sit on the Autonomous
 audience, so an autonomous grammar loop that probes with throwaway Drafts reaches them with `MOTIF_AUTONOMOUS=1` or
 `--autonomous`, and the Autonomous playbook carries a probe-loop note. The Autonomous audience is a catalog surface of
-its own beside Released, Advanced AI and Developer: it holds the commands an autonomous run drives (the Draft
+its own beside Released and Developer: it holds the commands an autonomous run drives (the Draft
 lifecycle, the hypothesis ledger), is listed in help with its switch, and, like Developer commands, is never a tool.
 `MOTIF_DEVELOPER_COMMANDS` stays for true developer diagnostics only; a refusal for a command that moved names the
 Autonomous switch.
@@ -65,11 +67,11 @@ The completed hand-analysis surface adds a distinct annotation tool to the defau
 hides live writes behind the Draft compose tool. Until the writer and Home prerequisites are implemented,
 only the CLI read-only check is exposed; there is no hand-analysis MCP route.
 
-### D3. Advanced AI mode gates all tools
+### D3. (Retired) Advanced AI mode no longer gates tools
 
-With the mode off, `motif mcp` can start but offers no tools; a call explains how to enable it. Enabling the
-mode in the window also connects assistants. An overview names missing prerequisites such as no Baseline,
-no worker or mode off, rather than presenting plausible empty project data.
+The mode is gone. Every Released command whose agent class is not HumanOnly is a tool, always; the guard is the
+agent class and the profile, not a setting. An overview names missing prerequisites such as no Baseline or no
+worker, rather than presenting plausible empty project data.
 
 ### D4. Every call names a Known project; the server has no current project
 
@@ -173,35 +175,12 @@ the tool named by the previous `next`; arguments are not compared. Read earlier 
 fields blank. `motif activity` reads the named session log; a default log for every session is undecided.
 Nothing is sent elsewhere.
 
-### D12. Handoff has a small core with explicit exceptions
+### D12-D14. (Retired) The Handoff, its orientation and its format links
 
-The flat core is `grammar.json`, `texts.json`, `assessment.json`,
-`parse_grammar_texts_assessment.py` and `handoff.md`. A missing Assessment is valid: omit its file and say
-so. All selected Texts share one `texts.json`, keyed by GUID/title, rather than a directory per Text.
-The `.fwdata` never travels; this Handoff serves grammar fixes rather than arbitrary project editing.
-JSON files are valid whole JSON with one compact record per line, pretty-printed around records so `grep`
-returns a whole record and `json.load` works. The Python helper uses only the standard library and provides
-filtering, trace routines and `--help`. Open Requests add `requests.json` under
-[ADR 0008](0008-requests-how-a-person-asks-claude-for-a-proposal.md); traces have the explicit exception below.
-“Five core files” does not forbid these additions or require an absent Assessment.
-
-### D13. Orient the chat reader briefly and the person before sending
-
-`handoff.md` is at most 100 lines: orientation, basic manifest, what each file is, one grep example and one
-Python call per file. Full explanations live in the helper's Help and pinned format documents. The window
-generates a pasted header per run, about five bullets, naming language and project, explaining FieldWorks
-to a new reader, the questions “why did this word not parse?” and “why is parsing slow?”, and pinned links.
-No additional chain-of-custody account is required for the chat reader. State what leaves the machine in
-the window beside the drag tiles, where the person chooses to send it, not inside the file afterwards.
-
-### D14. Format documents stay with their owner, linked at a pinned ref
-
-PanGloss owns `docs/formats/grammar-format.md`, `trace-format.md` and `hc-mechanics.md`, with an outside-reader
-README. Motif owns `docs/handoff/flextext-json-format.md`, `assessment-format.md` and its parser-help material.
-Do not copy full format explanations into every Handoff. Links serve raw Markdown, pinned to a release tag
-or branch when no release exists, never rendered blob pages. Official releases require a git tag cut
-before release. Acceptance checks that a fresh model can actually fetch these documents; missing remote
-documents cannot be replaced by assuming the model already knows the formats.
+The file Handoff and its pasted header are removed ([ADR 0038](0038-advanced-ai-mode-and-the-ai-handoff-are-retired.md)). An assistant reads
+the grammar, Texts and Assessments through the MCP tools. The format documents Motif still owns are
+`docs/handoff/trace-diagnostic-format.md` and `grammar-health-format.md`, linked at a pinned ref; PanGloss owns
+`docs/formats/`.
 
 ### D15. Measured parsing and explanatory tracing retain distinct meanings
 
@@ -224,14 +203,10 @@ A clean exit does not prove that a hidden step cap was not reached. Without an e
 signal, report only what is known, never `complete` by inference; batch tracing remains an upstream
 capability rather than a second public run.
 
-### D16. One-word Handoffs preserve the diagnostic and its Baseline
+### D16. A one-word trace preserves the diagnostic and its Baseline
 
-A fresh one-word Assessment Handoff measures, then traces against the retained grammar. It adds
-`traces/<encoded-word>.trace.json`, including Motif host capture; `assessment.json` references it and its
-summary. `handoff.md` names the encoded file and its Python example tries that filename beside the other
-files before the nested location, supporting flat chat uploads. Try a Word instead exports the displayed
-diagnostic unchanged with its captured Baseline via the private reader, even if a newer Baseline exists.
-That route runs neither another Assessment nor another trace and omits `assessment.json`.
+Try a Word exports the displayed diagnostic unchanged with its captured Baseline, even if a newer Baseline
+exists. That route runs neither another Assessment nor another trace.
 
 Preserve PanGloss fields and summarize only reason codes actually in the tree, not neighbouring events.
 Use `completion: "unknown"` for clean exit without cap information, `incomplete` for an explicit stop and
@@ -287,6 +262,5 @@ activity log remain undecided.
 ## Consequences
 
 The same semantic work is discoverable and readable through CLI, local assistants and the remote connector.
-Trials remain the sole source of Proposal evidence, while Handoff carries enough context for other chat
-clients. Host limitations produce explicit missing/unverified results rather than plausible answers or
+Trials remain the sole source of Proposal evidence. Host limitations produce explicit missing/unverified results rather than plausible answers or
 invented trace completeness. Credentials and supervised processes remain bound to their owning installation.
