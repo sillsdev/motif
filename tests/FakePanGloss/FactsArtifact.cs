@@ -9,7 +9,7 @@ namespace SIL.Motif.FakePanGloss;
 internal static class FactsArtifact
 {
     internal const string Format = "pangloss-grammar-facts";
-    internal const int SchemaVersion = 9;
+    internal const int SchemaVersion = 10;
     internal const int ApplicationId = 1_346_848_321;
     internal const string ContextFormat = "pangloss-facts-context";
     internal const int ContextVersion = 1;

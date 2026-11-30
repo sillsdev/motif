@@ -281,7 +281,7 @@ public sealed class FakePanGlossSurfaceTests
     private static void AssertFactsIdentity(JsonElement facts)
     {
         Assert.Equal("pangloss-grammar-facts", facts.GetProperty("format").GetString());
-        Assert.Equal(9, facts.GetProperty("schemaVersion").GetInt32());
+        Assert.Equal(10, facts.GetProperty("schemaVersion").GetInt32());
         Assert.Equal(1346848321, facts.GetProperty("applicationId").GetInt64());
         Assert.Equal("pangloss-facts-context", facts.GetProperty("contextFormat").GetString());
         Assert.Equal(1, facts.GetProperty("contextVersion").GetInt32());
