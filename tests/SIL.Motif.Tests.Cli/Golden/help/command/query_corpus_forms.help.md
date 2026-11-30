@@ -19,7 +19,7 @@ The forms compile to one search over the words' surface text, anchored at the st
 
 ## Which command answers my question
 
-A lane question usually has a command here already, so no script is needed. The grammar-discovery-loop skill keeps a table of questions with the exact command for each (`plugin/skills/grammar-discovery-loop/references/question-command-table.md`). In short: readings per word with their entries is `--group-by cause --json`; the words that parse only through an entry is `only-via(entry:<guid>)`; the words an entry's retirement would lose is `--what-if-retire`; the words of a stem list is `realizes(@stems.txt, attested)` with `--by-morph`; types and tokens per class is `--group-by ... --sum tokens`; a seeded working set is `--sample --seed --write-words`; an affix that must apply twice is `compose-set-affix-max-apps`.
+A lane question usually has a command here already, so no script is needed. The grammar-discovery-loop skill keeps a table of questions with the exact command for each: `plugin/skills/grammar-discovery-loop/references/question-command-table.md`.
 
 ## Readings, causes and retirement
 
