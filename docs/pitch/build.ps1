@@ -26,7 +26,7 @@ function Get-OutputName([string] $deck) {
 }
 
 $marpBase = @('--yes', '@marp-team/marp-cli@4')
-$marpOptions = @('--theme', 'theme/pitch.css', '--html', '--allow-local-files')
+$marpOptions = @('--theme', 'theme/pitch.css', '--html', '--allow-local-files', '--no-stdin')
 # On Windows Marp finds Edge or Chrome itself. On Linux there is usually neither, so use CHROME_PATH, or the
 # chrome-headless-shell that README.md's one-time setup puts under ~/.cache/motif-pitch.
 $onWindows = $PSVersionTable.PSVersion.Major -lt 6 -or $IsWindows
