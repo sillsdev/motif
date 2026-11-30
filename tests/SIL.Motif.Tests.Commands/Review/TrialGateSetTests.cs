@@ -187,6 +187,21 @@ public sealed partial class TrialReadingDeltaTests
     }
 
     [Fact]
+    public void AWaiverMatchesTheWordExactlyAndACaseVariantDoesNotWaiveIt()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        DeclareGate(fixture.Project, ("gold", "regression", ["twice"]));
+        var proposal = Publish(fixture.Project, Form("twice", [3], [3, 4]));
+
+        var delta = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal),
+            CapsOnly with { GoldDoubledRows = ["Twice\tcase variant"] }).Value!;
+
+        Assert.Equal(ReadingExpectationStates.GateFailed, delta.Expectations!.State);
+        Assert.Empty(delta.Expectations.GoldDoubled!.Waived);
+        Assert.Equal(["Twice"], delta.Expectations.GoldDoubled.Unused);
+    }
+
+    [Fact]
     public void AGoldWordThatRetiresAReadingAndAddsTwoIsAPartialLossNotAGoldDouble()
     {
         using var fixture = new ReviewAcceptanceFixture();

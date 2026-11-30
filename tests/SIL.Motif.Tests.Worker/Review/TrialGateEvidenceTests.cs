@@ -18,8 +18,11 @@ public sealed class TrialGateEvidenceTests
         new(exact ? digest : null, side, exact ? IdentityState.Exact : IdentityState.Unavailable, [new Morph(Ids(digest), Ids("msa"), [], "", "")], true,
             approved ? [Approval] : [], []);
 
-    private static ReviewCaseDelta Case(string word, bool approved, params ReadingRow[] rows) =>
-        new("case-" + word, word, word, "ws", false, false, false, [], [], [], [])
+    private static ReviewCaseDelta Case(string word, bool approved, params ReadingRow[] rows) => Case(word, approved, null, rows);
+
+    private static ReviewCaseDelta Case(string word, bool approved, string? role, params ReadingRow[] rows) =>
+        new("case-" + word, word, word, "ws", false, false, false, [], [],
+            role is null ? [] : [new ReviewMembership("set", "case-" + word, role, 1, null, null, [])], [])
         {
             Before = ReviewCaseSideFacts.NotMeasured with { Completion = Completion.Complete, Parsed = true },
             After = ReviewCaseSideFacts.NotMeasured with { Completion = Completion.Complete, Parsed = true },
@@ -47,6 +50,20 @@ public sealed class TrialGateEvidenceTests
     [Fact]
     public void AnApprovedWordThatGainsOnlyItsApprovedReadingIsNotHeld() =>
         Assert.Empty(Held(Case("w", true, Row(Side.After, "a", true))));
+
+    [Theory]
+    [InlineData("reference", true)]
+    [InlineData("regression", true)]
+    [InlineData("control", false)]
+    [InlineData(null, false)]
+    public void AnUnapprovedWordThatDoublesIsHeldOnlyWhenItIsInAGoldSet(string? role, bool held) =>
+        Assert.Equal(held ? ["w"] : [], Held(Case("w", false, role,
+            Row(Side.Before, "a", false), Row(Side.After, "a", false), Row(Side.After, "b", false))));
+
+    [Fact]
+    public void AGoldWordWithNoApprovalThatRetiresAReadingIsNotHeld() =>
+        Assert.Empty(Held(Case("w", false, "reference",
+            Row(Side.Before, "a", false), Row(Side.After, "b", false), Row(Side.After, "c", false))));
 
     [Fact]
     public void AWordWithNoApprovalIsNeverHeld() =>

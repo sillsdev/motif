@@ -34,7 +34,8 @@ internal sealed class TrialGateEvidence
     {
         var approved = item.Assertions.Where(assertion => assertion.Eligible && assertion.Approved && !assertion.WholeWordNegative)
             .Select(assertion => assertion.Id).ToHashSet(StringComparer.Ordinal);
-        if (approved.Count == 0) return;
+        // A gold word is held to the rule whether or not it has an approval; any other word only when it has one.
+        if (approved.Count == 0 && !item.Memberships.Any(member => CompetingParse.IsGoldRole(member.Role))) return;
         bool Unapproved(ReadingRow reading) => !reading.ExpectationIds.Any(approved.Contains);
         var before = readings.Where(reading => reading.Side == Side.Before).ToArray();
         var after = readings.Where(reading => reading.Side == Side.After).ToArray();

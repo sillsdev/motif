@@ -155,7 +155,9 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             losses = losses with { NewlyLostReadings = losses.NewlyLostReadings.Concat(retirement.Rows)
                 .OrderBy(item => item.Word, StringComparer.Ordinal).ThenBy(item => item.ReadingIdentity, StringComparer.Ordinal)
                 .ThenBy(item => item.CaseKey, StringComparer.Ordinal).ToArray() };
-        var goldWaivers = CompetingParse.ParseWaivers(input.ExpectedGoldDoubled).Waivers
+        var (parsedWaivers, waiverError) = CompetingParse.ParseWaivers(input.ExpectedGoldDoubled);
+        if (waiverError is not null) throw new InvalidDataException("The Trial's gold-doubled waivers are unreadable: " + waiverError);
+        var goldWaivers = parsedWaivers
             .ToDictionary(item => item.Word, item => item.Reason, StringComparer.Ordinal);
         var unwaivedHeld = named.HeldWords.Where(word => !goldWaivers.ContainsKey(word.Normalize(System.Text.NormalizationForm.FormC))).ToArray();
         var heldWaived = named.HeldWords.Where(word => goldWaivers.ContainsKey(word.Normalize(System.Text.NormalizationForm.FormC)))
