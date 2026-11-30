@@ -20,7 +20,7 @@ Your first 15 minutes:
 
 1. Read the [Grammar Guide](src/SIL.Motif.Help/Content/en/guide/grammar-guide.md) page and open your project's Guide.
 2. Run one [corpus query](docs/corpus-queries.md), for example the words that end in an affix you are unsure about.
-3. Open a word on [Words](src/SIL.Motif.Help/Content/en/guide/words.md) and open its Why This Analysis? fold ([Help](src/SIL.Motif.Help/Content/en/guide/why-this-analysis.md)).
+3. On [Texts](src/SIL.Motif.Help/Content/en/guide/texts.md), turn on View > Diagnostics, select a word, and open its Why This Analysis? fold ([Help](src/SIL.Motif.Help/Content/en/guide/why-this-analysis.md)).
 4. [Try a Proposal](src/SIL.Motif.Help/Content/en/guide/proposals.md): open one and read its [Trial review](src/SIL.Motif.Help/Content/en/guide/review-a-proposal.md).
 
 If something goes wrong, start with [when something goes wrong](src/SIL.Motif.Help/Content/en/guide/when-something-goes-wrong.md). The [release notes](docs/release-notes/) describe each build.
@@ -29,7 +29,7 @@ If something goes wrong, start with [when something goes wrong](src/SIL.Motif.He
 
 Motif ships a [plugin](plugin/) for Claude. It gives an assistant the grammar skills, and it reaches Motif through the same command catalog as the command line. For a new grammar, begin with the [starter morphology interview](plugin/skills/linguistic-consultant/references/starter-morphology-interview.md). Then read [working with an AI consultant](src/SIL.Motif.Help/Content/en/guide/learn/working-with-an-ai-consultant.md) and the [agent guide](src/SIL.Motif.Help/Content/en/guide/agents/start-here.md).
 
-An assistant connected through MCP can read evidence, draft Proposals and run Trials. It cannot Apply: Apply is a human-only command and is not an MCP tool. The one exception is Autonomous mode. A developer starts it on the command line with `MOTIF_AUTONOMOUS=1` or `--autonomous`, and there an AI may Apply only when the project's Gate is green, with a message, and never with `--force`.
+An assistant connected through MCP can read evidence, draft Proposals and run Trials. It cannot Apply: Apply is a human-only command and is not an MCP tool. The one exception is Autonomous mode. A developer starts it on the command line with `MOTIF_AUTONOMOUS=1` or `--autonomous`, and there an AI may Apply only when the project's Gate is green (the project must declare a gate in `<project>.motif.toml`; without one, Apply refuses with `apply.gate-undeclared`), with a message, and never with `--force`.
 
 ## The command line
 
@@ -54,13 +54,13 @@ The CLI, the window and the MCP tools are one command catalog ([ADR 0018](docs/a
 
 | Stage | What |
 | --- | --- |
-| Now | The command line and MCP tools, the plugin, corpus queries and Guide query blocks, Trials with `trial --siblings`, `motif why-not`, store backup and upgrade, and the window with its five pages. |
+| Now | The command line and MCP tools, the plugin, corpus queries and Guide query blocks, Trials with `trial --siblings`, `motif why-not`, store backup and upgrade, and the window with its five main pages. |
 | Being redone | The window, so the Grammar Guide is its centre and the advanced tools sit under Diagnostics ([ADR 0001](docs/adr/0001-people-work-through-five-things-diagnostics-are-behind-a-switch.md)). |
 | Planned | LcmCrdt storage and a Paratext 10 app ([ADR 0026](docs/adr/0026-a-project-home-is-fwdata-or-a-harmony-log-everything-else-is-built.md), [ADR 0025](docs/adr/0025-motif-bible-is-an-expanded-interlinearizer-on-fw-lite.md)). Neither is built. |
 
 ## Under the hood
 
-Motif runs [PanGloss](https://github.com/sillsdev/PanGloss), a parser for FieldWorks grammars. In November 2026 it measured 2.2 to 2.5 times faster than a month earlier, and 27 times faster than HermitCrab on Tamil ([benchmark](https://github.com/sillsdev/PanGloss/blob/main/docs/benchmarks/2026-11-30.md), PanGloss PR #612). Motif reads your FieldWorks project and writes to it only when you Apply. Its own work (Proposals, Trials, the Guide's queries, the call log) lives in a record store beside the project.
+Motif runs [PanGloss](https://github.com/sillsdev/PanGloss), a parser for FieldWorks grammars. In November 2026 it measured 2.2 to 2.5 times faster than v0.12.2, and 27 times faster than HermitCrab on Tamil ([benchmark](https://github.com/sillsdev/PanGloss/blob/main/docs/benchmarks/2026-11-30.md), PanGloss PR #612). Motif reads your FieldWorks project and writes to it only when you Apply. Its own work (Proposals, Trials, the Guide's queries, the call log) lives in a record store beside the project.
 
 ## Documentation
 
