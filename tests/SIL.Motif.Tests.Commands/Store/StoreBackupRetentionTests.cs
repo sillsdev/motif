@@ -167,6 +167,29 @@ public sealed class StoreBackupRetentionTests : IDisposable
     }
 
     [Fact]
+    public void LeftoverSchemaBakFilesAreRemovedWithTheirPartsExceptNewerAndUnverifiedOnes()
+    {
+        var store = Path.Combine(_root, "project.motif.db");
+        Directory.CreateDirectory(_root);
+        var old = store + ".schema60.bak";
+        var second = store + ".schema70.bak2";
+        var newer = store + ".schema500.bak";
+        var unverified = store + ".schema61.bak";
+        foreach (var file in new[] { old, old + "-wal", old + "-shm", second, newer, unverified, unverified + StoreBackupRetention.UnverifiedMarker })
+            File.WriteAllBytes(file, new byte[10]);
+
+        var (removed, bytes) = StoreBackupRetention.RemoveSchemaBackups(store, 79);
+
+        Assert.Equal(2, removed.Count);
+        Assert.Equal(40, bytes);
+        Assert.False(File.Exists(old));
+        Assert.False(File.Exists(old + "-wal"));
+        Assert.False(File.Exists(second));
+        Assert.True(File.Exists(newer));
+        Assert.True(File.Exists(unverified));
+    }
+
+    [Fact]
     public void AbsentRootIsNothingToDo() =>
         Assert.Empty(StoreBackupRetention.Prune(Path.Combine(_root, "none"), "pre-upgrade", null, 79));
 

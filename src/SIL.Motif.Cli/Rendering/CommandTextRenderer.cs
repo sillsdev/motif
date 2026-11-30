@@ -1017,6 +1017,10 @@ public static class CommandTextRenderer
                 r.BytesInUse, r.OverBudget ? CliStrings.StorePruneOverBudget : "");
         text += Reasons(CliStrings.StorePruneKeptAssessments, r.AssessmentsKept) +
             Reasons(CliStrings.StorePruneKeptRuns, r.RunDirectoriesKept);
+        text += string.Format(CultureInfo.CurrentCulture, CliStrings.StorePruneTrialEvidenceFormat, r.ClosedProposalsEvicted,
+            r.TrialJobsRemoved, r.SidecarBytesRemoved, r.SidecarBytesKept,
+            r.SidecarOverBudget ? CliStrings.StorePruneSidecarOverBudget : "", r.SchemaBackupsRemoved,
+            r.SchemaBackupBytesRemoved);
         if (r.UserDataKept is not null)
             text += string.Format(CultureInfo.CurrentCulture, CliStrings.StorePruneUserDataFormat, r.SourcesRemoved,
                 r.BaselinesRemoved, r.UserDataBytesRemoved, r.UserDataBytesKept) +

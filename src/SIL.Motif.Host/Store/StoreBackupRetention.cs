@@ -81,6 +81,27 @@ public static class StoreBackupRetention
         return removed;
     }
 
+    /// <summary>
+    /// Deletes the <c>&lt;store&gt;.schema&lt;N&gt;.bak[n]</c> files, with their <c>-wal</c> and <c>-shm</c> parts, that older
+    /// upgrades left beside <paramref name="storePath"/>: an upgrade no longer keeps one (ADR 0023), so nothing refreshes
+    /// them and no cap would otherwise reach them until the next upgrade. A copy of a newer schema and a copy marked
+    /// <see cref="UnverifiedMarker"/> stay.
+    /// </summary>
+    /// <returns>The files removed and the bytes they held.</returns>
+    public static (IReadOnlyList<string> Removed, long Bytes) RemoveSchemaBackups(string storePath, int currentSchema)
+    {
+        var removed = new List<string>();
+        long bytes = 0;
+        foreach (var candidate in Siblings(storePath, currentSchema).ToArray())
+        {
+            try { candidate.Delete(); }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { continue; }
+            removed.Add(candidate.Path);
+            bytes += candidate.Bytes;
+        }
+        return (removed, bytes);
+    }
+
     private static IEnumerable<Candidate> Siblings(string storePath, int currentSchema)
     {
         var full = Path.GetFullPath(storePath);

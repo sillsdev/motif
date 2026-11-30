@@ -130,6 +130,17 @@ active jobs and publication handoffs, including a newly saved Assessment through
 Trial Before inputs until the Job is recorded. Recently active open Proposal evidence is not traded away
 for space; if protected data prevents fitting, return OverBudget.
 
+**Closed Proposals release their Trial evidence (amended 2026-11-30).** Prune, and each completed Trial, remove the
+Trial evidence of every closed Proposal (rejected, withdrawn, superseded, or applied beyond the last three applied by
+`AppliedUtc`, three matching the pre-upgrade backup count): its completed Trial Jobs, review reports and export
+bindings, its removable Assessments, and the files they name in `<store>.trial-exports`, `.review-evidence`,
+`.review-inputs` and `.review-before`. Source copies and runs the removed Jobs and Assessments named then
+fall to the worker-root sweep. Never touched: a Proposal that is proposed, deferred or has a Draft, an active job, the last
+three applied, a Receipt or Report citation, a pin, or a Proposal an Example Set revision cites. Evicted evidence is
+derived, so a Trial is rerun, never migrated. The sidecar folders together target 1 GiB; live evidence alone may exceed it,
+and prune reports `sidecarOverBudget` instead of trading it away. Prune also deletes the `<store>.schemaN.bak` files an
+older upgrade left, which no upgrade refreshes, so no cap reached them.
+
 The worker-root assessment-runs, assessment-sources and Baselines target 5 GB, swept at startup and daily.
 Referenced entries remain protected for actual use. Otherwise ordinary unreferenced runs age out at seven
 days; unreferenced sources/Baselines are budget-evicted oldest first after at least a day, not by age alone.
