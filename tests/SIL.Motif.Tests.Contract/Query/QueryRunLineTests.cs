@@ -10,10 +10,10 @@ public sealed class QueryRunLineTests
     public void TheVariantsByTypeLineOfTheSpellingVariantsSectionParses()
     {
         Assert.True(QueryRunLine.TryParse(
-            "motif query forms --as-of baseline --where kind=variant --group variant-type --examples 100", out var record, out var refusal), refusal?.Message);
+            "motif query forms --where kind=variant --group variant-type --examples 1000", out var record, out var refusal), refusal?.Message);
         Assert.Equal([new QueryCondition("kind", "is", "variant")], record.Where);
         Assert.Equal(["variant-type"], record.Group);
-        Assert.Equal(("baseline", 100), (record.AsOf, record.Examples));
+        Assert.Equal((null, 1000), (record.AsOf, record.Examples));
     }
 
     [Fact]

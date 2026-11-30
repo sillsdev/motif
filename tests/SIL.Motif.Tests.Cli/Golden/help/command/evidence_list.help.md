@@ -8,12 +8,8 @@ Narrow the list with `--tier` (for example `misspelled-typo`). Page with `--curs
 motif evidence list --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" --tier misspelled-typo --json
 ```
 
-## Rejected non-standard forms and typos
+## Marks made through Motif
 
-A wordform marked incorrect with [Decide an analysis](cmd:compose-edit-analysis-decision) (`misspelled`) carries its standard form as `intendedForm` and its `note`, in tier `misspelled`; a later `clear-misspelled` is tier `undecided`. This is how the Grammar Guide section "Spelling variants and non-standard forms" computes its list of deliberately unparsed attested words:
+A wordform marked incorrect with [Decide an analysis](cmd:compose-edit-analysis-decision) (`misspelled`) carries its standard form as `intendedForm` and its `note` in tier `misspelled`; a later `clear-misspelled` is tier `undecided`. This list is the history of those marks, one row per staging and not per word, and it pages: follow `nextCursor`. A word marked and later cleared, or changed back in FieldWorks, still has its `misspelled` row, and the tiers `misspelled-typo` and `nonstandard-variant` are separate `--tier` values.
 
-```powershell
-motif evidence list --project "project.fwdata" --tier misspelled --json
-```
-
-A word marked incorrect directly in FieldWorks has no record here.
+To list the wordforms that are incorrect now, including marks made in FieldWorks, use `motif query wordforms --where spelling-status=incorrect`; see [Query forms](cmd:query%20forms).

@@ -73,13 +73,19 @@ A side that was not read, is pending, or lacks the form is omitted from its row.
 
 ## Variant entries by Variant Type
 
-A variant entry's FieldWorks Variant Type (Spelling Variant, Dialectal Variant, Free Variant) is the `variant-type` column of a `kind=variant` row. This lists the accepted variants of the Baseline grouped by type, with the forms as examples; it is the command the Grammar Guide section "Spelling variants and non-standard forms" runs, and it also works as a Guide `run:` line:
+A variant entry's FieldWorks Variant Types (Spelling Variant, Dialectal Variant, Free Variant) are the `variant-type` column of a `kind=variant` row when the query reads the Baseline (`--as-of baseline`, or a Guide `motif-query` block, which reads the Baseline itself). A variant with several types counts under each; one with none is `untyped`. `--examples 1000` is the most examples a group lists, so a type with more variants is cut there while its count stays exact:
 
 ```powershell
-motif query forms --project "project.fwdata" --as-of baseline --where kind=variant --group variant-type --examples 100 --json
+motif query forms --project "project.fwdata" --as-of baseline --where kind=variant --group variant-type --examples 1000 --json
 ```
 
-A variant with no type has an empty `variant-type`. The rejected forms are not lexicon forms: list them with [List decision evidence](cmd:evidence%20list) `--tier misspelled`.
+## Wordforms and SpellingStatus
+
+`motif query wordforms` lists the wordforms of the Baseline, read from the project itself, so a mark made in FieldWorks counts. Columns: `form` (default vernacular writing system), `spelling-status` (`correct`, `incorrect` or `undecided`), `intended-form` and `note` (empty unless a mark made through [Decide an analysis](cmd:compose-edit-analysis-decision) recorded them), and `tokens`, its occurrences in the Texts. It takes selectors, `--group`, `--limit` and `--examples`. Ungrouped, it lists every matching wordform, and `--limit` keeps only the first n; `--examples` does not apply there. With `--group`, `--examples` is the number of example wordforms each group lists (up to 1000) and the group count stays exact. It works as a Guide `motif-query` block:
+
+```powershell
+motif query wordforms --project "project.fwdata" --where spelling-status=incorrect --json
+```
 
 ## Other sources
 
