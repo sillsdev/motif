@@ -101,12 +101,12 @@ public sealed class ScriptWordLookupTests(PristineProjectFixture pristine) : IDi
         return path;
     }
 
-    private static void AddScriptWordforms(LcmCache cache) =>
+    private static void AddScriptWordforms(LcmCache cache, string? defaultScript = "Latn", string otherTag = "ta-Taml") =>
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
             var systems = cache.ServiceLocator.WritingSystems;
-            systems.DefaultVernacularWritingSystem.Script = new ScriptSubtag("Latn");
-            cache.ServiceLocator.WritingSystemManager.GetOrSet("ta-Taml", out var tamil);
+            if (defaultScript is not null) systems.DefaultVernacularWritingSystem.Script = new ScriptSubtag(defaultScript);
+            cache.ServiceLocator.WritingSystemManager.GetOrSet(otherTag, out var tamil);
             systems.VernacularWritingSystems.Add(tamil);
             systems.CurrentVernacularWritingSystems.Add(tamil);
             var factory = cache.ServiceLocator.GetInstance<IWfiWordformFactory>();
@@ -167,6 +167,44 @@ public sealed class ScriptWordLookupTests(PristineProjectFixture pristine) : IDi
         var plain = ProjectSummaryReader.Read(single);
         Assert.Null(plain.ScriptWords);
         Assert.DoesNotContain("ScriptWords", JsonSerializer.Serialize(plain));
+    }
+
+    [Fact]
+    public void ASameScriptProjectNeverRefusesAnUnknownWord()
+    {
+        using var cache = pristine.NewScratch();
+        AddScriptWordforms(cache, "Latn", "ta-Latn");
+        var index = ProjectSummaryReader.Read(cache).ScriptWords ?? ScriptWordIndex.Empty;
+
+        var resolution = index.Apply(["\u0BA4\u0BA4", "qa"]);
+
+        Assert.True(resolution.IsComplete);
+        Assert.Equal(["\u0BA4\u0BA4", "qa"], resolution.Words);
+    }
+
+    [Fact]
+    public void AnIndexWithNoDeclaredScriptNeverRefusesAnUnknownWord()
+    {
+        // The default writing system has no script subtag, so the index carries no script codes.
+        var resolution = new ScriptWordIndex().Apply(["\u0BA4\u0BA4", "qa"]);
+
+        Assert.True(resolution.IsComplete);
+        Assert.Equal(["\u0BA4\u0BA4", "qa"], resolution.Words);
+    }
+
+    [Theory]
+    [InlineData("\u0BA4\u0BA41")]
+    [InlineData("\u0BA4\u0BA4\u30FC")]
+    [InlineData("\u0BA4-\u0BA4")]
+    public void AWordWithADigitOrACommonCharacterIsNotTreatedAsScript(string word)
+    {
+        var index = new ScriptWordIndex { ScriptCodes = [ScriptWordIndex.UnicodeScriptOf(0x0BA4)] };
+
+        Assert.True(index.Apply(["\u0BA4\u0BA4"]).Unresolved.Count == 1);
+        var resolution = index.Apply([word]);
+
+        Assert.True(resolution.IsComplete);
+        Assert.Equal([word], resolution.Words);
     }
 
     [Fact]
