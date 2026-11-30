@@ -1,8 +1,8 @@
 # Question to command table
 
 Look here before writing a script. No Python in lanes: Motif and PanGloss answer these questions. Every row was run on a
-Swahili sample project (800 corpus types, PanGloss parse) against Motif at main `de0f02c89`, unless the Verified column
-says otherwise. `G` below is `--grammar <p>.fwdata --project <p>.fwdata`; `C` is `--corpus <words.tsv|weights.json|folder>`
+Swahili sample project (800 corpus types, PanGloss parse) against Motif at main `de0f02c89`, except rows marked
+"(help only; not run)". `G` below is `--grammar <p>.fwdata --project <p>.fwdata`; `C` is `--corpus <words.tsv|weights.json|folder>`
 (`form<TAB>count` per line). A guid or a canonical id works wherever an id is asked (`motif id convert <id>` prints both).
 Read the Help page with `motif help <page>`; add `--full` for the examples.
 
@@ -32,7 +32,7 @@ in seconds. `readings`, `only-via`, `--what-if-retire`, `--group-by cause`, `seq
 | How many types and tokens parse, fail, or are unsegmentable? | `motif query C forms --group-by parse.state --sum tokens G` | `query corpus forms` |
 | Tokens of a pattern, parsed against unparsed? | `motif query C forms where 'form ~ ".*ni$"' --group-by parse.state --sum tokens G` | `query corpus forms` |
 | A reproducible random sample of the unparsed words, saved as a working set with counts? | `motif query C forms where 'parse.state = none' G --sample 50 --seed 7 --write-words work.tsv --with-counts` (`--force` overwrites) | `query corpus forms` |
-| Which words from my list parse now? One call for the whole list. | `motif query --corpus work.tsv forms --group-by parse.state --sum tokens G`, then `forms where 'parse.state = parsed'` with `--write-words` for the list | `query corpus forms` |
+| Which words from my list parse now? One call for the whole list. | `motif query --corpus work.tsv forms --group-by parse.state --sum tokens G`, then `motif query --corpus work.tsv forms where 'parse.state = parsed' G --write-words now-parse.tsv --with-counts` | `query corpus forms` |
 | Several books or weight files as one corpus? | `--corpus a.weights.json,b.tsv` (or repeat the flag); counts are summed | `query corpus forms` |
 | What did a variant grammar gain and lose against the original? | `motif query C forms --grammar variant/p.fwdata --baseline-grammar base/p.fwdata --group-by change --sum tokens` (then `where 'change = lost'`) | `query corpus forms` |
 | Does the word without the suffix exist, and does it parse? | `motif query C forms where 'form ~ "(.*)ni$"' --twin '${1}' --group-by parse.state,twin.parse.state G` | `query corpus forms` |
@@ -46,7 +46,7 @@ in seconds. `readings`, `only-via`, `--what-if-retire`, `--group-by cause`, `seq
 |---|---|---|
 | Can an affix apply twice? Find the doubled words first. | `motif query C forms where 'parse.state = none and form ~ ".*(ik)(ik).*"' G` (the engine has no back-references, so write the doubled string out). A parsed repeat shows as `seq(APPL, APPL)` with `--count-by morph-seq` | `query corpus forms` |
 | Then let the affix apply twice (1 to 3). | `motif compose-set-affix-max-apps --draft <d> --project <p>.fwdata --intent '{"msa":"<msa id>","expectedMaxApps":1,"maxApps":2}'`; Trial with the repeated forms | `compose-set-affix-max-apps` |
-| Is a neighbouring rule already on record for this change? | `motif hypothesis neighbours --project <p>.fwdata --change a:i` | `hypothesis neighbours` |
+| Is a neighbouring rule already on record for this change? | `motif hypothesis neighbours --project <p>.fwdata --change d>r --environment "_ an"` | `hypothesis neighbours` |
 | Retire many entries in one Draft. | `motif compose-batch --draft <d> --project <p>.fwdata --intents retire.json`, each intent `{"verb":"compose-delete-lexical-entry","intent":{"entry":"<canonical id>"}}` | `compose-batch` |
 | Tag the stems a query selects with an exception feature. | `motif compose-tag-stems-by-query --draft <d> --project <p>.fwdata --intent '{"query":{...},"exceptionFeature":"<id>","gate":"rule"}'` (help only; not run) | `compose-tag-stems-by-query` |
 | Confirm a retire estimate or a rule. | `motif trial --project <p>.fwdata <proposalId> --words work.tsv --wait` (help only; not run) | `trial` |
