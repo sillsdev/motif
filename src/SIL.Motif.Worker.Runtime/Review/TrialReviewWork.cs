@@ -27,8 +27,10 @@ internal static class TrialReviewWork
             if (afterPartitions is null) return null;
             var beforeParts = input.ReviewBaselines.Select(part => (part.WritingSystemId, part.CaseKeys, part.AssessmentIds)).ToArray();
             var afterParts = afterPartitions.Select(part => (part.WritingSystemId, part.CaseKeys, part.AssessmentIds)).ToArray();
-            var before = Side(database, beforeParts, inputs, ledger.Before, baseline, input.ReviewCounterSemantics.Value);
-            var after = Side(database, afterParts, inputs, ledger.After, baseline, input.ReviewCounterSemantics.Value);
+            var after = Side(database, afterParts, inputs, ledger.After, baseline, input.ReviewCounterSemantics.Value, null);
+            if (after is null) return null;
+            var before = Side(database, beforeParts, inputs, ledger.Before, baseline, input.ReviewCounterSemantics.Value,
+                after.Value.TimeLimits);
             if (before is null || after is null) return null;
             return DeduplicateRequests(inputs, new ReviewWorkInputs(before.Value.Scope, after.Value.Scope,
                 inputs.Cases.Select(item => item.CaseKey).ToArray(), before.Value.Cases, after.Value.Cases));
@@ -55,9 +57,10 @@ internal static class TrialReviewWork
             Before = Reduce(work.Before), After = Reduce(work.After) };
     }
 
-    private static (ReviewWorkScope Scope, IReadOnlyList<ReviewWorkCase> Cases)? Side(MotifDatabase database,
+    private static (ReviewWorkScope Scope, IReadOnlyList<ReviewWorkCase> Cases, IReadOnlyDictionary<string, int?> TimeLimits)? Side(MotifDatabase database,
         (string? WritingSystemId, IReadOnlyList<string> CaseKeys, IReadOnlyList<string> AssessmentIds)[] partitions,
-        FrozenReviewInputs inputs, IReadOnlyList<TrialReviewObservation> observations, BaselineToken baseline, int semantics)
+        FrozenReviewInputs inputs, IReadOnlyList<TrialReviewObservation> observations, BaselineToken baseline, int semantics,
+        IReadOnlyDictionary<string, int?>? currentLimits)
     {
         var repository = new AssessmentRepository(database);
         var planned = inputs.Cases.ToDictionary(item => item.CaseKey, StringComparer.Ordinal);
@@ -65,6 +68,7 @@ internal static class TrialReviewWork
         var cases = new List<ReviewWorkCase>();
         var settings = new List<object>();
         var tokenisers = new List<object>();
+        var limits = new Dictionary<string, int?>(StringComparer.Ordinal);
         var assessors = new HashSet<string>(StringComparer.Ordinal);
         var parsers = new HashSet<string>(StringComparer.Ordinal);
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -73,12 +77,18 @@ internal static class TrialReviewWork
             var records = partition.AssessmentIds.Select(repository.Get).Where(record => record.Kind == AssessmentKinds.ParseTime).ToArray();
             if (records.Length != 1 || records[0].Invocation is not { } invocation || records[0].Words is not { } words) return null;
             var record = records[0];
-            if (JsonSerializer.Deserialize<BaselineToken>(record.BaselineToken, MotifJson.CreateOptions()) != baseline ||
+            if (!new BeforeAssessmentBindingRepository(database).MatchesBaseline(record, baseline) ||
                 invocation.ExecutableBytesSha256 != inputs.ParserDigest || !invocation.CollectStatistics) return null;
+            var limitKey = partition.WritingSystemId ?? string.Empty;
+            limits[limitKey] = invocation.PerWordTimeoutMs;
+            // Before-evidence parsed under a smaller limit, every word complete, compares as if under the current one.
+            var timeout = currentLimits is not null && currentLimits.TryGetValue(limitKey, out var current) &&
+                ParserTimeLimitRule.StoredServes(invocation.PerWordTimeoutMs, current, words.All(item => !item.IsIncomplete))
+                ? current : invocation.PerWordTimeoutMs;
             assessors.Add(record.Assessor);
             parsers.Add(invocation.ExecutableBytesSha256);
             var keys = partition.CaseKeys.Order(StringComparer.Ordinal).ToArray();
-            settings.Add(new { partition.WritingSystemId, keys, invocation.PerWordTimeoutMs,
+            settings.Add(new { partition.WritingSystemId, keys, PerWordTimeoutMs = timeout,
                 invocation.PerWordParserWorkLimit, invocation.Threads, invocation.CollectStatistics });
             tokenisers.Add(new { partition.WritingSystemId, record.TokeniserName, record.TokeniserVersion });
             var byWord = words.GroupBy(item => item.Word, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.ToArray(), StringComparer.Ordinal);
@@ -94,7 +104,7 @@ internal static class TrialReviewWork
         if (seen.Count != planned.Count || assessors.Count != 1 || parsers.Count != 1) return null;
         var baselineDigest = Digest(baseline);
         return (new ReviewWorkScope(inputs.ScopeDigest, baselineDigest, assessors.Single(), parsers.Single(), semantics.ToString(),
-            Digest(settings), Digest(tokenisers)), cases);
+            Digest(settings), Digest(tokenisers)), cases, limits);
     }
 
     private static string Digest<T>(T value) => "sha256:" + Convert.ToHexStringLower(SHA256.HashData(

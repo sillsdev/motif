@@ -288,7 +288,51 @@ public sealed class DeterministicAssessCommandTests : IDisposable
 
         Assert.DoesNotContain(id, second.Value!.AssessmentIds);
         Assert.Equal(1, second.Value.ParseReuse!.ParsedWords);
-        Assert.NotNull(second.Value.ParseReuse.Refusal);
+        Assert.Contains("timed out", second.Value.ParseReuse.Refusal);
+    }
+
+    [Fact]
+    public void TheWorkComparisonSurvivesASmallerLimitReuse()
+    {
+        using var seeded = NewSeededScratch();
+        var (parser, request, root) = NetFixture(seeded, "work-compare");
+        var before = AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None,
+            new TrialLimits(TimeSpan.FromSeconds(1), ParserWorkLimit.Default), reuseBefore: true);
+        var after = AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None,
+            new TrialLimits(TimeSpan.FromSeconds(3), ParserWorkLimit.Default), reuseBefore: false);
+        using var selectedDatabase = OpenDatabase(seeded.FwDataPath);
+        var repository = new SIL.Motif.Worker.Store.AssessmentRepository(selectedDatabase);
+        var beforeRecord = repository.GetSelected(before.Value!.Measurements.Single(item => item.Kind == "ParseTime").AssessmentId);
+        var afterRecord = repository.GetSelected(after.Value!.Measurements.Single(item => item.Kind == "ParseTime").AssessmentId);
+
+        Assert.True(SIL.Motif.Commands.TrialWorkComparison.AreCompatible(beforeRecord, afterRecord, sameBaseline: true));
+        Assert.False(SIL.Motif.Commands.TrialWorkComparison.AreCompatible(afterRecord, beforeRecord, sameBaseline: true));
+    }
+
+    [Fact]
+    public void ABoundBeforeRecordMatchesTheLaterBaselineOnlyThroughItsBinding()
+    {
+        using var seeded = NewSeededScratch();
+        var (parser, request, root) = NetFixture(seeded, "bound-match");
+        var first = AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None,
+            new TrialLimits(TimeSpan.FromSeconds(1), ParserWorkLimit.Default), reuseBefore: true);
+        using var selectedDatabase = OpenDatabase(seeded.FwDataPath);
+        var record = new SIL.Motif.Worker.Store.AssessmentRepository(selectedDatabase).GetSelected(
+            first.Value!.Measurements.Single(item => item.Kind == "ParseTime").AssessmentId);
+        NonUndoableUnitOfWorkHelper.Do(seeded.Cache.ActionHandlerAccessor,
+            () => seeded.Cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create());
+        new FwDataProjectLoader().Save(seeded.Cache);
+        File.SetLastWriteTimeUtc(seeded.FwDataPath, first.Value.Baseline.SourceLastWriteUtc.AddMinutes(5).UtcDateTime);
+        AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None,
+            new TrialLimits(TimeSpan.FromSeconds(1), ParserWorkLimit.Default), reuseBefore: true);
+        var later = CurrentBaselineToken(seeded.FwDataPath);
+        using var database = OpenDatabase(seeded.FwDataPath);
+        var bindings = new SIL.Motif.Worker.Store.BeforeAssessmentBindingRepository(database);
+        Assert.False(bindings.MatchesBaseline(record, later));
+
+        bindings.Bind(record.AssessmentId, later.SemanticIdentity);
+
+        Assert.True(bindings.MatchesBaseline(record, later));
     }
 
     [Fact]

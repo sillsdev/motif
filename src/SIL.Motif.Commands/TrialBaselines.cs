@@ -165,6 +165,7 @@ public static class TrialBaselines
         var reusedWords = 0;
         var parsedWords = 0;
         string? refusal = null;
+        var reported = false;
         foreach (var partition in partitions)
         {
             beforeStarted = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -217,6 +218,7 @@ public static class TrialBaselines
             allReused &= before.Value!.ReusedEvidence;
             if (before.Value!.ParseReuse is { } reuse)
             {
+                reported = true;
                 reusedWords += reuse.ReusedWords;
                 parsedWords += reuse.ParsedWords;
                 refusal ??= reuse.Refusal;
@@ -227,7 +229,7 @@ public static class TrialBaselines
         return JobCommands.EnqueueTrialAdmitted(ReleasedRead(request with
         {
             BeforeParsePhase = new TrialPhase(TrialPhaseNames.ParseBefore, Math.Round(beforeSeconds, 3))
-                { Note = allReused ? TrialPhaseNames.Reused : null, Detail = BeforeParseDetail(request.AdoptedNetDetail, new ParseReuseReport(reusedWords, parsedWords, refusal)) },
+                { Note = allReused ? TrialPhaseNames.Reused : null, Detail = BeforeParseDetail(request.AdoptedNetDetail, reported ? new ParseReuseReport(reusedWords, parsedWords, refusal) : null) },
             Words = request.ReviewSnapshot is null ? request.Words : words,
             BaselineAssessmentIds = assessmentIds,
             ReviewBaselines = request.ReviewSnapshot is null ? null : baselines,
@@ -251,8 +253,8 @@ public static class TrialBaselines
         };
     }
 
-    private static string BeforeParseDetail(string? adoptedNet, ParseReuseReport reuse) =>
-        (adoptedNet is null ? string.Empty : adoptedNet + "; ") + reuse.Describe();
+    private static string? BeforeParseDetail(string? adoptedNet, ParseReuseReport? reuse) =>
+        adoptedNet is null ? reuse?.Describe() : reuse is null ? adoptedNet : adoptedNet + "; " + reuse.Describe();
 
     private sealed record SelectionPresent;
 }

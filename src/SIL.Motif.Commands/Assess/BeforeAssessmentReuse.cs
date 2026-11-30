@@ -9,6 +9,7 @@ using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Corpus;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Worker.Runtime.Review;
 using SIL.Motif.Worker.Store;
 
 namespace SIL.Motif.Commands.Assess;
@@ -20,10 +21,8 @@ internal static class BeforeAssessmentReuse
         if (before.BaselineToken == after.BaselineToken) return true;
         try
         {
-            var first = JsonSerializer.Deserialize<BaselineToken>(before.BaselineToken, MotifJson.CreateOptions());
             var second = JsonSerializer.Deserialize<BaselineToken>(after.BaselineToken, MotifJson.CreateOptions());
-            return second is not null && (second.HasSameSemanticIdentity(first) ||
-                new BeforeAssessmentBindingRepository(database).Contains(before.AssessmentId, second.SemanticIdentity));
+            return second is not null && new BeforeAssessmentBindingRepository(database).MatchesBaseline(before, second);
         }
         catch (Exception exception) when (exception is JsonException or ArgumentException) { return false; }
     }
@@ -72,7 +71,8 @@ internal static class BeforeAssessmentReuse
                     invocation.ExecutableBytesSha256 != parserHash ||
                     invocation.PerWordParserWorkLimit != limits.PerWordParserWorkLimit ||
                     invocation.PerWordTimeoutMs is not { } milliseconds) continue;
-                if (milliseconds < current.TotalMilliseconds) return kept;
+                // A smaller stored limit still serves reuse under the current one, so keep looking for a longer net.
+                if (milliseconds < current.TotalMilliseconds) continue;
                 return new AdoptedSafetyNet(limits with { PerWordLimit = TimeSpan.FromMilliseconds(milliseconds) },
                     $"time limit {milliseconds} ms kept from {(record.AssessmentId == bound ? "Apply-bound " : string.Empty)}assessment {record.AssessmentId} saved {record.SavedUtc}");
             }
@@ -120,6 +120,7 @@ internal static class BeforeAssessmentReuse
                 candidates.Insert(0, promoted);
             }
             var any = false;
+            string? retried = null;
             foreach (var record in candidates)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -128,6 +129,12 @@ internal static class BeforeAssessmentReuse
                 var isBound = record.AssessmentId == bound;
                 if (!isBound && !baseline.HasSameSemanticIdentity(token)) continue;
                 any = true;
+                // A stopped-word retry is a by-product of the record it retries; its refusal is not the story.
+                if (record.Invocation?.StoppedWordRetry is not null)
+                {
+                    retried = "a stored word timed out or was capped and was retried";
+                    continue;
+                }
                 var why = HeaderRefusal(record, parserHash, version, cache, scope, expected, selection);
                 if (why is not null)
                 {
@@ -190,6 +197,7 @@ internal static class BeforeAssessmentReuse
                 return new(record.AssessmentId, null);
             }
             if (!any) closest = "no earlier before-evidence for this grammar";
+            else closest ??= retried;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
             InvalidDataException or JsonException or ArgumentException or KeyNotFoundException or ReportRefusalException or
@@ -218,7 +226,8 @@ internal static class BeforeAssessmentReuse
             return "collected different statistics";
         if (invocation.PerWordParserWorkLimit != scope.PerWordParserWorkLimit)
             return "used a different parser work limit";
-        if (!TimeLimitServes(invocation.PerWordTimeoutMs, scope.PerWordLimit))
+        if (!ParserTimeLimitRule.StoredServes(invocation.PerWordTimeoutMs,
+                scope.PerWordLimit is { } wordLimit ? (int)wordLimit.TotalMilliseconds : null, everyWordCompleted: true))
             return $"used a per-word time limit of {invocation.PerWordTimeoutMs?.ToString() ?? "none"} ms, which is not " +
                 $"within the current {(scope.PerWordLimit is { } limit ? (int)limit.TotalMilliseconds + " ms" : "none")}";
         if (!record.Selection.HashMatchesStoredWords() || record.Selection.Sha256 != selection.Sha256 ||
@@ -226,14 +235,6 @@ internal static class BeforeAssessmentReuse
             return "covers a different word list";
         return null;
     }
-
-    /// <summary>
-    /// Whether words that completed under the stored limit are still valid under the current one: a smaller or equal stored
-    /// limit qualifies because every stored word finished inside it; a larger or missing stored limit does not.
-    /// </summary>
-    internal static bool TimeLimitServes(int? storedMilliseconds, TimeSpan? current) =>
-        storedMilliseconds is null ? current is null
-            : current is { } now && storedMilliseconds <= (int)now.TotalMilliseconds;
 
     private static bool Matches(string? path, string? digest) =>
         !string.IsNullOrWhiteSpace(path) && !string.IsNullOrWhiteSpace(digest) &&

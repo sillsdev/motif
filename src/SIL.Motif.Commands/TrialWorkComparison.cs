@@ -34,7 +34,8 @@ public static class TrialWorkComparison
             !string.IsNullOrWhiteSpace(before.ExecutableBytesSha256) &&
             before.ExecutableBytesSha256 == after.ExecutableBytesSha256 &&
             before.PerWordParserWorkLimit == after.PerWordParserWorkLimit &&
-            before.PerWordTimeoutMs == after.PerWordTimeoutMs &&
+            ParserTimeLimitRule.StoredServes(before.PerWordTimeoutMs, after.PerWordTimeoutMs,
+                (baseline.Words ?? []).All(word => !word.IsIncomplete)) &&
             baseline.TokeniserName == trial.TokeniserName && baseline.TokeniserVersion == trial.TokeniserVersion &&
             trial.Selection.Words.ToHashSet(StringComparer.Ordinal)
                 .SetEquals((trial.Words ?? []).Select(word => word.Word));
