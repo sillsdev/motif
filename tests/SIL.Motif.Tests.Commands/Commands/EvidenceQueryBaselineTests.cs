@@ -3,6 +3,7 @@ using System.IO;
 using System.Text.Json;
 using System.Xml.Linq;
 using SIL.LCModel;
+using SIL.LCModel.Core.Text;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Baselines;
@@ -554,6 +555,64 @@ public sealed class EvidenceQueryBaselineTests : IDisposable
         Assert.Null(overview.Value!.Warnings!.YourWords);
     }
 
+    [Fact]
+    public void OverviewReadsSharedLostMorphemesFromItsSelectedBaseline()
+    {
+        var project = Capture(sharingWord: "motifshare");
+        Assert.True(SelectionCommands.SetDefault(new SetDefaultSelectionRequest(
+            project.Path, "Default", [], [SeededProject.AnalysedWordForm, "motifshare"])).Succeeded);
+        RecordAssessment(project, [SeededProject.AnalysedWordForm, "motifshare"], parsed: false);
+        var check = GrammarCheckQuery.Query(new GrammarCheckRequest(project.Path), new FakeInvoker
+        {
+            Respond = _ => new PanGlossOutcome.Completed(GrammarHealthReports.With(
+                ("allomorph", [new("MoForm", "motifa", _pristine.Seed.FirstLexemeFormId)])),
+                string.Empty, TimeSpan.Zero),
+        }, CancellationToken.None);
+        Assert.True(check.Succeeded, check.Refusal?.Message);
+
+        var overview = SIL.Motif.Commands.Catalog.OverviewCommand.Overview(new OverviewRequest(project.Path));
+        var uses = ObjectUsesQuery.Query(new ObjectUsesRequest(project.Path,
+            new ObjectUseRef { AllomorphId = _pristine.Seed.FirstLexemeFormId.ToString("D") }));
+
+        Assert.True(overview.Succeeded, overview.Refusal?.Message);
+        Assert.True(uses.Succeeded, uses.Refusal?.Message);
+        var shared = Assert.Single(overview.Value!.LookFirst.SharedLostMorphemes, item => item.NamedByWarning);
+        Assert.Equal(uses.Value!.Uses!.Words.Count, shared.WordCount);
+        Assert.Equal(2, shared.WordCount);
+        File.Delete(project.Baseline.FwDataPath);
+        var missing = SIL.Motif.Commands.Catalog.OverviewCommand.Overview(new OverviewRequest(project.Path));
+        Assert.True(missing.Succeeded, missing.Refusal?.Message);
+        Assert.Empty(missing.Value!.LookFirst.SharedLostMorphemes);
+        Assert.Contains("\"sharedLostMorphemesAvailable\": false", ProjectionJson.Serialize(missing.Value.LookFirst));
+    }
+
+    [Fact]
+    public void AMorphWithNoStoredScriptSpellingFallsBackToItsPhonemicFormAndShowsAStoredOne()
+    {
+        using var cache = _pristine.NewScratch();
+        var id = _pristine.Seed.FirstLexemeFormId;
+        var morph = new ParseMorph(id.ToString("D"), null, null, null);
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            cache.ServiceLocator.WritingSystemManager.GetOrSet("es", out var script);
+            var systems = cache.ServiceLocator.WritingSystems;
+            if (!systems.VernacularWritingSystems.Contains(script)) systems.VernacularWritingSystems.Add(script);
+            if (!systems.CurrentVernacularWritingSystems.Contains(script)) systems.CurrentVernacularWritingSystems.Add(script);
+        });
+
+        var fallback = Assert.Single(ParserReadingReader.ReadMorphs(cache, string.Empty, [morph]));
+        Assert.Equal(fallback.Form, fallback.ScriptForm);
+
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var script = cache.ServiceLocator.WritingSystems.VernacularWritingSystems.First(ws => ws.Id == "es");
+            cache.ServiceLocator.GetInstance<IMoFormRepository>().GetObject(id).Form.set_String(script.Handle, "zzz");
+        });
+        var stored = Assert.Single(ParserReadingReader.ReadMorphs(cache, string.Empty, [morph]));
+        Assert.Contains("zzz", stored.ScriptForm);
+        Assert.NotEqual(stored.Form, stored.ScriptForm);
+    }
+
     [Theory]
     [InlineData(ProjectStanding.Candidate, false)]
     [InlineData(ProjectStanding.Approved, false)]
@@ -608,7 +667,8 @@ public sealed class EvidenceQueryBaselineTests : IDisposable
         Assert.Equal(0, overview.Value.Accuracy.CandidatesConfirmed);
     }
 
-    private CapturedProject Capture(bool analysedWordOutsideText = false, bool includeOtherOpinions = false, string? secondaryForm = null)
+    private CapturedProject Capture(bool analysedWordOutsideText = false, bool includeOtherOpinions = false, string? secondaryForm = null,
+        string? sharingWord = null)
     {
         string path;
         Guid textId;
@@ -642,6 +702,27 @@ public sealed class EvidenceQueryBaselineTests : IDisposable
                 NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                     cache.ServiceLocator.GetInstance<ITextRepository>().GetObject(text.TextId)
                         .ContentsOA.ParagraphsOS.RemoveAt(0));
+            if (sharingWord is not null)
+                NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                {
+                    var services = cache.ServiceLocator;
+                    var source = services.GetInstance<IWfiWordformRepository>().AllInstances()
+                        .Single(word => word.Form.VernacularDefaultWritingSystem.Text == SeededProject.AnalysedWordForm)
+                        .HumanApprovedAnalyses.Single();
+                    var other = services.GetInstance<IWfiWordformFactory>().Create(
+                        TsStringUtils.MakeString(sharingWord, cache.DefaultVernWs));
+                    var analysis = services.GetInstance<IWfiAnalysisFactory>().Create();
+                    other.AnalysesOC.Add(analysis);
+                    analysis.CategoryRA = source.CategoryRA;
+                    foreach (var original in source.MorphBundlesOS)
+                    {
+                        var bundle = services.GetInstance<IWfiMorphBundleFactory>().Create();
+                        analysis.MorphBundlesOS.Add(bundle);
+                        bundle.MorphRA = original.MorphRA;
+                        bundle.MsaRA = original.MsaRA;
+                    }
+                    cache.LangProject.DefaultUserAgent.SetEvaluation(analysis, Opinions.approves);
+                });
             if (secondaryForm is not null)
                 NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 {
