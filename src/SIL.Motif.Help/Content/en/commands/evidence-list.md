@@ -7,3 +7,13 @@ Narrow the list with `--tier` (for example `misspelled-typo`). Page with `--curs
 ```powershell
 motif evidence list --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" --tier misspelled-typo --json
 ```
+
+## Rejected non-standard forms and typos
+
+A wordform marked incorrect with [Decide an analysis](cmd:compose-edit-analysis-decision) (`misspelled`) carries its standard form as `intendedForm` and its `note`, in tier `misspelled`; a later `clear-misspelled` is tier `undecided`. This is how the Grammar Guide section "Spelling variants and non-standard forms" computes its list of deliberately unparsed attested words:
+
+```powershell
+motif evidence list --project "project.fwdata" --tier misspelled --json
+```
+
+A word marked incorrect directly in FieldWorks has no record here.

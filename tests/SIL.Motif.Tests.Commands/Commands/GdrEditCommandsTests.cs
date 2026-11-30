@@ -144,6 +144,34 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
         Assert.Equal("### Decisions\n\n" + Decision + "\n- x or y, I am choosing x, because z.", preview.Replace("\\", "", StringComparison.Ordinal));
     }
 
+    // Issue 675: the required section is an ordinary Guide section, so its id takes a decide line like any other.
+    [Fact]
+    public void ADecisionTargetsTheSpellingVariantsSectionByItsId()
+    {
+        const string title = "Spelling variants and non-standard forms";
+        var path = ProjectWithGdrs(HeadingStyles);
+        var body = "### How it works\n\nUnparsed attested forms are marked incorrect.\n\n### Grouping commands\n\n```motif-query\n" +
+                   "id: variants\ntitle: Variant entries by type\n" +
+                   "run: motif query forms --as-of baseline --where kind=variant --group variant-type --examples 100\n```\n";
+        var added = GdrAddCommands.Add(new GdrAddRequest(path, title, Markdown: body, WritingSystem: "en"));
+        Assert.True(added.Succeeded, added.Refusal?.Message);
+        var applied = Apply(path);
+        Assert.True(applied.Succeeded, applied.Refusal?.Code + ": " + applied.Refusal?.Message);
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
+        var id = added.Value!.Abbreviation;
+        Assert.Equal(title, Show(path, id).Record.Title);
+
+        var decided = GdrEditCommands.Decide(new GdrDecideRequest(path, id, "nitakuitika is incorrect",
+            "nitakuitika parses", "it is a non-standard form of nitakuitikia"));
+
+        Assert.True(decided.Succeeded, decided.Refusal?.Message);
+        var preview = new GdrMarkdownView(GdrQuery.Show(new GdrShowRequest(path, id, AsOf: decided.Value!.DraftName)).Value!, "p")
+            .Fields.Single(field => field.Name == "discussion").Body.Replace("\\", "", StringComparison.Ordinal);
+        Assert.Contains("### Decisions", preview, StringComparison.Ordinal);
+        Assert.Contains("- nitakuitika is incorrect or nitakuitika parses, I am choosing nitakuitika is incorrect, because it is a non-standard form of nitakuitikia.",
+            preview, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("", "b", "c")]
     [InlineData("a", " ", "c")]

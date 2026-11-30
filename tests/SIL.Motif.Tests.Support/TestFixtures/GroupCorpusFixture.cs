@@ -115,4 +115,34 @@ public static class GroupCorpusFixture
         });
         loader.Save(cache);
     }
+
+    /// <summary>
+    /// Adds a variant entry of the kaon stem for each form in <paramref name="variants"/>, with its FieldWorks variant type,
+    /// to the saved project at <paramref name="path"/>.
+    /// </summary>
+    public static void AddTypedVariants(string path, IReadOnlyList<(string Form, Guid TypeGuid)> variants)
+    {
+        var loader = new FwDataProjectLoader();
+        using var cache = loader.LoadCache(path);
+        var services = cache.ServiceLocator;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var kaon = services.GetInstance<ILexEntryRepository>().AllInstances()
+                .Single(entry => entry.LexemeFormOA?.Form.get_String(cache.DefaultVernWs).Text == "kaon");
+            foreach (var (form, typeGuid) in variants)
+            {
+                var variant = services.GetInstance<ILexEntryFactory>().Create();
+                var lexeme = services.GetInstance<IMoStemAllomorphFactory>().Create();
+                variant.LexemeFormOA = lexeme;
+                lexeme.MorphTypeRA = services.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphStem);
+                lexeme.Form.set_String(cache.DefaultVernWs, form);
+                var reference = services.GetInstance<ILexEntryRefFactory>().Create();
+                variant.EntryRefsOS.Add(reference);
+                reference.RefType = LexEntryRefTags.krtVariant;
+                reference.ComponentLexemesRS.Add(kaon);
+                reference.VariantEntryTypesRS.Add(services.GetInstance<ILexEntryTypeRepository>().GetObject(typeGuid));
+            }
+        });
+        loader.Save(cache);
+    }
 }
