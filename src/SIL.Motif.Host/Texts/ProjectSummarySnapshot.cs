@@ -12,8 +12,9 @@ public sealed record ProjectSummarySnapshot(
     IReadOnlyList<string> Wordforms,
     IReadOnlyList<ProjectTextSummary> Texts)
 {
-    /// <summary>How spellings in the non-default vernacular writing systems map back to wordform default spellings.</summary>
-    public ScriptWordIndex ScriptWords { get; init; } = ScriptWordIndex.Empty;
+    /// <summary>How spellings in the non-default vernacular writing systems map back to wordform default spellings; null when the project has nothing to resolve.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ScriptWordIndex? ScriptWords { get; init; }
 
     [System.Text.Json.Serialization.JsonRequired]
     public IReadOnlyDictionary<string, string?> WordWritingSystems { get; init; } = new Dictionary<string, string?>();

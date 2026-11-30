@@ -68,6 +68,10 @@ An agent reads the same summary through the `motif_assess` tool. It returns the 
 
 Word files must be at most 8 MiB of valid UTF-8 text without NUL bytes; an initial UTF-8 signature is accepted. A larger file is refused with `assess.words-file-too-large`; invalid UTF-8 or NUL bytes with `assess.words-file-not-text`. Split a large list into smaller files, or save a non-text file as UTF-8 with one word per line, then repeat the call.
 
+## Words in another writing system
+
+Words are parsed in the default vernacular writing system. A word you name in another vernacular writing system is moved to its wordform's default spelling when exactly one wordform spells it that way. It is refused with `selection.words-unresolved`, naming the word, when that wordform has no default spelling yet (run `forms transduce` first), when two wordforms spell it, so the answer lists both default spellings, or when it matches no wordform but is written wholly in the script a non-default vernacular writing system declares in its script subtag, such as `ta-Taml`, and the default's script differs. If the tags carry no script subtag, or the scripts are the same, an unknown word is never refused. A project with one vernacular writing system is untouched.
+
 ## Foreground-only
 
 `--no-background` (MCP `no_background`) makes any Baseline recapture Assess needs run inline and queues no Source index or Parsimony job, so nothing commits after the command returns. The Source index then reads as pending until a later `baseline capture` or Apply without the switch refreshes it. A runner start does not. The switch takes no value; `--no-background=false` is refused.

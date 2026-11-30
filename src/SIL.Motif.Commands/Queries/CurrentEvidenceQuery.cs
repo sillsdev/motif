@@ -254,7 +254,7 @@ public static class CurrentEvidenceQuery
                 occurrences[word] = occurrences.GetValueOrDefault(word) + count;
             }
         }
-        var added = summary.ScriptWords.Apply(saved.AddedWords.Select(word => word.Trim())
+        var added = (summary.ScriptWords ?? ScriptWordIndex.Empty).Apply(saved.AddedWords.Select(word => word.Trim())
             .Where(word => word.Length > 0).Select(word => word.Normalize(System.Text.NormalizationForm.FormD)).ToArray());
         if (ScriptWordRefusal.For(added) is { } scriptRefusal)
             return CommandOutcome<ResolvedSelectionSnapshot>.Refused(scriptRefusal);

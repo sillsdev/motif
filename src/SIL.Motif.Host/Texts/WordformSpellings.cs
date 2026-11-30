@@ -38,11 +38,30 @@ public sealed record ScriptWordIndex
     public IReadOnlyDictionary<string, IReadOnlyList<string>> Ambiguous { get; init; } =
         new Dictionary<string, IReadOnlyList<string>>();
 
-    /// <summary>Every character that occurs in a non-default spelling.</summary>
-    public string ScriptCharacters { get; init; } = string.Empty;
+    /// <summary>
+    /// The Unicode script codes (ICU <c>UScriptCode</c>) of the non-default vernacular writing systems whose script subtag
+    /// differs from the default writing system's. Empty when the default has no script subtag or no other script differs,
+    /// which means an unknown typed word is never refused.
+    /// </summary>
+    public IReadOnlyList<int> ScriptCodes { get; init; } = [];
 
-    /// <summary>Characters that occur in non-default spellings and in no default spelling.</summary>
-    public string ScriptOnlyCharacters { get; init; } = string.Empty;
+    /// <summary>Whether the index changes nothing; such an index is left out of the Baseline summary.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsEmpty => Resolved.Count == 0 && Unresolved.Count == 0 && Ambiguous.Count == 0 && ScriptCodes.Count == 0;
+
+    // ICU UScriptCode values for the ISO 15924 subtags a vernacular writing system is likely to declare.
+    private static readonly Dictionary<string, int> ScriptCodeBySubtag = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Arab"] = 2, ["Armn"] = 3, ["Beng"] = 4, ["Bopo"] = 5, ["Cher"] = 6, ["Copt"] = 7, ["Cyrl"] = 8,
+        ["Deva"] = 10, ["Ethi"] = 11, ["Geor"] = 12, ["Goth"] = 13, ["Grek"] = 14, ["Gujr"] = 15, ["Guru"] = 16,
+        ["Hani"] = 17, ["Hang"] = 18, ["Hebr"] = 19, ["Hira"] = 20, ["Knda"] = 21, ["Kana"] = 22, ["Khmr"] = 23,
+        ["Laoo"] = 24, ["Latn"] = 25, ["Mlym"] = 26, ["Mong"] = 27, ["Mymr"] = 28, ["Orya"] = 31, ["Sinh"] = 33,
+        ["Syrc"] = 34, ["Taml"] = 35, ["Telu"] = 36, ["Thaa"] = 37, ["Thai"] = 38, ["Tibt"] = 39, ["Cans"] = 40,
+        ["Yiii"] = 41,
+    };
+
+    private const int CommonScript = 0;
+    private const int InheritedScript = 1;
 
     /// <summary>Reads the index from a project model.</summary>
     public static ScriptWordIndex Read(LcmCache cache)
@@ -56,22 +75,17 @@ public sealed record ScriptWordIndex
         var defaults = wordforms.Select(wordform => WordformSpellings.Form(wordform, defaultWs))
             .Where(form => form is not null).ToHashSet(StringComparer.Ordinal);
         var owners = new SortedDictionary<string, List<(Guid Wordform, string? Default)>>(StringComparer.Ordinal);
-        var scriptChars = new HashSet<char>();
-        var allScriptChars = new HashSet<char>();
         foreach (var wordform in wordforms)
         {
             var phonemic = WordformSpellings.Form(wordform, defaultWs);
             foreach (var handle in others)
             {
                 if (WordformSpellings.Form(wordform, handle) is not { } spelling) continue;
-                foreach (var character in spelling) { scriptChars.Add(character); allScriptChars.Add(character); }
                 if (defaults.Contains(spelling)) continue;
                 if (!owners.TryGetValue(spelling, out var list)) owners[spelling] = list = [];
                 if (!list.Any(owner => owner.Wordform == wordform.Guid)) list.Add((wordform.Guid, phonemic));
             }
         }
-        foreach (var form in defaults)
-            foreach (var character in form!) scriptChars.Remove(character);
         var resolved = new Dictionary<string, string>(StringComparer.Ordinal);
         var unresolved = new List<string>();
         var ambiguous = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
@@ -88,14 +102,47 @@ public sealed record ScriptWordIndex
             Resolved = resolved,
             Unresolved = unresolved,
             Ambiguous = ambiguous,
-            ScriptCharacters = new string(allScriptChars.OrderBy(character => character).ToArray()),
-            ScriptOnlyCharacters = new string(scriptChars.OrderBy(character => character).ToArray()),
+            ScriptCodes = DeclaredScriptCodes(cache),
         };
     }
 
-    private bool LooksLikeScript(string word) =>
-        ScriptOnlyCharacters.Length > 0 && word.All(character => ScriptCharacters.Contains(character)) &&
-        word.IndexOfAny(ScriptOnlyCharacters.ToCharArray()) >= 0;
+    private static IReadOnlyList<int> DeclaredScriptCodes(LcmCache cache)
+    {
+        var writingSystems = cache.ServiceLocator.WritingSystems;
+        var defaultSubtag = writingSystems.DefaultVernacularWritingSystem.Script?.Code;
+        if (string.IsNullOrEmpty(defaultSubtag) || !ScriptCodeBySubtag.TryGetValue(defaultSubtag, out var defaultCode)) return [];
+        return writingSystems.VernacularWritingSystems
+            .Where(ws => ws.Handle != writingSystems.DefaultVernacularWritingSystem.Handle)
+            .Select(ws => ws.Script?.Code)
+            .Where(code => !string.IsNullOrEmpty(code) && ScriptCodeBySubtag.ContainsKey(code))
+            .Select(code => ScriptCodeBySubtag[code!]).Where(code => code != defaultCode).Distinct().Order().ToArray();
+    }
+
+    // Every letter and mark is in a declared non-default script; Common and Inherited marks fit any.
+    private bool LooksLikeScript(string word)
+    {
+        if (ScriptCodes.Count == 0) return false;
+        var sawScriptLetter = false;
+        foreach (var rune in word.EnumerateRunes())
+        {
+            var category = Rune.GetUnicodeCategory(rune);
+            var letter = category is System.Globalization.UnicodeCategory.UppercaseLetter or System.Globalization.UnicodeCategory.LowercaseLetter
+                or System.Globalization.UnicodeCategory.TitlecaseLetter or System.Globalization.UnicodeCategory.ModifierLetter
+                or System.Globalization.UnicodeCategory.OtherLetter;
+            var mark = category is System.Globalization.UnicodeCategory.NonSpacingMark
+                or System.Globalization.UnicodeCategory.SpacingCombiningMark or System.Globalization.UnicodeCategory.EnclosingMark;
+            if (!letter && !mark) return false;
+            var script = Icu.Character.GetIntPropertyValue(rune.Value, Icu.Character.UProperty.SCRIPT);
+            if (script is CommonScript or InheritedScript) { if (letter) return false; continue; }
+            if (!ScriptCodes.Contains(script)) return false;
+            sawScriptLetter = true;
+        }
+        return sawScriptLetter;
+    }
+
+    /// <summary>The ICU script code of a code point; the tests use it to pin the subtag table.</summary>
+    public static int UnicodeScriptOf(int codePoint) =>
+        Icu.Character.GetIntPropertyValue(codePoint, Icu.Character.UProperty.SCRIPT);
 
     /// <summary>
     /// Moves each word that is a non-default vernacular spelling to its wordform's default spelling. A word that no wordform

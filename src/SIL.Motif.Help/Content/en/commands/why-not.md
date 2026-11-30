@@ -21,6 +21,10 @@ motif why-not kibakek --project <fwdata> --expect kib,ak,ek --expect kib,ak|ik,e
 - **The grammar object and its FieldWorks target.** A rejection names the object a fix would touch: its type, its `grammar.xml` id and, when PanGloss supplies one, its FieldWorks guid. An environment failure also gives the allomorph, the environment's place in its list, its authored text such as `/[V]_` and the text around the allomorph. An allomorph's environments are any-of, so when every one failed the output names the allomorph and lists each environment with its text and guid. A co-occurrence prohibition lists every morph it names, with the entry, analysis and form guids. Guids appear when the grammar came from a FieldWorks project snapshot; the output says `no FieldWorks target yet` where PanGloss gave none, as for a hand-written grammar or a prohibition the parser cannot tell from an equal one.
 - **Best.** The first accepted candidate, otherwise the rejected one that got furthest.
 
+## Words in another writing system
+
+The word follows the same rule as the words of a Selection: words are parsed in the default vernacular writing system. A word you name in another vernacular writing system is moved to its wordform's default spelling when exactly one wordform spells it that way. It is refused with `selection.words-unresolved`, naming the word, when that wordform has no default spelling yet (run `forms transduce` first), when two wordforms spell it, so the answer lists both default spellings, or when it matches no wordform but is written wholly in the script a non-default vernacular writing system declares in its script subtag, such as `ta-Taml`, and the default's script differs. If the tags carry no script subtag, or the scripts are the same, an unknown word is never refused. A project with one vernacular writing system is untouched.
+
 ## Bounds
 
 The output keeps at most 16 morphs and 8 feature clashes per answer and cuts each parser sentence at 400 characters; it counts what it left out. PanGloss spends at most 30 seconds on each concrete morph sequence before it answers unknown.

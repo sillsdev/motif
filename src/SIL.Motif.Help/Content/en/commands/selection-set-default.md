@@ -29,6 +29,10 @@ Use `--time-mode explicit --time-limit-ms <positive>` for a chosen time safety n
 motif selection set-default --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" --name "Frequent words" --words-file .\frequencies.tsv
 ```
 
+## Words in another writing system
+
+Words are parsed in the default vernacular writing system. A word you name in another vernacular writing system is moved to its wordform's default spelling when exactly one wordform spells it that way. It is refused with `selection.words-unresolved`, naming the word, when that wordform has no default spelling yet (run `forms transduce` first), when two wordforms spell it, so the answer lists both default spellings, or when it matches no wordform but is written wholly in the script a non-default vernacular writing system declares in its script subtag, such as `ta-Taml`, and the default's script differs. If the tags carry no script subtag, or the scripts are the same, an unknown word is never refused. A project with one vernacular writing system is untouched.
+
 ## What it prints
 
 The command reports the saved Selection name and its settings. Add `--json` to receive the structured Selection response.
