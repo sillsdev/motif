@@ -18,10 +18,6 @@ public sealed partial class FakeCommandClient
             new Refusal("guide-query.not-configured", FailureReason.NotFound, "No Guide query configured."));
     }
 
-    public int GuideSessionReleases { get; private set; }
-
-    public void ReleaseGuideSession() => GuideSessionReleases++;
-
     public Func<GdrRefreshTablesRequest, CancellationToken, Task<CommandOutcome<GdrRefreshTablesResponse>>>? RefreshGuideTablesHandler { get; set; }
     public List<GdrRefreshTablesRequest> RefreshGuideTablesRequests { get; } = [];
 

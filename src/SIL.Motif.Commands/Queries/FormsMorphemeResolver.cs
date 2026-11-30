@@ -34,7 +34,7 @@ internal readonly record struct MorphemeLookup(ResolvedMorpheme? Morpheme, Refus
 /// </summary>
 internal static class FormsMorphemeResolver
 {
-    private const int MaxListed = 8;
+    internal const int MaxListed = 8;
 
     /// <summary>The most morphemes one explain call names: the root and every <c>--with</c>.</summary>
     internal const int MaxMorphemes = 32;
@@ -134,7 +134,7 @@ internal static class FormsMorphemeResolver
                 if (form.Form.get_String(ws)?.Text is { Length: > 0 } text) yield return text;
     }
 
-    private static string Bare(string form) => form.Normalize(NormalizationForm.FormC).Trim().Trim('-', '=').Trim();
+    internal static string Bare(string form) => form.Normalize(NormalizationForm.FormC).Trim().Trim('-', '=').Trim();
 
     private static string Label(ILexEntry entry) => entry.HeadWord?.Text ?? entry.Guid.ToString("D", CultureInfo.InvariantCulture);
 
@@ -144,11 +144,11 @@ internal static class FormsMorphemeResolver
     private static string Describe(ILexEntry entry, IMoMorphSynAnalysis msa) =>
         $"{entry.Guid:D}:{msa.Guid:D} ({msa.ClassName})";
 
-    private static MorphemeLookup Unresolved(string spec, string message) =>
+    internal static MorphemeLookup Unresolved(string spec, string message) =>
         new(null, new Refusal(RefusalCodes.FormsExplainMorphemeUnresolved, FailureReason.NotFound, message,
             new Dictionary<string, string> { ["morpheme"] = spec }));
 
-    private static MorphemeLookup Ambiguous(string spec, IReadOnlyList<string> options, int total)
+    internal static MorphemeLookup Ambiguous(string spec, IReadOnlyList<string> options, int total)
     {
         var shown = options.Take(MaxListed).ToArray();
         var more = total > shown.Length ? $" and {(total - shown.Length).ToString(CultureInfo.InvariantCulture)} more" : string.Empty;

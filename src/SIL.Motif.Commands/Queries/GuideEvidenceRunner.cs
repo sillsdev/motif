@@ -74,9 +74,9 @@ public static class GuideEvidenceRunner
 
     /// <summary>Runs a run line once, shaped with the default columns; shape the result for each display with <see cref="GuideEvidenceResult.Shaped"/>.</summary>
     public static GuideEvidenceResult Evaluate(string runLine, string baseDirectory, string? parserPath = null, CancellationToken cancellationToken = default,
-        string? projectPath = null, bool buildIndex = false, ProjectSession? session = null)
+        string? projectPath = null, bool buildIndex = false)
     {
-        var result = Evaluate(runLine, baseDirectory, parserPath, cancellationToken, null, null, buildIndex, session);
+        var result = Evaluate(runLine, baseDirectory, parserPath, cancellationToken, null, null, buildIndex);
         return projectPath is null ? result : result with { BaselineId = BaselineIdOf(projectPath) };
     }
 
@@ -92,8 +92,7 @@ public static class GuideEvidenceRunner
         CurrentBaselineQuery.Query(new CurrentBaselineRequest(projectPath)) is { Succeeded: true, Value: { } baseline } ? baseline.Token?.BundleDigest : null;
 
     internal static GuideEvidenceResult Evaluate(string runLine, string baseDirectory,
-        string? parserPath, CancellationToken cancellationToken, IRealizesIndexBuilder? indexBuilder, string? cacheRoot, bool allowIndexBuild = false,
-        ProjectSession? session = null)
+        string? parserPath, CancellationToken cancellationToken, IRealizesIndexBuilder? indexBuilder, string? cacheRoot, bool allowIndexBuild = false, CatalogRead? read = null)
     {
         ArgumentNullException.ThrowIfNull(runLine);
         ArgumentNullException.ThrowIfNull(baseDirectory);
@@ -109,7 +108,7 @@ public static class GuideEvidenceRunner
         CommandOutcome<CorpusFormsResponse> outcome;
         try
         {
-            outcome = CorpusQueryCommand.Forms(request, parserPath, cancellationToken, indexBuilder, cacheRoot, allowIndexBuild: allowIndexBuild, phases: phases, session: session);
+            outcome = CorpusQueryCommand.Forms(request, parserPath, cancellationToken, indexBuilder, cacheRoot, allowIndexBuild: allowIndexBuild, phases: phases, read: read);
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception exception)

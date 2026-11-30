@@ -88,7 +88,6 @@ public sealed class ICommandClientCatalogParityTests
     {
         nameof(ICommandClient.ListGrammarGuideAsync),
         nameof(ICommandClient.RunGuideEvidenceAsync),
-        nameof(ICommandClient.ReleaseGuideSession),
         nameof(ICommandClient.RunGuideQueryAsync),
         nameof(ICommandClient.ShowGrammarGuideAsync),
         // W11a: a path lookup reads the Baseline; the edit store stages in the Draft.
