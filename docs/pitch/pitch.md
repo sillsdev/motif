@@ -71,7 +71,7 @@ In a hurry? Read the next page, then Chapter 3 (*Phase 1*) and Chapter 5 (*Risks
 
 | | Today | Phase 1 — Bible translation | Phase 2 — Every language community |
 |---|---|---|---|
-| **Speed** | Slows as a grammar grows: minutes to hours for a text | **50× faster (target)**, with a measured 27× over HermitCrab on Tamil (Nov 2026): algorithm improvements shared with HermitCrab in SIL.Machine, plus what Rust adds: careful memory use and every processor core | **Near-instant, as fast as typing (goal, to be proven)**: grammars compiled into a much faster form |
+| **Speed** | Slows as a grammar grows: minutes to hours for a text | **50× faster (target)**, with a measured 27× over HermitCrab (Nov 2026 development build) on Tamil: algorithm improvements shared with HermitCrab in SIL.Machine, plus what Rust adds: careful memory use and every processor core | **Near-instant, as fast as typing (goal, to be proven)**: grammars compiled into a much faster form |
 | **Easy to build** | A trace per word; needs specialist support and years | **Grammar Guide, corpus harvesting, Trials, AI consultant**, with statistics, timing and grammar-health diagnostics, in FieldWorks | AI proposes grammar changes; statistical harvesting of the lexicon |
 | **Deployment** | FieldWorks and FLExTrans, where people already publish | **FieldWorks** and **Paratext**: back-translations and spelling checks where translators work | Firefox, LibreOffice, Wikipedia, Keyman prediction, literacy apps |
 | **Languages using it** | A committed few, many more in progress | **Hundreds**: a clear win for every Bible translation project | A **shared library** of grammars anyone can use |
@@ -185,7 +185,7 @@ A trace shows the parser's reasoning for one word. What is missing is the view a
 
 ### Tested by agents, November 2026
 
-Agents used Motif on Tamil, Cebuano and Swahili grammars. One Tamil Proposal, tried across the whole corpus first, gained 403 of 89,584 word types and lost none; the 41 findings the agents logged are being fixed upstream (see Sources).
+Agents used Motif on Tamil, Cebuano and Swahili grammars. One Tamil Proposal, tried across the whole corpus first, gained 403 of 89,584 word types and lost none; the 41 findings logged in the Tamil and Swahili work from 26 to 30 November are being fixed upstream (see Sources).
 
 <div class="break"></div>
 
@@ -290,7 +290,7 @@ PanGloss and Motif were begun in the summer of 2026 by a small team working with
 
 ### AI makes grammar-building more accessible
 
-An assistant can explain a parser trace and propose a fix. Motif ships an AI consultant, the `linguistic-consultant` skill in its plugin, with a starter morphology interview that gathers evidence from the person who knows the language, one question at a time. Agents draft supported changes, try them on a copy, inspect the differences and revise. A person always Applies.
+An assistant can explain a parser trace and propose a fix. Motif ships an AI consultant, the `linguistic-consultant` skill in its plugin, with a starter morphology interview that gathers evidence from the person who knows the language, one question at a time. Agents draft supported changes, try them on a copy, inspect the differences and revise. Apply is a person's action; in Autonomous mode an AI may Apply only with a green declared Gate and a message, and never with `--force`.
 
 > **Phase 1 serves translation from day one** Bible translation already needs faster checking, back-translations and consistent spelling. Everything Phase 2 needs is built on the same foundation.
 
@@ -329,7 +329,7 @@ Usable for Bible translation within SIL.
 
 | | Today | Phase 1 | How |
 |---|---|---|---|
-| **Speed** | Slows as a grammar grows | **50× faster (target)**; measured 27× over HermitCrab on Tamil (Nov 2026) | Shared HermitCrab and SIL.Machine algorithms, plus Rust memory use and parallel word batches |
+| **Speed** | Slows as a grammar grows | **50× faster (target)**; measured 27× over HermitCrab (Nov 2026 development build) on Tamil | Shared HermitCrab and SIL.Machine algorithms, plus Rust memory use and parallel word batches |
 | **Easy to build** | A trace per word; specialist support and years | **Grammar Guide, corpus harvesting, Trials, AI consultant** | Motif demonstrates them on real grammars, and they move into FieldWorks; PanGloss measures |
 | **Deployment** | FieldWorks and FLExTrans | **FieldWorks and Paratext**: faster parsing where grammars are built; back-translations and spelling detection where translators work | PanGloss runs as a single native program or library, with no FieldWorks dependency |
 | **Languages** | A committed few, many in progress | **Hundreds (goal)** | A clear win for any translation team that already has a FieldWorks lexicon |
@@ -350,7 +350,7 @@ Usable for Bible translation within SIL.
 
 ### One path for a normal user
 
-The window is being redone so that a person who is not a specialist can make progress. The **Grammar Guide**, a readable account of how the grammar works that lives in the FieldWorks project, becomes the centre. The design is set out in [ADR 0001](../adr/0001-people-work-through-five-things-diagnostics-are-behind-a-switch.md), ADR 0005 and the window decisions of 30 November 2026.
+The window is being redone so that a person who is not a specialist can make progress. The **Grammar Guide**, a readable account of how the grammar works that lives in the FieldWorks project, becomes the centre. The design is set out in [ADR 0001](https://github.com/sillsdev/motif/blob/main/docs/adr/0001-people-work-through-five-things-diagnostics-are-behind-a-switch.md), ADR 0005 and the window decisions of 30 November 2026.
 
 1. The Guide says **what phenomenon to work on next**.
 2. It shows **an example** from real text.
@@ -365,7 +365,7 @@ Everything advanced sits behind one switch, **Diagnostics**, off by default.
 ### Where each part stands
 
 - **Now.** The engine (PanGloss, pinned at v0.35.x) and its speed work; Proposals and Trials; the command-line and MCP tools; corpus ingestion and corpus queries; the Guide's query blocks; `why-not` on the command line and for agents.
-- **Being redone.** The window. Today it has Progress, Texts, Words, Grammar Guide and Proposals pages and a Diagnostics switch; the Guide-centred layout above is the target.
+- **Being redone.** The window, including a **Try a Word** panel. Today it has Progress, Texts, Words, Grammar Guide and Proposals pages and a Diagnostics switch; the Guide-centred layout above is the target.
 - **Planned, not built.** **LcmCrdt**: keeping a project in FW Lite's change history as well as a `.fwdata` file (ADR 0026, still Proposed). A **Paratext 10 app**, *motif-Bible*: an interlinearizer with a small Guide panel and one proposed grammar update at a time (ADR 0025).
 
 ---
@@ -398,17 +398,17 @@ Licences are recorded per document: reading text to measure coverage is allowed 
 
 # Harvesting a corpus: one query, one result
 
-`motif query corpus forms` runs one query language, a JSON structure with a text form and a builder form that always agree ([ADR 0036](../adr/0036-motif-query-v2-is-one-json-ast-with-a-text-and-a-builder-view.md)). With a grammar, PanGloss parses every word type of the corpus once and Motif keeps the result as a cached parse index, so later questions are quick.
+`motif query corpus forms` runs one query language, a JSON structure with a text form and a builder form that always agree ([ADR 0036](https://github.com/sillsdev/motif/blob/main/docs/adr/0036-motif-query-v2-is-one-json-ast-with-a-text-and-a-builder-view.md)). With a grammar, PanGloss parses every word type of the corpus once and Motif keeps the result as a cached parse index, so later questions are quick.
 
 - **Find affixes and patterns**: words that carry a morpheme in any surface form (`realizes`), `morph()` and `seq()` conditions, sound-pattern conditions, and pairs of words that differ only by an affix
 - **Count and sample**: group by any column with token totals, count by morpheme sequence, draw a seeded sample, write the matching words to a file
 - **Weigh a change before drafting it**: readings per word, and an estimate of what retiring an entry would lose, labelled as an estimate (`--what-if-retire`); a `--twin` template that rewrites forms from regex groups; `--baseline-grammar` to compare two grammars word by word
 
-The Guide runs the same queries. A block's run line can be a read-only corpus query, shown as a table with an "at least N" count when the parse is incomplete. `guide check` reruns the blocks, `guide check --build` builds the parse index, and an `expect:` bound flags a count that has moved.
+The Guide runs the same queries. A block's run line can be a read-only corpus query, shown as a table with an "at least N" count when the parse is incomplete. In Autonomous mode, `guide check` reruns the blocks, `guide check --build` builds the parse index, and an `expect:` bound flags a count that has moved.
 
 <div class="break"></div>
 
-### One example: Swahili words ending in -ana
+### One example: Swahili words containing -ana
 
 ```
 motif query --corpus words.txt forms \
@@ -476,16 +476,16 @@ A second Tamil Proposal, applied on 30 November 2026, was tried on a copy first.
 
 ### Diagnostics, for experts
 
-- **Proposals**: the single unit of change. A Draft is tried as a Dry Run, then a Trial, then Reviewed, then Applied in one step; a Proposal keeps its rationale and comments ([ADR 0007](../adr/0007-a-proposal-has-one-lifecycle-a-conversation-citations-and-one-apply-path.md)).
-- **Trials**: before-and-after evidence on a scratch copy ([ADR 0017](../adr/0017-dry-runs-and-trials-use-a-scratch-copy-and-apply-is-read-back.md), [ADR 0021](../adr/0021-a-trial-review-report-has-three-levels-and-no-verdict.md)).
+- **Proposals**: the single unit of change. A Draft is tried as a Dry Run, then a Trial, then Reviewed, then Applied in one step; a Proposal keeps its rationale and comments ([ADR 0007](https://github.com/sillsdev/motif/blob/main/docs/adr/0007-a-proposal-has-one-lifecycle-a-conversation-citations-and-one-apply-path.md)).
+- **Trials**: before-and-after evidence on a scratch copy ([ADR 0017](https://github.com/sillsdev/motif/blob/main/docs/adr/0017-dry-runs-and-trials-use-a-scratch-copy-and-apply-is-read-back.md), [ADR 0021](https://github.com/sillsdev/motif/blob/main/docs/adr/0021-a-trial-review-report-has-three-levels-and-no-verdict.md)).
 - **Parsimony**: duplication and broad conditions a sound rule might explain. Advisory unless a project opts in; a person's choice is recorded as a **Ruling**.
 - **Speed by Rule**: which rules cost the parser the most work.
-- **Why not**: ask why one word did not parse as you expected. `why-not <word> --expect <morphs>` (command line and agents) asks PanGloss, which answers accepted, rejected or unknown, and names the first constraint that failed. The window cannot reach it yet. Separately, the **Why This Analysis?** fold in the Texts word panel, visible with Diagnostics on, shows the trace of the analysis a word got. Diagnostics, not the place to start.
+- **Why not**: ask why one word did not parse as you expected. `why-not <word> --expect <morphs>` (command line and agents) asks PanGloss, which answers accepted, rejected or unknown, and names the first constraint that failed. The window cannot reach it yet. Separately, the **Why This Analysis?** fold in the Texts word panel, visible with Diagnostics on, shows the trace of the analysis a word got. Diagnostics, not the place to start. In the redesign, both become a **Try a Word** panel outside Diagnostics, which keeps only a strip for the full trace, parser work and a copy of the trace.
 - **Timing, statistics and grammar health** over a whole word list: the next page.
 
 ### Agents work through the same tools
 
-One command catalogue sits behind the command line, the window and the MCP tools ([ADR 0018](../adr/0018-one-command-catalog-behind-the-cli-window-and-mcp.md)). An assistant can draft, Dry Run, Trial, read the differences and revise. It cannot Apply, and every call is logged. An opt-in Autonomous mode exists for experiments and still needs a current green Trial.
+One command catalogue sits behind the command line, the window and the MCP tools ([ADR 0018](https://github.com/sillsdev/motif/blob/main/docs/adr/0018-one-command-catalog-behind-the-cli-window-and-mcp.md)). An assistant can draft, Dry Run, Trial, read the differences and revise. It cannot Apply, and every call is logged. An opt-in Autonomous mode exists for experiments: it can Apply only with a green declared Gate and a message, and never with `--force`.
 
 <div class="break"></div>
 
@@ -494,14 +494,14 @@ One command catalogue sits behind the command line, the window and the MCP tools
 The command line has grown well past the demonstration it began as:
 
 - **Query**: `query`, `query corpus forms`, `forms explain`, `lexicon find` with filters and batches, `why-not`
-- **Guide**: `guide show`, `guide edit`, `guide check`
+- **Guide**: `guide show` and `guide edit`; `guide check` in Autonomous mode
 - **Proposals**: Draft, Dry Run, `proposal trial` and `trial delta`, review, Apply
 - **Corpora and words**: `add-corpus-bundle`, `add-corpus`, `add-document`, `corpora`, `wordform dispose`
-- **Project safety**: `store backup`, `store restore`, a verified backup before any store upgrade, `record export` and `record import` with a dry-run review
+- **Project safety**: `store backup`, `store restore`, a verified backup before any store upgrade, `record export` and `import` with a dry-run review
 
 The next release renames the Guide's verbs and MCP tools (`gdr` becomes `guide`), which will break existing scripts.
 
-> **Stress-tested by agents** In November 2026 agents ran this loop on Tamil, Cebuano and Swahili grammars. The stress-test records hold 41 findings from 26 to 30 November; 23 name a Motif or PanGloss issue, and 7 of those are fixed.
+> **Stress-tested by agents** In November 2026 agents ran this loop on Tamil, Cebuano and Swahili grammars. The records of the Tamil and Swahili work hold 41 findings from 26 to 30 November; 23 name a Motif or PanGloss issue, and 7 of those are fixed.
 
 > **Settings, not a page** The optional file Handoff, which writes a package of grammar, words and results for a person to share with an AI chat, now lives in Settings.
 
@@ -552,7 +552,7 @@ Run over a representative word list, the statistics answer the questions an auth
 
 ### Faster, never by guessing
 
-The rule is strict: **a speedup may cost memory or start-up time, never a correct answer.** Motif pins PanGloss v0.35.x. On 30 November 2026, on one loaded machine, one thread and the same random word types, v0.35.7 parsed **2.46 times** as many words per second as v0.12.2 on Tamil, **2.42 times** on Swahili and **2.19 times** on Cebuano, and loaded the 171 MB Cebuano project in 4.6 s instead of 19.6 s. Against HermitCrab it parsed **27 times** as many words per second on Tamil. HermitCrab could not load the Swahili project and stalled for over four minutes on one Cebuano word that PanGloss parses in milliseconds, so there is no ratio for those two.
+The rule is strict: **a speedup may cost memory or start-up time, never a correct answer.** Motif pins PanGloss v0.35.x. On 30 November 2026, single-threaded (one thread each), on one loaded machine and the same random word types, v0.35.7 parsed about **2.5 times** as many words per second as v0.12.2 on Tamil, **2.4 times** on Swahili and **2.2 times** on Cebuano, and loaded the large Cebuano project up to 4.3 times faster. Against HermitCrab (Nov 2026 development build) it parsed **27 times** as many words per second on Tamil. That build already includes the November 2026 speed work, so it is not the HermitCrab users have today. There is no ratio for the other two: FieldWorks cannot export the Swahili project for HermitCrab, and HermitCrab stalled on one Cebuano word that PanGloss parses in milliseconds.
 
 Ratios are medians of five interleaved runs; the machine was heavily loaded, so treat them as approximate. Measurements name their grammar and word set; a result on one is not a promise for every language.
 
@@ -613,7 +613,7 @@ Source: docs/release-notes/0.2.0-beta002.md; commit e83791a74.
 
 # Putting grammars to work in Paratext
 
-Paratext is where Bible translation happens: more than 15,000 users in nearly 550 organisations. It already has a word list, a spelling-status workflow, a prefix-and-suffix morphology check and a word-for-word interlinearizer. Phase 1 puts a real grammar behind them, as two features translators feel on the first day. **The Paratext 10 app is planned, not built**: *motif-Bible* would be an interlinearizer with a small Guide panel and one proposed grammar update at a time ([ADR 0025](../adr/0025-motif-bible-is-an-expanded-interlinearizer-on-fw-lite.md)).
+Paratext is where Bible translation happens: more than 15,000 users in nearly 550 organisations. It already has a word list, a spelling-status workflow, a prefix-and-suffix morphology check and a word-for-word interlinearizer. Phase 1 puts a real grammar behind them, as two features translators feel on the first day. **The Paratext 10 app is planned, not built**: *motif-Bible* would be an interlinearizer with a small Guide panel and one proposed grammar update at a time ([ADR 0025](https://github.com/sillsdev/motif/blob/main/docs/adr/0025-motif-bible-is-an-expanded-interlinearizer-on-fw-lite.md)).
 
 - **Automatic back-translations** Each verse gets a literal, word-by-word gloss built from the grammar's analysis: root meaning plus what each affix contributes. Consultants read a draft in a language they don't speak; teams spot where a word does not say what they meant. Later work turns morpheme glosses into natural phrases.
 - **Spelling detection** A word the grammar cannot build is flagged. Unlike a word list, the grammar accepts the thousands of correct forms no list contains, and catches the misspellings a list would miss. Inconsistent spellings of the same word across a book are grouped for the team to resolve.
@@ -643,7 +643,7 @@ Motif is not meant to become one more program for a translation team to install.
 
 ### How the move stays small
 
-Motif is built on .NET 10 and Avalonia, the same move FieldWorks' own interface work is making, and keeps its views and command core separable, so that a later merge is a move, not a rewrite. **LcmCrdt** is the planned storage route: keeping a project in FW Lite's change history as well as a `.fwdata` file ([ADR 0026](../adr/0026-a-project-home-is-fwdata-or-a-harmony-log-everything-else-is-built.md), still Proposed). It is planned, not built. Until then, the two are designed to meet at one point: at a save, FieldWorks releases the project, asks Motif to apply the pending changes, and reloads.
+Motif is built on .NET 10 and Avalonia, the same move FieldWorks' own interface work is making, and keeps its views and command core separable, so that a later merge is a move, not a rewrite. **LcmCrdt** is the planned storage route: keeping a project in FW Lite's change history as well as a `.fwdata` file ([ADR 0026](https://github.com/sillsdev/motif/blob/main/docs/adr/0026-a-project-home-is-fwdata-or-a-harmony-log-everything-else-is-built.md), still Proposed). It is planned, not built. Until then, the two are designed to meet at one point: at a save, FieldWorks releases the project, asks Motif to apply the pending changes, and reloads.
 
 <div class="break"></div>
 
@@ -959,6 +959,8 @@ Phase 2 reaches beyond SIL's own software, so it needs others:
 
 **Trial** One attempt at a Proposal on a throwaway copy of the project: its Dry Run plus one or more Assessments.
 
+**Try a Word** The FieldWorks name for a planned panel in the redone window, reachable from any word and outside Diagnostics. Its five sections are Analyses, Why this?, Why not..., In a Trial and In the corpus. Not built yet. On the command line it is planned as `motif try-word`, replacing `motif trace`, which is the current verb; `why-not` stays as the focused verb.
+
 **Why not** A tool (`why-not`, on the command line and for agents) that takes the morphs you expected for a word and names the first constraint that blocks them.
 
 **Why This Analysis?** A fold in the Texts word panel, visible with Diagnostics on, that shows the trace of the analysis a word got.
@@ -993,9 +995,10 @@ Phase 2 reaches beyond SIL's own software, so it needs others:
 - Half an hour for 7,000 Amharic words, one in six stopped at five seconds: a Motif cross-repository measurement, August 2026
 - Mbugwe parallel batch, 1,608 s to 424 s for 300 words: Motif beta002 release notes, October 2026; one 20-processor Windows machine
 - 5–10× from algorithm work: HermitCrab development in SIL.Machine, 2026
-- PanGloss speed, 30 November 2026: v0.35.7 against v0.12.2 (2.46× Tamil, 2.42× Swahili, 2.19× Cebuano) and against HermitCrab (27× on Tamil). PanGloss `docs/benchmarks/2026-11-30.md` ([PR 612](https://github.com/sillsdev/PanGloss/pull/612)): 3,000 Tamil, 3,000 Swahili and 1,000 Cebuano random word types, one thread, medians of five interleaved runs, on a machine under load; HermitCrab is `hc` from sillsdev/machine at 277435b6, run on Tamil only
-- Motif agent stress-test records, November 2026 (internal; available on request): 41 findings from 26 to 30 November, of which 23 name a Motif or PanGloss issue and 7 of those are fixed; a Tamil Proposal tried on the whole corpus (89,584 word types) on 28 November, 0 lost and 403 types gained; a second Tamil Proposal on 30 November, 197 gained and 2 lost, both named by the Trial before Apply and accepted
-- Swahili `query corpus forms` example: 3,000 word types, 30 November 2026
+- PanGloss benchmark, 30 Nov 2026 ([sillsdev/PanGloss PR 612](https://github.com/sillsdev/PanGloss/pull/612)): v0.35.7 against v0.12.2 (about 2.5× Tamil, 2.4× Swahili, 2.2× Cebuano) and against HermitCrab (Nov 2026 development build) (27× on Tamil only), single-threaded, on a machine under load; random word types, medians of five interleaved runs
+- Affix-prefilter counts (84.94% fewer Tamil instructions, 3.9 to 7.5× fewer work steps, small rises on Swahili and Sena): the PanGloss CHANGELOG
+- Motif agent stress-test records, November 2026 (internal; available on request): 41 findings from the Tamil and Swahili work, 26 to 30 November, of which 23 name a Motif or PanGloss issue and 7 of those are fixed; a Tamil Proposal tried on the whole corpus (89,584 word types) on 28 November, 0 lost and 403 types gained; a second Tamil Proposal on 30 November, 197 gained and 2 lost, both named by the Trial before Apply and accepted
+- Swahili `query corpus forms` example (words containing -ana): 3,000 word types, 30 November 2026
 
 ---
 

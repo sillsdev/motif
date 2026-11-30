@@ -44,7 +44,7 @@ A **grammar** describes how the words of a language are built; a **parser** runs
 
 **Motif** is a desktop and command-line demonstration for the FieldWorks project a team already uses. Invited testers have a Windows installer, with macOS and Linux previews.
 
-The window is being redone so that a person who is not a specialist can make progress. The **Grammar Guide**, a readable account of how the grammar works that lives in the FieldWorks project, becomes the centre ([ADR 0001](../adr/0001-people-work-through-five-things-diagnostics-are-behind-a-switch.md) and the window decisions of 30 November 2026).
+The window is being redone so that a person who is not a specialist can make progress. The **Grammar Guide**, a readable account of how the grammar works that lives in the FieldWorks project, becomes the centre ([ADR 0001](https://github.com/sillsdev/motif/blob/main/docs/adr/0001-people-work-through-five-things-diagnostics-are-behind-a-switch.md) and the window decisions of 30 November 2026).
 
 <div class="break"></div>
 
@@ -68,11 +68,11 @@ The Guide shows three things:
 - A **Text** is an interlinear document inside the FieldWorks project, with analyses people approved.
 - A **Corpus** is running text collected for the project, with its source, licence and tokenisation recorded. It stays outside the FieldWorks project, and each of its word types is unapproved until it has a Disposition.
 
-`motif query corpus forms` runs one query over a whole corpus. The Guide shows the same queries as tables, and `guide check` reruns them.
+`motif query corpus forms` runs one query over a whole corpus. The Guide shows the same queries as tables, and `guide check` (Autonomous mode) reruns them.
 
 <div class="break"></div>
 
-### One example: Swahili words ending in -ana
+### One example: Swahili words containing -ana
 
 ```
 motif query --corpus words.txt forms \
@@ -117,11 +117,11 @@ The Guide says what to work on, corpus queries harvest the evidence, a Proposal 
 
 Experts look underneath the Guide, and agents use the same tools under review.
 
-- **Diagnostics** Ask why a word does not parse as expected (`why-not`, command line and agents), or read the trace of the analysis it got (the Why This Analysis? fold, under Diagnostics). Speed by Rule shows which rules cost the parser most. Parsimony points to duplication and broad conditions; it is advisory, and a person's choice is a Ruling.
-- **Agents** The command line, window and MCP tools share one catalogue ([ADR 0018](../adr/0018-one-command-catalog-behind-the-cli-window-and-mcp.md)). An assistant can draft, Dry Run, Trial and revise. It cannot Apply, and every call is logged. An opt-in Autonomous mode exists for experiments and still needs a current green Trial.
+- **Diagnostics** Ask why a word does not parse as expected (`why-not`, command line and agents), or read the trace of the analysis it got (the Why This Analysis? fold, under Diagnostics). The redesign folds both into a **Try a Word** panel, reachable from any word and outside Diagnostics. Speed by Rule shows which rules cost the parser most. Parsimony points to duplication and broad conditions; it is advisory, and a person's choice is a Ruling.
+- **Agents** The command line, window and MCP tools share one catalogue ([ADR 0018](https://github.com/sillsdev/motif/blob/main/docs/adr/0018-one-command-catalog-behind-the-cli-window-and-mcp.md)). An assistant can draft, Dry Run, Trial and revise. It cannot Apply, and every call is logged. An opt-in Autonomous mode exists for experiments: it can Apply only with a green declared Gate and a message, and never with `--force`.
 - **The command line is the mature surface** Queries, the Guide, Proposals and Trials, corpus ingestion, word dispositions, and store backup and restore.
 
-> **Stress-tested by agents** In November 2026 agents ran this loop on Tamil, Cebuano and Swahili grammars. The stress-test records hold 41 findings from 26 to 30 November; 23 name a Motif or PanGloss issue, and 7 of those are fixed.
+> **Stress-tested by agents** In November 2026 agents ran this loop on Tamil, Cebuano and Swahili grammars. The records of the Tamil and Swahili work hold 41 findings from 26 to 30 November; 23 name a Motif or PanGloss issue, and 7 of those are fixed.
 
 > **Next proof** Try the whole path with pilot teams: does the Guide help a normal user make progress, and do Trials keep valid readings and avoid forbidden ones?
 
@@ -136,7 +136,7 @@ Experts look underneath the Guide, and agents use the same tools under review.
 
 ### Faster, never by guessing
 
-Measured on 30 November 2026, on one thread of a loaded machine, on the same words: PanGloss v0.35.7 parses **2.2 to 2.5 times** as many words per second as v0.12.2 (Cebuano, Swahili, Tamil), and **27 times** as many as HermitCrab on Tamil. HermitCrab finished only Tamil: it failed on Swahili and stalled on Cebuano. The ratios are medians of five runs and approximate.
+Measured on 30 November 2026, on one thread of a loaded machine, on the same words: PanGloss v0.35.7 parses **2.2 to 2.5 times** as many words per second as v0.12.2 (Cebuano, Swahili, Tamil), and **27 times** as many as HermitCrab (Nov 2026 development build) on Tamil. HermitCrab was compared on Tamil only: FieldWorks cannot export the Swahili project for it, and it stalled on Cebuano. Both engines ran single-threaded. The ratios are medians of five runs and approximate.
 
 ### Checked against HermitCrab
 
@@ -174,7 +174,7 @@ Speed ratios: PanGloss v0.35.7 vs v0.12.2 and HermitCrab (sillsdev/machine 27743
 | | Now | Being redone | Planned |
 |---|---|---|---|
 | **Engine** | PanGloss v0.35.x, checked against HermitCrab | Faster again as shared algorithms land | PanGloss 2.0, compiled grammars (Phase 2) |
-| **Tools** | Proposals, Dry Runs and Trials; corpus queries; `why-not`; command-line and MCP tools | The window, with the Guide at the centre | Automated proposals and statistical lexicon harvesting (Phase 2) |
+| **Tools** | Proposals, Dry Runs and Trials; corpus queries; `why-not`; command-line and MCP tools | The window, with the Guide at the centre and a Try a Word panel | Automated proposals and statistical lexicon harvesting (Phase 2) |
 | **Reach** | FieldWorks `.fwdata` projects | What works moves into FieldWorks | **LcmCrdt**, a project kept in FW Lite's change history; a **Paratext 10 app** |
 
 Motif is not meant to be one more program to install. What works goes home to FieldWorks: PanGloss as a parser FieldWorks can call, the Grammar Guide and corpus queries, and Proposals with a Dry Run and a Trial first. Motif is built on .NET 10 and Avalonia, like FieldWorks' own interface work, so a later merge is a move, not a rewrite. In **Paratext**, a real grammar can drive back-translations and spelling checks; the Paratext 10 app is planned, not built.
