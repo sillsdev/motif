@@ -1014,7 +1014,8 @@ public sealed class TrialReviewArgvTests
         {
             var read = TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job);
             Assert.False(read.Succeeded);
-            Assert.Contains("gold-doubled waivers are unreadable", read.Refusal?.Message ?? "");
+            Assert.Equal(SIL.Motif.Contract.Commands.RefusalCodes.TrialGoldDoubledWaiversUnreadable, read.Refusal?.Code);
+            Assert.Equal(SIL.Motif.Contract.Responses.FailureReason.InvalidArgument, read.Refusal?.Reason);
         }
         finally { Directory.Delete(seed.Root, recursive: true); }
     }

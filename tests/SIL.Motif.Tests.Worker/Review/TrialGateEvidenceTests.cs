@@ -33,7 +33,7 @@ public sealed class TrialGateEvidenceTests
     private static IReadOnlyList<string> Held(ReviewCaseDelta item)
     {
         var evidence = new TrialGateEvidence();
-        evidence.Add(item);
+        evidence.Add(item, new HashSet<string> { "set" });
         return evidence.HeldWords;
     }
 
@@ -61,6 +61,18 @@ public sealed class TrialGateEvidenceTests
             Row(Side.Before, "a", false), Row(Side.After, "a", false), Row(Side.After, "b", false))));
 
     [Fact]
+    public void AGoldSetThatIsNotDeclaredHoldsNothingAndNoDeclaredSetsHoldsNothing()
+    {
+        var item = Case("w", false, "reference", Row(Side.Before, "a", false), Row(Side.After, "a", false), Row(Side.After, "b", false));
+        foreach (var declared in new IReadOnlySet<string>?[] { new HashSet<string> { "other" }, null })
+        {
+            var evidence = new TrialGateEvidence();
+            evidence.Add(item, declared);
+            Assert.Empty(evidence.HeldWords);
+        }
+    }
+
+    [Fact]
     public void AGoldWordWithNoApprovalThatRetiresAReadingIsNotHeld() =>
         Assert.Empty(Held(Case("w", false, "reference",
             Row(Side.Before, "a", false), Row(Side.After, "b", false), Row(Side.After, "c", false))));
@@ -79,7 +91,8 @@ public sealed class TrialGateEvidenceTests
     public void AnUnsignedUnapprovedReadingThatMayBeNewLeavesTheHoldUndecidedAndNotHeld()
     {
         var evidence = new TrialGateEvidence();
-        evidence.Add(Case("w", true, Row(Side.Before, "a", true), Row(Side.After, "a", true), Row(Side.After, "x", false, exact: false)));
+        evidence.Add(Case("w", true, Row(Side.Before, "a", true), Row(Side.After, "a", true), Row(Side.After, "x", false, exact: false)),
+            new HashSet<string> { "set" });
         Assert.Empty(evidence.HeldWords);
         Assert.True(evidence.HoldIdentityUnavailable);
     }

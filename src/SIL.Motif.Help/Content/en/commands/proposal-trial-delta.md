@@ -51,6 +51,7 @@ When the project declares `[gate] word-sets`, each declared set whose role is `r
 - Every measured word: without `--expect-retired`, any word that parses on both sides but lost some Reading (`partial-loss`) fails, in the set `measured-words`. A declared word with no measured form is `unmeasured` and fails.
 - Negative: a word that did not parse and now does is `newly-parsing`; one that gained a Reading is `reading-added`. A negative that stopped parsing is the intended result and is reported as `newly-rejected`, never a failure.
 - Control: any retired Reading (`reading-retired`) or added Reading (`reading-added`) fails. A control matches measured words as coverage does: case-insensitively unless `--keep-case`.
+- Gold-doubled waivers: `--expect-gold-doubled` words match exactly, spelling and case; `--keep-case` does not apply to them.
 - Intended losses: the words named by `--expect-loss` when the Trial was queued waive exactly those gold words, reported as `lost-waived`; every other lost gold word still fails. `expectations.intendedLosses` lists `declared`, `waived` and `unused` (declared words that lost nothing, or are in no gold set). A waiver does not excuse a word from a manifest you pass.
 
 ## Draft manifests when only swaps fail

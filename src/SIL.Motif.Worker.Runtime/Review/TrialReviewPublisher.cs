@@ -68,7 +68,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         {
             ct.ThrowIfCancellationRequested();
             accumulator.Add(item);
-            named.Add(item);
+            named.Add(item, required);
             retirement.Add(item, before.GetValueOrDefault(item.CaseKey)?.Morphology, after.GetValueOrDefault(item.CaseKey)?.Morphology);
             if (required is not null && item.Memberships.Any(member => required.Contains(member.SetId)) &&
                 (item.Before.Completion != Completion.Complete || item.After.Completion != Completion.Complete))
@@ -156,7 +156,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                 .OrderBy(item => item.Word, StringComparer.Ordinal).ThenBy(item => item.ReadingIdentity, StringComparer.Ordinal)
                 .ThenBy(item => item.CaseKey, StringComparer.Ordinal).ToArray() };
         var (parsedWaivers, waiverError) = CompetingParse.ParseWaivers(input.ExpectedGoldDoubled);
-        if (waiverError is not null) throw new InvalidDataException("The Trial's gold-doubled waivers are unreadable: " + waiverError);
+        if (waiverError is not null) throw new TrialGoldDoubledWaiversUnreadableException("The Trial's gold-doubled waivers are unreadable: " + waiverError);
         var goldWaivers = parsedWaivers
             .ToDictionary(item => item.Word, item => item.Reason, StringComparer.Ordinal);
         var unwaivedHeld = named.HeldWords.Where(word => !goldWaivers.ContainsKey(word.Normalize(System.Text.NormalizationForm.FormC))).ToArray();
@@ -492,3 +492,6 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             new EffectsSummary(null, false), facts.Sections);
     }
 }
+
+/// <summary>A Trial was queued with a gold-doubled waiver line that cannot be read, so its report cannot be judged.</summary>
+public sealed class TrialGoldDoubledWaiversUnreadableException(string message) : InvalidOperationException(message);

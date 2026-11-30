@@ -12,11 +12,11 @@ internal sealed class TrialGateEvidence
     private readonly List<TrialStoppedWord> _stopped = [];
     private readonly HashSet<string> _blockingStopped = new(StringComparer.Ordinal);
 
-    internal void Add(ReviewCaseDelta item)
+    internal void Add(ReviewCaseDelta item, IReadOnlySet<string>? declaredSets)
     {
         if (item.Before.Completion == Completion.Complete && item.After.Completion == Completion.Complete &&
             item.Readings is { } readings)
-            AddSecondReadingEvidence(item, readings);
+            AddSecondReadingEvidence(item, readings, declaredSets);
         if (item.NewNoParse) _noParse.Add(item.Word);
         if (item.NewApprovedLoss) _approved.Add(item.Word);
         foreach (var reading in item.ReadingLosses)
@@ -30,12 +30,12 @@ internal sealed class TrialGateEvidence
             _blockingStopped.Add(item.Word);
     }
 
-    private void AddSecondReadingEvidence(ReviewCaseDelta item, IReadOnlyList<ReadingRow> readings)
+    private void AddSecondReadingEvidence(ReviewCaseDelta item, IReadOnlyList<ReadingRow> readings, IReadOnlySet<string>? declaredSets)
     {
         var approved = item.Assertions.Where(assertion => assertion.Eligible && assertion.Approved && !assertion.WholeWordNegative)
             .Select(assertion => assertion.Id).ToHashSet(StringComparer.Ordinal);
-        // A gold word is held to the rule whether or not it has an approval; any other word only when it has one.
-        if (approved.Count == 0 && !item.Memberships.Any(member => CompetingParse.IsGoldRole(member.Role))) return;
+        // A word of a declared gold set is always held to the rule; any other word only with an approval.
+        if (approved.Count == 0 && !item.Memberships.Any(member => declaredSets?.Contains(member.SetId) == true && CompetingParse.IsGoldRole(member.Role))) return;
         bool Unapproved(ReadingRow reading) => !reading.ExpectationIds.Any(approved.Contains);
         var before = readings.Where(reading => reading.Side == Side.Before).ToArray();
         var after = readings.Where(reading => reading.Side == Side.After).ToArray();
