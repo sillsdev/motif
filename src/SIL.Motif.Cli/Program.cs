@@ -783,12 +783,12 @@ try
 
         case "reopen":
             if (positionals.Count != 0 || !flags.TryGetValue("project", out var reopenProposalProject) ||
-                string.IsNullOrWhiteSpace(flags["proposal"]))
+                !flags.TryGetValue("proposal", out var reopenProposalId) || string.IsNullOrWhiteSpace(reopenProposalId))
                 return Usage(UsageLineFor("reopen --proposal"), asJson);
             if (flags.TryGetValue("draft", out var reopenDraft) && string.IsNullOrWhiteSpace(reopenDraft))
                 return Usage(UsageLineFor("reopen --proposal"), asJson);
             result = RenderCommand(ProposalLifecycleCommand.Reopen(new ReopenProposalRequest(reopenProposalProject,
-                flags["proposal"], reopenDraft)));
+                reopenProposalId, reopenDraft)));
             break;
 
         case "reject" when flags.ContainsKey("proposal"):
