@@ -95,7 +95,8 @@ internal static class TrialGateVerdict
                 switch (kind)
                 {
                     case "gold":
-                        if (form.Classes.Contains(ReadingDeltaClasses.Lost))
+                        // Lost whatever the class: a gold word that is also a negative is Rejected, never Lost, once it stops parsing.
+                        if (before && !after)
                         {
                             if (declared.Contains(key)) { waived.Add(key); Add("lost-waived", false, word); }
                             else { Add("lost", true, word); draftable = false; }
@@ -139,7 +140,14 @@ internal static class TrialGateVerdict
     }
 
     /// <summary>Why the gate failed, naming each failed set and finding with its first words.</summary>
-    internal static string Reason(IEnumerable<ReadingGateSet> sets) => string.Join("; ", sets.Where(set => set.State == GateSetStates.Failed)
-        .Select(set => $"{set.Id} ({KindOf(set.Role) ?? set.Role}): " + string.Join(", ", set.Findings.Where(item => item.Blocks)
-            .Select(item => $"{item.Kind} {item.Count} [{string.Join(", ", item.Words.Take(5))}{(item.Count > 5 ? ", ..." : "")}]"))));
+    internal static string Reason(IEnumerable<ReadingGateSet> sets)
+    {
+        var failed = sets.Where(set => set.State == GateSetStates.Failed).ToArray();
+        var text = string.Join("; ", failed
+            .Select(set => $"{set.Id} ({KindOf(set.Role) ?? set.Role}): " + string.Join(", ", set.Findings.Where(item => item.Blocks)
+                .Select(item => $"{item.Kind} {item.Count} [{string.Join(", ", item.Words.Take(5))}{(item.Count > 5 ? ", ..." : "")}]"))));
+        return failed.Any(set => set.Findings.Any(item => item.Blocks && item.Kind is "partial-loss" or "changed"))
+            ? text + " (review them, then pass --expect-retired; --write-manifests drafts it)"
+            : text;
+    }
 }

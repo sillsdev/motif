@@ -573,12 +573,29 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     {
         var proposalId = ReadyProposal("receipt-waived", "receipt waived gloss");
         var receipt = WriteReceipt(proposalId, "receipt.json", waivedLosses: ["lostone", "losttwo"]);
+        var written = System.Text.Json.JsonSerializer.Deserialize<SIL.Motif.Contract.Review.TrialReceipt>(File.ReadAllText(receipt),
+            SIL.Motif.Contract.MotifJson.CreateOptions())!;
+        Assert.Equal(["lostone", "losttwo"], written.WaivedLosses);
 
         var result = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId,
             Attribution: new ApplyAttribution(ReceiptPath: receipt)));
 
         Assert.True(result.Succeeded, result.Refusal?.Message);
         Assert.Equal("applied", GetRecord(proposalId).Status);
+    }
+
+    [Fact]
+    public void ApplyRefusesAReceiptWhoseWaivedLossesWereRemovedAfterTheGateWroteIt()
+    {
+        var proposalId = ReadyProposal("receipt-waived-gone", "receipt waived gone gloss");
+        var receipt = WriteReceipt(proposalId, "receipt.json", waivedLosses: ["lostone"]);
+        File.WriteAllText(receipt, File.ReadAllText(receipt).Replace("\"lostone\"", "", StringComparison.Ordinal));
+
+        var refused = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId,
+            Attribution: new ApplyAttribution(ReceiptPath: receipt)));
+
+        Assert.False(refused.Succeeded);
+        Assert.Equal("apply.receipt-invalid", refused.Refusal!.Code);
     }
 
     [Fact]

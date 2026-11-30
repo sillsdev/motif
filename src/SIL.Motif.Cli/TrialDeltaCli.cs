@@ -39,7 +39,7 @@ internal static class TrialDeltaCli
             // A rerun replaces the drafts it left, so reviewed drafts passed back are copied to another name first.
             if (draftDirectory is not null && new[] { "expect-retired", "expect-added" }.Any(name => flags.TryGetValue(name, out var given) &&
                 given is not ("true" or "") && Path.GetFileName(given).StartsWith(TrialReadingDelta.DraftPrefix, StringComparison.Ordinal) &&
-                Path.GetFullPath(Path.GetDirectoryName(Path.GetFullPath(given))!) == Path.GetFullPath(draftDirectory)))
+                SameDirectory(Path.GetDirectoryName(Path.GetFullPath(given))!, draftDirectory)))
                 return Fail(out usage, "usage");
             var alias = flags.GetValueOrDefault("alias-created", "true");
             if (alias is not ("true" or "false")) return Fail(out usage, "usage");
@@ -102,5 +102,11 @@ internal static class TrialDeltaCli
     {
         usage = value;
         return null;
+    }
+
+    private static bool SameDirectory(string left, string right)
+    {
+        static string Normal(string path) => Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        return string.Equals(Normal(left), Normal(right), OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
     }
 }

@@ -380,6 +380,36 @@ public sealed partial class TrialReadingDeltaTests
     }
 
     [Fact]
+    public void AGoldWordOrSiblingThatIsAlsoANegativeAndStopsParsingIsALossNotARejection()
+    {
+        var rejected = new HashSet<string>(StringComparer.Ordinal) { ReadingDeltaClasses.Rejected };
+        var forms = new[] { Delta("gold", [1], []) with { Classes = rejected }, Delta("sib", [2], []) with { Classes = rejected } };
+        var sets = new[] { new ResolvedGateSet("gold", "regression", ["gold"]), new ResolvedGateSet("siblings", "reference", ["sib"]) };
+
+        var failed = TrialGateVerdict.Judge(forms, sets, [], false, false);
+
+        Assert.False(failed.Draftable);
+        Assert.All(failed.Sets, set => Assert.Equal("failed", Assert.Single(set.Findings).Blocks ? set.State : "?"));
+        Assert.All(failed.Sets, set => Assert.Equal("lost", Assert.Single(set.Findings).Kind));
+
+        var waived = TrialGateVerdict.Judge(forms, sets, ["gold", "sib"], false, false);
+
+        Assert.All(waived.Sets, set => Assert.Equal("green", set.State));
+        Assert.Equal(["gold", "sib"], waived.Losses!.Waived);
+    }
+
+    [Fact]
+    public void ThePartialLossReasonNamesTheFlagsThatAccountForIt()
+    {
+        var verdict = TrialGateVerdict.Judge([Delta("x", [3, 4], [3])], [new ResolvedGateSet("gold", "regression", ["x"])], [], false, false);
+
+        var reason = TrialGateVerdict.Reason(verdict.Sets);
+
+        Assert.Contains("--expect-retired", reason);
+        Assert.Contains("--write-manifests", reason);
+    }
+
+    [Fact]
     public void AWaiverNamingANegativeAControlOrAChangedGoldWordWaivesNothing()
     {
         var sets = new[]
