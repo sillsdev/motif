@@ -497,7 +497,8 @@ public sealed class RealizesCorpusParseTests : IDisposable
     }
 
     private static string Holder(int pid, int done, int total, string? project = "Tamil") =>
-        System.Text.Json.JsonSerializer.Serialize(new BuildLock.Holder(pid, "motif query --where x", project, "g", new DateTime(2026, 11, 30, 9, 0, 0, DateTimeKind.Utc), done, total));
+        System.Text.Json.JsonSerializer.Serialize(new BuildLock.Holder(pid, "motif query --where x", project, "g", new DateTime(2026, 11, 30, 9, 0, 0, DateTimeKind.Utc), done, total,
+            DateTime.UtcNow.AddSeconds(-42)));
 
     private static int DeadPid()
     {
@@ -519,29 +520,87 @@ public sealed class RealizesCorpusParseTests : IDisposable
         {
             using var held = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
             File.WriteAllText(path + ".holder", Holder(holderProcess.Id, 120, 5000));
-            using var gave = new CancellationTokenSource(TimeSpan.FromMilliseconds(1500));
+            using var gave = new CancellationTokenSource();
             var notices = new List<string>();
-            BuildLock.NoticeEvery = TimeSpan.FromMilliseconds(400);
-            try
+            // The wait ends when the second notice has been heard, so the test depends on the count and not on the clock.
+            void Hear(string notice)
             {
-                Assert.ThrowsAny<OperationCanceledException>(() =>
-                    RealizesParseIndexCache.GetOrBuild(Path.GetDirectoryName(cache)!, Grammar, words, index, notices.Add, gave.Token, "Tamil", scratch: true));
+                notices.Add(notice);
+                if (notices.Count >= 2) gave.Cancel();
             }
-            finally { BuildLock.NoticeEvery = TimeSpan.FromSeconds(30); }
+            Assert.ThrowsAny<OperationCanceledException>(() =>
+                RealizesParseIndexCache.GetOrBuild(Path.GetDirectoryName(cache)!, Grammar, words, index, Hear, gave.Token, "Tamil", scratch: true,
+                    waiting: new BuildWaiting(TimeSpan.FromMilliseconds(20), TimeSpan.FromMilliseconds(5))));
             var waiting = notices.Where(notice => notice.Contains("another query is building")).ToList();
-            Assert.True(waiting.Count >= 2, "the notice repeats: " + string.Join(" | ", notices));
+            Assert.Equal(2, waiting.Count);
             Assert.All(waiting, notice =>
             {
                 Assert.Contains($"pid {holderProcess.Id}", notice);
                 Assert.Contains("motif query --where x", notice);
                 Assert.Contains("project Tamil", notice);
                 Assert.Contains("2026-11-30 09:00:00Z", notice);
-                Assert.Contains("120 of 5000 word types parsed", notice);
+                Assert.Contains("120 of 5000 word types parsed, last reported 4", notice);
+                Assert.Contains("s ago", notice);
                 Assert.Contains("you are waiting 1 of 1", notice);
             });
             Assert.Equal(0, index.Builds);
         }
         finally { holderProcess.Kill(); holderProcess.WaitForExit(); }
+    }
+
+    [Fact]
+    public void OnlyALockHeldByAnotherProcessIsAWaitAndAnyOtherFailureRefusesAtOnce()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(_folder, "locks")).FullName;
+        var path = Path.Combine(folder, "x.lock");
+        using var held = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        var contention = Assert.ThrowsAny<IOException>(() => new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None));
+        Assert.True(BuildLock.IsLockHeld(contention), "contention on a held lock is the wait: " + contention.HResult);
+        // A cache folder that is gone is not "another query is building": the real error comes back without waiting.
+        var missing = Path.Combine(_folder, "gone", "x.gz");
+        var notices = new List<string>();
+        var error = Assert.ThrowsAny<IOException>(() => BuildLock.Acquire(missing, "g", null, 1, notices.Add, BuildWaiting.Default, default));
+        Assert.IsType<DirectoryNotFoundException>(error);
+        Assert.Empty(notices);
+    }
+
+    [Fact]
+    public void PruneNeverDeletesAnOldLockThatIsStillHeld()
+    {
+        var cache = Directory.CreateDirectory(Path.Combine(_folder, "prune-locks")).FullName;
+        var heldPath = Path.Combine(cache, "held.gz.lock");
+        var freePath = Path.Combine(cache, "free.gz.lock");
+        File.WriteAllText(freePath, "");
+        using var held = new FileStream(heldPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        foreach (var path in new[] { heldPath, freePath }) File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddDays(-3));
+        RealizesParseIndexCache.Prune(cache, Path.Combine(cache, "current.gz"));
+        Assert.True(File.Exists(heldPath));
+        Assert.False(File.Exists(freePath));
+    }
+
+    [Fact]
+    public void ABuildFolderWhoseOwnerIsGoneIsSweptAndALiveOwnersIsKept()
+    {
+        var temp = Directory.CreateDirectory(Path.Combine(_folder, "temp")).FullName;
+        var gone = Directory.CreateDirectory(Path.Combine(temp, $"{PanGlossIndexBuilder.WorkFolderPrefix}{DeadPid()}-aaaa")).FullName;
+        var mine = Directory.CreateDirectory(Path.Combine(temp, $"{PanGlossIndexBuilder.WorkFolderPrefix}{Environment.ProcessId}-bbbb")).FullName;
+        var other = Directory.CreateDirectory(Path.Combine(temp, "unrelated")).FullName;
+        PanGlossIndexBuilder.SweepAbandoned(temp);
+        Assert.False(Directory.Exists(gone));
+        Assert.True(Directory.Exists(mine));
+        Assert.True(Directory.Exists(other));
+    }
+
+    [Fact]
+    public void AScratchGrammarFindsItsIndexUnderTheScratchTierForTheRealizesNeighbours()
+    {
+        var cache = Path.Combine(_folder, "cache");
+        if (!File.Exists(Grammar)) File.WriteAllText(Grammar, "grammar one");
+        string[] words = ["tikas", "itkas"];
+        var index = new RecordedIndex();
+        RealizesParseIndexCache.GetOrBuild(cache, Grammar, words, index, _ => { }, default, scratch: true);
+        Assert.NotNull(RealizesParseIndexCache.TryLoad(cache, Grammar, words, index.Identity, scratch: true));
+        Assert.Null(RealizesParseIndexCache.TryLoad(cache, Grammar, words, index.Identity, scratch: false));
     }
 
     [Fact]

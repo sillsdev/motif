@@ -208,7 +208,8 @@ internal static class RealizesQuery
     {
         if (context.GrammarPath is null || context.IndexBuilder is null) return [];
         RealizesParseIndex? index;
-        try { index = RealizesParseIndexCache.TryLoad(context.CacheRoot, context.GrammarPath, context.Corpus.Words.Select(word => word.Form).ToList(), context.IndexBuilder().Identity); }
+        try { index = RealizesParseIndexCache.TryLoad(context.CacheRoot, context.GrammarPath, context.Corpus.Words.Select(word => word.Form).ToList(), context.IndexBuilder().Identity,
+            RealizesParseIndexCache.IsScratch(context.GrammarPath)); }
         catch (QueryRefusalException) { return []; }
         if (index is null) return [];
         var weight = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);

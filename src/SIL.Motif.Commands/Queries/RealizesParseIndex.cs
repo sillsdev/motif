@@ -335,7 +335,8 @@ internal sealed class PanGlossIndexBuilder(string executable) : IRealizesIndexBu
     public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken)
     {
         RequireMorphSpans(Describe(cancellationToken));
-        var folder = Directory.CreateTempSubdirectory("motif-realizes-index").FullName;
+        SweepAbandoned(Path.GetTempPath());
+        var folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"{WorkFolderPrefix}{Environment.ProcessId}-{Guid.NewGuid():N}")).FullName;
         var wordsPath = Path.Combine(folder, "words.txt");
         var analyses = Path.Combine(folder, "analyses.jsonl");
         File.WriteAllLines(wordsPath, words);
@@ -354,25 +355,25 @@ internal sealed class PanGlossIndexBuilder(string executable) : IRealizesIndexBu
         var kept = false;
         try
         {
-            ParentBoundProcess bound;
-            // The child dies with this process however it is stopped, so it never outlives its query holding the project.
-            try { bound = ParentBoundProcess.Start(start); }
+            // The containment every PanGloss child has: it dies with this process, however that stops.
+            using var job = PanGlossContainment.CreateJob();
+            PanGlossChildProcess child;
+            try { child = job.Start(start); }
             catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
             {
                 throw new RealizesIndexException($"pangloss batch did not start: {exception.Message}");
             }
-            using (bound)
+            using (child)
             {
-                var process = bound.Process;
-                var errors = process.StandardError.ReadToEndAsync(CancellationToken.None);
-                process.StandardOutput.ReadToEndAsync(CancellationToken.None);
+                var errors = child.ReadStandardErrorAsync();
+                _ = child.ReadStandardOutputAsync();
                 using var watching = new CancellationTokenSource();
                 var watcher = progress is null ? null : Task.Factory.StartNew(() => ReportProgress(Path.Combine(folder, "out.tsv"), words, progress, watching.Token),
                     CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
-                try { process.WaitForExitAsync(cancellationToken).GetAwaiter().GetResult(); }
+                try { child.WaitForExitAsync(cancellationToken).GetAwaiter().GetResult(); }
                 catch (OperationCanceledException)
                 {
-                    try { process.Kill(true); } catch (InvalidOperationException) { }
+                    job.Terminate(child);
                     throw;
                 }
                 finally
@@ -380,8 +381,8 @@ internal sealed class PanGlossIndexBuilder(string executable) : IRealizesIndexBu
                     watching.Cancel();
                     watcher?.GetAwaiter().GetResult();
                 }
-                if (process.ExitCode != 0 || !File.Exists(analyses))
-                    throw new RealizesIndexException($"pangloss batch exited {process.ExitCode} and wrote no analyses. " + Tail(errors.GetAwaiter().GetResult()));
+                if (child.ExitCode != 0 || !File.Exists(analyses))
+                    throw new RealizesIndexException($"pangloss batch exited {child.ExitCode} and wrote no analyses. " + Tail(errors.GetAwaiter().GetResult()));
             }
             kept = true;
             return analyses;
@@ -390,6 +391,24 @@ internal sealed class PanGlossIndexBuilder(string executable) : IRealizesIndexBu
         {
             if (!kept) TryDelete(folder);
         }
+    }
+
+    /// <summary>The start of a build's work folder name, followed by the owning process id.</summary>
+    internal const string WorkFolderPrefix = "motif-realizes-index-";
+
+    /// <summary>Deletes the work folders of builds whose process is gone (killed before it could clean up).</summary>
+    internal static void SweepAbandoned(string root)
+    {
+        try
+        {
+            foreach (var folder in new DirectoryInfo(root).EnumerateDirectories(WorkFolderPrefix + "*"))
+            {
+                var rest = folder.Name[WorkFolderPrefix.Length..];
+                var dash = rest.IndexOf('-');
+                if (dash > 0 && int.TryParse(rest[..dash], out var owner) && !BuildLock.IsAlive(owner)) TryDelete(folder.FullName);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
     }
 
     /// <summary>The flag a parser's <c>batch</c> must list for the index to carry surface spans; PanGloss v0.34.0 added it.</summary>
@@ -519,7 +538,8 @@ internal static class RealizesParseIndexCache
                 Try(old);
             var stale = DateTime.UtcNow.AddDays(-1);
             foreach (var orphan in directory.EnumerateFiles("*.tmp").Concat(directory.EnumerateFiles("*.lock")).Concat(directory.EnumerateFiles("*.holder")).Concat(directory.EnumerateFiles("*.wait.*")).Where(file => file.LastWriteTimeUtc < stale).ToList())
-                Try(orphan);
+                // Old is not free: deleting a held lock would let a second build start.
+                if (orphan.Extension != ".lock" || BuildLock.IsFree(orphan.FullName)) Try(orphan);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
     }
@@ -564,9 +584,9 @@ internal static class RealizesParseIndexCache
     private static string Bare(string digest) => digest[(digest.IndexOf(':') + 1)..];
 
     /// <summary>The cached index when one exists for this grammar, word list and parser build; null otherwise, and nothing is built.</summary>
-    public static RealizesParseIndex? TryLoad(string root, string grammarPath, IReadOnlyList<string> words, string parserIdentity)
+    public static RealizesParseIndex? TryLoad(string root, string grammarPath, IReadOnlyList<string> words, string parserIdentity, bool scratch)
     {
-        var path = Path.Combine(root, KeyFor(grammarPath, words, parserIdentity));
+        var path = Path.Combine(FolderFor(root, scratch), KeyFor(grammarPath, words, parserIdentity));
         if (!File.Exists(path)) return null;
         try
         {
@@ -582,7 +602,7 @@ internal static class RealizesParseIndexCache
     /// <paramref name="scratch"/> keeps the index in the scratch tier, which has its own cap and never evicts a live project's index.
     /// </summary>
     public static (RealizesParseIndex Index, bool Built, double Seconds) GetOrBuild(string root, string grammarPath, IReadOnlyList<string> words,
-        IRealizesIndexBuilder builder, Action<string> notice, CancellationToken cancellationToken, string? project = null, bool scratch = false)
+        IRealizesIndexBuilder builder, Action<string> notice, CancellationToken cancellationToken, string? project = null, bool scratch = false, BuildWaiting? waiting = null)
     {
         var clock = Stopwatch.StartNew();
         root = FolderFor(root, scratch);
@@ -590,7 +610,7 @@ internal static class RealizesParseIndexCache
         if (TryRead(path, notice) is { } hit) return (hit, false, Math.Round(clock.Elapsed.TotalSeconds, 1));
         if (!builder.CanBuild) throw new SIL.Motif.Contract.Query.QueryRefusalException(ColdRefusal(path));
         Directory.CreateDirectory(root);
-        using var buildLock = BuildLock.Acquire(path, grammarPath, project, words.Count, notice, cancellationToken);
+        using var buildLock = BuildLock.Acquire(path, grammarPath, project, words.Count, notice, waiting ?? BuildWaiting.Default, cancellationToken);
         // The process that held the lock may have written the index while this one waited.
         if (buildLock is not null && TryRead(path, notice) is { } built) return (built, false, Math.Round(clock.Elapsed.TotalSeconds, 1));
         notice($"building parse index for {words.Count} word types (one-off per grammar, corpus and PanGloss build; a large grammar takes about a minute and a half)");
@@ -621,13 +641,14 @@ internal static class RealizesParseIndexCache
 /// The right to build one parse index: an OS-held lock beside it, so a dead holder frees it by dying, and a small holder file that says
 /// who has it, how far it is, and who waits. The waiter reads the holder file to tell its user what it waits for.
 /// </summary>
+internal sealed record BuildWaiting(TimeSpan NoticeEvery, TimeSpan PollEvery)
+{
+    /// <summary>A notice every 30 s, the lock tried twice a second.</summary>
+    public static BuildWaiting Default { get; } = new(TimeSpan.FromSeconds(30), TimeSpan.FromMilliseconds(500));
+}
+
 internal sealed class BuildLock : IDisposable
 {
-    /// <summary>How often a waiting query repeats its notice.</summary>
-    internal static TimeSpan NoticeEvery { get; set; } = TimeSpan.FromSeconds(30);
-
-    internal static TimeSpan PollEvery { get; set; } = TimeSpan.FromMilliseconds(500);
-
     private readonly FileStream _lock;
     private readonly string _holderPath;
     private readonly Holder _holder;
@@ -641,13 +662,13 @@ internal sealed class BuildLock : IDisposable
     }
 
     /// <summary>What a holder publishes to the queries that wait for it.</summary>
-    internal sealed record Holder(int Pid, string Command, string? Project, string Grammar, DateTime StartedAt, int Done, int Total);
+    internal sealed record Holder(int Pid, string Command, string? Project, string Grammar, DateTime StartedAt, int Done, int Total, DateTime ReportedAt);
 
     /// <summary>Records how far the build is, at most about every two seconds.</summary>
     public void Progress(int done, int total)
     {
         if (done < total && DateTime.UtcNow - _lastWrite < TimeSpan.FromSeconds(2)) return;
-        Publish(_holder with { Done = done, Total = total });
+        Publish(_holder with { Done = done, Total = total, ReportedAt = DateTime.UtcNow });
     }
 
     private void Publish(Holder holder)
@@ -666,7 +687,8 @@ internal sealed class BuildLock : IDisposable
     /// Waits for the lock for as long as it takes; the caller's token ends the wait. A holder that died freed the OS lock, so it is taken
     /// over, and the notice says so. Null when the folder will not let a lock file be made, and the build then goes ahead without one.
     /// </summary>
-    public static BuildLock? Acquire(string indexPath, string grammarPath, string? project, int total, Action<string> notice, CancellationToken cancellationToken)
+    public static BuildLock? Acquire(string indexPath, string grammarPath, string? project, int total, Action<string> notice, BuildWaiting waiting,
+        CancellationToken cancellationToken)
     {
         var lockPath = indexPath + ".lock";
         var holderPath = indexPath + ".holder";
@@ -683,27 +705,27 @@ internal sealed class BuildLock : IDisposable
                     var previous = ReadHolder(holderPath);
                     if (previous is not null && previous.Pid != Environment.ProcessId && !IsAlive(previous))
                         notice($"taking over the parse index build: pid {previous.Pid} ({previous.Command}) held it and is gone");
-                    var holder = new Holder(Environment.ProcessId, Command(), project, grammarPath, DateTime.UtcNow, 0, total);
+                    var holder = new Holder(Environment.ProcessId, Command(), project, grammarPath, DateTime.UtcNow, 0, total, DateTime.UtcNow);
                     var acquired = new BuildLock(stream, holderPath, holder);
                     acquired.Publish(holder);
                     return acquired;
                 }
-                catch (IOException)
+                catch (IOException exception) when (IsLockHeld(exception))
                 {
-                    if (!File.Exists(ticket)) { try { File.WriteAllText(ticket, ""); } catch (IOException) { } }
+                    if (!File.Exists(ticket)) { try { File.WriteAllText(ticket, ""); } catch (Exception write) when (write is IOException or UnauthorizedAccessException) { } }
                     if (DateTime.UtcNow >= nextNotice)
                     {
                         notice(WaitingNotice(ReadHolder(holderPath), indexPath));
-                        nextNotice = DateTime.UtcNow + NoticeEvery;
+                        nextNotice = DateTime.UtcNow + waiting.NoticeEvery;
                     }
-                    Thread.Sleep(PollEvery);
+                    Thread.Sleep(waiting.PollEvery);
                 }
                 catch (UnauthorizedAccessException) { return null; }
             }
         }
         finally
         {
-            try { File.Delete(ticket); } catch (IOException) { }
+            try { File.Delete(ticket); } catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
         }
     }
 
@@ -712,7 +734,9 @@ internal sealed class BuildLock : IDisposable
         var (position, waiting) = Queue(indexPath);
         var place = $"you are waiting {position} of {waiting}";
         if (holder is null) return $"another query is building this parse index; waiting for it ({place})";
-        var progress = holder.Total > 0 ? $"{holder.Done} of {holder.Total} word types parsed" : "progress not reported yet";
+        var progress = holder.Total > 0
+            ? $"{holder.Done} of {holder.Total} word types parsed, last reported {(DateTime.UtcNow - holder.ReportedAt).TotalSeconds:0} s ago"
+            : "progress not reported yet";
         var project = holder.Project is null ? "" : $", project {holder.Project}";
         return $"another query is building this parse index; waiting for it: pid {holder.Pid} ({holder.Command}){project}, started " +
             $"{holder.StartedAt:u}, {progress}; {place}";
@@ -753,7 +777,7 @@ internal sealed class BuildLock : IDisposable
 
     private static bool IsAlive(Holder holder) => IsAlive(holder.Pid);
 
-    private static bool IsAlive(int pid)
+    internal static bool IsAlive(int pid)
     {
         try
         {
@@ -762,6 +786,25 @@ internal sealed class BuildLock : IDisposable
         }
         catch (ArgumentException) { return false; }
         catch (InvalidOperationException) { return false; }
+    }
+
+    /// <summary>
+    /// True for the error a lock held by another process gives: a sharing or lock violation on Windows (32, 33), the would-block
+    /// error from flock on Unix. Any other failure (a missing folder, a read-only one, a full disk) is not a wait.
+    /// </summary>
+    internal static bool IsLockHeld(IOException exception) =>
+        OperatingSystem.IsWindows() ? (exception.HResult & 0xFFFF) is 32 or 33 : exception.HResult is 11 or 35;
+
+    /// <summary>True when nobody holds the lock file, so it may be deleted.</summary>
+    internal static bool IsFree(string lockPath)
+    {
+        try
+        {
+            using (new FileStream(lockPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
+            return true;
+        }
+        catch (IOException exception) when (IsLockHeld(exception)) { return false; }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return true; }
     }
 
     /// <summary>Says the build is over, then releases the lock.</summary>
