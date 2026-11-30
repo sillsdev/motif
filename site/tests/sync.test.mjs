@@ -505,7 +505,6 @@ test('sync resolves Help links and publishes every authored Guide page from the 
 		['command', 'assess'],
 		['term', 'proposal'],
 		['guide', 'overview'],
-		['guide'],
 		['guide', 'agents/start-here'],
 		['guide', 'learn/index'],
 		['guide', 'learn/stems-and-the-lexicon'],
