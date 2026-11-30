@@ -2,9 +2,9 @@ name: CI
 
 # Runs the same two scripts a developer runs, so CI cannot disagree with a local run about what passes.
 on:
-  # PR branches run under pull_request only; a push run beside it would double the jobs on every PR push.
-  push:
-    branches: [main]
+  # No `push` trigger. The merge queue fast-forwards main to the exact commit its merge_group run built and tested, so a
+  # push run on main repeated the whole matrix on an identical tree. Nothing looks up a ci push run: package.yml tests
+  # its own checkout. A direct push to main (admin bypass) is therefore untested; dispatch this workflow by hand.
   pull_request:
   # The merge queue tests each PR on top of main and the PRs ahead of it; required checks must report for this event too.
   merge_group:
@@ -92,11 +92,6 @@ jobs:
             'merge_group' {
               $base = [string] $event.merge_group.base_sha
               $head = [string] $event.merge_group.head_sha
-            }
-            'push' {
-              $base = [string] $event.before
-              $head = [string] $event.after
-              if ([string]::IsNullOrWhiteSpace($base) -or $base -match '^0+$') { $base = $qualifiedBase }
             }
             default {
               $base = $qualifiedBase
