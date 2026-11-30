@@ -12,7 +12,10 @@ public static class ReadingExpectationStates
     /// <summary>The words that kept every old Reading and gained more exceed a cap.</summary>
     public const string DoubledOverCap = "doubled-over-cap";
 
-    /// <summary>The Trial cannot be held to the expectations: a form was not measured, none was, or it predates the current Proposal revision or Baseline.</summary>
+    /// <summary>
+    /// The Trial cannot be held to the expectations: a form was not measured, none was, its measured words omit a declared
+    /// gate, manifest or sibling word, or it predates the current Proposal revision or Baseline.
+    /// </summary>
     public const string Unmeasured = "unmeasured";
 }
 
@@ -25,6 +28,12 @@ public static class ReadingExpectationKinds
     /// <summary>The added Readings of a word, held against <c>--expect-added</c>.</summary>
     public const string Added = "added";
 }
+
+/// <summary>The words one declared set names that the Trial did not measure.</summary>
+/// <param name="Set">A declared gate word set's id, <c>expect-retired</c>, <c>expect-added</c> or <c>siblings</c>.</param>
+/// <param name="Missing">How many of its words the Trial did not measure.</param>
+/// <param name="Words">Up to twenty of them, ordered by spelling.</param>
+public sealed record ReadingCoverageGap(string Set, long Missing, IReadOnlyList<string> Words);
 
 /// <summary>One word whose Readings differ from a manifest.</summary>
 /// <param name="Kind">retired or added.</param>
@@ -43,7 +52,7 @@ public sealed record ReadingExpectationMismatch(string Kind, string Word, IReadO
 /// <param name="Reason">Why the state is not green, or null when it is.</param>
 /// <param name="MismatchedWords">Measured words whose retired or added Readings differ from a manifest, per manifest.</param>
 /// <param name="Mismatches">The first rows of those words, ordered by kind then spelling.</param>
-/// <param name="ManifestWordsNotMeasured">Manifest words the Trial did not measure; they are ignored, as the lane gate ignores them.</param>
+/// <param name="ManifestWordsNotMeasured">Manifest words the Trial did not measure; each one makes the state unmeasured.</param>
 /// <param name="Doubled">Words that parsed before, kept every old Reading and gained more.</param>
 /// <param name="DoubledSample">Up to twenty of them, ordered by spelling.</param>
 /// <param name="DoubledParsedBefore">The measured words that parsed before the change, the denominator of the fraction cap.</param>
@@ -52,4 +61,20 @@ public sealed record ReadingExpectationMismatch(string Kind, string Word, IReadO
 /// <param name="DoubledOverCap">Whether either cap was exceeded.</param>
 public sealed record ReadingExpectationResult(string State, string? Reason, long MismatchedWords,
     IReadOnlyList<ReadingExpectationMismatch> Mismatches, long ManifestWordsNotMeasured, long Doubled,
-    IReadOnlyList<string> DoubledSample, long DoubledParsedBefore, long? MaxDoubled, double? MaxDoubledFrac, bool DoubledOverCap);
+    IReadOnlyList<string> DoubledSample, long DoubledParsedBefore, long? MaxDoubled, double? MaxDoubledFrac, bool DoubledOverCap)
+{
+    /// <summary>The distinct words the Trial measured, whatever put them in its list.</summary>
+    public long TrialWordCount { get; init; }
+
+    /// <summary>
+    /// What put words in the Trial's list: <c>explicit-words</c> (<c>--words</c>), <c>word-sets</c> (declared review sets),
+    /// <c>siblings</c>, <c>all-words</c>, and <c>proposal-touched</c> for the rest (<c>--touched</c> or a Selection).
+    /// </summary>
+    public IReadOnlyList<string> TrialWordSources { get; init; } = [];
+
+    /// <summary>
+    /// The declared words the Trial did not measure, by set: each declared gate word set, the manifests and the siblings.
+    /// Empty when the Trial covers all of them.
+    /// </summary>
+    public IReadOnlyList<ReadingCoverageGap> Uncovered { get; init; } = [];
+}

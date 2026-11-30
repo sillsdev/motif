@@ -388,18 +388,116 @@ public sealed class TrialReadingDeltaTests
     }
 
     [Fact]
-    public void ManifestWordsTheTrialDidNotMeasureAreCountedAndIgnoredAndBadInputIsRefused()
+    public void ManifestWordsTheTrialDidNotMeasureMakeTheStateUnmeasuredAndAreNamedBySide()
     {
         using var fixture = new ReviewAcceptanceFixture();
         var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: Publish(fixture.Project, Form("same", [8], [8])));
 
-        var ignored = TrialReadingDelta.Check(request, new TrialExpectations([ReadingManifestFormat.Row("elsewhere", Sig(1), 1)], [])).Value!.Expectations!;
-        Assert.Equal(ReadingExpectationStates.Green, ignored.State);
-        Assert.Equal(1, ignored.ManifestWordsNotMeasured);
+        var retired = TrialReadingDelta.Check(request, new TrialExpectations([ReadingManifestFormat.Row("elsewhere", Sig(1), 1)], [])).Value!.Expectations!;
+        Assert.Equal(ReadingExpectationStates.Unmeasured, retired.State);
+        Assert.Equal(1, retired.ManifestWordsNotMeasured);
+        var gap = Assert.Single(retired.Uncovered);
+        Assert.Equal("expect-retired", gap.Set);
+        Assert.Equal(1, gap.Missing);
+        Assert.Equal(["elsewhere"], gap.Words);
+        Assert.Contains("expect-retired 1", retired.Reason);
+
+        var added = TrialReadingDelta.Check(request, new TrialExpectations([], [ReadingManifestFormat.Row("nowhere", Sig(1), 1)])).Value!.Expectations!;
+        Assert.Equal(ReadingExpectationStates.Unmeasured, added.State);
+        Assert.Equal(["expect-added"], added.Uncovered.Select(item => item.Set));
+    }
+
+    [Fact]
+    public void BadManifestInputIsRefused()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: Publish(fixture.Project, Form("same", [8], [8])));
         var row = ReadingManifestFormat.Row("same", Sig(1), 1);
         foreach (var bad in new[] { new TrialExpectations(["not json"]), new TrialExpectations([row, row]),
                      new TrialExpectations(MaxDoubled: -1), new TrialExpectations(MaxDoubledFrac: 1.5) })
             Assert.Equal(RefusalCodes.TrialDeltaRequestInvalid, TrialReadingDelta.Check(request, bad).Refusal?.Code);
+    }
+
+    private static void DeclareGate(string project, params (string Id, string Role, string[] Words)[] sets)
+    {
+        var located = new SIL.Motif.Contract.Projects.ProjectLocator(project, Path.GetFileNameWithoutExtension(project));
+        var directory = Path.GetDirectoryName(project)!;
+        var toml = new System.Text.StringBuilder("[gate]\nword-sets = [" + string.Join(", ", sets.Select(set => $"\"{set.Id}\"")) + "]\n");
+        foreach (var (id, role, words) in sets)
+        {
+            toml.Append($"[[review-word-set]]\nid = \"{id}\"\nname = \"{id}\"\nrole = \"{role}\"\nmanifest = \"{id}.jsonl\"\n");
+            File.WriteAllLines(Path.Combine(directory, id + ".jsonl"), new[] { "{\"schema\":\"motif.review-word-set\",\"schemaVersion\":1}" }
+                .Concat(words.Select((word, index) => "{\"caseId\":\"" + id + index + "\",\"word\":\"" + word +
+                    "\",\"writingSystemId\":\"qaa\",\"source\":{\"citation\":\"s\"},\"expectationRefs\":[]}")));
+        }
+        File.WriteAllText(SIL.Motif.Host.Config.ProjectConfigurationReader.PathFor(located), toml.ToString());
+    }
+
+    [Fact]
+    public void ATrialThatMeasuredEveryDeclaredGateWordStaysGreenAndReportsItsWordList()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        DeclareGate(fixture.Project, ("gold", "regression", ["same", "kept"]), ("controls", "reference", ["kept"]));
+        var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: Publish(fixture.Project, Form("same", [8], [8]), Form("kept", [9], [9])));
+
+        var held = TrialReadingDelta.Check(request, new TrialExpectations([], [])).Value!.Expectations!;
+
+        Assert.Equal(ReadingExpectationStates.Green, held.State);
+        Assert.Empty(held.Uncovered);
+        Assert.Equal(2, held.TrialWordCount);
+    }
+
+    [Theory]
+    [InlineData("regression")]
+    [InlineData("reference")]
+    public void EachDeclaredGateSetTheTrialDidNotFullyMeasureAloneMakesTheStateUnmeasuredAndNamesItsWords(string role)
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        var other = role == "regression" ? "reference" : "regression";
+        DeclareGate(fixture.Project, ("covered", other, ["same"]), ("short", role, ["same", "never-measured", "also-missing"]));
+        var proposal = Publish(fixture.Project, Form("same", [8], [8]));
+        var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal);
+        var receipt = Path.Combine(fixture.Root, "receipt.json");
+        File.WriteAllText(receipt, "{}");
+
+        var result = TrialReadingDelta.Check(request, new TrialExpectations([], []), receiptPath: receipt).Value!;
+
+        Assert.Equal(ReadingExpectationStates.Unmeasured, result.Expectations!.State);
+        var gap = Assert.Single(result.Expectations.Uncovered);
+        Assert.Equal("short", gap.Set);
+        Assert.Equal(2, gap.Missing);
+        Assert.Equal(["also-missing", "never-measured"], gap.Words);
+        Assert.Contains("short 2", result.Expectations.Reason);
+        Assert.Null(result.Receipt);
+        Assert.False(File.Exists(receipt));
+    }
+
+    [Fact]
+    public void ANegativeGateSetIsHeldToTheSameCoverage()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        DeclareGate(fixture.Project, ("neg", "negative", ["same", "lost-negative"]));
+        var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: Publish(fixture.Project, Form("same", [8], [8])));
+
+        var held = TrialReadingDelta.Check(request, new TrialExpectations([], [])).Value!.Expectations!;
+
+        Assert.Equal(ReadingExpectationStates.Unmeasured, held.State);
+        Assert.Equal(["lost-negative"], held.Uncovered.Single(item => item.Set == "neg").Words);
+    }
+
+    [Fact]
+    public void SiblingsTheTrialDidNotMeasureAreNamedUnderTheSiblingsSet()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: TrialWithSiblings(fixture, ["kuish", "absent", "gone"]));
+
+        var held = TrialReadingDelta.Check(request, new TrialExpectations([], [])).Value!.Expectations!;
+
+        var gap = Assert.Single(held.Uncovered);
+        Assert.Equal("siblings", gap.Set);
+        Assert.Equal(2, gap.Missing);
+        Assert.Equal(["absent", "gone"], gap.Words);
+        Assert.Contains("siblings", held.TrialWordSources);
     }
 
     private static void Change(string project, Action<SIL.Motif.Host.Store.MotifDatabase, SIL.Motif.Contract.Projects.ProjectLocator> action)

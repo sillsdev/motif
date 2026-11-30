@@ -164,7 +164,7 @@ public static class TrialReadingDelta
                     FailureReason.InvalidArgument, $"The manifests could not be written to '{manifestDirectory}': {exception.Message}"));
             }
         }
-        var (siblings, siblingsProblem) = SiblingsOf(database, receipt, forms);
+        var (siblings, siblingsProblem, siblingGap) = SiblingsOf(database, receipt, forms);
         if (siblingsProblem is not null) limitations.Add(siblings is null ? "siblings-unreadable" : "siblings-unmeasured");
         ReadingExpectationResult? held = null;
         if (expectations is not null)
@@ -184,8 +184,12 @@ public static class TrialReadingDelta
             }
             var (expectedAliases, expectedRefusal) = Aliases(database, receipt, request, options);
             if (expectedRefusal is not null) return expectedRefusal;
+            var folded = measuredWords.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var (declaredGaps, declaredProblem) = TrialCoverage.Declared(database, database.Project, folded);
+            IReadOnlyList<ReadingCoverageGap> gaps = siblingGap is null ? declaredGaps : [.. declaredGaps, siblingGap];
             held = TrialExpectationCheck.Evaluate(forms, counts, expectations, retired, added, expectedAliases, options.KeepCase,
-                NotCurrent(database, receipt, request, counts) ?? siblingsProblem);
+                NotCurrent(database, receipt, request, counts) ?? siblingsProblem ?? declaredProblem, gaps,
+                WordSources(database, receipt));
         }
         TrialReceiptSummary? written = null;
         if (receiptPath is not null && expectations is not null)
@@ -226,14 +230,14 @@ public static class TrialReadingDelta
     }
 
     // The sampled siblings and, when they cannot be held to expectations, why.
-    private static (TrialSiblings? Siblings, string? Problem) SiblingsOf(MotifDatabase database, TrialExportReceipt receipt,
-        IReadOnlyList<ReadingDeltaForm> forms)
+    private static (TrialSiblings? Siblings, string? Problem, ReadingCoverageGap? Gap) SiblingsOf(MotifDatabase database,
+        TrialExportReceipt receipt, IReadOnlyList<ReadingDeltaForm> forms)
     {
         try
         {
             if (new JobRepository(database).Get(receipt.JobId) is not { } job ||
                 TrialJobInput.Parse(job.InputJson).Siblings is not { } input)
-                return (null, null);
+                return (null, null, null);
             var sampled = JobWordLists.Read(database, input.Words)
                 .Select(word => word.Normalize(NormalizationForm.FormC)).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var mine = forms.Where(form => sampled.Contains(form.Word)).ToArray();
@@ -250,13 +254,43 @@ public static class TrialReadingDelta
             };
             return (block, mine.Length < sampled.Count
                 ? $"{sampled.Count - mine.Length} of {sampled.Count} sampled siblings were not measured on both sides, so the delta cannot be held to the expectations."
-                : null);
+                : null, TrialCoverage.Gap(TrialCoverage.SiblingsSet, sampled, mine.Select(form => form.Word).ToHashSet(StringComparer.OrdinalIgnoreCase)));
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or JsonException or
             UnauthorizedAccessException)
         {
             return (null, "The Trial sampled siblings but their record could not be read (" + exception.Message +
-                "), so the delta cannot be held to the expectations.");
+                "), so the delta cannot be held to the expectations.", null);
+        }
+    }
+
+    // What put words in the Trial's list, from its frozen inputs; an older Trial falls back to its job input.
+    private static IReadOnlyList<string> WordSources(MotifDatabase database, TrialExportReceipt receipt)
+    {
+        try
+        {
+            if (new JobRepository(database).Get(receipt.JobId) is not { } job) return [];
+            var input = TrialJobInput.Parse(job.InputJson);
+            var sources = new List<string>();
+            if (input.AllWords) sources.Add("all-words");
+            var cases = input.ReviewInputs is { } reference ? ReviewInputArtifacts.Read(database, reference)?.Inputs.Cases : null;
+            if (cases is null)
+            {
+                if (input.Words is { Count: > 0 } || input.WordList is not null) sources.Add("explicit-words");
+            }
+            else
+            {
+                if (cases.Any(item => item.ExplicitInput is not null)) sources.Add("explicit-words");
+                if (cases.Any(item => item.Memberships.Count > 0)) sources.Add("word-sets");
+                if (cases.Any(item => item.ExplicitInput is null && item.Memberships.Count == 0)) sources.Add("proposal-touched");
+            }
+            if (input.Siblings is not null) sources.Add("siblings");
+            return sources;
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or JsonException or
+            UnauthorizedAccessException or InvalidDataException)
+        {
+            return [];
         }
     }
 
