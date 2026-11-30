@@ -84,7 +84,8 @@ public sealed class ToolSurfaceTests
     }
 
     private static readonly string[] BatchlessComposers =
-        ["retire-allomorph", "retire-redundant-zero-affix"];
+        ["retire-allomorph", "retire-redundant-zero-affix", "compose-add-vernacular-writing-system",
+            "compose-set-default-vernacular", "compose-transduce-forms"];
 
     private static string[] AgentEligibleComposerVerbs() => CommandCatalog.All
         .Where(command => SIL.Motif.Commands.ProposalCommands.ComposerVerbs.Contains(command.Name))
@@ -396,7 +397,7 @@ public sealed class ToolSurfaceTests
         Assert.DoesNotContain("intentsJson", batch.Tool.ArgumentNames);
         var branches = intents["items"]!["oneOf"]!.AsArray();
         var verbs = branches.Select(branch => branch!["properties"]!["verb"]!["enum"]![0]!.GetValue<string>()).ToArray();
-        Assert.Equal(87, verbs.Length);
+        Assert.Equal(84, verbs.Length);
         Assert.Equal(new[]
         {
             "compose-author-lexeme-form",
