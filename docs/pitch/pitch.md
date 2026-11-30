@@ -29,9 +29,9 @@ Carrying forty years of SIL's parsing work into the hands of every translation t
 2. Groundwork and the next step *5*
 3. If all five moved forward *10*
 4. Phase 1: Bible translation *15*
-5. Phase 2: Every language community *25*
-6. Risks, costs and next steps *32*
-7. Glossary and sources *36*
+5. Phase 2: Every language community *27*
+6. Risks, costs and next steps *34*
+7. Glossary and sources *38*
 
 ---
 
@@ -358,7 +358,12 @@ The rule is strict: **a speedup may cost memory or start-up time, never a correc
 - **Faster than a month ago.** Motif pins PanGloss v0.35.x. On 30 November 2026, on one loaded machine, one thread and the same random word types, v0.35.7 parsed 2.46 times as many words per second as v0.12.2 on Tamil, 2.42 times on Swahili and 2.19 times on Cebuano, and loaded the 171 MB Cebuano project in 4.6 s instead of 19.6 s. Against HermitCrab, measured on Tamil only, it parsed 27 times as many words per second; HermitCrab could not load the Swahili project and stalled for over four minutes on one Cebuano word that PanGloss parses in milliseconds. Ratios are medians of five interleaved runs; the machine was heavily loaded, so treat them as approximate. Separate deterministic counts agree: an affix prefilter cut Tamil instructions by 84.94% on a 24-word set (Windows) and work steps 3.9 to 7.5 times (Linux), while on Swahili and Sena Linux work steps rose slightly (1.6%, 0.6%).
 - **Parallel work.** Batches now spread words across several threads; Motif uses at most half the machine. One 300-word Mbugwe batch went from 1,608 s to 424 s with identical analyses. A difficult single word still sets the floor.
 
-<div class="break"></div>
+---
+
+<!-- _class: cols dense -->
+<!-- header: Chapter 3 · PanGloss -->
+
+# PanGloss: where it runs
 
 ### Deployable anywhere
 
@@ -372,6 +377,8 @@ Rust builds a single native program for Windows, macOS and Linux, with no runtim
 | Language Pack (`.pgpack`) | One data-only file holding a compiled grammar: no code, so it is safe to share |
 
 Native command-line releases now exist for Windows, macOS and Linux. The other surfaces exist in source; host integration and broader deployment remain ahead.
+
+<div class="break"></div>
 
 ### Near-instant parsing waits for Phase 2
 
@@ -453,12 +460,6 @@ Everything advanced sits behind one switch, **Diagnostics**, off by default. Thi
 - **Being redone.** The window. Today it has Progress, Texts, Words, Grammar Guide and Proposals pages and a Diagnostics switch; the Guide-centred layout above is the target.
 - **Planned, not built.** **LcmCrdt**: keeping a project in FW Lite's change history as well as a `.fwdata` file (ADR 0026, still Proposed). A **Paratext 10 app**, *motif-Bible*: an interlinearizer with a small Guide panel and one proposed grammar update at a time (ADR 0025).
 
-### Experts look underneath
-
-**Diagnostics** holds the machinery: Proposals as the single unit of change (Draft, Dry Run, Trial, Review, Apply), Trial reports, Parsimony findings, Speed by Rule and Why not. An assistant works through the same command-line and MCP tools, under review. **An agent cannot Apply.**
-
-> **Built for review** A change is checked before it lands, not cleaned up after. That is what makes it safe to let an AI suggest changes to a grammar a translation team depends on.
-
 ---
 
 <!-- _class: cols dense -->
@@ -490,11 +491,27 @@ An outside tool fetches and cleans the text (for example eBible or OPUS); Motif 
 
 The Guide runs the same queries. A block's run line can be a read-only corpus query, shown as a table with an "at least N" count when the parse is incomplete. `guide check` reruns the blocks, `guide check --build` builds the parse index, and an `expect:` bound flags a count that has moved.
 
+---
+
+
+<!-- _class: cols dense -->
+<!-- header: Chapter 3 · Motif -->
+
+# From evidence to a tested change
+
 ### A Trial tests the change before anything is applied
 
 A Proposal is tried on a copy of the project. The Trial can pull in the corpus words that share a form the change touches, report how they fared, and be held to the same expectations as the rest, so a change is measured on text it was not written from. The report has three levels (summary, failures, full) and names five red flags, among them new word failures and confirmed readings lost. It gives no verdict; a person reads the counts.
 
 > **Still to come** Choosing the next phenomenon from corpus evidence, and showing the Trial through the Guide, is the redone window. Today these are command-line and Guide steps.
+
+<div class="break"></div>
+
+### Experts look underneath
+
+**Diagnostics** holds the machinery: Proposals as the single unit of change (Draft, Dry Run, Trial, Review, Apply), Trial reports, Parsimony findings, Speed by Rule and Why not. An assistant works through the same command-line and MCP tools, under review. **An agent cannot Apply.**
+
+> **Built for review** A change is checked before it lands, not cleaned up after. That is what makes it safe to let an AI suggest changes to a grammar a translation team depends on.
 
 ---
 
