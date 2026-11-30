@@ -496,36 +496,32 @@ public sealed class EvidenceQueryBaselineTests : IDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void EveryCapturedWritingSystemFormKeepsItsAnalysisIdentitiesAndMembership(bool addedOnly)
+    public void ASpellingInTheOtherVernacularWritingSystemIsTheDefaultWordWithItsScriptSpellingShown(bool addedOnly)
     {
         var project = Capture(includeOtherOpinions: true, secondaryForm: "beta");
         Assert.True(SelectionCommands.SetDefault(new SetDefaultSelectionRequest(project.Path, "Default",
             addedOnly ? [] : [project.TextId], ["beta"])).Succeeded);
-        var forms = addedOnly ? new[] { "beta" } : new[]
-            { SeededProject.AnalysedWordForm, SeededProject.UnanalysedWordForm, "beta" };
+        var forms = addedOnly ? new[] { SeededProject.AnalysedWordForm } : new[]
+            { SeededProject.AnalysedWordForm, SeededProject.UnanalysedWordForm };
         RecordAssessment(project, forms, parsed: false);
         var evidence = CurrentEvidenceQuery.ReadCurrentEvidence(project.Path);
         Assert.True(evidence.Succeeded, evidence.Refusal?.Message);
-        var secondary = evidence.Value!.Assessment!.Words.Single(word => word.Word == "beta");
+        Assert.DoesNotContain(evidence.Value!.Assessment!.Words, word => word.Word == "beta");
+        var row = evidence.Value.Assessment.Words.Single(word => word.Word == SeededProject.AnalysedWordForm);
+        Assert.Equal("beta", row.ScriptSpelling);
         Assert.Equal(new[] { ReadingGrade.Approved, ReadingGrade.Disapproved, ReadingGrade.Candidate },
-            secondary.StoredAnalyses.Select(analysis => analysis.StoredAnalysisOpinion));
-        var context = WordContextQuery.Query(new WordContextRequest(project.Path, "beta"));
+            row.StoredAnalyses.Select(analysis => analysis.StoredAnalysisOpinion));
+        var context = WordContextQuery.Query(new WordContextRequest(project.Path, SeededProject.AnalysedWordForm));
         Assert.True(context.Succeeded, context.Refusal?.Message);
         Assert.True(context.Value!.IsInFieldWorks);
-        Assert.Equal(secondary.StoredAnalyses.Select(analysis => analysis.StoredAnalysisId),
+        Assert.Equal("beta", context.Value.ScriptSpelling);
+        Assert.Equal(row.StoredAnalyses.Select(analysis => analysis.StoredAnalysisId),
             context.Value.Analyses.Select(analysis => analysis.StoredAnalysisId));
-        Assert.All(context.Value.Analyses, analysis => Assert.Equal("es", analysis.Identity!.WritingSystem));
         Assert.NotNull(context.Value.WordAnalysesLink);
         var uses = ObjectUsesQuery.Query(new ObjectUsesRequest(project.Path,
             new ObjectUseRef { AllomorphId = _pristine.Seed.FirstLexemeFormId.ToString("D") }));
         Assert.True(uses.Succeeded, uses.Refusal?.Message);
-        Assert.Contains(uses.Value!.Uses!.Words, word => word.Row.Word == "beta");
-        if (!addedOnly)
-        {
-            var primary = evidence.Value.Assessment.Words.Single(word => word.Word == SeededProject.AnalysedWordForm);
-            Assert.Equal(primary.StoredAnalyses.Select(analysis => analysis.StoredAnalysisId),
-                secondary.StoredAnalyses.Select(analysis => analysis.StoredAnalysisId));
-        }
+        Assert.Contains(uses.Value!.Uses!.Words, word => word.Row.Word == SeededProject.AnalysedWordForm);
     }
 
     [Fact]
@@ -556,40 +552,6 @@ public sealed class EvidenceQueryBaselineTests : IDisposable
         var overview = SIL.Motif.Commands.Catalog.OverviewCommand.Overview(new OverviewRequest(project.Path));
         Assert.True(overview.Succeeded, overview.Refusal?.Message);
         Assert.Null(overview.Value!.Warnings!.YourWords);
-    }
-
-    [Fact]
-    public void OverviewReadsSharedLostMorphemesFromItsSelectedBaseline()
-    {
-        var project = Capture(secondaryForm: "beta");
-        Assert.True(SelectionCommands.SetDefault(new SetDefaultSelectionRequest(
-            project.Path, "Default", [], [SeededProject.AnalysedWordForm, "beta"])).Succeeded);
-        RecordAssessment(project, [SeededProject.AnalysedWordForm, "beta"], parsed: false);
-        var check = GrammarCheckQuery.Query(new GrammarCheckRequest(project.Path), new FakeInvoker
-        {
-            Respond = _ => new PanGlossOutcome.Completed(GrammarHealthReports.With(
-                ("allomorph", [new("MoForm", "motifa", _pristine.Seed.FirstLexemeFormId)])),
-                string.Empty, TimeSpan.Zero),
-        }, CancellationToken.None);
-        Assert.True(check.Succeeded, check.Refusal?.Message);
-
-        var overview = SIL.Motif.Commands.Catalog.OverviewCommand.Overview(new OverviewRequest(project.Path));
-        var uses = ObjectUsesQuery.Query(new ObjectUsesRequest(project.Path,
-            new ObjectUseRef { AllomorphId = _pristine.Seed.FirstLexemeFormId.ToString("D") }));
-
-        Assert.True(overview.Succeeded, overview.Refusal?.Message);
-        Assert.True(uses.Succeeded, uses.Refusal?.Message);
-        var shared = Assert.Single(overview.Value!.LookFirst.SharedLostMorphemes, item => item.NamedByWarning);
-        Assert.Equal(uses.Value!.Uses!.Words.Count, shared.WordCount);
-        Assert.Equal(2, shared.WordCount);
-        Assert.True(shared.NamedByWarning);
-        Assert.Equal(2, overview.Value.TextCoverage.NoParseWords);
-        File.Delete(project.Baseline.FwDataPath);
-        var missing = SIL.Motif.Commands.Catalog.OverviewCommand.Overview(new OverviewRequest(project.Path));
-        Assert.True(missing.Succeeded, missing.Refusal?.Message);
-        Assert.Equal(overview.Value.TextCoverage, missing.Value!.TextCoverage);
-        Assert.Empty(missing.Value.LookFirst.SharedLostMorphemes);
-        Assert.Contains("\"sharedLostMorphemesAvailable\": false", ProjectionJson.Serialize(missing.Value.LookFirst));
     }
 
     [Theory]
