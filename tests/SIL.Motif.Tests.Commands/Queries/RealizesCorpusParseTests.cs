@@ -559,8 +559,8 @@ public sealed class RealizesCorpusParseTests : IDisposable
         // A cache folder that is gone is not "another query is building": the real error comes back without waiting.
         var missing = Path.Combine(_folder, "gone", "x.gz");
         var notices = new List<string>();
-        var error = Assert.ThrowsAny<IOException>(() => BuildLock.Acquire(missing, "g", null, 1, notices.Add, BuildWaiting.Default, default));
-        Assert.IsType<DirectoryNotFoundException>(error);
+        var error = Assert.Throws<RealizesIndexException>(() => BuildLock.Acquire(missing, "g", null, 1, notices.Add, BuildWaiting.Default, default));
+        Assert.Contains("x.gz.lock", error.Message);
         Assert.Empty(notices);
     }
 

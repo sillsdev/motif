@@ -356,7 +356,10 @@ internal sealed class PanGlossIndexBuilder(string executable) : IRealizesIndexBu
         try
         {
             // The containment every PanGloss child has: it dies with this process, however that stops.
-            using var job = PanGlossContainment.CreateJob();
+            PanGlossContainmentJob job;
+            try { job = PanGlossContainment.CreateJob(); }
+            catch (PanGlossMemoryLimitSettingException exception) { throw new RealizesIndexException(exception.Message); }
+            using var containment = job;
             PanGlossChildProcess child;
             try { child = job.Start(start); }
             catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
@@ -719,6 +722,10 @@ internal sealed class BuildLock : IDisposable
                         nextNotice = DateTime.UtcNow + waiting.NoticeEvery;
                     }
                     Thread.Sleep(waiting.PollEvery);
+                }
+                catch (IOException exception)
+                {
+                    throw new RealizesIndexException($"the parse index lock {Path.GetFileName(lockPath)} could not be taken: {exception.Message}");
                 }
                 catch (UnauthorizedAccessException) { return null; }
             }

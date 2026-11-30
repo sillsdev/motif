@@ -66,6 +66,7 @@ internal class UnixPanGlossJob : PanGlossContainmentJob
         IntPtr environment = IntPtr.Zero;
         IntPtr[] argumentStrings = [];
         IntPtr[] environmentStrings = [];
+        var watchDescriptor = ParentWatchDescriptor;
         var actionsInitialized = false;
         var attributesInitialized = false;
         try
@@ -102,8 +103,9 @@ internal class UnixPanGlossJob : PanGlossContainmentJob
             // Added last so no earlier dup or close disturbs it; the wrapper ends when this write end closes.
             watchPipe = new System.IO.Pipes.AnonymousPipeServerStream(
                 System.IO.Pipes.PipeDirection.Out, HandleInheritability.None);
-            UnixNative.CheckSpawn(UnixNative.SpawnFileActionsAddDup2(actions,
-                watchPipe.ClientSafePipeHandle.DangerousGetHandle().ToInt32(), ParentWatchDescriptor), "watching the parent process");
+            var watchSource = watchPipe.ClientSafePipeHandle.DangerousGetHandle().ToInt32();
+            watchDescriptor = WatchDescriptorFor(watchSource);
+            UnixNative.CheckSpawn(UnixNative.SpawnFileActionsAddDup2(actions, watchSource, watchDescriptor), "watching the parent process");
 
             UnixNative.CheckSpawn(UnixNative.SpawnAttributesInit(attributes), "initializing process attributes");
             attributesInitialized = true;
@@ -112,7 +114,7 @@ internal class UnixPanGlossJob : PanGlossContainmentJob
             UnixNative.CheckSpawn(UnixNative.SpawnAttributesSetProcessGroup(attributes, 0),
                 "assigning the parser to its process group");
 
-            var argv = new List<string> { "sh", "-c", BuildScript(startInfo), startInfo.FileName };
+            var argv = new List<string> { "sh", "-c", BuildScript(startInfo, watchDescriptor), startInfo.FileName };
             argv.AddRange(startInfo.ArgumentList);
             arguments = UnixNative.StringVector(argv, out argumentStrings);
             environment = UnixNative.StringVector(BuildEnvironment(startInfo), out environmentStrings);
@@ -199,7 +201,7 @@ internal class UnixPanGlossJob : PanGlossContainmentJob
         if (error is not (3 or 1)) throw new IOException("Could not stop the parser process group.", error);
     }
 
-    private string BuildScript(ProcessStartInfo startInfo)
+    private string BuildScript(ProcessStartInfo startInfo, int watchDescriptor)
     {
         var script = new StringBuilder();
         script.Append("cd ").Append(ShellQuote(string.IsNullOrWhiteSpace(startInfo.WorkingDirectory)
@@ -209,13 +211,17 @@ internal class UnixPanGlossJob : PanGlossContainmentJob
             script.Append("printf '%s\\n' \"$$\" > ")
                 .Append(ShellQuote(Path.Combine(_cgroup.Path, "cgroup.procs"))).Append(" || exit 125; ");
         }
-        script.Append(ParentWatchScript);
+        script.Append(ParentWatchScript(watchDescriptor));
         return script.ToString();
     }
 
-    // A group watcher reads fd 9 to EOF (parent gone or done) and ends the group.
-    private static readonly string ParentWatchScript =
-        "{ read -r _ <&9; kill -9 -$$ 2>/dev/null; } & exec \"$0\" \"$@\" 9<&-";
+    // dup2 onto the same number can leave close-on-exec set (macOS), so the watch fd is never the source's own.
+    internal static int WatchDescriptorFor(int sourceDescriptor) =>
+        sourceDescriptor == ParentWatchDescriptor ? ParentWatchDescriptor + 1 : ParentWatchDescriptor;
+
+    // A group watcher, off the parser's stdio, reads the watch fd to EOF (parent gone or done) and ends the group.
+    private static string ParentWatchScript(int fd) =>
+        $"{{ read -r _ <&{fd}; kill -9 -$$ 2>/dev/null; }} </dev/null >/dev/null 2>&1 & exec \"$0\" \"$@\" {fd}<&-";
 
     private static List<string> BuildEnvironment(ProcessStartInfo startInfo)
     {

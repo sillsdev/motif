@@ -28,6 +28,14 @@ public sealed class UnixParentWatchTests : IDisposable
 
     private static UnixPanGlossJob NewJob() => new(null, OperatingSystem.IsLinux());
 
+    [Fact]
+    public void TheWatchDescriptorIsNeverTheDescriptorTheCopyStartsFrom()
+    {
+        Assert.Equal(9, UnixPanGlossJob.WatchDescriptorFor(7));
+        Assert.Equal(10, UnixPanGlossJob.WatchDescriptorFor(9));
+        Assert.Equal(9, UnixPanGlossJob.WatchDescriptorFor(10));
+    }
+
     [RequiresUnixFact]
     public async Task TheChildEndsWhenTheParentsEndOfTheWatchPipeCloses()
     {
