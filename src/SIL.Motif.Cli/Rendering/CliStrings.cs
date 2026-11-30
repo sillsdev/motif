@@ -22,6 +22,8 @@ internal static class CliStrings
     internal static string StorePruneOverBudget => Resources.GetString(nameof(StorePruneOverBudget))!;
     internal static string StorePruneKeptAssessments => Resources.GetString(nameof(StorePruneKeptAssessments))!;
     internal static string StorePruneKeptRuns => Resources.GetString(nameof(StorePruneKeptRuns))!;
+    internal static string StorePruneTrialEvidenceFormat => Resources.GetString(nameof(StorePruneTrialEvidenceFormat))!;
+    internal static string StorePruneSidecarOverBudget => Resources.GetString(nameof(StorePruneSidecarOverBudget))!;
     internal static string StorePruneKeptUserData => Resources.GetString(nameof(StorePruneKeptUserData))!;
     internal static string StorePruneUserDataFormat => Resources.GetString(nameof(StorePruneUserDataFormat))!;
 }

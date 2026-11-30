@@ -110,7 +110,7 @@ declared in one table keyed on the store's `user_version`, and the original is n
 - A backup precedes every upgrade, and `store restore` is the way back. The receipt
   names the backup; the last three pre-upgrade backups are kept, and the newest is never deleted automatically.
   The cap is three copies and 4 GiB together, oldest evicted first, after the upgrade has succeeded; the copies are the
-  backup folders plus any `<store>.schemaN.bak` an older Motif left (an upgrade no longer keeps one). Never evicted are the
+  backup folders plus any `<store>.schemaN.bak` an older Motif left. Never evicted are the
   backup the upgrade just made, the newest folder with a receipt, and any backup of a newer store, so those protected
   copies can exceed the cap. Folders from `store backup` or `store restore` are never touched.
 - The machine store is rebuilt after a backup, taken to `motif.db-backups` beside `motif.db` under the same caps.
@@ -129,6 +129,17 @@ payload cleanup. Protect current/pinned/shared actually needed evidence, roots o
 active jobs and publication handoffs, including a newly saved Assessment through its own command prune and
 Trial Before inputs until the Job is recorded. Recently active open Proposal evidence is not traded away
 for space; if protected data prevents fitting, return OverBudget.
+
+**Closed Proposals release their Trial evidence.** Prune, and each completed Trial, remove the
+Trial evidence of every closed Proposal (rejected, withdrawn, superseded, or applied beyond the three with the latest
+Receipts, three matching the pre-upgrade backup count): its completed Trial Jobs, review reports and export
+bindings, its removable Assessments, and the files they name in `<store>.trial-exports`, `.review-evidence`,
+`.review-inputs` and `.review-before`. Source copies and runs the removed Jobs and Assessments named then
+fall to the worker-root sweep. Never touched: a Proposal that is proposed, deferred or has a Draft, an active job, the last
+three applied, a Receipt or Report citation, a pin, or a Proposal an Example Set revision cites. Evicted evidence is
+derived, so a Trial is rerun, never migrated. The sidecar folders together target 1 GiB; live evidence alone may exceed it,
+and prune reports `sidecarOverBudget` instead of trading it away. Prune also deletes a `<store>.schemaN.bak` once a
+verified pre-upgrade backup folder of the same or a newer schema exists, so a `.bak` that is the only pre-upgrade copy stays.
 
 The worker-root assessment-runs, assessment-sources and Baselines target 5 GB, swept at startup and daily.
 Referenced entries remain protected for actual use. Otherwise ordinary unreferenced runs age out at seven

@@ -188,6 +188,35 @@ internal static class AssessmentRetention
         return deleted.Count;
     }
 
+    /// <summary>
+    /// Removes the Assessments recorded against the given closed Proposals that nothing else still needs. Whatever an
+    /// open Proposal, a Report, a pin, a Before binding, an active job or a Receipt still names stays.
+    /// <paramref name="removedInvocations"/> names the run directories nothing else needs, for the caller to delete
+    /// after the transaction commits.
+    /// </summary>
+    public static int SweepClosedProposals(SqliteConnection connection, SqliteTransaction transaction,
+        ProjectParseLease lease, IReadOnlyCollection<string> proposalIds, IReadOnlyCollection<string> currentEvidence,
+        out IReadOnlyList<string> removedInvocations)
+    {
+        removedInvocations = [];
+        lease.EnsureHeld(connection, transaction);
+        if (proposalIds.Count == 0) return 0;
+        var owners = proposalIds.ToHashSet(StringComparer.Ordinal);
+        var all = ReadIds(connection, transaction, "SELECT AssessmentId FROM Assessments;");
+        var removable = new HashSet<string>(StringComparer.Ordinal);
+        using (var command = Command(connection, transaction,
+                   "SELECT AssessmentId, ProposalId FROM Assessments WHERE ProposalId IS NOT NULL;"))
+        using (var reader = command.ExecuteReader())
+            while (reader.Read())
+                if (owners.Contains(reader.GetString(1))) removable.Add(reader.GetString(0));
+        if (removable.Count == 0) return 0;
+        var artifacts = new List<(string Artifact, string[] Requires)>();
+        var deleted = RemoveUnneeded(connection, transaction, removable, null, currentEvidence, all, artifacts, default, null, null);
+        removedInvocations = artifacts.Where(entry => entry.Requires.All(deleted.Contains))
+            .Select(entry => entry.Artifact).Distinct(StringComparer.Ordinal).ToArray();
+        return deleted.Count;
+    }
+
     /// <summary>The bytes of pages the store uses, free pages inside the file not counted.</summary>
     internal static long BytesInUse(SqliteConnection connection, SqliteTransaction? transaction)
     {
