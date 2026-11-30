@@ -3531,12 +3531,10 @@ try
                 break;
             }
             if (positionals is ["relocate"]) return Usage(UsageLineFor("store relocate"), asJson);
-            if (positionals.Count != 1 || positionals[0] is not ("delete-refused" or "prune") ||
+            if (positionals.Count != 1 || positionals[0] is not "prune" ||
                 !flags.TryGetValue("project", out var storeProject))
-                return Usage(UsageLineFor(positionals.Count == 1 && positionals[0] == "prune" ? "store prune" : "store delete-refused"), asJson);
-            result = positionals[0] == "prune"
-                ? RenderCommand(StorePruneCommand.Run(new StorePruneRequest(storeProject)))
-                : RenderCommand(ProjectStoreReset.DeleteRefused(new ProjectStoreResetRequest(storeProject)));
+                return Usage(UsageLineFor("store prune"), asJson);
+            result = RenderCommand(StorePruneCommand.Run(new StorePruneRequest(storeProject)));
             break;
 
         case "assess":

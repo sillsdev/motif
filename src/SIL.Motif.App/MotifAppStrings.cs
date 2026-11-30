@@ -1743,27 +1743,21 @@ public static class MotifAppStrings
 
     public static string ExpertEnvironmentNotationAccessibleName => Text("MotifApp.ExpertEnvironmentNotationAccessibleName");
 
-    public static string DeleteMotifsStoreAndReopen => Text("MotifApp.DeleteMotifsStoreAndReopen");
 
     public static string FatalGrammarIssuesAccessibleName => Text("MotifApp.FatalGrammarIssuesAccessibleName");
 
     public static string ReviewAProblemReportAccessibleName => Text("MotifApp.ReviewAProblemReportAccessibleName");
 
-    public static string RefusalDeleteStoreAccessibleName => Text("MotifApp.RefusalDeleteStoreAccessibleName");
 
     public static string RefusalDetailsAccessibleName => Text("MotifApp.RefusalDetailsAccessibleName");
 
     public static string OriginalRefusalDetailsAccessibleName => Text("MotifApp.OriginalRefusalDetailsAccessibleName");
 
-    public static string DeleteMotifsStore => Text("MotifApp.DeleteMotifsStore");
 
-    public static string KeepMotifsStore => Text("MotifApp.KeepMotifsStore");
 
     public static string RefreshRefusalAccessibleName => Text("MotifApp.RefreshRefusalAccessibleName");
 
-    public static string StoreRefusalConfirmDeleteAccessibleName => Text("MotifApp.StoreRefusalConfirmDeleteAccessibleName");
 
-    public static string KeepMotifsStoreAccessibleName => Text("MotifApp.KeepMotifsStoreAccessibleName");
 
     public static string FieldWorksHoldsNoAnalysisForThisWord => Text("MotifApp.FieldWorksHoldsNoAnalysisForThisWord");
 
@@ -2504,7 +2498,6 @@ public static class MotifAppStrings
 
     public static string TraceKindStep => Text("MotifApp.TraceKindStep");
 
-    public static string StoreDeletionWarning => Text("MotifApp.StoreDeletionWarning");
 
     public static string TrialNotTriedSentence => Text("MotifApp.TrialNotTriedSentence");
 
@@ -2936,7 +2929,6 @@ public static class MotifAppStrings
 
     public static string RefusalStoreUpgradeFailed => Text("MotifApp.RefusalStoreUpgradeFailed");
 
-    public static string RefusalStoreOtherVersionHeading => Text("MotifApp.RefusalStoreOtherVersionHeading");
 
     public static string StatisticsColumnKind => Text("MotifApp.StatisticsColumnKind");
 

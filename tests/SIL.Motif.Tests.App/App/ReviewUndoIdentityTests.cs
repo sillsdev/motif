@@ -286,11 +286,7 @@ public sealed partial class ReviewUndoRealClientTests
             var bytes = File.ReadAllBytes(project.FwDataPath);
             var storeBytes = File.ReadAllBytes(store);
 
-            // Delete is not offered for a newer store, and the pending homographs stay.
-            Assert.False(workspace.DeleteRefusedStoreCommand.CanExecute(workspace.Baseline.ShownRefusal));
-            Assert.False(workspace.Baseline.ShownRefusal!.OffersStoreDeletion);
-            Assert.Empty(fake.DeleteRefusedStoreRequests);
-            Assert.False(workspace.IsConfirmingStoreDeletion);
+            // The store is left as it was, and the pending homographs stay.
             Assert.Equal(storeBytes, File.ReadAllBytes(store));
             Assert.Equal(bytes, File.ReadAllBytes(project.FwDataPath));
             AssertHomographMarkers(texts, project.Text.AnalysedWordformId, otherId, true);

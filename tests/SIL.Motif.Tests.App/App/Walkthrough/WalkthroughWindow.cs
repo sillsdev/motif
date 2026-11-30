@@ -49,11 +49,7 @@ public sealed class WalkthroughWindow : IDisposable
     [
         "Refresh refusal",
         "Review a problem report",
-        "Delete Motif's file for this project and reopen it",
         "Refusal details",
-        "Delete and reopen",
-        "Delete Motif's file and reopen the project",
-        "Keep Motif's file",
         "See writing systems",
         "Review a machine store problem report",
         "Machine store recovery instructions",
@@ -314,11 +310,6 @@ public sealed class WalkthroughWindow : IDisposable
     private T FindNamed<T>(string name) where T : Control
     {
         var control = AllControls().OfType<T>().SingleOrDefault(candidate => candidate.Name == name);
-        if (control is null && name == "StoreDeletionQuestion")
-        {
-            OpenNoticeDetailsFlyoutIfAvailable();
-            control = AllControls().OfType<T>().SingleOrDefault(candidate => candidate.Name == name);
-        }
 
         return control ?? throw new InvalidOperationException($"No window control is named '{name}'.");
     }

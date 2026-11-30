@@ -197,7 +197,7 @@ public sealed class HelpCommandTests
         Assert.Contains("Advanced AI commands (enabled)", result.Output, StringComparison.Ordinal);
         Assert.Contains("label", result.Output, StringComparison.Ordinal);
         Assert.Contains("parsimony show", result.Output, StringComparison.Ordinal);
-        Assert.Contains("store delete-refused", result.Output, StringComparison.Ordinal);
+        Assert.Contains("store prune", result.Output, StringComparison.Ordinal);
         Assert.Contains("Developer commands", result.Output, StringComparison.Ordinal);
         Assert.Contains("MOTIF_DEVELOPER_COMMANDS=1", result.Output, StringComparison.Ordinal);
         Assert.Contains("pending-changes", result.Output, StringComparison.Ordinal);
@@ -282,7 +282,7 @@ public sealed class HelpCommandTests
             StringComparison.Ordinal);
         Assert.Contains("Start a Proposal", result.Output, StringComparison.Ordinal);
         Assert.Contains("parsimony show", result.Output, StringComparison.Ordinal);
-        Assert.Contains("store delete-refused", result.Output, StringComparison.Ordinal);
+        Assert.Contains("store prune", result.Output, StringComparison.Ordinal);
     }
 
     [Fact]
