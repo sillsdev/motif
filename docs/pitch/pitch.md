@@ -71,7 +71,7 @@ In a hurry? Read the next page, then Chapter 3 (*Phase 1*) and Chapter 5 (*Risks
 
 | | Today | Phase 1 — Bible translation | Phase 2 — Every language community |
 |---|---|---|---|
-| **Speed** | Slows as a grammar grows: minutes to hours for a text | **50× faster (target)**, with a measured 27× over HermitCrab (Nov 2026 development build) on Tamil: algorithm improvements shared with HermitCrab in SIL.Machine, plus what Rust adds: careful memory use and every processor core | **Near-instant, as fast as typing (goal, to be proven)**: grammars compiled into a much faster form |
+| **Speed** | Slows as a grammar grows: minutes to hours for a text | **50× on one core, 85× with all cores (measured, Nov 2026)**, against HermitCrab 2025 on Tamil: algorithm improvements shared with HermitCrab in SIL.Machine, plus what Rust adds: careful memory use and every processor core | **Near-instant, as fast as typing (goal, to be proven)**: grammars compiled into a much faster form |
 | **Easy to build** | A trace per word; needs specialist support and years | **Grammar Guide, corpus harvesting, Trials, AI consultant**, with statistics, timing and grammar-health diagnostics, in FieldWorks | AI proposes grammar changes; statistical harvesting of the lexicon |
 | **Deployment** | FieldWorks and FLExTrans, where people already publish | **FieldWorks** and **Paratext**: back-translations and spelling checks where translators work | Firefox, LibreOffice, Wikipedia, Keyman prediction, literacy apps |
 | **Languages using it** | A committed few, many more in progress | **Hundreds**: a clear win for every Bible translation project | A **shared library** of grammars anyone can use |
@@ -329,7 +329,7 @@ Usable for Bible translation within SIL.
 
 | | Today | Phase 1 | How |
 |---|---|---|---|
-| **Speed** | Slows as a grammar grows | **50× faster (target)**; measured 27× over HermitCrab (Nov 2026 development build) on Tamil | Shared HermitCrab and SIL.Machine algorithms, plus Rust memory use and parallel word batches |
+| **Speed** | Slows as a grammar grows | **50× on one core, 85× with all cores (measured, Nov 2026)** against HermitCrab 2025 on Tamil | Shared HermitCrab and SIL.Machine algorithms, plus Rust memory use and parallel word batches |
 | **Easy to build** | A trace per word; specialist support and years | **Grammar Guide, corpus harvesting, Trials, AI consultant** | Motif demonstrates them on real grammars, and they move into FieldWorks; PanGloss measures |
 | **Deployment** | FieldWorks and FLExTrans | **FieldWorks and Paratext**: faster parsing where grammars are built; back-translations and spelling detection where translators work | PanGloss runs as a single native program or library, with no FieldWorks dependency |
 | **Languages** | A committed few, many in progress | **Hundreds (goal)** | A clear win for any translation team that already has a FieldWorks lexicon |
@@ -442,7 +442,7 @@ The Grammar Guide says what to work on, queries over a corpus harvest the eviden
 
 **What makes it fast** Corpus queries that find the pattern; a parser that does less work per word; an assistant that reads traces so the author does not have to; changes that are safe to try.
 
-**What keeps it honest** The grammar is tuned, never the parser. Evidence names the exact change and project state it measured; the assistant cannot Apply, and a person decides.
+**What keeps it honest** The grammar is tuned, never the parser. Evidence names the exact change and project state it measured; Apply is a person's action, and a person decides.
 
 </div>
 
@@ -480,12 +480,12 @@ A second Tamil Proposal, applied on 30 November 2026, was tried on a copy first.
 - **Trials**: before-and-after evidence on a scratch copy ([ADR 0017](https://github.com/sillsdev/motif/blob/main/docs/adr/0017-dry-runs-and-trials-use-a-scratch-copy-and-apply-is-read-back.md), [ADR 0021](https://github.com/sillsdev/motif/blob/main/docs/adr/0021-a-trial-review-report-has-three-levels-and-no-verdict.md)).
 - **Parsimony**: duplication and broad conditions a sound rule might explain. Advisory unless a project opts in; a person's choice is recorded as a **Ruling**.
 - **Speed by Rule**: which rules cost the parser the most work.
-- **Why not**: ask why one word did not parse as you expected. `why-not <word> --expect <morphs>` (command line and agents) asks PanGloss, which answers accepted, rejected or unknown, and names the first constraint that failed. The window cannot reach it yet. Separately, the **Why This Analysis?** fold in the Texts word panel, visible with Diagnostics on, shows the trace of the analysis a word got. Diagnostics, not the place to start. In the redesign, both become a **Try a Word** panel outside Diagnostics, which keeps only a strip for the full trace, parser work and a copy of the trace.
+- **Why not**: `why-not <word> --expect <morphs>` (command line and agents) names the first constraint that blocked the expected analysis. The window cannot reach it yet. The **Why This Analysis?** fold in the Texts word panel shows the trace of the analysis a word got. The redesign moves both into a **Try a Word** panel outside Diagnostics, which keeps only a strip (full trace, parser work, copy trace).
 - **Timing, statistics and grammar health** over a whole word list: the next page.
 
 ### Agents work through the same tools
 
-One command catalogue sits behind the command line, the window and the MCP tools ([ADR 0018](https://github.com/sillsdev/motif/blob/main/docs/adr/0018-one-command-catalog-behind-the-cli-window-and-mcp.md)). An assistant can draft, Dry Run, Trial, read the differences and revise. It cannot Apply, and every call is logged. An opt-in Autonomous mode exists for experiments: it can Apply only with a green declared Gate and a message, and never with `--force`.
+One command catalogue sits behind the command line, the window and the MCP tools ([ADR 0018](https://github.com/sillsdev/motif/blob/main/docs/adr/0018-one-command-catalog-behind-the-cli-window-and-mcp.md)). Connected assistants (Claude Desktop or ChatGPT, through MCP) can read, draft Proposals and run Trials, and every call is logged. Apply is a person's action, except in Autonomous mode (green declared Gate, `--message`, never `--force`).
 
 <div class="break"></div>
 
@@ -503,7 +503,6 @@ The next release renames the Guide's verbs and MCP tools (`gdr` becomes `guide`)
 
 > **Stress-tested by agents** In November 2026 agents ran this loop on Tamil, Cebuano and Swahili grammars. The records of the Tamil and Swahili work hold 41 findings from 26 to 30 November; 23 name a Motif or PanGloss issue, and 7 of those are fixed.
 
-> **Settings, not a page** The optional file Handoff, which writes a package of grammar, words and results for a person to share with an AI chat, now lives in Settings.
 
 ---
 
@@ -552,9 +551,9 @@ Run over a representative word list, the statistics answer the questions an auth
 
 ### Faster, never by guessing
 
-The rule is strict: **a speedup may cost memory or start-up time, never a correct answer.** Motif pins PanGloss v0.35.x. On 30 November 2026, single-threaded (one thread each), on one loaded machine and the same random word types, v0.35.7 parsed about **2.5 times** as many words per second as v0.12.2 on Tamil, **2.4 times** on Swahili and **2.2 times** on Cebuano, and loaded the large Cebuano project up to 4.3 times faster. Against HermitCrab (Nov 2026 development build) it parsed **27 times** as many words per second on Tamil. That build already includes the November 2026 speed work, so it is not the HermitCrab users have today. There is no ratio for the other two: FieldWorks cannot export the Swahili project for HermitCrab, and HermitCrab stalled on one Cebuano word that PanGloss parses in milliseconds.
+The rule is strict: **a speedup may cost memory or start-up time, never a correct answer.** Motif pins PanGloss v0.35.x. On 30 November 2026, on Tamil with start-up excluded, PanGloss on one core parsed about **50 times** as many words per second as HermitCrab 2025 (SIL.Machine v3.7.11, December 2025). With all cores it was about **85 times** HermitCrab 2025's best multi-core setting (PanGloss on 16 threads against HermitCrab on 8 threads with server garbage collection). On Cebuano, HermitCrab could not finish a 50-word sample that PanGloss parsed in a third of a second. HermitCrab itself became 4.2 times faster during 2026, and the FieldWorks 9 build (3.8.2) is about 28 times slower than PanGloss on one core.
 
-Ratios are medians of five interleaved runs; the machine was heavily loaded, so treat them as approximate. Measurements name their grammar and word set; a result on one is not a promise for every language.
+The figures are approximate. Measurements name their grammar and word set; a result on one is not a promise for every language.
 
 - **Shared with HermitCrab.** Better algorithms are being built in HermitCrab and SIL.Machine. PanGloss follows them, and a speedup found on either side can move to the other.
 - **Less work per word.** Separate deterministic counts agree: an affix prefilter cut Tamil instructions by 84.94% on a 24-word set (Windows) and work steps 3.9 to 7.5 times (Linux), while on Swahili and Sena Linux work steps rose slightly (1.6%, 0.6%).
@@ -602,7 +601,7 @@ Compiling a grammar into a much faster form could make parsing near-instant. The
 Measured parallel-batch example: Motif 0.2.0-beta002 release notes record 300 Mbugwe words on a
 20-processor Windows machine at 1,608 s before and 424 s after, with identical analyses.
 One capped word still took 397 s. This is throughput evidence, not a general Rust-versus-C#
-speedup or evidence that the 50× Phase 1 target has been met.
+speedup or evidence for the Nov 2026 benchmark figures.
 Source: docs/release-notes/0.2.0-beta002.md; commit e83791a74.
 -->
 
@@ -679,7 +678,7 @@ Usable for the flourishing of all language communities.
 
 | | Phase 1 | Phase 2 | How |
 |---|---|---|---|
-| **Speed** | 50× faster (target) | **Near-instant, as fast as typing (goal, to be proven)** | PanGloss 2.0 compiles a grammar into a faster form that suggests answers almost at once; the full engine checks each one |
+| **Speed** | 50× on one core, 85× with all cores (measured, Nov 2026) | **Near-instant, as fast as typing (goal, to be proven)** | PanGloss 2.0 compiles a grammar into a faster form that suggests answers almost at once; the full engine checks each one |
 | **Easy to build** | Diagnostics and AI help | **AI generates changes; the lexicon is harvested statistically** | Motif 2.0, perhaps as a companion app, learns from parallel texts across many domains and integrates statistical tools |
 | **Deployment** | FieldWorks and Paratext | **Wikipedia, Firefox, LibreOffice, Keyman prediction, literacy apps** | Language Packs that any host can load, published through a shared library |
 | **Languages** | Hundreds | **Every community that wants one** | A shared library where communities publish grammars for spell checkers, predictors and more |
@@ -846,7 +845,7 @@ Report cards travel with the Language Pack, so a host can decide whether a gramm
 # What could go wrong
 
 - **Grammar-building is still skilled work** AI and diagnostics lower the bar; they do not remove it. **Mitigation:** Phase 1 starts with teams that already have FieldWorks data, a grammar under way and linguistic support, and measures how long a grammar really takes.
-- **Speed targets are targets** 50× and near-instant parsing are goals, not measurements across real grammars, and some parts of a grammar may never compile safely. **Mitigation:** publish a benchmark on real translation grammars at each milestone; whatever resists compiling takes the full engine, costing speed, never answers.
+- **Speed targets are targets** The 50× and 85× figures are measured on Tamil; near-instant parsing is a goal, and neither is yet measured across real translation grammars, and some parts of a grammar may never compile safely. **Mitigation:** publish a benchmark on real translation grammars at each milestone; whatever resists compiling takes the full engine, costing speed, never answers.
 - **Working apart** Building beside HermitCrab instead of with it would split effort and lose decades of knowledge. **Mitigation:** plan with the SIL.Machine and FieldWorks maintainers from the start; conformance keeps PanGloss answering to HermitCrab, and improvements flow both ways.
 - **Adoption outside SIL** Browser makers and encyclopedias will not ship tools they cannot evaluate. **Mitigation:** report cards, data-only Language Packs, open formats, and early partner conversations.
 - **Prior art** Giellatekno and Divvun have built fast spelling and language tools for minority languages since 2001, now across more than 100 languages. **Mitigation:** PanGloss is complementary: it starts from grammars FLEx users already have, and checks every fast answer against the full engine. We learn from their best techniques.
@@ -959,11 +958,7 @@ Phase 2 reaches beyond SIL's own software, so it needs others:
 
 **Trial** One attempt at a Proposal on a throwaway copy of the project: its Dry Run plus one or more Assessments.
 
-**Try a Word** The FieldWorks name for a planned panel in the redone window, reachable from any word and outside Diagnostics. Its five sections are Analyses, Why this?, Why not..., In a Trial and In the corpus. Not built yet. On the command line it is planned as `motif try-word`, replacing `motif trace`, which is the current verb; `why-not` stays as the focused verb.
-
-**Why not** A tool (`why-not`, on the command line and for agents) that takes the morphs you expected for a word and names the first constraint that blocks them.
-
-**Why This Analysis?** A fold in the Texts word panel, visible with Diagnostics on, that shows the trace of the analysis a word got.
+**Try a Word** The FieldWorks name for a planned panel, reachable from any word and outside Diagnostics, with five sections: Analyses, Why this?, Why not..., In a Trial, In the corpus. Planned CLI: `motif try-word`, replacing `motif trace`. Today the Why This Analysis? fold shows a word's trace, and `why-not` names the first constraint blocking the morphs you expected.
 
 **XAMPLE** FieldWorks' AMPLE-based morphological parser.
 
@@ -995,7 +990,7 @@ Phase 2 reaches beyond SIL's own software, so it needs others:
 - Half an hour for 7,000 Amharic words, one in six stopped at five seconds: a Motif cross-repository measurement, August 2026
 - Mbugwe parallel batch, 1,608 s to 424 s for 300 words: Motif beta002 release notes, October 2026; one 20-processor Windows machine
 - 5–10× from algorithm work: HermitCrab development in SIL.Machine, 2026
-- PanGloss benchmark, 30 Nov 2026 ([sillsdev/PanGloss PR 612](https://github.com/sillsdev/PanGloss/pull/612)): v0.35.7 against v0.12.2 (about 2.5× Tamil, 2.4× Swahili, 2.2× Cebuano) and against HermitCrab (Nov 2026 development build) (27× on Tamil only), single-threaded, on a machine under load; random word types, medians of five interleaved runs
+- PanGloss benchmark, 30 Nov 2026 ([sillsdev/PanGloss PR 618](https://github.com/sillsdev/PanGloss/pull/618)): PanGloss v0.35.7 against HermitCrab 2025 (SIL.Machine v3.7.11) on Tamil, start-up excluded, one core and all cores (PanGloss 16 threads, HermitCrab 8 threads with server GC); the Cebuano 50-word sample; HermitCrab's 2026 speed-up and the FieldWorks 9 build (3.8.2)
 - Affix-prefilter counts (84.94% fewer Tamil instructions, 3.9 to 7.5× fewer work steps, small rises on Swahili and Sena): the PanGloss CHANGELOG
 - Motif agent stress-test records, November 2026 (internal; available on request): 41 findings from the Tamil and Swahili work, 26 to 30 November, of which 23 name a Motif or PanGloss issue and 7 of those are fixed; a Tamil Proposal tried on the whole corpus (89,584 word types) on 28 November, 0 lost and 403 types gained; a second Tamil Proposal on 30 November, 197 gained and 2 lost, both named by the Trial before Apply and accepted
 - Swahili `query corpus forms` example (words containing -ana): 3,000 word types, 30 November 2026

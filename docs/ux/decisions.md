@@ -2,8 +2,8 @@
 
 These decisions preserve the current window choices and record the work that belongs with Proposals.
 
-- The window has five pages (Progress, Texts, Words, Grammar Guide, Proposals), optional Diagnostics and Settings.
-  The pages that came before them (Overview, Analyze Texts, Lists, Review Changes, Timing, AI Handoff) are gone, and
+- The window has five pages (Progress, Texts, Words, Grammar Guide, Proposals), and an optional Show/Hide Diagnostics switch.
+  The pages that came before them (Overview, Analyze Texts, Lists, Review Changes, Timing) are gone, and
   nothing in Help, walkthroughs or the pictures names them.
 - Check These Changes, in a Proposal's document, checks for a lost approved reading on words shared by the two
   Assessments and compares parse coverage over those shared words. When the word sets are equal, a new failing word

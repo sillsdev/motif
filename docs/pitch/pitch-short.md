@@ -118,7 +118,7 @@ The Guide says what to work on, corpus queries harvest the evidence, a Proposal 
 Experts look underneath the Guide, and agents use the same tools under review.
 
 - **Diagnostics** Ask why a word does not parse as expected (`why-not`, command line and agents), or read the trace of the analysis it got (the Why This Analysis? fold, under Diagnostics). The redesign folds both into a **Try a Word** panel, reachable from any word and outside Diagnostics. Speed by Rule shows which rules cost the parser most. Parsimony points to duplication and broad conditions; it is advisory, and a person's choice is a Ruling.
-- **Agents** The command line, window and MCP tools share one catalogue ([ADR 0018](https://github.com/sillsdev/motif/blob/main/docs/adr/0018-one-command-catalog-behind-the-cli-window-and-mcp.md)). An assistant can draft, Dry Run, Trial and revise. It cannot Apply, and every call is logged. An opt-in Autonomous mode exists for experiments: it can Apply only with a green declared Gate and a message, and never with `--force`.
+- **Agents** The command line, window and MCP tools share one catalogue ([ADR 0018](https://github.com/sillsdev/motif/blob/main/docs/adr/0018-one-command-catalog-behind-the-cli-window-and-mcp.md)). Connected assistants (Claude Desktop or ChatGPT, through MCP) can read, draft Proposals and run Trials. Apply is a person's action, except in Autonomous mode (green declared Gate, `--message`, never `--force`).
 - **The command line is the mature surface** Queries, the Guide, Proposals and Trials, corpus ingestion, word dispositions, and store backup and restore.
 
 > **Stress-tested by agents** In November 2026 agents ran this loop on Tamil, Cebuano and Swahili grammars. The records of the Tamil and Swahili work hold 41 findings from 26 to 30 November; 23 name a Motif or PanGloss issue, and 7 of those are fixed.
@@ -136,7 +136,7 @@ Experts look underneath the Guide, and agents use the same tools under review.
 
 ### Faster, never by guessing
 
-Measured on 30 November 2026, on one thread of a loaded machine, on the same words: PanGloss v0.35.7 parses **2.2 to 2.5 times** as many words per second as v0.12.2 (Cebuano, Swahili, Tamil), and **27 times** as many as HermitCrab (Nov 2026 development build) on Tamil. HermitCrab was compared on Tamil only: FieldWorks cannot export the Swahili project for it, and it stalled on Cebuano. Both engines ran single-threaded. The ratios are medians of five runs and approximate.
+Measured on 30 November 2026, on Tamil with start-up excluded: on one core PanGloss parses about **50 times** as many words per second as HermitCrab 2025, and with all cores about **85 times** (PanGloss 16 threads, HermitCrab 8 threads). On Cebuano, HermitCrab could not finish a 50-word sample that PanGloss parsed in a third of a second.
 
 ### Checked against HermitCrab
 
@@ -160,8 +160,7 @@ Grammar fixtures hold PanGloss to HermitCrab's answers. Where the two differ, th
 Measured parallel-batch example: Motif 0.2.0-beta002 release notes record 300 Mbugwe words on a
 20-processor Windows machine at 1,608 s before and 424 s after, with identical analyses.
 Source: docs/release-notes/0.2.0-beta002.md; commit e83791a74.
-Speed ratios: PanGloss v0.35.7 vs v0.12.2 and HermitCrab (sillsdev/machine 277435b6), 2026-11-30,
-3,000 Tamil, 3,000 Swahili and 1,000 Cebuano random word types, medians of 5 interleaved runs.
+Speed: PanGloss benchmark, 30 Nov 2026 (sillsdev/PanGloss PR 618), https://github.com/sillsdev/PanGloss/pull/618.
 -->
 
 ---
