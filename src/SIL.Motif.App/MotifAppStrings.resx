@@ -4153,7 +4153,7 @@ Never included unless you tick it in the preview: local details, which may conta
     <comment>Sentence the window shows when a read found an older Motif store that a normal open upgrades. FieldWorks is a product name.</comment>
   </data>
   <data name="MotifApp.RefusalStoreFromOtherVersion" xml:space="preserve">
-    <value>Motif cannot open this store because another version of Motif made it. Your FieldWorks project is not touched. Run motif store backup --project &lt;project&gt; --to &lt;folder&gt; to keep a copy.</value>
+    <value>Motif cannot open this store because another version of Motif made it. Your FieldWorks project is not touched. Run motif store restore &lt;backup-folder&gt; --project &lt;project&gt; to bring back the backup taken before the upgrade.</value>
     <comment>Sentence the window shows for a refusal about a Motif store written by another version of Motif. PanGloss is the parser product name; FieldWorks is a product name; .motif.db and .fwdata are file extensions.</comment>
   </data>
   <data name="MotifApp.RefusalTextStyleUnknown" xml:space="preserve">
