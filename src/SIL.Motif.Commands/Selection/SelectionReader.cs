@@ -2153,7 +2153,7 @@ public sealed class SelectionReader : IDisposable, IAsyncDisposable
             "baseline.text-words-unreadable", FailureReason.StoreInconsistent, detail));
 
     private static InvalidDataException DamagedSelection(string detail) => new(
-        "Motif's stored words for this Baseline are missing or damaged. Delete the refused store and let Motif recreate it.",
+        "Motif's stored words for this Baseline are missing or damaged. Restore a backup with `motif store restore <backup-dir> --project <fwdata>`.",
         new InvalidDataException(detail));
 
     private static string Normalize(string value) => (value ?? string.Empty).Trim()

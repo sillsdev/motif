@@ -24,7 +24,6 @@ internal static class ComposerSubjects
         "lexical-entries-and-glosses",
         "senses-and-definitions",
         "texts-and-analyses",
-        "parsimony-rulings",
         "infixation",
         "reduplication",
         "scripture-sources",

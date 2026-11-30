@@ -146,17 +146,4 @@ public sealed class RetirementShapeTests
             shape.RequireClosed(extra, "RetireAllomorph"));
         Assert.Equal("'RetireAllomorph.retirement.bundles': unknown property 'extra'.", refused.Message);
     }
-
-    [Fact]
-    public void ADispositionShapeNamesEveryIntentPropertyTheParserAccepts()
-    {
-        var shape = ShapeOf("compose-record-parsimony-disposition");
-        var intent = typeof(SIL.Motif.Runner.Composers.RecordParsimonyDispositionIntent).GetConstructors().Single()
-            .GetParameters().Select(parameter => CamelCase(parameter.Name!)).Order(StringComparer.Ordinal);
-        Assert.Equal(intent, shape.Fields.Select(field => field.Name).Order(StringComparer.Ordinal));
-        var kinds = typeof(HumanJudgmentSubject).GetCustomAttributes<System.Text.Json.Serialization.JsonDerivedTypeAttribute>()
-            .Select(attribute => (string)attribute.TypeDiscriminator!).Order(StringComparer.Ordinal);
-        Assert.Equal(kinds, Nested(shape, "subject").Fields.Single(field => field.Name == "kind").Values!
-            .Order(StringComparer.Ordinal));
-    }
 }

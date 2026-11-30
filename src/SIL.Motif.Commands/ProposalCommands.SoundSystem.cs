@@ -182,7 +182,7 @@ public static partial class ProposalCommands
             return ComposeIntoDraft(database, project, request.DraftName, "RecordParsimonyDisposition",
                 (cache, proposalId) =>
                 {
-                    var input = RecordParsimonyDispositionDefinition.ToAuthored(intent);
+                    var input = ParsimonyDispositionAuthoring.ToAuthored(intent);
                     return (input, RecordParsimonyDispositionComposer.Build(cache, intent, proposalId));
                 });
         }

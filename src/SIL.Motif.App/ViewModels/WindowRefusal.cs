@@ -379,17 +379,6 @@ public sealed partial record WindowRefusal
         Reason is not FailureReason.Cancelled and not FailureReason.InvalidArgument and not FailureReason.StoppedByBudget;
 
     /// <summary>
-    /// Whether this refusal is a store made by another version of Motif that names its file, the one refusal a
-    /// person can clear by deleting that file so Motif recreates it.
-    /// </summary>
-    public bool OffersStoreDeletion =>
-        Code == C.StoreOtherVersion && Facts.ContainsKey(RefusalFactNames.StorePath) &&
-        !Facts.ContainsKey(RefusalFactNames.StoreUpgradable) && !Facts.ContainsKey(RefusalFactNames.StoreNewer);
-
-    /// <summary>The heading for a refused Motif store that can be deleted and recreated.</summary>
-    public string? Heading => OffersStoreDeletion ? MotifAppStrings.RefusalStoreOtherVersionHeading : null;
-
-    /// <summary>
     /// Whether this refusal says the project's Motif store itself cannot be used (moved from its project, or its
     /// <c>.use.lock</c> file is missing), so asking again cannot clear it.
     /// </summary>

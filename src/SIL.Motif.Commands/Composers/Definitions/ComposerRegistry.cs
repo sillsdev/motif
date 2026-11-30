@@ -85,7 +85,6 @@ internal static class ComposerDefinitions
         new DeleteNaturalClassDefinition(),
         new DeleteInflectionClassDefinition(),
         new DeleteTextSegmentNoteDefinition(),
-        new RecordParsimonyDispositionDefinition(),
         new RecordSourceValidatedDecisionDefinition(),
         new AddSourceDefinition(),
         new SetSourceNameDefinition(),
