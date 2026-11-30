@@ -200,6 +200,17 @@ jobs:
         shell: pwsh
         run: ./tools/Test-HermeticBuild.ps1 -Configuration Release
 
+      # The App and its tests are out of Motif.sln while the GUI is paused (#587), so no step above compiles them and a
+      # Contract change broke them unseen (#654). This compiles both, without running a test; Linux only, since the
+      # compile does not depend on the operating system.
+      - name: Compile the paused App and its tests (Ubuntu)
+        if: env.MACOS_PLACEHOLDER != 'true' && (runner.os == 'Linux')
+        shell: bash
+        run: |
+          dotnet build src/SIL.Motif.App/SIL.Motif.App.csproj --configuration Release --nologo
+          dotnet build tests/SIL.Motif.Tests.App/SIL.Motif.Tests.App.csproj --configuration Release --nologo
+          dotnet build tests/SIL.Motif.Tests.App.Lifetime/SIL.Motif.Tests.App.Lifetime.csproj --configuration Release --nologo
+
       - name: Fetch pinned test grammars
         if: env.MACOS_PLACEHOLDER != 'true'
         shell: pwsh

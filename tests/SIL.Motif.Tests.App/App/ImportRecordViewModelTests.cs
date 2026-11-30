@@ -10,12 +10,12 @@ public sealed class ImportRecordViewModelTests
 {
     private const string Project = "project.fwdata";
 
-    private static RecordImportResponse Plan(int page = 1, int pageCount = 1, int operations = 2, int refusals = 0,
+    private static RecordImportResponse Plan(string? cursor = null, string? nextCursor = null, int operations = 2, int refusals = 0,
         string? draft = null) =>
         new(draft is null ? "dryRun" : "draft", "lexiconEntry", "entry-1", "fresh", ChangeCount: operations,
-            OperationCount: operations, RefusalCount: refusals, Page: page, PageCount: pageCount,
+            OperationCount: operations, RefusalCount: refusals, NextCursor: nextCursor,
             Operations: Enumerable.Range(0, Math.Min(operations, 3))
-                .Select(i => new RecordImportOperation($"op-{page}-{i}", "lexical/lexSense/setGloss", "sense-1")).ToArray(),
+                .Select(i => new RecordImportOperation($"op-{cursor ?? "first"}-{i}", "lexical/lexSense/setGloss", "sense-1")).ToArray(),
             Refusals: Enumerable.Range(0, Math.Min(refusals, 3))
                 .Select(i => new RecordImportRefusal("record-import.field-uncovered", "LexSense", $"field{i}", null, "Not covered."))
                 .ToArray(),
@@ -101,7 +101,8 @@ public sealed class ImportRecordViewModelTests
     [UiThreadFact]
     public async Task PagingRequestsTheNeighbouringPageAndStopsAtTheEnds()
     {
-        var (model, client) = Make((request, _) => Ok(Plan(request.Page, pageCount: 2, operations: 5)));
+        var (model, client) = Make((request, _) => Ok(request.Cursor is null
+            ? Plan(nextCursor: "c2", operations: 5) : Plan(request.Cursor, operations: 5)));
         await model.PreviewAsync();
         Assert.False(model.PreviousPageCommand.CanExecute(null));
         Assert.True(model.NextPageCommand.CanExecute(null));
@@ -109,14 +110,14 @@ public sealed class ImportRecordViewModelTests
         await model.NextPageCommand.ExecuteAsync(null);
 
         Assert.Equal(2, model.Page);
-        Assert.Equal(2, client.StageRecordImportRequests[^1].Page);
+        Assert.Equal("c2", client.StageRecordImportRequests[^1].Cursor);
         Assert.False(model.NextPageCommand.CanExecute(null));
         Assert.True(model.PreviousPageCommand.CanExecute(null));
     }
 
     [UiThreadTheory]
     [InlineData(RefusalCodes.RecordImportPlanRefused)]
-    [InlineData(RefusalCodes.RecordImportInvalidPage)]
+    [InlineData(RefusalCodes.PagingInvalid)]
     [InlineData(RefusalCodes.RecordImportFileUnreadable)]
     public async Task ARefusedPreviewShowsTheRefusalAndCannotBeStaged(string code)
     {
@@ -348,7 +349,7 @@ public sealed class ImportRecordViewModelTests
     public async Task ARefusedPageNavigationKeepsTheCurrentPreview()
     {
         var (model, _) = Make((request, _) =>
-            request.Page == 1 ? Ok(Plan(pageCount: 2, operations: 5)) : Refused(RefusalCodes.RecordImportInvalidPage));
+            request.Cursor is null ? Ok(Plan(nextCursor: "c2", operations: 5)) : Refused(RefusalCodes.PagingInvalid));
         await model.PreviewAsync();
 
         await model.NextPageCommand.ExecuteAsync(null);
