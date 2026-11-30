@@ -137,7 +137,7 @@ Grammar fixtures that trace the contours of the parser hold PanGloss to HermitCr
 
 ### Faster, never by guessing
 
-Better algorithms are shared with HermitCrab and SIL.Machine. Motif pins PanGloss v0.35.x, whose recent releases cut parser work: on one Tamil grammar, 84.94% fewer instructions on a 24-word set (Windows) and 3.9 to 7.5 times fewer work steps (Linux). These are counts, not stopwatch times; on Swahili and Sena, Linux work steps rose slightly (1.6%, 0.6%) while Windows instruction counts fell slightly. [TODO(benchmark): one wall-clock headline figure.] Parallel batches spread words across several threads; Motif uses at most half the machine. Difficult single words can still dominate the wait.
+Better algorithms are shared with HermitCrab and SIL.Machine. Motif pins PanGloss v0.35.x. On one loaded machine and one thread, v0.35.7 parses 2.2 to 2.5 times as many words per second as v0.12.2 did a month ago (Tamil, Swahili, Cebuano), and 27 times as many as HermitCrab on Tamil, the one grammar HermitCrab could be run on. Parallel batches spread words across several threads; Motif uses at most half the machine. Difficult single words can still dominate the wait.
 
 <div class="break"></div>
 
