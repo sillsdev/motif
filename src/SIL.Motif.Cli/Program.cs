@@ -24,6 +24,7 @@ using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Records;
 using SIL.Motif.Commands.Workset;
+using SIL.Motif.Commands.Screen;
 using SIL.Motif.Commands.Grammar;
 using SIL.Motif.Commands.Review;
 using SIL.Motif.Contract.Canonicalization;
@@ -2610,6 +2611,26 @@ try
                             : flags.ContainsKey("structural") ? "structural" : "authored",
                             Scope = flags.GetValueOrDefault("scope") } : null, timingTop, explicitTimingWords,
                     ProposalId: flags.GetValueOrDefault("proposal"))));
+                break;
+            }
+            if (positionals is ["corpus", "screen"])
+            {
+                if (!flags.TryGetValue("project", out var screenProject) || screenProject == "true" ||
+                    flags.Keys.Any(flag => flag is not ("project" or "no-wait" or "words-out" or "json" or "autonomous")) ||
+                    flags.TryGetValue("words-out", out var screenOutCheck) && screenOutCheck == "true")
+                    return Usage(UsageLineFor("query corpus screen"), asJson);
+                var screenOutcome = CorpusScreen.Screen(new CorpusScreenRequest(screenProject, flags.ContainsKey("no-wait")),
+                    JobRunnerLaunchOptions.ResolveParserPath(), notice: error.WriteLine);
+                if (screenOutcome.Succeeded && flags.TryGetValue("words-out", out var screenOut))
+                {
+                    try { CorpusScreen.WriteWords(screenOut, screenOutcome.Value!); }
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+                    {
+                        return Usage($"The --words-out '{screenOut}' cannot be written: {exception.Message}", asJson);
+                    }
+                }
+                result = RenderCommand(screenOutcome.Succeeded ? CommandOutcome<CorpusScreenResponse>.Success(screenOutcome.Value!.Summary)
+                    : CommandOutcome<CorpusScreenResponse>.Refused(screenOutcome.Refusal!));
                 break;
             }
             if (flags.TryGetValue("values", out var valuesKind))

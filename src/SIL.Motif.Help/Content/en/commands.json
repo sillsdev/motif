@@ -2760,6 +2760,11 @@
     "description": "Reads a plain word list with no project and returns the words that satisfy a query expression, including phon(...) and env(...) patterns, which PanGloss evaluates against the grammar given by --grammar; unsegmentable words are counted and sampled, never dropped.",
     "source": "Hand-written from the corpus query contract."
   },
+  "query corpus screen": {
+    "title": "Screen the corpus",
+    "description": "Screens every word type of a project's Texts against its grammar: may parse, cannot parse or undecided, by types and tokens, by frequency band and by reason. It reuses the cached full parse or runs one, and records the summary. It is a screen beside the parser's figures, never added to them.",
+    "source": "Authored from the typed command contract and PanGloss #635."
+  },
   "query forms": {
     "title": "Query forms",
     "description": "Filters and groups forms, stems, uses or objects from available Trial evidence with and, or, not and typed field predicates, reads forms from the Baseline or a Proposal's Trial copy with parse state and analyses (--as-of, --sides both), runs a motif.query.v2 JSON document (--query-json) or prints its schema (--schema), or runs the saved query of a Parsimony Measure.",

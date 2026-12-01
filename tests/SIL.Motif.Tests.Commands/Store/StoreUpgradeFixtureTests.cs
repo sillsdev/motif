@@ -45,7 +45,7 @@ public sealed class StoreUpgradeFixtureTests : IDisposable
         Assert.Equal(schema >= 56 ? 1 : 0, Scalar(db, "SELECT COUNT(*) FROM pragma_table_info('ProposalDifferences') WHERE name = 'Reference';"));
         Assert.Equal(schema >= 75 ? 1 : 0, Scalar(db, "SELECT COUNT(*) FROM sqlite_master WHERE name = 'ProposalComments';"));
         Assert.Equal(schema >= 77 ? 1 : 0, Scalar(db, "SELECT COUNT(*) FROM sqlite_master WHERE name = 'GrammarCoverageMeasurements';"));
-        Assert.Equal(0, Scalar(db, "SELECT COUNT(*) FROM sqlite_master WHERE name = 'WordTypeDispositions';"));
+        Assert.Equal(schema >= 79 ? 1 : 0, Scalar(db, "SELECT COUNT(*) FROM sqlite_master WHERE name = 'WordTypeDispositions';"));
         if (schema is >= 50 and < 60)
             Assert.Equal(1, Scalar(db, "SELECT COUNT(*) FROM pragma_table_info('NamedSelections') WHERE name = 'PerWordStepLimit';"));
     }
