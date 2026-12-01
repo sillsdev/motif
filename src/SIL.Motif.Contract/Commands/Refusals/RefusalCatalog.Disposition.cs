@@ -8,5 +8,6 @@ public static partial class RefusalCatalog
     [
         Spec(RefusalCodes.DispositionInvalid, FailureReason.InvalidArgument),
         Spec(RefusalCodes.DispositionContradiction, FailureReason.Refused),
+        Spec(RefusalCodes.DispositionFileTooLarge, FailureReason.InvalidArgument),
     ];
 }

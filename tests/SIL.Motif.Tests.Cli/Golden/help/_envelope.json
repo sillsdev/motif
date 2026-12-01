@@ -119,6 +119,12 @@
           "helpTopic": "motif help grammar check"
         },
         {
+          "name": "grammar progress",
+          "summary": "Reads one row per progress measure from the stored corpus parse, the declared gold and negative s...",
+          "gate": "Released",
+          "helpTopic": "motif help grammar progress"
+        },
+        {
           "name": "grammar read",
           "summary": "Reads phonemes, natural classes, environments, parts of speech, inflection features, lexical entr...",
           "gate": "Released",

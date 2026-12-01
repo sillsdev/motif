@@ -6,4 +6,6 @@ public static partial class RefusalCodes
     public const string DispositionInvalid = "disposition.invalid";
     /// <summary>A word type already stands with another disposition and the write did not ask to replace it.</summary>
     public const string DispositionContradiction = "disposition.contradiction";
+    /// <summary>A disposition file is over 50,000 rows or 20 MB; split it and run each part.</summary>
+    public const string DispositionFileTooLarge = "disposition.file-too-large";
 }
