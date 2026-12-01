@@ -108,7 +108,7 @@ public static class GdrQuery
             ? GdrSavedTableAdvice.Findings(savedTables, response.Baseline?.BundleDigest, table => kept.GetValueOrDefault(GdrQueryBlockCheck.EvidenceKey(table.Gdr, table.Query.Id)))
             : [];
         var findings = response.Findings.Concat(blocks.Findings).Concat(advice).ToArray();
-        return CommandOutcome<GdrCheckResponse>.Success(response with { Findings = findings, InSync = findings.Length == 0, QueryBlocks = blocks.Runs });
+        return CommandOutcome<GdrCheckResponse>.Success(response with { Findings = findings, InSync = findings.All(finding => finding.Code == GdrSyncCodes.FrameMissing), QueryBlocks = blocks.Runs });
     }
 
     /// <summary>

@@ -16,12 +16,12 @@ namespace SIL.Motif.Tests.Commands;
 [Collection(LcmCacheParallelCollections.Group3)]
 public sealed class GuideFrameCheckTests(PristineProjectFixture pristine)
 {
-    private static GuideFrameEntry E(string kind, string name) => new(kind, name);
+    private static GuideFrameObject E(string kind, string name) => new(kind, name);
 
     [Fact]
     public void TheFrameIsCheckedAgainstTheObjectsByKindAndName()
     {
-        GuideFrameEntry[] objects = [E("word class", "Noun"), E("word class", "Verb"), E("slot", "Number"), E("class", "A")];
+        GuideFrameObject[] objects = [E("word class", "Noun"), E("word class", "Verb"), E("slot", "Number"), E("class", "A")];
         var frame = GuideFrame.Parse(["- Noun (word class)", "- Number (slot)", "- A (class)", "- Ghost (class)", "- Noun (slot)"]);
 
         var (findings, coverage) = GuideFrameCheck.Compare(frame, objects);
@@ -89,7 +89,10 @@ public sealed class GuideFrameCheckTests(PristineProjectFixture pristine)
         cache.LangProject.PhonologicalDataOA.PhonemeSetsOS.Add(set);
         var phoneme = services.GetInstance<IPhPhonemeFactory>().Create();
         set.PhonemesOC.Add(phoneme);
-        phoneme.Name.set_String(ws, "k");
+        phoneme.Name.set_String(ws, "voiceless velar stop");
+        var code = services.GetInstance<IPhCodeFactory>().Create();
+        phoneme.CodesOS.Add(code);
+        code.Representation.set_String(ws, "k");
         var feature = services.GetInstance<IFsClosedFeatureFactory>().Create();
         cache.LangProject.MsFeatureSystemOA.FeaturesOC.Add(feature);
         var value = services.GetInstance<IFsSymFeatValFactory>().Create();
@@ -137,6 +140,24 @@ public sealed class GuideFrameCheckTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void APhonemeIsNamedByItsNameOrByAnyOfItsCodes()
+    {
+        using var cache = pristine.NewScratch();
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            Seed(cache);
+            AddFrame(cache, "Frame", "- k (phoneme)");
+        });
+        Assert.DoesNotContain(GuideFrameCheck.Check(cache).Findings, item => item.Kind == "phoneme");
+
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            cache.ServiceLocator.GetInstance<ICmPossibilityListRepository>().AllInstances().Single(item => item.Name.get_String(cache.DefaultAnalWs).Text == GdrReader.ListName)
+                .PossibilitiesOS[0].DiscussionOA.ParagraphsOS.OfType<IStTxtPara>().Single().Contents =
+                TsStringUtils.MakeString("- voiceless velar stop (phoneme)", cache.DefaultAnalWs));
+        Assert.DoesNotContain(GuideFrameCheck.Check(cache).Findings, item => item.Kind == "phoneme");
+    }
+
+    [Fact]
     public void ASectionUnderTheFrameCountsAsTheFrame()
     {
         using var cache = pristine.NewScratch();
@@ -156,7 +177,7 @@ public sealed class GuideFrameCheckTests(PristineProjectFixture pristine)
 
         var frame = GdrSyncChecker.ReadFrame(cache);
 
-        Assert.Equal([E("word class", "Noun")], frame!.Entries);
+        Assert.Equal([new GuideFrameEntry("word class", "Noun")], frame!.Entries);
     }
 
     [Fact]

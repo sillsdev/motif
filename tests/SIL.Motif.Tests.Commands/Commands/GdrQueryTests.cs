@@ -48,6 +48,7 @@ public sealed class GdrQueryTests(PristineProjectFixture pristine) : IDisposable
         Assert.Equal(4, value.Counts.Records);
         Assert.NotNull(value.Timing);
         Assert.Equal([GdrSyncCodes.FrameMissing], value.Findings.Select(finding => finding.Code));
+        Assert.True(value.InSync);
     }
 
     [Fact]

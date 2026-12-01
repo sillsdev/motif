@@ -57,7 +57,7 @@ public static class GdrSyncCodes
     /// <summary>A <c>motif-query</c> block's row count is outside the count its <c>expect</c> key declares.</summary>
     public const string QueryCountMismatch = "guide.query-count-mismatch";
 
-    /// <summary>The Guide has no Frame part, and the grammar has word classes, slots, classes, phonemes or glosses to name in it.</summary>
+    /// <summary>The Guide has no Frame part, and the grammar has word classes, slots, classes, phonemes or glosses to name in it. It is advisory: it is reported but does not make the check out of sync.</summary>
     public const string FrameMissing = "guide.frame-missing";
 
     /// <summary>Grammar objects of one kind that the Frame does not name.</summary>
@@ -138,7 +138,7 @@ public sealed record GdrSyncTiming(long LoadMilliseconds, long CheckMilliseconds
 
 /// <summary>The sync check of the Grammar Guide against the grammar in the current Baseline.</summary>
 /// <param name="HasBaseline">Whether the project has a Baseline to check.</param>
-/// <param name="InSync">True when there is no finding; the Finalize warning and the loop's completion test read this.</param>
+/// <param name="InSync">True when there is no finding other than <see cref="GdrSyncCodes.FrameMissing"/>; the Finalize warning and the loop's completion test read this.</param>
 /// <param name="Coverage">Each kind that needs a section, with the counts.</param>
 /// <param name="Findings">The warnings.</param>
 /// <param name="Counts">What was read.</param>

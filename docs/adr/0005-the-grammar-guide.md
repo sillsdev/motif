@@ -40,7 +40,7 @@ slot, in template order), a `class` (an inflection class), a `phoneme`, or a `gl
 FieldWorks shows as a morpheme's gloss; FieldWorks has no separate closed gloss list). A paragraph that does not end in one
 of those kinds in brackets is prose. `guide check` compares the bullets with the grammar's own objects and reports objects the Frame
 does not name (`guide.frame-object-unnamed`), Frame entries that name no object (`guide.frame-entry-no-object`), and a Guide with no Frame
-(`guide.frame-missing`). Existing sections are not changed.
+(`guide.frame-missing`, advisory: it does not make the check out of sync). Existing sections are not changed.
 
 #### Grouping commands
 

@@ -22,7 +22,7 @@ internal static class GuideFrameCheck
     }
 
     internal static (IReadOnlyList<GdrSyncFinding> Findings, IReadOnlyList<GdrCoverageKind> Coverage) Compare(
-        GuideFrame? frame, IReadOnlyList<GuideFrameEntry> objects)
+        GuideFrame? frame, IReadOnlyList<GuideFrameObject> objects)
     {
         if (frame is null)
             return objects.Count == 0 ? ([], []) :
@@ -33,11 +33,11 @@ internal static class GuideFrameCheck
         var findings = new List<GdrSyncFinding>();
         var coverage = new List<GdrCoverageKind>();
         var named = frame.Entries.ToHashSet();
-        var present = objects.ToHashSet();
+        var present = objects.SelectMany(item => item.Spellings.Select(name => new GuideFrameEntry(item.Kind, name))).ToHashSet();
         foreach (var kind in GuideFrame.Kinds)
         {
             var ofKind = objects.Where(item => item.Kind == kind).ToArray();
-            var unnamed = ofKind.Where(item => !named.Contains(item)).ToArray();
+            var unnamed = ofKind.Where(item => !item.Spellings.Any(name => named.Contains(new GuideFrameEntry(item.Kind, name)))).ToArray();
             var orphans = frame.Entries.Where(item => item.Kind == kind && !present.Contains(item)).ToArray();
             coverage.Add(new GdrCoverageKind($"Frame {kind}", ofKind.Length, ofKind.Length - unnamed.Length));
             if (unnamed.Length > 0)
@@ -51,4 +51,13 @@ internal static class GuideFrameCheck
         }
         return (findings, coverage);
     }
+}
+
+/// <summary>A grammar object the Frame has to name: its shown name, and other spellings the Frame may use for it.</summary>
+/// <param name="Kind">One of <see cref="GuideFrame.Kinds"/>.</param>
+/// <param name="Name">The name reported when the Frame lacks the object.</param>
+/// <param name="Aliases">Other spellings that name the same object, such as a phoneme's codes.</param>
+internal sealed record GuideFrameObject(string Kind, string Name, IReadOnlyList<string>? Aliases = null)
+{
+    internal IEnumerable<string> Spellings => new[] { Name }.Concat(Aliases ?? []);
 }
