@@ -22,7 +22,7 @@ An interlinear example is a fenced div, not a code block, so this command stages
 
 A query block's saved table (the caption and table right after the block) is not authored text: this command keeps each block's stored table whatever the Markdown holds, warns when you changed it, and removes it only with its block; `guide refresh-tables` writes it.
 
-This command edits a section that exists in the project's Grammar Guide list; a new section or part is added with `guide add`, and an unknown section is refused as `guide.not-found`.
+This command edits a section that is in the Baseline or that `guide add` staged earlier in the same Draft (the pending changes, or the `--draft` named); a section added in another Draft is refused as `guide.not-found` until that Draft is applied and a Baseline captured. A new section or part is added with `guide add`, and an unknown section is refused as `guide.not-found`.
 
 Availability: `guide edit` and `guide show` need no flag; `guide decide` needs `--autonomous`.
 

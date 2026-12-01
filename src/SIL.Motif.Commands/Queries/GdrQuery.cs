@@ -105,8 +105,14 @@ public static class GdrQuery
         return CommandOutcome<GdrCheckResponse>.Success(response with { Findings = findings, InSync = findings.Length == 0, QueryBlocks = blocks.Runs });
     }
 
-    /// <summary>A section with the operations of the Draft it was laid over.</summary>
-    internal sealed record GdrShownWithOperations(GdrShowResponse Section, IReadOnlyList<OperationEnvelope> Operations);
+    /// <summary>
+    /// A section with the operations of the Draft it was laid over. <paramref name="StagedBase"/> is set only for a section
+    /// the Draft itself adds: the section as its add alone creates it, which the section's own edits are made against.
+    /// </summary>
+    internal sealed record GdrShownWithOperations(GdrShowResponse Section, IReadOnlyList<OperationEnvelope> Operations,
+        GdrShowResponse? StagedBase = null);
+
+    private sealed record GdrStagedLookup(GdrShownWithOperations? Found);
 
     /// <summary>Reads one record's Discussion with the project's styles and writing systems and any others it uses.</summary>
     public static CommandOutcome<GdrShowResponse> Show(GdrShowRequest request)
@@ -115,9 +121,15 @@ public static class GdrQuery
         return shown.Succeeded ? CommandOutcome<GdrShowResponse>.Success(shown.Value!.Section) : CommandOutcome<GdrShowResponse>.Refused(shown.Refusal!);
     }
 
-    /// <summary>A section as <see cref="Show(GdrShowRequest)"/> reads it, with the operations of the as-of Draft it was laid over (none without one).</summary>
+    /// <summary>
+    /// A section as <see cref="Show(GdrShowRequest)"/> reads it, with the operations of the as-of Draft it was laid over (none without one).
+    /// A section the as-of Draft adds is found there first, then the Baseline.
+    /// </summary>
     internal static CommandOutcome<GdrShownWithOperations> ShowWithOperations(GdrShowRequest request)
     {
+        if (!string.IsNullOrWhiteSpace(request.AsOf) && !string.IsNullOrWhiteSpace(request.Id) &&
+            ShowStaged(request) is { } staged)
+            return CommandOutcome<GdrShownWithOperations>.Success(staged);
         var shown = Show(request, StyleCatalogs);
         if (!shown.Succeeded) return CommandOutcome<GdrShownWithOperations>.Refused(shown.Refusal!);
         if (string.IsNullOrWhiteSpace(request.AsOf))
@@ -131,6 +143,25 @@ public static class GdrQuery
                 ? CommandOutcome<GdrShownWithOperations>.Success(new GdrShownWithOperations(GdrAsOf.Apply(shown.Value!, operations.Value!), operations.Value!))
                 : CommandOutcome<GdrShownWithOperations>.Refused(operations.Refusal!);
         });
+    }
+
+    // The section the as-of Draft adds, read from a scratch project; null when there is none.
+    private static GdrShownWithOperations? ShowStaged(GdrShowRequest request)
+    {
+        var id = request.Id.Trim();
+        var asOf = request.AsOf!.Trim();
+        var looked = ProjectStoreCommand.ReadExisting(request.ProjectPath,
+            CommandOutcome<GdrStagedLookup>.Success(new GdrStagedLookup(null)), (database, project) =>
+        {
+            var operations = ProposalCommands.OperationsOf(database, asOf);
+            if (!operations.Succeeded || ProposalCommands.FindStagedGdrSection(operations.Value!, id) is not { } create)
+                return CommandOutcome<GdrStagedLookup>.Success(new GdrStagedLookup(null));
+            var created = ProposalCommands.ReadStagedGdrSection(project, operations.Value!, create,
+                Path.GetFileNameWithoutExtension(request.ProjectPath));
+            return CommandOutcome<GdrStagedLookup>.Success(new GdrStagedLookup(created is null ? null
+                : new GdrShownWithOperations(GdrAsOf.Apply(created, operations.Value!), operations.Value!, created)));
+        });
+        return looked.Succeeded ? looked.Value!.Found : null;
     }
 
     internal static CommandOutcome<GdrShowResponse> Show(GdrShowRequest request, GdrStyleCatalogCache styleCatalogs)
