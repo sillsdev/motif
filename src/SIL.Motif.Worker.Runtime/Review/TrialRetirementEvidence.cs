@@ -80,9 +80,13 @@ internal sealed class TrialRetirementEvidence(IEnumerable<string> waivedWords)
         if (_waived.Count == 0) return null;
         var limitations = new HashSet<string>(_limitations, StringComparer.Ordinal);
         if (_waived.Any(word => !_measured.Contains(word))) limitations.Add("waived-word-not-measured");
+        var unresolved = _waived.Order(StringComparer.Ordinal).Select(word => !_measured.Contains(word)
+                ? word + "\tnot-measured: the Trial produced no case of this spelling (it was outside the Trial's words, or the Trial stopped first)"
+                : LimitationsOf(word).Count > 0 ? word + "\tincomplete-evidence: " + string.Join(", ", LimitationsOf(word).Order(StringComparer.Ordinal))
+                : null).OfType<string>().ToArray();
         return new TrialRetirementAttestation(reportDigest, limitations.Count == 0,
             _waived.Order(StringComparer.Ordinal).ToArray(), _cases, _rows.Sum(row => row.Count!.Value), _rows.Count,
-            limitations.Order(StringComparer.Ordinal).ToArray());
+            limitations.Order(StringComparer.Ordinal).ToArray()) { UnresolvedWords = unresolved.Length == 0 ? null : unresolved };
     }
 
     private static bool Measured(ReviewCaseSideFacts side) => side.Completion == Completion.Complete || side.Parsed == false;

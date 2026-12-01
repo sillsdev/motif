@@ -127,11 +127,17 @@ public sealed record TrialRetirementAttestation(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? NextCursor { get; init; }
 
+    /// <summary>Each waived word whose evidence cannot be relied on, as the word, a TAB and the reason; absent when every word was measured.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? UnresolvedWords { get; init; }
+
     void IJsonOnDeserialized.OnDeserialized() => Validate();
     void IJsonOnSerializing.OnSerializing() => Validate();
 
     private void Validate()
     {
+        if (UnresolvedWords is not null && UnresolvedWords.Any(item => item is null))
+            throw new JsonException("Invalid TrialRetirementAttestation.");
         if (ReportDigest is null || WaivedWords is null || WaivedWords.Any(item => item is null) ||
             Limitations is null || Limitations.Any(item => item is null) ||
             CaseCount is < 0 or > 9007199254740991L || LostCopies is < 0 or > 9007199254740991L ||

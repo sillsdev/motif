@@ -49,7 +49,7 @@ internal sealed record AfterTrialLossDeclaration(string Word, string? AnalysisId
         {
             string? Reason()
             {
-                if (evidence.CasesOf(group.Key) == 0) return "not-measured: the Trial measured no case of this spelling";
+                if (evidence.CasesOf(group.Key) == 0) return "not-measured: the Trial measured no case of this spelling. Next: re-run the Trial with this word in --expect-loss, which always measures it";
                 if (evidence.LimitationsOf(group.Key).Count > 0)
                     return "incomplete-evidence: " + string.Join(", ", evidence.LimitationsOf(group.Key).Order(StringComparer.Ordinal));
                 var lost = rows.Where(row => row.Signature is not null && Key(row.Word) == group.Key).ToArray();

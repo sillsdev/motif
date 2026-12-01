@@ -130,7 +130,10 @@ public static class TrialBaselines
         ArgumentNullException.ThrowIfNull(request);
         if (JobCommands.InvalidTrialWords(request) is { } invalid)
             return CommandOutcome<JobEnqueuedResponse>.Refused(invalid);
-        if (request.BaselineAssessmentIds is not null) return JobCommands.EnqueueTrialAdmitted(request, expectedParserPath, admission);
+        if (request.BaselineAssessmentIds is not null)
+            return UnmeasuredDeclared(request) is { } unmeasured
+                ? CommandOutcome<JobEnqueuedResponse>.Refused(unmeasured)
+                : JobCommands.EnqueueTrialAdmitted(request, expectedParserPath, admission);
         return JobCommands.WithReviewInputLease(request, leased => EnqueueWithBaselineGuarded(leased, assess,
             onBaselineUnavailable, expectedParserPath, admission));
     }
@@ -145,6 +148,13 @@ public static class TrialBaselines
         var resolved = JobCommands.ResolveTrialWords(request);
         if (!resolved.Succeeded) return CommandOutcome<JobEnqueuedResponse>.Refused(resolved.Refusal!);
         var words = resolved.Value;
+        // Declared words join the sample after the caps, so none is trimmed.
+        if (!request.AllWords && words is not null &&
+            TrialDeclaredWords.Of(request.ExpectedLosses, request.ExpectedGoldDoubled) is { Count: > 0 } declared)
+        {
+            words = [.. TrialDeclaredWords.Merge(words, declared.Select(word => word.Normalize(System.Text.NormalizationForm.FormD)))];
+            request = request with { Words = words };
+        }
         var frozen = JobCommands.FreezeTrialLimitsForReuse(request, expectedParserPath);
         if (!frozen.Succeeded) return CommandOutcome<JobEnqueuedResponse>.Refused(frozen.Refusal!);
         request = frozen.Value!;
@@ -253,6 +263,32 @@ public static class TrialBaselines
             ReviewBeforePartial = partialRows.ToArray(),
             ReviewBeforeDispatches = dispatched.ToArray(),
         };
+    }
+
+    /// <summary>Supplied Baseline Assessments fix the before words, so a declared word they do not hold cannot be measured; null when each is held.</summary>
+    internal static Refusal? UnmeasuredDeclared(EnqueueTrialRequest request)
+    {
+        var declared = TrialDeclaredWords.Of(request.ExpectedLosses, request.ExpectedGoldDoubled);
+        if (declared.Count == 0) return null;
+        var held = ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, _) =>
+        {
+            var repository = new AssessmentRepository(database);
+            var words = new HashSet<string>(StringComparer.Ordinal);
+            var notFound = new List<string>();
+            foreach (var id in request.BaselineAssessmentIds!)
+            {
+                try { words.UnionWith(repository.Get(id).Selection.Words.Select(word => word.Normalize(System.Text.NormalizationForm.FormD))); }
+                catch (KeyNotFoundException) { notFound.Add(id); }
+            }
+            var missing = declared.Where(word => !words.Contains(word.Normalize(System.Text.NormalizationForm.FormD))).ToArray();
+            return missing.Length == 0 ? CommandOutcome<SelectionPresent>.Success(new SelectionPresent())
+                : CommandOutcome<SelectionPresent>.Refused(new Refusal(RefusalCodes.JobInvalidWords, FailureReason.InvalidArgument,
+                    "The supplied Baseline Assessments fix the before words and do not hold " + missing.Length + " declared word(s): " +
+                    string.Join(", ", missing.Take(10)) + (missing.Length > 10 ? ", ..." : "") +
+                    (notFound.Count > 0 ? " (assessment not found: " + string.Join(", ", notFound) + ")" : "") +
+                    ". Next: queue the Trial without supplied Baseline Assessments so it measures them, or drop those declarations."));
+        });
+        return held.Refusal;
     }
 
     private static string? BeforeParseDetail(string? adoptedNet, ParseReuseReport? reuse) =>
