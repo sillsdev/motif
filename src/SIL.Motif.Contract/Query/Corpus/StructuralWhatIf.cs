@@ -15,9 +15,8 @@ public static class StructuralPrecision
     public const string NotAnalysed = "not-analysed";
 
     /// <summary>
-    /// The operation moves an inflection class or retargets an analysis (part of speech, slot or class). The stored parse and the project's
-    /// placement of classes, categories and slots decide some readings (those become <c>lost</c>); the others only a Trial parse can decide
-    /// (those become <c>may-lose</c>).
+    /// The operation moves an inflection class, retargets an analysis (part of speech or class) or removes a slot. Only a Trial parse decides
+    /// the effect, so the words it touches are <c>may-lose</c> or candidates and are never <c>lost</c>.
     /// </summary>
     public const string Placement = "placement";
 

@@ -30,6 +30,10 @@ internal sealed class StructureMap
     private readonly Dictionary<string, string> _classParent = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _msaPos = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _pos = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _posDefaultClass = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _formOwner = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, List<string>> _ownerForms = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, HashSet<string>> _ruleFeats = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _posParent = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, HashSet<string>> _msaSlots = new(StringComparer.OrdinalIgnoreCase);
 
@@ -57,15 +61,42 @@ internal sealed class StructureMap
     }
 
     /// <summary>
-    /// A class and the classes above it, nearest first. With <paramref name="moved"/> the class <c>Moved</c> is read as owned by
-    /// <c>NewOwner</c> instead of its stored owner, which is how a reparent is costed before it is applied.
+    /// A class and the classes above it, nearest first. <paramref name="owners"/> reads each named class as owned by the given owner
+    /// instead of its stored owner, which is how a reparent is costed before it is applied. A loop ends the chain.
     /// </summary>
-    public IEnumerable<string> ClassChain(string id, (string Moved, string? NewOwner)? moved = null)
+    public IEnumerable<string> ClassChain(string id, IReadOnlyDictionary<string, string?>? owners = null)
     {
-        for (string? current = id; current is not null && KindOf(current) == InflectionClass;
-            current = moved is { } move && string.Equals(current, move.Moved, StringComparison.OrdinalIgnoreCase) ? move.NewOwner : _classParent.GetValueOrDefault(current))
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (string? current = id; current is not null && KindOf(current) == InflectionClass && seen.Add(current);
+            current = owners is not null && owners.TryGetValue(current, out var moved) ? moved : _classParent.GetValueOrDefault(current))
             yield return current;
     }
+
+    /// <summary>Whether reading these owners gives a class an ancestor loop.</summary>
+    public bool Loops(string id, IReadOnlyDictionary<string, string?> owners)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (string? current = id; current is not null && KindOf(current) == InflectionClass; current = owners.TryGetValue(current, out var moved) ? moved : _classParent.GetValueOrDefault(current))
+            if (!seen.Add(current)) return true;
+        return false;
+    }
+
+    /// <summary>Every inflection class the project holds.</summary>
+    public IEnumerable<string> Classes => _kind.Where(item => item.Value == InflectionClass).Select(item => item.Key);
+
+    /// <summary>The default inflection class of a part of speech, taken from the nearest category at or above it that names one; null when none does.</summary>
+    public string? DefaultClassOf(string pos) => PosChain(pos).Select(item => _posDefaultClass.GetValueOrDefault(item)).FirstOrDefault(item => item is not null);
+
+    /// <summary>The lists of classes the allomorph and the other allomorphs of its entry give, each separately: a circumfix takes its classes from one of its parts.</summary>
+    public IEnumerable<IReadOnlyCollection<string>> ClassListsOf(string form)
+    {
+        var forms = new List<string> { form };
+        if (_formOwner.TryGetValue(form, out var owner) && _ownerForms.TryGetValue(owner, out var siblings)) forms.AddRange(siblings.Where(item => !string.Equals(item, form, StringComparison.OrdinalIgnoreCase)));
+        return forms.Select(ClassesListedBy).Where(list => list.Count > 0);
+    }
+
+    /// <summary>The phonological rules that require or exclude the class or a class below it; their ids.</summary>
+    public IReadOnlyCollection<string> RulesNaming(string cls) => _ruleFeats.TryGetValue(cls, out var found) ? found : [];
 
     internal void Declare(string id, string kind) => _kind[id] = kind;
 
@@ -76,6 +107,17 @@ internal sealed class StructureMap
     internal void SetClassParent(string cls, string owner) => _classParent[cls] = owner;
 
     internal void SetPos(string msa, string pos) => _msaPos[msa] = pos;
+
+    internal void SetDefaultClass(string pos, string cls) => _posDefaultClass[pos] = cls;
+
+    internal void AddFormOwner(string form, string owner)
+    {
+        _formOwner[form] = owner;
+        if (!_ownerForms.TryGetValue(owner, out var list)) _ownerForms[owner] = list = [];
+        list.Add(form);
+    }
+
+    internal void AddRuleFeat(string cls, string rule) => Add(_ruleFeats, cls, rule);
 
     internal void DeclarePos(string pos) => _pos.Add(pos);
 
@@ -143,6 +185,7 @@ internal static class FwdataStructure
             var cls = reader.GetAttribute("class") ?? "";
             var guid = reader.GetAttribute("guid") ?? "";
             var owner = reader.GetAttribute("ownerguid");
+            if (owner is { Length: > 0 } && cls.StartsWith("Mo", StringComparison.Ordinal) && (cls.EndsWith("Allomorph", StringComparison.Ordinal) || cls == "MoAffixProcess")) map.AddFormOwner(guid, owner);
             if (cls is "MoInflAffMsa" or "MoStemMsa" or "MoDerivAffMsa")
                 Fields(reader, (name, ids) =>
                 {
@@ -169,8 +212,10 @@ internal static class FwdataStructure
             {
                 map.DeclarePos(guid);
                 if (owner is { Length: > 0 }) map.SetPosParent(guid, owner);
-                reader.Skip();
+                Fields(reader, (name, ids) => { if (name == "DefaultInflectionClass" && ids.Count > 0) map.SetDefaultClass(guid, ids[0]); });
             }
+            else if (cls.StartsWith("Ph", StringComparison.Ordinal))
+                Fields(reader, (name, ids) => { if (name is "ReqRuleFeats" or "ExclRuleFeats") foreach (var id in ids) map.AddRuleFeat(id, guid); });
             else reader.Skip();
         }
         foreach (var (slot, msa) in slotOfMsa) map.AddMsa(slot, msa);
