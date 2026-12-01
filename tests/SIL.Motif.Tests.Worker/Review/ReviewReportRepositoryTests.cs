@@ -241,24 +241,56 @@ public sealed class ReviewReportRepositoryTests : IDisposable
         Assert.NotNull(_repository.ReadManifest(id));
     }
 
-    [Fact]
-    public async Task BudgetRefusalDoesNotAdvertiseCompleteDetail()
+    private string OtherProposal()
     {
-        var enumerated = false;
-        async IAsyncEnumerable<ReviewSectionItem> Rows()
-        {
-            enumerated = true;
-            await Task.Yield();
-            yield break;
-        }
-        var id = await _repository.PublishAsync(Publication("budget") with { EstimatedDetailBytes = 200_000_000,
-            AvailableSections = ["parser-work"], SectionItems = Rows() }, Cases(Case("a")), CancellationToken.None);
-        Assert.False(enumerated);
-        var result = _repository.ReadManifest(id)!;
-        Assert.False(result.DetailAvailable);
-        Assert.Equal(DetailAvailability.Unavailable, result.Summary.DetailAvailability);
-        Assert.Contains(result.Summary.Limitations, item => item.Code == "store-budget");
-        Assert.Null(result.Summary.Page);
+        var other = CanonicalId.Mint("proposal/");
+        using var connection = _database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "INSERT INTO Proposals (ProposalId, CurrentIntentDigest, Status) VALUES ($id, 'sha256:intent', 'proposed');";
+        command.Parameters.AddWithValue("$id", other.Value);
+        command.ExecuteNonQuery();
+        return other.Value;
+    }
+
+    [Fact]
+    public async Task NewestTrialStaysExportableWhenSameProposalIsOverBudget()
+    {
+        var small = new ReviewReportRepository(_database, detailBudget: 10_000);
+        var first = await small.PublishAsync(Publication("first") with { EstimatedDetailBytes = 9_000 }, Cases(Case("a")), CancellationToken.None);
+        var second = await small.PublishAsync(Publication("second") with { EstimatedDetailBytes = 9_500 }, Cases(Case("a")), CancellationToken.None);
+        Assert.False(small.ReadManifest(first)!.DetailAvailable);
+        Assert.Contains(small.ReadManifest(first)!.Summary.Limitations, item => item.Code == ReviewReportRetention.SupersededCode);
+        Assert.True(small.ReadManifest(second)!.DetailAvailable);
+    }
+
+    [Fact]
+    public async Task OnlyTheThreeMostRecentProposalsKeepTheirNewestReport()
+    {
+        var small = new ReviewReportRepository(_database, detailBudget: 10_000);
+        var ids = new List<ReviewReportId>();
+        foreach (var (name, proposal) in new[] { ("a", _proposal.Value), ("b", OtherProposal()), ("c", OtherProposal()), ("d", OtherProposal()) })
+            ids.Add(await small.PublishAsync(Publication(name) with { ProposalId = proposal, EstimatedDetailBytes = 9_000 },
+                Cases(Case("a")), CancellationToken.None));
+        var evicted = small.ReadManifest(ids[0])!;
+        Assert.False(evicted.DetailAvailable);
+        var limitation = Assert.Single(evicted.Summary.Limitations, item => item.Code == "store-budget");
+        Assert.Contains("Re-run the Trial", limitation.Text);
+        Assert.All(ids.Skip(1), id => Assert.True(small.ReadManifest(id)!.DetailAvailable));
+        using var connection = _database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM ReviewReportCases WHERE ReportId=$id;";
+        command.Parameters.AddWithValue("$id", ids[0].Value);
+        Assert.Equal(0L, command.ExecuteScalar());
+    }
+
+    [Fact]
+    public async Task SingleOverBudgetReportStaysAvailableAndSaysSo()
+    {
+        var small = new ReviewReportRepository(_database, detailBudget: 100);
+        var id = await small.PublishAsync(Publication("huge") with { EstimatedDetailBytes = 5_000 }, Cases(Case("a")), CancellationToken.None);
+        var stored = small.ReadManifest(id)!;
+        Assert.True(stored.DetailAvailable);
+        Assert.Contains(stored.Summary.Limitations, item => item.Code == ReviewReportRetention.OverBudgetCode);
     }
 
     [Fact]
@@ -287,15 +319,41 @@ public sealed class ReviewReportRepositoryTests : IDisposable
     }
 
     [Fact]
-    public async Task UnderestimatedDetailNeverPublishesPartialRows()
+    public async Task LaneScaleReportFarOverBudgetStaysAvailableEvenWhenUnderestimated()
     {
-        var id = await _repository.PublishAsync(Publication("underestimate") with { EstimatedDetailBytes = 1 },
-            Cases(Case("a"), Case("b")), CancellationToken.None);
-        Assert.False(_repository.ReadManifest(id)!.DetailAvailable);
+        var id = await _repository.PublishAsync(Publication("lane") with { EstimatedDetailBytes = 1 }, ManyCases(120_000), CancellationToken.None);
+        var stored = _repository.ReadManifest(id)!;
+        Assert.True(stored.DetailAvailable);
+        Assert.Contains(stored.Summary.Limitations, item => item.Code == ReviewReportRetention.OverBudgetCode);
         using var connection = _database.OpenConnection();
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT COUNT(*) FROM ReviewReportCases;";
-        Assert.Equal(0L, command.ExecuteScalar());
+        command.CommandText = "SELECT DetailBytes FROM ReviewReports WHERE ReportId=$id;";
+        command.Parameters.AddWithValue("$id", id.Value);
+        Assert.True((long)command.ExecuteScalar()! > 100_000_000);
+    }
+
+    private static async IAsyncEnumerable<ReviewCaseDelta> ManyCases(int count)
+    {
+        for (var i = 0; i < count; i++)
+        {
+            yield return Case("case-" + i);
+            if (i % 1_000 == 0) await Task.Yield();
+        }
+    }
+
+    [Fact]
+    public async Task EvictionClearsInputReferencesSoAssessmentsCanBePruned()
+    {
+        var small = new ReviewReportRepository(_database, detailBudget: 10_000);
+        var old = await small.PublishAsync(Publication("a") with { EstimatedDetailBytes = 9_000, InputReferences = ["input-a"] },
+            Cases(Case("a")), CancellationToken.None);
+        Assert.Equal(["input-a"], small.ReadManifest(old)!.InputReferences);
+        await small.PublishAsync(Publication("b") with { ProposalId = OtherProposal(), EstimatedDetailBytes = 9_000 }, Cases(Case("a")), CancellationToken.None);
+        await small.PublishAsync(Publication("c") with { ProposalId = OtherProposal(), EstimatedDetailBytes = 9_000 }, Cases(Case("a")), CancellationToken.None);
+        await small.PublishAsync(Publication("d") with { ProposalId = OtherProposal(), EstimatedDetailBytes = 9_000 }, Cases(Case("a")), CancellationToken.None);
+        var evicted = small.ReadManifest(old)!;
+        Assert.False(evicted.DetailAvailable);
+        Assert.Empty(evicted.InputReferences);
     }
 
     [Fact]
