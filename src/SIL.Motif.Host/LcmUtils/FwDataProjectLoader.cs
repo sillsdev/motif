@@ -23,6 +23,9 @@ public class FwDataProjectLoader
 {
     private static bool _init;
     private static readonly object InitLock = new();
+    /// <summary>The major version of the bundled SIL ICU: the one place it is named, for library names, data and exported symbols.</summary>
+    internal const int IcuMajorVersion = 70;
+
     private static IntPtr[] _loadedIcuLibraryHandles = [];
     private static string[] _loadedIcuLibraryPaths = [];
 
@@ -43,7 +46,7 @@ public class FwDataProjectLoader
             if (_init) return;
 
             var dataDirectory = Path.GetFullPath(Path.Combine(
-                AppContext.BaseDirectory, "IcuData", "icudt70l"));
+                AppContext.BaseDirectory, "IcuData", $"icudt{IcuMajorVersion}l"));
 
             var overrideDataPath = Path.GetFullPath(Path.Combine(
                 dataDirectory, "..", "data", "UnicodeDataOverrides.txt"));
@@ -122,14 +125,16 @@ public class FwDataProjectLoader
         if (OperatingSystem.IsWindows() && RuntimeInformation.ProcessArchitecture == Architecture.X64)
         {
             libraryDirectory = Path.Combine(baseDirectory, "lib", "win-x64");
-            libraryNames = ["icudt70.dll", "icuuc70.dll", "icuin70.dll", "icuio70.dll", "icutu70.dll"];
+            libraryNames = [$"icudt{IcuMajorVersion}.dll", $"icuuc{IcuMajorVersion}.dll", $"icuin{IcuMajorVersion}.dll",
+                $"icuio{IcuMajorVersion}.dll", $"icutu{IcuMajorVersion}.dll"];
         }
         else if (OperatingSystem.IsLinux() && RuntimeInformation.ProcessArchitecture == Architecture.X64)
         {
             libraryDirectory = baseDirectory;
             libraryNames =
             [
-                "libicudata.so.70", "libicuuc.so.70", "libicui18n.so.70", "libicuio.so.70", "libicutu.so.70",
+                $"libicudata.so.{IcuMajorVersion}", $"libicuuc.so.{IcuMajorVersion}", $"libicui18n.so.{IcuMajorVersion}",
+                $"libicuio.so.{IcuMajorVersion}", $"libicutu.so.{IcuMajorVersion}",
             ];
         }
         else if (OperatingSystem.IsMacOS() && RuntimeInformation.ProcessArchitecture is Architecture.Arm64 or Architecture.X64)
@@ -137,8 +142,8 @@ public class FwDataProjectLoader
             libraryDirectory = baseDirectory;
             libraryNames =
             [
-                "libicudata.70.dylib", "libicuuc.70.dylib", "libicui18n.70.dylib", "libicuio.70.dylib",
-                "libicutu.70.dylib",
+                $"libicudata.{IcuMajorVersion}.dylib", $"libicuuc.{IcuMajorVersion}.dylib", $"libicui18n.{IcuMajorVersion}.dylib",
+                $"libicuio.{IcuMajorVersion}.dylib", $"libicutu.{IcuMajorVersion}.dylib",
             ];
         }
         else
@@ -179,7 +184,7 @@ public class FwDataProjectLoader
         var icuuc = loadedLibraries.First(path => Path.GetFileName(path).StartsWith(
             OperatingSystem.IsWindows() ? "icuuc" : "libicuuc", StringComparison.OrdinalIgnoreCase));
         NativeLibrary.SetDllImportResolver(typeof(CustomIcu).Assembly, (name, _, _) =>
-            string.Equals(name, "icuuc70.dll", StringComparison.OrdinalIgnoreCase)
+            string.Equals(name, $"icuuc{IcuMajorVersion}.dll", StringComparison.OrdinalIgnoreCase)
                 ? NativeLibrary.Load(icuuc)
                 : IntPtr.Zero);
     }

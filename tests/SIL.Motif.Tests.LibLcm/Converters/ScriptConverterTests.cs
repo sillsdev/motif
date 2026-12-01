@@ -140,4 +140,29 @@ public sealed class ScriptConverterTests
         var expected = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData("a → b ;"u8.ToArray()));
         Assert.Equal("rules:sha256:" + expected, converter.Id);
     }
+
+    [Fact]
+    public void OutputLongerThanFourTimesTheInputIsRetriedWithABiggerBuffer()
+    {
+        using var converter = ScriptConverter.OpenRules("a → aaaaaaaaaaaaaaaaaaaa ;");
+        Assert.Equal(new string('a', 80), converter.Convert("aaaa"));
+    }
+
+    [Fact]
+    public void AnUnknownTransformIdIsRefusedWithTheStatusNotAMinusOneLine()
+    {
+        var failure = Assert.Throws<ConverterRulesException>(() => ScriptConverter.OpenRules("::No-Such-Transform;"));
+        Assert.DoesNotContain("line -1", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("ICU error", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("tamil-words.rules", "ஶ", "śa")]
+    [InlineData("tamil-words.rules", "ஶ்", "ś")]
+    [InlineData("tamil-codes.rules", "ஶ", "ś")]
+    public void TheTamilRulesCoverTheGranthaSha(string file, string script, string expected)
+    {
+        using var converter = ScriptConverter.OpenRules(ExampleRules(file));
+        Assert.Equal(expected, converter.Convert(script));
+    }
 }

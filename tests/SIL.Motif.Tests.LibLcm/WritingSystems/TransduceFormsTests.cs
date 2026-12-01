@@ -281,6 +281,57 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
     }
 
     [Fact]
+    public void ARulesDraftReplaysFromItsStoredRulesAfterTheFileIsGone()
+    {
+        var (cache, from) = ProjectWithTarget();
+        var seeded = Seed(cache, from, [("tamil", null)], "ka");
+        new FwDataProjectLoader().Save(cache);
+        var path = cache.ProjectId.Path;
+        var version = SIL.Motif.Host.MotifProductVersion.CurrentText;
+        var rulesFile = Path.Combine(Path.GetDirectoryName(path)!, "replay.rules");
+        File.WriteAllText(rulesFile, "a → A ;\nk → K ;\n");
+        Assert.True(ProposalCommands.New(new(path, version, "replay", "Fill ta-Latn")).Succeeded);
+        var written = FormsTransduceCommand.Run(new(path, from, "ta-Latn", null, Write: true, Draft: "replay", ConverterRules: rulesFile, Kinds: "phoneme-code"));
+        Assert.True(written.Succeeded, written.Refusal?.Message);
+        File.Delete(rulesFile);
+
+        var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, version, "replay"));
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+        Proposal stored;
+        using (var database = ProjectMotifDatabase.Open(path))
+            stored = new ProposalRepository(database).GetFinalized(CanonicalId.Parse(finalized.Value!.ProposalId)).Item2;
+        ProposalApplier.Apply(cache, stored, ScratchDryRun.Of(cache, stored).Anchor, "motif-tests");
+        Assert.Equal("KA", seeded.Code.Representation.get_String(cache.WritingSystemFactory.GetWsFromStr("ta-Latn")).Text);
+    }
+
+    [Fact]
+    public void RulesFilesThatAreTooBigNotUtf8OrNotAFileAreRefusedWithTheReason()
+    {
+        var (cache, from) = ProjectWithTarget();
+        new FwDataProjectLoader().Save(cache);
+        var path = cache.ProjectId.Path;
+        var directory = Path.GetDirectoryName(path)!;
+        var big = Path.Combine(directory, "big.rules");
+        File.WriteAllText(big, new string('#', FormsTransduceCommand.MaxRulesBytes + 1));
+        var bigRefusal = FormsTransduceCommand.Run(new(path, from, "ta-Latn", null, ConverterRules: big)).Refusal!;
+        Assert.Equal("forms-transduce.rules-invalid", bigRefusal.Code);
+        Assert.Contains((FormsTransduceCommand.MaxRulesBytes + 1).ToString(), bigRefusal.Message, StringComparison.Ordinal);
+        Assert.Contains(FormsTransduceCommand.MaxRulesBytes.ToString(), bigRefusal.Message, StringComparison.Ordinal);
+
+        var latin1 = Path.Combine(directory, "latin1.rules");
+        File.WriteAllBytes(latin1, [(byte)'a', (byte)' ', 0xE9]);
+        var utf8Refusal = FormsTransduceCommand.Run(new(path, from, "ta-Latn", null, ConverterRules: latin1)).Refusal!;
+        Assert.Equal("forms-transduce.rules-invalid", utf8Refusal.Code);
+        Assert.Contains("UTF-8", utf8Refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("offset 2", utf8Refusal.Message, StringComparison.Ordinal);
+
+        Assert.Equal("forms-transduce.rules-invalid",
+            FormsTransduceCommand.Run(new(path, from, "ta-Latn", null, ConverterRules: directory)).Refusal!.Code);
+        Assert.Equal("forms-transduce.request-invalid",
+            FormsTransduceCommand.Run(new(path, from, "ta-Latn", null)).Refusal!.Code);
+    }
+
+    [Fact]
     public void AStoredRulesIntentIsRefusedWhenItsHashDoesNotMatchTheRules()
     {
         var json = System.Text.Json.JsonDocument.Parse(

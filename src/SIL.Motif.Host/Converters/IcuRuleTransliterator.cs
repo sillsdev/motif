@@ -75,9 +75,12 @@ internal sealed unsafe class IcuRuleTransliterator : IDisposable
         {
             var pre = Context(parse.PreContext);
             var post = Context(parse.PostContext);
+            // ICU leaves the position at -1 for an error that is not a syntax error, such as an unknown transform id.
+            var where = parse.Line > 0 || parse.Offset > 0
+                ? $"at line {parse.Line}, offset {parse.Offset}, near ...{pre}<here>{post}..."
+                : "(no position: not a syntax error, such as an unknown transform id)";
             throw new ConverterRulesException(
-                $"ICU refused the converter rules at line {parse.Line}, offset {parse.Offset} (ICU error {status}): " +
-                $"...{pre}<here>{post}...", parse.Line, parse.Offset);
+                $"ICU refused the converter rules {where} (ICU error {StatusName(status)}).", parse.Line, parse.Offset);
         }
         return new IcuRuleTransliterator(handle);
     }
@@ -110,6 +113,19 @@ internal sealed unsafe class IcuRuleTransliterator : IDisposable
         _handle = IntPtr.Zero;
     }
 
+    private static string StatusName(int status) => status switch
+    {
+        1 => "U_ILLEGAL_ARGUMENT_ERROR",
+        2 => "U_MISSING_RESOURCE_ERROR",
+        3 => "U_INVALID_FORMAT_ERROR",
+        7 => "U_MEMORY_ALLOCATION_ERROR",
+        15 => "U_BUFFER_OVERFLOW_ERROR",
+        0x10000 => "U_PARSE_ERROR_START",
+        0x10002 => "U_MALFORMED_SET",
+        _ when status >= 0x10000 && status < 0x10100 => $"U_PARSE_ERROR (code {status})",
+        _ => $"code {status}",
+    };
+
     private static string Context(ushort* context)
     {
         var chars = new char[16];
@@ -125,10 +141,10 @@ internal sealed unsafe class IcuRuleTransliterator : IDisposable
             if (_open is not null) return;
             FwDataProjectLoader.Init();
             var library = FwDataProjectLoader.IcuI18nHandle();
-            // ICU exports are suffixed with the major version of the bundled library.
-            _open = Export<OpenFunction>(library, "utrans_openU_70");
-            _trans = Export<TransFunction>(library, "utrans_transUChars_70");
-            _close = Export<CloseFunction>(library, "utrans_close_70");
+            // ICU exports are suffixed with the major version of the bundled library, which the loader names once.
+            _open = Export<OpenFunction>(library, "utrans_openU_" + FwDataProjectLoader.IcuMajorVersion);
+            _trans = Export<TransFunction>(library, "utrans_transUChars_" + FwDataProjectLoader.IcuMajorVersion);
+            _close = Export<CloseFunction>(library, "utrans_close_" + FwDataProjectLoader.IcuMajorVersion);
         }
     }
 

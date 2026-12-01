@@ -20,6 +20,9 @@ namespace SIL.Motif.Commands;
 /// </summary>
 public static class FormsTransduceCommand
 {
+    /// <summary>The largest rules file accepted; the Draft's intent stores the text.</summary>
+    public const int MaxRulesBytes = 256 * 1024;
+
     /// <summary>Counts the conversion, or stages it in the named Draft when the request writes.</summary>
     public static CommandOutcome<FormsTransduceResponse> Run(FormsTransduceRequest request)
     {
@@ -39,7 +42,20 @@ public static class FormsTransduceCommand
         string? rules = null;
         if (!string.IsNullOrWhiteSpace(request.ConverterRules))
         {
-            try { rules = File.ReadAllText(Path.GetFullPath(request.ConverterRules), new System.Text.UTF8Encoding(false)); }
+            try
+            {
+                var rulesPath = Path.GetFullPath(request.ConverterRules);
+                var size = new FileInfo(rulesPath).Length;
+                if (size > MaxRulesBytes)
+                    return Refused(RefusalCodes.FormsTransduceRulesInvalid, FailureReason.InvalidArgument,
+                        $"The converter rules file '{request.ConverterRules}' is {size} bytes; the limit is {MaxRulesBytes} bytes, because the Draft stores the rules text.");
+                rules = new System.Text.UTF8Encoding(false, throwOnInvalidBytes: true).GetString(File.ReadAllBytes(rulesPath));
+            }
+            catch (System.Text.DecoderFallbackException failure)
+            {
+                return Refused(RefusalCodes.FormsTransduceRulesInvalid, FailureReason.InvalidArgument,
+                    $"The converter rules file '{request.ConverterRules}' is not valid UTF-8 (invalid byte at offset {failure.Index}).");
+            }
             catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
             {
                 return Refused(RefusalCodes.FormsTransduceRulesInvalid, FailureReason.InvalidArgument,

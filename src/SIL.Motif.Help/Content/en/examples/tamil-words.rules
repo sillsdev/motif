@@ -10,6 +10,7 @@ $sign = [\u0BBE\u0BBF\u0BC0\u0BC1\u0BC2\u0BC6\u0BC7\u0BC8\u0BCA\u0BCB\u0BCC\u0BC
 \u0B95 } $sign → k ; # க
 \u0B99 } $sign → ṅ ; # ங
 \u0B9A } $sign → c ; # ச
+\u0BB6 } $sign → ś ; # ஶ
 \u0B9E } $sign → ñ ; # ஞ
 \u0B9F } $sign → ṭ ; # ட
 \u0BA3 } $sign → ṇ ; # ண
@@ -33,6 +34,7 @@ $sign = [\u0BBE\u0BBF\u0BC0\u0BC1\u0BC2\u0BC6\u0BC7\u0BC8\u0BCA\u0BCB\u0BCC\u0BC
 \u0B95 → ka ; # க
 \u0B99 → ṅa ; # ங
 \u0B9A → ca ; # ச
+\u0BB6 → śa ; # ஶ
 \u0B9E → ña ; # ஞ
 \u0B9F → ṭa ; # ட
 \u0BA3 → ṇa ; # ண
