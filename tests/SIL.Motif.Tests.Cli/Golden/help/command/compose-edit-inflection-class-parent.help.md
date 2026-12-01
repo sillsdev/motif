@@ -1,4 +1,4 @@
-# Move an inflection class under a parent
+# Reparent an inflection class
 
 Move an existing inflection class, with its subclasses, under another class of the same part of speech, or back to the top level of its part of speech.
 

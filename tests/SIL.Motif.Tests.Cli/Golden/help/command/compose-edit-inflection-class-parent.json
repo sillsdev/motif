@@ -2,7 +2,7 @@
   "kind": "command",
   "code": "compose-edit-inflection-class-parent",
   "slug": "compose-edit-inflection-class-parent",
-  "title": "Move an inflection class under a parent",
+  "title": "Reparent an inflection class",
   "description": "Moves an existing inflection class, with its subclasses, under another class of the same part of speech, or back to the top level, keeping its identity, stems and affix restrictions; Motif stages a Draft for a person to review and Apply. It is the FieldWorks way to say all classes except X: make X top-level, put the others under one parent, restrict the affix to the parent.",
   "usage": [
     "Usage: motif compose-edit-inflection-class-parent --draft \u003Cname\u003E --project \u003Cfwdata\u003E --intent \u0027\u003Cclosed intent JSON\u003E\u0027 [--json] [--cite-source \u003Ctext\u003E [--cite-locator \u003Ctext\u003E]]"
