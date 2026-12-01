@@ -65,7 +65,7 @@ public sealed class CorpusScreenTests(PristineProjectFixture pristine) : IDispos
         Assert.Equal(2, summary.Bands.Single(band => band.Band == "2-4").Types.MayParse);
         Assert.Equal(3, summary.Bands.Single(band => band.Band == "1").Types.Undecided + summary.Bands.Single(band => band.Band == "1").Types.CannotParse);
         Assert.Equal("interim: full parse", summary.Backend);
-        Assert.Equal("grammar-sha256", summary.Grammar.Kind);
+        Assert.Equal("parse-input-digest", summary.Grammar.Kind);
         Assert.False(summary.Reused);
         Assert.DoesNotContain("cover", summary.Statement, StringComparison.OrdinalIgnoreCase);
     }
@@ -179,6 +179,6 @@ public sealed class CorpusScreenTests(PristineProjectFixture pristine) : IDispos
             CommandOutcome<object>.Success(new CorpusScreenSummaryRepository(database).List(10))).Value as IReadOnlyList<StoredCorpusScreen>;
         var row = Assert.Single(rows!);
         Assert.Equal("interim: full parse", row.Backend);
-        Assert.Equal("grammar-sha256", row.GrammarKind);
+        Assert.Equal("parse-input-digest", row.GrammarKind);
     }
 }

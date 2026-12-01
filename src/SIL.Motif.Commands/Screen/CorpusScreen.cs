@@ -27,8 +27,8 @@ public sealed record CorpusScreenResult(CorpusScreenResponse Summary, IReadOnlyL
 /// </summary>
 public static class CorpusScreen
 {
-    /// <summary>The kind of grammar identity used until the parse-input digest (#788) is on main: the SHA-256 of the project file.</summary>
-    public const string GrammarKindFileSha = "grammar-sha256";
+    /// <summary>The kind of grammar identity: the parse-input digest of the project file and its writing-system files.</summary>
+    public const string GrammarKindParseInput = "parse-input-digest";
 
     /// <summary>The default length of <see cref="History"/>.</summary>
     public const int DefaultHistory = 50;
@@ -90,7 +90,7 @@ public static class CorpusScreen
         catch (RealizesIndexException failed) { return CommandOutcome<CorpusScreenResult>.Refused(RealizesRefusals.IndexFailed(failed.Message).Refusal); }
 
         var (types, tokens, undecided, bands) = ScreenSummarizer.Count(run.Rows, corpus);
-        var identity = new ScreenGrammarIdentity(GrammarKindFileSha, Bare(BatchInvocationEvidence.DigestFile(grammarPath)));
+        var identity = new ScreenGrammarIdentity(GrammarKindParseInput, Bare(BatchInvocationEvidence.DigestSource(grammarPath)));
         var baseline = CurrentBaselineQuery.Query(new CurrentBaselineRequest(request.ProjectPath)).Value?.Token?.SemanticSnapshotDigest;
         var notes = new List<string>(read.Value.Notes)
         {

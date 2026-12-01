@@ -30,7 +30,7 @@ public sealed record ScreenBand(
     [property: JsonRequired] ScreenCounts Tokens);
 
 /// <summary>What names the grammar a screen was run against.</summary>
-/// <param name="Kind">How the identity was made: <c>grammar-sha256</c> of the project file, until the parse-input digest (#788) lands.</param>
+/// <param name="Kind">How the identity was made: <c>parse-input-digest</c>, the SHA-256 of the project file and its writing-system files.</param>
 /// <param name="Digest">The identity itself.</param>
 public sealed record ScreenGrammarIdentity(
     [property: JsonRequired] string Kind,

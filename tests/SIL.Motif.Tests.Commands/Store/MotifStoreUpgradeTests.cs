@@ -375,7 +375,7 @@ public sealed class MotifStoreUpgradeTests : IDisposable
         using (var old = Connect(Source))
             Execute(old, """
                 INSERT INTO CorpusScreenSummaries (GrammarKind, GrammarDigest, CorpusDigest, Backend, ParserIdentity, BaselineDigest, TakenUtc, SummaryJson)
-                    VALUES ('grammar-sha256', 'g1', 'c1', 'interim: full parse', 'p1', NULL, '2026-01-01T00:00:00Z', '{"a":1}');
+                    VALUES ('parse-input-digest', 'g1', 'c1', 'interim: full parse', 'p1', NULL, '2026-01-01T00:00:00Z', '{"a":1}');
                 """);
 
         var report = MotifStoreUpgrade.Copy(Source, Path.Combine(_root, "copy.db"));
