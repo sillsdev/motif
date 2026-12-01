@@ -75,6 +75,19 @@ public sealed class RewriteEnvironmentsTests(PristineProjectFixture pristine) : 
     }
 
     [Fact]
+    public void AnEmptyCodeBesideAFilledOneDoesNotStopTheRewrite()
+    {
+        var (cache, from, k, _, _) = Project("/ \u0B95 _ #");
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            k.CodesOS.Add(cache.ServiceLocator.GetInstance<IPhCodeFactory>().Create()));
+        Assert.Equal(2, k.CodesOS.Count);
+        var plan = RewriteEnvironmentsComposer.Plan(cache, new(from, "ta-Latn"));
+        var item = Assert.Single(plan.Environments);
+        Assert.True(item.Outcome == "rewritten", item.Reason);
+        Assert.Equal("/ k _ #", item.New);
+    }
+
+    [Fact]
     public void OptionalParenthesesAreRefusedNotGuessed()
     {
         var (cache, from, _, _, _) = Project("/ ( க ) _ #");
