@@ -194,7 +194,8 @@ public static class CorpusQueryCommand
                 () => indexBuilder ?? RealizesQuery.BatchBuilder(parserPath), cacheRoot ?? RealizesParseIndexCache.DefaultRoot,
                 notice ?? (_ => { }),
                 string.IsNullOrWhiteSpace(request.GrammarPath) && realizesGrammar is null ? null
-                    : () => realizesGrammar ?? new ResidentRealizesGrammar(request.GrammarPath!, parserPath), request.Thorough, catalog is null ? null : catalog.MsasOf, request.NoWait);
+                    : () => realizesGrammar ?? new ResidentRealizesGrammar(request.GrammarPath!, parserPath), request.Thorough, catalog is null ? null : catalog.MsasOf, request.NoWait,
+                IsAllomorph: id => (catalog ?? MorphCatalog.Load(request.ProjectPath, request.GrammarPath, out _))?.HasAllomorph(id) == true);
             try { realizes = RealizesQuery.Prepare(where!, context, cancellationToken, listed); }
             catch (QueryRefusalException refused) { return CommandOutcome<CorpusFormsResponse>.Refused(refused.Refusal); }
         }
