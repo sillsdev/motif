@@ -38,6 +38,72 @@ public sealed class TrialRetirementEvidenceTests
         ParseWordEvidence after, string caseKey = "case", IReadOnlyList<ReviewAssertion>? assertions = null) =>
         (Delta(word, before, after, caseKey, assertions), before, after);
 
+    private static AfterTrialLossDeclaration.Judgement Judge(string[] lines, TrialRetirementEvidence evidence) =>
+        AfterTrialLossDeclaration.Judge(AfterTrialLossDeclaration.Parse(lines), evidence.Rows, evidence);
+
+    private static IReadOnlyList<string> Excused(string[] lines, TrialRetirementEvidence evidence) => Judge(lines, evidence).Excused;
+
+    [Fact]
+    public void ABareWordDeclaredAfterTheTrialIsExcusedWhenItLostEveryReading()
+    {
+        var a = Reading(FormA);
+        var evidence = Gather(["cat"], Case("cat", Evidence("cat", a), Evidence("cat")));
+        Assert.Equal(new[] { "cat" }, Excused(["cat"], evidence));
+    }
+
+    [Fact]
+    public void ABareWordDeclaredAfterTheTrialIsNotExcusedWhenItStillParsesAfterLosingAReading()
+    {
+        var a = Reading(FormA);
+        var b = Reading(FormB);
+        var evidence = Gather(["cat"], Case("cat", Evidence("cat", a, b), Evidence("cat", b)));
+        Assert.Empty(Excused(["cat"], evidence));
+    }
+
+    [Fact]
+    public void AWordAndAnalysisIdDeclaredAfterTheTrialExcusesAPartialLossOnlyWhenEveryLostReadingIsNamed()
+    {
+        var a = Reading(FormA);
+        var b = Reading(FormB);
+        var evidence = Gather(["cat"], Case("cat", Evidence("cat", a, b), Evidence("cat", b)));
+        Assert.Equal(new[] { "cat" }, Excused(["cat\t" + a.Signature!.Id], evidence));
+        Assert.Empty(Excused(["cat\t" + b.Signature!.Id], evidence));
+        Assert.Empty(Excused(["dog\t" + a.Signature!.Id], evidence));
+    }
+
+    [Fact]
+    public void ATypoOrAnUnmeasuredLineRefusesOnlyItsOwnWordWithAReason()
+    {
+        var a = Reading(FormA);
+        var evidence = Gather(["cat", "dog"], Case("cat", Evidence("cat", a), Evidence("cat")));
+        var judged = Judge(["cat", "dog"], evidence);
+        Assert.Equal(new[] { "cat" }, judged.Excused);
+        Assert.StartsWith("dog\tnot-measured", Assert.Single(judged.Refused), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnAnalysisIdThatWasNotLostIsRefusedWithItsReason()
+    {
+        var a = Reading(FormA);
+        var b = Reading(FormB);
+        var evidence = Gather(["cat"], Case("cat", Evidence("cat", a, b), Evidence("cat", b)));
+        var judged = Judge(["cat\t" + b.Signature!.Id], evidence);
+        Assert.Empty(judged.Excused);
+        Assert.Contains("analysis-id-not-lost", Assert.Single(judged.Refused), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ABareWordIsNotExcusedWhenAnotherMeasuredCaseOfTheSpellingLostNothing()
+    {
+        var a = Reading(FormA);
+        var evidence = Gather(["cat"], Case("cat", Evidence("cat", a), Evidence("cat"), "lost"),
+            Case("cat", Evidence("cat", a), Evidence("cat", a), "kept"));
+        var judged = Judge(["cat"], evidence);
+        Assert.Empty(judged.Excused);
+        Assert.Contains("unaffected-cases", Assert.Single(judged.Refused), StringComparison.Ordinal);
+        Assert.Equal(new[] { "cat" }, Excused(["cat\t" + a.Signature!.Id], evidence));
+    }
+
     [Fact]
     public void ADuplicateRetirementCarriesTheLostCopyCountAndTheLexiconBackedRemainder()
     {

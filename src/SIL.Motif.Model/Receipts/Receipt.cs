@@ -51,9 +51,30 @@ public sealed record Receipt(
     string EffectDigest,
     AppliedLogEntry AppliedLogEntry)
 {
+    /// <summary>The Trial gate losses an Autonomous Apply let through as declared intended; null when it waived none.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public TrialGateWaiver? TrialGateWaiver { get; init; }
+
     /// <summary>How the Proposal was applied: <c>person</c> or <c>autonomous</c>.</summary>
     public string Mode => AppliedLogEntry.Mode;
 
     /// <summary>The message recorded with the Apply: the person's, or the Proposal's label by default.</summary>
     public string Message => AppliedLogEntry.Description;
 }
+
+/// <summary>
+/// The intended losses an Autonomous Apply let through, and the saved Trial report whose gate it judged.
+/// </summary>
+/// <param name="ReportId">The report the gate was read from.</param>
+/// <param name="ReportDigest">That report's digest.</param>
+/// <param name="Losses">Each waived word.</param>
+public sealed record TrialGateWaiver(string ReportId, string ReportDigest, IReadOnlyList<WaivedLoss> Losses);
+
+/// <summary>One waived word: when it was declared, what was named and which Readings the Trial saw it lose.</summary>
+/// <param name="Word">The waived word.</param>
+/// <param name="Source"><c>start-time</c> when the Trial was queued with it, <c>after-trial</c> when declared on the saved Trial.</param>
+/// <param name="DeclaredUtc">When an after-trial declaration was first made; null for a start-time word.</param>
+/// <param name="AnalysisIds">The analysis ids the declaration named; empty for a whole-word waiver.</param>
+/// <param name="LostReadingIds">The Reading identities the Trial's retained rows show the word losing.</param>
+public sealed record WaivedLoss(string Word, string Source, string? DeclaredUtc,
+    IReadOnlyList<string> AnalysisIds, IReadOnlyList<string> LostReadingIds);

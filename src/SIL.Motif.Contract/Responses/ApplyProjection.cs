@@ -28,6 +28,13 @@ public sealed record ApplyProjection(
     [JsonPropertyName("beforeEvidence"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public BeforeEvidenceReport? BeforeEvidence { get; init; }
 
+    /// <summary>
+    /// The lost words an Autonomous Apply let through because the Trial's report declared them as intended losses;
+    /// absent when none were declared.
+    /// </summary>
+    [JsonPropertyName("waivedLosses"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? WaivedLosses { get; init; }
+
     /// <summary>Whether the applied grammar is the grammar the Trial measured; absent when the Apply had no Trial after-evidence.</summary>
     [JsonPropertyName("parity"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public GrammarParityReport? Parity { get; init; }

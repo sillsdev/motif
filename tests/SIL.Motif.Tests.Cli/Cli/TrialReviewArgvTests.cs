@@ -52,6 +52,32 @@ public sealed class TrialReviewArgvTests
     }
 
     [Fact]
+    public async Task ExpectLossOnASavedTrialNeedsRefreshReport()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "motif-cli-review-expect-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var project = Path.Combine(root, "project.fwdata");
+            File.WriteAllText(project, "");
+            var words = Path.Combine(root, "losses.txt");
+            File.WriteAllText(words, "alpha\n");
+            var start = new ProcessStartInfo(BuildOutput.Cli)
+            { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+            foreach (var argument in new[] { "proposal", "trial", "--project", project, "proposal/one", "--expect-loss", words })
+                start.ArgumentList.Add(argument);
+            start.Environment["MOTIF_DEVELOPER_COMMANDS"] = "1";
+            using var process = Process.Start(start)!;
+            var output = process.StandardOutput.ReadToEndAsync();
+            var error = process.StandardError.ReadToEndAsync();
+            await Task.WhenAll(output, error, process.WaitForExitAsync()).WaitAsync(TimeSpan.FromSeconds(60));
+            Assert.NotEqual(0, process.ExitCode);
+            Assert.Contains("--refresh-report", await output + await error, StringComparison.Ordinal);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public async Task TheSavedReportReadsWithoutDeveloperCommands()
     {
         var root = Path.Combine(Path.GetTempPath(), "motif-cli-review-user-" + Guid.NewGuid().ToString("N"));
