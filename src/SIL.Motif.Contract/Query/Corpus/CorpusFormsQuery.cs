@@ -30,12 +30,13 @@ namespace SIL.Motif.Contract.Query.Corpus;
 /// <param name="BaselineGrammarPath">A second grammar whose parse of the corpus is the baseline: the columns <c>base.parse.state</c>, <c>base.readings</c> and <c>change</c> compare <paramref name="GrammarPath"/> with it, word by word.</param>
 /// <param name="Twin">Templates that rewrite each match of the where's <c>form ~</c> regex from its groups; the twin columns describe the results.</param>
 /// <param name="Approved">A JSONL file of approved readings in the linguist-oracle format, one <c>{"type": "&lt;word&gt;", "readings": [{"gloss": "...", "class": "correct"}, ...]}</c> line per word, where a reading is approved when its <c>class</c> is <c>correct</c> and its <c>gloss</c> is the rendered morph sequence (<c>text/gloss</c> per morph joined by <c> + </c>); the answer then carries an <c>approved</c> comparison with what the grammar produces. Needs <paramref name="GrammarPath"/>.</param>
+/// <param name="NoWait">Refuse at once, naming the holder, when another query is building the parse index this one needs, instead of waiting for it.</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record CorpusFormsRequest(string CorpusPath, string? Where = null, string? QueryJson = null, string? GrammarPath = null,
     string? SegmentsPath = null, bool FoldCase = false, bool SplitHyphens = false, int? Limit = null, string? SegmentTest = null,
     string? ProjectPath = null, string? GroupBy = null, IReadOnlyList<string>? WhatIfRetire = null, bool Thorough = false, string? Sum = null, int? Sample = null,
     long? Seed = null, string? WriteWords = null, bool WithCounts = false, bool Force = false, string? CountBy = null, bool Adjacent = false, bool ByMorph = false,
-    IReadOnlyList<string>? Twin = null, string? BaselineGrammarPath = null, string? Approved = null);
+    IReadOnlyList<string>? Twin = null, string? BaselineGrammarPath = null, string? Approved = null, bool NoWait = false);
 
 /// <summary>One word of a corpus that satisfied the query.</summary>
 /// <param name="Form">The word.</param>

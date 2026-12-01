@@ -194,7 +194,7 @@ public static class CorpusQueryCommand
                 () => indexBuilder ?? RealizesQuery.BatchBuilder(parserPath), cacheRoot ?? RealizesParseIndexCache.DefaultRoot,
                 notice ?? (_ => { }),
                 string.IsNullOrWhiteSpace(request.GrammarPath) && realizesGrammar is null ? null
-                    : () => realizesGrammar ?? new ResidentRealizesGrammar(request.GrammarPath!, parserPath), request.Thorough, catalog is null ? null : catalog.MsasOf);
+                    : () => realizesGrammar ?? new ResidentRealizesGrammar(request.GrammarPath!, parserPath), request.Thorough, catalog is null ? null : catalog.MsasOf, request.NoWait);
             try { realizes = RealizesQuery.Prepare(where!, context, cancellationToken, listed); }
             catch (QueryRefusalException refused) { return CommandOutcome<CorpusFormsResponse>.Refused(refused.Refusal); }
         }
@@ -243,14 +243,14 @@ public static class CorpusQueryCommand
                 {
                     built = RealizesParseIndexCache.GetOrBuild(cacheRoot ?? RealizesParseIndexCache.DefaultRoot, request.GrammarPath!, words,
                         indexBuilder ?? RealizesQuery.BatchBuilder(parserPath), notice ?? (_ => { }), cancellationToken, request.ProjectPath,
-                        RealizesParseIndexCache.IsScratch(request.GrammarPath!));
+                        RealizesParseIndexCache.IsScratch(request.GrammarPath!), waiting: Waiting(request));
                 }
                 catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed(failed.Message); }
                 Phase(built.Built ? "index-build" : "index-load", indexStart);
                 readings = new ParsedReadings(built.Index, catalogUsed);
                 var reported = words;
                 if (twins is not null)
-                    reported = [.. words, .. BindTwins(twins, corpus, readings, catalogUsed, request.GrammarPath!, cacheRoot, indexBuilder, parserPath, notice, cancellationToken)];
+                    reported = [.. words, .. BindTwins(twins, corpus, readings, catalogUsed, request.GrammarPath!, cacheRoot, indexBuilder, parserPath, notice, cancellationToken, request.NoWait)];
                 readingsReport = readings.Report(reported, needsClasses);
                 if (comparing)
                 {
@@ -259,7 +259,7 @@ public static class CorpusQueryCommand
                     {
                         before = RealizesParseIndexCache.GetOrBuild(cacheRoot ?? RealizesParseIndexCache.DefaultRoot, request.BaselineGrammarPath!, words,
                             indexBuilder ?? RealizesQuery.BatchBuilder(parserPath), notice ?? (_ => { }), cancellationToken, request.ProjectPath,
-                            RealizesParseIndexCache.IsScratch(request.BaselineGrammarPath!));
+                            RealizesParseIndexCache.IsScratch(request.BaselineGrammarPath!), waiting: Waiting(request));
                     }
                     catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed("The baseline grammar: " + failed.Message); }
                     var beforeReadings = new ParsedReadings(before.Index, null);
@@ -385,9 +385,11 @@ public static class CorpusQueryCommand
     /// <summary>The most word types the twins may add to the corpus parse: one batch parses the ones the corpus lacks.</summary>
     internal static int MaxAbsentTwins { get; set; } = 100_000;
 
+    private static BuildWaiting? Waiting(CorpusFormsRequest request) => request.NoWait ? BuildWaiting.Default with { NoWait = true } : null;
+
     // A twin of a corpus word reads the corpus index; one the corpus lacks is parsed by a cached batch of its own.
     private static IReadOnlyList<string> BindTwins(TwinSet twins, CorpusWordList corpus, ParsedReadings readings, MorphCatalog? catalog, string grammarPath, string? cacheRoot,
-        IRealizesIndexBuilder? indexBuilder, string? parserPath, Action<string>? notice, CancellationToken cancellationToken)
+        IRealizesIndexBuilder? indexBuilder, string? parserPath, Action<string>? notice, CancellationToken cancellationToken, bool noWait = false)
     {
         var absent = twins.AbsentForms(corpus);
         if (absent.Count > MaxAbsentTwins)
@@ -401,7 +403,7 @@ public static class CorpusQueryCommand
                 // Their own folder, so a run of twin batches never evicts the corpus index.
                 var built = RealizesParseIndexCache.GetOrBuild(Path.Combine(cacheRoot ?? RealizesParseIndexCache.DefaultRoot, "twins"), grammarPath, absent,
                     indexBuilder ?? RealizesQuery.BatchBuilder(parserPath), notice ?? (_ => { }), cancellationToken,
-                    scratch: RealizesParseIndexCache.IsScratch(grammarPath));
+                    scratch: RealizesParseIndexCache.IsScratch(grammarPath), waiting: noWait ? BuildWaiting.Default with { NoWait = true } : null);
                 extra = new ParsedReadings(built.Index, catalog);
             }
             catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed(failed.Message); }

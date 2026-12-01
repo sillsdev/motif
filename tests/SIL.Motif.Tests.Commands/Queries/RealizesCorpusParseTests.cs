@@ -548,6 +548,37 @@ public sealed class RealizesCorpusParseTests : IDisposable
         finally { holderProcess.Kill(); holderProcess.WaitForExit(); }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ANoWaitQueryOrOneBehindAHolderThatStoppedReportingRefusesNamingTheHolder(bool noWait)
+    {
+        var cache = Directory.CreateDirectory(Path.Combine(_folder, "cache", RealizesParseIndexCache.ScratchFolder)).FullName;
+        if (!File.Exists(Grammar)) File.WriteAllText(Grammar, "grammar one");
+        var index = new RecordedIndex();
+        string[] words = ["tikas", "itkas"];
+        var path = Path.Combine(cache, RealizesParseIndexCache.KeyFor(Grammar, words, index.Identity));
+        using var holderProcess = System.Diagnostics.Process.Start(OperatingSystem.IsWindows() ? "ping" : "sleep", OperatingSystem.IsWindows() ? "-n 60 127.0.0.1" : "60")!;
+        try
+        {
+            using var held = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            // The holder was last heard 42 s ago, so the 10 s bound ends the wait that agreed to it.
+            File.WriteAllText(path + ".holder", Holder(holderProcess.Id, 120, 5000));
+            var waiting = noWait
+                ? new BuildWaiting(TimeSpan.FromMilliseconds(20), TimeSpan.FromMilliseconds(5)) { NoWait = true }
+                : new BuildWaiting(TimeSpan.FromMilliseconds(20), TimeSpan.FromMilliseconds(5), TimeSpan.FromSeconds(10));
+            var refusal = Assert.Throws<QueryRefusalException>(() =>
+                RealizesParseIndexCache.GetOrBuild(Path.GetDirectoryName(cache)!, Grammar, words, index, _ => { }, default, "Tamil", scratch: true, waiting: waiting));
+            Assert.Equal(RefusalCodes.QueryParseIndexBusy, refusal.Refusal.Code);
+            Assert.Contains($"pid {holderProcess.Id}", refusal.Message);
+            Assert.Contains("motif query --where x", refusal.Message);
+            Assert.Contains("120 of 5000 word types parsed", refusal.Message);
+            Assert.Contains(noWait ? "--no-wait" : "no progress", refusal.Message);
+            Assert.Equal(0, index.Builds);
+        }
+        finally { holderProcess.Kill(); holderProcess.WaitForExit(); }
+    }
+
     [Fact]
     public void OnlyALockHeldByAnotherProcessIsAWaitAndAnyOtherFailureRefusesAtOnce()
     {
