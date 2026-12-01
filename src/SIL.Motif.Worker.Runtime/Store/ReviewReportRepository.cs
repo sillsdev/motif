@@ -64,7 +64,15 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
             "SELECT ReportId FROM ReviewReports WHERE ProjectKey=$project AND ManifestDigest=$digest;",
             ("$project", publication.ProjectKey), ("$digest", publication.ManifestDigest)))
         {
-            if (existing.ExecuteScalar() is string id) return new ReviewReportId(id);
+            if (existing.ExecuteScalar() is string id)
+            {
+                // Producing a report again makes it the newest of its Trial, so Apply judges the declaration just made.
+                using var restamp = Command(connection, transaction, "UPDATE ReviewReports SET CreatedUtc=$created WHERE ReportId=$id;",
+                    ("$created", DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture)), ("$id", id));
+                restamp.ExecuteNonQuery();
+                transaction.Commit();
+                return new ReviewReportId(id);
+            }
         }
         string status;
         using (var proposal = Command(connection, transaction, "SELECT Status FROM Proposals WHERE ProposalId=$id;",
