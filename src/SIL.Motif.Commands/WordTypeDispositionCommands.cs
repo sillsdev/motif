@@ -76,7 +76,9 @@ public static class WordTypeDispositionCommands
         var inputFormat = request.InputFormat?.Trim();
         if (inputFormat is { Length: > 0 } && !DispositionFileReader.Formats.Contains(inputFormat))
             return Invalid<DisposeFromFileResponse>($"The file format must be one of: {string.Join(", ", DispositionFileReader.Formats)}.");
-        var (file, problem) = DispositionFileReader.Read(request.FilePath, string.IsNullOrEmpty(inputFormat) ? null : inputFormat);
+        var (file, problem, tooLarge) = DispositionFileReader.Read(request.FilePath, string.IsNullOrEmpty(inputFormat) ? null : inputFormat);
+        if (tooLarge)
+            return CommandOutcome<DisposeFromFileResponse>.Refused(new Refusal(RefusalCodes.DispositionFileTooLarge, FailureReason.InvalidArgument, problem!));
         if (file is null) return Invalid<DisposeFromFileResponse>(problem!);
         if (file.Rows.Count == 0)
             return Invalid<DisposeFromFileResponse>($"The file holds no rows to record ({file.Skipped} {file.Format} rows were not dispositions).");

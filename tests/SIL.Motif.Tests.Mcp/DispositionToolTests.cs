@@ -60,6 +60,16 @@ public sealed class DispositionToolTests(PristineProjectFixture pristine)
         Assert.False(dryRun.StructuredContent!.Value.GetProperty("result").GetProperty("written").GetBoolean());
         Assert.True(dryRun.StructuredContent!.Value.GetProperty("result").GetProperty("dryRun").GetBoolean());
 
+        var afterDry = await Call(context, tools, "motif_disposition_list", path);
+        Assert.Equal(0, afterDry.StructuredContent!.Value.GetProperty("result").GetProperty("total").GetInt32());
+
+        var absent = await Call(context, tools, "motif_wordform_dispose_from_file", path,
+            ("file_path", Path.Combine(Path.GetDirectoryName(path)!, "absent.tsv")));
+        Assert.True(absent.IsError);
+        var directory = await Call(context, tools, "motif_wordform_dispose_from_file", path,
+            ("file_path", Path.GetDirectoryName(path)!));
+        Assert.True(directory.IsError);
+
         var written = await Call(context, tools, "motif_wordform_dispose_from_file", path, ("file_path", file), ("recorded_by", "swh-lane"));
         Assert.True(written.StructuredContent!.Value.GetProperty("result").GetProperty("written").GetBoolean());
         var shown = await Call(context, tools, "motif_disposition_show", path, ("form", "Nairobi"));
