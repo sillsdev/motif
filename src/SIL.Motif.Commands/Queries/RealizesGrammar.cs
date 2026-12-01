@@ -43,7 +43,7 @@ internal sealed class ResidentRealizesGrammar : IRealizesGrammar
             throw new QueryRefusalException(new Refusal(RefusalCodes.QueryCorpusUnreadable, FailureReason.InvalidArgument,
                 $"The grammar '{grammarPath}' is not a file."));
         _grammarPath = Path.GetFullPath(grammarPath);
-        _stateToken = BatchInvocationEvidence.DigestFile(_grammarPath);
+        _stateToken = BatchInvocationEvidence.DigestSource(_grammarPath);
         _pool = TryWordSessions.PoolFor(executable);
         _matcher = new ResidentPhonMatcher(_pool, _grammarPath, _stateToken, _grammarPath, ParserExecutableIdentity.ReadVersion(executable));
     }

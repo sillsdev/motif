@@ -97,6 +97,19 @@ public sealed record GrammarParityReport(
 {
     /// <summary>The most differing objects listed.</summary>
     public const int ObjectLimit = 20;
+
+    /// <summary>What an equal digest does not prove, so a consumer does not read equality as more than it is.</summary>
+    [JsonPropertyName("excluded")]
+    public IReadOnlyList<string> Excluded { get; init; } = ExcludedFromDigest;
+
+    /// <summary>Inputs outside the semantic digest: the parser build, its limits, and writing-system data the parser does not read.</summary>
+    public static readonly IReadOnlyList<string> ExcludedFromDigest =
+    [
+        "parser-binary-and-version",
+        "parse-time-and-work-limits",
+        "writing-system-ldml-other-than-character-sets-and-list-order",
+        "files-outside-the-project-model",
+    ];
 }
 
 /// <summary>The declared sets an Apply used, as recorded on the gate Trial, with a digest over them.</summary>

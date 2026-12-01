@@ -28,7 +28,7 @@ public static class CliVerbCatalog
     {
         new CliVerbDescriptor("Project", "query", "query pairs", new[] { "query pairs --corpus <words.tsv|folder> --differ suffix|prefix [--x <regex>] [--having <x1,x2>] [--segments <file>] [--fold-case] [--split-hyphens] [--max-x <1-12>] [--limit <n>] [--examples <n>] [--json]" }),
         new CliVerbDescriptor("Project", "query", "query values", new[] { "query values --values classes (--project <fwdata> | --grammar <path>) [--verbose] [--json]" }),
-        new CliVerbDescriptor("Project", "query", "query corpus forms", new[] { "query corpus forms --corpus <words.tsv|folder> (forms where <expression> | forms --where <expression> | forms --query-json <file|->) [--grammar <path>] [--project <fwdata>] [--thorough] [--segments <file>] [--fold-case] [--split-hyphens] [--limit <n>] [--segment-test engine|identity] [--group-by cause|parse.state|readings|shape] [--sum tokens] [--sample <n>] [--seed <n>] [--write-words <file>] [--with-counts] [--force] [--what-if-retire <ids>] [--count-by morph-seq] [--adjacent] [--by-morph] [--twin <template>] [--baseline-grammar <path>] [--approved <file>] [--no-wait] [--json]" }),
+        new CliVerbDescriptor("Project", "query", "query corpus forms", new[] { "query corpus forms --corpus <words.tsv|folder> (forms where <expression> | forms --where <expression> | forms --query-json <file|->) [--grammar <path>] [--project <fwdata>] [--thorough] [--segments <file>] [--fold-case] [--split-hyphens] [--limit <n>] [--segment-test engine|identity] [--group-by cause|parse.state|readings|shape] [--sum tokens] [--sample <n>] [--seed <n>] [--write-words <file>] [--with-counts] [--force] [--what-if-retire <ids>] [--what-if-draft <draftName|proposalId> [--out <file>]] [--count-by morph-seq] [--adjacent] [--by-morph] [--twin <template>] [--baseline-grammar <path>] [--approved <file>] [--no-wait] [--json]" }),
         new CliVerbDescriptor("Project", "query", "query forms", new[] { "query forms --project <fwdata> [--where <selector>] [--group <columns>] [--min-count <n>] [--distinct <column>] [--fold <set>] [--examples <n>] [--ids] [--raw-letters] [--segment-test engine|identity] [--trial <id>] [--limit <n>] [--as-of baseline|<proposalId> [--sides both] [--sort [baseline.|proposal.]<column>[:desc]]] [--json] OR motif query --project <fwdata> --query-json <file|-> [--json] OR motif query --schema OR motif query stems --project <fwdata> --change <from>><to> --affixes <list> [--at final|initial] [--wordset <ids>] [--discovery <ids>] [--heldout <ids>] [--score tolerance,reliability,control,split,size] [--exception <selector>] [--members <file>] [--context <selector>] [--unit msa|stem] [--controls <n>] [--control-letters <list>] [--test-result] [--where <selector>] [--group <columns>] [--examples <n>] [--json] OR motif query <stems|uses|objects> --project <fwdata> [--where <selector>] [--group <columns>] [--min-count <n>] [--distinct <column>] [--fold <set>] [--examples <n>] [--ids] [--raw-letters] [--trial <id>] [--json] OR motif query evidence <stems|forms> --project <fwdata> (--where <selector> | --members <file>) [--change <from>><to> --affixes <list> --wordset <ids>] [--examples <n>] [--json] OR motif query saved <measure-id> --project <fwdata> [--examples <n>] [--trial <id>] [--json]" }),
         new CliVerbDescriptor("Commands", "open", "open", new[] { "open <fwdata> [--json]" }),
         new CliVerbDescriptor("Project", "hand-analysis", "hand-analysis check",
@@ -305,13 +305,13 @@ public static class CliVerbCatalog
             new[] { "dry-run --project <fwdata> <proposalId> --wait [--wait-terminal] [--wait-timeout-ms <ms>] [--no-background] [--effects] [--json]" }),
         new CliVerbDescriptor(
             "Commands", "trial", "trial",
-            new[] { "trial --project <fwdata> <proposalId> [--scope <name>] [--words <file>|--all-words] [--touched|--no-touched] [--siblings --corpus-types <file> [--siblings-max <n>] [--siblings-pattern <regex>]|--no-siblings] [--no-base-sample] [--review-set <ids>|none] [--wait [--wait-terminal] [--wait-timeout-ms <ms>] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--verbose]] [--json]" }),
+            new[] { "trial --project <fwdata> <proposalId> [--scope <name>] [--words <file>|--all-words] [--touched|--no-touched] [--siblings --corpus-types <file> [--siblings-max <n>] [--siblings-pattern <regex>]|--no-siblings] [--no-base-sample] [--review-set <ids>|none] [--wait [--wait-terminal] [--wait-timeout-ms <ms>] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--cost-top <n>] [--verbose]] [--json]" }),
         new CliVerbDescriptor(
             "Commands", "trial", "trial --wait",
             new[]
             {
                 "trial --project <fwdata> <proposalId> [--scope <name>] [--words <file>|--all-words] [--touched|--no-touched] [--siblings --corpus-types <file> [--siblings-max <n>] [--siblings-pattern <regex>]|--no-siblings] [--no-base-sample] --wait " +
-                "[--wait-terminal] [--wait-timeout-ms <ms>] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--verbose] [--json]",
+                "[--wait-terminal] [--wait-timeout-ms <ms>] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--cost-top <n>] [--verbose] [--json]",
             }),
         new CliVerbDescriptor(
             "Commands", "trial", "trial --pending",
@@ -505,7 +505,7 @@ public static class CliVerbCatalog
         new CliVerbDescriptor("Commands", "proposal trial export", "proposal trial export",
             new[] { "proposal trial export <jobId> --project <fwdata> [--at <digest>] [--cursor <c>] [--limit <n>] [--json]" }),
         new CliVerbDescriptor("Commands", "proposal trial", "proposal trial",
-            new[] { "proposal trial --project <fwdata> <proposalId> [--job <id>|--report <id>] [--detail summary|failures|full] [--section <id>] [--flag <id>] [--cursor <c>] [--limit <n>] [--json]",
+            new[] { "proposal trial --project <fwdata> <proposalId> [--job <id>|--report <id>] [--detail summary|failures|full] [--section <id>] [--flag <id>] [--cost-top <n>] [--cursor <c>] [--limit <n>] [--json]",
                 "proposal trial --project <fwdata> <proposalId> [--job <id>|--report <id>] --out <rows.jsonl> [--json]",
                 "proposal trial --project <fwdata> <proposalId> --latest [--json]",
                 "proposal trial --project <fwdata> <proposalId> [--job <id>|--report <id>] --refresh-report [--expect-loss <file>] [--expect-declared-sets <digest>] [--json]" }),
@@ -639,6 +639,7 @@ public static class CliVerbCatalog
                 "Fills the --to writing system's forms from the --from forms with an ICU transliterator such as Tamil-Latin, once, as FieldWorks' Bulk Edit,",
                 "Transduce does (--converter-rules takes a file of custom ICU transform rules; --kinds limits which kinds convert, so phoneme codes can take their own rules in a second pass): lexeme forms, allomorphs, phoneme codes and wordforms. Without --write it only counts what it would fill, skip (the target already",
                 "holds text, kept unless --overwrite, or already equals the result) and fail (the converter gave nothing). --write stages the writes in the Draft; a person Applies.",
+                "Alone, `--print-example tamil-words` (or `tamil-codes`) prints that shipped example rules file to stdout and reads no project.",
             }),
 
 

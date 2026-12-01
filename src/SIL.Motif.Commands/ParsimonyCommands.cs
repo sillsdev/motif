@@ -83,7 +83,7 @@ public static class ParsimonyCommands
                     return CommandOutcome<JobEnqueuedResponse>.Refused(new Refusal(
                         ParsimonyRefusalCodes.AssessmentBaselineMismatch, FailureReason.Refused,
                         "Parser Assessments require the exact current Baseline they measured."));
-                var sourceDigest = BatchInvocationEvidence.DigestFile(current.Baseline.FwDataPath);
+                var sourceDigest = BatchInvocationEvidence.DigestSource(current.Baseline.FwDataPath);
                 var invalid = ValidateAssessmentReferences(database, assessmentIds, current.Baseline.Token,
                     sourceDigest, proposalId: null, proposalIntentDigest: null);
                 if (invalid is not null)
@@ -186,7 +186,7 @@ public static class ParsimonyCommands
             if (assessmentIds.Count > 0)
             {
                 var invalid = ValidateAssessmentReferences(database, assessmentIds, current.Baseline.Token,
-                    BatchInvocationEvidence.DigestFile(current.Baseline.FwDataPath), proposalId: null,
+                    BatchInvocationEvidence.DigestSource(current.Baseline.FwDataPath), proposalId: null,
                     proposalIntentDigest: null);
                 if (invalid is not null)
                     return CommandOutcome<JobEnqueuedResponse>.Refused(new Refusal(

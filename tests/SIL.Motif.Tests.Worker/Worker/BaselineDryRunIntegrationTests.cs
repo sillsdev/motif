@@ -535,7 +535,7 @@ internal static class DryRunTestSupport
         var current = baselines?.GetCurrent(workspaceKey);
         if (current is not null && File.Exists(current.FwDataPath))
             source = new DryRunSourceBinding(current.Token, current.RootDirectory, current.FwDataPath,
-                "sha256:" + Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(current.FwDataPath))));
+                SIL.Motif.Host.PanGloss.BatchInvocationEvidence.DigestSource(current.FwDataPath));
         return JsonSerializer.Serialize(new DryRunJobInput(DryRunJobInput.CurrentSchemaVersion,
             FrozenProposalRevision.Create(proposalJson), [], source),
             SIL.Motif.Contract.MotifJson.CreateOptions());

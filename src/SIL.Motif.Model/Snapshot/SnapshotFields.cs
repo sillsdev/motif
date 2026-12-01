@@ -94,6 +94,12 @@ public static partial class SnapshotFields
     /// <summary>One Segment's ordered Notes: each Note's identity and its text per writing system.</summary>
     public const string TextSegmentNotes = "texts/segment/notes";
 
+    /// <summary>The default vernacular writing system's LDML main and punctuation character sets, each sorted and NFC, which Hermit Crab (valid characters) and PanGloss (exemplar characters) read; only the Baseline digest projects it.</summary>
+    public const string LangProjectWritingSystemDefaultVernacularCharacters = "writingSystems/langProject/defaultVernacularCharacters";
+
+    /// <summary>The project's current vernacular and analysis writing system tags in list order, which the parser reads default-first; only the Baseline digest projects it.</summary>
+    public const string LangProjectWritingSystemCurrentOrder = "writingSystems/langProject/currentOrder";
+
     /// <summary>The project's whole ParserParameters XML, the Hermit Crab settings every parse reads; only the Baseline digest projects it, so a change anywhere in it defeats before-parse reuse.</summary>
     public const string MoMorphDataParserParameters = "grammar/moMorphData/parserParameters";
 
@@ -133,5 +139,5 @@ public static partial class SnapshotFields
     /// only when the snapshot/effect shape changes in a way that could alter a digest for otherwise
     /// unchanged content.
     /// </summary>
-    public const string ProjectionVersion = "9";
+    public const string ProjectionVersion = "10";
 }

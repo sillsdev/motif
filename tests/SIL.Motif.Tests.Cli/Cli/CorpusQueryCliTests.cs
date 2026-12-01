@@ -123,6 +123,21 @@ public sealed class CorpusQueryCliTests : IDisposable
     }
 
     [Fact]
+    public void WhatIfDraftNeedsAGrammarAndAProjectAndOutGoesWithIt()
+    {
+        var (code, output, error) = Run("query", "--corpus", Words(), "forms", "--what-if-draft", "merge", "--json");
+        Assert.NotEqual(0, code);
+        Assert.Contains("--project", output + error);
+        var (noGrammarCode, noGrammarOutput, noGrammarError) = Run("query", "--corpus", Words(), "forms", "--what-if-draft", "merge", "--project", Write("p.fwdata", "x"), "--json");
+        Assert.NotEqual(0, noGrammarCode);
+        Assert.Contains("query.readings-needs-grammar", noGrammarOutput + noGrammarError);
+        Assert.Contains("--what-if-draft", noGrammarOutput + noGrammarError);
+        var (outCode, outOutput, outError) = Run("query", "--corpus", Words(), "forms", "--group-by", "parse.state", "--out", "x.tsv", "--json");
+        Assert.NotEqual(0, outCode);
+        Assert.Contains("what-if-draft", outOutput + outError);
+    }
+
+    [Fact]
     public void AReadingsQueryWithNeitherWhereNorFlagIsStillUsageAndAnUnknownGroupIsRefused()
     {
         Assert.Equal(1, Run("query", "--corpus", Words(), "forms").Code);

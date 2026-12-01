@@ -275,7 +275,7 @@ public sealed partial class RedundantZeroAffixRecipeAcceptanceTests(PristineProj
 
     private static BaselineToken Token(LcmCache cache) => new(cache.LangProject.Guid.ToString("D"),
         BaselineSemanticDigest.Compute(cache), BaselineSemanticDigest.ProjectionVersion,
-        DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'"), BatchInvocationEvidence.DigestFile(cache.ProjectId.Path));
+        DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'"), BatchInvocationEvidence.DigestSource(cache.ProjectId.Path));
 
     private static IReadOnlyList<string?> ParserMsaIds(RecipeVerificationRun run) => run.Assessment.Words
         .SelectMany(word => Assert.IsType<ParseWordEvidence>(word.Morphology).Analyses)

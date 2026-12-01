@@ -25,7 +25,7 @@ FieldWorks holds the meaning of a morpheme on the entry, not on its forms. So on
 | Sound environments the form occurs in (`environments`) | Its own gloss, tense or other label |
 | Inflection classes of the stems it attaches to, for an inflectional analysis (`inflectionClasses`) | Its own grammatical info or slot |
 | For an affix, the stem features and category it needs (conditions on the stem it attaches to) | A different category or meaning from the entry's other forms |
-| For a stem, a stem name tied to inflection features | A rule to apply or skip (use exception features on the analysis) |
+| For a stem, a stem name tied to inflection features (see [stem names](guide:encoding/stem-names)) | A rule to apply or skip (use exception features on the analysis) |
 | Its place in the order of the entry's forms | Anything that changes which senses it serves |
 | Being abstract (a form no word shows) | |
 

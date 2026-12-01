@@ -5,7 +5,7 @@
   "title": "Read a Trial report",
   "description": "Reads the saved report of a Proposal\u0027s Trial: red flags, incomplete cases, named losses, stopped words with their causes and second-reading holds. It reads stored evidence and does not rerun the parser. With no job id it reads the gate Trial (the newest full-sample Trial); use --latest or --job for a word-list Trial, and latestWorkingSetTrial names a newer word-list one.",
   "usage": [
-    "Usage: motif proposal trial --project \u003Cfwdata\u003E \u003CproposalId\u003E [--job \u003Cid\u003E|--report \u003Cid\u003E] [--detail summary|failures|full] [--section \u003Cid\u003E] [--flag \u003Cid\u003E] [--cursor \u003Cc\u003E] [--limit \u003Cn\u003E] [--json]",
+    "Usage: motif proposal trial --project \u003Cfwdata\u003E \u003CproposalId\u003E [--job \u003Cid\u003E|--report \u003Cid\u003E] [--detail summary|failures|full] [--section \u003Cid\u003E] [--flag \u003Cid\u003E] [--cost-top \u003Cn\u003E] [--cursor \u003Cc\u003E] [--limit \u003Cn\u003E] [--json]",
     "Usage: motif proposal trial --project \u003Cfwdata\u003E \u003CproposalId\u003E [--job \u003Cid\u003E|--report \u003Cid\u003E] --out \u003Crows.jsonl\u003E [--json]",
     "Usage: motif proposal trial --project \u003Cfwdata\u003E \u003CproposalId\u003E --latest [--json]",
     "Usage: motif proposal trial --project \u003Cfwdata\u003E \u003CproposalId\u003E [--job \u003Cid\u003E|--report \u003Cid\u003E] --refresh-report [--expect-loss \u003Cfile\u003E] [--expect-declared-sets \u003Cdigest\u003E] [--json]"

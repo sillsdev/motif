@@ -76,6 +76,38 @@ public sealed class HelpCatalogTests
         }
     }
 
+    // A redirect ends "(guide a, b)"; each name must be a topic motif_guide and motif help serve.
+    [Fact]
+    public void EveryGuideNamedInARedirectResolves()
+    {
+        var catalog = HelpCatalog.Load(System.Globalization.CultureInfo.GetCultureInfo("en"));
+        var pointers = catalog.Entries.Where(entry => entry.Redirect is not null)
+            .SelectMany(entry => Regex.Matches(entry.Redirect!, @"\(guide ([a-z\-, ]+)\)")
+                .Select(match => (entry.Code, Topics: match.Groups[1].Value.Split(", "))))
+            .ToArray();
+
+        Assert.NotEmpty(pointers);
+        foreach (var (code, topics) in pointers)
+            foreach (var topic in topics)
+                Assert.True(catalog.Find(HelpEntryKind.Guide, "encoding/" + topic) is not null,
+                    $"'{code}' points at guide '{topic}', which does not exist.");
+    }
+
+    [Theory]
+    [InlineData("compose-author-stem-name", "stem-names")]
+    [InlineData("compose-edit-stem-allomorph-stem-name", "stem-names")]
+    [InlineData("compose-author-exception-feature", "mechanism-ladder")]
+    [InlineData("compose-edit-exception-features", "mechanism-ladder")]
+    public void StemNameAndExceptionFeatureComposersPointAtTheirGuide(string verb, string topic)
+    {
+        var entry = HelpCatalog.Load(System.Globalization.CultureInfo.GetCultureInfo("en"))
+            .Find(HelpEntryKind.Command, verb)!;
+
+        Assert.Contains(topic, entry.Guides!);
+        Assert.Contains(topic, entry.Redirect!, StringComparison.Ordinal);
+        Assert.Contains(topic, entry.McpGuideLine!, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void EveryCommandWithGuidesAlsoHasAShortRedirectLine()
     {
@@ -114,6 +146,7 @@ public sealed class HelpCatalogTests
         ["compose-edit-gloss"] = "authors a short translation equivalent without encoding a grammar phenomenon",
         ["compose-edit-lexical-note"] = "authors lexical documentation without encoding a grammar phenomenon",
         ["compose-author-text"] = "adds a text to analyse, not grammar",
+        ["compose-author-wordform"] = "adds one corpus wordform, not grammar",
         ["compose-edit-text-notes"] = "replaces the Notes of existing text segments, not grammar",
         ["compose-delete-empty-sense"] = "removes an empty sense, which encodes no phenomenon",
         ["compose-edit-clitic-attachment"] = "restricts the categories a clitic attaches to, a lexical property of one analysis",
@@ -279,6 +312,7 @@ public sealed class HelpCatalogTests
                      "compose-rewrite-lexeme-form",
                      "order-allomorphs",
                      "compose-author-text",
+                     "compose-author-wordform",
                      "compose-edit-analysis-decision",
                      "compose-batch",
                  })

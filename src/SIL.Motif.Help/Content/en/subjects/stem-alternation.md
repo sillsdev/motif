@@ -8,6 +8,8 @@ Some stems have a special shape used only in certain grammatical contexts, such 
 - Create a stem name for the set of grammatical contexts where the special shape is allowed. The name carries the feature conditions. The features a stem name tests must be supplied by an affix in the word's template; otherwise the name never matches (Black §3.7).
 - Then say which stem name each alternate form uses.
 
+Black's account and the verb chain are in the guide [stem names](guide:encoding/stem-names); the choice among mechanisms is in the [mechanism ladder](guide:encoding/mechanism-ladder).
+
 ## Composers, in order
 
 1. `compose-author-alternate-form` adds the stem variant under an existing entry.

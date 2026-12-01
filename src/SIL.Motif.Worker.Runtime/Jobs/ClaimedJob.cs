@@ -124,6 +124,8 @@ public sealed class ClaimedJob
                 if (before is null) return null;
                 var detail = phase.Detail is null || StringComparer.Ordinal.Equals(phase.Detail, phase.Stage)
                     ? phase.Stage : phase.Stage + ": " + phase.Detail;
+                if (SIL.Motif.Host.PanGloss.PanGlossSlotWait.DescribeCurrentHolder() is { } holder)
+                    detail += "; held by " + holder;
                 var wait = new JobStageProgress("waiting-for-parser-slot", phase.Step, phase.Steps, detail);
                 var waitJson = JsonSerializer.Serialize(wait, MotifJson.CreateOptions());
                 var changed = _jobs.TryUpdateClaimProgress(_jobId, _capturedClaimToken, before.Version,

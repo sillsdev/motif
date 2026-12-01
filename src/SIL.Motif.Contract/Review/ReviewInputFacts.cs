@@ -87,7 +87,11 @@ public sealed record ReviewCaseSideFacts(
 /// <summary>One checkpoint's exact parser and scope identity for a work comparison.</summary>
 public sealed record ReviewWorkScope(
     string ScopeDigest, string BaselineTokenDigest, string Assessor, string? ParserDigest,
-    string? CounterSemantics, string SettingsDigest, string TokeniserDigest);
+    string? CounterSemantics, string SettingsDigest, string TokeniserDigest)
+{
+    /// <summary>The per-word parser work limit the side ran under; null when unbounded or the partitions differ.</summary>
+    public long? WorkCap { get; init; }
+}
 
 /// <summary>One case's internal work evidence; counters are never a report output field.</summary>
 public sealed record ReviewWorkCase(string CaseKey, bool Complete, long? Work);

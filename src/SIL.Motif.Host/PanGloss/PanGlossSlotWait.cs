@@ -1,0 +1,90 @@
+using System.Globalization;
+
+namespace SIL.Motif.Host.PanGloss;
+
+/// <summary>
+/// What a caller tells the machine-wide slot queue about the work it queues on its behalf: the purpose and project
+/// recorded for whoever waits behind it, and how long it will wait for the slots itself.
+/// </summary>
+public static class PanGlossSlotWait
+{
+    private static readonly AsyncLocal<Scope?> Ambient = new();
+
+    /// <summary>The caller's purpose and project, and the one deadline (a Stopwatch timestamp) for all its slot waits.</summary>
+    internal sealed record Scope(string Purpose, string ProjectPath, TimeSpan? Timeout, long? DeadlineTimestamp = null);
+
+    internal static Scope? Current => Ambient.Value;
+
+    /// <summary>
+    /// Labels every PanGloss run queued from this async flow until the returned scope is disposed.
+    /// </summary>
+    /// <param name="purpose">The verb or purpose to record, such as "trial before-assess".</param>
+    /// <param name="projectPath">The project the work is for.</param>
+    /// <param name="timeout">
+    /// The longest to wait for the slots, counted from this call across every slot wait in the scope, or null to
+    /// wait as long as it takes.
+    /// </param>
+    public static IDisposable Begin(string purpose, string projectPath, TimeSpan? timeout = null)
+    {
+        var previous = Ambient.Value;
+        Ambient.Value = new Scope(purpose, projectPath, timeout,
+            timeout is { } limit ? System.Diagnostics.Stopwatch.GetTimestamp() +
+                (long)(limit.TotalSeconds * System.Diagnostics.Stopwatch.Frequency) : null);
+        return new Restore(previous);
+    }
+
+    /// <summary>One line naming whoever holds the slots now, or null when no live holder is recorded.</summary>
+    public static string? DescribeCurrentHolder() =>
+        PanGlossSlotHolder.Read(PanGlossSlotHolder.PathFor(
+            MachinePanGlossQueue.GetDefaultSlotNames(
+                Environment.GetEnvironmentVariable(MachinePanGlossQueue.TestSlotNamespaceVariable))))
+            ?.Describe(DateTime.UtcNow);
+
+    private sealed class Restore(Scope? previous) : IDisposable
+    {
+        public void Dispose() => Ambient.Value = previous;
+    }
+}
+
+/// <summary>Decides when a waiter prints a line about the slot holder: after a delay, then only when it changes.</summary>
+internal sealed class SlotWaitReporter
+{
+    private readonly TimeSpan _delay;
+    private readonly TimeSpan _repeat;
+    private string? _lastKey;
+    private TimeSpan _lastAt;
+
+    internal SlotWaitReporter(TimeSpan delay, TimeSpan repeat)
+    {
+        _delay = delay;
+        _repeat = repeat;
+    }
+
+    /// <summary>The line to print now, or null when nothing should be printed.</summary>
+    internal string? Observe(TimeSpan waited, PanGlossSlotHolder? holder, DateTime nowUtc)
+    {
+        if (waited < _delay) return null;
+        var key = holder is null ? "unknown"
+            : string.Create(CultureInfo.InvariantCulture, $"{holder.Pid}/{holder.ProcessStartUtc.Ticks}");
+        if (_lastKey is not null && (key == _lastKey || waited - _lastAt < _repeat)) return null;
+        _lastKey = key;
+        _lastAt = waited;
+        return NoticeText(holder, nowUtc);
+    }
+
+    internal static string NoticeText(PanGlossSlotHolder? holder, DateTime nowUtc) =>
+        "motif: waiting for the machine's PanGloss parser slots; holder: " +
+        (holder?.Describe(nowUtc) ?? UnknownHolder);
+
+    internal const string UnknownHolder = "unknown holder (an older Motif, or not Motif)";
+}
+
+/// <summary>The caller's bounded wait for the machine's PanGloss slots ran out.</summary>
+internal sealed class PanGlossSlotsBusyException(string message) : Exception(message)
+{
+    internal static string MessageFor(TimeSpan waited, PanGlossSlotHolder? holder, DateTime nowUtc) =>
+        string.Create(CultureInfo.InvariantCulture,
+            $"The machine's PanGloss parser slots stayed busy for {(long)waited.TotalMilliseconds} ms; holder: ") +
+        (holder?.Describe(nowUtc) ?? SlotWaitReporter.UnknownHolder) +
+        ". Retry when it finishes or raise --wait-timeout-ms.";
+}

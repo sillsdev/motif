@@ -185,7 +185,7 @@ internal static class PhonMatchers
                 $"The grammar '{grammarPath}' is not a file."));
         var full = Path.GetFullPath(grammarPath);
         return CommandOutcome<IPhonMatcher>.Success(Resolving(new ResidentPhonMatcher(TryWordSessions.PoolFor(executable), full,
-            BatchInvocationEvidence.DigestFile(full), full, ParserExecutableIdentity.ReadVersion(executable))));
+            BatchInvocationEvidence.DigestSource(full), full, ParserExecutableIdentity.ReadVersion(executable))));
     }
 
     // Class names are checked lazily, after PanGloss answers unknown_natural_class.

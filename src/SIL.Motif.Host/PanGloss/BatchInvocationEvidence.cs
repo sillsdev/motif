@@ -103,6 +103,34 @@ public sealed record BatchInvocationEvidence(
         return "sha256:" + Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
     }
 
+    /// <summary>
+    /// The identity of a project source: its <c>.fwdata</c> bytes, then each sibling <c>WritingSystemStore/*.ldml</c>
+    /// as its name and bytes in ordinal name order. Everything the parser reads from the project is in it, so two
+    /// sources that differ in one exemplar character have different identities. A source with no LDML file has the
+    /// same identity as <see cref="DigestFile"/> of its <c>.fwdata</c>.
+    /// </summary>
+    public static string DigestSource(string fwDataPath)
+    {
+        using var hash = SHA256.Create();
+        using (var crypto = new CryptoStream(Stream.Null, hash, CryptoStreamMode.Write))
+        {
+            using (var fwData = File.OpenRead(fwDataPath)) fwData.CopyTo(crypto);
+            var store = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(fwDataPath))!, "WritingSystemStore");
+            if (Directory.Exists(store))
+                foreach (var file in Directory.EnumerateFiles(store, "*.ldml", SearchOption.TopDirectoryOnly)
+                             .OrderBy(path => Path.GetFileName(path), StringComparer.Ordinal))
+                {
+                    var name = System.Text.Encoding.UTF8.GetBytes(Path.GetFileName(file));
+                    var bytes = File.ReadAllBytes(file);
+                    crypto.Write(BitConverter.GetBytes((long)name.Length));
+                    crypto.Write(name);
+                    crypto.Write(BitConverter.GetBytes((long)bytes.Length));
+                    crypto.Write(bytes);
+                }
+        }
+        return "sha256:" + Convert.ToHexString(hash.Hash!).ToLowerInvariant();
+    }
+
     /// <summary>Reads the exact parser input rows when their retained bytes still match the invocation.</summary>
     public static IReadOnlyList<string>? ReadVerifiedWords(BatchInvocationEvidence invocation)
     {

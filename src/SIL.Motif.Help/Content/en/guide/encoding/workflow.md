@@ -9,7 +9,7 @@ Start by learning what the saved project and words already show. Make one small 
   recorded path for other calls.
 - Read `motif_overview`, then `motif_grammar` and `motif_lexicon` for the relevant objects and forms.
 - Use `motif_word` for the linguist's recorded analysis and `motif_try_word` to see how the current grammar handles a form.
-- Read the guide for the phenomenon: `motif_guide` over MCP, or `motif help guide:encoding/<topic> --full` from the CLI (`motif help` lists the topics). Check whether Motif has a composer for every object the encoding needs.
+- Read the guide for the phenomenon: `motif_guide` over MCP, or `motif help guide:encoding/<topic> --full` from the CLI (`motif help` lists the topics). Check whether Motif has a composer for every object the encoding needs. When a parse is wrong, choose the mechanism in the order of the [mechanism ladder](guide:encoding/mechanism-ladder); a stem form chosen by inflection features takes a [stem name](guide:encoding/stem-names).
 
 ## Draft one small Proposal
 
@@ -30,7 +30,7 @@ A form that may surface either way takes a third analysis with no tag. A whole-w
 
 ## Name an object by its form, not its id
 
-An id is a GUID, and an object a Proposal creates gets a new one every time that Proposal is composed, so a plan written against one project (a private copy, say) names ids that do not exist in another (the live project). Any string in an intent that starts with `lookup:` is read as a name and replaced by the id of the object in the project the Draft is composed against, including one an earlier step of the same Draft created: `lookup:entry:ika-` (an entry by lexeme form, with the affix hyphen to pick the affix; add `|gloss` to separate homographs), `lookup:sense:FORM|GLOSS`, `lookup:msa:FORM|GLOSS` (the sense's grammatical info), `lookup:phoneme:GRAPHEME`, `lookup:category:NAME`, `lookup:phonological-feature:NAME` and `lookup:phonological-feature-value:FEATURE|VALUE`. Phonological feature and value names or abbreviations match exactly in the default analysis writing system. A name that matches nothing, or more than one object, is refused with the ids of the objects it matched. Stored Drafts keep the resolved ids, so a Draft replays the same way afterwards.
+An id is a GUID, and an object a Proposal creates gets a new one every time that Proposal is composed, so a plan written against one project (a private copy, say) names ids that do not exist in another (the live project). Any string in an intent that starts with `lookup:` is read as a name and replaced by the id of the object in the project the Draft is composed against, including one an earlier step of the same Draft created: `lookup:entry:ika-` (an entry by lexeme form, with the affix hyphen to pick the affix; add `|gloss` to separate homographs), `lookup:sense:FORM|GLOSS`, `lookup:msa:FORM|GLOSS` (the sense's grammatical info), `lookup:phoneme:GRAPHEME`, `lookup:category:NAME`, `lookup:phonological-feature:NAME`, `lookup:phonological-feature-value:FEATURE|VALUE` and `lookup:wordform:FORM|WS` (the wordform with that NFD form in that writing system tag; the default vernacular when `|WS` is left out). Phonological feature and value names or abbreviations match exactly in the default analysis writing system. A name that matches nothing, or more than one object, is refused with the ids of the objects it matched. Stored Drafts keep the resolved ids, so a Draft replays the same way afterwards.
 
 ## Try it, then ask or defer
 

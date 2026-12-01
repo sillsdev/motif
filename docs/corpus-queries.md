@@ -69,6 +69,10 @@ motif query corpus forms --corpus words.tsv forms where 'parse.state = none and 
 
 `--what-if-retire <id>[,<id>...]` takes ids as `entry:`, `msa:` or `form:`. For the matching words it reports how many lose every reading and how many keep some, with type and token totals. It is an estimate read from the cached parse and is labelled as one. Confirm it with a Trial. An unknown id is refused, never answered with zero.
 
+## What a Draft's structural change would lose: `--what-if-draft`
+
+`--what-if-draft <draftName|proposalId> --project <fwdata>` reads a Draft's operations from the project's store and maps each to the objects it changes, then reads the cached corpus parse of every word. Retiring an entry, analysis or allomorph and removing a slot are exact: a word is lost when every reading uses a changed object and reduced when some do not. Other operations that name an entry, analysis, allomorph, slot, template or inflection class (a class merge, for one) give candidates (needs parse): the words whose readings use something under the changed object. A compound rule edit gives the words with two or more stems. An operation the parse cannot speak to is listed as `not-analysed`. The answer has one row per operation, totals and a capped word list; `--out <file>` writes every affected word. The full description is in the `query-corpus-forms` Help page.
+
 ## Compare two grammars: `--baseline-grammar`
 
 `--baseline-grammar <path>` parses the corpus with a second grammar, usually the original of a scratch copy, and compares it word by word with `--grammar`. The `change` column takes the values `gained`, `lost`, `more-readings`, `fewer-readings`, `readings-changed`, `same` and `unknown`.

@@ -161,7 +161,7 @@ internal sealed class EvidenceBundlePipeline
     }
 
     /// <summary>The cached digest of the project file, so an unchanged frozen project is hashed once.</summary>
-    public string ProjectDigest(string path) => _digests.Of(path);
+    public string ProjectDigest(string path) => _digests.OfSource(path);
 
     /// <summary>The digest of the configured parser executable, or null when it is absent.</summary>
     /// <param name="fresh">True to read the executable through again, as the after-the-run check requires.</param>
