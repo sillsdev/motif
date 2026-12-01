@@ -241,21 +241,55 @@ public sealed class ReviewReportRepositoryTests : IDisposable
         Assert.NotNull(_repository.ReadManifest(id));
     }
 
-    [Fact]
-    public async Task NewestTrialStaysExportableWhenStoreIsOverBudget()
+    private string OtherProposal()
     {
-        var small = new ReviewReportRepository(_database, detailBudget: 1_000);
-        var first = await small.PublishAsync(Publication("first") with { EstimatedDetailBytes = 200_000 },
+        var other = CanonicalId.Mint("proposal/");
+        using var connection = _database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "INSERT INTO Proposals (ProposalId, CurrentIntentDigest, Status) VALUES ($id, 'sha256:intent', 'proposed');";
+        command.Parameters.AddWithValue("$id", other.Value);
+        command.ExecuteNonQuery();
+        return other.Value;
+    }
+
+    [Fact]
+    public async Task NewestTrialStaysExportableWhenSameProposalIsOverBudget()
+    {
+        var small = new ReviewReportRepository(_database, detailBudget: 10_000);
+        var first = await small.PublishAsync(Publication("first") with { EstimatedDetailBytes = 9_000 }, Cases(Case("a")), CancellationToken.None);
+        var second = await small.PublishAsync(Publication("second") with { EstimatedDetailBytes = 9_500 }, Cases(Case("a")), CancellationToken.None);
+        Assert.False(small.ReadManifest(first)!.DetailAvailable);
+        Assert.Contains(small.ReadManifest(first)!.Summary.Limitations, item => item.Code == ReviewReportRetention.SupersededCode);
+        Assert.True(small.ReadManifest(second)!.DetailAvailable);
+    }
+
+    [Fact]
+    public async Task NewestTrialEvictsOtherProposalsOldestDetailAndKeepsItself()
+    {
+        var small = new ReviewReportRepository(_database, detailBudget: 10_000);
+        var old = await small.PublishAsync(Publication("a") with { EstimatedDetailBytes = 9_000 }, Cases(Case("a")), CancellationToken.None);
+        var other = await small.PublishAsync(Publication("b") with { ProposalId = OtherProposal(), EstimatedDetailBytes = 9_500 },
             Cases(Case("a")), CancellationToken.None);
-        var second = await small.PublishAsync(Publication("second") with { EstimatedDetailBytes = 200_000 },
-            Cases(Case("a")), CancellationToken.None);
-        var old = small.ReadManifest(first)!;
-        Assert.False(old.DetailAvailable);
-        Assert.Contains(old.Summary.Limitations, item => item.Code == ReviewReportRetention.SupersededCode);
-        var newest = small.ReadManifest(second)!;
-        Assert.True(newest.DetailAvailable);
-        Assert.Equal(DetailAvailability.Available, newest.Summary.DetailAvailability);
-        Assert.DoesNotContain(newest.Summary.Limitations, item => item.Code == "store-budget");
+        var evicted = small.ReadManifest(old)!;
+        Assert.False(evicted.DetailAvailable);
+        var limitation = Assert.Single(evicted.Summary.Limitations, item => item.Code == "store-budget");
+        Assert.Contains("Re-run the Trial", limitation.Text);
+        Assert.True(small.ReadManifest(other)!.DetailAvailable);
+        using var connection = _database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM ReviewReportCases WHERE ReportId=$id;";
+        command.Parameters.AddWithValue("$id", old.Value);
+        Assert.Equal(0L, command.ExecuteScalar());
+    }
+
+    [Fact]
+    public async Task SingleOverBudgetReportStaysAvailableAndSaysSo()
+    {
+        var small = new ReviewReportRepository(_database, detailBudget: 100);
+        var id = await small.PublishAsync(Publication("huge") with { EstimatedDetailBytes = 5_000 }, Cases(Case("a")), CancellationToken.None);
+        var stored = small.ReadManifest(id)!;
+        Assert.True(stored.DetailAvailable);
+        Assert.Contains(stored.Summary.Limitations, item => item.Code == ReviewReportRetention.OverBudgetCode);
     }
 
     [Fact]

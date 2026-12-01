@@ -74,12 +74,22 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
         var superseded = false;
         try
         {
-            if (!released && publication.EstimatedDetailBytes > _budget - Math.Min(_budget, DetailBytesHeld(connection, transaction)) &&
-                ReviewReportRetention.Supersede(connection, transaction, publication.ProposalId,
-                    DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture)))
-                superseded = true;
+            var evictedProposals = new HashSet<string>(StringComparer.Ordinal);
+            var overBudget = false;
+            if (!released && publication.EstimatedDetailBytes > _budget - Math.Min(_budget, DetailBytesHeld(connection, transaction)))
+            {
+                var now = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture);
+                superseded = ReviewReportRetention.Supersede(connection, transaction, publication.ProposalId, now);
+                var held = DetailBytesHeld(connection, transaction);
+                evictedProposals.UnionWith(ReviewReportRetention.EvictOthers(connection, transaction, publication.ProposalId,
+                    publication.EstimatedDetailBytes, _budget, held, now));
+                overBudget = publication.EstimatedDetailBytes > _budget;
+            }
             var available = !released;
             var summary = publication.Summary with { ReportId = reportId.Value, ReportDigest = publication.ManifestDigest };
+            if (overBudget)
+                summary = summary with { Limitations = summary.Limitations.Concat([new Limitation(ReviewReportRetention.OverBudgetCode, [],
+                    "This report's detail alone exceeds the review budget, so it is kept and the store is over budget.", [])]).ToArray() };
             var summaryJson = JsonSerializer.Serialize(summary, ReviewJson.Options);
             Execute(connection, transaction, "INSERT INTO ReviewReports (ReportId,ProjectKey,ProposalId,TrialJobId,ManifestDigest,SummaryJson,SummaryDigest,InputReferencesJson,DetailAvailable,DetailBytes,CreatedUtc) VALUES ($id,$project,$proposal,$job,$manifest,$summary,$hash,$refs,$available,0,$created);",
                 ("$id", reportId.Value), ("$project", publication.ProjectKey), ("$proposal", publication.ProposalId),
@@ -225,7 +235,7 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
             {
                 ReviewReportRetention.DeleteRows(connection, transaction, reportId.Value);
                 summary = summary with { DetailAvailability = DetailAvailability.Unavailable, Page = null, Word = null, Trace = null,
-                    Limitations = summary.Limitations.Concat([new Limitation(released ? ReviewReportRetention.ReleasedCode : "store-budget", [],
+                    Limitations = summary.Limitations.Concat([new Limitation(released ? ReviewReportRetention.ReleasedCode : ReviewReportRetention.StoreBudgetCode, [],
                         released ? "Report detail was released after the Proposal decision." :
                             "Complete report detail exceeded its size estimate when this Trial finished.", [])]).ToArray() };
                 summaryJson = JsonSerializer.Serialize(summary, ReviewJson.Options);
@@ -238,6 +248,7 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
             transaction.Commit();
             committed = true;
             if (superseded) ReviewRowArtifacts.DeleteReleased(_database, publication.ProposalId);
+            foreach (var proposal in evictedProposals) ReviewRowArtifacts.DeleteReleased(_database, proposal);
             if (!available) ReviewRowArtifacts.Delete(_database, reportId.Value);
             return reportId;
         }
