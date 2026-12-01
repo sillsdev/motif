@@ -109,6 +109,50 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public async Task AppliedTrialledProposalReportsGrammarParityWithTheTrial()
+    {
+        var (path, pending) = await TriedPendingChange("parity-equal");
+        var applied = await Task.Run(() => PendingChangesWorkflow.Apply(
+            new ApplyProposalRequest(path, pending.DraftId!, pending.Revision), parserPath: FakeParser.ExecutablePath)).WaitAsync(StepBound);
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+        var parity = applied.Value!.Receipt!.Parity;
+        Assert.NotNull(parity);
+        Assert.True(parity!.Equal, parity.Reason);
+        Assert.Matches("^sha256:[0-9a-f]{64}$", parity.TrialGrammarDigest);
+        Assert.Equal(parity.TrialGrammarDigest, parity.AppliedGrammarDigest);
+        Assert.Null(parity.DifferingObjects);
+
+        var json = JsonSerializer.SerializeToElement(applied.Value.Receipt, SIL.Motif.Contract.MotifJson.CreateOptions())
+            .GetProperty("parity");
+        Assert.Equal(["trialGrammarDigest", "appliedGrammarDigest", "equal"],
+            json.EnumerateObject().Select(property => property.Name).ToArray());
+        Assert.True(json.GetProperty("equal").GetBoolean());
+    }
+
+    [Fact]
+    public async Task AGrammarThatDiffersFromTheTrialsReportsNotEqualAndNamesTheObjects()
+    {
+        var (path, pending) = await TriedPendingChange("parity-trial");
+        var (otherPath, _) = await NewPendingChange("parity-other");
+        using var database = ProjectMotifDatabase.Open(path);
+        var candidate = new AssessmentRepository(database).ListByProposal(CanonicalId.Parse(pending.DraftId!))
+            .Last(record => record.Invocation?.SourcePath is not null);
+        var other = candidate.Invocation! with
+        {
+            SourcePath = otherPath,
+            SourceBytesSha256 = "sha256:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(otherPath))),
+        };
+        using var applied = new FwDataProjectLoader().LoadCache(path);
+
+        var parity = ProposalCommands.MeasureGrammarParity(other, applied);
+
+        Assert.False(parity.Equal);
+        Assert.NotNull(parity.TrialGrammarDigest);
+        Assert.NotEqual(parity.TrialGrammarDigest, parity.AppliedGrammarDigest);
+        Assert.NotEmpty(parity.DifferingObjects!);
+    }
+
+    [Fact]
     public async Task AFailedBeforeEvidenceBindingDoesNotFailTheApplyAndIsReported()
     {
         var (path, pending) = await TriedPendingChange("bind-failure");
