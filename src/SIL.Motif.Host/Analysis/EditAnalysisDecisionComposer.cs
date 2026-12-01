@@ -80,7 +80,7 @@ public static class EditAnalysisDecisionComposer
 
     private const int IncorrectStatus = 2;
 
-    // Derived from the decision and its evidence, so the same intent on a scratch copy and on the live project agrees.
+    // Derived from the decision and its evidence, so a replay of the intent agrees.
     private static CanonicalId DecisionOperationId(string role, CanonicalId wordform, Dictionary<string, string> detail) =>
         DerivedIdentity.Derive($"decision-{role}-operation", wordform.Value,
             JsonSerializer.Serialize(detail.OrderBy(pair => pair.Key, StringComparer.Ordinal).ToArray()));
