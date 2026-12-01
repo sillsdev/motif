@@ -63,6 +63,8 @@ public sealed class GrammarProgressCommandTests : IDisposable
         });
         var coverage = Measure(response, "2");
         Assert.Equal("sha256:grammar", coverage.AsOf.Grammar);
+        Assert.StartsWith("sha256:", coverage.AsOf.ParseInputDigest);
+        Assert.StartsWith("sha256:", coverage.AsOf.Baseline);
         Assert.Equal((long)Now.Subtract(DateTimeOffset.Parse("2026-09-24T10:45:00Z")).TotalSeconds, coverage.AsOf.AgeSeconds);
     }
 

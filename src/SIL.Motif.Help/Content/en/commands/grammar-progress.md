@@ -8,7 +8,7 @@ motif grammar progress --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" --jso
 
 ## What each row says
 
-Every row has an `id`, a `name`, a structured `value`, a one-line `definition`, a `source` (the store or query it reads) and an `asOf` (what was read, the grammar identity of the parse, the Baseline, when it was recorded and how many seconds old it is). The JSON carries the schema `motif.grammar-progress.v1`.
+Every row has an `id`, a `name`, a structured `value`, a one-line `definition`, a `source` (the store or query it reads) and an `asOf` (what was read, the grammar identity of the parse, the Baseline id and the parse-input digest (the Baseline's semantic digest, which covers every parser input), when it was recorded and how many seconds old it is). The JSON carries the schema `motif.grammar-progress.v1`.
 
 `status` is one of three words:
 

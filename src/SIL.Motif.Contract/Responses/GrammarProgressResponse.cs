@@ -30,12 +30,14 @@ public static class GrammarProgressStatus
 /// <param name="Subject">What was read: the stored parse and its Assessment, the saved project, or the Trial and Apply records.</param>
 /// <param name="Grammar">The grammar identity the parse ran under (the parser's hash of the grammar source), or null when the measure reads no parse.</param>
 /// <param name="Baseline">The Baseline the data was measured against: its bundle digest, or null when none applies.</param>
+/// <param name="ParseInputDigest">The Baseline's semantic snapshot digest, which since #788 covers every parser input (exemplar characters and writing-system order included), or null when none applies.</param>
 /// <param name="MeasuredUtc">When the data was recorded, or null when it has none.</param>
 /// <param name="AgeSeconds">How old the data is at the time of the read, or null when it has no recorded time.</param>
 public sealed record GrammarProgressAsOf(
     [property: JsonRequired] string Subject,
     string? Grammar,
     string? Baseline,
+    string? ParseInputDigest,
     DateTimeOffset? MeasuredUtc,
     long? AgeSeconds);
 

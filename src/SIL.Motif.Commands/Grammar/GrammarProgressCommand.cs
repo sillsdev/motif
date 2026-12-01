@@ -80,7 +80,7 @@ public static class GrammarProgressCommand
         var measured = assessment is null ? (DateTimeOffset?)null
             : DateTimeOffset.Parse(assessment.SavedUtc, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
         var asOf = new GrammarProgressAsOf(assessment is null ? "no stored parse" : $"stored parse {assessment.AssessmentId}",
-            assessment?.GrammarSourceSha256, token?.BundleDigest, measured, measured is { } at ? Age(now, at) : null);
+            assessment?.GrammarSourceSha256, token?.BundleDigest, token?.SemanticSnapshotDigest, measured, measured is { } at ? Age(now, at) : null);
         var stale = evidence.Freshness == EvidenceFreshness.Stale;
         var status = stale ? GrammarProgressStatus.Stale : GrammarProgressStatus.Current;
         var staleReason = stale
@@ -173,7 +173,7 @@ public static class GrammarProgressCommand
         const string definition = "Ad hoc prohibitions, duplicate analyses (MSAs) within an entry, alternate forms listed per entry, and stems with no inflection class where an affix is restricted by class.";
         const string source = "The lexicon and morphological data of the project, read through LibLCM from the saved project.";
         DateTimeOffset? saved = evidence.LastFieldWorksSaveUtc;
-        var asOf = new GrammarProgressAsOf("the saved project", null, null, saved, saved is { } at ? Age(now, at) : null);
+        var asOf = new GrammarProgressAsOf("the saved project", null, null, null, saved, saved is { } at ? Age(now, at) : null);
         try
         {
             var ticks = File.GetLastWriteTimeUtc(project.FullFwDataPath).Ticks;
@@ -206,7 +206,7 @@ public static class GrammarProgressCommand
                 applied.Add((reader.GetString(0), DateTimeOffset.Parse(reader.GetString(1), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind)));
         }
         var newest = applied.Count == 0 ? (DateTimeOffset?)null : applied.Max(item => item.At);
-        var asOf = new GrammarProgressAsOf("Apply records and Trial jobs", null, null, newest, newest is { } at ? Age(now, at) : null);
+        var asOf = new GrammarProgressAsOf("Apply records and Trial jobs", null, null, null, newest, newest is { } at ? Age(now, at) : null);
 
         yield return Row("12", "Words gained per applied Proposal",
             "The median, over the last 10 applied Proposals, of the words that parsed after and not before.",
