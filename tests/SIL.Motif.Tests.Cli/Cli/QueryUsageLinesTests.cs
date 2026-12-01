@@ -86,6 +86,7 @@ public sealed class QueryUsageLinesTests : IDisposable
             "<x1,x2>" => "an,in",
             "<file>" => Path_("seg.txt", "ng"),
             "<ids>" => "msa:01a144f0-c9da-135e-d13a-f4d784e0d9f6",
+            "<draftName|proposalId>" => "my-draft",
             "<n>" or "<1-12>" => "3",
             _ => word,
         })];
