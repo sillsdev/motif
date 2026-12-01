@@ -452,7 +452,12 @@ internal sealed class TrialJobHandler
                 export = TrialExportCapture.Unpartitioned(claim.Database, input, workspaceKey, proposal.ProposalId.Value, baseline.Token,
                     baseline.FwDataPath, candidate.Scope.WordForms);
                 var records = (input.BaselineAssessmentIds ?? []).Select(id => _assessments.Get(id)).ToArray();
-                export.Before(null, records.SelectMany(item => item.Words ?? []), records.Select(item => item.Invocation));
+                // Only the Trial's own words count; a complete row wins.
+                var measured = candidate.Scope.ParsedWords.ToHashSet(StringComparer.Ordinal);
+                var beforeRows = records.SelectMany(item => item.Words ?? [])
+                    .Where(word => measured.Contains(word.Word)).GroupBy(word => word.Word, StringComparer.Ordinal)
+                    .Select(group => group.FirstOrDefault(word => !word.IsIncomplete) ?? group.First()).ToArray();
+                export.Before(null, beforeRows, records.Select(item => item.Invocation));
             }
             phases.Add(TrialPhaseNames.ScratchPrepare, candidate.PrepareSeconds);
             export?.BindCandidate(candidate.GrammarPath);

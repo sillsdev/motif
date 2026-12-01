@@ -109,6 +109,31 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine, Xunit.Ab
     }
 
     [Fact]
+    public async Task ALongerBeforeListAfterAnApplyParsesOnlyTheNewWords()
+    {
+        const string word = "reuse-longer-list";
+        var (path, pending) = await TriedPendingChange(word);
+        var applied = await Task.Run(() => PendingChangesWorkflow.Apply(
+            new ApplyProposalRequest(path, pending.DraftId!, pending.Revision), parserPath: FakeParser.ExecutablePath)).WaitAsync(StepBound);
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+        Assert.True(applied.Value!.Receipt!.Parity!.Equal);
+        Assert.True(applied.Value.Receipt.BeforeEvidence?.Bound);
+        var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path));
+        Assert.True(captured.Succeeded, captured.Refusal?.Message);
+        using var database = ProjectMotifDatabase.Open(path);
+        var bound = new BeforeAssessmentBindingRepository(database).Find(captured.Value!.Token.SemanticIdentity, AssessmentKinds.ParseTime);
+        var scope = ScopeCodec.ReadTrial(new AssessmentRepository(database).Get(bound!).ScopeJson, "test");
+
+        var before = TrialBaselines.Assess(path, [word, "reuse-brand-new"], RootFor(path), FakeParser.ExecutablePath,
+            CancellationToken.None, new TrialLimits(scope.PerWordLimit, scope.PerWordParserWorkLimit));
+
+        Assert.True(before.Succeeded, before.Refusal?.Code + ": " + before.Refusal?.Message);
+        Assert.Equal(1, before.Value!.ParseReuse!.ReusedWords);
+        Assert.Equal(1, before.Value.ParseReuse.ParsedWords);
+        Assert.Contains(bound, before.Value.AssessmentIds);
+    }
+
+    [Fact]
     public async Task AppliedTrialledProposalReportsGrammarParityWithTheTrial()
     {
         var (path, pending) = await TriedPendingChange("parity-equal");
