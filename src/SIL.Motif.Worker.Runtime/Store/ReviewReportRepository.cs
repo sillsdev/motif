@@ -37,15 +37,25 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
         "This report's detail alone exceeds the review budget, so it is kept and the store is over budget.", []);
     private readonly MotifDatabase _database = database ?? throw new ArgumentNullException(nameof(database));
 
+    /// <summary>
+    /// The SQL expression that orders a Proposal's reports by when each last became the one Apply judges: the republication
+    /// time when there is one, else the creation time. <paramref name="alias"/> is the table alias, or empty.
+    /// </summary>
+    public static string JudgedAtSql(string alias = "")
+    {
+        var prefix = alias.Length == 0 ? "" : alias + ".";
+        return $"COALESCE(json_extract({prefix}SummaryJson, '$.judgedUtc'), {prefix}CreatedUtc)";
+    }
+
     internal (string? ReportId, string? ReportDigest) FindTrialReportBinding(string jobId, string projectKey, string proposalId)
     {
         using var connection = _database.OpenConnection();
         using var transaction = connection.BeginTransaction(deferred: true);
         using var command = Command(connection, transaction,
-            """
+            $"""
             SELECT ReportId, ManifestDigest FROM ReviewReports
             WHERE TrialJobId=$job AND ProjectKey=$project AND ProposalId=$proposal
-            ORDER BY COALESCE(json_extract(SummaryJson, '$.judgedUtc'), CreatedUtc) DESC, ReportId DESC LIMIT 1;
+            ORDER BY {JudgedAtSql()} DESC, ReportId DESC LIMIT 1;
             """, ("$job", jobId), ("$project", projectKey), ("$proposal", proposalId));
         using var row = command.ExecuteReader();
         return row.Read() ? (row.GetString(0), row.GetString(1)) : (null, null);

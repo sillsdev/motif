@@ -1545,10 +1545,12 @@ public sealed record ParsimonyEvidencePin(
 /// <param name="StartTime">The words the Trial was queued with, from <c>--expect-loss</c>.</param>
 /// <param name="AfterTrial">The lines declared after the Trial, as given.</param>
 /// <param name="AfterTrialExcused">The words of <paramref name="AfterTrial"/> that the retained evidence let through.</param>
+/// <param name="AfterTrialRefused">Each declared word the evidence did not let through, as word, TAB, reason.</param>
 /// <param name="DeclaredUtc">When the after-the-Trial declaration was first made.</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record TrialLossDeclarations(
     [property: JsonRequired] IReadOnlyList<string> StartTime,
     [property: JsonRequired] IReadOnlyList<string> AfterTrial,
     [property: JsonRequired] IReadOnlyList<string> AfterTrialExcused,
+    [property: JsonRequired] IReadOnlyList<string> AfterTrialRefused,
     [property: JsonRequired] string DeclaredUtc);

@@ -3709,9 +3709,10 @@
         "startTime": { "type": "array", "items": { "type": "string" } },
         "afterTrial": { "type": "array", "items": { "type": "string" } },
         "afterTrialExcused": { "type": "array", "items": { "type": "string" } },
+        "afterTrialRefused": { "type": "array", "items": { "type": "string" } },
         "declaredUtc": { "type": "string" }
       },
-      "required": ["startTime", "afterTrial", "afterTrialExcused", "declaredUtc"],
+      "required": ["startTime", "afterTrial", "afterTrialExcused", "afterTrialRefused", "declaredUtc"],
       "additionalProperties": false
     },
     "AvailableTrialResult": {

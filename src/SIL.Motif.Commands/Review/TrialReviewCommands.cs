@@ -367,10 +367,10 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
     {
         using var connection = _database.OpenConnection();
         using var command = connection.CreateCommand();
-        command.CommandText = """
+        command.CommandText = $"""
             SELECT ReportId, ManifestDigest FROM ReviewReports
             WHERE ProjectKey=$project AND ProposalId=$proposal AND TrialJobId=$job
-            ORDER BY COALESCE(json_extract(SummaryJson, '$.judgedUtc'), CreatedUtc) DESC, ReportId DESC LIMIT 1;
+            ORDER BY {ReviewReportRepository.JudgedAtSql()} DESC, ReportId DESC LIMIT 1;
             """;
         command.Parameters.AddWithValue("$project", project);
         command.Parameters.AddWithValue("$proposal", proposal);

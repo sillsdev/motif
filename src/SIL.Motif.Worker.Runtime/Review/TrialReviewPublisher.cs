@@ -162,7 +162,8 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                 ReviewFlagId.NewWarningsOrParsimony => (facts.Findings?.AddedWarnings.Count ?? 0) +
                     (facts.Findings?.Measures.Sum(measure => measure.Limitation is null ? measure.Added.Count : 0) ?? 0), _ => 0 })).ToArray();
         var attestation = retirement.Attestation(digest);
-        var excusedAfter = AfterTrialLossDeclaration.Excused(declaredAfter, retirement.Rows, attestation?.Complete ?? false);
+        var judged = AfterTrialLossDeclaration.Judge(declaredAfter, retirement.Rows, retirement);
+        var excusedAfter = judged.Excused;
         var expectedLosses = startLosses.Concat(excusedAfter).ToArray();
         var losses = named.Losses with { RetirementAttestation = attestation };
         if (retirement.Rows.Count > 0)
@@ -182,6 +183,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             Sample = input.Sample, SampleWords = input.SampleWords, WordListDigest = input.WordListDigest,
             LossDeclarations = declaredLines.Length == 0 ? null : new TrialLossDeclarations(
                 startLosses.Order(StringComparer.Ordinal).ToArray(), declaredLines, excusedAfter.Order(StringComparer.Ordinal).ToArray(),
+                judged.Refused.Order(StringComparer.Ordinal).ToArray(),
                 DateTimeOffset.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture)) };
         report = report with { Gate = TrialGateEvaluation.GateOf(new AvailableTrialResult(report), expectedLosses,
             new TrialGateEvaluation.GateWords(losses.Words, named.BlockingStoppedWords)) };
