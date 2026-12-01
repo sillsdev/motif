@@ -25,7 +25,7 @@ internal sealed class SetCharacterClassDefinition : ComposerDefinition<SetCharac
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_set_character_class");
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_set_character_class");
 
     /// <inheritdoc />
     public override SetCharacterClassIntent Parse(JsonElement authored) =>

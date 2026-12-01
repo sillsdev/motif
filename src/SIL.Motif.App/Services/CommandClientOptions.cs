@@ -10,7 +10,7 @@ namespace SIL.Motif.App.Services;
 /// and parser; the client refuses one that names another, pinned by
 /// `ALauncherForAnotherRootOrParserIsRefused`.
 /// </param>
-/// <param name="StartGate">Holds an Assessment or Handoff before it starts, or <see langword="null"/>.</param>
+/// <param name="StartGate">Holds an Assessment before it starts, or <see langword="null"/>.</param>
 /// <param name="TimeProvider">The clock synchronous command captures use, or <see langword="null"/> for system time.</param>
 public sealed record CommandClientOptions(
     string ManagedRoot,

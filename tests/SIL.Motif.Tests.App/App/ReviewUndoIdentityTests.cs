@@ -263,7 +263,7 @@ public sealed partial class ReviewUndoRealClientTests
             var selection = new SelectionViewModel(fake);
             var workspace = new WorkspaceShellViewModel(new ProjectViewModel(fake, new NoIdentityProjectPicker()),
                 new BaselineViewModel(fake), selection, new AssessViewModel(fake, selection),
-                new FolderPicker(), new DragSource(), fake);
+                fake);
             var texts = new TextsPageModel(workspace.Context);
             await using var ownership = new WorkspaceOwnership(workspace.Context);
             await workspace.OpenRecentProjectCommand.ExecuteAsync(new RecentProjectViewModel(project.FwDataPath));

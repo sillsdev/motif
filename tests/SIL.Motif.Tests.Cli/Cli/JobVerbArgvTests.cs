@@ -408,7 +408,6 @@ public sealed class JobVerbArgvTests : IDisposable
         };
         // This suite asserts on the queue with nothing claiming it; a real kicked runner would race it.
         start.Environment[RunnerOptions.RootVariable] = _root;
-        CliProcess.EnableAdvancedAiMode(start, _root);
         start.Environment[ProcessRunnerLauncher.SuppressVariable] = "1";
         start.Environment["MOTIF_DEVELOPER_COMMANDS"] = "1";
         if (cleanupBudget is { } budget)

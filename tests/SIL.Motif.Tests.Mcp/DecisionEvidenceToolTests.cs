@@ -68,7 +68,7 @@ public sealed class DecisionEvidenceToolTests
                 subjects.Add(Stage(project, tier));
             var context = new ServerContext(project, "1.0", new NoRunnerLauncher(
                 new JobRunnerLaunchOptions(RunnerOptions.ResolveRoot(), null)), new ActivityLog(),
-                ToolProfile.Load(ShippedProfile()), TextWriter.Null, advancedAiModeEnabled: true);
+                ToolProfile.Load(ShippedProfile()), TextWriter.Null);
             var tools = MotifMcpServer.Expose(ToolProfile.Load(ShippedProfile()));
 
             var page = await Call(context, tools, project, ("cursor", SIL.Motif.Contract.Responses.ResultPaging.Cursor(1)), ("limit", 2));
@@ -103,7 +103,7 @@ public sealed class DecisionEvidenceToolTests
                     new ProjectLocator(project, "project")), project, DateTimeOffset.UtcNow);
             var context = new ServerContext(project, "1.0", new NoRunnerLauncher(
                 new JobRunnerLaunchOptions(RunnerOptions.ResolveRoot(), null)), new ActivityLog(),
-                ToolProfile.Load(ShippedProfile()), TextWriter.Null, advancedAiModeEnabled: true);
+                ToolProfile.Load(ShippedProfile()), TextWriter.Null);
 
             var result = await MotifMcpServer.CallAsync(context, MotifMcpServer.Expose(ToolProfile.Load(ShippedProfile())), Tool,
                 new Dictionary<string, JsonElement>
@@ -134,7 +134,7 @@ public sealed class DecisionEvidenceToolTests
             foreach (var tier in new[] { "undecided", "ill-formed", "ill-formed" }) Stage(project, tier);
             var context = new ServerContext(project, "1.0", new NoRunnerLauncher(
                 new JobRunnerLaunchOptions(RunnerOptions.ResolveRoot(), null)), new ActivityLog(),
-                ToolProfile.Load(ShippedProfile()), TextWriter.Null, advancedAiModeEnabled: true);
+                ToolProfile.Load(ShippedProfile()), TextWriter.Null);
             var tools = MotifMcpServer.Expose(ToolProfile.Load(ShippedProfile()));
             const string export = "motif_evidence_export";
 
@@ -197,7 +197,7 @@ public sealed class DecisionEvidenceToolTests
             for (var index = 0; index < 52; index++) Stage(project, "undecided");
             var context = new ServerContext(project, "1.0", new NoRunnerLauncher(
                 new JobRunnerLaunchOptions(RunnerOptions.ResolveRoot(), null)), new ActivityLog(),
-                ToolProfile.Load(ShippedProfile()), TextWriter.Null, advancedAiModeEnabled: true);
+                ToolProfile.Load(ShippedProfile()), TextWriter.Null);
             var tools = MotifMcpServer.Expose(ToolProfile.Load(ShippedProfile()));
 
             var result = await MotifMcpServer.CallAsync(context, tools, "motif_evidence_export",
@@ -228,7 +228,7 @@ public sealed class DecisionEvidenceToolTests
             Stage(project, "undecided");
             var context = new ServerContext(project, "1.0", new NoRunnerLauncher(
                 new JobRunnerLaunchOptions(RunnerOptions.ResolveRoot(), null)), new ActivityLog(),
-                ToolProfile.Load(ShippedProfile()), TextWriter.Null, advancedAiModeEnabled: true);
+                ToolProfile.Load(ShippedProfile()), TextWriter.Null);
             var tools = MotifMcpServer.Expose(ToolProfile.Load(ShippedProfile()));
             var limit = (System.Text.Json.Nodes.JsonObject)tools.Single(t => t.Name == Tool).Tool.InputSchema["properties"]!["limit"]!;
 

@@ -86,7 +86,7 @@ both are paragraph text and a paragraph style, which FieldWorks keeps through an
 hidden run, object link or new style can be lost. Text that does not read as the caption is ordinary authored text; a table
 whose block is deleted becomes ordinary text when FieldWorks removes the block, and `guide edit` removes it with the block.
 
-**Only an explicit action writes it.** `guide refresh-tables [GDR-n] [--query id] [--draft name]` (Advanced AI, like `guide edit`)
+**Only an explicit action writes it.** `guide refresh-tables [GDR-n] [--query id] [--draft name]` (an assistant-eligible command, like `guide edit`)
 and the window's **Save table** button run each block's `motif query corpus forms` line through the read-only evaluator and stage the
 caption and rows in the Draft Proposal as a Discussion edit (ADR 0007: a Proposal, then Apply). A block whose line is another kind,
 is refused, or has no built parse index keeps the table it has and is named in the answer. Rows that equal the saved ones are not

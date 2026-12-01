@@ -136,7 +136,7 @@ public static class CorpusCommands
         });
     }
 
-    /// <summary>Take in a whole handoff bundle written by a fetching tool.</summary>
+    /// <summary>Take in a whole corpus bundle written by a fetching tool.</summary>
     public static CommandOutcome<CorpusBundleAddedResponse> AddBundle(AddCorpusBundleRequest request)
     {
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, _) =>

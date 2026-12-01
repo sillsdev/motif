@@ -43,7 +43,7 @@ belongs to a person; ask a specific question showing the competing readings.
 
 For project authoring and authorization, defer to `motif:motif-workflow`; for a Parsimony finding’s
 recipe or ruling defer to `motif:parsimony-review`. If the required Motif tools are absent,
-explain that the person must turn on Advanced AI mode in Motif. Do not edit a project by another route.
+explain that the person must connect the Motif MCP server (`motif mcp`). Do not edit a project by another route.
 This consultant names no Motif tools and grants no project-edit authority.
 
 ## Answer for the linguist

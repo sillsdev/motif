@@ -46,7 +46,7 @@ public sealed class ProjectSwitchDraftTests(PristineProjectFixture pristine)
             var selection = new SelectionViewModel(client);
             var workspace = new WorkspaceShellViewModel(new ProjectViewModel(client, new FakeProjectPicker()),
                 new BaselineViewModel(client), selection, new AssessViewModel(client, selection),
-                new FakeFolderPicker(), new FakeDragSource(), client);
+                client);
             await workspace.SetProjectAsync(projectA);
             await workspace.Context.Changes.PutAsync(new ChangeIntent(
                 "change-a", ChangeKinds.IncorrectSpelling, "", "stored-word-a"));
@@ -105,16 +105,5 @@ public sealed class ProjectSwitchDraftTests(PristineProjectFixture pristine)
             Task.FromResult<string?>(null);
     }
 
-    private sealed class FakeFolderPicker : IHandoffFolderPicker
-    {
-        public Task<string?> PickFolderAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<string?>(null);
-    }
 
-    private sealed class FakeDragSource : IFileDragSource
-    {
-        public Task<DragDropEffects> StartDragAsync(
-            PointerPressedEventArgs trigger, IReadOnlyList<string> filePaths, DragDropEffects allowedEffects) =>
-            Task.FromResult(DragDropEffects.None);
-    }
 }

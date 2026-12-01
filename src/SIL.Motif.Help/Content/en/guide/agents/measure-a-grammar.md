@@ -34,7 +34,7 @@ The successful `assess --json` response includes the invocation identifier and t
 }
 ```
 
-Use `invocationId` when you need to create a [Handoff](cmd:handoff) for this exact retained run. The number and kinds of `measurements` can vary with the Assessor’s supported kinds; do not assume a fixed Assessment count.
+The number and kinds of `measurements` can vary with the Assessor’s supported kinds; do not assume a fixed Assessment count.
 
 Use [grammar check](cmd:grammar%20check) to check the whole grammar. [warnings](cmd:warnings) reads findings that have already been stored:
 

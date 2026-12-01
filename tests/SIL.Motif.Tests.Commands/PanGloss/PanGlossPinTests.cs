@@ -1,20 +1,18 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
-using SIL.Motif.Commands.Handoff;
 using SIL.Motif.Generator;
 using SIL.Motif.Host.PanGloss;
 using Xunit;
 
-namespace SIL.Motif.Tests.Handoff;
+namespace SIL.Motif.Tests.PanGloss;
 
 /// <summary>
-/// Checks the PanGloss release asset pin and ties Handoff links to the source tag defining its formats.
+/// Checks the PanGloss release asset pin and ties the interface source tag Motif links to the pin's own record.
 /// </summary>
 /// <remarks>
-/// A Handoff links PanGloss's format documents at a tag and the package bundles a binary from a release; if
-/// the two named different versions, a reader would be handed documents for a parser other than the one that
-/// produced the files beside them.
+/// Help links PanGloss's format documents at a tag and the package bundles a binary from a release; if the two
+/// named different versions, a reader would be handed documents for a parser other than the one in use.
 /// </remarks>
 public sealed class PanGlossPinTests
 {
@@ -40,10 +38,10 @@ public sealed class PanGlossPinTests
     }
 
     [Fact]
-    public void TheHandoffLinksPanGlossDocumentsAtTheInterfaceSourceTag()
+    public void MotifLinksPanGlossDocumentsAtTheInterfaceSourceTag()
     {
         using var document = JsonDocument.Parse(File.ReadAllText(PinPath));
-        Assert.Equal(HandoffWriter.PanGlossRef,
+        Assert.Equal(PanGlossInterfaceVersions.SourceTag,
             document.RootElement.GetProperty("interfaces").GetProperty("sourceTag").GetString());
     }
 

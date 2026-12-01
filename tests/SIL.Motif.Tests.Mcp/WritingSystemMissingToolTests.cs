@@ -28,7 +28,7 @@ public sealed class WritingSystemMissingToolTests(PristineProjectFixture pristin
         KnownProjectTestSetup.AssignUniqueTag(RunnerOptions.ResolveRoot(), path, "wsfail");
         var context = new ServerContext(path, "1.0", new NoRunnerLauncher(
             new JobRunnerLaunchOptions(RunnerOptions.ResolveRoot(), null)), new ActivityLog(), ToolProfile.Load("full"),
-            TextWriter.Null, advancedAiModeEnabled: true);
+            TextWriter.Null);
 
         CallToolResult result;
         Environment.SetEnvironmentVariable(SeamVariable, Path.GetFileName(path));
@@ -59,7 +59,7 @@ public sealed class WritingSystemMissingToolTests(PristineProjectFixture pristin
         KnownProjectTestSetup.AssignUniqueTag(RunnerOptions.ResolveRoot(), path, "wsfail");
         var context = new ServerContext(path, "1.0", new NoRunnerLauncher(
             new JobRunnerLaunchOptions(RunnerOptions.ResolveRoot(), null)), new ActivityLog(), ToolProfile.Load("full"),
-            TextWriter.Null, advancedAiModeEnabled: true);
+            TextWriter.Null);
         var tools = MotifMcpServer.Expose(ToolProfile.Load("full"));
         var project = new Dictionary<string, JsonElement> { ["project"] = JsonSerializer.SerializeToElement(path) };
         var captured = await MotifMcpServer.CallAsync(context, tools, "motif_capture_baseline", project, CancellationToken.None);
@@ -92,7 +92,7 @@ public sealed class WritingSystemMissingToolTests(PristineProjectFixture pristin
         KnownProjectTestSetup.AssignUniqueTag(RunnerOptions.ResolveRoot(), path, "wsfail");
         var context = new ServerContext(path, "1.0", new NoRunnerLauncher(
             new JobRunnerLaunchOptions(RunnerOptions.ResolveRoot(), FakeParser.ExecutablePath)), new ActivityLog(), ToolProfile.Load("full"),
-            TextWriter.Null, advancedAiModeEnabled: true, parserPath: FakeParser.ExecutablePath);
+            TextWriter.Null, parserPath: FakeParser.ExecutablePath);
         var tools = MotifMcpServer.Expose(ToolProfile.Load("full"));
         var captured = await MotifMcpServer.CallAsync(context, tools, "motif_capture_baseline",
             new Dictionary<string, JsonElement> { ["project"] = JsonSerializer.SerializeToElement(path) }, CancellationToken.None);

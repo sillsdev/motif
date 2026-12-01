@@ -32,8 +32,6 @@
             <Button.Flyout>
               <Flyout Placement="BottomEdgeAlignedRight">
                 <StackPanel Spacing="{DynamicResource Intent.Space.Compact}" MinWidth="{DynamicResource Component.TryWord.SidebarWidth}">
-                  <Button Theme="{DynamicResource BorderlessButton}" Classes="menuEntry" Content="Copy for a chat model" Click="OnCopyInstructionsClick"
-                          AutomationProperties.Name="Copy AI diagnostic instructions" />
                   <Button Theme="{DynamicResource BorderlessButton}" Classes="menuEntry" Content="Save diagnostic JSON..." Click="OnSaveClick" IsEnabled="{Binding HasDiagnosticJson}"
                           AutomationProperties.Name="Save full diagnostic JSON" />
                   <Button Theme="{DynamicResource BorderlessButton}" Classes="menuEntry" Content="Copy diagnostic JSON" Click="OnCopyJsonClick" IsEnabled="{Binding HasDiagnosticJson}"

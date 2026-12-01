@@ -50,7 +50,6 @@ public sealed class SetupRefusalViewTests
                 new BaselineViewModel(fake),
                 selection,
                 new AssessViewModel(fake, selection),
-                new FakeFolderPicker(), new FakeDragSource(),
                 fake);
             fake.DefaultSelectionHandler = (_, _) =>
                 Task.FromResult(CommandOutcome<DefaultSelectionResponse>.Refused(refusal));
@@ -103,7 +102,7 @@ public sealed class SetupRefusalViewTests
             var selection = new SelectionViewModel(fake);
             workspace = new WorkspaceShellViewModel(
                 new ProjectViewModel(fake, projectPicker), new BaselineViewModel(fake), selection,
-                new AssessViewModel(fake, selection), new FakeFolderPicker(), new FakeDragSource(), fake);
+                new AssessViewModel(fake, selection), fake);
             fake.CurrentBaselineCompletesWith(new CurrentBaselineResponse(Token, Saved, false)
             {
                 ProjectLastWriteUtc = Saved,
@@ -152,7 +151,7 @@ public sealed class SetupRefusalViewTests
             var selection = new SelectionViewModel(fake);
             workspace = new WorkspaceShellViewModel(
                 new ProjectViewModel(fake, projectPicker), new BaselineViewModel(fake), selection,
-                new AssessViewModel(fake, selection), new FakeFolderPicker(), new FakeDragSource(), fake);
+                new AssessViewModel(fake, selection), fake);
             fake.CurrentBaselineCompletesWith(new CurrentBaselineResponse(Token, Saved, false)
             {
                 ProjectLastWriteUtc = Saved,
@@ -194,16 +193,5 @@ public sealed class SetupRefusalViewTests
             Task.FromResult(PathToReturn);
     }
 
-    private sealed class FakeFolderPicker : IHandoffFolderPicker
-    {
-        public Task<string?> PickFolderAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<string?>(null);
-    }
 
-    private sealed class FakeDragSource : IFileDragSource
-    {
-        public Task<DragDropEffects> StartDragAsync(
-            PointerPressedEventArgs trigger, IReadOnlyList<string> filePaths, DragDropEffects allowedEffects) =>
-            Task.FromResult(allowedEffects);
-    }
 }

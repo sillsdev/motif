@@ -81,19 +81,10 @@ public sealed class RefusalMappingTests
     }
 
     [Fact]
-    public void AServerContextMustBeToldWhetherAdvancedAiModeIsOn()
-    {
-        var parameter = typeof(MotifMcpServer).Assembly.GetType("SIL.Motif.Mcp.ServerContext", throwOnError: true)!
-            .GetConstructors().Single().GetParameters().Single(p => p.Name == "advancedAiModeEnabled");
-
-        Assert.False(parameter.HasDefaultValue, "A context built without the user's choice must not serve tools.");
-    }
-
-    [Fact]
     public async Task AnUnknownToolIsAnErrorTheModelCanReadNotAProtocolFailure()
     {
         var context = new ServerContext("absent.fwdata", "1.0", new SIL.Motif.Commands.NoRunnerLauncher(
-            new SIL.Motif.Commands.JobRunnerLaunchOptions("root", null)), new ActivityLog(), ToolProfile.Load("full"), TextWriter.Null, advancedAiModeEnabled: true);
+            new SIL.Motif.Commands.JobRunnerLaunchOptions("root", null)), new ActivityLog(), ToolProfile.Load("full"), TextWriter.Null);
         var tools = MotifMcpServer.Expose(ToolProfile.Load("full"));
 
         var result = await MotifMcpServer.CallAsync(context, tools, "motif_apply", null, CancellationToken.None);
@@ -106,7 +97,7 @@ public sealed class RefusalMappingTests
     public async Task AnArgumentTheToolDoesNotHaveIsRefusedWithAHint()
     {
         var context = new ServerContext("absent.fwdata", "1.0", new SIL.Motif.Commands.NoRunnerLauncher(
-            new SIL.Motif.Commands.JobRunnerLaunchOptions("root", null)), new ActivityLog(), ToolProfile.Load("full"), TextWriter.Null, advancedAiModeEnabled: true);
+            new SIL.Motif.Commands.JobRunnerLaunchOptions("root", null)), new ActivityLog(), ToolProfile.Load("full"), TextWriter.Null);
         var tools = MotifMcpServer.Expose(ToolProfile.Load("full"));
         var arguments = new Dictionary<string, JsonElement> { ["force"] = JsonSerializer.SerializeToElement(true) };
 
@@ -122,7 +113,7 @@ public sealed class RefusalMappingTests
     public async Task ComposeRefusesTheOldCamelCaseAndProposalArgumentNames(string oldName)
     {
         var context = new ServerContext("absent.fwdata", "1.0", new SIL.Motif.Commands.NoRunnerLauncher(
-            new SIL.Motif.Commands.JobRunnerLaunchOptions("root", null)), new ActivityLog(), ToolProfile.Load("full"), TextWriter.Null, advancedAiModeEnabled: true);
+            new SIL.Motif.Commands.JobRunnerLaunchOptions("root", null)), new ActivityLog(), ToolProfile.Load("full"), TextWriter.Null);
         var tools = MotifMcpServer.Expose(ToolProfile.Load("full"));
         var arguments = new Dictionary<string, JsonElement>
         {
@@ -142,7 +133,7 @@ public sealed class RefusalMappingTests
     {
         var context = new ServerContext(Path.Combine(Path.GetTempPath(), "no-such-motif-project.fwdata"), "1.0",
             new SIL.Motif.Commands.NoRunnerLauncher(new SIL.Motif.Commands.JobRunnerLaunchOptions("root", null)),
-            new ActivityLog(), ToolProfile.Load("full"), TextWriter.Null, advancedAiModeEnabled: true);
+            new ActivityLog(), ToolProfile.Load("full"), TextWriter.Null);
         var tools = MotifMcpServer.Expose(ToolProfile.Load("full"));
 
         var result = await MotifMcpServer.CallAsync(context, tools, "motif_proposals", new Dictionary<string, JsonElement>

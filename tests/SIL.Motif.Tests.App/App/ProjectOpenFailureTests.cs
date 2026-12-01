@@ -30,7 +30,7 @@ public sealed class ProjectOpenFailureTests
             Task.FromException<CommandOutcome<CurrentBaselineResponse>>(new InvalidOperationException("The project could not be read.")));
         var selection = new SelectionViewModel(fake);
         var workspace = new WorkspaceShellViewModel(new ProjectViewModel(fake, picker), new BaselineViewModel(fake),
-            selection, new AssessViewModel(fake, selection), new FakeFolderPicker(), new FakeDragSource(), fake);
+            selection, new AssessViewModel(fake, selection), fake);
         var refusalShown = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         var clearedBindings = new HashSet<string>();
         workspace.PropertyChanged += OnWorkspacePropertyChanged;
@@ -76,7 +76,7 @@ public sealed class ProjectOpenFailureTests
         var selection = new SelectionViewModel(fake);
         var workspace = new WorkspaceShellViewModel(new ProjectViewModel(fake, new FakeProjectPicker()),
             new BaselineViewModel(fake), selection, new AssessViewModel(fake, selection),
-            new FakeFolderPicker(), new FakeDragSource(), fake);
+            fake);
 
         await workspace.OpenRecentProjectCommand.ExecuteAsync(new RecentProjectViewModel(ProjectA));
 
@@ -153,7 +153,7 @@ public sealed class ProjectOpenFailureTests
         var selection = new SelectionViewModel(fake);
         return new WorkspaceShellViewModel(new ProjectViewModel(fake, new FakeProjectPicker()),
             new BaselineViewModel(fake), selection, new AssessViewModel(fake, selection),
-            new FakeFolderPicker(), new FakeDragSource(), fake);
+            fake);
     }
 
     [UiThreadFact]
@@ -165,7 +165,7 @@ public sealed class ProjectOpenFailureTests
         var selection = new SelectionViewModel(fake);
         var workspace = new WorkspaceShellViewModel(new ProjectViewModel(fake, new FakeProjectPicker()),
             new BaselineViewModel(fake), selection, new AssessViewModel(fake, selection),
-            new FakeFolderPicker(), new FakeDragSource(), fake);
+            fake);
 
         await workspace.OpenRecentProjectCommand.ExecuteAsync(new RecentProjectViewModel(ProjectA));
 
@@ -186,19 +186,16 @@ public sealed class ProjectOpenFailureTests
         var selection = new SelectionViewModel(fake);
         var workspace = new WorkspaceShellViewModel(new ProjectViewModel(fake, new FakeProjectPicker()),
             new BaselineViewModel(fake), selection, new AssessViewModel(fake, selection),
-            new FakeFolderPicker(), new FakeDragSource(), fake);
-        var handoff = workspace.PageModel<SettingsPageModel>().Handoff.Handoff;
+            fake);
         workspace.Context.Diagnostics = true;
         var diagnostics = workspace.PageModel<DiagnosticsPageModel>();
 
         await workspace.OpenRecentProjectCommand.ExecuteAsync(new RecentProjectViewModel(ProjectA));
-        Assert.Equal(ProjectA, handoff.ProjectPath);
         Assert.Equal(ProjectA, workspace.Context.ProjectPath);
 
         await workspace.OpenRecentProjectCommand.ExecuteAsync(new RecentProjectViewModel(ProjectB));
 
         Assert.NotNull(workspace.OpenRefusal);
-        Assert.Null(handoff.ProjectPath);
         Assert.Null(workspace.Context.ProjectPath);
         Assert.Empty(diagnostics.Warnings.Rows);
         Assert.Empty(diagnostics.SpeedByRule.Rows);
@@ -215,16 +212,5 @@ public sealed class ProjectOpenFailureTests
             Task.FromResult(PathToReturn);
     }
 
-    private sealed class FakeFolderPicker : IHandoffFolderPicker
-    {
-        public Task<string?> PickFolderAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<string?>(null);
-    }
 
-    private sealed class FakeDragSource : IFileDragSource
-    {
-        public Task<DragDropEffects> StartDragAsync(
-            PointerPressedEventArgs trigger, IReadOnlyList<string> filePaths, DragDropEffects allowedEffects) =>
-            Task.FromResult(DragDropEffects.None);
-    }
 }

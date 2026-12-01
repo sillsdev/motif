@@ -121,20 +121,19 @@ internal sealed class ProposalDifferenceFixture
                 false, null, null, [new ProposalDifferenceSaved("difference/one", TextId, TextTitle, Reference,
                     "2026-10-31T00:00:00Z", false)], 1, 0, null, 0, true));
         var matching = WordDetailKept && !NoWordsMatch ? _words.Where(word => Matches(request, word)).ToList() : [];
-        var page = WordDetailKept ? matching.Skip(request.Offset).Take(request.Limit).ToList() : [];
+        var page = WordDetailKept ? matching.Skip(request.CursorOffset()).Take(request.Limit).ToList() : [];
         if (FirstWordEvidence is not null)
             page = [.. page.Select(word => word.Word == "word00" ? word with { Evidence = FirstWordEvidence } : word)];
-        int? next = WordDetailKept && request.Offset + page.Count < matching.Count ? request.Offset + page.Count : null;
+        var next = WordDetailKept ? ResultPaging.NextCursor(request.CursorOffset(), page.Count, matching.Count) : null;
         ProposalDifferenceOccurrencePage? places = null;
         if (WordDetailKept && request.Word is { } word)
         {
             var all = Enumerable.Range(0, PlacesPerWord)
                 .Select(index => new ProposalDifferenceOccurrencePlace("text/one", $"segment/{index}", index, index + 1))
                 .ToList();
-            var placePage = all.Skip(request.OccurrenceOffset ?? 0).Take(request.OccurrenceLimit ?? 25).ToList();
+            var placePage = all.Skip(request.CursorOffset()).Take(request.Limit).ToList();
             places = new ProposalDifferenceOccurrencePage(word, placePage, PlacesCounted ?? all.Count,
-                (request.OccurrenceOffset ?? 0) + placePage.Count < all.Count
-                    ? (request.OccurrenceOffset ?? 0) + placePage.Count : null,
+                ResultPaging.NextCursor(request.CursorOffset(), placePage.Count, all.Count),
                 PlacesCounted is null ? null : all.Count);
         }
         return CommandOutcome<ProposalDifferenceResponse>.Success(new ProposalDifferenceResponse(

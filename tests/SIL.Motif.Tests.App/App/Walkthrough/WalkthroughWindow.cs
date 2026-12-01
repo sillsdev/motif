@@ -16,7 +16,6 @@ using SIL.Motif.App;
 using SIL.Motif.App.Services;
 using SIL.Motif.App.Views;
 using SIL.Motif.Commands;
-using SIL.Motif.Commands.Preferences;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -58,13 +57,11 @@ public sealed class WalkthroughWindow : IDisposable
     private readonly string _managedRoot;
     private readonly string? _parserPath;
     private readonly ScriptedProjectPicker _projectPicker;
-    private readonly ScriptedFolderPicker _folderPicker;
-    private readonly RecordingDragSource _dragSource;
     private readonly ScriptedDiagnosticFiles _diagnosticFiles = new();
     private readonly InProcessRunnerLauncher? _ownedRunner;
 
     /// <summary>Composes the real window over <paramref name="managedRoot"/> with scripted desktop inputs.</summary>
-    /// <param name="startGate">Holds the real client's Assessment or Handoff before it starts.</param>
+    /// <param name="startGate">Holds the real client's Assessment before it starts.</param>
     /// <param name="parserPath">The parser to run; <see langword="null"/> locates the real one.</param>
     /// <param name="runnerLauncher">
     /// Starts queued work; <see langword="null"/> drains it in this process with the same root and parser.
@@ -73,15 +70,12 @@ public sealed class WalkthroughWindow : IDisposable
     /// Takes what the window copies; <see langword="null"/> keeps the headless window's own clipboard.
     /// </param>
     public WalkthroughWindow(
-        string managedRoot, string projectPath, string? folderPath = null,
+        string managedRoot, string projectPath,
         ICommandStartGate? startGate = null, TimeProvider? timeProvider = null,
-        string? parserPath = null, IJobRunnerLauncher? runnerLauncher = null, IClipboard? clipboard = null,
-        IAdvancedAiModePreferenceStore? advancedAiModePreferences = null)
+        string? parserPath = null, IJobRunnerLauncher? runnerLauncher = null, IClipboard? clipboard = null)
     {
         _managedRoot = managedRoot;
         _projectPicker = new ScriptedProjectPicker(projectPath);
-        _folderPicker = new ScriptedFolderPicker(folderPath);
-        _dragSource = new RecordingDragSource();
 
         parserPath ??= PanGlossExecutable.TryLocate();
         if (parserPath is not null && string.Equals(
@@ -97,13 +91,8 @@ public sealed class WalkthroughWindow : IDisposable
             runnerLauncher,
             timeProvider ?? TimeProvider.System,
             _projectPicker,
-            _folderPicker,
-            _dragSource,
             clipboard,
-            _diagnosticFiles)
-        {
-            AdvancedAiModePreferences = advancedAiModePreferences,
-        }, startGate);
+            _diagnosticFiles), startGate);
         Window = composition.Window;
         Workspace = composition.Workspace;
         Workspace.Context.Diagnostics = true;
@@ -115,8 +104,6 @@ public sealed class WalkthroughWindow : IDisposable
     internal string ManagedRoot => _managedRoot;
 
     public WorkspaceShellViewModel Workspace { get; }
-
-    public IReadOnlyList<string> DraggedPaths => _dragSource.Paths;
 
     /// <summary>The diagnostic open and save dialogs; an open with nothing scripted is cancelled.</summary>
     public ScriptedDiagnosticFiles DiagnosticFiles => _diagnosticFiles;
@@ -736,7 +723,6 @@ public sealed class WalkthroughWindow : IDisposable
     {
         if (page == WorkspacePage.Settings)
         {
-            SettingsTestAccess.Model(Window).ShowHandoffByCopyingFiles = true;
             if (Workspace.CurrentPage != page)
             {
                 ClickControl(FindNamed<Button>("SettingsButton"), "Settings");
@@ -820,16 +806,6 @@ public sealed class WalkthroughWindow : IDisposable
         Assert.Equal(text, textBox.Text);
     }
 
-    public void DragAllFiles()
-    {
-        var allFiles = Assert.IsType<Button>(FindByAutomationId(SIL.Motif.App.AutomationIds.DragAllHandoffFiles));
-        using var pointer = new Pointer(Pointer.GetNextFreeId(), PointerType.Mouse, isPrimary: true);
-        var args = new PointerPressedEventArgs(
-            allFiles, pointer, Window, new Point(), 0, PointerPointProperties.None, KeyModifiers.None);
-        allFiles.RaiseEvent(args);
-        Pump();
-    }
-
     public void WaitUntil(
         Func<bool> predicate, TimeSpan timeout, string why, Func<string>? failureDetail = null, int minimumPasses = 1) =>
         Wait.Until(predicate, why, timeout, () =>
@@ -842,9 +818,6 @@ public sealed class WalkthroughWindow : IDisposable
             $"Assess.Progress='{Workspace.Assess.Progress}', " +
             $"Refresh.IsRunning='{Workspace.RefreshCommand.IsRunning}', " +
             $"Overview.loaded='{Workspace.Context.Health.Overview is not null}', " +
-            $"Handoff.State='{Workspace.PageModel<SettingsPageModel>().Handoff.Handoff.State}', " +
-            $"Handoff.Refusal?.Message='{Workspace.PageModel<SettingsPageModel>().Handoff.Handoff.Refusal?.Message}', " +
-            $"Handoff.Progress='{Workspace.PageModel<SettingsPageModel>().Handoff.Handoff.Progress}', " +
             $"project='{Workspace.Project.KnownProjects.Count}' known projects, " +
             OpenFailureText.Describe(Workspace), Pump, minimumPasses);
 
@@ -930,21 +903,5 @@ public sealed class WalkthroughWindow : IDisposable
             Task.FromResult<string?>(Path);
     }
 
-    private sealed class ScriptedFolderPicker(string? path) : IHandoffFolderPicker
-    {
-        public Task<string?> PickFolderAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(path);
-    }
 
-    private sealed class RecordingDragSource : IFileDragSource
-    {
-        public List<string> Paths { get; } = [];
-
-        public Task<DragDropEffects> StartDragAsync(
-            PointerPressedEventArgs trigger, IReadOnlyList<string> filePaths, DragDropEffects allowedEffects)
-        {
-            Paths.AddRange(filePaths);
-            return Task.FromResult(allowedEffects);
-        }
-    }
 }

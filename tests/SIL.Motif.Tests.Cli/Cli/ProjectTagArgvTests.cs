@@ -207,7 +207,6 @@ public sealed class ProjectTagArgvTests : IDisposable
     private async Task<(int ExitCode, string Output, string Error)> Run(params string[] arguments)
     {
         var start = CliProcess.CreateStartInfo(_workerRoot, null, developerCommands: true, arguments: arguments);
-        CliProcess.EnableAdvancedAiMode(start, _workerRoot);
         return await CliInProcess.RunAsync(start);
     }
 

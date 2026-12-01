@@ -219,7 +219,6 @@
 
   <StaticResource x:Key="Intent.Gap.AfterGroup" ResourceKey="Primitive.Inset.0_0_8_0" />
   <StaticResource x:Key="Intent.Gap.AfterRelated" ResourceKey="Primitive.Inset.0_0_6_0" />
-  <StaticResource x:Key="Intent.Gap.BeforeGroup" ResourceKey="Primitive.Inset.0_8_0_0" />
   <StaticResource x:Key="Intent.Gap.BeforeRelated" ResourceKey="Primitive.Inset.0_6_0_0" />
   <StaticResource x:Key="Intent.Gap.CompactItem" ResourceKey="Primitive.Inset.0_0_4_4" />
 

@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Catalog;
-using SIL.Motif.Commands.Preferences;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker;
@@ -15,14 +14,6 @@ public static class CliProcess
 {
     // A hang guard, not a speed check: a loaded machine runs a real CLI slowly, so it is long and scaled.
     private static readonly TimeSpan Timeout = Wait.Scaled(TimeSpan.FromMinutes(5));
-
-    /// <summary>Enables Advanced AI mode for one CLI fixture without changing the test process's preference.</summary>
-    public static void EnableAdvancedAiMode(ProcessStartInfo start, string preferenceDirectory)
-    {
-        var path = Path.Combine(preferenceDirectory, "advanced-ai-mode-enabled.json");
-        new FileAdvancedAiModePreferenceStore(path).SetEnabled(true);
-        start.Environment[FileAdvancedAiModePreferenceStore.PathEnvironmentVariable] = path;
-    }
 
     public static ProcessStartInfo CreateStartInfo(
         string workerRoot, string? parserPath, bool developerCommands, params string[] arguments)
@@ -43,16 +34,6 @@ public static class CliProcess
         if (developerCommands)
             start.Environment[CommandSurfacePolicy.DeveloperCommandsEnvironmentVariable] = "1";
         start.Environment.Remove("FAKE_PANGLOSS_BEHAVIOUR_PATH");
-        return start;
-    }
-
-    /// <summary>Builds a CLI process with an explicitly isolated Advanced AI mode preference file.</summary>
-    public static ProcessStartInfo CreateStartInfoWithAdvancedAiModePath(
-        string workerRoot, string? parserPath, bool developerCommands, string preferencePath,
-        params string[] arguments)
-    {
-        var start = CreateStartInfo(workerRoot, parserPath, developerCommands, arguments);
-        start.Environment["MOTIF_ADVANCED_AI_MODE_PATH"] = preferencePath;
         return start;
     }
 

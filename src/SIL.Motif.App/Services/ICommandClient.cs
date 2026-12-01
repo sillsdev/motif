@@ -1,6 +1,5 @@
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Baselines;
-using SIL.Motif.Commands.Handoff;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
@@ -48,7 +47,4 @@ public partial interface ICommandClient
 
     Task<CommandOutcome<StatsCommandResponse>> StatsAsync(
         StatsRequest request, CancellationToken cancellationToken);
-
-    Task<CommandOutcome<HandoffCommandResponse>> HandoffAsync(
-        HandoffRequest request, IProgress<AssessmentProgress> progress, CancellationToken cancellationToken);
 }

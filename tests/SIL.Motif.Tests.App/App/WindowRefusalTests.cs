@@ -259,7 +259,6 @@ public sealed class WindowRefusalTests
     [InlineData(RefusalCodes.StatsParserUnavailable)]
     [InlineData(RefusalCodes.GrammarCheckParserUnavailable)]
     [InlineData(RefusalCodes.WordTraceParserUnavailable)]
-    [InlineData(RefusalCodes.HandoffParserUnavailable)]
     public void AMissingParserSaysSoAndTheDetailsNameTheFileAndPointAtTheReport(string code)
     {
         var refusal = new Refusal(code, FailureReason.Refused,

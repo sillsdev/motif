@@ -49,7 +49,7 @@ public sealed class PendingChangesWindowActivationTests(PristineProjectFixture p
         var selection = new SelectionViewModel(commands);
         var workspace = new WorkspaceShellViewModel(
             new ProjectViewModel(commands, new TestProjectPicker()), new BaselineViewModel(commands), selection,
-            new AssessViewModel(commands, selection), new TestFolderPicker(), new TestDragSource(), commands);
+            new AssessViewModel(commands, selection), commands);
         try
         {
             var openProjectCommand = workspace.Context.OpenProjectCommand;
@@ -78,16 +78,5 @@ public sealed class PendingChangesWindowActivationTests(PristineProjectFixture p
             Task.FromResult<string?>(null);
     }
 
-    private sealed class TestFolderPicker : IHandoffFolderPicker
-    {
-        public Task<string?> PickFolderAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<string?>(null);
-    }
 
-    private sealed class TestDragSource : IFileDragSource
-    {
-        public Task<DragDropEffects> StartDragAsync(PointerPressedEventArgs trigger,
-            IReadOnlyList<string> filePaths, DragDropEffects allowedEffects) =>
-            Task.FromResult(DragDropEffects.None);
-    }
 }

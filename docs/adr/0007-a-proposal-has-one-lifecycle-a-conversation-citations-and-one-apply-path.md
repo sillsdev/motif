@@ -180,7 +180,7 @@ supporting evidence silently current just because changed-object footprints did 
 ### D14. Exposure follows the shared catalog
 
 Proposal listing, review, Apply, decline, reopen and delete have Released Help; state-changing human review
-commands are HumanOnly. Trial and Trial-with-wait remain AdvancedAi for an assistant's own work, as does
+commands are HumanOnly. Trial and Trial-with-wait remain assistant-eligible for an assistant's own work, as does
 withdrawal of its own Proposal. `proposal looked-at` and Developer `apply <id>` remain Developer. No MCP
 route Applies, discards or deletes a store. The seven-tool rendering follows ADR 0009.
 

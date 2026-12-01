@@ -392,27 +392,6 @@ public sealed class TextWordsViewModelTests : IAsyncLifetime
         }, TimeSpan.FromSeconds(60));
     }
 
-    [Fact]
-    public void HandOffHelpTextExplainsWhichWordsWillBeSent()
-    {
-        AvaloniaHeadlessFixture.RunUntilComplete(async () =>
-        {
-            var (fake, _, words) = NewViewModel();
-            await words.SetProjectAsync(ProjectPath);
-            await PublishAsync(fake, new TextWordsResponse(
-                [new TextWord("kitabu", null, [new WordOccurrence(TextId, "Alpha", 1, "s", "unanalysed", null)], [], []),
-                 new TextWord("nitakupa", null, [new WordOccurrence(TextId, "Alpha", 2, "s", "unanalysed", null)], [], [])],
-                [], HasBaseline: true));
-
-
-            Assert.Equal("Tick words first.", words.HandOffCheckedWordsHelpText);
-            words.Rows[0].IsChecked = true;
-            Assert.Empty(words.HandOffCheckedWordsHelpText);
-            words.Rows[1].IsChecked = true;
-            Assert.Empty(words.HandOffCheckedWordsHelpText);
-        }, TimeSpan.FromSeconds(180));
-    }
-
     [Theory]
     [InlineData(2, 0, false, WordProjectStatus.Candidate, "Unknown")]
     [InlineData(0, 1, false, WordProjectStatus.Rejected, "Disapproved")]

@@ -3,10 +3,10 @@
   "code": "guide move",
   "slug": "guide-move",
   "title": "Move a Grammar Guide section",
-  "description": "Stages the move of one Grammar Guide section, with its subtree, under another parent or to another place among its siblings in a Draft. The section keeps its GDR-n number and its id, so links to it stay valid. Nothing reaches the FieldWorks project until a person applies the Draft. Available in Advanced AI mode.",
+  "description": "Stages the move of one Grammar Guide section, with its subtree, under another parent or to another place among its siblings in a Draft. The section keeps its GDR-n number and its id, so links to it stay valid. Nothing reaches the FieldWorks project until a person applies the Draft.",
   "usage": [
     "Usage: motif guide move --project \u003Cfwdata\u003E \u003CGDR-n\u003E [--parent \u003CGDR-n\u003E] [--after \u003CGDR-n\u003E | --before \u003CGDR-n\u003E] [--draft \u003Cname\u003E] [--json]"
   ],
-  "surface": "AdvancedAi",
+  "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/guide-move/"
 }

@@ -44,7 +44,7 @@ public sealed class UndoAfterProjectSwitchTests
         };
         var selection = new SelectionViewModel(fake);
         var context = new WorkspaceContext(selection, new AssessViewModel(fake, selection),
-            new ChangesViewModel(fake), fake, new FolderPicker(), new DragSource(), new BaselineViewModel(fake));
+            new ChangesViewModel(fake), fake, new BaselineViewModel(fake));
         await context.OpenProjectAsync(FirstProject);
 
         var group = new ReviewChangeGroupViewModel("Added", context.Changes.Items.ToArray(), context.Changes);
@@ -74,15 +74,5 @@ public sealed class UndoAfterProjectSwitchTests
             changes.Select(change => new ChangeFit(change.ChangeId, true, [])).ToArray());
     }
 
-    private sealed class FolderPicker : IHandoffFolderPicker
-    {
-        public Task<string?> PickFolderAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<string?>(null);
-    }
 
-    private sealed class DragSource : IFileDragSource
-    {
-        public Task<DragDropEffects> StartDragAsync(PointerPressedEventArgs trigger,
-            IReadOnlyList<string> filePaths, DragDropEffects allowedEffects) => Task.FromResult(allowedEffects);
-    }
 }

@@ -75,7 +75,7 @@ internal sealed class EditPhonologicalRuleDefinition : ComposerDefinition<EditPh
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_edit_phonological_rule");
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_edit_phonological_rule");
 
     /// <inheritdoc />
     public override EditPhonologicalRuleIntent Parse(JsonElement authored) =>
@@ -112,7 +112,7 @@ internal sealed class OrderPhonologicalRulesDefinition : ComposerDefinition<Orde
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_order_phonological_rules");
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_order_phonological_rules");
 
     /// <inheritdoc />
     public override OrderPhonologicalRulesIntent Parse(JsonElement authored) =>
@@ -143,7 +143,7 @@ internal sealed class SetPhonologicalRuleDisabledDefinition : ComposerDefinition
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_set_phonological_rule_disabled");
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_set_phonological_rule_disabled");
 
     /// <inheritdoc />
     public override SetPhonologicalRuleDisabledIntent Parse(JsonElement authored) =>
@@ -173,7 +173,7 @@ internal sealed class DeletePhonologicalRuleDefinition : ComposerDefinition<Dele
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_delete_phonological_rule");
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_delete_phonological_rule");
 
     /// <inheritdoc />
     public override DeletePhonologicalRuleIntent Parse(JsonElement authored) =>

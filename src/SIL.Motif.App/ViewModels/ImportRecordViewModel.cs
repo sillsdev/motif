@@ -39,13 +39,16 @@ public sealed partial class ImportRecordViewModel : ObservableObject, IDisposabl
     private int _generation;
     private bool _staging;
 
+    // The cursor that read each page shown so far; index 0 is the first page and has none.
+    private readonly List<string?> _pageCursors = [null];
+
     public ImportRecordViewModel(ICommandClient commands, string project)
     {
         _commands = commands;
         _project = project;
         PreviewCommand = new AsyncRelayCommand(() => PreviewAsync(), () => CanPreview);
         PreviousPageCommand = new AsyncRelayCommand(() => PreviewAsync(Page - 1), () => CanPreview && Page > 1);
-        NextPageCommand = new AsyncRelayCommand(() => PreviewAsync(Page + 1), () => CanPreview && Page < PageCount);
+        NextPageCommand = new AsyncRelayCommand(() => PreviewAsync(Page + 1), () => CanPreview && HasNextPage);
         StageCommand = new AsyncRelayCommand(() => StageAsync(), () => CanStage);
         CancelCommand = new RelayCommand(Cancel, () => IsBusy && !_staging);
     }
@@ -70,7 +73,7 @@ public sealed partial class ImportRecordViewModel : ObservableObject, IDisposabl
     [ObservableProperty] private Refusal? _refusal;
     [ObservableProperty] private string? _errorMessage;
     [ObservableProperty] private int _page = 1;
-    [ObservableProperty] private int _pageCount = 1;
+    [ObservableProperty] private bool _hasNextPage;
 
     /// <summary>The id of the staged Draft, for the review page to open; null until <see cref="State"/> is Staged.</summary>
     [ObservableProperty] private string? _stagedProposalId;
@@ -118,15 +121,16 @@ public sealed partial class ImportRecordViewModel : ObservableObject, IDisposabl
     }
 
     partial void OnPageChanged(int value) => NotifyCommands();
-    partial void OnPageCountChanged(int value) => NotifyCommands();
+    partial void OnHasNextPageChanged(bool value) => NotifyCommands();
 
     /// <summary>Reads the file again and shows the given page of its change set; a changed file gives a new preview.</summary>
     public Task PreviewAsync(int page = 1) =>
-        RunAsync(new RecordImportRequest(_project, FilePath, null, page), staging: false);
+        RunAsync(new RecordImportRequest(_project, FilePath, null, page > 1 && page <= _pageCursors.Count ? _pageCursors[page - 1] : null),
+            staging: false, page);
 
     /// <summary>Stages the previewed changes in a new Draft named <see cref="DraftName"/>.</summary>
     public Task StageAsync() =>
-        RunAsync(new RecordImportRequest(_project, FilePath, DraftName.Trim(), 1, Strict), staging: true);
+        RunAsync(new RecordImportRequest(_project, FilePath, DraftName.Trim(), null, Strict), staging: true, 1);
 
     /// <summary>Stops a preview in flight; a stage cannot be stopped once started, so this does nothing then.</summary>
     public void Cancel()
@@ -141,7 +145,7 @@ public sealed partial class ImportRecordViewModel : ObservableObject, IDisposabl
         if (!_staging) _running?.Cancel();
     }
 
-    private async Task RunAsync(RecordImportRequest request, bool staging)
+    private async Task RunAsync(RecordImportRequest request, bool staging, int page)
     {
         if (IsBusy || (staging ? !CanStage : !CanPreview)) return;
         var generation = ++_generation;
@@ -156,10 +160,10 @@ public sealed partial class ImportRecordViewModel : ObservableObject, IDisposabl
             if (!staging && (cancellation.IsCancellationRequested || generation != _generation)) return;
             if (!outcome.Succeeded || outcome.Value is null)
             {
-                Refuse(outcome.Refusal, keepPreview: staging || (request.Page > 1 && Preview is not null));
+                Refuse(outcome.Refusal, keepPreview: staging || (request.Cursor is not null && Preview is not null));
                 return;
             }
-            Accept(outcome.Value, staging);
+            Accept(outcome.Value, staging, page);
         }
         catch (OperationCanceledException)
         {
@@ -179,7 +183,7 @@ public sealed partial class ImportRecordViewModel : ObservableObject, IDisposabl
         }
     }
 
-    private void Accept(RecordImportResponse response, bool staging)
+    private void Accept(RecordImportResponse response, bool staging, int page)
     {
         Refusal = null;
         ErrorMessage = null;
@@ -191,15 +195,17 @@ public sealed partial class ImportRecordViewModel : ObservableObject, IDisposabl
             State = ImportRecordState.Staged;
             return;
         }
-        Show(response);
+        Show(response, page);
         State = ImportRecordState.Loaded;
     }
 
-    private void Show(RecordImportResponse response)
+    private void Show(RecordImportResponse response, int page)
     {
         Preview = response;
-        Page = response.Page;
-        PageCount = Math.Max(1, response.PageCount);
+        Page = page;
+        _pageCursors.RemoveRange(page, _pageCursors.Count - page);
+        if (response.NextCursor is { } next) _pageCursors.Add(next);
+        HasNextPage = response.NextCursor is not null;
         Operations.Clear();
         foreach (var operation in response.Operations) Operations.Add(operation);
         Refusals.Clear();
@@ -229,7 +235,8 @@ public sealed partial class ImportRecordViewModel : ObservableObject, IDisposabl
     {
         Preview = null;
         Page = 1;
-        PageCount = 1;
+        _pageCursors.RemoveRange(1, _pageCursors.Count - 1);
+        HasNextPage = false;
         Operations.Clear();
         Refusals.Clear();
     }

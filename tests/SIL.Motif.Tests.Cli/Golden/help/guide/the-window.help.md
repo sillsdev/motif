@@ -12,4 +12,4 @@ Diagnostics is off by default. Turn it on from the health details or **View → 
 
 The menu bar above the pages has **File**, **Edit**, **View**, **Tools** and **Help**. **Tools → Corpus** opens the read-only Corpus viewer in its own window; see [Corpus](guide:corpus). **Tools → Options…** opens Settings.
 
-[Settings](guide:settings) contains display preferences, project options and the optional file Handoff. For keyboard navigation, see [Keyboard shortcuts](guide:keyboard-shortcuts).
+[Settings](guide:settings) contains display preferences, and project options. For keyboard navigation, see [Keyboard shortcuts](guide:keyboard-shortcuts).

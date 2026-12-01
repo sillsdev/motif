@@ -78,7 +78,6 @@ public sealed partial record WindowRefusal
     {
         C.AssessParserUnavailable,
         C.GrammarCheckParserUnavailable,
-        C.HandoffParserUnavailable,
         C.StatsParserUnavailable,
         C.WordTraceParserUnavailable,
     };
@@ -202,15 +201,6 @@ public sealed partial record WindowRefusal
         [C.GrammarCheckTimedOut] = () => MotifAppStrings.RefusalGrammarCheckTimedOut,
         [C.GrammarCheckUnsupportedSchema] = () => ParserWrong,
 
-        [C.HandoffCancelled] = () => MotifAppStrings.RefusalHandoffCancelled,
-        [C.HandoffDestinationExists] = () => MotifAppStrings.RefusalHandoffDestinationExists,
-        [C.HandoffInvocationMismatch] = () => MotifAppStrings.RefusalHandoffInvocationMismatch,
-        [C.HandoffInvocationNotFound] = () => MotifAppStrings.RefusalHandoffInvocationNotFound,
-        [C.HandoffInvocationRequired] = () => MotifAppStrings.RefusalHandoffInvocationRequired,
-        [C.HandoffParserUnavailable] = () => ParserUnusable,
-        [C.HandoffSourceUnavailable] = () => MotifAppStrings.RefusalHandoffSourceUnavailable,
-        [C.HandoffStatisticsUnavailable] = () => MotifAppStrings.RefusalHandoffStatisticsUnavailable,
-        [C.HandoffTextNotFound] = () => MotifAppStrings.RefusalHandoffTextNotFound,
 
         [C.JobParserUnavailable] = () => MotifAppStrings.RefusalJobParserUnavailable,
         [C.JobWaitCancelled] = () => MotifAppStrings.RefusalJobWaitCancelled,

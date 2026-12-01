@@ -16,7 +16,7 @@ internal sealed class LinkVariantDefinition : ComposerDefinition<LinkVariantInte
         Field.Id("component", IdRole.Reference, required: true),
         Field.Id("variantType", IdRole.Reference, required: true));
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_link_variant");
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_link_variant");
     public override LinkVariantIntent Parse(JsonElement authored) => LinkVariantIntentParser.Parse(authored);
     public override IReadOnlyList<OperationEnvelope> Lower(ComposeContext context, LinkVariantIntent intent) =>
         LinkVariantComposer.Build(context.Cache, intent);

@@ -26,7 +26,7 @@ internal sealed class DeleteEmptySenseDefinition : ComposerDefinition<DeleteEmpt
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_delete_empty_sense");
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_delete_empty_sense");
 
     /// <inheritdoc />
     public override DeleteEmptySenseIntent Parse(JsonElement authored) => DeleteEmptySenseIntentParser.Parse(authored);

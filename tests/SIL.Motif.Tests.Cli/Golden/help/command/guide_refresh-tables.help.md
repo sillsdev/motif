@@ -16,4 +16,4 @@ motif guide refresh-tables --project Koro.fwdata GDR-4
 motif guide refresh-tables --project Koro.fwdata --query dropped-letters --draft koro-guide
 ```
 
-Availability: `guide refresh-tables` needs Advanced AI mode (`motif settings advanced-ai on`), like `guide edit`. The generated `motif_guide_refresh_tables` MCP tool takes `project` and the optional `id`, `draft` and `queryId`.
+The generated `motif_guide_refresh_tables` MCP tool takes `project` and the optional `id`, `draft` and `queryId`.

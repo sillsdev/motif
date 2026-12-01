@@ -17,9 +17,9 @@ public sealed class FindComposerCliTests : IDisposable
 
     public void Dispose() => Directory.Delete(_root, true);
 
-    private (int ExitCode, string Output, string Error) Run(string arguments, bool advancedAi = true)
+    private (int ExitCode, string Output, string Error) Run(string arguments, bool developerCommands = true)
     {
-        var result = CliInProcess.RunCommandLine(Path.Combine(_root, "machine"), FakeParser.ExecutablePath, advancedAi, arguments);
+        var result = CliInProcess.RunCommandLine(Path.Combine(_root, "machine"), FakeParser.ExecutablePath, developerCommands, arguments);
         return (result.ExitCode, result.Output, result.Error);
     }
 
@@ -68,7 +68,7 @@ public sealed class FindComposerCliTests : IDisposable
     [Fact]
     public void TheVerbWorksWhenAssistantToolsAreOff()
     {
-        var result = Run("find-composer --goal plural --json", advancedAi: false);
+        var result = Run("find-composer --goal plural --json", developerCommands: false);
 
         Assert.Equal(0, result.ExitCode);
         Assert.Equal("goal", JsonNode.Parse(result.Output)!["mode"]!.GetValue<string>());

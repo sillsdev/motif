@@ -1,5 +1,4 @@
 using SIL.Motif.Commands.Catalog;
-using SIL.Motif.Commands.Preferences;
 using SIL.Motif.Contract.Responses;
 
 namespace SIL.Motif.Mcp.Exposure;
@@ -35,24 +34,22 @@ internal sealed class ExposurePolicy
     /// <summary>The settings this policy was made for.</summary>
     public ExposureSettings Settings { get; }
 
-    /// <summary>The tools the model sees, in a stable order; none unless Advanced AI mode is on.</summary>
+    /// <summary>The tools the model sees, in a stable order.</summary>
     public IReadOnlyList<ExposedTool> Tools => _tools;
 
-    /// <summary>Server instructions for the model, or the setup text when Advanced AI mode is off.</summary>
-    public string? Instructions => Settings.Surfaces.AdvancedAiModeEnabled
-        ? Settings.Profile.Instructions
-        : FileAdvancedAiModePreferenceStore.DisabledServerInstructions;
+    /// <summary>Server instructions for the model.</summary>
+    public string? Instructions => Settings.Profile.Instructions;
 
     /// <summary>Each routed command and the exposed tool that reaches it.</summary>
     public IReadOnlyDictionary<string, CommandExposure> RouteTable { get; }
 
     /// <summary>Builds the policy for <paramref name="settings"/> over every tool the server can offer.</summary>
     public static ExposurePolicy Create(ExposureSettings settings, IReadOnlyList<AgentTool> tools) =>
-        new(settings, settings.Surfaces.AdvancedAiModeEnabled ? Select(settings.Profile, tools) : []);
+        new(settings, Select(settings.Profile, tools));
 
     /// <summary>A policy over tools already chosen, for a caller that holds the exposed list and not the profile.</summary>
     internal static ExposurePolicy ForExposed(IReadOnlyList<ExposedTool> exposed) =>
-        new(new ExposureSettings(new CommandSurfacePolicy(false, true), ToolProfile.Builtin), exposed);
+        new(new ExposureSettings(new CommandSurfacePolicy(false), ToolProfile.Builtin), exposed);
 
     /// <summary>Whether a tool in this policy reaches <paramref name="command"/>.</summary>
     public bool Exposes(string command) => RouteTable.ContainsKey(command);
@@ -66,11 +63,6 @@ internal sealed class ExposurePolicy
             ? new CommandExposure.PersonStep(command)
             : new CommandExposure.Unavailable(CommandAvailabilityFacts.For(descriptor));
     }
-
-    /// <summary>The refusal every tool call gets while Advanced AI mode is off, or <see langword="null"/> when it is on.</summary>
-    public static ToolOutcome? CallGate(bool advancedAiModeEnabled) => advancedAiModeEnabled
-        ? null
-        : ToolOutcome.Refused("advanced-ai.disabled", FailureReason.Refused, FileAdvancedAiModePreferenceStore.DisabledMessage);
 
     /// <summary>Whether an agent may ever be offered a command or composer of this surface and class.</summary>
     public static bool IsAgentEligible(CommandSurface surface, AgentClass agent) =>

@@ -134,7 +134,6 @@ public sealed partial class GrammarWarningsViewModel : ObservableObject
     private List<GrammarWarningRowViewModel> _todayResolved = [];
     private GrammarWarningRowViewModel? _selectedWarning;
     private Func<GrammarWarningRowViewModel, Task>? _reparseWords;
-    private Action<GrammarWarningRowViewModel>? _handOffWords;
     private WordRowRoutes? _wordRoutes;
     private (string? Identity, bool Open)? _reselect;
 
@@ -153,10 +152,6 @@ public sealed partial class GrammarWarningsViewModel : ObservableObject
             if (row is null) return;
             SelectedTableEntry = row;
             row.IsOpen = true;
-        });
-        HandOffCommand = new RelayCommand<GrammarWarningRowViewModel>(row =>
-        {
-            if (row is not null) _handOffWords?.Invoke(row);
         });
         ReparseCommand = new AsyncRelayCommand<GrammarWarningRowViewModel>(row =>
             row is not null && row.CanParseAgain && _reparseWords is not null
@@ -197,13 +192,11 @@ public sealed partial class GrammarWarningsViewModel : ObservableObject
     public IRelayCommand SetMostYourWordsFirstCommand { get; }
     /// <summary>Selects a finding and opens its page-owned detail panel.</summary>
     public IRelayCommand<GrammarWarningRowViewModel> OpenDetailsCommand { get; }
-    public IRelayCommand<GrammarWarningRowViewModel> HandOffCommand { get; }
     public IAsyncRelayCommand<GrammarWarningRowViewModel> ReparseCommand { get; }
 
-    public void ConfigureActions(Action<GrammarWarningRowViewModel> handOffWords,
+    public void ConfigureActions(
         Func<GrammarWarningRowViewModel, Task> reparseWords, WordRowRoutes wordRoutes)
     {
-        _handOffWords = handOffWords;
         _reparseWords = reparseWords;
         _wordRoutes = wordRoutes;
         ReparseCommand.NotifyCanExecuteChanged();

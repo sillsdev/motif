@@ -89,13 +89,6 @@ public sealed class CompileRefusalWalkthroughTests(PristineProjectFixture pristi
                 Assert.Equal(grammar.ShownRefusal.Sentence, grammar.SummaryText);
                 Capture(window, prefix + "-warnings");
 
-                window.ShowPage(WorkspacePage.Settings);
-                var handoff = window.Workspace.PageModel<SettingsPageModel>().Handoff.Handoff;
-                Assert.False(handoff.RunCommand.CanExecute(null));
-                Assert.Contains("No parse results yet: PanGloss can't use this grammar", handoff.UnavailableReason);
-                Assert.DoesNotContain("This folder holds", HandoffViewModel.DataSensitivitySentence);
-                Capture(window, prefix + "-handoff");
-
                 var trace = window.Workspace.Assess.Trace;
                 trace.SetWord("motifa");
                 await trace.TryCommand.ExecuteAsync(null);
@@ -118,7 +111,6 @@ public sealed class CompileRefusalWalkthroughTests(PristineProjectFixture pristi
                 await reopened.Workspace.Context.ReadStoredEvidenceAsync();
                 Assert.Null(reopened.Workspace.Assess.ShownRefusal);
                 Assert.Null(reopened.Workspace.Context.Evidence.Stored?.LastParserRefusal);
-                Assert.True(reopened.Workspace.PageModel<SettingsPageModel>().Handoff.Handoff.RunCommand.CanExecute(null));
                 Assert.Null(CurrentEvidenceQuery.ReadCurrentEvidence(project.FwDataPath).Value!.LastParserRefusal);
             }
         }, WalkthroughSteps.Remaining(deadline));

@@ -23,7 +23,6 @@
     <StyleInclude Source="avares://SIL.Motif.App/Tokens/Components/DifferencePanel.axaml" />
     <StyleInclude Source="avares://SIL.Motif.App/Tokens/Components/WordMorphology.axaml" />
     <StyleInclude Source="avares://SIL.Motif.App/Tokens/Components/Inspector.axaml" />
-    <StyleInclude Source="avares://SIL.Motif.App/Tokens/Components/Handoff.axaml" />
     <StyleInclude Source="avares://SIL.Motif.App/Tokens/Components/Shell.axaml" />
     <StyleInclude Source="avares://SIL.Motif.App/Tokens/Components/TopBar.axaml" />
     <StyleInclude Source="avares://SIL.Motif.App/Tokens/Components/StatusBar.axaml" />

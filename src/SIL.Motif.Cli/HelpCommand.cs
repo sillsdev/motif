@@ -64,15 +64,12 @@ public static class HelpCommand
                          entry.Kind == HelpEntryKind.Guide && entry.Code.StartsWith(EncodingGuidePrefix, StringComparison.Ordinal)))
                 output.WriteLine($"  guide:{guide.Code,-34}  {guide.Title}");
             output.WriteLine();
-            PrintDiscoverySection(output, "Advanced AI commands", CommandSurface.AdvancedAi, policy);
-            output.WriteLine();
             PrintDiscoverySection(output, "Autonomous commands", CommandSurface.Autonomous, policy);
             output.WriteLine();
             PrintDiscoverySection(output, "Developer commands", CommandSurface.Developer, policy);
             output.WriteLine();
             output.WriteLine("Other entry points:");
             output.WriteLine("  mcp                         Start Motif's MCP server over standard input and output");
-            output.WriteLine("  settings advanced-ai       Read the mode status; add on or off to change it");
             output.WriteLine();
             output.WriteLine("Use 'motif help <command> --full' for examples and related commands.");
             return 0;
@@ -204,7 +201,6 @@ public static class HelpCommand
     private static string GateName(CommandSurface? surface) => surface switch
     {
         CommandSurface.Released => "Released",
-        CommandSurface.AdvancedAi => "Advanced AI",
         CommandSurface.Autonomous => "Autonomous",
         CommandSurface.Developer => "Developer",
         _ => "Unlisted",
@@ -287,23 +283,16 @@ public static class HelpCommand
         output.WriteLine("Start the MCP server");
         output.WriteLine("Starts Motif's MCP server over standard input and output for an assistant connection.");
         output.WriteLine("Usage: motif mcp [--profile <file | shipped name>]");
-        output.WriteLine("Advanced AI mode is read when the server starts.");
-        output.WriteLine("Read the current mode with 'motif settings advanced-ai'; use 'on' or 'off' to change it.");
         output.WriteLine("Expanded help: motif help mcp --full");
         if (!full) return;
 
         output.WriteLine();
-        output.WriteLine("The MCP server can start and complete initialization while Advanced AI mode is off. " +
-            "That connected session exposes zero tools, and a tool call explains that the mode is off. " +
-            "The tools/list result stays empty; the inert 'motif_advanced_ai_setup' prompt provides setup steps " +
-            "without reading project data or changing settings. " +
+        output.WriteLine("Add 'motif mcp' to the assistant's MCP configuration as a command that speaks over standard input " +
+            "and output, then restart the assistant. The server exposes the tools of the selected profile at once; " +
+            "Apply is never a tool, and a tool call that would change a project only stages a Draft. " +
             "Keep the stdio connection open while waiting for initialization and tools/list. A clean exit after " +
             "standard input reaches EOF means the session ended; by itself, it does not show that startup failed. " +
             "If initialization fails while the connection remains open, inspect the assistant's MCP launch log.");
-        output.WriteLine();
-        output.WriteLine("Run 'motif settings advanced-ai on' to enable tools. In a sandbox, set " +
-            "MOTIF_ADVANCED_AI_MODE_PATH to a writable preference file before changing the setting. " +
-            "Then restart the Motif MCP server and reconnect the assistant so it reads the setting at startup.");
     }
 
     private static bool IsAvailableHelpEntry(HelpEntry entry, CommandSurfacePolicy policy)
@@ -324,14 +313,11 @@ public static class HelpCommand
             .Order(StringComparer.Ordinal);
         var enabled = surface switch
         {
-            CommandSurface.AdvancedAi => policy.AdvancedAiModeEnabled,
             CommandSurface.Autonomous => policy.AutonomousEnabled,
             _ => policy.DeveloperCommandsEnabled,
         };
         var instruction = surface switch
         {
-            CommandSurface.AdvancedAi => "run 'motif settings advanced-ai on'; in a sandbox, set " +
-                "MOTIF_ADVANCED_AI_MODE_PATH to a writable preference file",
             CommandSurface.Autonomous => "set MOTIF_AUTONOMOUS=1 or pass --autonomous; see 'motif help autonomous'",
             CommandSurface.Developer => "set MOTIF_DEVELOPER_COMMANDS=1",
             _ => string.Empty,
@@ -365,10 +351,10 @@ public static class HelpCommand
         output.WriteLine("each part is one line of inline Markdown, so a form is written [form]{.v} (escape a literal [ * _ ` < or \\ as \\[ \\* \\_ \\` \\< \\\\), and a heading, list or fence is refused.");
         output.WriteLine("'guide move <GDR-n> [--parent <GDR-n>] [--after <GDR-n> | --before <GDR-n>]' moves a section with its subtree and keeps its number and id.");
         output.WriteLine("Only existing sections can be edited; 'guide add --title <text> [--parent <GDR-n>] [--after <GDR-n>] [--from-file <body.md>]' stages a new one.");
-        output.WriteLine("'guide edit' and 'guide add' need Advanced AI mode ('motif settings advanced-ai on'); 'guide show' is a read and needs none; 'guide decide' needs --autonomous.");
+        output.WriteLine("'guide edit' and 'guide add' stage a Draft and 'guide show' is a read; 'guide decide' needs --autonomous.");
         output.WriteLine("First time on a project: 'guide add --title <text>' (creates the list), apply the pending changes, 'baseline capture --project <fwdata>',");
         output.WriteLine("then 'guide check'. Guide reads show nothing until a Baseline is captured. The id of each new section is in the 'guide add --json' answer.");
-        output.WriteLine("A query block's saved table (a caption and at most ten rows, shown in FieldWorks) is written only by 'guide refresh-tables [<GDR-n>]' (Advanced AI); 'guide edit' keeps it as it is.");
+        output.WriteLine("A query block's saved table (a caption and at most ten rows, shown in FieldWorks) is written only by 'guide refresh-tables [<GDR-n>]'; 'guide edit' keeps it as it is.");
         output.WriteLine("When the Draft already holds an edit of a section, start from 'guide show <GDR-n> --as-of <name> --format fw-md'.");
         output.WriteLine();
         output.WriteLine("Gate rule: Autonomous Apply needs a green Trial gate, except for a Proposal whose every operation edits a Grammar Guide");
@@ -377,11 +363,8 @@ public static class HelpCommand
         output.WriteLine("Use 'motif help <command> --full' for one command.");
     }
 
-    private static string EnablementText(CommandDescriptor command) => command.Surface == CommandSurface.AdvancedAi
-        ? command.Agent == AgentClass.HumanOnly
-            ? "Available in the CLI. This command is human-only and is never exposed as an MCP tool."
-            : "Available in the CLI. Assistants need Advanced AI mode enabled to use this MCP tool."
-        : CommandAvailabilityText.Render(CommandAvailabilityFacts.For(command));
+    private static string EnablementText(CommandDescriptor command) =>
+        CommandAvailabilityText.Render(CommandAvailabilityFacts.For(command));
 
     private static object BuildEntry(HelpEntry entry, bool command)
     {

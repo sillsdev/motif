@@ -57,5 +57,5 @@ person Applies the Proposal and Motif later refreshes the project.
   whole-grammar equivalence.
 - If the recipe lists no update action, explain that limitation and ask or defer. Do not promise an
   unsupported fix.
-- If Motif tools are missing, tell the person to turn on Advanced AI mode in Motif. Do not edit the
+- If Motif tools are missing, tell the person to connect the Motif MCP server (`motif mcp`). Do not edit the
   project by another route.

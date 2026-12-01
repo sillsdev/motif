@@ -53,7 +53,7 @@ public sealed class TryWordSessionsTests
         var selection = new SelectionViewModel(fake);
         var workspace = new WorkspaceShellViewModel(new ProjectViewModel(fake, new NoProjectPicker()),
             new BaselineViewModel(fake), selection, new AssessViewModel(fake, selection),
-            new FolderPicker(), new DragSource(), fake, tryWordSessions: fake.TryWordSessionsFake);
+            fake, tryWordSessions: fake.TryWordSessionsFake);
         var path = Path.Combine(Path.GetTempPath(), "projects", "one.fwdata");
 
         await workspace.OpenRecentProjectCommand.ExecuteAsync(new RecentProjectViewModel(path));
@@ -144,7 +144,7 @@ public sealed class TryWordSessionsTests
         fake.CurrentBaselineCompletesWith(new CurrentBaselineResponse(null, null, false));
         var selection = new SelectionViewModel(fake);
         var context = new WorkspaceContext(selection, new AssessViewModel(fake, selection),
-            new ChangesViewModel(fake), fake, new FolderPicker(), new DragSource(), new BaselineViewModel(fake),
+            new ChangesViewModel(fake), fake, new BaselineViewModel(fake),
             tryWordSessions: fake.TryWordSessionsFake);
         return (fake, context);
     }
@@ -155,16 +155,5 @@ public sealed class TryWordSessionsTests
             Task.FromResult<string?>(null);
     }
 
-    private sealed class FolderPicker : IHandoffFolderPicker
-    {
-        public Task<string?> PickFolderAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<string?>(null);
-    }
 
-    private sealed class DragSource : IFileDragSource
-    {
-        public Task<DragDropEffects> StartDragAsync(PointerPressedEventArgs trigger,
-            IReadOnlyList<string> filePaths, DragDropEffects allowedEffects) =>
-            Task.FromResult(allowedEffects);
-    }
 }

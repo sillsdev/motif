@@ -23,7 +23,7 @@ internal sealed class EditAllomorphFormDefinition : ComposerDefinition<EditAllom
         Field.Text("newForm", required: true));
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_edit_allomorph_form");
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_edit_allomorph_form");
     /// <inheritdoc />
     public override EditAllomorphFormIntent Parse(JsonElement authored) => EditAllomorphFormIntentParser.Parse(authored);
     /// <inheritdoc />

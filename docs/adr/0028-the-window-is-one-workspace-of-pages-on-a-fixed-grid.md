@@ -49,7 +49,6 @@ differ deliberately. Proposal is a window word; Draft and Preflight need not be 
 | Apply to FieldWorks project | `apply --proposal`, `apply --all-pending` at the save boundary |
 | N changes not applied yet; Your changes not applied yet | the stored pending-changes Draft Proposal |
 | No longer fits | a drifted change; failed per-change Preflight |
-| AI Handoff | Handoff |
 | Proposals | `proposals` |
 | Open a Proposal; Proposal mode | `--proposal` on evidence reads |
 | Try Again; Needs Another Try | `trial`; a stale Trial |

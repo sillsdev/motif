@@ -7,6 +7,6 @@
   "usage": [
     "Usage: motif difference produce --project \u003Cfwdata\u003E --proposal \u003Cid\u003E --text \u003Cguid\u003E [--job \u003Cid\u003E] [--reference human|source-validated] [--json]"
   ],
-  "surface": "AdvancedAi",
+  "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/difference-produce/"
 }

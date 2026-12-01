@@ -7,6 +7,6 @@
   "usage": [
     "Usage: motif parsimony negative confirm --project \u003Cfwdata\u003E --draft \u003Cname\u003E --intent \u0027\u003Cclosed intent JSON\u003E\u0027 --confirm \u0022I confirm this form or reading is forbidden in the stated context.\u0022 [--json]"
   ],
-  "surface": "AdvancedAi",
+  "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/parsimony-negative-confirm/"
 }

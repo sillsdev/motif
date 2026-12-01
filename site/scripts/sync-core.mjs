@@ -16,7 +16,7 @@ const guideSections = [
 	},
 	{
 		title: 'Pages of the window',
-		pages: ['the-window', 'progress', 'overview', 'proposals', 'compare-proposals', 'ask-claude', 'grammar-guide', 'sources', 'diagnostics', 'texts', 'passage', 'words', 'keyboard-shortcuts', 'settings', 'why-this-analysis', 'timing', 'warnings', 'review-changes', 'ai-handoff'],
+		pages: ['the-window', 'progress', 'overview', 'proposals', 'compare-proposals', 'ask-claude', 'grammar-guide', 'sources', 'diagnostics', 'texts', 'passage', 'words', 'keyboard-shortcuts', 'settings', 'why-this-analysis', 'timing', 'warnings', 'review-changes'],
 	},
 	{
 		title: 'Everyday tasks',
@@ -27,12 +27,12 @@ const guideSections = [
 		pages: ['baseline', 'assessment', 'pangloss', 'text-coverage', 'default-selection', 'drift', 'pending-changes', 'writing-systems', 'corpus', 'call-log'],
 	},
 	{
-		title: 'Advanced AI mode',
+		title: 'AI assistants',
 		pages: ['ai-assistants', 'parsimony-findings', ...parsimonyRecipeCodes()],
 	},
 	{
 		title: 'For AI agents and scripts',
-		pages: ['agents/start-here', 'agents/output-and-exit-codes', 'agents/measure-a-grammar', 'agents/work-with-jobs', 'agents/handoff'],
+		pages: ['agents/start-here', 'agents/output-and-exit-codes', 'agents/measure-a-grammar', 'agents/work-with-jobs'],
 	},
 	{
 		title: 'Encoding guides',
@@ -54,7 +54,7 @@ const learnSidebarOrder = [
 	'working-with-an-ai-consultant',
 ];
 const learnOrderByCode = new Map(learnSidebarOrder.map((slug, index) => [`learn/${slug}`, index]));
-const homeFeatureCodes = ['overview', 'texts', 'why-this-analysis', 'timing', 'warnings', 'review-changes', 'ai-handoff'];
+const homeFeatureCodes = ['overview', 'texts', 'why-this-analysis', 'timing', 'warnings', 'review-changes'];
 const sampleIdByLearnPrefix = new Map([['turkish', 'synthetic-turkic']]);
 
 function yamlString(value) {

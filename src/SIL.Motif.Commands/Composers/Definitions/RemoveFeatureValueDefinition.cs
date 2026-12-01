@@ -24,7 +24,7 @@ internal sealed class RemoveFeatureValueDefinition : ComposerDefinition<RemoveFe
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_remove_feature_value");
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_remove_feature_value");
 
     /// <inheritdoc />
     public override RemoveFeatureValueIntent Parse(JsonElement authored) => RemoveFeatureValueIntentParser.Parse(authored);

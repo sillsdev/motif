@@ -84,7 +84,7 @@ public sealed class AssessWordsFileToolTests
                     new ProjectLocator(project, "project")), project, DateTimeOffset.UtcNow);
             var context = new ServerContext(project, "1.0", new NoRunnerLauncher(
                 new JobRunnerLaunchOptions(RunnerOptions.ResolveRoot(), null)), new ActivityLog(),
-                ToolProfile.Load("full"), TextWriter.Null, advancedAiModeEnabled: true);
+                ToolProfile.Load("full"), TextWriter.Null);
             var arguments = new Dictionary<string, JsonElement>
             {
                 ["project"] = JsonSerializer.SerializeToElement(project),
@@ -223,7 +223,7 @@ public sealed class AssessWordsFileIngressTests(PristineProjectFixture pristine)
     {
         var runner = new NoRunnerLauncher(new JobRunnerLaunchOptions(RunnerOptions.ResolveRoot(), parser));
         return new ServerContext(projectPath, "1.0", runner, new ActivityLog(), ToolProfile.Load("full"),
-            TextWriter.Null, advancedAiModeEnabled: true, parserPath: parser);
+            TextWriter.Null, parserPath: parser);
     }
 
     private static void PrepareProject(string projectPath)

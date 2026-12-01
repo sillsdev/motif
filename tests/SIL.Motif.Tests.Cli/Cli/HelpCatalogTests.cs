@@ -15,14 +15,14 @@ namespace SIL.Motif.Tests.Cli;
 public sealed class HelpCatalogTests
 {
     [Fact]
-    public void GdrShowHelpExplainsTheMarkdownFormatAndAdvancedAiMode()
+    public void GdrShowHelpExplainsTheMarkdownFormat()
     {
         var entry = HelpCatalog.Load(System.Globalization.CultureInfo.GetCultureInfo("en"))
             .Find(HelpEntryKind.Command, "guide show")!;
         Assert.Contains("format fw-md", entry.Description, StringComparison.Ordinal);
         Assert.DoesNotContain("--format", entry.Description, StringComparison.Ordinal);
         Assert.DoesNotContain("--json", entry.Description, StringComparison.Ordinal);
-        Assert.DoesNotContain("Advanced AI mode", entry.Description, StringComparison.Ordinal);
+        Assert.DoesNotContain("Advanced AI", entry.Description, StringComparison.Ordinal);
         Assert.Contains("--json", entry.HelpPage!, StringComparison.Ordinal);
         Assert.Contains("--format fw-md", CliVerbCatalog.All.Single(verb => verb.CommandName == "guide show").UsageLines.Single());
     }
@@ -236,7 +236,7 @@ public sealed class HelpCatalogTests
         var catalog = HelpCatalog.Load(System.Globalization.CultureInfo.GetCultureInfo("en"));
         var exportedEntries = catalog.Entries.Where(entry => entry.Kind != HelpEntryKind.Command ||
             CommandCatalog.All.Any(command => command.Name == entry.Code &&
-                command.Surface is CommandSurface.Released or CommandSurface.AdvancedAi)).ToArray();
+                command.Surface is CommandSurface.Released)).ToArray();
         var subjectPages = catalog.Subjects.Where(subject => subject.HelpPage is not null)
             .Select(subject => new HelpEntry(HelpEntryKind.Guide, "subject/" + subject.Id, subject.Id,
                 subject.Title, subject.Description, "Subject Markdown", subject.HelpPage, ""));
@@ -248,7 +248,7 @@ public sealed class HelpCatalogTests
     }
 
     [Fact]
-    public void AdvancedAiParsimonyCommandsHaveCompleteHelpEntries()
+    public void ParsimonyCommandsHaveCompleteHelpEntries()
     {
         var catalog = HelpCatalog.Load(System.Globalization.CultureInfo.GetCultureInfo("en"));
 
@@ -393,25 +393,6 @@ public sealed class HelpCatalogTests
             "Available", "RecordedGradesOnly", "Unavailable", "matched analysis identities", "individual opinions" })
             Assert.Contains(text, page, StringComparison.Ordinal);
         Assert.Contains("incomplete search", page, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void HandoffHelpMatchesTheIndependentFileSpecification()
-    {
-        var catalog = HelpCatalog.Load(System.Globalization.CultureInfo.GetCultureInfo("en"));
-        var commandPage = catalog.GetHelpPage(HelpEntryKind.Command, "handoff")!;
-        var agentPage = catalog.GetHelpPage(HelpEntryKind.Guide, "agents/handoff")!;
-
-        AssertInOrder(commandPage, HandoffFileExpectations.Assessed.Select(file => file.RelativePath));
-        AssertInOrder(agentPage, HandoffFileExpectations.Assessed.Select(file => file.RelativePath));
-        AssertInOrder(agentPage, HandoffFileExpectations.BaselineOnly.Select(file => file.RelativePath));
-        AssertInOrder(agentPage, HandoffFileExpectations.OneWordTrace.Select(file => file.RelativePath));
-        foreach (var file in HandoffFileExpectations.Assessed
-                     .Concat(HandoffFileExpectations.OneWordTrace)
-                     .DistinctBy(file => file.RelativePath))
-            Assert.Contains($"| `{file.RelativePath}` | {file.Description} |", agentPage, StringComparison.Ordinal);
-        Assert.Contains("omits `parse-results.json`", commandPage, StringComparison.Ordinal);
-        Assert.Contains("does not interpret", agentPage, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -584,17 +565,6 @@ public sealed class HelpCatalogTests
         var error = Assert.Single(HelpCatalog.ValidateLinks(entries));
 
         Assert.Equal("guide 'overview' links to missing guide 'missing'.", error);
-    }
-
-    private static void AssertInOrder(string page, IEnumerable<string> paths)
-    {
-        var previous = -1;
-        foreach (var path in paths)
-        {
-            var current = page.IndexOf($"`{path}`", previous + 1, StringComparison.Ordinal);
-            Assert.True(current > previous, $"The Help page is missing or misorders `{path}`.");
-            previous = current;
-        }
     }
 
     [Fact]

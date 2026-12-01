@@ -37,7 +37,7 @@ internal sealed class AddMorphoSyntaxAnalysisDefinition : ComposerDefinition<Add
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_add_morphosyntax_analysis");
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_add_morphosyntax_analysis");
 
     /// <inheritdoc />
     public override AddMorphoSyntaxAnalysisIntent Parse(JsonElement authored) =>

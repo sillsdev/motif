@@ -17,7 +17,7 @@ internal sealed class MakeVariantOfDefinition : ComposerDefinition<MakeVariantOf
         Field.Id("variantType", IdRole.Reference, required: true),
         Field.Flag("hideMinorEntry"));
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_make_variant_of");
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_make_variant_of");
     public override MakeVariantOfIntent Parse(JsonElement authored) => MakeVariantOfIntentParser.Parse(authored);
     public override IReadOnlyList<OperationEnvelope> Lower(ComposeContext context, MakeVariantOfIntent intent) =>
         MakeVariantOfComposer.Build(context.Cache, intent, context.MintId);

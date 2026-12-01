@@ -24,7 +24,7 @@ internal sealed class SetNoDefaultCompoundingDefinition : ComposerDefinition<Set
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_set_no_default_compounding");
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_set_no_default_compounding");
 
     /// <inheritdoc />
     public override SetNoDefaultCompoundingIntent Parse(JsonElement authored) =>

@@ -3,7 +3,6 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using SIL.Motif.Commands.Preferences;
 using SIL.Motif.Contract.Parsimony;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Parser;
@@ -75,12 +74,9 @@ public sealed class ParsimonySampleSurveySystemTests
 
             var projectRoot = Path.Combine(sampleRoot, "motif");
             var workerRoot = Path.Combine(projectRoot, "worker");
-            var preferencePath = Path.Combine(projectRoot, "advanced-ai-mode.json");
             Directory.CreateDirectory(projectRoot);
-            new FileAdvancedAiModePreferenceStore(preferencePath).SetEnabled(true);
 
-            var capture = await RunMotifAsync(workerRoot, parserPath, preferencePath,
-                "baseline", "capture", "--project", projectPath, "--json");
+            var capture = await RunMotifAsync(workerRoot, parserPath, "baseline", "capture", "--project", projectPath, "--json");
             Assert.True(capture.ExitCode == 0, capture.FailureDetails);
 
             var measures = MeasureCatalog.All.Where(measure => MeasureRunner.Supports(measure.Id) &&
@@ -89,8 +85,7 @@ public sealed class ParsimonySampleSurveySystemTests
             var measureResults = new List<MeasureSurvey>();
             foreach (var measure in measures)
             {
-                var report = await RunMotifAsync(workerRoot, parserPath, preferencePath,
-                    "parsimony", "--project", projectPath, "--measure", measure.Id,
+                var report = await RunMotifAsync(workerRoot, parserPath, "parsimony", "--project", projectPath, "--measure", measure.Id,
                     "--evidence-scope", "project-approved", "--wait", "--wait-timeout-ms", "900000", "--json");
                 Assert.True(report.ExitCode == 0, report.FailureDetails);
                 var response = JsonSerializer.Deserialize<ParsimonyReportResponse>(report.Output,
@@ -150,11 +145,10 @@ public sealed class ParsimonySampleSurveySystemTests
     private static async Task<MotifProcessResult> RunMotifAsync(
         string workerRoot,
         string parserPath,
-        string preferencePath,
         params string[] arguments)
     {
-        var start = CliProcess.CreateStartInfoWithAdvancedAiModePath(
-            workerRoot, parserPath, developerCommands: true, preferencePath, arguments);
+        var start = CliProcess.CreateStartInfo(
+            workerRoot, parserPath, developerCommands: true, arguments);
         start.Environment[RunnerOptions.NamespaceVariable] =
             "motif-survey-" + Guid.NewGuid().ToString("N");
         start.Environment[RunnerOptions.IdleVariable] = "1";

@@ -22,7 +22,7 @@ internal sealed class AuthorVariantEntryDefinition : ComposerDefinition<AuthorVa
         Field.Ids("environments"),
         Field.Flag("hideMinorEntry"));
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_author_variant_entry");
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_author_variant_entry");
     public override AuthorVariantEntryIntent Parse(JsonElement authored) => AuthorVariantEntryIntentParser.Parse(authored);
     public override IReadOnlyList<OperationEnvelope> Lower(ComposeContext context, AuthorVariantEntryIntent intent) =>
         AuthorVariantEntryComposer.Build(context.Cache, intent, context.MintId);

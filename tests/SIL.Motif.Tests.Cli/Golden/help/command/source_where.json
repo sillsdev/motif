@@ -7,6 +7,6 @@
   "usage": [
     "Usage: motif source where --project \u003Cfwdata\u003E \u003Cref\u003E [--source \u003Cid\u003E] [--json]"
   ],
-  "surface": "AdvancedAi",
+  "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/source-where/"
 }

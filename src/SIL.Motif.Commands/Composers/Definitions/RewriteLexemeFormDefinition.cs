@@ -29,7 +29,7 @@ internal sealed class RewriteLexemeFormDefinition : ComposerDefinition<RewriteLe
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_rewrite_lexeme_form");
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_rewrite_lexeme_form");
 
     /// <inheritdoc />
     public override RewriteLexemeFormIntent Parse(JsonElement authored) => RewriteLexemeFormIntentParser.Parse(authored);
