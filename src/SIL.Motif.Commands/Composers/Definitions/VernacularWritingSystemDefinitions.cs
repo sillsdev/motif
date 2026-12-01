@@ -63,6 +63,10 @@ internal sealed class SetDefaultVernacularDefinition : ComposerDefinition<SetDef
     /// <inheritdoc />
     public override IReadOnlyList<OperationEnvelope> Lower(ComposeContext context, SetDefaultVernacularIntent intent) =>
         SetDefaultVernacularComposer.Build(context.Cache, intent);
+
+    /// <summary>Counts by kind what has no form in the new default; the parser reads only that writing system.</summary>
+    public override IReadOnlyList<ComposedRelatedObject>? RelatedObjects(LcmCache cache, SetDefaultVernacularIntent intent) =>
+        SetDefaultVernacularWarning.Read(cache, intent.WritingSystem);
 }
 
 /// <summary>Fills one vernacular writing system's forms from another's through a script converter, as Bulk Edit, Transduce does.</summary>
