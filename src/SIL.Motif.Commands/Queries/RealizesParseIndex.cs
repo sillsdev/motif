@@ -459,16 +459,14 @@ internal sealed class PanGlossIndexBuilder(string executable) : IRealizesIndexBu
         catch (System.ComponentModel.Win32Exception) { return null; }
     }
 
-    // Counts the finished rows of the batch's result file about once a second.
+    // Counts the finished rows once a second and republishes them as the heartbeat.
     private static void ReportProgress(string path, IReadOnlyList<string> words, Action<int, int> progress, CancellationToken stop)
     {
         var reader = new BatchProgressReader(words);
-        var last = -1;
         do
         {
+            // Republished even when no word finished, so a slow word is not a silent holder.
             var done = reader.Read(path)?.Completed ?? 0;
-            if (done == last) continue;
-            last = done;
             try { progress(done, words.Count); } catch (Exception) { }
         }
         while (!stop.WaitHandle.WaitOne(1000));
@@ -644,13 +642,10 @@ internal static class RealizesParseIndexCache
 /// The right to build one parse index: an OS-held lock beside it, so a dead holder frees it by dying, and a small holder file that says
 /// who has it, how far it is, and who waits. The waiter reads the holder file to tell its user what it waits for.
 /// </summary>
-internal sealed record BuildWaiting(TimeSpan NoticeEvery, TimeSpan PollEvery, TimeSpan StaleAfter = default, bool NoWait = false)
+internal sealed record BuildWaiting(TimeSpan NoticeEvery, TimeSpan PollEvery, bool NoWait = false)
 {
-    /// <summary>A notice every 30 s, the lock tried twice a second, a live holder that has reported nothing for 15 minutes given up on.</summary>
-    public static BuildWaiting Default { get; } = new(TimeSpan.FromSeconds(30), TimeSpan.FromMilliseconds(500), TimeSpan.FromMinutes(15));
-
-    /// <summary>How long a live holder may stay silent before the wait ends in a refusal; zero waits on.</summary>
-    public TimeSpan StaleAfter { get; init; } = StaleAfter;
+    /// <summary>A notice every 30 s, the lock tried twice a second.</summary>
+    public static BuildWaiting Default { get; } = new(TimeSpan.FromSeconds(30), TimeSpan.FromMilliseconds(500));
 }
 
 internal sealed class BuildLock : IDisposable
@@ -690,7 +685,7 @@ internal sealed class BuildLock : IDisposable
     }
 
     /// <summary>
-    /// Waits for the lock until the caller's token ends the wait, the holder has reported nothing for the stale bound, or <c>NoWait</c> says not to wait; the last two refuse naming the holder. A holder that died freed the OS lock, so it is taken
+    /// Waits for the lock for as long as it takes, or not at all when told not to wait; the caller's token ends the wait. A holder that died freed the OS lock, so it is taken
     /// over, and the notice says so. Null when the folder will not let a lock file be made, and the build then goes ahead without one.
     /// </summary>
     public static BuildLock? Acquire(string indexPath, string grammarPath, string? project, int total, Action<string> notice, BuildWaiting waiting,
@@ -700,7 +695,6 @@ internal sealed class BuildLock : IDisposable
         var holderPath = indexPath + ".holder";
         var ticket = indexPath + ".wait." + Environment.ProcessId;
         var nextNotice = DateTime.MinValue;
-        var waitStart = DateTime.UtcNow;
         try
         {
             while (true)
@@ -719,14 +713,12 @@ internal sealed class BuildLock : IDisposable
                 }
                 catch (IOException exception) when (IsLockHeld(exception))
                 {
-                    var seen = ReadHolder(holderPath);
+                    var seen = ReadLiveHolder(holderPath);
                     if (waiting.NoWait) throw Busy("another query is building this parse index and --no-wait was given", seen, indexPath);
-                    if (waiting.StaleAfter > TimeSpan.Zero && DateTime.UtcNow - (seen?.ReportedAt ?? waitStart) > waiting.StaleAfter)
-                        throw Busy($"another query holds the build of this parse index and has reported no progress for {waiting.StaleAfter.TotalMinutes:0} minutes; stop it or rerun", seen, indexPath);
                     if (!File.Exists(ticket)) { try { File.WriteAllText(ticket, ""); } catch (Exception write) when (write is IOException or UnauthorizedAccessException) { } }
                     if (DateTime.UtcNow >= nextNotice)
                     {
-                        notice(WaitingNotice(ReadHolder(holderPath), indexPath));
+                        notice(WaitingNotice(ReadLiveHolder(holderPath), indexPath));
                         nextNotice = DateTime.UtcNow + waiting.NoticeEvery;
                     }
                     Thread.Sleep(waiting.PollEvery);
@@ -799,6 +791,9 @@ internal sealed class BuildLock : IDisposable
         try { return JsonSerializer.Deserialize<Holder>(File.ReadAllText(path)); }
         catch (Exception exception) when (exception is IOException or JsonException or UnauthorizedAccessException) { return null; }
     }
+
+    // A crashed holder's file names a process that is gone: it says nothing.
+    private static Holder? ReadLiveHolder(string path) => ReadHolder(path) is { } holder && IsAlive(holder) ? holder : null;
 
     private static bool IsAlive(Holder holder) => IsAlive(holder.Pid);
 
