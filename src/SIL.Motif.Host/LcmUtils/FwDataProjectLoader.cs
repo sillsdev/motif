@@ -89,6 +89,15 @@ public class FwDataProjectLoader
         }
     }
 
+    /// <summary>
+    /// The loaded ICU i18n library, which holds the transliterator API, for a call the icu.net wrapper lacks. Call after
+    /// <see cref="Init"/>; the bundled libraries load in the order data, uc, i18n, io, tu.
+    /// </summary>
+    internal static IntPtr IcuI18nHandle() =>
+        _loadedIcuLibraryHandles.Length > 2
+            ? _loadedIcuLibraryHandles[2]
+            : throw new InvalidOperationException("The SIL ICU libraries are not loaded; call FwDataProjectLoader.Init first.");
+
     private static void InitializeCustomIcuDataDirectory(string dataDirectory)
     {
         var previousIcuDataDirectory = Environment.GetEnvironmentVariable("ICU_DATA");

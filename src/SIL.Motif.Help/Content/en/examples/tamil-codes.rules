@@ -1,0 +1,43 @@
+# Tamil phoneme codes to the phonemic Latin writing system: each code is one bare consonant or vowel, so there is no inherent a.
+# Use: motif forms transduce --from ta --to ta-Latn --converter-rules tamil-codes.rules --kinds phoneme-code ...
+# Written with \u escapes so the file survives any editor; ICU reads them in rule text.
+
+$sign = [\u0BBE\u0BBF\u0BC0\u0BC1\u0BC2\u0BC6\u0BC7\u0BC8\u0BCA\u0BCB\u0BCC\u0BCD];
+
+\u0B95 → k ; # க
+\u0B99 → ṅ ; # ங
+\u0B9A → c ; # ச
+\u0B9E → ñ ; # ஞ
+\u0B9F → ṭ ; # ட
+\u0BA3 → ṇ ; # ண
+\u0BA4 → t ; # த
+\u0BA8 → n ; # ந
+\u0BAA → p ; # ப
+\u0BAE → m ; # ம
+\u0BAF → y ; # ய
+\u0BB0 → r ; # ர
+\u0BB2 → l ; # ல
+\u0BB5 → v ; # வ
+\u0BB4 → ḻ ; # ழ
+\u0BB3 → ḷ ; # ள
+\u0BB1 → ṟ ; # ற
+\u0BA9 → ṉ ; # ன
+\u0B9C → j ; # ஜ
+\u0BB7 → ṣ ; # ஷ
+\u0BB8 → s ; # ஸ
+\u0BB9 → h ; # ஹ
+
+\u0B85 → a ; # அ
+\u0B86 → ā ; # ஆ
+\u0B87 → i ; # இ
+\u0B88 → ī ; # ஈ
+\u0B89 → u ; # உ
+\u0B8A → ū ; # ஊ
+\u0B8E → e ; # எ
+\u0B8F → ē ; # ஏ
+\u0B90 → ai ; # ஐ
+\u0B92 → o ; # ஒ
+\u0B93 → ō ; # ஓ
+\u0B94 → au ; # ஔ
+
+\u0B83 → ḵ ; # aytam

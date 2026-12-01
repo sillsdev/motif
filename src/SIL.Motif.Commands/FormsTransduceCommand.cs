@@ -15,7 +15,8 @@ namespace SIL.Motif.Commands;
 /// <summary>
 /// Fills one vernacular writing system's forms from another's through a script converter, once, and stores the result,
 /// as FieldWorks' Bulk Edit, Transduce does (ADR 0037). Lexeme forms, allomorphs, phoneme codes and wordforms are covered; the
-/// parser never converts. A dry run reports counts; <c>--write</c> stages the writes in a Draft, which a person Applies.
+/// parser never converts. The converter is an ICU id or a file of custom ICU rules (EncConverters' ICU Transliterator with rules).
+/// A dry run reports counts; <c>--write</c> stages the writes in a Draft, which a person Applies.
 /// </summary>
 public static class FormsTransduceCommand
 {
@@ -24,10 +25,27 @@ public static class FormsTransduceCommand
     {
         ArgumentNullException.ThrowIfNull(request);
         if (string.IsNullOrWhiteSpace(request.ProjectPath) || string.IsNullOrWhiteSpace(request.From) ||
-            string.IsNullOrWhiteSpace(request.To) || string.IsNullOrWhiteSpace(request.Converter) ||
+            string.IsNullOrWhiteSpace(request.To) ||
+            string.IsNullOrWhiteSpace(request.Converter) == string.IsNullOrWhiteSpace(request.ConverterRules) ||
             string.Equals(request.From, request.To, StringComparison.Ordinal))
             return Refused(RefusalCodes.FormsTransduceRequestInvalid, FailureReason.InvalidArgument,
-                "Name the project, two different writing systems (--from, --to) and an ICU converter id (--converter).");
+                "Name the project, two different writing systems (--from, --to) and exactly one of an ICU converter id (--converter) or a file of ICU rules (--converter-rules).");
+        IReadOnlyList<string>? kinds;
+        try { kinds = TransduceFormsIntent.ParseKinds(request.Kinds); }
+        catch (SIL.Motif.Contract.Parsing.ContractParseException failure)
+        {
+            return Refused(RefusalCodes.FormsTransduceRequestInvalid, FailureReason.InvalidArgument, failure.Message);
+        }
+        string? rules = null;
+        if (!string.IsNullOrWhiteSpace(request.ConverterRules))
+        {
+            try { rules = File.ReadAllText(Path.GetFullPath(request.ConverterRules), new System.Text.UTF8Encoding(false)); }
+            catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+            {
+                return Refused(RefusalCodes.FormsTransduceRulesInvalid, FailureReason.InvalidArgument,
+                    $"The converter rules file '{request.ConverterRules}' could not be read: {failure.Message}");
+            }
+        }
         if (request.Write && string.IsNullOrWhiteSpace(request.Draft))
             return Refused(RefusalCodes.FormsTransduceRequestInvalid, FailureReason.InvalidArgument,
                 "--write needs --draft <name>, the Draft that receives the writes.");
@@ -38,7 +56,11 @@ public static class FormsTransduceCommand
         ScriptConverter converter;
         try
         {
-            converter = ScriptConverter.Open(request.Converter);
+            converter = rules is null ? ScriptConverter.Open(request.Converter!) : ScriptConverter.OpenRules(rules);
+        }
+        catch (ConverterRulesException failure)
+        {
+            return Refused(RefusalCodes.FormsTransduceRulesInvalid, FailureReason.InvalidArgument, failure.Message);
         }
         catch (UnknownConverterException failure)
         {
@@ -46,7 +68,7 @@ public static class FormsTransduceCommand
         }
         using (converter)
         {
-            var intent = new TransduceFormsIntent(VernacularWritingSystemPayload.Canonical(request.From.Trim()), VernacularWritingSystemPayload.Canonical(request.To.Trim()), converter.Id, request.Overwrite);
+            var intent = new TransduceFormsIntent(VernacularWritingSystemPayload.Canonical(request.From.Trim()), VernacularWritingSystemPayload.Canonical(request.To.Trim()), converter.Id, request.Overwrite, rules, kinds);
             TransduceFormsPlan plan;
             try
             {
@@ -60,13 +82,22 @@ public static class FormsTransduceCommand
 
             if (request.Write)
             {
-                var intentJson = System.Text.Json.JsonSerializer.Serialize(new
+                // A rules Draft stores the rules text and its hash; an id Draft stores the id.
+                var intentFields = new Dictionary<string, object?>
                 {
-                    from = intent.From,
-                    to = intent.To,
-                    converter = intent.Converter,
-                    overwrite = intent.Overwrite,
-                });
+                    ["from"] = intent.From,
+                    ["to"] = intent.To,
+                    ["overwrite"] = intent.Overwrite,
+                };
+                if (rules is null) intentFields["converter"] = intent.Converter;
+                else
+                {
+                    intentFields["rules"] = rules;
+                    intentFields["rulesSha256"] = TransduceFormsIntent.RulesSha256(rules);
+                }
+                if (kinds is not null)
+                    intentFields["kinds"] = string.Join(',', TransduceFormsIntent.KindNames.Where(pair => kinds.Contains(pair.Value)).Select(pair => pair.Key));
+                var intentJson = System.Text.Json.JsonSerializer.Serialize(intentFields);
                 var staged = ProposalCommands.ComposeIntent(new ComposeIntentRequest(
                     path, MotifProductVersion.CurrentText, request.Draft!, "compose-transduce-forms", intentJson));
                 if (!staged.Succeeded) return CommandOutcome<FormsTransduceResponse>.Refused(staged.Refusal!);
@@ -89,7 +120,8 @@ public static class FormsTransduceCommand
             .ToList();
         return new FormsTransduceResponse(intent.From, intent.To, intent.Converter, request.Write, request.Write ? request.Draft : null,
             kinds.Sum(kind => kind.Filled), kinds.Sum(kind => kind.Skipped), kinds.Sum(kind => kind.Failed), kinds,
-            plan.Examples.Select(example => new FormsTransduceExample(example.Kind, example.Source, example.Result, example.Outcome)).ToList());
+            plan.Examples.Select(example => new FormsTransduceExample(example.Kind, example.Source, example.Result, example.Outcome)).ToList(),
+            intent.Rules is null ? null : TransduceFormsIntent.RulesSha256(intent.Rules));
     }
 
     private static CommandOutcome<FormsTransduceResponse> Refused(string code, FailureReason reason, string message) =>

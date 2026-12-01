@@ -3202,15 +3202,19 @@ try
 
         case "forms" when positionals.FirstOrDefault() == "transduce":
         {
-            var transduceAllowed = new[] { "project", "from", "to", "converter", "overwrite", "write", "draft", "json" };
+            var transduceAllowed = new[] { "project", "from", "to", "converter", "converter-rules", "kinds", "overwrite", "write", "draft", "json" };
+            flags.TryGetValue("converter", out var transduceConverter);
+            flags.TryGetValue("converter-rules", out var transduceRules);
             if (!flags.TryGetValue("project", out var transduceProject) || !flags.TryGetValue("from", out var transduceFrom) ||
-                !flags.TryGetValue("to", out var transduceTo) || !flags.TryGetValue("converter", out var transduceConverter) ||
+                !flags.TryGetValue("to", out var transduceTo) || (transduceConverter is null) == (transduceRules is null) ||
+                transduceRules == "true" || flags.GetValueOrDefault("kinds") == "true" ||
                 flags.Keys.Any(flag => !transduceAllowed.Contains(flag)) || positionals.Count != 1 ||
                 transduceFrom == "true" || transduceTo == "true" || transduceConverter == "true" ||
                 flags.GetValueOrDefault("draft") == "true")
                 return Usage("Usage: motif " + UsageLineFor("forms transduce"), asJson);
             result = RenderCommand(FormsTransduceCommand.Run(new FormsTransduceRequest(transduceProject, transduceFrom, transduceTo,
-                transduceConverter, flags.ContainsKey("overwrite"), flags.ContainsKey("write"), flags.GetValueOrDefault("draft"))));
+                transduceConverter, flags.ContainsKey("overwrite"), flags.ContainsKey("write"), flags.GetValueOrDefault("draft"),
+                transduceRules, flags.GetValueOrDefault("kinds"))));
             break;
         }
 

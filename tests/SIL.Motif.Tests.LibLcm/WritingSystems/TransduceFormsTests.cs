@@ -210,6 +210,87 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
         Assert.Equal("TAMIL", seeded.Wordforms[0].Form.get_String(cache.WritingSystemFactory.GetWsFromStr("ta-Latn")).Text);
     }
 
+    [Fact]
+    public void KindsLimitWhatIsConvertedAndTheOthersAreNotRead()
+    {
+        var (cache, from) = ProjectWithTarget();
+        Seed(cache, from, [("tamil", null)], "ka", allomorph: "kal");
+
+        var codesOnly = TransduceFormsComposer.Plan(cache, new(from, "ta-Latn", "upper", false, null, TransduceFormsIntent.ParseKinds("phoneme-code")),
+            text => text.ToUpperInvariant());
+        Assert.Equal(1, codesOnly.Counts["phonemeCodes"].Filled);
+        Assert.Equal(0, codesOnly.Counts["wordforms"].Filled + codesOnly.Counts["lexemeForms"].Filled + codesOnly.Counts["allomorphs"].Filled);
+        Assert.Single(codesOnly.Operations);
+
+        var allButCodes = TransduceFormsComposer.Plan(cache, new(from, "ta-Latn", "upper", false, null, TransduceFormsIntent.ParseKinds("lexeme, allomorph,wordform")),
+            text => text.ToUpperInvariant());
+        Assert.Equal(0, allButCodes.Counts["phonemeCodes"].Filled);
+        Assert.True(allButCodes.Counts["wordforms"].Filled >= 1);
+        Assert.Throws<SIL.Motif.Contract.Parsing.ContractParseException>(() => TransduceFormsIntent.ParseKinds("lexeme,sentence"));
+        Assert.Throws<SIL.Motif.Contract.Parsing.ContractParseException>(() => TransduceFormsIntent.ParseKinds("lexeme,lexeme"));
+    }
+
+    [Fact]
+    public void ARulesFileConvertsDeterministicallyAndTheDraftRecordsItsHashAndKinds()
+    {
+        var (cache, from) = ProjectWithTarget();
+        var seeded = Seed(cache, from, [("tamil", null)], "ka");
+        new FwDataProjectLoader().Save(cache);
+        var path = cache.ProjectId.Path;
+        var version = SIL.Motif.Host.MotifProductVersion.CurrentText;
+        var rulesText = "a → A ;\nk → K ;\n";
+        var rulesFile = Path.Combine(Path.GetDirectoryName(path)!, "upper.rules");
+        File.WriteAllText(rulesFile, rulesText);
+        var hash = SIL.Motif.Runner.Composers.TransduceFormsIntent.RulesSha256(rulesText);
+        Assert.True(ProposalCommands.New(new(path, version, "rules", "Fill ta-Latn")).Succeeded);
+
+        var dry = FormsTransduceCommand.Run(new(path, from, "ta-Latn", null, ConverterRules: rulesFile, Kinds: "phoneme-code"));
+        var again = FormsTransduceCommand.Run(new(path, from, "ta-Latn", null, ConverterRules: rulesFile, Kinds: "phoneme-code"));
+        Assert.True(dry.Succeeded, dry.Refusal?.Message);
+        Assert.Equal(hash, dry.Value!.RulesSha256);
+        Assert.Equal(dry.Value.Examples, again.Value!.Examples);
+        Assert.Equal(1, dry.Value.Filled);
+        Assert.Contains(dry.Value.Examples, example => example is { Kind: "phonemeCodes", Source: "ka", Result: "KA" });
+
+        var written = FormsTransduceCommand.Run(new(path, from, "ta-Latn", null, Write: true, Draft: "rules", ConverterRules: rulesFile, Kinds: "phoneme-code"));
+        Assert.True(written.Succeeded, written.Refusal?.Message);
+        var rationale = ProposalCommands.Show(new(path, version, "rules")).Value!.Rationale!.Markdown;
+        Assert.Contains(hash, rationale, StringComparison.Ordinal);
+        Assert.Contains("phonemeCodes", rationale, StringComparison.Ordinal);
+        Assert.NotNull(seeded.Code);
+    }
+
+    [Fact]
+    public void BadRulesAndBadRequestsAreRefusedBeforeAnyDraftIsTouched()
+    {
+        var (cache, from) = ProjectWithTarget();
+        new FwDataProjectLoader().Save(cache);
+        var path = cache.ProjectId.Path;
+        var bad = Path.Combine(Path.GetDirectoryName(path)!, "bad.rules");
+        File.WriteAllText(bad, "a → b ;\nc → [d ;\n");
+
+        var refused = FormsTransduceCommand.Run(new(path, from, "ta-Latn", null, ConverterRules: bad));
+        Assert.Equal("forms-transduce.rules-invalid", refused.Refusal!.Code);
+        Assert.Contains("offset", refused.Refusal.Message, StringComparison.Ordinal);
+        Assert.Equal("forms-transduce.rules-invalid",
+            FormsTransduceCommand.Run(new(path, from, "ta-Latn", null, ConverterRules: bad + ".missing")).Refusal!.Code);
+        Assert.Equal("forms-transduce.request-invalid",
+            FormsTransduceCommand.Run(new(path, from, "ta-Latn", "Any-Upper", ConverterRules: bad)).Refusal!.Code);
+        Assert.Equal("forms-transduce.request-invalid",
+            FormsTransduceCommand.Run(new(path, from, "ta-Latn", "Any-Upper", Kinds: "sentence")).Refusal!.Code);
+    }
+
+    [Fact]
+    public void AStoredRulesIntentIsRefusedWhenItsHashDoesNotMatchTheRules()
+    {
+        var json = System.Text.Json.JsonDocument.Parse(
+            """{"from":"ta","to":"ta-Latn","rules":"a → b ;","rulesSha256":"00"}""").RootElement;
+        Assert.Throws<SIL.Motif.Contract.Parsing.ContractParseException>(() => TransduceFormsIntentParser.Parse(json));
+        var both = System.Text.Json.JsonDocument.Parse(
+            """{"from":"ta","to":"ta-Latn","rules":"a → b ;","converter":"Any-Upper"}""").RootElement;
+        Assert.Throws<SIL.Motif.Contract.Parsing.ContractParseException>(() => TransduceFormsIntentParser.Parse(both));
+    }
+
     private static readonly string[] TamilLike = ["kaṭaiyai", "koṇṭu", "maṉitaṉ", "tamiḻ"];
 
     [Fact]

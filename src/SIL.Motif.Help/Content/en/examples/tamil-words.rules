@@ -1,0 +1,81 @@
+# Tamil words (lexeme forms, allomorphs, wordforms) to the phonemic Latin writing system.
+# A consonant with no vowel sign carries the inherent vowel, written as an explicit a; a vowel sign gives its vowel;
+# the pulli (virama) only kills the inherent vowel and gives nothing; a geminate nasal gets no apostrophe.
+# Use: motif forms transduce --from ta --to ta-Latn --converter-rules tamil-words.rules --kinds lexeme,allomorph,wordform ...
+# Written with \u escapes so the file survives any editor; ICU reads them in rule text.
+
+$sign = [\u0BBE\u0BBF\u0BC0\u0BC1\u0BC2\u0BC6\u0BC7\u0BC8\u0BCA\u0BCB\u0BCC\u0BCD];
+
+# A consonant followed by a vowel sign or a pulli loses its inherent a; that sign then supplies the vowel or nothing.
+\u0B95 } $sign → k ; # க
+\u0B99 } $sign → ṅ ; # ங
+\u0B9A } $sign → c ; # ச
+\u0B9E } $sign → ñ ; # ஞ
+\u0B9F } $sign → ṭ ; # ட
+\u0BA3 } $sign → ṇ ; # ண
+\u0BA4 } $sign → t ; # த
+\u0BA8 } $sign → n ; # ந
+\u0BAA } $sign → p ; # ப
+\u0BAE } $sign → m ; # ம
+\u0BAF } $sign → y ; # ய
+\u0BB0 } $sign → r ; # ர
+\u0BB2 } $sign → l ; # ல
+\u0BB5 } $sign → v ; # வ
+\u0BB4 } $sign → ḻ ; # ழ
+\u0BB3 } $sign → ḷ ; # ள
+\u0BB1 } $sign → ṟ ; # ற
+\u0BA9 } $sign → ṉ ; # ன
+\u0B9C } $sign → j ; # ஜ
+\u0BB7 } $sign → ṣ ; # ஷ
+\u0BB8 } $sign → s ; # ஸ
+\u0BB9 } $sign → h ; # ஹ
+
+\u0B95 → ka ; # க
+\u0B99 → ṅa ; # ங
+\u0B9A → ca ; # ச
+\u0B9E → ña ; # ஞ
+\u0B9F → ṭa ; # ட
+\u0BA3 → ṇa ; # ண
+\u0BA4 → ta ; # த
+\u0BA8 → na ; # ந
+\u0BAA → pa ; # ப
+\u0BAE → ma ; # ம
+\u0BAF → ya ; # ய
+\u0BB0 → ra ; # ர
+\u0BB2 → la ; # ல
+\u0BB5 → va ; # வ
+\u0BB4 → ḻa ; # ழ
+\u0BB3 → ḷa ; # ள
+\u0BB1 → ṟa ; # ற
+\u0BA9 → ṉa ; # ன
+\u0B9C → ja ; # ஜ
+\u0BB7 → ṣa ; # ஷ
+\u0BB8 → sa ; # ஸ
+\u0BB9 → ha ; # ஹ
+
+\u0B85 → a ; # அ
+\u0B86 → ā ; # ஆ
+\u0B87 → i ; # இ
+\u0B88 → ī ; # ஈ
+\u0B89 → u ; # உ
+\u0B8A → ū ; # ஊ
+\u0B8E → e ; # எ
+\u0B8F → ē ; # ஏ
+\u0B90 → ai ; # ஐ
+\u0B92 → o ; # ஒ
+\u0B93 → ō ; # ஓ
+\u0B94 → au ; # ஔ
+
+\u0BBE → ā ; # ா
+\u0BBF → i ; # ி
+\u0BC0 → ī ; # ீ
+\u0BC1 → u ; # ு
+\u0BC2 → ū ; # ூ
+\u0BC6 → e ; # ெ
+\u0BC7 → ē ; # ே
+\u0BC8 → ai ; # ை
+\u0BCA → o ; # ொ
+\u0BCB → ō ; # ோ
+\u0BCC → au ; # ௌ
+\u0BCD → ; # pulli: the vowel killer, written as nothing
+\u0B83 → ḵ ; # aytam
