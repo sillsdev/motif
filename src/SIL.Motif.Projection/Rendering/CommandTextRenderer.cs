@@ -470,6 +470,8 @@ public static class CommandTextRenderer
         {
             if (declared.GoldDoubled.Count > 0)
                 sb.AppendLine($"  gold words declared to gain a Reading: {string.Join(", ", declared.GoldDoubled.Select(row => row.Replace('\t', ' ')))}");
+            if (declared.ExpectedCapped.Count > 0)
+                sb.AppendLine($"  expected-capped words (stopped at the work limit, declared): {string.Join(", ", declared.ExpectedCapped)}");
             sb.AppendLine($"  declared sets used: report {declared.ReportId}, digest {declared.Digest}");
         }
         var summary = projection.EffectsSummary;
