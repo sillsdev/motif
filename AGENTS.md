@@ -16,6 +16,9 @@ first, so one green run means clean comments, a clean compile, and a passing sui
 The default `./test.ps1` run is not a merge gate: it selects Unit and Integration tests for the quick
 developer loop. Pass `-All` to run every level. CI and release validation use `-All`; the workflow runs
 on Windows, Ubuntu 22.04, and macOS.
+On a pull request the Ubuntu leg runs only the test projects the diff reaches through the project reference graph
+(`tools/Select-AffectedTestProjects.ps1`; it falls back to every project for anything it cannot place), and reruns a failed
+test once (`tools/Invoke-TestsWithRetry.ps1`; a pass on retry is reported as flaky). The merge queue runs the full suite.
 
 **`./test.ps1 -Changed` is the quick landing check; `-All` stays the gate.** It runs only the test classes the
 diff against the merge-base with `origin/main` can affect, chosen from a coverage map that `./test.ps1 -BuildMap`
