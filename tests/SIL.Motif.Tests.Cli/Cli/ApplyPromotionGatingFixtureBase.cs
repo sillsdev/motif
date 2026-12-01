@@ -6,6 +6,7 @@ using SIL.Motif.Contract.Review;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Runtime.Review;
 using SIL.Motif.Contract.Requests;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 using System;
 using System.Collections.Generic;
@@ -170,6 +171,21 @@ public abstract class ApplyPromotionGatingFixtureBase
             command.Parameters.AddWithValue("$id", reportId.Value);
             command.ExecuteNonQuery();
         }
+    }
+
+    // A launchable stand-in parser when none is installed, so the report's parser pin can be current.
+    protected IDisposable StandInParserWhenAbsent()
+    {
+        if (OperatingSystem.IsWindows() || PanGlossExecutable.TryLocate() is not null) return new NoScope();
+        var path = Path.Combine(Path.GetDirectoryName(_fwDataPath)!, "pangloss");
+        File.WriteAllText(path, "#!/bin/sh\nexit 0\n");
+        File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        return AmbientEnvironment.Push(new Dictionary<string, string?> { [PanGlossExecutable.PathVariable] = path });
+    }
+
+    private sealed class NoScope : IDisposable
+    {
+        public void Dispose() { }
     }
 
     // The receipt a green Trial of this Proposal would write, bound to the Baseline as it stands now.

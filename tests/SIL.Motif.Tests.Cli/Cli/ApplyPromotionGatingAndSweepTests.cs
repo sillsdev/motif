@@ -92,6 +92,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     {
         WriteGateConfiguration();
         var proposalId = FinalizeAndTrial("autonomous-gate", "gate protected gloss");
+        using var parser = StandInParserWhenAbsent();
         RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
         if (scenario != "missing-report")
         {
@@ -118,6 +119,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     {
         WriteGateConfiguration();
         var proposalId = FinalizeAndTrial("word-list-after-gate", "gate protected gloss");
+        using var parser = StandInParserWhenAbsent();
         RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
         RecordGate(proposalId, "green");
         var greenJob = GateJobId(proposalId);
@@ -127,13 +129,8 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
 
         var after = GateCheck(proposalId);
         Assert.Equal(greenJob, GateJobId(proposalId));
-        Assert.Equal(before?.Message, after?.Message);
-        if (after is not null)
-        {
-            Assert.Equal(greenJob, after.Facts["jobId"]);
-            Assert.DoesNotContain("working-set", after.Message, StringComparison.Ordinal);
-            Assert.DoesNotContain("newer gating Trial", after.Message, StringComparison.Ordinal);
-        }
+        Assert.Null(before);
+        Assert.Null(after);
     }
 
     private string GateJobId(string proposalId)
