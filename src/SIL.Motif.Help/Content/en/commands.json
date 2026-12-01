@@ -2879,6 +2879,11 @@
     ],
     "redirect": "Removes a zero affix that adds no feature. Keep one the evidence shows is a real position, and check affected words in a Trial (guide no-inflection)."
   },
+  "selection regression show": {
+    "title": "Show the Regression Selection",
+    "description": "Use only when you need the words every Trial measures whole, with each word's state (Active or Dormant), why it was added, the Active and Dormant counts, the word limit and the headroom under it; otherwise read the Default Selection with selection show. A project with no Regression Selection says so, and no word is assumed.",
+    "source": "Authored from the typed command contract and sillsdev/motif#830."
+  },
   "selection set-default": {
     "title": "Choose a Default Selection",
     "description": "Saves which project Texts and words Motif should measure by default. Use it to focus repeated Assessments on material a linguist has chosen.",

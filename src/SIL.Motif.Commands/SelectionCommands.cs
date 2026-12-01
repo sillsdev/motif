@@ -39,6 +39,10 @@ public static class SelectionCommands
         if (string.IsNullOrWhiteSpace(request.Name))
             return CommandOutcome<DefaultSelectionResponse>.Refused(new Refusal(
                 "selection.invalid", FailureReason.InvalidArgument, "A Selection name is required."));
+        if (string.Equals(request.Name.Trim(), RegressionSelectionRepository.Name, StringComparison.Ordinal))
+            return CommandOutcome<DefaultSelectionResponse>.Refused(new Refusal(
+                RefusalCodes.SelectionInvalid, FailureReason.InvalidArgument,
+                "The name 'regression' belongs to the Regression Selection. Choose another name."));
         if (request.TextIds is { Count: 0 })
             return CommandOutcome<DefaultSelectionResponse>.Refused(new Refusal(
                 "selection.empty", FailureReason.InvalidArgument,
@@ -91,6 +95,43 @@ public static class SelectionCommands
     private static DefaultSelectionResponse Both(NamedSelectionRepository repository) => new(
         repository.GetDefault() is { } current ? Project(current) : null, false, Project(repository.GetParsimony()!));
 
+    /// <summary>
+    /// Reads the project's Regression Selection: its words in ordinal order of their NFD form, the Active and Dormant counts
+    /// of the whole Selection, the word limit and the headroom under it. It changes nothing and invents no word: a project
+    /// with no Regression Selection says so and names the command that creates one.
+    /// </summary>
+    public static CommandOutcome<RegressionSelectionResponse> ReadRegression(ReadRegressionSelectionRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var state = request.State switch
+        {
+            null => null,
+            _ when string.Equals(request.State, "active", StringComparison.Ordinal) => "Active",
+            _ when string.Equals(request.State, "dormant", StringComparison.Ordinal) => "Dormant",
+            _ => string.Empty
+        };
+        if (state == string.Empty)
+            return CommandOutcome<RegressionSelectionResponse>.Refused(new Refusal(
+                RefusalCodes.SelectionInvalid, FailureReason.InvalidArgument,
+                "The state must be 'active' or 'dormant'."));
+        var none = new RegressionSelectionResponse(false, request.State, [], 0, 0, RegressionSelectionRepository.DefaultLimit,
+            RegressionSelectionRepository.DefaultLimit,
+            "This project has no Regression Selection. Create it with `selection regression add <words> --reason <reason>` " +
+            "(Regression Selection S2, sillsdev/motif#894); no word is assumed.");
+        return ProjectStoreCommand.ReadExisting(request.ProjectPath, CommandOutcome<RegressionSelectionResponse>.Success(none),
+            (database, _) =>
+        {
+            var stored = new RegressionSelectionRepository(database).Get();
+            if (stored is null) return CommandOutcome<RegressionSelectionResponse>.Success(none);
+            var active = stored.Words.Count(word => word.State == "Active");
+            var words = stored.Words.Where(word => state is null || word.State == state)
+                .Select(word => new RegressionWordProjection(word.Word, word.State, word.AddedSource, word.AddedBy, word.AddedUtc,
+                    word.AddedReason, word.SetAsideUtc, word.SetAsideReason, word.GrammarObjects, word.ResultChangedUtc)).ToArray();
+            return CommandOutcome<RegressionSelectionResponse>.Success(new RegressionSelectionResponse(
+                true, request.State, words, active, stored.Words.Count - active, stored.Limit, stored.Limit - active, null));
+        });
+    }
+
     /// <summary>Saves named inputs and makes that Selection the default for Assessments.</summary>
     public static CommandOutcome<DefaultSelectionResponse> SetDefault(SetDefaultSelectionRequest request)
     {
@@ -99,6 +140,10 @@ public static class SelectionCommands
             return CommandOutcome<DefaultSelectionResponse>.Refused(new Refusal(
                 "selection.invalid", FailureReason.InvalidArgument,
                 "A Selection name and non-null Text and word lists are required."));
+        if (string.Equals(request.Name.Trim(), RegressionSelectionRepository.Name, StringComparison.Ordinal))
+            return CommandOutcome<DefaultSelectionResponse>.Refused(new Refusal(
+                RefusalCodes.SelectionInvalid, FailureReason.InvalidArgument,
+                "The name 'regression' belongs to the Regression Selection. Choose another name."));
         var invalidLimits = request.Limits?.ValidationError();
         if (request.Limits is null || invalidLimits is not null)
             return CommandOutcome<DefaultSelectionResponse>.Refused(new Refusal(

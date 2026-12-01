@@ -243,6 +243,7 @@ public static class CommandCatalog
         new CommandDescriptor("project initialize", typeof(ProjectInitializationRequest),
             typeof(ProjectInitializationResponse), CommandSurface.Released, AgentClass.HumanOnly),
         new CommandDescriptor("selection show", typeof(ReadDefaultSelectionRequest), typeof(DefaultSelectionResponse), CommandSurface.Released, AgentClass.Read),
+        new CommandDescriptor("selection regression show", typeof(ReadRegressionSelectionRequest), typeof(RegressionSelectionResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("selection set-default", typeof(SetDefaultSelectionRequest), typeof(DefaultSelectionResponse), CommandSurface.Released, AgentClass.HumanOnly),
         new CommandDescriptor("selection set-parsimony", typeof(SetParsimonySelectionRequest), typeof(DefaultSelectionResponse), CommandSurface.Released, AgentClass.HumanOnly),
         new CommandDescriptor("selection set-limits", typeof(SetSelectionLimitsRequest), typeof(NamedSelectionProjection), CommandSurface.Released, AgentClass.HumanOnly),

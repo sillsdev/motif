@@ -17,7 +17,7 @@ public static class MotifSchema
     public const int ApplicationId = 0x4D4F5446;
 
     /// <summary>The schema generation this assembly creates and requires.</summary>
-    public const int CurrentSchema = 80;
+    public const int CurrentSchema = 81;
 
     /// <summary>The worker version an open at the given schema ceiling requires.</summary>
     internal static Version MinimumWorkerVersion(int schema) => schema is >= 1 and <= CurrentSchema
@@ -152,7 +152,7 @@ public static class MotifSchema
             "ParsedAnalyses", "AssessmentPins", "Proposals", "ProposalRevisions",
             "ProposalRationaleRevisions", "ProposalComments", "ProposalPictures",
             "Receipts", "Reports", "AppliedIndex", "Jobs", "Baselines", "RetainedInvocations",
-            "RetainedInvocationMembers", "NamedSelections", "DefaultSelection", "ParsimonySelection", "AssessmentObjectTimings",
+            "RetainedInvocationMembers", "NamedSelections", "RegressionWords", "DefaultSelection", "ParsimonySelection", "AssessmentObjectTimings",
             "BaselineSummaries", "BaselineTextWords", "BaselineTextWordforms", "BaselineTextReadIndex", "ProgressState", "ProgressTexts", "GrammarChecks", "PendingChangeFits", "ReviewMarks",
             "ReadOccurrences", "ActiveParse", "ParserRefusals", "ParsimonyBundles", "ParsimonyBundleReferences",
             "ParsimonyFrozenViews", "ParsimonyReaderLeases", "ParsimonyBuildClaims", "CurrentParsimonyBundles",
@@ -690,7 +690,12 @@ public static class MotifSchema
             C("CreatedUtc", "TEXT", true), C("UpdatedUtc", "TEXT", true),
             C("TimeLimitMode", "TEXT", true), C("ExplicitPerWordLimitMs", "INTEGER"),
             C("PerWordParserWorkLimit", "INTEGER"), C("Revision", "INTEGER", true), C("AssessBudgetSeconds", "INTEGER", true, defaultValue: "3600"),
-            C("WordListJson", "TEXT")],
+            C("WordListJson", "TEXT"),
+            C("Kind", "TEXT", true, defaultValue: "'named'"), C("RegressionWordLimit", "INTEGER")],
+        "RegressionWords" =>
+        [C("Word", "TEXT", false, 1), C("State", "TEXT", true), C("AddedSource", "TEXT", true), C("AddedBy", "TEXT", true),
+            C("AddedUtc", "TEXT", true), C("AddedReason", "TEXT", true), C("SetAsideUtc", "TEXT"), C("SetAsideReason", "TEXT"),
+            C("GrammarObjectsJson", "TEXT", true, defaultValue: "'[]'"), C("ResultChangedUtc", "TEXT")],
         "DefaultSelection" or "ParsimonySelection" => [C("Id", "INTEGER", false, 1), C("SelectionName", "TEXT", true)],
         "ParserRefusals" => [C("BaselineToken", "TEXT", false, 1), C("RefusalJson", "TEXT", true)],
         "GrammarChecks" =>
@@ -1299,7 +1304,25 @@ public static class MotifSchema
             PerWordParserWorkLimit INTEGER NULL CHECK (PerWordParserWorkLimit IS NULL OR PerWordParserWorkLimit > 0),
             Revision INTEGER NOT NULL CHECK (Revision > 0),
             AssessBudgetSeconds INTEGER NOT NULL DEFAULT 3600 CHECK (AssessBudgetSeconds >= 60),
-            WordListJson TEXT NULL
+            WordListJson TEXT NULL,
+            Kind TEXT NOT NULL DEFAULT 'named' CHECK (Kind IN ('named', 'regression')),
+            RegressionWordLimit INTEGER NULL CHECK (RegressionWordLimit IS NULL OR RegressionWordLimit > 0),
+            CHECK ((Kind = 'regression') = (SelectionName = 'regression')),
+            CHECK (Kind = 'regression' OR RegressionWordLimit IS NULL)
+        );
+
+        CREATE TABLE RegressionWords (
+            Word TEXT PRIMARY KEY CHECK (length(Word) > 0),
+            State TEXT NOT NULL CHECK (State IN ('Active', 'Dormant')),
+            AddedSource TEXT NOT NULL CHECK (AddedSource IN ('person', 'lane', 'proposal', 'trial')),
+            AddedBy TEXT NOT NULL,
+            AddedUtc TEXT NOT NULL,
+            AddedReason TEXT NOT NULL,
+            SetAsideUtc TEXT NULL,
+            SetAsideReason TEXT NULL,
+            GrammarObjectsJson TEXT NOT NULL DEFAULT '[]',
+            ResultChangedUtc TEXT NULL,
+            CHECK ((State = 'Dormant') = (SetAsideUtc IS NOT NULL))
         );
 
         CREATE TABLE DefaultSelection (
