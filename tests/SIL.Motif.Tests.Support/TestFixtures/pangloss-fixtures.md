@@ -41,19 +41,19 @@ Path(sys.argv[2]).write_text(text.replace(old, new))
 PY
 
 "$PANGLOSS_EXE" parse "$PANGLOSS_CAPTURE_SOURCE/docs/formats/examples/trace-details-v2-sample.snapshot.json" kumata \
-  --trace="$MOTIF_FIXTURE_DIR/trace-details-v3-kumata.json" --trace-format=json --trace-details
+  --trace="$MOTIF_FIXTURE_DIR/trace-details-v3-kumata.json" --json --trace-details
 "$PANGLOSS_EXE" parse "$PANGLOSS_CAPTURE_SOURCE/conformance-staging/filter-passes/exact-span/grammar.xml" matinlu \
-  --trace="$MOTIF_FIXTURE_DIR/trace-details-v3-matinlu.json" --trace-format=json --trace-details
+  --trace="$MOTIF_FIXTURE_DIR/trace-details-v3-matinlu.json" --json --trace-details
 "$PANGLOSS_EXE" parse "$PANGLOSS_CAPTURE_SOURCE/rust/crates/pg-cli/tests/data/trace-family.xml" zodut \
-  --trace="$MOTIF_FIXTURE_DIR/trace-details-v3-zodut-synthetic.json" --trace-format=json --trace-details
+  --trace="$MOTIF_FIXTURE_DIR/trace-details-v3-zodut-synthetic.json" --json --trace-details
 "$PANGLOSS_EXE" parse "$PANGLOSS_CAPTURE_SOURCE/conformance-staging/edge-cases/optional-template-composite/grammar.xml" sipu \
-  --trace="$MOTIF_FIXTURE_DIR/trace-details-v3-sipu.json" --trace-format=json --trace-details
+  --trace="$MOTIF_FIXTURE_DIR/trace-details-v3-sipu.json" --json --trace-details
 "$PANGLOSS_EXE" parse "$PANGLOSS_CAPTURE_SOURCE/conformance-staging/edge-cases/compounding-non-recursive/grammar.xml" numobel \
-  --trace="$MOTIF_FIXTURE_DIR/trace-details-v3-numobel.json" --trace-format=json --trace-details
+  --trace="$MOTIF_FIXTURE_DIR/trace-details-v3-numobel.json" --json --trace-details
 "$PANGLOSS_EXE" parse "$PANGLOSS_CAPTURE_SOURCE/tarona-required.xml" tarona \
-  --trace="$MOTIF_FIXTURE_DIR/trace-details-v3-tarona-required.json" --trace-format=json --trace-details
+  --trace="$MOTIF_FIXTURE_DIR/trace-details-v3-tarona-required.json" --json --trace-details
 "$PANGLOSS_EXE" parse "$PANGLOSS_CAPTURE_SOURCE/conformance-staging/filter-passes/allomorph-compatibility/grammar.xml" kapita \
-  --trace="$MOTIF_FIXTURE_DIR/trace-details-v3-kapita.json" --trace-format=json --trace-details
+  --trace="$MOTIF_FIXTURE_DIR/trace-details-v3-kapita.json" --json --trace-details
 ```
 
 `trace-motifa.golden.json` is Motif's normalized CLI response over its seeded project and fake parser. It pins consumer projection, independently of these real parser captures.
@@ -80,6 +80,6 @@ cp bin/Release/tests/seeded-advice-raw.json \
 
 `GrammarHealth/schema-v4-stored-analysis-budget.json` is a trimmed PanGloss 0.8.3 `grammar-health` report of the mbugwe sample: three `grammar.stored-analysis.incomplete` warnings (two for one wordform) and the one `grammar.stored-analysis.budget-reached` information finding, as the parser wrote them.
 
-`pangloss-0.35.8-trace-reasons.json` is the current pin's annotated reason catalog at source commit `a75ac418abd57ea0672028b7a6d766e67cd91f6f`. Its 25 codes match the `rust/crates/pg-rules/src/trace.rs` source. The earlier 0.8.11 catalog retains its original provenance.
+`pangloss-0.36.0-trace-reasons.json` is the current pin's annotated reason catalog at source commit `14d1854340e9778bfc0115ce050986ee9b7720d4`. Its 25 codes match the `rust/crates/pg-rules/src/trace.rs` source. The earlier 0.8.11 catalog retains its original provenance.
 
 The live `RealParserTraceTests` golden grammar still produces signature `32+PAST|sag+?d` and a completed, uncapped search on 0.10.0. Identical-input release probes at 200,000 steps observed both `NonPartialRuleProhibitedAfterFinalTemplate` and `PartialParse` on 0.8.11, and only `PartialParse` on 0.10.0. The live test pins the latter exact reasons; older raw captures remain unchanged. The Motif summary matches the new raw producer trace, so no reader suppression or relaxed assertion is needed.

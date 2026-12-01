@@ -109,7 +109,7 @@ internal static class GrammarHealthReports
 
     public static string With(params (string Code, Subject[] Subjects)[] findings) => JsonSerializer.Serialize(new
     {
-        schema_version = 5, fst_checked = false, fst_check_error = (string?)null, locale = "en",
+        schema = "pangloss.grammar-health", schemaVersion = 6, fst_checked = false, fst_check_error = (string?)null, locale = "en",
         fieldworks_project = new { name = (string?)null, source = (string?)null },
         summary = findings.GroupBy(finding => finding.Code).Select(group => new
         {

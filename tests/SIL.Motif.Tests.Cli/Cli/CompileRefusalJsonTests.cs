@@ -15,7 +15,7 @@ public sealed class CompileRefusalJsonTests
     public void JsonKeepsTheParserMessageStreamsExitStatusAndStructuredIssue(bool diagnosticOnStderr)
     {
         const string output = """
-            {"schema_version":1,"status":"compile_error","issues":[
+            {"schema":"pangloss.compile-error","schemaVersion":2,"status":"compile_error","issues":[
               {"code":"grammar.environment.unresolved","kind":"invalidSource","object_kind":"PhEnvironment",
                "object_guid":"item","field":"StringRepresentation","text":"/","advice":"Fix in FieldWorks.","fatal":true}]}
             """;

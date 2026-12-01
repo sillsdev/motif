@@ -1,9 +1,10 @@
 {
-  "version": 2,
+  "schema": "pangloss.phonology-examples",
+  "schemaVersion": 3,
   "grammarSha256": "1f20aed4ed860f1b995312eb53c3cbac6b40fa901ca6421d43e58e662bd081ff",
   "grammarDependencies": [],
   "requestSha256": "319882f18805ce494a3c879952b6ab6f26628a65e838592dc87458bc4a49a792",
-  "requestFileSha256": "98ee09d9d1916bfda82c333f0e19bc0e504aad3d767676936ebfbfb6754ac96a",
+  "requestFileSha256": "038c36b65e82302b83f458480a80d5ebaf2b6a09a96f9670a0285d69d7a42c84",
   "build": "pangloss/0.8.4+403f3c43620a5d9880e3316ec8354a75edd93867",
   "limits": {
     "scope": "orderedPhonologyFolds",

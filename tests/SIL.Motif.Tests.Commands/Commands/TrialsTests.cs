@@ -233,6 +233,115 @@ public sealed class TrialsTests : IDisposable
     }
 
     [Fact]
+    public void AnotherProposalsNewerTrialDoesNotDisplaceTheGateTrial()
+    {
+        using var fixture = new ProjectFixture(_root);
+        var gated = fixture.SaveProposal();
+        var other = fixture.SaveProposal();
+        var before = fixture.RecordPinnedAssessmentPair(gated, "gate-root", AssessmentKinds.ParseTime);
+        var otherBefore = fixture.RecordPinnedAssessmentPair(other, "other-root", AssessmentKinds.ParseTime);
+        fixture.CreateJob(gated.Json, "2026-09-24T11:00:00Z", "gate", ["gate-root"], baselineAssessmentIds: [before]);
+        fixture.CreateJob(other.Json, "2026-09-24T12:00:00Z", "other", ["other-root"], baselineAssessmentIds: [otherBefore]);
+
+        var trial = Trials.LatestStratifiedFor(fixture.Database, fixture.Project, gated.Id.Value, FakeParser.ExecutablePath)!;
+
+        Assert.Equal("gate", trial.JobId);
+        Assert.Equal(TrialFreshness.Current, trial.Freshness);
+    }
+
+    [Fact]
+    public void AWordListTrialOfTheSameProposalDoesNotDisplaceTheGateTrial()
+    {
+        using var fixture = new ProjectFixture(_root);
+        var proposal = fixture.SaveProposal();
+        var before = fixture.RecordPinnedAssessmentPair(proposal, "gate-root", AssessmentKinds.ParseTime);
+        var wsBefore = fixture.RecordPinnedAssessmentPair(proposal, "ws-root", AssessmentKinds.ParseTime);
+        fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "gate", ["gate-root"], baselineAssessmentIds: [before]);
+        fixture.CreateJob(proposal.Json, "2026-09-24T12:00:00Z", "ws", ["ws-root"], baselineAssessmentIds: [wsBefore],
+            sample: TrialSampleKind.WorkingSet);
+
+        var gate = Trials.ListFor(fixture.Database, fixture.Project, proposal.Id.Value, FakeParser.ExecutablePath)
+            .Single(record => record.JobId == "gate");
+
+        Assert.Equal(TrialFreshness.Current, gate.Freshness);
+        Assert.Equal("gate", Trials.SelectGateJob(fixture.Database, ProjectWorkspaceKey.Compute(fixture.Project),
+            proposal.Id.Value)!.JobId);
+    }
+
+    [Fact]
+    public void ANewerGateTrialOfTheSameProposalDisplacesTheOlderOne()
+    {
+        using var fixture = new ProjectFixture(_root);
+        var proposal = fixture.SaveProposal();
+        var first = fixture.RecordPinnedAssessmentPair(proposal, "first-root", AssessmentKinds.ParseTime);
+        var second = fixture.RecordPinnedAssessmentPair(proposal, "second-root", AssessmentKinds.ParseTime);
+        fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "first", ["first-root"], baselineAssessmentIds: [first]);
+        fixture.CreateJob(proposal.Json, "2026-09-24T12:00:00Z", "second", ["second-root"], baselineAssessmentIds: [second]);
+
+        var trials = Trials.ListFor(fixture.Database, fixture.Project, proposal.Id.Value, FakeParser.ExecutablePath);
+
+        Assert.Equal(TrialFreshness.Historical, trials.Single(record => record.JobId == "first").Freshness);
+        Assert.Equal(TrialFreshness.Current, trials.Single(record => record.JobId == "second").Freshness);
+    }
+
+    [Fact]
+    public void AGrammarEditDisplacesTheGateTrial()
+    {
+        using var fixture = new ProjectFixture(_root);
+        var proposal = fixture.SaveProposal();
+        var before = fixture.RecordPinnedAssessmentPair(proposal, "gate-root", AssessmentKinds.ParseTime);
+        fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "gate", ["gate-root"], baselineAssessmentIds: [before]);
+        fixture.RecordBaseline("sha256:" + new string('c', 64), "2026-09-24T13:00:00Z",
+            semanticDigest: "sha256:" + new string('2', 64));
+
+        var trial = Trials.LatestStratifiedFor(fixture.Database, fixture.Project, proposal.Id.Value, FakeParser.ExecutablePath)!;
+
+        Assert.Equal(TrialFreshness.BaselineMoved, trial.Freshness);
+    }
+
+    [Fact]
+    public void AGateTrialFollowedByAWordListTrialStillPassesTheTrialCheck()
+    {
+        using var fixture = new ProjectFixture(_root);
+        var proposal = fixture.SaveProposal();
+        var before = fixture.RecordPinnedAssessmentPair(proposal, "gate-root", AssessmentKinds.ParseTime);
+        var wsBefore = fixture.RecordPinnedAssessmentPair(proposal, "ws-root", AssessmentKinds.ParseTime);
+        fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "gate", ["gate-root"], baselineAssessmentIds: [before]);
+        fixture.CreateJob(proposal.Json, "2026-09-24T12:00:00Z", "ws", ["ws-root"], baselineAssessmentIds: [wsBefore],
+            sample: TrialSampleKind.WorkingSet);
+
+        var gate = Trials.GateTrialFor(fixture.Database, fixture.Project, proposal.Id.Value, FakeParser.ExecutablePath)!;
+
+        Assert.Equal("gate", gate.JobId);
+        Assert.Equal(TrialFreshness.Current, gate.Freshness);
+        Assert.Null(PendingChangesWorkflow.CheckTrial(fixture.Database, fixture.Project, proposal.Id, FakeParser.ExecutablePath));
+        Assert.Equal("ws", Trials.NewerWorkingSetJob(fixture.Database, ProjectWorkspaceKey.Compute(fixture.Project),
+            proposal.Id.Value, "gate")!.JobId);
+    }
+
+    [Fact]
+    public void AWordListTrialOnAnEditedProposalDoesNotRescueTheStaleGateTrial()
+    {
+        using var fixture = new ProjectFixture(_root);
+        var id = CanonicalId.Mint("proposal/");
+        var beforeJson = ProposalCommands.BuildProposalJson(Draft(id, "before"));
+        var proposals = new ProposalRepository(fixture.Database);
+        proposals.CreateDraft("draft", id, JsonSerializer.Serialize(Draft(id, "before"), DraftOptions));
+        fixture.CreateJob(beforeJson, "2026-09-24T11:00:00Z", "gate", []);
+        proposals.SaveDraft("draft", JsonSerializer.Serialize(Draft(id, "after"), DraftOptions));
+        fixture.CreateJob(ProposalCommands.BuildProposalJson(Draft(id, "after")), "2026-09-24T12:00:00Z", "ws", [],
+            sample: TrialSampleKind.WorkingSet);
+
+        var gate = Trials.GateTrialFor(fixture.Database, fixture.Project, id.Value, FakeParser.ExecutablePath)!;
+        var refusal = PendingChangesWorkflow.CheckTrial(fixture.Database, fixture.Project, id, FakeParser.ExecutablePath);
+
+        Assert.Equal("gate", gate.JobId);
+        Assert.Equal(TrialFreshness.ProposalChanged, gate.Freshness);
+        Assert.Equal("apply.trial-stale", refusal?.Code);
+        Assert.DoesNotContain("working-set", refusal!.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AWorkingSetTrialPublishesNoDryRunForApplyToBindAndIsRefusedByTheTrialCheck()
     {
         using var fixture = new ProjectFixture(_root);
@@ -247,7 +356,7 @@ public sealed class TrialsTests : IDisposable
     }
 
     [Fact]
-    public void TheApplyTrialCheckRefusesAWorkingSetTrialUpFrontAndAcceptsAnOrdinaryOne()
+    public void TheApplyTrialCheckAcceptsAnOrdinaryTrialEvenWhenAWordListTrialIsNewer()
     {
         using var fixture = new ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
@@ -257,6 +366,20 @@ public sealed class TrialsTests : IDisposable
             FakeParser.ExecutablePath));
 
         fixture.CreateJob(proposal.Json, "2026-09-24T12:00:00Z", "ws", ["full-root"], baselineAssessmentIds: [before],
+            sample: TrialSampleKind.WorkingSet);
+
+        // A newer word-list Trial leaves the ordinary Trial as the gate.
+        Assert.Null(PendingChangesWorkflow.CheckTrial(fixture.Database, fixture.Project, proposal.Id,
+            FakeParser.ExecutablePath));
+    }
+
+    [Fact]
+    public void TheApplyTrialCheckRefusesAProposalWhoseOnlyTrialIsAWordListTrial()
+    {
+        using var fixture = new ProjectFixture(_root);
+        var proposal = fixture.SaveProposal();
+        var before = fixture.RecordPinnedAssessmentPair(proposal, "ws-root", AssessmentKinds.ParseTime);
+        fixture.CreateJob(proposal.Json, "2026-09-24T12:00:00Z", "ws", ["ws-root"], baselineAssessmentIds: [before],
             sample: TrialSampleKind.WorkingSet);
 
         var refusal = PendingChangesWorkflow.CheckTrial(fixture.Database, fixture.Project, proposal.Id,

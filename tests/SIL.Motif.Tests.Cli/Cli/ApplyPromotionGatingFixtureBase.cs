@@ -140,7 +140,7 @@ public abstract class ApplyPromotionGatingFixtureBase
         // "loss-signed" carries Reading signatures, as a real Trial does.
         ParseAnalysis Reading() => new([new ParseMorph("11111111-1111-1111-1111-111111111111",
             "33333333-3333-3333-3333-333333333333", null, null)]);
-        ParseWordEvidence Before(string word) => new("fieldworks-parse-analysis/v1", 0, word, 0, false, false, false,
+        ParseWordEvidence Before(string word) => new("pangloss.parse-analysis", 0, word, 0, false, false, false,
             [scenario == "loss-signed" ? new ReadingSignatureReader(null).Capture(Reading()) : Reading()], []);
         var loses = scenario is "loss" or "loss-signed" or "partial-expected" or "covered-loss";
         TrialReviewEvidence.Save(database, new TrialReviewLedger(job.JobId, reference,
@@ -174,21 +174,6 @@ public abstract class ApplyPromotionGatingFixtureBase
         PinReportParser(database, new ReviewReportId(report.ReportId), "green");
     }
 
-    // A launchable stand-in parser when none is installed, so the report's parser pin can be current.
-    protected IDisposable StandInParserWhenAbsent()
-    {
-        if (OperatingSystem.IsWindows() || PanGlossExecutable.TryLocate() is not null) return new NoScope();
-        var path = Path.Combine(Path.GetDirectoryName(_fwDataPath)!, "pangloss");
-        File.WriteAllText(path, "#!/bin/sh\nexit 0\n");
-        File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        return AmbientEnvironment.Push(new Dictionary<string, string?> { [PanGlossExecutable.PathVariable] = path });
-    }
-
-    private sealed class NoScope : IDisposable
-    {
-        public void Dispose() { }
-    }
-
     private void PinReportParser(MotifDatabase database, ReviewReportId reportId, string scenario)
     {
         {
@@ -211,6 +196,21 @@ public abstract class ApplyPromotionGatingFixtureBase
             command.Parameters.AddWithValue("$id", reportId.Value);
             command.ExecuteNonQuery();
         }
+    }
+
+    // A launchable stand-in parser when none is installed, so the report's parser pin can be current.
+    protected IDisposable StandInParserWhenAbsent()
+    {
+        if (OperatingSystem.IsWindows() || PanGlossExecutable.TryLocate() is not null) return new NoScope();
+        var path = Path.Combine(Path.GetDirectoryName(_fwDataPath)!, "pangloss");
+        File.WriteAllText(path, "#!/bin/sh\nexit 0\n");
+        File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        return AmbientEnvironment.Push(new Dictionary<string, string?> { [PanGlossExecutable.PathVariable] = path });
+    }
+
+    private sealed class NoScope : IDisposable
+    {
+        public void Dispose() { }
     }
 
     // The receipt a green Trial of this Proposal would write, bound to the Baseline as it stands now.

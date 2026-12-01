@@ -100,7 +100,7 @@ public sealed class TextCoverageSelectionParityTests(PristineProjectFixture pris
         var overview = OverviewCommand.Overview(new OverviewRequest(path));
         Assert.True(overview.Succeeded, overview.Refusal?.Message);
         Assert.Contains(overview.Value!.AssessmentId, second.Value.AssessmentIds);
-        Assert.Equal(3, overview.Value.SelectionWordCount);
+        Assert.Equal(2, overview.Value.SelectionWordCount);
     }
 
     [Fact]

@@ -99,7 +99,7 @@ kills the process (the protocol has no cancel); next word restarts. Cancelling a
 
 Load failure, crash, ceiling kill, unreadable reply or per-word error falls back to a one-shot parse, returning its
 result or cold refusal. Failed sessions retry on prewarm or a word after 30 seconds. Start serve only when --describe
-advertises it and interfaces.serveProtocol is exactly 1, consistent with the release manifest. Otherwise every word
+advertises it and interfaces.serve.schemaVersion is exactly 3, consistent with the release manifest. Otherwise every word
 runs cold. A warm parser only parses; enabling one never authorizes MCP Apply.
 
 ### D7. Stem experiments use the supplied lexicon

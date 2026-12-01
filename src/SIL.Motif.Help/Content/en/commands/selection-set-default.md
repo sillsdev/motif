@@ -29,6 +29,10 @@ Use `--time-mode explicit --time-limit-ms <positive>` for a chosen time safety n
 motif selection set-default --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" --name "Frequent words" --words-file .\frequencies.tsv
 ```
 
+## Words in another writing system
+
+A word in another vernacular writing system moves to its default spelling or is refused, as [assess](cmd:assess) describes.
+
 ## What it prints
 
 The command reports the saved Selection name and its settings. Add `--json` to receive the structured Selection response.

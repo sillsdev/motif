@@ -24,7 +24,7 @@ namespace SIL.Motif.Tests.Commands;
 /// Pins <see cref="StatsCommand"/> over a real, file-backed project store: resolving the latest Baseline
 /// Assessment by default and an explicitly selected Assessment under <c>--assessment</c>, refusing absent source evidence, cache,
 /// or Assessment with a distinct <c>stats.*</c> code each, the <c>--format</c>/<c>--json</c> conflict, that
-/// forwarding to the invocation module preserves argument order exactly and appends <c>--format jsonl</c>
+/// forwarding to the invocation module preserves argument order exactly and appends <c>--json</c>
 /// only for JSON rows, and that every non-completed outcome the invoker returns becomes its own refusal.
 /// </summary>
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
@@ -150,7 +150,7 @@ public sealed class StatsCommandTests : IDisposable
         Assert.Equal(2, response.Rows!.Count);
         Assert.Equal("word", response.Rows[0].GetProperty("group").GetString());
         Assert.Equal(1, response.Rows[1].GetProperty("count").GetInt32());
-        Assert.Equal(["--group", "word", "--format", "jsonl"], SeenStats(fake).ForwardedArguments);
+        Assert.Equal(["--group", "word", "--json"], SeenStats(fake).ForwardedArguments);
     }
 
     [Fact]
@@ -162,6 +162,21 @@ public sealed class StatsCommandTests : IDisposable
         var fake = new FakeInvoker();
 
         var outcome = Run(fwDataPath, null, StatsOutputKind.JsonRows, ["--format", "text"], fake);
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal("stats.format-conflict", outcome.Refusal!.Code);
+        Assert.Empty(fake.Requests);
+    }
+
+    [Fact]
+    public void JsonOutputWithAForwardedJsonFlagIsRefusedRatherThanRepeated()
+    {
+        var fwDataPath = _pristine.CopyProjectFile();
+        CaptureBaseline(fwDataPath);
+        RecordAssessment(fwDataPath, proposalId: null, cachePath: "cache.sqlite");
+        var fake = new FakeInvoker();
+
+        var outcome = Run(fwDataPath, null, StatsOutputKind.JsonRows, ["--json"], fake);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal("stats.format-conflict", outcome.Refusal!.Code);

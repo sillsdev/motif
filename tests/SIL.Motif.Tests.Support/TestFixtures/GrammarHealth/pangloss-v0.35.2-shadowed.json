@@ -84,7 +84,8 @@
  "fst_check_error": null,
  "fst_checked": false,
  "locale": "en",
- "schema_version": 5,
+ "schema": "pangloss.grammar-health",
+ "schemaVersion": 6,
  "shadowed_alternates": {
   "alternates": [
    {

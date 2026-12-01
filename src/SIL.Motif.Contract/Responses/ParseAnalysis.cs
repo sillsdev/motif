@@ -33,6 +33,9 @@ public sealed record ParseWordEvidence(
     string Schema, int Index, string Word, int ElapsedMs, bool Capped, bool TimedOut, bool InvalidShape,
     IReadOnlyList<ParseAnalysis> Analyses, IReadOnlyList<string> Unavailable)
 {
+    /// <summary>The <c>schemaVersion</c> of the <c>pangloss.parse-analysis</c> row this evidence was read from.</summary>
+    public int SchemaVersion { get; init; } = 1;
+
     public ParserRefusal? Refusal { get; init; }
     /// <summary>The analysis attempts attributed to this word by batch statistics.</summary>
     public int? Attempts { get; init; }
@@ -120,6 +123,13 @@ public sealed record ParserReadingMorph(
     /// <summary>The actual writing-system tag; null for composed, non-language or unresolved text.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.Never)]
     public string? EntryWritingSystem { get; init; }
+
+    /// <summary>
+    /// The morph in the project's other vernacular writing system, marked like <c>Form</c>, taken from the allomorph's
+    /// stored spelling and falling back to <c>Form</c> when it has none; null when the project has one vernacular
+    /// writing system or the morph is guessed or unresolved.
+    /// </summary>
+    public string? ScriptForm { get; init; }
 
     /// <summary>The entry's lexeme form, marked with the morph type, or <see langword="null"/> when unresolved.</summary>
     public string? Entry { get; init; }

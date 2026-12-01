@@ -61,7 +61,7 @@ public sealed class SnapshotBatchRealParserTests(PristineProjectFixture pristine
 
         var context = JsonSerializer.Serialize(new
         {
-            format = "pangloss-facts-context", version = 1, baselineToken = new { token = "snapshot-batch" },
+            schema = "pangloss.facts-context", schemaVersion = 1, baselineToken = new { token = "snapshot-batch" },
             inputKind = "baseline", dryRunDigest = (string?)null,
         });
         foreach (var includeStatistics in new[] { false, true })

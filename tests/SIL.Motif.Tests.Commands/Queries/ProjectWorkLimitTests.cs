@@ -60,62 +60,6 @@ public sealed class ProjectWorkLimitTests
         }
     }
 
-    [Theory]
-    [InlineData("work_limit", true)]
-    [InlineData("timed_out", true)]
-    [InlineData("invalid_shape", true)]
-    [InlineData("unrelated", false)]
-    public void ANonzeroExitIsReadOnlyWhenTheTraceRecordsAStoppedSearch(string reason, bool accepted)
-    {
-        var folder = Directory.CreateTempSubdirectory().FullName;
-        try
-        {
-            var trace = Path.Combine(folder, PanGlossRequest.RejectionTrace.ArtifactName);
-            File.WriteAllText(trace,
-                "{\"type\":\"header\"}\n{\"type\":\"word_end\",\"search\":{\"status\":\"stopped\",\"stopReasons\":[\"" + reason + "\"]}}\n");
-
-            Assert.Equal(accepted, new PanGlossRequest.RejectionTrace("g.fwdata", "w", 3) { WorkLimit = Project }
-                .AcceptsNonzeroExit("", folder));
-        }
-        finally
-        {
-            Directory.Delete(folder, true);
-        }
-    }
-
-    [Fact]
-    public void ACompileFailureWithNoTraceKeepsItsTypedRefusal()
-    {
-        var folder = Directory.CreateTempSubdirectory().FullName;
-        try
-        {
-            Assert.False(new PanGlossRequest.RejectionTrace("g.fwdata", "w", 3) { WorkLimit = Project }
-                .AcceptsNonzeroExit("", folder));
-        }
-        finally
-        {
-            Directory.Delete(folder, true);
-        }
-    }
-
-    [Fact]
-    public void ATraceWithNoRecordedStopKeepsItsRefusalEvenWithALimit()
-    {
-        var folder = Directory.CreateTempSubdirectory().FullName;
-        try
-        {
-            File.WriteAllText(Path.Combine(folder, PanGlossRequest.RejectionTrace.ArtifactName),
-                "{\"type\":\"word_end\",\"search\":{\"status\":\"complete\",\"stopReasons\":[]}}\n");
-
-            Assert.False(new PanGlossRequest.RejectionTrace("g.fwdata", "w", 3) { WorkLimit = Project }
-                .AcceptsNonzeroExit("", folder));
-        }
-        finally
-        {
-            Directory.Delete(folder, true);
-        }
-    }
-
     [Fact]
     public void ARejectionTraceRequestPassesTheWorkLimitToTheParser()
     {

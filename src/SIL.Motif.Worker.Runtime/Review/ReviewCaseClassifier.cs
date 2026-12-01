@@ -2,6 +2,7 @@ using System.Text;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Host.Analysis;
+using SIL.Motif.Host.Parser;
 
 namespace SIL.Motif.Worker.Runtime.Review;
 
@@ -123,7 +124,8 @@ public static class ReviewCaseClassifier
         if (evidence.Refusal is { } refusal) details.Add(refusal.Code + ": " + refusal.Reason);
         if (evidence.InvalidShape && evidence.Refusal is null)
             details.Add("The parser could not segment the word using the phoneme inventory; no segment detail was recorded.");
-        if (evidence.Schema != "fieldworks-parse-analysis/v1") details.Add("Unrecognized morphology schema: " + evidence.Schema);
+        if (evidence.Schema != ParseMorphEvidence.Schema || evidence.SchemaVersion != ParseMorphEvidence.SchemaVersion)
+            details.Add($"Unrecognized morphology schema: {evidence.Schema} {evidence.SchemaVersion}");
         if (evidence.ElapsedMs < 0) details.Add("Negative elapsed milliseconds.");
         if (evidence.Attempts < 0) details.Add("Negative attempt count.");
         if (evidence.Capped) details.Add("The parser reached the word's work limit.");
@@ -143,7 +145,8 @@ public static class ReviewCaseClassifier
 
     internal static (IReadOnlyList<ParseAnalysis> Readings, bool Complete) Observe(ParseWordEvidence? evidence, string word)
     {
-        if (evidence is null || evidence.Schema != "fieldworks-parse-analysis/v1" || evidence.ElapsedMs < 0 ||
+        if (evidence is null || evidence.Schema != ParseMorphEvidence.Schema ||
+            evidence.SchemaVersion != ParseMorphEvidence.SchemaVersion || evidence.ElapsedMs < 0 ||
             evidence.Attempts is < 0 || evidence.Word is null || word is null || evidence.Analyses is null || evidence.Unavailable is null ||
             evidence.InvalidShape || evidence.Refusal is not null || evidence.Unavailable.Any(string.IsNullOrWhiteSpace))
             return ([], false);

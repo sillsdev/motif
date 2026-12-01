@@ -82,8 +82,13 @@ rows. ADR 0023 owns the machine/project stores and their retention.
 ### D6. Job order and recovery are durable
 
 QueueOrder REAL is an explicit position, defaulting to epoch-millisecond enqueue time. Claim a k-way merge of the
-known project heads so `jobs list --all` matches execution order. `jobs move --before|--to-top|--to-bottom` changes
-one fractional position rather than swapping across SQLite files or requiring one call per neighbor. UpdatedUtc
+known project heads, skipping a project whose job is already running. A runner works on up to
+`MOTIF_RUNNER_MAX_JOBS` projects at once (default 2) and runs one job at a time within a project, so a long job in
+one project never holds another project's jobs back. Order is preserved within a project; across projects it is the
+order jobs start in. `jobs list --all` shows that claim order, not a promise that a job runs next: a job behind its
+own project's running job waits for it while later jobs of other projects start. `jobs move --before|--to-top|--to-bottom`
+changes one fractional position rather than swapping across SQLite files or requiring one call per neighbor, and
+`--to-top` makes the job the first claimed once its project has no job running and a slot is free. UpdatedUtc
 is not queue order. Jobs support status, wait/--wait, cancellation and explicit requeue.
 
 Long work returns a job id and commits authoring immediately. Startup cleans ephemeral work, marks interrupted runs

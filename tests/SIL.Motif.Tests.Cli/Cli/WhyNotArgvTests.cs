@@ -46,7 +46,7 @@ public sealed class WhyNotArgvTests : IDisposable
     [Fact]
     public void TheTextNamesTheAnswerableKindsEachResultAndTheFieldWorksTarget()
     {
-        var response = new WhyNotResponse("kibakek", "baseline", "pangloss.whynot.v1", ["no_morph_match", "environment_unmet"],
+        var response = new WhyNotResponse("kibakek", "baseline", "pangloss.whynot", ["no_morph_match", "environment_unmet"],
         [
             new(0, "kib,ak,ek", "rejected", null,
                 new WhyNotRejection("no_morph_match", "No morph matches at position 1.", 1, "derived",
@@ -76,7 +76,7 @@ public sealed class WhyNotArgvTests : IDisposable
         WhyNotRejection Reject(string kind, WhyNotTarget target, WhyNotEnvironment? environment, IReadOnlyList<WhyNotMorph>? members) =>
             new(kind, "plain.", null, "hc_reported", [new WhyNotMorph("sal", "aSal", P + "100", P + "102", P + "111")], 0, target,
                 environment, null, [], 0, null, members);
-        var response = new WhyNotResponse("w", "baseline", "pangloss.whynot.v1", ["environment_unmet", "adhoc_prohibition"],
+        var response = new WhyNotResponse("w", "baseline", "pangloss.whynot", ["environment_unmet", "adhoc_prohibition"],
         [
             new(0, "sal", "rejected", null, Reject("environment_unmet", new WhyNotTarget("allomorph", "aSal", P + "111", P + "111"),
                 new WhyNotEnvironment("aSal", 0, null, null, P + "017", P + "017", "/[V]_"), null), null, null),
@@ -103,7 +103,7 @@ public sealed class WhyNotArgvTests : IDisposable
     [Fact]
     public void TheJsonResponseIsCamelCaseWithTheDeclaredKinds()
     {
-        var response = new WhyNotResponse("w", "baseline", "pangloss.whynot.v1", ["no_morph_match"], [], null, new WhyNotBound(0, 0, 0));
+        var response = new WhyNotResponse("w", "baseline", "pangloss.whynot", ["no_morph_match"], [], null, new WhyNotBound(0, 0, 0));
 
         var json = JsonSerializer.Serialize(response, new JsonSerializerOptions(JsonSerializerDefaults.Web));
 

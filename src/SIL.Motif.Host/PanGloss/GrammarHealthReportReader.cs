@@ -40,9 +40,14 @@ public static class GrammarHealthReportReader
     {
         using var document = JsonDocument.Parse(output);
         var root = document.RootElement;
-        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("schema_version", out var version) ||
-            !version.TryGetInt32(out var schemaVersion))
-            throw new JsonException("The grammar-health report must be an object with an integer schema_version.");
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("schemaVersion", out var version) ||
+            !version.TryGetInt32(out var schemaVersion) ||
+            !root.TryGetProperty("schema", out var schema) || schema.ValueKind != JsonValueKind.String)
+            throw new JsonException(
+                "The grammar-health report must be an object with a schema id and an integer schemaVersion.");
+        if (schema.GetString() != PanGlossInterfaceVersions.GrammarHealthSchemaId)
+            throw new JsonException(
+                $"The grammar-health report's schema is '{schema.GetString()}', not {PanGlossInterfaceVersions.GrammarHealthSchemaId}.");
         if (schemaVersion != PanGlossInterfaceVersions.GrammarHealthSchemaVersion)
             throw new UnsupportedGrammarHealthSchemaException(schemaVersion);
         var report = root.Deserialize<GrammarHealthReportJson>(JsonOptions)

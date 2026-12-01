@@ -116,7 +116,7 @@ public sealed class RealCompileDiagnosticTests(PristineProjectFixture pristine, 
             catch (JsonException) { continue; }
             if (document.RootElement.TryGetProperty("status", out var status) && status.GetString() == "compile_error")
             {
-                Assert.Equal(1, document.RootElement.GetProperty("schema_version").GetInt32());
+                Assert.Equal(2, document.RootElement.GetProperty("schemaVersion").GetInt32());
                 return document;
             }
             document.Dispose();

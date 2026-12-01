@@ -203,13 +203,17 @@ public sealed class WhyLostTests
     }
 
     [Fact]
-    public void TheRealDescribeListsTheBlockedStopAndAnOlderOneDoesNot()
+    public void TheRealDescribeListsTheBlockedStopAndADescribeWithoutItDoesNot()
     {
-        var current = PanGlossSurface.ReadDescription(Fixture("describe-0.32.0.json"), out _)!;
+        var recorded = SIL.Motif.Tests.PanGloss.WhyNotRecordedTests.Recorded("describe");
+        var current = PanGlossSurface.ReadDescription(recorded, out _)!;
         Assert.Contains("allomorph_blocked", current.DiagnosticRejectReasons!.Value);
         Assert.Contains("required_slot_unfilled", current.DiagnosticRejectReasons.Value);
 
-        var older = PanGlossSurface.ReadDescription(SIL.Motif.Tests.PanGloss.WhyNotRecordedTests.Recorded("describe"), out _)!;
+        var tuples = System.Text.Json.Nodes.JsonNode.Parse(recorded)!["interfaces"]!["diagnostic"]!["eventTuples"]!.AsArray();
+        foreach (var tuple in tuples.ToArray())
+            if (tuple![3]!.GetValue<string>() is "allomorph_blocked" or "required_slot_unfilled") tuples.Remove(tuple);
+        var older = PanGlossSurface.ReadDescription(tuples.Root.ToJsonString(), out _)!;
         Assert.DoesNotContain("allomorph_blocked", older.DiagnosticRejectReasons ?? []);
     }
 }

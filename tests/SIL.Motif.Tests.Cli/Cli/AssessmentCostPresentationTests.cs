@@ -18,7 +18,7 @@ public sealed class AssessmentCostPresentationTests
         ParserWork = 9876,
         Attempts = 88,
         Passes = 77,
-        Morphology = new ParseWordEvidence("fieldworks-parse-analysis/v1", 0, "word", 123, false, false, false, [], [])
+        Morphology = new ParseWordEvidence("pangloss.parse-analysis", 0, "word", 123, false, false, false, [], [])
             { Attempts = 88 },
     };
 

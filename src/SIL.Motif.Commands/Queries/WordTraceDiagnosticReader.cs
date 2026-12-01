@@ -34,7 +34,7 @@ internal static class TraceDiagnosticProjection
             Guessed = document.Details.Guessed,
             Effort = BuildEffort(document.Details),
             DiagnosticJson = document.RawJson,
-            DiagnosticFormat = document.SchemaVersion,
+            DiagnosticFormat = document.Format,
             SearchStatus = searchStatus,
             InvalidShape = document.Details.InvalidShape,
         };

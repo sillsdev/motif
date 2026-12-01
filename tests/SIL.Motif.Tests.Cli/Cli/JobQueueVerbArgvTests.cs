@@ -357,8 +357,10 @@ public sealed class JobQueueVerbArgvTests : IDisposable
         var guard = 0;
         while (true)
         {
+            var running = new SIL.Motif.Worker.WorkerRuntime.RunningJobs();
             var outcome = SIL.Motif.Worker.WorkerRuntime.SweepOnceAsync(known, runtimes, lanes, options, invoker,
-                "test-runner", CancellationToken.None).GetAwaiter().GetResult();
+                "test-runner", CancellationToken.None, running).GetAwaiter().GetResult();
+            running.WhenAllAsync().GetAwaiter().GetResult();
             if (outcome.JobId is not { } next) break;
             claimed.Add(next);
             if (++guard > 50) throw new InvalidOperationException("The sweep did not converge.");

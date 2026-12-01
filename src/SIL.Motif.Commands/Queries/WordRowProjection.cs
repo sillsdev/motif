@@ -26,6 +26,7 @@ public static class WordRowProjection
         return new WordRow(word.Word, outcome, comparison.Headline, comparison.Tone)
         {
             WordWritingSystem = word.WordWritingSystem,
+            ScriptSpelling = word.ScriptSpelling,
             GlossWritingSystem = null,
             Comparison = comparison,
             MeaningCode = comparison.MeaningCode,

@@ -9,7 +9,7 @@ internal static class PhonologyExamples
 {
     internal static int Run(string[] args)
     {
-        if (args.Length != 4) return 64;
+        if (args.Length != 5 || args[3] != "--out") return 2;
         var settingsPath = Path.Combine(AppContext.BaseDirectory, "_phonology-behaviour.json");
         var settings = File.Exists(settingsPath) ? JsonNode.Parse(File.ReadAllText(settingsPath))!.AsObject() : new JsonObject();
         var mode = settings["mode"]?.GetValue<string>() ?? "succeed";
@@ -20,7 +20,7 @@ internal static class PhonologyExamples
         if (mode == "noResult") return 0;
         if (mode == "oversized")
         {
-            using var file = File.Create(args[3]);
+            using var file = File.Create(args[4]);
             file.SetLength(32 * 1024 * 1024 + 1);
             return 0;
         }
@@ -64,7 +64,7 @@ internal static class PhonologyExamples
                 dependencies.Add(new JsonObject { ["path"] = "WritingSystemStore/" + Path.GetFileName(path), ["sha256"] = Hash(File.ReadAllBytes(path)) });
         var response = new JsonObject
         {
-            ["version"] = 2, ["grammarSha256"] = Hash(File.ReadAllBytes(args[1])), ["grammarDependencies"] = dependencies,
+            ["schema"] = "pangloss.phonology-examples", ["schemaVersion"] = 3, ["grammarSha256"] = Hash(File.ReadAllBytes(args[1])), ["grammarDependencies"] = dependencies,
             ["requestSha256"] = new string('a', 64), ["requestFileSha256"] = Hash(requestBytes),
             ["build"] = "fake-phonology/v1", ["limits"] = new JsonObject
             {
@@ -118,8 +118,8 @@ internal static class PhonologyExamples
         var json = response.ToJsonString();
         if (mode == "duplicate") json = json.Replace("\"workSteps\":3", "\"workSteps\":3,\"workSteps\":3", StringComparison.Ordinal);
         if (mode == "malformed") json = "{";
-        File.WriteAllText(args[3], json);
-        File.Copy(args[3], Path.Combine(AppContext.BaseDirectory, "_phonology-result.json"), true);
+        File.WriteAllText(args[4], json);
+        File.Copy(args[4], Path.Combine(AppContext.BaseDirectory, "_phonology-result.json"), true);
         return 0;
     }
 

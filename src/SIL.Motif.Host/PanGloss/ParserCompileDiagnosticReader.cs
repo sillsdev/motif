@@ -76,8 +76,13 @@ public static partial class ParserCompileDiagnosticReader
             using var document = JsonDocument.Parse(text[start..(end + 1)]);
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object) return null;
+            // Under --json PanGloss wraps the compile error as the pangloss.error document's detail.
+            if (String(root, "schema") == PanGlossInterfaceVersions.ErrorSchemaId &&
+                root.TryGetProperty("detail", out var detail) && detail.ValueKind == JsonValueKind.Object)
+                root = detail;
             if (String(root, "status") != "compile_error") return null;
-            if (!root.TryGetProperty("schema_version", out var version) || version.ValueKind != JsonValueKind.Number ||
+            if (String(root, "schema") != PanGlossInterfaceVersions.CompileErrorSchemaId ||
+                !root.TryGetProperty("schemaVersion", out var version) || version.ValueKind != JsonValueKind.Number ||
                 !version.TryGetInt32(out var number) || number != SchemaVersion) return [];
             if (!root.TryGetProperty("issues", out var rows) || rows.ValueKind != JsonValueKind.Array) return [];
             var issues = new List<ParserCompileIssue>();

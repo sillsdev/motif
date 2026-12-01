@@ -22,7 +22,7 @@ A report also lists the shadowed alternates of the Proposal's grammar in `report
 
 Older saved reports without compact gate facts are explicitly `unmeasured`. Use `--refresh-report` to rebuild named facts from the original retained evidence, or rerun the Trial when those inputs are unavailable. Motif never guesses lost-word names from counts.
 
-Autonomous Apply also requires a [declared gate](cmd:config%20show), the current declaration and exact required word-set scope, a green newest Trial, and unchanged live project and writing-system state.
+Autonomous Apply also requires a [declared gate](cmd:config%20show), the current declaration and exact required word-set scope, a green gate Trial, and unchanged live project and writing-system state.
 
 ## Working-set Trials
 

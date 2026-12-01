@@ -47,7 +47,7 @@ public sealed class PrefixRootRewriteTraceTests(PristineProjectFixture pristine,
         var retainedProject = Path.Combine(retainedDirectory, Path.GetFileName(cache.ProjectId.Path));
         var tracePath = Path.Combine(retainedDirectory, "ata.trace.json");
         var parse = Run(executable, "parse", retainedProject, "ata", "--trace=" + tracePath,
-            "--trace-format", "json", "--trace-details");
+            "--json", "--trace-details");
         var trace = File.Exists(tracePath) ? File.ReadAllText(tracePath) : "trace file missing";
         var diagnostic = $"saved project={retainedProject}\nparse ata exit={parse.ExitCode}\n" +
             $"{parse.Output}\n{parse.Error}\n{trace}";
@@ -88,7 +88,7 @@ public sealed class PrefixRootRewriteTraceTests(PristineProjectFixture pristine,
         var retainedProject = Path.Combine(retainedDirectory, Path.GetFileName(cache.ProjectId.Path));
         var tracePath = Path.Combine(retainedDirectory, "ata.trace.json");
         var parse = Run(executable, "parse", retainedProject, "ata", "--trace=" + tracePath,
-            "--trace-format", "json", "--trace-details");
+            "--json", "--trace-details");
         var trace = File.Exists(tracePath) ? File.ReadAllText(tracePath) : "trace file missing";
         var diagnostic = $"saved project={retainedProject}\nparse ata exit={parse.ExitCode}\n" +
             $"{parse.Output}\n{parse.Error}\n{trace}";
@@ -129,7 +129,7 @@ public sealed class PrefixRootRewriteTraceTests(PristineProjectFixture pristine,
         var retainedProject = Path.Combine(retainedDirectory, Path.GetFileName(cache.ProjectId.Path));
         var tracePath = Path.Combine(retainedDirectory, "ata.trace.json");
         var parse = Run(executable, "parse", retainedProject, "ata", "--trace=" + tracePath,
-            "--trace-format", "json", "--trace-details");
+            "--json", "--trace-details");
         var trace = File.Exists(tracePath) ? File.ReadAllText(tracePath) : "trace file missing";
 
         Assert.True(parse.ExitCode == 0, $"parse ata exit={parse.ExitCode}\n{parse.Output}\n{parse.Error}\n{trace}");
@@ -162,7 +162,7 @@ public sealed class PrefixRootRewriteTraceTests(PristineProjectFixture pristine,
         CopyDirectory(Path.GetDirectoryName(cache.ProjectId.Path)!, retainedDirectory);
         var retainedProject = Path.Combine(retainedDirectory, Path.GetFileName(cache.ProjectId.Path));
         var importPath = Path.Combine(retainedDirectory, "import.json");
-        var import = Run(executable, "import", retainedProject, importPath);
+        var import = Run(executable, "import", retainedProject, "--out", importPath);
         var snapshot = JsonNode.Parse(File.ReadAllText(importPath))!;
         var phonology = snapshot["phonology"]!;
         var ruleJson = phonology["rules"]!.AsArray().Single(item =>
@@ -178,7 +178,7 @@ public sealed class PrefixRootRewriteTraceTests(PristineProjectFixture pristine,
         var parserSnapshotPath = importPath;
         var tracePath = Path.Combine(retainedDirectory, "ta.trace.json");
         var parse = Run(executable, "parse", parserSnapshotPath, "ta", "--trace=" + tracePath,
-            "--trace-format", "json", "--trace-details");
+            "--json", "--trace-details");
         var trace = File.Exists(tracePath) ? File.ReadAllText(tracePath) : "trace file missing";
         Assert.Equal(prefix.R.ToGuid().ToString("D"),
             ruleJson["structuralDescription"]![0]!["phoneme"]!.GetValue<string>());
@@ -205,7 +205,7 @@ public sealed class PrefixRootRewriteTraceTests(PristineProjectFixture pristine,
         File.WriteAllText(controlSnapshot, control.ToJsonString());
         var controlTracePath = Path.Combine(retainedDirectory, "ta-without-left-boundary.trace.json");
         var controlParse = Run(executable, "parse", controlSnapshot, "ta", "--trace=" + controlTracePath,
-            "--trace-format", "json", "--trace-details");
+            "--json", "--trace-details");
         var controlTrace = File.ReadAllText(controlTracePath);
         var diagnostic = $"saved project={retainedProject}\nimport exit={import.ExitCode}\n{import.Output}\n{import.Error}\n" +
             $"parse ta exit={parse.ExitCode}\n{parse.Output}\n{parse.Error}\n{trace}\n" +
@@ -280,7 +280,7 @@ public sealed class PrefixRootRewriteTraceTests(PristineProjectFixture pristine,
         CopyDirectory(Path.GetDirectoryName(cache.ProjectId.Path)!, retainedDirectory);
         var retainedProject = Path.Combine(retainedDirectory, Path.GetFileName(cache.ProjectId.Path));
         var importPath = Path.Combine(retainedDirectory, "import.json");
-        var import = Run(executable, "import", retainedProject, importPath);
+        var import = Run(executable, "import", retainedProject, "--out", importPath);
         using var imported = JsonDocument.Parse(File.ReadAllText(importPath));
         var rule = imported.RootElement.GetProperty("phonology").GetProperty("rules").EnumerateArray()
             .Single(item => item.GetProperty("guid").GetString() == ruleId.ToGuid().ToString("D"));
@@ -295,7 +295,7 @@ public sealed class PrefixRootRewriteTraceTests(PristineProjectFixture pristine,
         var parserSnapshotPath = importPath;
         var tracePath = Path.Combine(retainedDirectory, "ta.trace.json");
         var parse = Run(executable, "parse", parserSnapshotPath, "ta", "--trace=" + tracePath,
-            "--trace-format", "json", "--trace-details");
+            "--json", "--trace-details");
         var trace = File.Exists(tracePath) ? File.ReadAllText(tracePath) : "trace file missing";
         var diagnostic = $"import exit={import.ExitCode}\n{import.Output}\n{import.Error}\n" +
             $"parse ta exit={parse.ExitCode}\n{parse.Output}\n{parse.Error}\n{trace}";

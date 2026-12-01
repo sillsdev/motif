@@ -197,6 +197,47 @@ public sealed class AssessRoundTripArgvTests : IDisposable
     }
 
     [Fact]
+    public async Task ACorpusInAnotherWritingSystemShowsItsWarningInEveryAssessAndWritingSystemsOutput()
+    {
+        var project = _pristine.CopyProjectFile();
+        using (var cache = new FwDataProjectLoader().LoadCache(project))
+        {
+            var seededText = SeededProject.SeedText(cache, _pristine.Seed);
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var services = cache.ServiceLocator;
+                services.WritingSystemManager.GetOrSet("ta", out var tamil);
+                var systems = services.WritingSystems;
+                systems.VernacularWritingSystems.Add(tamil);
+                systems.CurrentVernacularWritingSystems.Add(tamil);
+                var text = services.GetInstance<ITextRepository>().GetObject(seededText.TextId);
+                var paragraph = text.ContentsOA.ParagraphsOS[0] as IStTxtPara;
+                var segment = services.GetInstance<ISegmentFactory>().Create();
+                paragraph!.SegmentsOS.Add(segment);
+                segment.AnalysesRS.Add(services.GetInstance<IWfiWordformFactory>().Create(
+                    TsStringUtils.MakeString("scriptonly", tamil.Handle)));
+            });
+            new FwDataProjectLoader().Save(cache);
+        }
+        await CaptureBaseline(project);
+        var parser = CopyFakeParser(new { words = new[] { new { word = "motifa", outcome = "complete" } } });
+        var words = Path.Combine(_root, "warning-words.txt");
+        File.WriteAllText(words, "motifa\n");
+
+        var human = await CliInProcess.RunAsync(_workerRoot, parser, false, "assess", project, "--words", words);
+        var summary = await CliInProcess.RunAsync(_workerRoot, parser, false, "assess", project, "--words", words, "--summary");
+        var json = await CliInProcess.RunAsync(_workerRoot, parser, false, "assess", project, "--words", words, "--json");
+        var systemsText = await CliInProcess.RunAsync(_workerRoot, null, false, "writing-systems", "--project", project);
+
+        foreach (var run in new[] { human, summary, json, systemsText })
+        {
+            Assert.True(run.ExitCode == 0, run.FailureDetails);
+            Assert.Contains("forms transduce", run.Output);
+        }
+        Assert.Contains("1 in ta", json.Output);
+    }
+
+    [Fact]
     public async Task AssessAsJsonStoresARunThatTimingAndOverviewRead()
     {
         var project = _pristine.CopyProjectFile();

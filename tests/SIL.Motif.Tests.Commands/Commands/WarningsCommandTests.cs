@@ -208,7 +208,7 @@ public sealed class WarningsCommandTests(PristineProjectFixture pristine) : IDis
         var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project), _root);
         Assert.True(captured.Succeeded, captured.Refusal?.Message);
         var reportPath = Path.Combine(AppContext.BaseDirectory, "TestFixtures", "GrammarHealth",
-            "schema-v5-stored-analysis-no-longer-parses.json");
+            "schema-v6-stored-analysis-no-longer-parses.json");
         var report = File.ReadAllText(reportPath);
 
         var checkedNow = GrammarCheckQuery.Query(new GrammarCheckRequest(project), new FakeInvoker
@@ -245,7 +245,7 @@ public sealed class WarningsCommandTests(PristineProjectFixture pristine) : IDis
         var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project), _root);
         Assert.True(captured.Succeeded, captured.Refusal?.Message);
         var report = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "TestFixtures", "GrammarHealth",
-            "schema-v5-stored-analysis-budget.json"));
+            "schema-v6-stored-analysis-budget.json"));
 
         var checkedNow = GrammarCheckQuery.Query(new GrammarCheckRequest(project), new FakeInvoker
         {
@@ -294,7 +294,8 @@ public sealed class WarningsCommandTests(PristineProjectFixture pristine) : IDis
 
     private const string Report = """
         {
-          "schema_version": 5,
+          "schema": "pangloss.grammar-health",
+          "schemaVersion": 6,
           "fst_checked": false, "fst_check_error": null,
           "fieldworks_project": {
             "name": null,

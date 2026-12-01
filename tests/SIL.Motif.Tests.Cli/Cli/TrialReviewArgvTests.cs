@@ -249,6 +249,30 @@ public sealed class TrialReviewArgvTests
     }
 
     [Fact]
+    public async Task AnUnqualifiedReadShowsTheGateTrialAndNamesANewerWordListTrial()
+    {
+        var seed = SeedTrial(_ => ([], []), []);
+        try
+        {
+            var (database, report) = await PublishSavedTrial(seed);
+            using var store = database;
+            var jobs = new JobRepository(database);
+            var original = jobs.Get(seed.Job)!;
+            var wordList = TrialJobInput.Parse(original.InputJson) with { Sample = TrialSampleKind.WorkingSet };
+            jobs.RecordInterrupted("job/word-list", original.ProjectKey, "trial",
+                JsonSerializer.Serialize(wordList, MotifJson.CreateOptions()), "{}", "2026-01-02T00:00:00Z",
+                JobStatus.Cancelled);
+
+            var shown = ReadTrial(seed.Project, seed.Proposal, null);
+            Assert.Equal(report.ReportId, shown.GetProperty("report").GetProperty("reportId").GetString());
+            Assert.Equal(seed.Job, shown.GetProperty("report").GetProperty("pins").GetProperty("trialJobId").GetString());
+            Assert.Equal("job/word-list", shown.GetProperty("latestWorkingSetTrial").GetString());
+            Assert.Equal("job/word-list", ReadTrial(seed.Project, seed.Proposal, null, "--latest").GetProperty("jobId").GetString());
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    [Fact]
     public async Task LatestDoesNotReturnAnIdentityLargerThanTwoKiB()
     {
         var seed = SeedTrial(_ => ([], []), []);
@@ -326,10 +350,10 @@ public sealed class TrialReviewArgvTests
     private const string Form = "11111111-1111-1111-1111-111111111111";
     private const string Msa = "33333333-3333-3333-3333-333333333333";
 
-    private static ParseWordEvidence Analysed(string word) => new("fieldworks-parse-analysis/v1", 0, word, 0, false, false, false,
+    private static ParseWordEvidence Analysed(string word) => new("pangloss.parse-analysis", 0, word, 0, false, false, false,
         [new ParseAnalysis([new ParseMorph(Form, Msa, null, null)])], []);
 
-    private static ParseWordEvidence NoAnalysis(string word) => new("fieldworks-parse-analysis/v1", 0, word, 0, false, false, false, [], []);
+    private static ParseWordEvidence NoAnalysis(string word) => new("pangloss.parse-analysis", 0, word, 0, false, false, false, [], []);
 
     private static (string Project, string Proposal, string Job, string Root) SeedTrial(
         Func<string, (TrialReviewObservation[] Before, TrialReviewObservation[] After)> observe, string[] words,
@@ -393,7 +417,7 @@ public sealed class TrialReviewArgvTests
         return Analysed(word) with { Analyses = [reading] };
     }
 
-    private static ParseWordEvidence TimedOut(string word) => new("fieldworks-parse-analysis/v1", 0, word, 0, false, true, false, [], []);
+    private static ParseWordEvidence TimedOut(string word) => new("pangloss.parse-analysis", 0, word, 0, false, true, false, [], []);
 
     private static string OutcomeOf(ParseWordEvidence? evidence) =>
         evidence is { InvalidShape: true } ? "skipped" : evidence is { TimedOut: true } ? "timed-out" : evidence is { Analyses.Count: > 0 } ? "analysed" : "no-analysis";
@@ -491,7 +515,7 @@ public sealed class TrialReviewArgvTests
         ParseAnalysis Backed(string form) => reader.Capture(new ParseAnalysis([new ParseMorph(form, Msa, null, null)]))
             with { MorphemeAcceptance = [ReadingAcceptance.LexiconBacked] };
         ParseWordEvidence Parsed(string word, params ParseAnalysis[] readings) =>
-            new("fieldworks-parse-analysis/v1", 0, word, 0, false, false, false, readings, []);
+            new("pangloss.parse-analysis", 0, word, 0, false, false, false, readings, []);
         var a = Backed(Form);
         var b = Backed(other);
         var seed = SeedTrial(_ => (
@@ -556,7 +580,7 @@ public sealed class TrialReviewArgvTests
         var a = reader.Capture(new ParseAnalysis([new ParseMorph(Form, Msa, null, null)]))
             with { MorphemeAcceptance = [ReadingAcceptance.LexiconBacked] };
         ParseWordEvidence Parsed(string word, params ParseAnalysis[] readings) =>
-            new("fieldworks-parse-analysis/v1", 0, word, 0, false, false, false, readings, []);
+            new("pangloss.parse-analysis", 0, word, 0, false, false, false, readings, []);
         var bare = new ParseAnalysis([new ParseMorph(Form, Msa, null, null)]);
         var seed = SeedTrial(_ => (
             [new("case-cat", "cat", "analysed", Parsed("cat", scenario == "unsignatured" ? bare : a))],
@@ -588,7 +612,7 @@ public sealed class TrialReviewArgvTests
         var a = reader.Capture(new ParseAnalysis([new ParseMorph(Form, Msa, null, null)]))
             with { MorphemeAcceptance = [ReadingAcceptance.LexiconBacked] };
         ParseWordEvidence Parsed(string word, params ParseAnalysis[] readings) =>
-            new("fieldworks-parse-analysis/v1", 0, word, 0, false, false, false, readings, []);
+            new("pangloss.parse-analysis", 0, word, 0, false, false, false, readings, []);
         var words = Enumerable.Range(0, 150).Select(index => "w" + index.ToString("D4") + new string('x', padding)).ToArray();
         var seed = SeedTrial(_ => (
             words.Select(word => new TrialReviewObservation("case-" + word, word, "analysed", Parsed(word, a))).ToArray(),
@@ -639,7 +663,7 @@ public sealed class TrialReviewArgvTests
         var a = reader.Capture(new ParseAnalysis([new ParseMorph(Form, Msa, null, null)]))
             with { MorphemeAcceptance = [ReadingAcceptance.LexiconBacked] };
         ParseWordEvidence Parsed(string word, params ParseAnalysis[] readings) =>
-            new("fieldworks-parse-analysis/v1", 0, word, 0, false, false, false, readings, []);
+            new("pangloss.parse-analysis", 0, word, 0, false, false, false, readings, []);
         var words = Enumerable.Range(0, 150).Select(index => "w" + index.ToString("D4") + new string('x', 300)).ToArray();
         var seed = SeedTrial(_ => (
             words.Select(word => new TrialReviewObservation("case-" + word, word, "analysed", Parsed(word, a))).ToArray(),
@@ -716,7 +740,7 @@ public sealed class TrialReviewArgvTests
         var a = reader.Capture(new ParseAnalysis([new ParseMorph(Form, Msa, null, null)]))
             with { MorphemeAcceptance = [ReadingAcceptance.LexiconBacked] };
         ParseWordEvidence Parsed(string word, params ParseAnalysis[] readings) =>
-            new("fieldworks-parse-analysis/v1", 0, word, 0, false, false, false, readings, []);
+            new("pangloss.parse-analysis", 0, word, 0, false, false, false, readings, []);
         var words = Enumerable.Range(0, 5).Select(index => "w" + index).ToArray();
         var seed = SeedTrial(_ => (
             words.Select(word => new TrialReviewObservation("case-" + word, word, "analysed", Parsed(word, a))).ToArray(),

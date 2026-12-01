@@ -13,7 +13,52 @@ namespace SIL.Motif.Runner.Composers;
 /// <param name="To">The language tag written.</param>
 /// <param name="Converter">The converter id, recorded in the Draft's provenance and shown in the report.</param>
 /// <param name="Overwrite">Whether a form already stored in <paramref name="To"/> is replaced.</param>
-public sealed record TransduceFormsIntent(string From, string To, string Converter, bool Overwrite);
+/// <param name="Rules">
+/// ICU transform rule text when the converter is custom rules rather than an ICU id; null otherwise. The Draft stores the
+/// text itself, so a Trial or reviewer can read what converted, and <see cref="Converter"/> then names its hash.
+/// </param>
+/// <param name="Kinds">The kinds of form converted, from <see cref="TransduceFormsComposer.Kinds"/>; null means all.</param>
+public sealed record TransduceFormsIntent(string From, string To, string Converter, bool Overwrite,
+    string? Rules = null, IReadOnlyList<string>? Kinds = null)
+{
+    /// <summary>The SHA-256 of rule text as UTF-8, in lowercase hex, which a Draft records for the rules that converted.</summary>
+    public static string RulesSha256(string rules) =>
+        Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(rules)));
+
+    /// <summary>The converter label for rule text: the hash of the rules.</summary>
+    public static string RulesLabel(string rules) => "rules:sha256:" + RulesSha256(rules);
+
+    /// <summary>The command-line spellings of the kinds, which <c>--kinds</c> and the intent's <c>kinds</c> accept.</summary>
+    public static IReadOnlyDictionary<string, string> KindNames { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["lexeme"] = "lexemeForms",
+        ["allomorph"] = "allomorphs",
+        ["phoneme-code"] = "phonemeCodes",
+        ["wordform"] = "wordforms",
+    };
+
+    /// <summary>
+    /// Reads a comma list such as <c>lexeme,phoneme-code</c> into kinds in the fixed report order, refusing an unknown or
+    /// repeated name; a null or blank list means every kind.
+    /// </summary>
+    public static IReadOnlyList<string>? ParseKinds(string? list)
+    {
+        if (string.IsNullOrWhiteSpace(list)) return null;
+        var chosen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var name in list.Split(',', StringSplitOptions.TrimEntries))
+        {
+            if (!KindNames.TryGetValue(name, out var kind))
+                throw new ContractParseException(
+                    $"'TransduceForms': kind '{name}' is not one of {string.Join(", ", KindNames.Keys)}.");
+            if (!chosen.Add(kind))
+                throw new ContractParseException($"'TransduceForms': kind '{name}' is listed twice.");
+        }
+        return TransduceFormsComposer.Kinds.Where(chosen.Contains).ToList();
+    }
+
+    /// <summary>Whether this intent converts <paramref name="kind"/>.</summary>
+    public bool Converts(string kind) => Kinds is null || Kinds.Contains(kind);
+}
 
 /// <summary>What one kind of form did: written, left alone, or could not be converted.</summary>
 /// <param name="Filled">Forms a write was staged for.</param>
@@ -48,7 +93,7 @@ public static class TransduceFormsIntentParser
     /// <summary>Reads <c>from</c>, <c>to</c>, <c>converter</c> and the optional <c>overwrite</c>.</summary>
     public static TransduceFormsIntent Parse(JsonElement authored)
     {
-        SoundSystemIntentParsing.Object(authored, Construct, "from", "to", "converter", "overwrite");
+        SoundSystemIntentParsing.Object(authored, Construct, "from", "to", "converter", "overwrite", "rules", "rulesSha256", "kinds");
         var overwrite = false;
         if (authored.TryGetProperty("overwrite", out var flag))
             overwrite = flag.ValueKind is JsonValueKind.True or JsonValueKind.False
@@ -58,7 +103,23 @@ public static class TransduceFormsIntentParser
         var to = VernacularWritingSystemPayload.Canonical(SoundSystemIntentParsing.Text(authored, "to"));
         if (string.Equals(from, to, StringComparison.Ordinal))
             throw new ContractParseException($"'{Construct}': 'from' and 'to' must be different writing systems.");
-        return new(from, to, SoundSystemIntentParsing.Text(authored, "converter"), overwrite);
+        var kinds = TransduceFormsIntent.ParseKinds(authored.TryGetProperty("kinds", out _) ? SoundSystemIntentParsing.Text(authored, "kinds") : null);
+        var hasRules = authored.TryGetProperty("rules", out _);
+        var hasConverter = authored.TryGetProperty("converter", out _);
+        if (hasRules == hasConverter)
+            throw new ContractParseException($"'{Construct}': give exactly one of 'converter' (an ICU id) and 'rules' (ICU transform rule text).");
+        if (!hasRules)
+        {
+            if (authored.TryGetProperty("rulesSha256", out _))
+                throw new ContractParseException($"'{Construct}': 'rulesSha256' goes with 'rules'.");
+            return new(from, to, SoundSystemIntentParsing.Text(authored, "converter"), overwrite, Kinds: kinds);
+        }
+        var rules = SoundSystemIntentParsing.Text(authored, "rules");
+        var hash = TransduceFormsIntent.RulesSha256(rules);
+        if (authored.TryGetProperty("rulesSha256", out _) &&
+            !string.Equals(SoundSystemIntentParsing.Text(authored, "rulesSha256"), hash, StringComparison.Ordinal))
+            throw new ContractParseException($"'{Construct}': 'rulesSha256' does not match the sha256 of 'rules' ({hash}).");
+        return new(from, to, TransduceFormsIntent.RulesLabel(rules), overwrite, rules, kinds);
     }
 }
 
@@ -113,6 +174,7 @@ public static class TransduceFormsComposer
 
         void Visit(string kind, ICmObject owner, IMultiUnicode field, string operationKind)
         {
+            if (!intent.Converts(kind)) return;
             var source = field.get_String(from).Text;
             if (string.IsNullOrEmpty(source)) return;
             var tally = counts[kind];

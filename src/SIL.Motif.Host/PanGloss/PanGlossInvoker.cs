@@ -320,14 +320,16 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
                 if (process.ExitCode != 0 &&
                     (PanGlossOutcome.Refused.Classify(process.ExitCode, standardError, process.TerminationSignal) is
                         JobFailureCategory.ParserKilled or JobFailureCategory.OutOfMemory ||
-                     !request.AcceptsNonzeroExit(standardOutput, scratch)))
+                     !request.AcceptsNonzeroExit(standardOutput)))
                 {
                     if (request is PanGlossRequest.Batch interrupted) PublishPartial(interrupted, scratch);
                     return new PanGlossOutcome.Refused(process.ExitCode, StandardError: standardError,
                         StandardOutput: standardOutput,
                         Detail: PanGlossCompileError.TryRead(standardError)?.Describe(request.Subcommand, process.ExitCode) ??
-                            $"pangloss {request.Subcommand} exited {process.ExitCode}:" + Environment.NewLine +
-                            standardError.Trim()) { TerminationSignal = process.TerminationSignal };
+                            PanGlossError.TryRead(standardOutput)?.Describe(request.Subcommand, process.ExitCode) ??
+                            $"pangloss {request.Subcommand} exited {process.ExitCode}" +
+                                (PanGlossError.DescribeExit(process.ExitCode) is { } meaning ? $" ({meaning})" : string.Empty) +
+                                ":" + Environment.NewLine + standardError.Trim()) { TerminationSignal = process.TerminationSignal };
                 }
                 if (request is PanGlossRequest.PhonologyExamples { Inputs: { } inputs } && !inputs.Unchanged(executable))
                     return new PanGlossOutcome.Incomplete("The staged phonology inputs or executable changed during invocation.", standardError);

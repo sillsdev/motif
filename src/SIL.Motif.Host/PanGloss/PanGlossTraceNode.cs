@@ -3,7 +3,7 @@ using SIL.Motif.Contract.Responses;
 namespace SIL.Motif.Host.PanGloss;
 
 /// <summary>
-/// One node of a PanGloss derivation trace, exactly as <c>pangloss parse --trace --trace-format json</c>
+/// One node of a PanGloss derivation trace, exactly as <c>pangloss parse --trace --json</c>
 /// wrote it (PanGloss's <c>trace_render::render_json</c>). Kept verbatim: deciding which branch mattered is
 /// the judgement its reader makes, not Motif.
 /// </summary>
