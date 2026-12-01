@@ -14,4 +14,14 @@ public static partial class RefusalCodes
     public const string InflectionStemNameWrongCategory = "inflection.stem-name-wrong-category";
     /// <summary>A stem name was given for an affix form, which cannot carry one.</summary>
     public const string InflectionStemNameOnAffix = "inflection.stem-name-on-affix";
+    /// <summary>A stem-name paradigm names an allomorph the project does not contain, or one that is not a stem allomorph.</summary>
+    public const string InflectionUnknownAllomorph = "inflection.unknown-allomorph";
+    /// <summary>A stem-name paradigm names an affix analysis the project does not contain, or one that is not inflectional.</summary>
+    public const string InflectionUnknownAffixMsa = "inflection.unknown-affix-msa";
+    /// <summary>An inflectional affix analysis already requires a different value of a feature than the paradigm sets.</summary>
+    public const string InflectionFeatureConflict = "inflection.feature-conflict";
+    /// <summary>A stem allomorph already carries a different stem name than the paradigm sets.</summary>
+    public const string InflectionStemNameConflict = "inflection.stem-name-conflict";
+    /// <summary>A listed affix gives the word no feature value any region of the stem name accepts.</summary>
+    public const string InflectionAffixOutsideStemName = "inflection.affix-outside-stem-name";
 }

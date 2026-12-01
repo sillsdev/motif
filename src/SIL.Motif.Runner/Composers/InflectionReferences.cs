@@ -38,7 +38,25 @@ internal static class InflectionReferences
         return value;
     }
 
-    private static T Find<T>(LcmCache cache, CanonicalId id, string construct, string code, string fact, string noun)
+    /// <summary>Turns away a stem name owned by a category the entry's stem analyses neither belong to nor sit under.</summary>
+    public static void RequireStemNameFits(ILexEntry entry, IMoStemName name, CanonicalId id, string construct)
+    {
+        var categories = entry.MorphoSyntaxAnalysesOC.OfType<IMoStemMsa>()
+            .Select(msa => msa.PartOfSpeechRA).OfType<IPartOfSpeech>().ToArray();
+        if (categories.Length == 0)
+            throw new InvalidOperationException($"'{construct}': the entry has no stem analysis with a part of speech.");
+        if (!categories.Any(category => LexicalFormAuthoring.InCategoryOrAncestor(name.Owner as IPartOfSpeech, category)))
+            throw new InflectionReferenceRefusal(RefusalCodes.InflectionStemNameWrongCategory, construct, "stemName",
+                id.Value, $"stem name '{id.Value}' belongs to '{CategoryId(name.Owner)}', not to a stem category of the " +
+                    $"entry ('{string.Join("', '", categories.Select(item => CategoryId(item)))}') or one of its ancestors.",
+                ("stemNameCategory", CategoryId(name.Owner)), ("entryCategory", string.Join(",", categories.Select(CategoryId))));
+    }
+
+    public static string CategoryId(ICmObject? category) =>
+        category is null ? "none" : CanonicalId.FromGuid(category.Guid).Value;
+
+    /// <summary>Finds the object an id names, refusing with the code and fact key when it is missing or of another class.</summary>
+    public static T Find<T>(LcmCache cache, CanonicalId id, string construct, string code, string fact, string noun)
         where T : class, ICmObject
     {
         if (!cache.ServiceLocator.ObjectRepository.TryGetObject(id.ToGuid(), out var found))
