@@ -165,11 +165,11 @@ public sealed class RewriteEnvironmentsTests(PristineProjectFixture pristine) : 
         var other = AddEnvironment(cache, from, "/ [Cw] \u0BCD _ #");
         var plan = RewriteEnvironmentsComposer.Plan(cache, new(from, "ta-Latn", ["\u0BCD"]));
         Assert.All(plan.Environments, item => Assert.True(item.Outcome == "rewritten", item.Reason));
-        Assert.Equal("/ k ḷ _", plan.Environments[0].New);
+        Assert.Equal(Nfd("/ k ḷ _"), Nfd(plan.Environments[0].New!));
         Assert.Equal("/ [Cw] _ #", plan.Environments[1].New);
         Assert.All(plan.Environments, item => Assert.Equal(1, item.Dropped));
         Apply(cache, plan);
-        Assert.Equal("/ k ḷ _", environment.StringRepresentation.Text);
+        Assert.Equal(Nfd("/ k ḷ _"), environment.StringRepresentation.Text);
         Assert.Equal("/ [Cw] _ #", other.StringRepresentation.Text);
         var counts = RewriteEnvironmentsComposer.DropCounts(cache, new(from, "ta-Latn", ["\u0BCD"]));
         Assert.Empty(counts);
@@ -259,6 +259,9 @@ public sealed class RewriteEnvironmentsTests(PristineProjectFixture pristine) : 
         using var listed = System.Text.Json.JsonDocument.Parse(refusal.Facts["environments"]);
         Assert.Equal(EnvironmentRewriteRefusal.ListedLimit, listed.RootElement.GetArrayLength());
     }
+
+    // LibLCM stores strings decomposed, so the stored environment is NFD whatever form a literal is typed in.
+    private static string Nfd(string text) => text.Normalize(System.Text.NormalizationForm.FormD);
 
     private static IPhEnvironment AddEnvironment(LcmCache cache, string from, string text)
     {

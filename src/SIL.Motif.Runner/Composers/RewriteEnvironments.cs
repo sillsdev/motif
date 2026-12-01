@@ -341,7 +341,7 @@ public sealed class EnvironmentRewriteRefusal : ProposalRefusalException
     public const int ListedLimit = 1000;
 
     internal EnvironmentRewriteRefusal(IReadOnlyList<EnvironmentRewrite> refused)
-        : base("draft.invalid", FailureReason.Refused, Describe(refused), FactsOf(refused))
+        : base("draft.invalid", FailureReason.InvalidArgument, Describe(refused), FactsOf(refused))
     {
     }
 
