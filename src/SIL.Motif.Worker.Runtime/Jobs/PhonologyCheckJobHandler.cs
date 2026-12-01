@@ -63,7 +63,7 @@ public sealed class PhonologyCheckJobHandler(MotifDatabase database, BaselineRep
             return Failure(JobFailureCategory.Infrastructure,
                 "The recorded Baseline bundle is missing; refresh the Baseline before checking phonology examples.");
 
-        var sourceDigest = BatchInvocationEvidence.DigestFile(baseline.FwDataPath);
+        var sourceDigest = BatchInvocationEvidence.DigestSource(baseline.FwDataPath);
         PhonologyAssessmentOutcome outcome;
         try
         {

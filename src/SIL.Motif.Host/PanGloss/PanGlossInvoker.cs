@@ -22,6 +22,19 @@ namespace SIL.Motif.Host.PanGloss;
 /// </remarks>
 public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
 {
+    private static bool IsFwData(string path) =>
+        string.Equals(Path.GetExtension(path), ".fwdata", StringComparison.OrdinalIgnoreCase);
+
+    // A project's identity includes its writing-system LDML; a backup or snapshot is one self-contained file.
+    private static string SourceDigest(string path) =>
+        IsFwData(path) ? BatchInvocationEvidence.DigestSource(path) : BatchInvocationEvidence.DigestFile(path);
+
+    private static void CopySource(string from, string to, bool isFwData)
+    {
+        if (isFwData) AssessmentSourceFolders.Copy(from, to);
+        else File.Copy(from, to, overwrite: false);
+    }
+
     /// <summary>The parser's ratified execution limit for invocations that need a default deadline.</summary>
     public static readonly TimeSpan DefaultWallClockCap = TimeSpan.FromMinutes(10);
 
@@ -192,6 +205,7 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
                 if (retained && request is PanGlossRequest.Batch batch)
                 {
                     var stagedSource = Path.Combine(scratch, "source" + Path.GetExtension(batch.ProjectFilePath));
+                    var isFwData = string.Equals(Path.GetExtension(batch.ProjectFilePath), ".fwdata", StringComparison.OrdinalIgnoreCase);
                     if (batch.SharedArtifactDirectory is { } sharedDirectory)
                     {
                         Directory.CreateDirectory(sharedDirectory);
@@ -201,10 +215,14 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
                             cancellationToken.ThrowIfCancellationRequested();
                             cancellationToken.WaitHandle.WaitOne(StatsCacheLock.RetryInterval);
                         }
-                        try { stagedSource = SharedAssessmentArtifacts.Publish(sharedDirectory, batch.ProjectFilePath); }
-                        catch (InvalidDataException) { File.Copy(batch.ProjectFilePath, stagedSource, overwrite: false); }
+                        try
+                        {
+                            stagedSource = isFwData ? AssessmentSourceFolders.Publish(sharedDirectory, batch.ProjectFilePath)
+                                : SharedAssessmentArtifacts.Publish(sharedDirectory, batch.ProjectFilePath);
+                        }
+                        catch (InvalidDataException) { CopySource(batch.ProjectFilePath, stagedSource, isFwData); }
                     }
-                    else File.Copy(batch.ProjectFilePath, stagedSource, overwrite: false);
+                    else CopySource(batch.ProjectFilePath, stagedSource, isFwData);
                     var importedSnapshot = batch.ImportedSnapshot;
                     if (importedSnapshot is not null)
                     {
@@ -222,9 +240,8 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
                         if (!importedSnapshot.Matches(stagedSource))
                             return new PanGlossOutcome.Incomplete("The imported snapshot changed while staging.", string.Empty);
                     }
-                    AssessmentSourceCompanions.Capture(batch.ProjectFilePath, stagedSource);
                     request = batch with { ProjectFilePath = stagedSource, ImportedSnapshot = importedSnapshot };
-                    sourceDigest = BatchInvocationEvidence.DigestFile(stagedSource);
+                    sourceDigest = SourceDigest(stagedSource);
                     executableDigest = BatchInvocationEvidence.DigestFile(executable);
                 }
                 if (retained && request is PanGlossRequest.Facts facts)
@@ -372,7 +389,7 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
                 var capturedBatch = (PanGlossRequest.Batch)request;
                 if (capturedBatch.ImportedSnapshot is { } batchSnapshot && !batchSnapshot.Matches(capturedBatch.ProjectFilePath))
                     return new PanGlossOutcome.Incomplete("The imported snapshot changed during the batch.", standardError);
-                if (sourceDigest != BatchInvocationEvidence.DigestFile(capturedBatch.ProjectFilePath) ||
+                if (sourceDigest != SourceDigest(capturedBatch.ProjectFilePath) ||
                     executableDigest != BatchInvocationEvidence.DigestFile(executable) ||
                     wordsDigest != BatchInvocationEvidence.DigestFile(Path.Combine(scratch, "words.txt")))
                     return new PanGlossOutcome.Incomplete(

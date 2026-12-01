@@ -2138,7 +2138,7 @@ public static partial class ProposalCommands
         var invocation = candidate.Invocation;
         if (invocation?.ApprovedExpectationsSha256 is null)
             return BeforeEvidenceReport.Unbound("the Trial's after-evidence has no approved-expectations digest");
-        if (BatchInvocationEvidence.DigestFile(invocation.SourcePath) != invocation.SourceBytesSha256)
+        if (BatchInvocationEvidence.DigestSource(invocation.SourcePath) != invocation.SourceBytesSha256)
             return BeforeEvidenceReport.Unbound("the evidence's source grammar file changed since it was parsed");
         var baseline = JsonSerializer.Deserialize<BaselineToken>(candidate.BaselineToken, MotifJson.CreateOptions());
         if (baseline is null || baseline.ProjectionVersion != BaselineSemanticDigest.ProjectionVersion)
@@ -2178,13 +2178,13 @@ public static partial class ProposalCommands
             if (invocation is null || string.IsNullOrEmpty(invocation.SourcePath) || invocation.SourceBytesSha256 is null)
                 return new GrammarParityReport(null, applyDigest, false, "the Trial's after-evidence names no grammar file");
             using var sourceLock = StatsCacheLock.AcquireForFile(invocation.SourcePath);
-            if (BatchInvocationEvidence.DigestFile(invocation.SourcePath) != invocation.SourceBytesSha256)
+            if (BatchInvocationEvidence.DigestSource(invocation.SourcePath) != invocation.SourceBytesSha256)
                 return new GrammarParityReport(null, applyDigest, false,
                     "the evidence's source grammar file changed since it was parsed");
             using var isolated = AssessmentSourceScratch.Create(invocation.SourcePath, invocation.SourceBytesSha256);
             using var source = new FwDataProjectLoader().LoadScratchCache(isolated.Path);
             var trialDigest = BaselineSemanticDigest.Compute(source);
-            if (BatchInvocationEvidence.DigestFile(invocation.SourcePath) != invocation.SourceBytesSha256)
+            if (BatchInvocationEvidence.DigestSource(invocation.SourcePath) != invocation.SourceBytesSha256)
                 return new GrammarParityReport(null, applyDigest, false,
                     "the evidence's source grammar file changed while it was read");
             if (trialDigest == applyDigest) return new GrammarParityReport(trialDigest, applyDigest, true);

@@ -42,7 +42,7 @@ internal sealed class GrammarCoverageAssessment
         var profile = invocation.InputProfile ?? throw new GrammarCoverageReadException(GrammarCoverageReadFailure.Unavailable,
             "The saved Assessment has no producer-recorded writing system, LDML digest and casing policy.");
         var baselinePath = registeredBaseline.FwDataPath;
-        var grammarHash = BatchInvocationEvidence.DigestFile(baselinePath);
+        var grammarHash = BatchInvocationEvidence.DigestSource(baselinePath);
         var sidecars = ProgressSourceIdentity.CaptureSidecars(baselinePath);
         if (grammarHash != basis.GrammarId || sidecars?.Digest != profile.LdmlDigest ||
             profile.WritingSystemId != inventory.Provenance.WritingSystemId || profile.LdmlDigest != inventory.Provenance.ProfileHash)

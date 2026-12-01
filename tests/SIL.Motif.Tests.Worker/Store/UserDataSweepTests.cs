@@ -34,9 +34,7 @@ public sealed class UserDataSweepTests : IDisposable
     {
         var directory = Path.Combine(Data, "assessment-sources");
         Directory.CreateDirectory(directory);
-        var source = Path.Combine(directory, new string('b', 64) + extension);
-        File.WriteAllText(source, "leased evidence");
-        File.SetLastWriteTimeUtc(source, Now.UtcDateTime.AddDays(-30));
+        var (source, entry) = NewSource(directory, new string('b', 64), extension, "leased evidence");
 
         using (var lease = StatsCacheLock.AcquireForFile(source))
         {
@@ -46,6 +44,7 @@ public sealed class UserDataSweepTests : IDisposable
 
         Sweep(new UserDataSweepOptions { BudgetBytes = 1 });
         Assert.False(File.Exists(source));
+        Assert.False(Directory.Exists(entry) || File.Exists(entry));
     }
 
     [Fact]
@@ -75,9 +74,7 @@ public sealed class UserDataSweepTests : IDisposable
     {
         var directory = Path.Combine(Data, "assessment-sources");
         Directory.CreateDirectory(directory);
-        var source = Path.Combine(directory, new string('c', 64) + ".fwdata");
-        File.WriteAllText(source, "shared evidence");
-        File.SetLastWriteTimeUtc(source, Now.UtcDateTime.AddDays(-30));
+        var (source, _) = NewSource(directory, new string('c', 64), ".fwdata", "shared evidence");
         using var first = StatsCacheLock.AcquireForFile(source);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
 
@@ -132,11 +129,9 @@ public sealed class UserDataSweepTests : IDisposable
         Directory.CreateDirectory(Path.Combine(Data, "baselines", orphanDigest));
         File.WriteAllText(Path.Combine(Data, "baselines", orphanDigest, "x.fwdata"), "gone");
         Directory.CreateDirectory(Path.Combine(Data, "assessment-sources"));
-        var source = Path.Combine(Data, "assessment-sources", orphanDigest + ".fwdata");
-        File.WriteAllText(source, "gone");
+        var (source, _) = NewSource(Path.Combine(Data, "assessment-sources"), orphanDigest, ".fwdata", "gone");
         Age(Path.Combine(Data, "baselines", digest), 30);
         Age(Path.Combine(Data, "baselines", orphanDigest), 30);
-        File.SetLastWriteTimeUtc(source, Now.UtcDateTime.AddDays(-30));
 
         var idle = Sweep();
         Assert.Equal(0, idle.BaselinesRemoved + idle.SourcesRemoved);
@@ -146,8 +141,64 @@ public sealed class UserDataSweepTests : IDisposable
         Assert.True(Directory.Exists(Path.Combine(Data, "baselines", digest)));
         Assert.False(Directory.Exists(Path.Combine(Data, "baselines", orphanDigest)));
         Assert.False(File.Exists(source));
+        Assert.False(Directory.Exists(Path.GetDirectoryName(source)));
         Assert.Equal(1, result.BaselinesRemoved);
         Assert.Equal(1, result.SourcesRemoved);
+    }
+
+    [Fact]
+    public void ASourceFolderIsRemovedWholeWithItsWritingSystemStore()
+    {
+        var (source, folder) = NewSource(Path.Combine(Data, "assessment-sources"), new string('d', 64), ".fwdata", "gone");
+        var ldml = Path.Combine(folder, "WritingSystemStore", "xx.ldml");
+        Directory.CreateDirectory(Path.GetDirectoryName(ldml)!);
+        File.WriteAllText(ldml, "<ldml/>");
+        File.SetLastWriteTimeUtc(ldml, Now.UtcDateTime.AddDays(-30));
+
+        var result = Sweep(new UserDataSweepOptions { BudgetBytes = 1 });
+
+        Assert.False(Directory.Exists(folder));
+        Assert.False(File.Exists(ldml));
+        Assert.Equal(1, result.SourcesRemoved);
+    }
+
+    [Fact]
+    public void AnOldFlatSourceFileIsIgnoredAndDeletedEvenWhenAStoreNamesIt()
+    {
+        var digest = new string('e', 64);
+        AddLiveProject("live", "run-referenced-0001", baselineDigest: digest);
+        var directory = Path.Combine(Data, "assessment-sources");
+        Directory.CreateDirectory(directory);
+        var flat = Path.Combine(directory, digest + ".fwdata");
+        File.WriteAllText(flat, "old flat source");
+        var snapshot = Path.Combine(directory, new string('f', 64) + ".json");
+        File.WriteAllText(snapshot, "{}");
+
+        var result = Sweep();
+
+        Assert.False(File.Exists(flat));
+        Assert.True(File.Exists(snapshot));
+        Assert.Equal(1, result.SourcesRemoved);
+    }
+
+    /// <summary>A retained source: a flat snapshot file, or a project folder.</summary>
+    private static (string File, string Entry) NewSource(string directory, string id, string extension, string content)
+    {
+        Directory.CreateDirectory(directory);
+        if (extension != ".fwdata")
+        {
+            var flat = Path.Combine(directory, id + extension);
+            File.WriteAllText(flat, content);
+            File.SetLastWriteTimeUtc(flat, Now.UtcDateTime.AddDays(-30));
+            return (flat, flat);
+        }
+        var folder = Path.Combine(directory, id);
+        Directory.CreateDirectory(folder);
+        var file = Path.Combine(folder, "source.fwdata");
+        File.WriteAllText(file, content);
+        File.SetLastWriteTimeUtc(file, Now.UtcDateTime.AddDays(-30));
+        Directory.SetLastWriteTimeUtc(folder, Now.UtcDateTime.AddDays(-30));
+        return (file, folder);
     }
 
     [Fact]

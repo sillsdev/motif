@@ -223,7 +223,7 @@ public static class AssessmentEvidenceProjector
             throw new InvalidDataException($"Assessment '{assessment.AssessmentId}' has no retained source matching this Report.");
         using var sourceLock = StatsCacheLock.AcquireForFile(assessment.SourcePath, cancellationToken);
         if (!File.Exists(assessment.SourcePath) ||
-            BatchInvocationEvidence.DigestFile(assessment.SourcePath) != sourceSha256)
+            BatchInvocationEvidence.DigestSource(assessment.SourcePath) != sourceSha256)
             throw new InvalidDataException(
                 $"Assessment '{assessment.AssessmentId}' has no retained source matching this Report.");
     }

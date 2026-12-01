@@ -1,8 +1,10 @@
 using SIL.LCModel;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.LiveHost.Baselines;
+using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Commands;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
@@ -249,34 +251,68 @@ public sealed class VernacularWritingSystemTests(PristineProjectFixture pristine
         Assert.NotEqual(before, BaselineSemanticDigest.Compute(cache));
     }
 
-    [Fact]
-    public void ARetainedTrialSourceCarriesTheProjectsExemplarsSoItsDigestMatchesTheProjects()
+    private (string Project, string Digest, string[] Main) SaveProjectWithExemplars()
     {
         var project = pristine.CopyProjectFile();
-        string liveDigest;
-        string[] liveMain;
-        using (var live = new FwDataProjectLoader().LoadScratchCache(project))
-        {
-            EditDefaultVernacularSet(live, "main", found => { found.Characters.Add("\u01B6"); found.Characters.Add("\u00E9"); });
-            new FwDataProjectLoader().Save(live);
-            liveDigest = BaselineSemanticDigest.Compute(live);
-            liveMain = MainCharacters(live);
-        }
+        using var live = new FwDataProjectLoader().LoadScratchCache(project);
+        EditDefaultVernacularSet(live, "main", found => { found.Characters.Add("\u01B6"); found.Characters.Add("\u00E9"); });
+        new FwDataProjectLoader().Save(live);
         var ldml = Directory.EnumerateFiles(Path.Combine(Path.GetDirectoryName(project)!, "WritingSystemStore"), "*.ldml")
             .Select(File.ReadAllText).ToArray();
         Assert.Contains(ldml, text => text.Contains("\u01B6"));
-        Assert.NotEmpty(liveMain);
+        var main = MainCharacters(live);
+        Assert.NotEmpty(main);
+        return (project, BaselineSemanticDigest.Compute(live), main);
+    }
 
-        var root = NewRoot();
-        Directory.CreateDirectory(root);
-        var retained = Path.Combine(root, "retained.fwdata");
-        File.Copy(project, retained);
-        AssessmentSourceCompanions.Capture(project, retained);
+    [Fact]
+    public void ARetainedTrialSourceFolderGivesTheSameExemplarsAndDigestAsTheProject()
+    {
+        var (project, liveDigest, liveMain) = SaveProjectWithExemplars();
+        var retained = AssessmentSourceFolders.Publish(NewRoot(), project);
+        Assert.True(Directory.EnumerateFiles(Path.Combine(Path.GetDirectoryName(retained)!, "WritingSystemStore"), "*.ldml").Any());
 
-        using var scratch = AssessmentSourceScratch.Create(retained, BatchInvocationEvidence.DigestFile(retained));
+        using var scratch = AssessmentSourceScratch.Create(retained, BatchInvocationEvidence.DigestSource(retained));
         using var copy = new FwDataProjectLoader().LoadScratchCache(scratch.Path);
         Assert.Equal(liveMain, MainCharacters(copy));
         Assert.Equal(liveDigest, BaselineSemanticDigest.Compute(copy));
+    }
+
+    [Fact]
+    public void TwoSourcesWithTheSameFwDataAndDifferentLdmlGetDifferentIdentitiesAndFolders()
+    {
+        var (project, _, _) = SaveProjectWithExemplars();
+        var other = pristine.CopyProjectFile();
+        File.Copy(project, other, overwrite: true);
+        var store = Path.Combine(Path.GetDirectoryName(project)!, "WritingSystemStore");
+        var otherStore = Path.Combine(Path.GetDirectoryName(other)!, "WritingSystemStore");
+        Directory.CreateDirectory(otherStore);
+        foreach (var file in Directory.EnumerateFiles(store, "*.ldml")) File.Copy(file, Path.Combine(otherStore, Path.GetFileName(file)), true);
+        Assert.Equal(BatchInvocationEvidence.DigestSource(project), BatchInvocationEvidence.DigestSource(other));
+
+        var edited = Directory.EnumerateFiles(otherStore, "*.ldml").Order().First();
+        File.WriteAllText(edited, File.ReadAllText(edited).Replace("\u01B6", "\u01B7"));
+
+        Assert.Equal(BatchInvocationEvidence.DigestFile(project), BatchInvocationEvidence.DigestFile(other));
+        Assert.NotEqual(BatchInvocationEvidence.DigestSource(project), BatchInvocationEvidence.DigestSource(other));
+        var root = NewRoot();
+        Assert.NotEqual(AssessmentSourceFolders.Publish(root, project), AssessmentSourceFolders.Publish(root, other));
+    }
+
+    [Fact]
+    public void GrammarParityIsEqualForAProjectWithExemplarsAndItsRetainedTrialSource()
+    {
+        var (project, _, _) = SaveProjectWithExemplars();
+        var retained = AssessmentSourceFolders.Publish(NewRoot(), project);
+        var digest = BatchInvocationEvidence.DigestSource(retained);
+        var invocation = new BatchInvocationEvidence("parity", retained, digest, "sha256:" + new string('1', 64),
+            "words.txt", "sha256:" + new string('2', 64), "out.tsv", "sha256:" + new string('3', 64), "err.txt",
+            "sha256:" + new string('4', 64), null, ParserWorkLimit.Default, 1, false);
+
+        var parity = ProposalCommands.MeasureGrammarParity(invocation, project);
+
+        Assert.True(parity.Equal, parity.Reason);
+        Assert.Equal(parity.TrialGrammarDigest, parity.AppliedGrammarDigest);
     }
 
     private static string[] MainCharacters(LcmCache cache) =>
