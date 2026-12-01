@@ -36,14 +36,26 @@ public static partial class RecordImportCommand
     private const string UnchangedStatus = "unchanged";
     private const string RefusedStatus = "refused";
 
-    /// <summary>Tests lower the caps to try them at the limit and one over without making thousands of files.</summary>
-    internal static (int Files, int Operations)? CapsOverride { get; set; }
+    /// <summary>Tests lower the caps to try them at the limit and one over without making thousands of files, for their own async flow only.</summary>
+    internal static (int Files, int Operations)? CapsOverride
+    {
+        get => _capsOverride.Value;
+        set => _capsOverride.Value = value;
+    }
+
+    private static readonly AsyncLocal<(int Files, int Operations)?> _capsOverride = new();
 
     private static int MaxFiles => CapsOverride?.Files ?? RecordImportPaging.MaxFiles;
     private static int MaxOperations => CapsOverride?.Operations ?? RecordImportPaging.MaxOperations;
 
     /// <summary>Tests replace the file reader to make a file unreadable.</summary>
-    internal static Func<string, string>? FileReaderOverride { get; set; }
+    internal static Func<string, string>? FileReaderOverride
+    {
+        get => _fileReaderOverride.Value;
+        set => _fileReaderOverride.Value = value;
+    }
+
+    private static readonly AsyncLocal<Func<string, string>?> _fileReaderOverride = new();
 
     /// <summary>One file of the folder as it was read.</summary>
     private sealed record DirInput(string Path, string FullPath, string? Text, string? Sha, string? ReadError);
