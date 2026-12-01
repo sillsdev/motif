@@ -101,7 +101,7 @@ The prefix [mang-]{.v}.
 [هذه جملة عربية فيها&#x20;]{ws=ar}English words[&#x20;و&#x20;]{ws=ar}1234[&#x20;أرقام.]{ws=ar}
 ```
 
-  The writer keeps this form on purpose. A person or an agent who does not care which writing system a space has can type a plain space outside the span. The reader gives that space the writing system of the unmarked text around it (the `analysis` writing system), not that of the neighbouring span.
+  The writer keeps this form on purpose. A person or an agent who does not care which writing system a space has can type a plain space outside the span. The reader gives that space the writing system of the unmarked text around it (the `analysis` writing system: the front matter's, or else the host's default), not that of the neighbouring span (`InlineReader.ResolveWs`, `Reader/InlineReader.cs:78-82`).
 
 - `^x^` and `~x~` are read as superscript and subscript, and written as `[x]{superscript=super}` and `[x]{superscript=sub}`.
 
