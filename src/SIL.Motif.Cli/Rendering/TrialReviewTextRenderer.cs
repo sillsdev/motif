@@ -56,6 +56,8 @@ public static class TrialReviewTextRenderer
                 text.AppendLine("Retirement multiset of " + attestation.WaivedWords.Count + " waived word(s): " +
                     (attestation.Complete ? "complete" : "incomplete (" + string.Join(", ", attestation.Limitations) + ")") +
                     "; " + attestation.LostCopies + " lost copies across " + attestation.CaseCount + " case(s)");
+            foreach (var unresolved in losses.RetirementAttestation?.UnresolvedWords ?? [])
+                text.AppendLine("Waived word not relied on: " + unresolved.Replace('\t', ' '));
             if (losses.RetirementAttestation is { NextCursor: { } nextRows })
                 text.AppendLine("Retirement rows: " + losses.RetirementAttestation.RowCount +
                     " in all; read the next with --cursor " + nextRows + ".");
