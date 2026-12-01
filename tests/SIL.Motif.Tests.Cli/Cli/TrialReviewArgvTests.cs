@@ -223,6 +223,30 @@ public sealed class TrialReviewArgvTests
     }
 
     [Fact]
+    public async Task AnUnqualifiedReadShowsTheGateTrialAndNamesANewerWordListTrial()
+    {
+        var seed = SeedTrial(_ => ([], []), []);
+        try
+        {
+            var (database, report) = await PublishSavedTrial(seed);
+            using var store = database;
+            var jobs = new JobRepository(database);
+            var original = jobs.Get(seed.Job)!;
+            var wordList = TrialJobInput.Parse(original.InputJson) with { Sample = TrialSampleKind.WorkingSet };
+            jobs.RecordInterrupted("job/word-list", original.ProjectKey, "trial",
+                JsonSerializer.Serialize(wordList, MotifJson.CreateOptions()), "{}", "2026-01-02T00:00:00Z",
+                JobStatus.Cancelled);
+
+            var shown = ReadTrial(seed.Project, seed.Proposal, null);
+            Assert.Equal(report.ReportId, shown.GetProperty("report").GetProperty("reportId").GetString());
+            Assert.Equal(seed.Job, shown.GetProperty("report").GetProperty("pins").GetProperty("trialJobId").GetString());
+            Assert.Equal("job/word-list", shown.GetProperty("latestWorkingSetTrial").GetString());
+            Assert.Equal("job/word-list", ReadTrial(seed.Project, seed.Proposal, null, "--latest").GetProperty("jobId").GetString());
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    [Fact]
     public async Task LatestDoesNotReturnAnIdentityLargerThanTwoKiB()
     {
         var seed = SeedTrial(_ => ([], []), []);

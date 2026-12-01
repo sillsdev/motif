@@ -402,7 +402,9 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
         try
         {
             // A gating Trial is displaced only by a newer gating Trial of its own Proposal.
-            var pinned = new JobRepository(_database).Get(pins.TrialJobId);
+            var pinned = SelectJob(pins.ProjectKey, pins.ProposalId, pins.TrialJobId);
+            // A pin naming no Trial of this Proposal in this project is stale, not classified.
+            if (pinned is null) reasons.Add("newer-trial");
             newest = pinned is not null && !TrialSampleKind.IsWorkingSet(TrialJobInput.Parse(pinned.InputJson).Sample)
                 ? Trials.SelectGateJob(_database, pins.ProjectKey, pins.ProposalId) ?? newest
                 : newest ?? SelectJob(pins.ProjectKey, pins.ProposalId, null);

@@ -14,9 +14,9 @@ public readonly record struct ReviewReportId
 /// <summary>The stored report to read and the requested disclosure and selectors.</summary>
 /// <param name="ProjectKey">The project that owns the Trial.</param>
 /// <param name="ProposalId">The Proposal ID.</param>
-/// <param name="JobId">Exact Trial job to resume or read.</param>
+/// <param name="JobId">Exact Trial job to resume or read; with no job id a read shows the gate Trial.</param>
 /// <param name="ReportId">Exact stored report to read.</param>
-/// <param name="Latest">Read the newest Trial job and its report identity when available.</param>
+/// <param name="Latest">Read the newest Trial job of any kind, including a word-list Trial, and its report identity when available.</param>
 /// <param name="Detail">Report disclosure level.</param>
 /// <param name="Section">Report section to read.</param>
 /// <param name="Set">Review set to select.</param>

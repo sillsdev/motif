@@ -337,7 +337,7 @@ public sealed class TrialsTests : IDisposable
 
         Assert.Equal("gate", gate.JobId);
         Assert.Equal(TrialFreshness.ProposalChanged, gate.Freshness);
-        Assert.NotNull(refusal);
+        Assert.Equal("apply.trial-stale", refusal?.Code);
         Assert.DoesNotContain("working-set", refusal!.Message, StringComparison.Ordinal);
     }
 
