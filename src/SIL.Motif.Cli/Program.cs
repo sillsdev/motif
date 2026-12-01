@@ -1236,15 +1236,15 @@ try
             var trialWarnings = RunnerWarnings.Once(error.WriteLine);
             result = RunWithConsoleCancellation(cancellationToken =>
             {
-                // A waiting Trial will need a runner; starting it now lets its cold start overlap the pre-queue work.
-                if (flags.ContainsKey("wait")) startRunner(trialProject, trialWarnings);
                 var queued = TrialWorkflow.Enqueue(
                     new EnqueueTrialRequest(
                         trialProject, CliProductVersion(), positionals[0], flags.GetValueOrDefault("scope"),
                         Words: trialWords, AllWords: flags.ContainsKey("all-words"),
                         NoBackground: flags.ContainsKey("no-background"),
                         NoBaseSample: flags.ContainsKey("no-base-sample"))
-                    { ReviewSetIds = reviewSets, ExpectedLosses = expectedLosses, ExpectedGoldDoubled = expectedGoldDoubled, Touched = flags.ContainsKey("touched"), Siblings = siblingsRequest },
+                    { ReviewSetIds = reviewSets, ExpectedLosses = expectedLosses,
+                      // A waiting Trial needs a runner; once admitted its cold start overlaps the pre-queue work.
+                      OnAdmitted = flags.ContainsKey("wait") ? () => startRunner(trialProject, trialWarnings) : null, ExpectedGoldDoubled = expectedGoldDoubled, Touched = flags.ContainsKey("touched"), Siblings = siblingsRequest },
                     ResolveRoot(), null, BaselineMode.BestEffort, cancellationToken);
                 if (!queued.Succeeded)
                     return RenderCommand(CommandOutcome<JobEnqueuedResponse>.Refused(queued.Refusal!), successAsJson: false);

@@ -54,6 +54,7 @@ public static class TrialBaselines
         return ProjectStoreCommand.RunShared(request.FwDataPath, MotifProductVersion.CurrentText, (database, _) =>
         {
             using var admission = ProjectParseLease.TryAcquire(database);
+            if (admission is not null) request.OnAdmitted?.Invoke();
             return enqueue(admission, admission is null ? ProjectParseLease.BusyRefusal() : null);
         });
     }

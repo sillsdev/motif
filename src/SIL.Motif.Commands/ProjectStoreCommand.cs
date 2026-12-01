@@ -79,7 +79,15 @@ public static class ProjectStoreCommand
             $"store opens {Opens} in {TimeSpan.FromTicks(Volatile.Read(ref _openTicks) * TimeSpan.TicksPerSecond / System.Diagnostics.Stopwatch.Frequency).TotalSeconds:0.000} s, shared {Volatile.Read(ref _shared)}");
     }
 
-    private sealed record ActiveStore(string FullFwDataPath, Version WorkerVersion, MotifDatabase Database, ProjectLocator Project);
+    private sealed record ActiveStore(string FullFwDataPath, Version WorkerVersion, MotifDatabase Database, ProjectLocator Project)
+    {
+        // Set before the owner disposes the store; a late task still sees the entry.
+        private volatile bool _closed;
+
+        public bool Closed => _closed;
+
+        public void Close() => _closed = true;
+    }
 
     private static readonly AsyncLocal<ActiveStore?> Active = new();
     private static readonly AsyncLocal<OpenTally?> Tally = new();
@@ -207,7 +215,7 @@ public static class ProjectStoreCommand
 
         // An enclosing shared run for this project and version already holds the store; its owner disposes it.
         var plain = !retainDatabase && ownershipPatience is null && timeProvider is null;
-        if (plain && Active.Value is { } active &&
+        if (plain && Active.Value is { Closed: false } active &&
             string.Equals(active.FullFwDataPath, project.FullFwDataPath, StringComparison.Ordinal) &&
             active.WorkerVersion == ParseVersion(productVersion))
         {
@@ -257,7 +265,9 @@ public static class ProjectStoreCommand
 
         var transferred = false;
         var enclosing = Active.Value;
-        if (share && plain) Active.Value = new ActiveStore(project.FullFwDataPath, ParseVersion(productVersion), database, project);
+        var published = share && plain
+            ? new ActiveStore(project.FullFwDataPath, ParseVersion(productVersion), database, project) : null;
+        if (published is not null) Active.Value = published;
         try
         {
             var outcome = RunOperation(fwDataPath, () => act(database, project));
@@ -266,7 +276,11 @@ public static class ProjectStoreCommand
         }
         finally
         {
-            if (share && plain) Active.Value = enclosing;
+            if (published is not null)
+            {
+                published.Close();
+                Active.Value = enclosing;
+            }
             if (!transferred) database.Dispose();
         }
     }

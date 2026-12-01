@@ -27,6 +27,9 @@ public sealed record EnqueueTrialRequest(
     TrialLimits? Limits = null, IReadOnlyList<string>? BaselineAssessmentIds = null,
     IReadOnlyList<string>? NegativeWords = null, bool NoBackground = false, bool NoBaseSample = false)
 {
+    /// <summary>Called once the Trial holds its parse admission, so a caller can start the runner while the pre-queue work goes on.</summary>
+    public Action? OnAdmitted { get; init; }
+
     /// <summary>Words the author declares as intended losses before this Trial is queued.</summary>
     public IReadOnlyList<string>? ExpectedLosses { get; init; }
 

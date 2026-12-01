@@ -1,6 +1,7 @@
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Contract.Commands;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Tests.TestFixtures;
@@ -44,5 +45,72 @@ public sealed class TrialPrequeueStoreOpensTests : IDisposable
         var input = TrialJobInput.Parse(new JobRepository(database).Get(queued.Value!.Job.JobId)!.InputJson);
         var prequeue = Assert.Single(input.CliPhases!, phase => phase.Name == TrialPhaseNames.CliPrequeue);
         Assert.StartsWith("store opens 1 in ", prequeue.Detail);
+        Assert.DoesNotContain(", shared 0", prequeue.Detail);
+        Assert.Contains(", shared ", prequeue.Detail);
+    }
+
+    [Fact]
+    public void ARunNestedInASharedRunUsesTheSharedStore()
+    {
+        MotifDatabase? outer = null, inner = null;
+        var result = ProjectStoreCommand.RunShared(_project.FwDataPath, ProductVersion, (database, _) =>
+        {
+            outer = database;
+            return ProjectStoreCommand.Run(_project.FwDataPath, ProductVersion, (nested, _) =>
+            {
+                inner = nested;
+                return CommandOutcome<object>.Success(new object());
+            });
+        });
+
+        Assert.True(result.Succeeded, result.Refusal?.Message);
+        Assert.Same(outer, inner);
+    }
+
+    [Fact]
+    public void ARunWithAnotherWorkerVersionOpensItsOwnStoreInsideASharedRun()
+    {
+        MotifDatabase? outer = null, inner = null;
+        var result = ProjectStoreCommand.RunShared(_project.FwDataPath, ProductVersion, (database, _) =>
+        {
+            outer = database;
+            return ProjectStoreCommand.Run(_project.FwDataPath, "1.0", (nested, _) =>
+            {
+                inner = nested;
+                return CommandOutcome<object>.Success(new object());
+            });
+        });
+
+        Assert.True(result.Succeeded, result.Refusal?.Message);
+        Assert.NotNull(inner);
+        Assert.NotSame(outer, inner);
+    }
+
+    [Fact]
+    public void ARunAfterTheSharedRunHasEndedNeverTouchesItsClosedStore()
+    {
+        MotifDatabase? outer = null;
+        ExecutionContext? leaked = null;
+        var ended = ProjectStoreCommand.RunShared(_project.FwDataPath, ProductVersion, (database, _) =>
+        {
+            outer = database;
+            leaked = ExecutionContext.Capture();
+            return CommandOutcome<object>.Success(new object());
+        });
+        Assert.True(ended.Succeeded, ended.Refusal?.Message);
+
+        MotifDatabase? later = null;
+        CommandOutcome<object>? outcome = null;
+        // A task started inside the run carries its flow, and so the shared entry, past the run's end.
+        ExecutionContext.Run(leaked!, _ => outcome = ProjectStoreCommand.Run(_project.FwDataPath, ProductVersion,
+            (database, _) =>
+            {
+                later = database;
+                return CommandOutcome<object>.Success(new object());
+            }), null);
+
+        Assert.True(outcome!.Succeeded, outcome.Refusal?.Message);
+        Assert.NotNull(later);
+        Assert.NotSame(outer, later);
     }
 }
