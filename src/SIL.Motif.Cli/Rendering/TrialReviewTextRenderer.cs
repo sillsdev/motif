@@ -81,6 +81,7 @@ public static class TrialReviewTextRenderer
         if (report.Summary.GdrSync is { InSync: false } gdr) AppendGdrSync(text, gdr);
         text.AppendLine("Parser work: " + (report.Summary.ParserWork.PercentChange is { } change
             ? change.ToString("+0.#;-0.#;0", CultureInfo.InvariantCulture) + "%" : "not comparable"));
+        AppendParseCost(text, report.Summary.ParseCost);
         text.AppendLine($"Trial {report.Pins.TrialJobId}; report {report.ReportId}; {report.Freshness.Relation}");
         if (report.Freshness.Reasons.Count > 0)
             text.AppendLine("Freshness: " + string.Join(", ", report.Freshness.Reasons) +
@@ -163,6 +164,23 @@ public static class TrialReviewTextRenderer
 
     private static string Analyses(IReadOnlyList<string> analyses) =>
         analyses.Count == 0 ? "not retained" : string.Join(" | ", analyses);
+
+    private static void AppendParseCost(StringBuilder text, ParseCostSummary? cost)
+    {
+        // A report saved before parse cost was recorded adds no line, so the summary keeps its line budget.
+        if (cost is null) return;
+        var cap = cost.AfterWorkCap is { } limit ? limit.ToString("N0", CultureInfo.InvariantCulture) + " per word" +
+            (cost.BeforeWorkCap != cost.AfterWorkCap ? " after, " + (cost.BeforeWorkCap?.ToString("N0", CultureInfo.InvariantCulture) ?? "none") + " before" : "")
+            : "no work limit";
+        text.AppendLine($"Parse cost per word ({cap}): {cost.SumBefore:N0} before, {cost.SumAfter:N0} after over " +
+            $"{cost.PairedWords:N0} words; {cost.WordsOver50Percent:N0} past 50% of the limit; {cost.WordsAtLimit:N0} at the limit" +
+            (cost.WordsBeforeCostNotRecorded > 0 ? $"; before cost not recorded for {cost.WordsBeforeCostNotRecorded:N0}" : "") + ".");
+        string Work(long? value, double? percent, bool limited) => value is null ? "before cost not recorded" :
+            value.Value.ToString("N0", CultureInfo.InvariantCulture) + (percent is { } p ? $" ({p:0.#}%)" : "") + (limited ? " limit" : "");
+        foreach (var row in cost.Rows.Where(row => row.AtLimit || row.OverHalfCap))
+            text.AppendLine($"  {row.Word}: {Work(row.BeforeWork, row.BeforePercentOfCap, row.BeforeAtLimit)} -> " +
+                (row.AfterWork is null ? "not recorded" : Work(row.AfterWork, row.AfterPercentOfCap, row.AtLimit)));
+    }
 
     private static void AppendGains(StringBuilder text, GainSummary gains)
     {
