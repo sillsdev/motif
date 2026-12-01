@@ -53,3 +53,9 @@ Siblings are measured like any word in the list, so `motif proposal trial delta 
 Add `--verbose` with `--wait` to print the Trial's phase timings (where the time went, and whether the before-side parse was reused) to standard error after the report.
 
 The default wait is 120 seconds (`--wait-timeout-ms 120000`). When it expires the job keeps running, and the command exits with code 3 and the `job.wait-timeout` refusal, which is not a failed Trial: its `jobId` fact names the job, and `motif jobs wait <jobId> --project <fwdata> --wait-timeout-ms <ms>` resumes the wait.
+
+## Waiting for the parser slots
+
+The Before measurement runs in the command itself, under the machine's two PanGloss parser slots, which every project and binary on the machine shares. When another process (another lane's `pangloss grammar-health`, say) holds them, the command waits. After about 2 seconds it prints one line to standard error naming the holder (pid, purpose, project, Motif build, how long it has held the slots), or "unknown holder (an older Motif, or not Motif)" when none is recorded (builds before this one write no record), and prints another only when the holder changes, at most once a minute. JSON output on standard output is untouched. The holder is recorded in a small file beside the slot locks; a record whose process is gone is ignored.
+
+With `--wait --wait-timeout-ms <ms>` the same limit bounds this slot wait: one deadline, counted from when the command starts the Before measurement, shared by every parser run the command queues. The job wait that follows with `--wait` has its own timeout. When it runs out the command is refused with `pangloss.slots-busy`, which names the holder: retry when it finishes, or raise `--wait-timeout-ms`. Without `--wait-timeout-ms` the wait has no limit.
