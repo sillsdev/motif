@@ -196,6 +196,7 @@ public static class ChangeVocabulary
             ["EditInflectionalAffix"] = ("Change affix", "Change an inflectional affix"),
             ["EditAllomorphCondition"] = ("Change where allomorph", "Change where an allomorph occurs"),
             ["AuthorText"] = ("Add text", "Add a text"),
+            ["AuthorWordform"] = ("Add wordform", "Store a corpus wordform so a spelling or disposition can be recorded"),
             ["EditAnalysisDecision"] = ("Decide analysis", "Record a decision about an analysis"),
             ["OrderAllomorphs"] = ("Reorder allomorphs of", "Reorder allomorphs"),
             ["RetireAllomorph"] = ("Retire allomorph", "Retire an allomorph"),
