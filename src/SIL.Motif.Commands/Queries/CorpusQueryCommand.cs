@@ -112,12 +112,6 @@ public static class CorpusQueryCommand
             return Invalid("Give the query as --where <expression> or as --query-json, one of the two.");
         if (limit < 1) return Invalid("limit is a positive whole number.");
         IReadOnlyList<DraftStep>? draftSteps = structural?.Steps;
-        if (wantsDraft && draftSteps is null)
-        {
-            var stepsRead = DraftSteps.Read(request.ProjectPath!, request.WhatIfDraft!);
-            if (!stepsRead.Succeeded) return CommandOutcome<CorpusFormsResponse>.Refused(stepsRead.Refusal!);
-            draftSteps = stepsRead.Value!;
-        }
         ApprovedReadingsFile.Content? approvedWords = null;
         try
         {
@@ -183,6 +177,12 @@ public static class CorpusQueryCommand
         catch (QueryRefusalException refused)
         {
             return CommandOutcome<CorpusFormsResponse>.Refused(refused.Refusal);
+        }
+        if (wantsDraft && draftSteps is null)
+        {
+            var stepsRead = DraftSteps.Read(request.ProjectPath!, request.WhatIfDraft!);
+            if (!stepsRead.Succeeded) return CommandOutcome<CorpusFormsResponse>.Refused(stepsRead.Refusal!);
+            draftSteps = stepsRead.Value!;
         }
         CorpusWordList corpus;
         IReadOnlyList<CorpusSourceInfo> sources;
