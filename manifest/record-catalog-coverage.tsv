@@ -1587,6 +1587,7 @@ ComputedFields	LexEntry	head-word	LexEntry.HeadWord	ClearRich	none	ComputedField
 # Handler	grammar/moInflClass/clearAbbreviation	MoInflClass	Abbreviation	ClearAlternative	Forbidden	-		Unspecified	False
 # Handler	grammar/moInflClass/clearName	MoInflClass	Name	ClearAlternative	Forbidden	-		Unspecified	False
 # Handler	grammar/moInflClass/createSubclasses	MoInflClass	Subclasses	AddObject	Forbidden	-	MoInflClass	Unspecified	False
+# Handler	grammar/moInflClass/moveToOwner	(no direct field edit)
 # Handler	grammar/moInflClass/setAbbreviation	MoInflClass	Abbreviation	SetAlternative	Forbidden	-		Unspecified	False
 # Handler	grammar/moInflClass/setName	MoInflClass	Name	SetAlternative	Forbidden	-		Unspecified	False
 # Handler	grammar/moInsertNC/clearContent	MoInsertNC	Content	Clear	Forbidden	-		Unspecified	False

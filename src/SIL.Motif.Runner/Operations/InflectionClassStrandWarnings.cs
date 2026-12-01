@@ -115,8 +115,11 @@ internal static class InflectionClassStrandWarnings
             var cats = entry.MorphoSyntaxAnalysesOC.OfType<IMoInflAffMsa>()
                 .Select(msa => msa.PartOfSpeechRA).OfType<IPartOfSpeech>().DistinctBy(pos => pos.Guid).ToArray();
             if (cats.Length == 0) continue;
-            foreach (var form in entry.AlternateFormsOS.Concat(entry.LexemeFormOA is { } lexeme ? [lexeme] : [])
-                         .OfType<IMoAffixForm>().Where(item => item.InflectionClassesRC.Count > 0))
+            var affixForms = entry.AlternateFormsOS.Concat(entry.LexemeFormOA is { } lexeme ? [lexeme] : [])
+                .OfType<IMoAffixForm>().ToArray();
+            // An unrestricted form of the entry still takes unclassed stems, so only an all-restricted entry strands them.
+            if (affixForms.Any(item => item.InflectionClassesRC.Count == 0)) continue;
+            foreach (var form in affixForms)
                 result.Add((form, cats));
         }
         return result;
