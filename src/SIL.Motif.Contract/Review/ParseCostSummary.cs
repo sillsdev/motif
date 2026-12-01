@@ -28,7 +28,8 @@ public sealed record ParseCostRow(
 /// The per-word parser work change over a Trial's measured words: the words whose work rose most, every word past
 /// half the work limit, and totals. The rows are a bounded list; the totals cover every measured word.
 /// </summary>
-/// <param name="WorkCap">The per-word work limit both sides ran under, or null for none or a mixed limit.</param>
+/// <param name="BeforeWorkCap">The per-word work limit the Baseline ran under, or null for none or a mixed limit.</param>
+/// <param name="AfterWorkCap">The per-word work limit the Trial ran under, or null for none or a mixed limit.</param>
 /// <param name="Rows">The listed words, the largest increases first; every word past 50% of the limit is listed.</param>
 /// <param name="SumBefore">The before work over the words that recorded work on both sides.</param>
 /// <param name="SumAfter">The after work over the same words.</param>
@@ -39,7 +40,8 @@ public sealed record ParseCostRow(
 /// <param name="WordsBeforeCostNotRecorded">How many measured words have an after cost but no before cost.</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ParseCostSummary(
-    [property: JsonRequired, JsonIgnore(Condition = JsonIgnoreCondition.Never)] long? WorkCap,
+    [property: JsonRequired, JsonIgnore(Condition = JsonIgnoreCondition.Never)] long? BeforeWorkCap,
+    [property: JsonRequired, JsonIgnore(Condition = JsonIgnoreCondition.Never)] long? AfterWorkCap,
     [property: JsonRequired] IReadOnlyList<ParseCostRow> Rows,
     [property: JsonRequired] long SumBefore,
     [property: JsonRequired] long SumAfter,
@@ -49,6 +51,18 @@ public sealed record ParseCostSummary(
     [property: JsonRequired] int WordsAtLimit,
     [property: JsonRequired] int WordsBeforeCostNotRecorded)
 {
+    /// <summary>Words at the limit that the saved report left out for size; they are still counted in <see cref="WordsAtLimit"/>.</summary>
+    [JsonRequired] public int TruncatedAtLimit { get; init; }
+
+    /// <summary>Words past half the limit, not at it, left out for size; still counted in <see cref="WordsOver50Percent"/>.</summary>
+    [JsonRequired] public int TruncatedOverHalf { get; init; }
+
+    /// <summary>Increase rows left out for size; still counted in <see cref="WordsWithIncrease"/>.</summary>
+    [JsonRequired] public int TruncatedIncreases { get; init; }
+
+    /// <summary>How many rows a report keeps of the words at the limit, and of those past half it, each.</summary>
+    public const int StoredHeavyRows = 500;
+
     /// <summary>How many increase rows a report keeps, whatever <c>--cost-top</c> later asks for.</summary>
     public const int StoredIncreaseRows = 200;
 

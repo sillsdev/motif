@@ -103,7 +103,33 @@ public sealed class ParseCostBuilderTests
     {
         var cost = Build([("a", 1, 9)], cap: null);
         var row = Assert.Single(cost.Rows);
-        Assert.Null(cost.WorkCap);
+        Assert.Null(cost.AfterWorkCap);
         Assert.Null(row.AfterPercentOfCap);
+    }
+
+    [Fact]
+    public void DifferentCapsKeepTheHalfLimitGuardAndPercentOfEachOwnCap()
+    {
+        var (inputs, work) = Scenario([("w", 5_000_000, 15_000_000)]);
+        work = work with { BeforeScope = work.BeforeScope with { WorkCap = 10_000_000 } };
+        var cost = ParseCostBuilder.Build(inputs, new Dictionary<string, TrialReviewObservation>(),
+            new Dictionary<string, TrialReviewObservation>(), work);
+        var row = Assert.Single(cost.Rows);
+        Assert.Equal((10_000_000L, Cap), (cost.BeforeWorkCap, cost.AfterWorkCap));
+        Assert.Equal(50, row.BeforePercentOfCap);
+        Assert.Equal(75, row.AfterPercentOfCap);
+        Assert.True(row.OverHalfCap);
+        Assert.Equal(1, cost.WordsOver50Percent);
+    }
+
+    [Fact]
+    public void HeavyRowsAreBoundedAndTheOverflowIsCountedWhileTotalsCoverEveryWord()
+    {
+        var count = ParseCostSummary.StoredHeavyRows + 30;
+        var cost = Build(Enumerable.Range(0, count).Select(i => ("h" + i, (long?)1, (long?)(15_000_000 + i))).ToArray());
+        Assert.Equal(ParseCostSummary.StoredHeavyRows, cost.Rows.Count);
+        Assert.Equal(30, cost.TruncatedOverHalf);
+        Assert.Equal(count, cost.WordsOver50Percent);
+        Assert.Equal(count, cost.PairedWords);
     }
 }

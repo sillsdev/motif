@@ -170,7 +170,9 @@ public static class TrialReviewTextRenderer
             text.AppendLine("Parse cost per word: not recorded for this report.");
             return;
         }
-        var cap = cost.WorkCap is { } limit ? limit.ToString("N0", CultureInfo.InvariantCulture) + " per word" : "no work limit";
+        var cap = cost.AfterWorkCap is { } limit ? limit.ToString("N0", CultureInfo.InvariantCulture) + " per word" +
+            (cost.BeforeWorkCap != cost.AfterWorkCap ? " after, " + (cost.BeforeWorkCap?.ToString("N0", CultureInfo.InvariantCulture) ?? "none") + " before" : "")
+            : "no work limit";
         text.AppendLine($"Parse cost per word ({cap}): {cost.SumBefore:N0} before, {cost.SumAfter:N0} after over " +
             $"{cost.PairedWords:N0} words; {cost.WordsOver50Percent:N0} past 50% of the limit; {cost.WordsAtLimit:N0} at the limit.");
         if (cost.WordsBeforeCostNotRecorded > 0)
