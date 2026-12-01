@@ -232,7 +232,7 @@ public static class RewriteEnvironmentsComposer
             var dropped = 0;
             if (failure is null && drop.Count > 0)
             {
-                bool Dropped(PhonemeEnvironmentSegmenter.Piece piece) => piece.Kind == "phoneme" && drop.Contains(piece.Text);
+                bool Dropped(PhonemeEnvironmentSegmenter.Piece piece) => piece is { Kind: "phoneme", IsOld: true } && drop.Contains(piece.Text);
                 var emptied = new List<string>();
                 IReadOnlyList<PhonemeEnvironmentSegmenter.Piece> Keep(IReadOnlyList<PhonemeEnvironmentSegmenter.Piece> side, string name)
                 {
@@ -337,6 +337,9 @@ public sealed class EnvironmentRewriteRefusal : ProposalRefusalException
 {
     private const int Named = 3;
 
+    /// <summary>The most environments the detail lists; <c>environmentCount</c> and <c>environmentsTruncated</c> say when more were refused.</summary>
+    public const int ListedLimit = 1000;
+
     internal EnvironmentRewriteRefusal(IReadOnlyList<EnvironmentRewrite> refused)
         : base("draft.invalid", FailureReason.Refused, Describe(refused), FactsOf(refused))
     {
@@ -351,6 +354,7 @@ public sealed class EnvironmentRewriteRefusal : ProposalRefusalException
     private static Dictionary<string, string> FactsOf(IReadOnlyList<EnvironmentRewrite> refused) => new(StringComparer.Ordinal)
     {
         ["environmentCount"] = refused.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
-        ["environments"] = JsonSerializer.Serialize(refused.Select(item => new { id = item.Environment.Value, text = item.Old, reason = item.Reason })),
+        ["environmentsTruncated"] = (refused.Count > ListedLimit) ? "true" : "false",
+        ["environments"] = JsonSerializer.Serialize(refused.Take(ListedLimit).Select(item => new { id = item.Environment.Value, text = item.Old, reason = item.Reason })),
     };
 }

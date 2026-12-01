@@ -98,18 +98,24 @@ public sealed record FailureEnvelope
             return result;
         }
 
+        private static JsonDocument? TryParse(string text)
+        {
+            try { return JsonDocument.Parse(text); }
+            catch (JsonException) { return null; }
+        }
+
         public override void Write(Utf8JsonWriter writer, IReadOnlyDictionary<string, string> value, JsonSerializerOptions options)
         {
             writer.WriteStartObject();
             foreach (var (key, text) in value)
             {
                 writer.WritePropertyName(key);
-                if (RefusalText.JsonDetailKeys.Contains(key))
+                var document = RefusalText.JsonDetailKeys.Contains(key) ? TryParse(text) : null;
+                if (document is null) writer.WriteStringValue(text);
+                else
                 {
-                    using var document = JsonDocument.Parse(text);
-                    document.RootElement.WriteTo(writer);
+                    using (document) document.RootElement.WriteTo(writer);
                 }
-                else writer.WriteStringValue(text);
             }
             writer.WriteEndObject();
         }

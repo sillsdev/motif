@@ -222,6 +222,44 @@ public sealed class RewriteEnvironmentsTests(PristineProjectFixture pristine) : 
         Assert.True(refusal.Message.Length < 1500);
     }
 
+    [Fact]
+    public void DropMatchesOnlyCodesOfTheOldWritingSystem()
+    {
+        // "a" is a ta-Latn code, so it is no code of the old script.
+        var (cache, from, _, _, _) = Project("/ \u0B85 _ #");
+        var refusal = Assert.Throws<InvalidOperationException>(() => RewriteEnvironmentsComposer.Plan(cache, new(from, "ta-Latn", ["a"])));
+        Assert.Contains(RewriteEnvironmentsComposer.UnknownDrop, refusal.Message, StringComparison.Ordinal);
+        // A ta-Latn code spelled "a" stays; only the old-script அ is dropped.
+        var (cache2, from2, _, _, _) = Project("/ \u0B95 a \u0B85 _ #");
+        var plan = RewriteEnvironmentsComposer.Plan(cache2, new(from2, "ta-Latn", ["\u0B85"]));
+        var item = Assert.Single(plan.Environments);
+        Assert.True(item.Outcome == "rewritten", item.Reason);
+        Assert.Equal("/ k a _ #", item.New);
+        Assert.Equal(1, item.Dropped);
+    }
+
+    [Fact]
+    public void ADetailKeyHoldingPlainTextIsWrittenAsAString()
+    {
+        var facts = new Dictionary<string, string> { ["environments"] = "not json", ["other"] = "x" };
+        var envelope = new SIL.Motif.Contract.Responses.FailureEnvelope(SIL.Motif.Contract.Responses.FailureReason.Refused, "m", facts, "c");
+        using var document = System.Text.Json.JsonDocument.Parse(SIL.Motif.Contract.Responses.ProjectionJson.Serialize(envelope));
+        Assert.Equal("not json", document.RootElement.GetProperty("detail").GetProperty("environments").GetString());
+    }
+
+    [Fact]
+    public void TheListedEnvironmentsAreCappedAndSaySo()
+    {
+        var (cache, from, _, _, _) = Project("/ q _ #");
+        for (var number = 1; number < EnvironmentRewriteRefusal.ListedLimit + 5; number++) AddEnvironment(cache, from, $"/ q{number} _ #");
+        var refusal = Assert.IsType<EnvironmentRewriteRefusal>(Assert.ThrowsAny<InvalidOperationException>(
+            () => RewriteEnvironmentsComposer.Build(cache, new(from, "ta-Latn"))));
+        Assert.Equal((EnvironmentRewriteRefusal.ListedLimit + 5).ToString(), refusal.Facts["environmentCount"]);
+        Assert.Equal("true", refusal.Facts["environmentsTruncated"]);
+        using var listed = System.Text.Json.JsonDocument.Parse(refusal.Facts["environments"]);
+        Assert.Equal(EnvironmentRewriteRefusal.ListedLimit, listed.RootElement.GetArrayLength());
+    }
+
     private static IPhEnvironment AddEnvironment(LcmCache cache, string from, string text)
     {
         var fromWs = cache.WritingSystemFactory.GetWsFromStr(from);
