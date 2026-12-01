@@ -71,7 +71,7 @@ public sealed class ApplyPromotionGatingRealParserTests : ApplyPromotionGatingFi
         WriteGateConfiguration();
         var proposalId = FinalizeAndTrial("declared-after-success", "declared after success gloss");
         RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
-        RecordGate(proposalId, "loss");
+        RecordGate(proposalId, "loss-signed");
         var attribution = new ApplyAttribution(ApplyModes.Autonomous, "Wrong forms retired");
         Assert.Equal("apply.trial-gate",
             ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, Attribution: attribution)).Refusal!.Code);
@@ -83,6 +83,23 @@ public sealed class ApplyPromotionGatingRealParserTests : ApplyPromotionGatingFi
         Assert.Equal(new[] { "alpha", "beta" }, result.Value!.WaivedLosses);
         Assert.Contains("waived losses", SIL.Motif.Projection.Rendering.CommandTextRenderer.Render(result.Value),
             StringComparison.Ordinal);
+        // The saved Receipt keeps who was waived, from when, and the report that was judged.
+        using var database = ProjectMotifDatabase.Open(_fwDataPath);
+        using var connection = database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT ReceiptJson FROM Receipts WHERE ProposalId=$id;";
+        command.Parameters.AddWithValue("$id", proposalId);
+        using var receipt = System.Text.Json.JsonDocument.Parse((string)command.ExecuteScalar()!);
+        var waiver = receipt.RootElement.GetProperty("TrialGateWaiver");
+        Assert.StartsWith("review-report/", waiver.GetProperty("ReportId").GetString(), StringComparison.Ordinal);
+        Assert.StartsWith("sha256:", waiver.GetProperty("ReportDigest").GetString(), StringComparison.Ordinal);
+        var losses = waiver.GetProperty("Losses").EnumerateArray().ToArray();
+        Assert.Equal(new[] { "alpha", "beta" }, losses.Select(loss => loss.GetProperty("Word").GetString()));
+        Assert.All(losses, loss =>
+        {
+            Assert.Equal("after-trial", loss.GetProperty("Source").GetString());
+            Assert.False(string.IsNullOrEmpty(loss.GetProperty("DeclaredUtc").GetString()));
+        });
     }
 
     [RealParserFact]

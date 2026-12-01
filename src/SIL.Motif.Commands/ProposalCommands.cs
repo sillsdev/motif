@@ -2236,7 +2236,7 @@ public static partial class ProposalCommands
                 SIL.Motif.Commands.Review.TrialReceiptFile.Verify(database, project, record, receiptPath) is { } receiptRefusal)
                 return CommandOutcome<ApplyProjection>.Refused(receiptRefusal);
 
-            IReadOnlyList<string> waivedLosses = [];
+            SIL.Motif.Model.Receipts.TrialGateWaiver? gateWaiver = null;
             if (attribution.Mode == ApplyModes.Autonomous &&
                 AutonomousTrialGate.Check(database, project, record, out _) is { } gateRefusal)
                 return CommandOutcome<ApplyProjection>.Refused(gateRefusal);
@@ -2296,7 +2296,7 @@ public static partial class ProposalCommands
                     return WithWarning(recordedFromLog, ClearMarkerIfNothingOutstanding(repository, project, cache));
                 }
                 if (attribution.Mode == ApplyModes.Autonomous &&
-                    AutonomousTrialGate.Check(database, project, record, out waivedLosses, cache) is { } liveGateRefusal)
+                    AutonomousTrialGate.Check(database, project, record, out gateWaiver, cache) is { } liveGateRefusal)
                     return CommandOutcome<ApplyProjection>.Refused(liveGateRefusal);
                 if (attribution.ReceiptPath is not null &&
                     SIL.Motif.Commands.Review.TrialReceiptFile.VerifyLive(database, project, record, cache) is { } liveReceiptRefusal)
@@ -2372,7 +2372,7 @@ public static partial class ProposalCommands
                         throw new IOException("Injected receipt write failure.", unchecked((int)0x80070020));
                     if (IsTestTarget("MOTIF_TEST_BUSY_RECEIPT_WRITE_FOR", project.FullFwDataPath))
                         throw new Microsoft.Data.Sqlite.SqliteException("database is locked", 5);
-                    repository.RecordAppliedReceipt(receipt);
+                    repository.RecordAppliedReceipt(gateWaiver is null ? receipt : receipt with { TrialGateWaiver = gateWaiver });
                 }
                 catch (Exception ex)
                 {
@@ -2512,7 +2512,7 @@ public static partial class ProposalCommands
                 {
                     NotePostApplyFailure("Apply completed, but Motif could not close the project cleanly.", exception);
                 }
-                projection = projection with { BeforeEvidence = beforeEvidence, WaivedLosses = waivedLosses.Count == 0 ? null : waivedLosses };
+                projection = projection with { BeforeEvidence = beforeEvidence, WaivedLosses = gateWaiver?.Losses.Select(loss => loss.Word).ToArray() };
                 if (postApplyNotes.Count > 0)
                     projection = projection with { ResultNote = projection.ResultNote + " " +
                         string.Join(" ", postApplyNotes) };

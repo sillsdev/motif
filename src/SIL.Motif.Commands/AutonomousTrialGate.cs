@@ -14,6 +14,7 @@ using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
+using SIL.Motif.Model.Receipts;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Projects;
@@ -46,14 +47,31 @@ internal static class AutonomousTrialGate
         baseline.ProjectIdentity == live.LangProject.Guid.ToString("D") &&
         baseline.SemanticSnapshotDigest == BaselineSemanticDigest.Compute(live);
 
+    private static TrialGateWaiver WaiverOf(ReportView report, TrialGate gate)
+    {
+        var declarations = report.LossDeclarations;
+        var after = declarations?.AfterTrialExcused.ToHashSet(StringComparer.Ordinal) ?? [];
+        var lines = declarations?.AfterTrial.Select(line => line.Split('\t', 2)).ToArray() ?? [];
+        return new TrialGateWaiver(report.ReportId, report.ReportDigest, gate.ExpectedLosses.Order(StringComparer.Ordinal).Select(word =>
+        {
+            var key = word.Normalize(System.Text.NormalizationForm.FormC);
+            var afterTrial = after.Contains(key);
+            return new WaivedLoss(word, afterTrial ? "after-trial" : "start-time", afterTrial ? declarations!.DeclaredUtc : null,
+                afterTrial ? lines.Where(parts => parts[0] == key && parts.Length > 1).Select(parts => parts[1]).Order(StringComparer.Ordinal).ToArray() : [],
+                (report.Losses?.NewlyLostReadings ?? []).Where(row => row.Signature is not null &&
+                    row.Word.Normalize(System.Text.NormalizationForm.FormC) == key).Select(row => row.ReadingIdentity)
+                    .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray());
+        }).ToArray());
+    }
+
     /// <summary>
     /// Why Autonomous Apply may not proceed, or null when the newest Trial's gate is green. <paramref name="waived"/> lists
-    /// the lost words that a declared expected loss excused, for the Apply to record.
+    /// the lost words that a declared expected loss excused and the report they were judged in, for the Apply to record.
     /// </summary>
     internal static Refusal? Check(MotifDatabase database, ProjectLocator project, ProposalRecord proposal,
-        out IReadOnlyList<string> waived, LcmCache? live = null)
+        out TrialGateWaiver? waived, LcmCache? live = null)
     {
-        waived = [];
+        waived = null;
         var key = ProjectWorkspaceKey.Compute(project);
         string? jobId = null;
         Refusal Refuse(string reason) => new(RefusalCodes.ApplyTrialGate, FailureReason.Refused,
@@ -105,7 +123,7 @@ internal static class AutonomousTrialGate
                         measuredSidecars != liveSidecars.Digest)
                         return Refuse("The loaded live project's semantic state or writing-system files differ from the Trial Baseline.");
                 }
-                if (gate.State == TrialGateState.Green) waived = gate.ExpectedLosses;
+                if (gate.State == TrialGateState.Green && gate.ExpectedLosses.Count > 0) waived = WaiverOf(available.Report, gate);
                 return gate.State == TrialGateState.Green ? null : Refuse("The newest Trial's gate is " +
                     gate.State.ToString().ToLowerInvariant() + ": " + (gate.Reason ?? "Read the Trial report."));
             }

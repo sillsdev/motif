@@ -2205,13 +2205,11 @@ try
             {
                 if (!refresh)
                     return Usage("--expect-loss on a saved Trial needs --refresh-report, which rebuilds the gate from the retained evidence.", asJson);
-                var declaredList = WordListFile.Resolve(null, declaredLossPath);
-                if (!declaredList.Succeeded)
-                {
-                    result = RenderCommand(declaredList);
-                    break;
-                }
-                declaredLosses = declaredList.Value!;
+                // Each line is a word, or a word, TAB and analysis id naming a Reading; WordListFile would drop the id.
+                if (declaredLossPath == "true" || !File.Exists(declaredLossPath))
+                    return Usage("--expect-loss names a file of word or word<TAB>analysisId lines that exists.", asJson);
+                declaredLosses = File.ReadAllLines(declaredLossPath).Where(line => !string.IsNullOrWhiteSpace(line)).ToArray();
+                if (declaredLosses.Count == 0) return Usage("--expect-loss names a file with at least one word.", asJson);
             }
             if (refresh && (reviewRequest.Latest || reviewRequest.Section is not null || reviewRequest.Set is not null || reviewRequest.Outcome is not null ||
                 reviewRequest.Flag is not null || reviewRequest.Filter is not null || reviewRequest.Word is not null || reviewRequest.Case is not null ||

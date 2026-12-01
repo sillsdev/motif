@@ -121,7 +121,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         WriteGateConfiguration();
         var proposalId = FinalizeAndTrial("declared-after", "declared after gloss");
         RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
-        RecordGate(proposalId, "loss");
+        RecordGate(proposalId, "loss-signed");
         DeclareExpectedLossesAfterTheTrial(proposalId, "alpha");
 
         var result = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId,
@@ -140,7 +140,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         WriteGateConfiguration();
         var proposalId = FinalizeAndTrial("declared-last", "declared last gloss");
         RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
-        RecordGate(proposalId, "loss");
+        RecordGate(proposalId, "loss-signed");
         DeclareExpectedLossesAfterTheTrial(proposalId, "alpha", "beta");
         DeclareExpectedLossesAfterTheTrial(proposalId, "alpha");
         // The narrower declaration is the last one made, so it is the one judged, though a wider report exists.

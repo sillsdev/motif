@@ -384,6 +384,8 @@
       "properties": {
         "stoppedWords": { "type": "array", "items": { "$ref": "#/$defs/TrialStoppedWord" } },
         "heldWords": { "type": "array", "items": { "type": "string" } },
+        "lossDeclarations": { "$ref": "#/$defs/TrialLossDeclarations" },
+        "judgedUtc": { "type": "string" },
         "regressions": { "$ref": "#/$defs/TrialRegressions" },
         "declaredGate": { "$ref": "#/$defs/TrialGateDeclaration" },
         "gate": { "$ref": "#/$defs/TrialGate" },
@@ -3699,6 +3701,17 @@
         "stoppedWords": { "type": "array", "items": { "type": "string" } }
       },
       "required": ["state", "reason", "lostWords", "expectedLosses", "unexpectedLosses", "stoppedWords"],
+      "additionalProperties": false
+    },
+    "TrialLossDeclarations": {
+      "type": "object",
+      "properties": {
+        "startTime": { "type": "array", "items": { "type": "string" } },
+        "afterTrial": { "type": "array", "items": { "type": "string" } },
+        "afterTrialExcused": { "type": "array", "items": { "type": "string" } },
+        "declaredUtc": { "type": "string" }
+      },
+      "required": ["startTime", "afterTrial", "afterTrialExcused", "declaredUtc"],
       "additionalProperties": false
     },
     "AvailableTrialResult": {

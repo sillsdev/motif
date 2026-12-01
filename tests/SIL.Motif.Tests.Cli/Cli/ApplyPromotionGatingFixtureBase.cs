@@ -136,10 +136,12 @@ public abstract class ApplyPromotionGatingFixtureBase
             "cancelled-latest" => JobStatus.Cancelled,
             _ => JobStatus.Completed,
         }, completion);
+        // "loss-signed" carries Reading signatures, as a real Trial does.
+        ParseAnalysis Reading() => new([new ParseMorph("11111111-1111-1111-1111-111111111111",
+            "33333333-3333-3333-3333-333333333333", null, null)]);
         ParseWordEvidence Before(string word) => new("fieldworks-parse-analysis/v1", 0, word, 0, false, false, false,
-            [new ParseAnalysis([new ParseMorph("11111111-1111-1111-1111-111111111111",
-                "33333333-3333-3333-3333-333333333333", null, null)])], []);
-        var loses = scenario is "loss" or "partial-expected" or "covered-loss";
+            [scenario == "loss-signed" ? new ReadingSignatureReader(null).Capture(Reading()) : Reading()], []);
+        var loses = scenario is "loss" or "loss-signed" or "partial-expected" or "covered-loss";
         TrialReviewEvidence.Save(database, new TrialReviewLedger(job.JobId, reference,
             words.Select(word => new TrialReviewObservation("case-" + word, word, "analysed", Before(word))).ToArray(),
             words.Select(word => new TrialReviewObservation("case-" + word, word,

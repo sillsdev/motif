@@ -38,6 +38,47 @@ public sealed class TrialRetirementEvidenceTests
         ParseWordEvidence after, string caseKey = "case", IReadOnlyList<ReviewAssertion>? assertions = null) =>
         (Delta(word, before, after, caseKey, assertions), before, after);
 
+    private static IReadOnlyList<string> Excused(string[] lines, TrialRetirementEvidence evidence) =>
+        AfterTrialLossDeclaration.Excused(AfterTrialLossDeclaration.Parse(lines), evidence.Rows,
+            evidence.Attestation("sha256:r")!.Complete);
+
+    [Fact]
+    public void ABareWordDeclaredAfterTheTrialIsExcusedWhenItLostEveryReading()
+    {
+        var a = Reading(FormA);
+        var evidence = Gather(["cat"], Case("cat", Evidence("cat", a), Evidence("cat")));
+        Assert.Equal(new[] { "cat" }, Excused(["cat"], evidence));
+    }
+
+    [Fact]
+    public void ABareWordDeclaredAfterTheTrialIsNotExcusedWhenItStillParsesAfterLosingAReading()
+    {
+        var a = Reading(FormA);
+        var b = Reading(FormB);
+        var evidence = Gather(["cat"], Case("cat", Evidence("cat", a, b), Evidence("cat", b)));
+        Assert.Empty(Excused(["cat"], evidence));
+    }
+
+    [Fact]
+    public void AWordAndAnalysisIdDeclaredAfterTheTrialExcusesAPartialLossOnlyWhenEveryLostReadingIsNamed()
+    {
+        var a = Reading(FormA);
+        var b = Reading(FormB);
+        var evidence = Gather(["cat"], Case("cat", Evidence("cat", a, b), Evidence("cat", b)));
+        Assert.Equal(new[] { "cat" }, Excused(["cat\t" + a.Signature!.Id], evidence));
+        Assert.Empty(Excused(["cat\t" + b.Signature!.Id], evidence));
+        Assert.Empty(Excused(["dog\t" + a.Signature!.Id], evidence));
+    }
+
+    [Fact]
+    public void ALineDeclaredAfterTheTrialExcusesNothingWhenTheRetirementEvidenceIsIncomplete()
+    {
+        var a = Reading(FormA);
+        var evidence = Gather(["cat", "dog"], Case("cat", Evidence("cat", a), Evidence("cat")));
+        Assert.False(evidence.Attestation("sha256:r")!.Complete);
+        Assert.Empty(Excused(["cat"], evidence));
+    }
+
     [Fact]
     public void ADuplicateRetirementCarriesTheLostCopyCountAndTheLexiconBackedRemainder()
     {

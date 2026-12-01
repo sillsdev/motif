@@ -18,7 +18,7 @@ namespace SIL.Motif.Worker.Runtime.Review;
 
 /// <summary>Identifies the retained Trial evidence from which to publish a report.</summary>
 /// <param name="JobId">The finished Trial job.</param>
-/// <param name="ExpectedLosses">Words the author declares as intended losses now, judged together with those the Trial was queued with; null when none.</param>
+/// <param name="ExpectedLosses">Lines the author declares as intended losses now, each a word or a word, TAB and analysis id, added to those the Trial was queued with; null when none.</param>
 public sealed record ReviewPublishRequest(string JobId, IReadOnlyList<string>? ExpectedLosses = null);
 
 /// <summary>Produces a frozen report from the exact input and evidence retained by one Trial.</summary>
@@ -63,9 +63,12 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var overlappingLosses = new HashSet<(string Word, string Reading)>();
         var negativeSets = new HashSet<string>(StringComparer.Ordinal);
         var named = new TrialGateEvidence();
-        var expectedLosses = (input.ExpectedLosses ?? []).Concat(request.ExpectedLosses ?? [])
-            .Distinct(StringComparer.Ordinal).ToArray();
-        var retirement = new TrialRetirementEvidence(expectedLosses);
+        // Later lines excuse a word only when the evidence shows a planned removal.
+        var startLosses = (input.ExpectedLosses ?? []).Distinct(StringComparer.Ordinal).ToArray();
+        var startKeys = startLosses.Select(word => word.Normalize(System.Text.NormalizationForm.FormC)).ToHashSet(StringComparer.Ordinal);
+        var declaredAfter = AfterTrialLossDeclaration.Parse(request.ExpectedLosses ?? [])
+            .Where(item => !startKeys.Contains(item.Word)).ToArray();
+        var retirement = new TrialRetirementEvidence(startLosses.Concat(declaredAfter.Select(item => item.Word)));
         var requiredIncomplete = false;
         var required = inputs.DeclaredGate?.WordSets.Select(set => set.Id).ToHashSet(StringComparer.Ordinal);
         foreach (var item in Classify(inputs, before, after))
@@ -91,10 +94,9 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var manifestBytes = JsonSerializer.SerializeToUtf8Bytes(new { input = reference.Sha256, job.JobId,
             job.InputJson, job.ResultJson, ledger, parsimony = parsimony?.ResultDigest, algorithm = Algorithm }, MotifJson.CreateOptions());
         // A declaration made after the Trial is part of what the report was built from, so it changes the digest.
-        var declaredAfter = (request.ExpectedLosses ?? []).Except(input.ExpectedLosses ?? [], StringComparer.Ordinal)
-            .Order(StringComparer.Ordinal).ToArray();
-        var digestBytes = declaredAfter.Length == 0 ? manifestBytes
-            : [.. manifestBytes, .. System.Text.Encoding.UTF8.GetBytes("\nexpected-losses:" + string.Join('\n', declaredAfter))];
+        var declaredLines = declaredAfter.Select(item => item.Line).Order(StringComparer.Ordinal).ToArray();
+        var digestBytes = declaredLines.Length == 0 ? manifestBytes
+            : [.. manifestBytes, .. System.Text.Encoding.UTF8.GetBytes("\nexpected-losses:" + string.Join('\n', declaredLines))];
         var digest = "sha256:" + Convert.ToHexStringLower(SHA256.HashData(digestBytes));
         var beforeAssessmentIds = (input.BaselineAssessmentIds ?? []).Concat(input.ReviewBaselines?.SelectMany(part => part.AssessmentIds) ?? [])
             .Distinct(StringComparer.Ordinal).ToArray();
@@ -159,7 +161,10 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                 ReviewFlagId.ParserWorkIncrease => facts.Flags.Contains(ReviewFlagId.ParserWorkIncrease) ? 1 : 0,
                 ReviewFlagId.NewWarningsOrParsimony => (facts.Findings?.AddedWarnings.Count ?? 0) +
                     (facts.Findings?.Measures.Sum(measure => measure.Limitation is null ? measure.Added.Count : 0) ?? 0), _ => 0 })).ToArray();
-        var losses = named.Losses with { RetirementAttestation = retirement.Attestation(digest) };
+        var attestation = retirement.Attestation(digest);
+        var excusedAfter = AfterTrialLossDeclaration.Excused(declaredAfter, retirement.Rows, attestation?.Complete ?? false);
+        var expectedLosses = startLosses.Concat(excusedAfter).ToArray();
+        var losses = named.Losses with { RetirementAttestation = attestation };
         if (retirement.Rows.Count > 0)
             losses = losses with { NewlyLostReadings = losses.NewlyLostReadings.Concat(retirement.Rows)
                 .OrderBy(item => item.Word, StringComparer.Ordinal).ThenBy(item => item.ReadingIdentity, StringComparer.Ordinal)
@@ -174,7 +179,10 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             limitations, DetailAvailability.Available, [], null, null, null, [])
         { Losses = losses, StoppedWords = named.StoppedWords, HeldWords = unwaivedHeld,
             HeldWaivedWords = heldWaived.Length == 0 ? null : heldWaived, DeclaredGate = inputs.DeclaredGate,
-            Sample = input.Sample, SampleWords = input.SampleWords, WordListDigest = input.WordListDigest };
+            Sample = input.Sample, SampleWords = input.SampleWords, WordListDigest = input.WordListDigest,
+            LossDeclarations = declaredLines.Length == 0 ? null : new TrialLossDeclarations(
+                startLosses.Order(StringComparer.Ordinal).ToArray(), declaredLines, excusedAfter.Order(StringComparer.Ordinal).ToArray(),
+                DateTimeOffset.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture)) };
         report = report with { Gate = TrialGateEvaluation.GateOf(new AvailableTrialResult(report), expectedLosses,
             new TrialGateEvaluation.GateWords(losses.Words, named.BlockingStoppedWords)) };
         if (report.Gate!.State == TrialGateState.Green &&

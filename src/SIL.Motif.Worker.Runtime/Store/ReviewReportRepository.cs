@@ -45,7 +45,7 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
             """
             SELECT ReportId, ManifestDigest FROM ReviewReports
             WHERE TrialJobId=$job AND ProjectKey=$project AND ProposalId=$proposal
-            ORDER BY CreatedUtc DESC, ReportId DESC LIMIT 1;
+            ORDER BY COALESCE(json_extract(SummaryJson, '$.judgedUtc'), CreatedUtc) DESC, ReportId DESC LIMIT 1;
             """, ("$job", jobId), ("$project", projectKey), ("$proposal", proposalId));
         using var row = command.ExecuteReader();
         return row.Read() ? (row.GetString(0), row.GetString(1)) : (null, null);
@@ -66,9 +66,13 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
         {
             if (existing.ExecuteScalar() is string id)
             {
-                // Producing a report again makes it the newest of its Trial, so Apply judges the declaration just made.
-                using var restamp = Command(connection, transaction, "UPDATE ReviewReports SET CreatedUtc=$created WHERE ReportId=$id;",
-                    ("$created", DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture)), ("$id", id));
+                // Producing again makes it the one Apply judges; JudgedUtc records that.
+                using var stored = Command(connection, transaction, "SELECT SummaryJson FROM ReviewReports WHERE ReportId=$id;", ("$id", id));
+                var summary = JsonSerializer.Deserialize<ReportView>((string)stored.ExecuteScalar()!, ReviewJson.Options)!;
+                var restamped = JsonSerializer.Serialize(summary with
+                { JudgedUtc = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture) }, ReviewJson.Options);
+                using var restamp = Command(connection, transaction, "UPDATE ReviewReports SET SummaryJson=$json,SummaryDigest=$hash WHERE ReportId=$id;",
+                    ("$json", restamped), ("$hash", Hash(restamped)), ("$id", id));
                 restamp.ExecuteNonQuery();
                 transaction.Commit();
                 return new ReviewReportId(id);
