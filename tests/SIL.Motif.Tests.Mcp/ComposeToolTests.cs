@@ -77,7 +77,7 @@ public sealed class ComposeToolTests
 
         Assert.Equal(registry, offeredBySteps);
         string[] batchless = ["retire-allomorph", "retire-redundant-zero-affix", "compose-add-vernacular-writing-system",
-            "compose-set-default-vernacular", "compose-transduce-forms"];
+            "compose-set-default-vernacular", "compose-transduce-forms", "compose-rewrite-environments"];
         Assert.Equal(registry.Except(batchless), offeredByBatch);
         var step = Tool.InputSchema["properties"]!["steps"]!["items"]!["oneOf"]![0]!["properties"]!.AsObject();
         Assert.Equal(["as", "cite", "intent", "verb"], step.Select(pair => pair.Key).Order(StringComparer.Ordinal));
