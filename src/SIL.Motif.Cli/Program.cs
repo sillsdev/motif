@@ -1173,8 +1173,10 @@ try
             {
                 return Usage(
                     "Usage: motif trial --project <fwdata> <proposalId> [--scope <name>] " +
-                    "[--words <file>|--all-words] [--touched|--no-touched] [--siblings --corpus-types <file> [--siblings-max <n>] [--siblings-pattern <regex>]|--no-siblings] [--no-base-sample] [--wait] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--json]", asJson);
+                    "[--words <file>|--all-words] [--touched|--no-touched] [--siblings --corpus-types <file> [--siblings-max <n>] [--siblings-pattern <regex>]|--no-siblings] [--no-base-sample] [--wait] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--cost-top <n>] [--json]", asJson);
             }
+            if (!TrialCostCli.TryRead(flags, out var trialCostTop))
+                return Usage(TrialCostCli.Problem, asJson);
             IReadOnlyList<string>? trialWords = null;
             IReadOnlyList<string>? reviewSets = null;
             if (flags.TryGetValue("review-set", out var reviewSetText))
@@ -1225,7 +1227,7 @@ try
             if (flags.ContainsKey("wait") && ParseWaitTimeout(flags,
                 "Usage: motif trial --project <fwdata> <proposalId> [--scope <name>] " +
                 "[--words <file>|--all-words] [--touched|--no-touched] [--siblings --corpus-types <file> [--siblings-max <n>] [--siblings-pattern <regex>]|--no-siblings] [--no-base-sample] " +
-                "--wait [--wait-terminal] [--wait-timeout-ms <ms>] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--verbose] [--json]", asJson, out trialWaitTimeout) is { } trialUsage)
+                "--wait [--wait-terminal] [--wait-timeout-ms <ms>] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--cost-top <n>] [--verbose] [--json]", asJson, out trialWaitTimeout) is { } trialUsage)
                 return trialUsage;
             var siblingsRequest = TrialSiblingsCli.Read(flags, out var siblingsRefusal);
             if (siblingsRefusal is not null)
@@ -1237,6 +1239,8 @@ try
             var trialWarnings = RunnerWarnings.Once(error.WriteLine);
             result = RunWithConsoleCancellation(cancellationToken =>
             {
+                using var slotWait = SIL.Motif.Host.PanGloss.PanGlossSlotWait.Begin("trial before-assess", trialProject,
+                    flags.ContainsKey("wait") && flags.ContainsKey("wait-timeout-ms") ? trialWaitTimeout : null);
                 var queued = TrialWorkflow.Enqueue(
                     new EnqueueTrialRequest(
                         trialProject, CliProductVersion(), positionals[0], flags.GetValueOrDefault("scope"),
@@ -1274,7 +1278,7 @@ try
                 {
                     var reportStarted = System.Diagnostics.Stopwatch.GetTimestamp();
                     var trialReview = TrialReviewReads.ReadJob(trialProject, CliProductVersion(), positionals[0], trialJobId);
-                    var rendered = RenderCommand(trialReview);
+                    var rendered = RenderCommand(TrialCostCli.Apply(trialReview, trialCostTop));
                     if (flags.ContainsKey("verbose"))
                         WriteTrialPhases(trialProject, positionals[0], trialJobId, System.Diagnostics.Stopwatch.GetElapsedTime(reportStarted), error);
                     if (rendered.ExitCode == 0 && trialReview.Value is AvailableTrialResult { Gate: { } gate } &&
@@ -2225,7 +2229,7 @@ try
             }
             if (positionals.Count != 2 || positionals[0] != "trial" ||
                 !flags.TryGetValue("project", out var trialReadProject))
-                return Usage("Usage: motif proposal trial --project <fwdata> <proposalId> [--json] [--word-results]", asJson);
+                return Usage("Usage: motif proposal trial --project <fwdata> <proposalId> [--json] [--word-results] [--cost-top <n>]", asJson);
             DetailLevel? reviewDetail = flags.GetValueOrDefault("detail") switch
             {
                 null => flags.ContainsKey("word-results") ? DetailLevel.Full : null,
@@ -2249,6 +2253,8 @@ try
                     return PagingUsage(PagingFlags.LimitMessage);
                 reviewLimit = parsedLimit;
             }
+            if (!TrialCostCli.TryRead(flags, out var readCostTop))
+                return Usage(TrialCostCli.Problem, asJson);
             var reviewRequest = new ReviewReadRequest("project", positionals[1], flags.GetValueOrDefault("job"),
                 flags.GetValueOrDefault("report"), reviewDetail, flags.GetValueOrDefault("section"), flags.GetValueOrDefault("set"),
                 flags.GetValueOrDefault("outcome"), reviewFlag, flags.GetValueOrDefault("filter"), flags.GetValueOrDefault("word"),
@@ -2293,7 +2299,7 @@ try
                 return refresh ? commands.ProduceAsync(new ReviewProduceRequest(key, positionals[1], reviewRequest.JobId,
                         reviewRequest.ReportId, declaredLosses)).GetAwaiter().GetResult() : commands.Read(reviewRequest with { ProjectKey = key });
             });
-            result = RenderCommand(reviewRead);
+            result = RenderCommand(TrialCostCli.Apply(reviewRead, readCostTop));
             break;
 
         case "hand-analysis":
@@ -3282,6 +3288,12 @@ try
 
         case "forms" when positionals.FirstOrDefault() == "transduce":
         {
+            if (flags.TryGetValue("print-example", out var exampleName))
+            {
+                var example = flags.Count == 1 && positionals.Count == 1 && exampleName != "true" ? HelpCatalog.ReadExample(exampleName) : null;
+                if (example is not null) { result = new CommandResult(0, example); break; }
+                return Usage("Usage: motif " + UsageLineFor("forms transduce") + " Examples: " + string.Join(", ", HelpCatalog.ExampleNames()) + ".", asJson);
+            }
             var transduceAllowed = new[] { "project", "from", "to", "converter", "converter-rules", "kinds", "overwrite", "write", "draft", "json" };
             flags.TryGetValue("converter", out var transduceConverter);
             flags.TryGetValue("converter-rules", out var transduceRules);

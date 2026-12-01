@@ -89,6 +89,7 @@ internal static class ComposerDefinitions
         new DeleteEnvironmentDefinition(),
         new DeleteNaturalClassDefinition(),
         new DeleteInflectionClassDefinition(),
+        new AuthorWordformDefinition(),
         new DeleteTextSegmentNoteDefinition(),
         new RecordSourceValidatedDecisionDefinition(),
         new AddSourceDefinition(),

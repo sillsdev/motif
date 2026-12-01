@@ -109,6 +109,9 @@ public abstract record PanGlossOutcome
 
         /// <summary>The parser capability the executable lacks, or null when the cause is something else.</summary>
         public string? MissingCapability { get; init; }
+
+        /// <summary>Whether the caller's bounded wait for the machine's parser slots ran out before any parser started.</summary>
+        public bool SlotsBusy { get; init; }
     }
 
     /// <summary>The wall-clock cap expired and the process tree was killed.</summary>
