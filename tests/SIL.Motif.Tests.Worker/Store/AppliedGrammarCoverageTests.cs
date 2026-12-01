@@ -83,7 +83,7 @@ public sealed class AppliedGrammarCoverageTests(PristineProjectFixture pristine)
                 [new("1", writingSystem, "empty", "empty", 5), new("2", writingSystem, "single", "single", 7),
                  new("3", writingSystem, "multiple", "multiple", 11), new("4", writingSystem, "untouched", "untouched", 3)]));
             var basis = new GrammarCoverageBasis(baseline.Token.ProjectIdentity, baseline.Token.SemanticSnapshotDigest,
-                baseline.Token, BatchInvocationEvidence.DigestFile(baseline.FwDataPath), GrammarCoverageAssessment.ParserId(invocation),
+                baseline.Token, BatchInvocationEvidence.DigestSource(baseline.FwDataPath), GrammarCoverageAssessment.ParserId(invocation),
                 GrammarCoverageAssessment.LimitsId(invocation), segmentation.Id, segmentation.MappingDigest);
             var summary = store.Build(database, assessmentId, basis);
 
@@ -391,7 +391,7 @@ public sealed class AppliedGrammarCoverageTests(PristineProjectFixture pristine)
     {
         var registered = new BaselineRepository(database).GetLatestCaptured(ProjectWorkspaceKey.Compute(database.Project))!;
         Assert.Equal(baseline, registered.Token);
-        var grammar = BatchInvocationEvidence.DigestFile(registered.FwDataPath);
+        var grammar = BatchInvocationEvidence.DigestSource(registered.FwDataPath);
         var basis = new GrammarCoverageBasis(baseline.ProjectIdentity, baseline.SemanticSnapshotDigest, baseline, grammar,
             parserId, GrammarCoverageAssessment.LimitsId(request.PerWordLimitMs, request.PerWordParserWorkLimit!, null),
             segmentation.Id, segmentation.MappingDigest, SourceGeneration: segmentation.SourceGeneration);

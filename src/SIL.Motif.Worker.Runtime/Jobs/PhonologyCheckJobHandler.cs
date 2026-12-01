@@ -63,6 +63,7 @@ public sealed class PhonologyCheckJobHandler(MotifDatabase database, BaselineRep
             return Failure(JobFailureCategory.Infrastructure,
                 "The recorded Baseline bundle is missing; refresh the Baseline before checking phonology examples.");
 
+        // PanGloss hashes the .fwdata alone for a phonology check and reports its LDML as dependencies.
         var sourceDigest = BatchInvocationEvidence.DigestFile(baseline.FwDataPath);
         PhonologyAssessmentOutcome outcome;
         try

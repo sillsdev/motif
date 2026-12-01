@@ -17,7 +17,7 @@ internal static class FakeAssessmentEvidence
         File.WriteAllText(tsv, string.Empty);
         var stderr = Path.Combine(directory, "stderr.txt");
         File.WriteAllText(stderr, string.Empty);
-        return new BatchInvocationEvidence(id, source, BatchInvocationEvidence.DigestFile(source),
+        return new BatchInvocationEvidence(id, source, BatchInvocationEvidence.DigestSource(source),
             BatchInvocationEvidence.DigestFile(FakeParser.ExecutablePath),
             words, BatchInvocationEvidence.DigestFile(words), tsv, BatchInvocationEvidence.DigestFile(tsv),
             stderr, BatchInvocationEvidence.DigestFile(stderr), ((AssessmentScope.Words)scope).PerWordLimit is { } timeLimit

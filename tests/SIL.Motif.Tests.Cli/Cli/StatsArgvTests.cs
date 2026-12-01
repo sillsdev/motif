@@ -229,7 +229,7 @@ public sealed class StatsArgvTests : IDisposable
         Assert.False(File.Exists(argv[3]));
         Assert.Equal("retained source " + assessmentId, File.ReadAllText(record.Invocation.SourcePath));
         Assert.Equal("retained cache " + assessmentId, File.ReadAllText(record.CachePath!));
-        Assert.Equal(record.Invocation.SourceBytesSha256, BatchInvocationEvidence.DigestFile(record.Invocation.SourcePath));
+        Assert.Equal(record.Invocation.SourceBytesSha256, BatchInvocationEvidence.DigestSource(record.Invocation.SourcePath));
         Assert.Equal(record.CacheDigest, BatchInvocationEvidence.DigestFile(record.CachePath!));
     }
     private CliRun Run(string arguments, string? parserPath = null)

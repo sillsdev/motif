@@ -19,7 +19,7 @@ public sealed record DryRunSourceBinding(BaselineToken Token, string RootDirecto
         if (Path.IsPathRooted(relative) || relative is "." or ".." ||
             relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
             throw new InvalidDataException("The Dry Run project path is outside its recorded Baseline bundle.");
-        var actual = "sha256:" + Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(project)));
+        var actual = SIL.Motif.Host.PanGloss.BatchInvocationEvidence.DigestSource(project);
         if (!StringComparer.Ordinal.Equals(actual, SourceSha256))
             throw new InvalidDataException("The recorded Baseline project bytes changed after the Dry Run was queued.");
     }
