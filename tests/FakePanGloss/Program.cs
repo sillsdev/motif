@@ -66,27 +66,26 @@ internal static class Program
 
     private static readonly Command[] Dispatch =
     [
-        new("phonology-examples", ["grammar", "request.json", "out.json?"], [], RunPhonologyExamples),
-        new("batch", ["grammar", "words.txt", "out.tsv"],
-            [new("--word-timeout-ms", true), new("--work-cap", true), new("--capture-cap-mib", true), new("--threads", true),
+        new("phonology-examples", ["grammar", "request.json"], [new("--out", true)], RunPhonologyExamples),
+        new("batch", ["grammar", "words.txt"],
+            [new("--out", true), new("--word-timeout-ms", true), new("--work-cap", true), new("--capture-cap-mib", true), new("--threads", true),
                 new("--stats", false), new("--work-columns", false),
                 new("--cache", true), new("--analyses", true), new("--stats-manifest", true)], RunBatch),
         new("facts", ["snapshot.json"],
             [new("--out", true), new("--context", true), new("--stats", true),
                 new("--stats-manifest", true), new("--light", false), new("--json", false)], RunFacts),
-        new("import", ["project.fwdata", "out.json"], [], RunImport),
+        new("import", ["project.fwdata"], [new("--out", true)], RunImport),
         new("generate", ["grammar", "root-morpheme-id", "other-morpheme-id..."], [new("--requests", true), new("--out", true)], RunGenerateBatch),
-        new("describe", [], [], RunDescription),
         new("stats", ["project-or-grammar"],
-            [new("--cache", true), new("--group", true), new("--format", true)], RunStats),
+            [new("--cache", true), new("--group", true), new("--json", false)], RunStats),
         new("parse", ["grammar", "word"],
-            [new("--trace", true), new("--trace-format", true), new("--trace-details", false),
+            [new("--trace", true), new("--json", false), new("--trace-details", false),
                 new("--work-cap", true), new("--trace-rejections", true), new("--trace-max-paths", true)], RunParse),
         new("serve", [],
             [new("--project", true), new("--work-cap", true), new("--word-timeout-ms", true),
                 new("--guess", false)], RunServe),
-        new("grammar-health", ["grammar", "out.json?"],
-            [new("--fw-project", true), new("--stored-analyses", true), new("--fst", false),
+        new("grammar-health", ["grammar"],
+            [new("--out", true), new("--fw-project", true), new("--stored-analyses", true), new("--fst", false),
                 new("--snapshot-out", true), new("--facts-out", true), new("--facts-context", true),
                 new("--facts-light", false), new("--shadowed", false)], RunGrammarHealth),
     ];
@@ -136,9 +135,8 @@ internal static class Program
             Console.Error.WriteLine("usage: pangloss <batch|import|stats> ...");
             return 64;
         }
-        var name = args[0] == "--describe" ? "describe" : args[0];
-        var command = Dispatch.FirstOrDefault(command => command.Name == name);
-        var exitCode = command is null ? Unrecognised(args[0]) : command.Run(args);
+        var command = args[0] == "--describe" ? null : Dispatch.FirstOrDefault(command => command.Name == args[0]);
+        var exitCode = args[0] == "--describe" ? RunDescription(args) : command is null ? Unrecognised(args[0]) : command.Run(args);
         if (_killAfterCommand) System.Diagnostics.Process.GetCurrentProcess().Kill();
         return exitCode;
     }
@@ -214,7 +212,7 @@ internal static class Program
         if (behaviour.Mode == "fail") return behaviour.ExitCode;
         if (File.Exists(Path.Combine(AppContext.BaseDirectory, "_fake-pangloss-wrong-description")))
         {
-            Console.WriteLine(JsonSerializer.Serialize(new { schema_version = 999, binary = "not-pangloss" }));
+            Console.WriteLine(JsonSerializer.Serialize(new { schema = "pangloss.describe", schemaVersion = 999, binary = "not-pangloss" }));
             return 0;
         }
         // These named sentinels isolate --describe failure modes from the default valid surface.
@@ -247,7 +245,8 @@ internal static class Program
 
         Console.WriteLine(JsonSerializer.Serialize(new
         {
-            schema_version = 1,
+            schema = "pangloss.describe",
+            schemaVersion = 2,
             binary = "pangloss",
             interfaces = DescribedInterfaces(),
             facts = new
@@ -255,9 +254,9 @@ internal static class Program
                 format = FactsArtifact.Format,
                 schemaVersion = FactsArtifact.SchemaVersion,
                 applicationId = FactsArtifact.ApplicationId,
-                contextFormat = FactsArtifact.ContextFormat,
-                contextVersion = FactsArtifact.ContextVersion,
-                statsManifestVersion = 2,
+                contextSchema = FactsArtifact.ContextSchema,
+                contextSchemaVersion = FactsArtifact.ContextVersion,
+                statsManifestVersion = 3,
             },
             commands = Dispatch.Where(command => !omissions.Contains(command.Name))
                 .Where(command => command.Name != "phonology-examples" ||
@@ -303,23 +302,24 @@ internal static class Program
     // batch <project> <words.txt> <out.tsv> [--word-timeout-ms N] [--threads N] [--stats] [--cache <path>]
     private static int RunBatch(string[] args)
     {
-        if (args.Length < 4)
+        if (args.Length < 5 || !args.Contains("--out"))
         {
             Console.Error.WriteLine(
-                "usage: pangloss batch <grammar> <words.txt> <out.tsv> [--word-timeout-ms N] [--threads N] [--stats] [--cache <path>]");
-            return 64;
+                "usage: pangloss batch <grammar> <words.txt> --out <out.tsv> [--word-timeout-ms N] [--threads N] [--stats] [--cache <path>]");
+            return 2;
         }
         var projectPath = args[1];
         var wordsPath = args[2];
-        var outPath = args[3];
+        var outPath = string.Empty;
         string? cachePath = null;
         string? analysesPath = null;
         string? statsManifestPath = null;
         var wordTimeoutMs = 0;
         var workColumns = args.Contains("--work-columns");
-        for (var i = 4; i < args.Length; i++)
+        for (var i = 3; i < args.Length; i++)
         {
-            if (args[i] == "--word-timeout-ms" && i + 1 < args.Length)
+            if (args[i] == "--out" && i + 1 < args.Length) outPath = args[++i];
+            else if (args[i] == "--word-timeout-ms" && i + 1 < args.Length)
                 int.TryParse(args[++i], NumberStyles.Integer, CultureInfo.InvariantCulture, out wordTimeoutMs);
             else if (args[i] == "--cache" && i + 1 < args.Length) cachePath = args[++i];
             else if (args[i] == "--analyses" && i + 1 < args.Length) analysesPath = args[++i];
@@ -381,7 +381,7 @@ internal static class Program
                 File.WriteAllText(outPath, BatchTsv(behaviour, words, workColumns));
                 if (analysesPath is { } malformedPath)
                     File.WriteAllText(malformedPath,
-                        "{\"schema\":\"fieldworks-parse-analysis/v1\",\"index\":0,\"word\":\"motifa\",\"elapsedMs\":3,\"capped\":false,\"timedOut\":false,\"invalidShape\":false,\"analyses\":[{\"morphs\":[]}],\"unavailable\":[]}\n");
+                        "{\"schema\":\"pangloss.parse-analysis\",\"schemaVersion\":1,\"index\":0,\"word\":\"motifa\",\"elapsedMs\":3,\"capped\":false,\"timedOut\":false,\"invalidShape\":false,\"analyses\":[{\"morphs\":[]}],\"unavailable\":[]}\n");
                 return behaviour.ExitCode;
             case "fail":
                 Console.Error.WriteLine(behaviour.StandardError ?? "the fake parser was told to fail");
@@ -418,7 +418,7 @@ internal static class Program
                         }).ToArray());
                 }
                 if (statsManifestPath is not null && behaviour.Mode != "noStatsManifest")
-                    File.WriteAllText(statsManifestPath, "{}");
+                    File.WriteAllText(statsManifestPath, "{\"schema\":\"pangloss.batch-stats-manifest\",\"schemaVersion\":3}");
                 if (recovered && behaviour.RetryStandardError is { } retryError) Console.Error.Write(retryError);
                 if (!recovered && behaviour.FirstPassStandardError is { } firstPassError) Console.Error.Write(firstPassError);
                 return behaviour.ExitCode;
@@ -451,14 +451,14 @@ internal static class Program
 
     private static int RunImport(string[] args)
     {
-        if (args.Length != 3)
+        if (args.Length != 4 || args[2] != "--out")
         {
-            Console.Error.WriteLine("usage: pangloss import <fwDataPath> <grammarJsonPath>");
-            return 64;
+            Console.Error.WriteLine("usage: pangloss import <fwDataPath> --out <grammarJsonPath>");
+            return 2;
         }
 
         var fwDataPath = args[1];
-        var grammarJsonPath = args[2];
+        var grammarJsonPath = args[3];
         var directory = Path.GetDirectoryName(Path.GetFullPath(fwDataPath));
         RecordArgv(directory, args);
         var behaviour = Behaviour.Read(directory, "import");
@@ -514,9 +514,7 @@ internal static class Program
         }
 
         // The fake alone interprets forwarded filters to build the predictable stats output.
-        var formatIndex = Array.IndexOf(forwarded, "--format");
-        var jsonl = (formatIndex >= 0 && formatIndex + 1 < forwarded.Length
-            && forwarded[formatIndex + 1] == "jsonl") || Array.IndexOf(forwarded, "--format=jsonl") >= 0;
+        var jsonl = Array.IndexOf(forwarded, "--json") >= 0;
         var groupIndex = Array.IndexOf(forwarded, "--group");
         var wordGroup = (groupIndex >= 0 && groupIndex + 1 < forwarded.Length
             && forwarded[groupIndex + 1] == "word") || Array.IndexOf(forwarded, "--group=word") >= 0;
@@ -600,7 +598,7 @@ internal static class Program
             else if (json) Console.WriteLine(JsonSerializer.Serialize(result));
             else
                 Console.WriteLine($"wrote {outputPath} ({result.outputBytes} bytes, {result.outputSha256}, " +
-                    $"schema {result.schemaVersion}, compile {result.compileStatus})");
+                    $"schema {result.factsSchemaVersion}, compile {result.compileStatus})");
             if (result.compileStatus == "refused")
             {
                 Console.Error.WriteLine(
@@ -630,12 +628,12 @@ internal static class Program
         return 1;
     }
 
-    // parse <grammar> <word> --trace --trace-format json --trace-details
+    // parse <grammar> <word> --trace --json --trace-details
     private static int RunParse(string[] args)
     {
         if (args.Length < 3)
         {
-            Console.Error.WriteLine("usage: pangloss parse <grammar> <word> --trace --trace-format json --trace-details");
+            Console.Error.WriteLine("usage: pangloss parse <grammar> <word> --trace --json --trace-details");
             return 64;
         }
         var grammarPath = args[1];
@@ -669,9 +667,9 @@ internal static class Program
     {
         var interfaces = new Dictionary<string, object>
         {
-            ["serveProtocol"] = 2,
-            ["batchTsv"] = 5,
-            ["diagnostic"] = new { schemaVersion = "pangloss.diagnostic.v1", modes = new[] { "lineage" } },
+            ["serve"] = new { schema = "pangloss.serve", schemaVersion = 3, form = "jsonl" },
+            ["batchTsv"] = new { schema = "pangloss.batch-tsv", schemaVersion = 5, form = "tsv" },
+            ["diagnostic"] = new { schema = "pangloss.diagnostic", schemaVersion = 2, modes = new[] { "lineage" } },
         };
         var ops = new Dictionary<string, object>();
         if (File.Exists(Path.Combine(AppContext.BaseDirectory, ServeGenerateSentinel)))
@@ -742,12 +740,12 @@ internal static class Program
         // A grammar that fails to compile is a fatal load_failed, as in real serve; the word then runs cold.
         if (behaviour.Mode == "fail")
         {
-            output.WriteLine(JsonSerializer.Serialize(new { type = "fatal", code = "load_failed",
+            output.WriteLine(JsonSerializer.Serialize(new { type = "fatal", code = "grammar_load_failed",
                 message = behaviour.StandardError ?? "the fake parser was told to fail" }));
             return 1;
         }
         if (behaviour.ServeCrashOnLoad) Environment.Exit(77);
-        output.WriteLine("{\"type\":\"ready\",\"protocol\":" + behaviour.ServeProtocol.ToString(CultureInfo.InvariantCulture) +
+        output.WriteLine("{\"type\":\"ready\",\"schema\":\"pangloss.serve\",\"schemaVersion\":" + behaviour.ServeProtocol.ToString(CultureInfo.InvariantCulture) +
             ",\"loadMs\":5}");
         byte[]? hog = null;
         if (behaviour.ServeAllocateBytes > 0)
@@ -819,7 +817,7 @@ internal static class Program
     // The embedded tree stays verbatim so malformed-tree tests exercise the consumer boundary.
     private static string TraceEnvelope(string word, string signature, string? treeJson, bool capped, bool timedOut,
         IReadOnlyList<JsonElement>? analyses) =>
-        "{\"schemaVersion\":\"pangloss.trace-details.v5\",\"word\":" + JsonSerializer.Serialize(word, Unescaped) +
+        "{\"schema\":\"pangloss.trace-details\",\"schemaVersion\":7,\"word\":" + JsonSerializer.Serialize(word, Unescaped) +
         ",\"search\":{\"completed\":" + (capped || timedOut ? "false" : "true") +
         ",\"capped\":" + (capped ? "true" : "false") +
         ",\"timedOut\":" + (timedOut ? "true" : "false") +
@@ -832,14 +830,14 @@ internal static class Program
         "\"surfaceMismatch\":0,\"uses\":0,\"timingAvailable\":false,\"selfElapsedNs\":null}}" +
         ",\"trace\":" + (treeJson ?? "null") + "}";
 
-    // grammar-health <grammar> [<out.json>] [--fw-project <project>] [--stored-analyses bounded|all|off]
+    // grammar-health <grammar> [--out <out.json>] [--fw-project <project>] [--stored-analyses bounded|all|off]
     private static int RunGrammarHealth(string[] args)
     {
         if (args.Length < 2)
         {
             Console.Error.WriteLine(
-                "usage: pangloss grammar-health <grammar> [<out.json>] [--fw-project <project>] [--stored-analyses bounded|all|off]");
-            return 64;
+                "usage: pangloss grammar-health <grammar> [--out <out.json>] [--fw-project <project>] [--stored-analyses bounded|all|off]");
+            return 2;
         }
         var storedAnalysesIndex = Array.IndexOf(args, "--stored-analyses");
         if (storedAnalysesIndex >= 0 &&
@@ -852,7 +850,8 @@ internal static class Program
             File.AppendAllText(Path.Combine(AppContext.BaseDirectory, StoredAnalysesFileName),
                 (storedAnalysesIndex < 0 ? "bounded" : args[storedAnalysesIndex + 1]) + "\n");
         var grammarPath = args[1];
-        var outPath = args.Length > 2 && !args[2].StartsWith("--", StringComparison.Ordinal) ? args[2] : null;
+        var outIndex = Array.IndexOf(args, "--out");
+        var outPath = outIndex >= 0 && outIndex + 1 < args.Length ? args[outIndex + 1] : null;
         var directory = Path.GetDirectoryName(Path.GetFullPath(grammarPath));
         RecordArgv(directory, args);
         var behaviour = Behaviour.Read(directory, "grammar-health");
@@ -911,7 +910,7 @@ internal static class Program
             };
         var json = behaviour.GrammarHealthReportJson ?? JsonSerializer.Serialize(new
         {
-            schema_version = 5, fst_checked = false, fst_check_error = (string?)null, locale = "en",
+            schema = "pangloss.grammar-health", schemaVersion = 6, fst_checked = false, fst_check_error = (string?)null, locale = "en",
             fieldworks_project = new { name = projectName, source = projectSource },
             summary = new[]
             {
@@ -1046,12 +1045,12 @@ internal static class Program
         Environment.NewLine +
         JsonSerializer.Serialize(new { group = "word", key = "beta", count = 1 }) + Environment.NewLine;
 
-    // Mirrors the real `stats --group word --format jsonl` shape: one meta line, then one row per word.
+    // Mirrors the real `stats --group word --json` shape: one meta line, then one row per word.
     private static string StatsWordJsonl(Behaviour behaviour)
     {
         var lines = new List<string>
         {
-            JsonSerializer.Serialize(new { meta = true, orientation = "word" }),
+            JsonSerializer.Serialize(new { schema = "pangloss.stats", schemaVersion = 1, meta = true, orientation = "word" }),
         };
         foreach (var word in behaviour.Words)
         {
@@ -1087,7 +1086,7 @@ internal static class Program
             var hasFindings = known?.Signature is { } signature ? signature != "-" : known?.Outcome == "complete";
             return JsonSerializer.Serialize(new
             {
-                schema = "fieldworks-parse-analysis/v1", index, word, elapsedMs = known?.ElapsedMs ?? 3,
+                schema = "pangloss.parse-analysis", schemaVersion = 1, index, word, elapsedMs = known?.ElapsedMs ?? 3,
                 attempts = known?.Attempts,
                 capped = known?.Outcome is "capped" or "memory-capped", timedOut = known?.Outcome == "timed-out", invalidShape = false,
                 analyses = known?.Analyses ?? [],
@@ -1141,7 +1140,7 @@ internal static class Program
         public bool ServeCrashOnLoad { get; init; }
         public int ServeLoadDelayMs { get; init; }
         public int ServeRequestDelayMs { get; init; }
-        public int ServeProtocol { get; init; } = 2;
+        public int ServeProtocol { get; init; } = 3;
         public string? ServeArgvLog { get; init; }
         public int ServeExitCode { get; init; }
         public long? ServeParserWork { get; init; }
