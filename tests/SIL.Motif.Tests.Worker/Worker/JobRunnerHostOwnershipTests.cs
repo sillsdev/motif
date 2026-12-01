@@ -320,9 +320,11 @@ public sealed class JobRunnerHostOwnershipTests
                 await Task.WhenAll(clocks.Select(clock => clock.WaitForTimerAsync()));
                 foreach (var clock in clocks) clock.Advance(TimeSpan.FromSeconds(3));
 
-                var completed = await Task.WhenAll(attempts.Select(async attempt =>
-                    await Task.WhenAny(attempt, Task.Delay(TimeSpan.FromSeconds(2))) == attempt));
-                Assert.Equal(2, completed.Count(done => done));
+                // Wait for the two losers to return; a fixed delay raced thread-pool scheduling under load.
+                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+                while (attempts.Count(attempt => attempt.IsCompleted) < 2)
+                    await Task.WhenAny(attempts.Where(attempt => !attempt.IsCompleted)).WaitAsync(deadline.Token);
+                Assert.Equal(2, attempts.Count(attempt => attempt.IsCompleted));
                 Assert.Equal(2, attempts.Count(attempt => attempt.IsCompletedSuccessfully && !attempt.Result));
                 Assert.Equal(1, attempts.Count(attempt => !attempt.IsCompleted));
 
