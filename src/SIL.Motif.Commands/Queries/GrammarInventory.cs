@@ -150,7 +150,7 @@ internal sealed class GrammarInventory
         template.PrefixSlotsRS.Concat(template.SuffixSlotsRS).Concat(template.SlotsRS)
             .Concat(template.ProcliticSlotsRS).Concat(template.EncliticSlotsRS).Select(slot => slot.Guid).Distinct().Count();
 
-    // A class counts the stems in it and in its subclasses, so a one-member class means one stem under it, as the compose advisory says.
+    // Stems per class, subclasses included.
     private static Dictionary<Guid, int> StemsByClass(LcmCache cache)
     {
         var counts = new Dictionary<Guid, int>();

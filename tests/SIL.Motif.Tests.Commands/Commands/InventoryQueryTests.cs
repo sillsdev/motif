@@ -11,6 +11,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Gdr;
+using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.TextEditing;
@@ -89,7 +90,7 @@ public sealed class InventoryQueryTests(PristineProjectFixture pristine) : IDisp
         var entries = services.GetInstance<ILexEntryRepository>().AllInstances().OrderBy(entry => entry.Guid).ToArray();
         var stemMsas = entries.Select(entry => entry.MorphoSyntaxAnalysesOC.OfType<IMoStemMsa>().Single()).ToArray();
 
-        // Templates: noun has two (two slots, none); a subcategory has one with one slot. Three templates on two parts of speech.
+        // Three templates on two parts of speech.
         var verb = services.GetInstance<IPartOfSpeechFactory>().Create();
         noun.SubPossibilitiesOS.Add(verb);
         verb.Name.set_String(analysis, "Verb");
@@ -111,7 +112,7 @@ public sealed class InventoryQueryTests(PristineProjectFixture pristine) : IDisp
         Template(noun);
         Template(verb).SuffixSlotsRS.Add(Slot(verb));
 
-        // Inflection classes: A (one stem; its subclass has none) and B (two stems). Three classes, one with one member.
+        // Three classes, one with one stem.
         IMoInflClass Class(string name)
         {
             var item = services.GetInstance<IMoInflClassFactory>().Create();
