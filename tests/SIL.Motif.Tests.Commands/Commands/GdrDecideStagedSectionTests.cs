@@ -162,9 +162,17 @@ public sealed class GdrDecideStagedSectionTests(PristineProjectFixture pristine)
         var create = GdrQuery.ShowWithOperations(new GdrShowRequest(path, "GDR-1", AsOf: PendingChanges.DraftName))
             .Value!.Operations.Single(operation => operation.Kind == SIL.Motif.Runner.Operations.GdrSectionOperationKinds.Create);
 
+        // The decision depends on the add, so removing the add alone is refused and nothing changes.
+        var refused = ProposalCommands.RemoveOperations(new RemoveOperationsRequest(path, MotifProductVersion.CurrentText,
+            PendingChanges.DraftName, [create.OperationId.Value], Force: false));
+        Assert.False(refused.Succeeded);
+        Assert.Contains("I am choosing a", AsOf(path, "GDR-1", PendingChanges.DraftName), StringComparison.Ordinal);
+
+        // Forced, it removes the dependent edits with it, so no decision is left for a missing or other section.
         var removed = ProposalCommands.RemoveOperations(new RemoveOperationsRequest(path, MotifProductVersion.CurrentText,
             PendingChanges.DraftName, [create.OperationId.Value], Force: true));
         Assert.True(removed.Succeeded, removed.Refusal?.Message);
+        Assert.NotEmpty(removed.Value!.ForcedDependents);
 
         var decide = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-1", "a", "b", "c"));
         Assert.Equal(RefusalCodes.GdrNotFound, decide.Refusal!.Code);
