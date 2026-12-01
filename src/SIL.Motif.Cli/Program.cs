@@ -463,7 +463,7 @@ try
                 flags.TryGetValue("draft", out var importDraft) && importDraft == "true" ||
                 flags.ContainsKey("strict") && !flags.ContainsKey("draft"))
                 return Usage(UsageLineFor("import"), asJson);
-            var (importWindow, importPagingRefusal) = PagingFlags.Read(flags, flags.ContainsKey("dir") ? RecordImportPaging.RowsPerPage : RecordImportPaging.PageSize);
+            var (importWindow, importPagingRefusal) = PagingFlags.Read(flags, RecordImportPaging.PageSize);
             if (importPagingRefusal is not null)
             {
                 result = RenderCommand(CommandOutcome<RecordImportResponse>.Refused(importPagingRefusal));

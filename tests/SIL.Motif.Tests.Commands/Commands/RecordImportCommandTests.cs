@@ -77,7 +77,7 @@ public sealed class RecordImportCommandTests(PristineProjectFixture pristine) : 
         var (project, file, _, _, _) = Fixture(1, EditGloss);
         var before = Hashes(project);
 
-        var outcome = RecordImportCommand.Run(new(project, file));
+        var outcome = RecordImportCommand.Run(new(project, file, null, null, Limit: 25));
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         var response = outcome.Value!;
@@ -120,7 +120,7 @@ public sealed class RecordImportCommandTests(PristineProjectFixture pristine) : 
         File.WriteAllText(file, RecordFileWriter.Write(read.Document!, schema.Schema));
         var before = Hashes(path);
 
-        var outcome = RecordImportCommand.Run(new(path, file));
+        var outcome = RecordImportCommand.Run(new(path, file, null, null, Limit: 25));
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.Equal("customField/setInteger", Assert.Single(outcome.Value!.Operations).Kind);
@@ -166,7 +166,7 @@ public sealed class RecordImportCommandTests(PristineProjectFixture pristine) : 
         File.WriteAllText(file, RecordFileWriter.Write(read.Document!, schema.Schema));
         var before = Hashes(path);
 
-        var outcome = RecordImportCommand.Run(new(path, file));
+        var outcome = RecordImportCommand.Run(new(path, file, null, null, Limit: 25));
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.Equal(kind, Assert.Single(outcome.Value!.Operations).Kind);
@@ -220,7 +220,7 @@ public sealed class RecordImportCommandTests(PristineProjectFixture pristine) : 
         File.WriteAllText(file, RecordFileWriter.Write(read.Document!, schema.Schema));
         var before = Hashes(path);
 
-        var outcome = RecordImportCommand.Run(new(path, file));
+        var outcome = RecordImportCommand.Run(new(path, file, null, null, Limit: 25));
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.Equal(kind, Assert.Single(outcome.Value!.Operations).Kind);
@@ -233,7 +233,7 @@ public sealed class RecordImportCommandTests(PristineProjectFixture pristine) : 
         var (project, file, entry, _, _) = Fixture(1, EditGloss);
         var projectBytes = SHA256.HashData(File.ReadAllBytes(project));
 
-        var outcome = RecordImportCommand.Run(new(project, file, "import-one"));
+        var outcome = RecordImportCommand.Run(new(project, file, "import-one", null, Limit: 25));
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.Equal("draft", outcome.Value!.Mode);
@@ -279,7 +279,7 @@ public sealed class RecordImportCommandTests(PristineProjectFixture pristine) : 
     {
         var (project, file, _, _, _) = Fixture(1);
 
-        var dry = RecordImportCommand.Run(new(project, file));
+        var dry = RecordImportCommand.Run(new(project, file, null, null, Limit: 25));
         Assert.True(dry.Succeeded, dry.Refusal?.Message);
         Assert.Equal(0, dry.Value!.OperationCount);
 
@@ -311,19 +311,22 @@ public sealed class RecordImportCommandTests(PristineProjectFixture pristine) : 
     }
 
     [Fact]
-    public void LongListsPageAndEveryPageStaysWithinTwoKilobytes()
+    public void LongListsPageByTheCursorAndLimitAndTheSummaryListsNone()
     {
         var (project, file, _, _, _) = Fixture(7, EditGloss);
         var seen = new List<string>();
 
-        string? cursor = null;
+        var summary = RecordImportCommand.Run(new(project, file));
+        Assert.Empty(summary.Value!.Operations);
+        Assert.True(Encoding.UTF8.GetByteCount(ProjectionJson.Serialize(summary.Value)) <= RecordImportPaging.SummaryBytes);
+
+        string? cursor = summary.Value.NextCursor;
         var pages = 0;
         do
         {
-            var outcome = RecordImportCommand.Run(new(project, file, null, cursor));
+            var outcome = RecordImportCommand.Run(new(project, file, null, cursor, Limit: 4));
             Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
             Assert.Equal(7, outcome.Value!.OperationCount);
-            Assert.True(Encoding.UTF8.GetByteCount(ProjectionJson.Serialize(outcome.Value)) <= RecordImportPaging.SummaryBytes);
             seen.AddRange(outcome.Value.Operations.Select(operation => operation.OperationId));
             cursor = outcome.Value.NextCursor;
             pages++;
@@ -358,7 +361,7 @@ public sealed class RecordImportCommandTests(PristineProjectFixture pristine) : 
             File.WriteAllText(file, RecordFileWriter.Write(read.Document!, schema.Schema));
         }
 
-        var outcome = RecordImportCommand.Run(new(project, file));
+        var outcome = RecordImportCommand.Run(new(project, file, null, null, Limit: 25));
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         var response = outcome.Value!;
