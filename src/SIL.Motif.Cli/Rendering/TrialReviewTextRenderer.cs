@@ -18,7 +18,8 @@ public static class TrialReviewTextRenderer
         PendingTrialResult pending => $"Trial {pending.JobId}: {pending.JobState}\n",
         TrialJobResult job => $"Trial {job.JobId}: {JobStatusJson.ToWire(job.JobStatus)}" +
             (job.ReportId is null ? "\n" : $", report {job.ReportId} ({job.ReportDigest})\n"),
-        AvailableTrialResult available => RenderReport(available.Report),
+        AvailableTrialResult available => RenderReport(available.Report) +
+            (available.LatestWorkingSetTrial is { } wordList ? $"Newer word-list Trial {wordList} (does not gate).\n" : ""),
         _ => throw new ArgumentException("Unknown Trial review result.", nameof(result))
     };
 

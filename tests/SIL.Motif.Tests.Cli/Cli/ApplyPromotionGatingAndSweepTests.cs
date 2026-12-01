@@ -116,6 +116,9 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
             Assert.NotEqual(wordList.JobId, result.Refusal.Facts["jobId"]);
             Assert.Equal(Trials.SelectGateJob(database, ProjectWorkspaceKey.Compute(project), proposalId)!.JobId,
                 result.Refusal.Facts["jobId"]);
+            // The word-list Trial is not the stated reason: the gate Trial is judged and is not superseded.
+            Assert.Contains("The newest gating Trial " + result.Refusal.Facts["jobId"], result.Refusal.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("newer gating Trial", result.Refusal.Message, StringComparison.Ordinal);
         }
         if (scenario is "failed-latest" or "cancelled-latest" or "pending-latest")
         {

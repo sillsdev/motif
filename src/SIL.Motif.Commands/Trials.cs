@@ -243,6 +243,22 @@ public static class Trials
             .Select(trial => trial.Job)
             .FirstOrDefault(job => !TrialSampleKind.IsWorkingSet(TrialJobInput.Parse(job.InputJson).Sample));
 
+    /// <summary>The gating Trial a gate judges: the newest full-sample Trial, or the newest of any kind when only word-list Trials exist.</summary>
+    public static TrialRecord? GateTrialFor(MotifDatabase database, ProjectLocator project, string proposalId,
+        string? parserPath = null) =>
+        LatestStratifiedFor(database, project, proposalId, parserPath) ?? LatestFor(database, project, proposalId, parserPath);
+
+    /// <summary>The newest word-list Trial of the Proposal that is newer than <paramref name="jobId"/>, or null.</summary>
+    internal static JobRecord? NewerWorkingSetJob(MotifDatabase database, string projectKey, string proposalId, string jobId)
+    {
+        foreach (var trial in IdentifyJobs(OrderedJobs(database, projectKey), proposalId, requireIdentity: true))
+        {
+            if (trial.Job.JobId == jobId) return null;
+            if (TrialSampleKind.IsWorkingSet(TrialJobInput.Parse(trial.Job.InputJson).Sample)) return trial.Job;
+        }
+        return null;
+    }
+
     private static IEnumerable<IdentifiedTrial> IdentifyJobs(IEnumerable<JobRecord> jobs, string? proposalId,
         bool requireIdentity = false)
     {

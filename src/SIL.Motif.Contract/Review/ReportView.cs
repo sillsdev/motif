@@ -1329,6 +1329,10 @@ public sealed record AvailableTrialResult(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public TrialGate? Gate { get; init; }
 
+    /// <summary>The newest word-list Trial of this Proposal that is newer than the shown Trial; it never gates and is listed apart.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? LatestWorkingSetTrial { get; init; }
+
     void IJsonOnDeserialized.OnDeserialized() => Validate();
     void IJsonOnSerializing.OnSerializing() => Validate();
 
