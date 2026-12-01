@@ -176,6 +176,7 @@ public static class ChangeVocabulary
             ["RemoveExceptionFeature"] = ("Remove exception feature", "Take an exception feature off every stem and rule branch that carries it"),
             ["AddExceptionFeatures"] = ("Add exception features", "Add exception features to many stems or affixes"),
             ["MergePhoneme"] = ("Merge into phoneme", "Merge one phoneme into another"),
+            ["RetirePhoneme"] = ("Remove phoneme", "Remove a phoneme nothing uses"),
             ["SplitPhoneme"] = ("Split out phoneme", "Split a spelling out into its own phoneme"),
             ["EditNaturalClass"] = ("Change natural class", "Change a natural class"),
             ["RelinkNaturalClass"] = ("Point to natural class", "Point to another natural class"),

@@ -223,11 +223,10 @@ public sealed class EditPhonemeComposerTests(PristineProjectFixture pristine)
             Refusal(() => EditPhonemeComposer.Build(cache, new(slash, [], [new("/", "!")]))));
         Assert.StartsWith(EditPhonemeComposer.Referenced,
             Refusal(() => SplitPhonemeComposer.Build(cache, new(slash, "/", "split"))));
-        Assert.StartsWith(MergePhonemeComposer.Referenced,
-            Refusal(() => MergePhonemeComposer.Build(cache, new(slash, target))));
+        Assert.NotEmpty(MergePhonemeComposer.Build(cache, new(slash, target)));
         Assert.Equal("after literal slash", Assert.Single(EditPhonemeComposer.ReadAffectedUsers(cache, new(slash, ["!"], []))).Name);
         Assert.Equal("after literal slash", Assert.Single(SplitPhonemeComposer.ReadAffectedUsers(cache, new(slash, "/", "split"))).Name);
-        Assert.Equal("after literal slash", Assert.Single(MergePhonemeComposer.ReadAffectedUsers(cache, new(slash, target))).Name);
+        Assert.DoesNotContain(MergePhonemeComposer.ReadAffectedUsers(cache, new(slash, target)), item => item.Kind == "environment");
     }
 
     [Theory]

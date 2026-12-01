@@ -93,6 +93,9 @@
       "tool": "motif_merge_phoneme"
     },
     {
+      "tool": "motif_retire_phoneme"
+    },
+    {
       "tool": "motif_split_phoneme"
     },
     {
