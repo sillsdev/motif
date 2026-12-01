@@ -442,7 +442,7 @@ public static partial class ProposalCommands
         public int Index { get; } = index;
     }
 
-    // Every failed forEach step, so one bad target does not hide the others.
+    // Every failed step of a batch, so one bad item does not hide the others.
     private sealed class ComposeStepFailures(IReadOnlyList<ComposeStepException> failures)
         : ComposeStepException(failures[0].Index, failures[0].InnerException!)
     {
@@ -457,7 +457,8 @@ public static partial class ProposalCommands
     /// <summary>Composes every step from one copy and one cache load; saves all of them or none.</summary>
     private static CommandOutcome<ComposedOperationsResponse[]> ComposeStepsIntoDraft(
         MotifDatabase database, ProjectLocator project, string draftName, IReadOnlyList<ComposeStep> steps,
-        bool describeBatchFailure = false, IReadOnlyList<string>? remove = null, List<ComposeAdvisory>? advisories = null)
+        bool describeBatchFailure = false, IReadOnlyList<string>? remove = null, List<ComposeAdvisory>? advisories = null,
+        bool validateOnly = false)
     {
         using var composeScope = ComposeProjectScope.Ensure(database, project);
         try
@@ -555,6 +556,9 @@ public static partial class ProposalCommands
                 for (var index = 0; index < steps.Count; index++)
                 {
                     var step = steps[index];
+                    Guid? editedHere = null;
+                    (string Composer, string Identity)? identityHere = null;
+                    Action? undoCancel = null;
                     try
                     {
                         var placementResolved = step.Authored is { } ruleInput && step.ResolvePlacementLabels &&
@@ -573,6 +577,7 @@ public static partial class ProposalCommands
                             naturalClassInput.TryGetProperty("target", out var naturalClassTarget) &&
                             naturalClassTarget.ValueKind == JsonValueKind.String &&
                             CanonicalId.TryParse(naturalClassTarget.GetString(), out var naturalClassId) &&
+                            (editedHere = naturalClassId.ToGuid()) is not null &&
                             !editedNaturalClasses.Add(naturalClassId.ToGuid()))
                             throw new InvalidOperationException(
                                 "An earlier intent in this batch already edits the same target; author one edit.");
@@ -581,7 +586,7 @@ public static partial class ProposalCommands
                             batchAdded.Any(operation => replaces(authored, operation)))
                             throw new InvalidOperationException(
                                 "An earlier intent in this batch already edits the same target; author one edit.");
-                        if (IdentityOf(step) is { } identity && !batchIdentities.Add((step.Composer, identity)))
+                        if (IdentityOf(step) is { } identity && !batchIdentities.Add((identityHere = (step.Composer, identity)).Value))
                             throw new InvalidOperationException(step.Definition!.Replaces!.DuplicateMessage);
                         JsonElement input;
                         IReadOnlyList<OperationEnvelope> operations;
@@ -629,6 +634,23 @@ public static partial class ProposalCommands
                             // A removed new-object member cancels its pending addition, keeping one write to its slot.
                             creationMemberRemovals = operations.Where(operation =>
                                 operation.Kind == PhNCSegmentsSegmentsOperationKinds.RemoveRefSegments).ToArray();
+                            // A step that fails after this point gives back every share of state it changed.
+                            var priorRetained = retained;
+                            var priorValidated = validated.ToList();
+                            var priorStaged = staged;
+                            var priorSlots = slotIndex;
+                            var newlyCancelled = cancelled.Where(id => !cancelledCreationMembers.Contains(id)).ToArray();
+                            var newlyReplaced = cancelled.Where(id => !replacedSet.Contains(id)).ToArray();
+                            undoCancel = () =>
+                            {
+                                retained = priorRetained;
+                                validated.Clear();
+                                validated.AddRange(priorValidated);
+                                staged = priorStaged;
+                                slotIndex = priorSlots;
+                                foreach (var id in newlyCancelled) cancelledCreationMembers.Remove(id);
+                                foreach (var id in newlyReplaced) replacedSet.Remove(id);
+                            };
                             cancelledCreationMembers.UnionWith(cancelled);
                             replacedSet.UnionWith(cancelled);
                             retained = retained.Where(operation => !cancelled.Contains(operation.OperationId.Value)).ToArray();
@@ -682,8 +704,11 @@ public static partial class ProposalCommands
                     }
                     catch (Exception exception) when (exception is not ProjectWritingSystemsUnavailableException)
                     {
-                        // A forEach target's refusal is reported with its siblings' rather than hiding them.
-                        if (step.ExpandedFrom is null) throw new ComposeStepException(index, exception);
+                        // A refused item is reported with the others; later items see the state without it.
+                        if (!describeBatchFailure && step.ExpandedFrom is null) throw new ComposeStepException(index, exception);
+                        undoCancel?.Invoke();
+                        if (editedHere is { } editedGuid) editedNaturalClasses.Remove(editedGuid);
+                        if (identityHere is { } failedIdentity) batchIdentities.Remove(failedIdentity);
                         expansionFailures.Add(new ComposeStepException(index, exception));
                     }
                 }
@@ -766,7 +791,8 @@ public static partial class ProposalCommands
                         SIL.Motif.Contract.Model.OperationKind.GetGroup(operation.Kind) == group))
                     draft.ContractVersions.Remove(group);
             _ = ProposalJsonParser.Parse(BuildProposalJson(draft));
-            if (!TrySaveLoadedDraft(database, repository, draftName, loadedJson, draft))
+            // A validate-only run reports what a real run would stage and leaves the stored Draft as it was.
+            if (!validateOnly && !TrySaveLoadedDraft(database, repository, draftName, loadedJson, draft))
                 return CommandOutcome<ComposedOperationsResponse[]>.Refused(DraftRevisionConflict(draftName));
             return CommandOutcome<ComposedOperationsResponse[]>.Success(steps.Zip(composed, (step, result) =>
             {
@@ -792,16 +818,36 @@ public static partial class ProposalCommands
         }
         catch (ComposeStepFailures exception) when (describeBatchFailure)
         {
-            var lines = exception.Failures.Select(failure => DescribeStepFailure(steps, failure)).ToArray();
-            var failure = DraftInvalidFrom(exception,
-                ("draftName", draftName), ("intentIndex", exception.Index.ToString(CultureInfo.InvariantCulture)),
-                ("verb", steps[exception.Index].Verb),
+            var first = exception.Failures.OrderBy(item => item.Index).First();
+            var lines = exception.Failures.OrderBy(item => item.Index).Select(item => DescribeStepFailure(steps, item)).ToArray();
+            var items = exception.Failures.OrderBy(item => item.Index).Select(item =>
+            {
+                var itemRefusal = DraftInvalidFrom(item);
+                return new RefusedItem(item.Index, steps[item.Index].Verb, itemRefusal.Code, itemRefusal.Message,
+                    exception.Failures.Any(earlier => earlier.Index < item.Index) ? true : null);
+            }).ToArray();
+            (string Key, string? Value)[] facts =
+            [
+                ("draftName", draftName), ("intentIndex", first.Index.ToString(CultureInfo.InvariantCulture)),
+                ("verb", steps[first.Index].Verb),
                 ("problemCount", lines.Length.ToString(CultureInfo.InvariantCulture)),
-                ("problemIntents", string.Join(",", exception.Failures.Select(item => item.Index))));
+                ("problemIntents", string.Join(",", exception.Failures.Select(item => item.Index).Order())),
+                .. RefusedItemFacts(items),
+            ];
+            var failure = DraftInvalidFrom(first, facts);
+            var allExpanded = exception.Failures.All(item => steps[item.Index].ExpandedFrom is not null);
+            var shown = lines.Take(RefusedItemsInMessage).ToArray();
+            var message = lines.Length == 1
+                ? lines[0]
+                : $"{lines.Length} {(allExpanded ? "forEach targets were" : "intents were")} refused" +
+                  (shown.Length < lines.Length ? $"; the first {shown.Length}:" : ":") +
+                  string.Concat(shown.Select(line => Environment.NewLine + "  " + line)) +
+                  (shown.Length < lines.Length ? Environment.NewLine + "  Every refused intent is listed in items (detail.items of a --json failure)." : "") +
+                  (items.Any(item => item.AfterFailedItem == true)
+                      ? Environment.NewLine + "  Each intent was checked with the refused ones skipped, so a later refusal may follow from an earlier one (afterFailedItem in items)."
+                      : "");
             return CommandOutcome<ComposedOperationsResponse[]>.Refused(new Refusal(failure.Code, failure.Reason,
-                (lines.Length == 1 ? lines[0] : $"{lines.Length} forEach targets were refused:" +
-                    string.Concat(lines.Select(line => Environment.NewLine + "  " + line))) +
-                " Nothing in this batch was added.", failure.Facts));
+                message + (validateOnly ? " Nothing was changed (validate only)." : " Nothing in this batch was added."), failure.Facts));
         }
         catch (ComposeStepException exception) when (describeBatchFailure)
         {

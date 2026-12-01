@@ -33,6 +33,8 @@ public static class CliVerbCatalog
         new CliVerbDescriptor("Commands", "open", "open", new[] { "open <fwdata> [--json]" }),
         new CliVerbDescriptor("Project", "hand-analysis", "hand-analysis check",
             new[] { "hand-analysis check --project <project> --input <file.json> [--json]" }),
+        new CliVerbDescriptor("Project", "grammar", "grammar progress",
+            new[] { "grammar progress --project <fwdata> [--json]" }),
         new CliVerbDescriptor("Project", "progress", "progress",
             new[] { "progress --project <fwdata> [--texts <guid,guid> | --source <id>] [--detail summary|passages] [--limit <n>] [--cursor <cursor>] [--since-revision <revision>] [--json]" }),
         new CliVerbDescriptor("Project", "writing-systems", "writing-systems",
@@ -248,7 +250,7 @@ public static class CliVerbCatalog
         new CliVerbDescriptor("Commands", "order-allomorphs", "order-allomorphs",
             new[] { "order-allomorphs --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json]" }),
         new CliVerbDescriptor("Commands", "compose-batch", "compose-batch",
-            new[] { "compose-batch --draft <name> --project <fwdata> --intents <file.json> [--json]" }),
+            new[] { "compose-batch --draft <name> --project <fwdata> --intents <file.json> [--validate] [--json]" }),
         new CliVerbDescriptor("Commands", "compose", "compose",
             new[] { "compose --draft <name> --project <fwdata> --steps '<json array>' [--remove <id>[,<id>...]] [--json]" }),
         new CliVerbDescriptor(

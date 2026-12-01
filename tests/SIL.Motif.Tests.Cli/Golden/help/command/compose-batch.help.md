@@ -52,7 +52,13 @@ For subsequent calls in the same Draft, or for saved features, use `lookup:phono
 
 Labels must match `[A-Za-z][A-Za-z0-9_-]{0,20}` (1–21 ASCII characters). They are case-sensitive and unique within the file. Motif resolves them to canonical IDs before composing and declaring dependencies. They are not saved as intent data. Only a whole value that starts with `@` and names a declared label is replaced, so the plain text `ph` is never touched; the text `@home`, naming no declared label, is left as written; names, citations, and IDs in other fields keep their normal meaning.
 
-Intents run in file order, and each one sees the changes of the intents before it, so the Draft ends as it would after the same commands run one at a time. A refusal names the failing intent's position and command.
+Intents run in file order, and each one sees the changes of the intents before it, so the Draft ends as it would after the same commands run one at a time.
+
+## Every refusal at once, and `--validate`
+
+A batch is still all or nothing, but it reports every intent that fails, not the first. After the checks above pass, every intent is composed in order; a refused intent is skipped and the intents after it are checked against the Draft without it, so a later refusal can be a consequence of an earlier one (for instance a `@label` the refused intent would have made). The refusal's message gives the count and the first three, each with its position and command. `--json` carries all of them in `detail.items[]`, each with `index` (the position in the file, counting `forEach` expansions), `composer`, `code` (the refusal code), `reason` and `afterFailedItem` (true when an earlier intent was refused; the refusal may follow from it, and Motif does not work out whether it does), at most 1000 with `detail.itemCount` and `detail.itemsOmitted` saying how many there were and how many were left out. Nothing is added when any intent is refused.
+
+`--validate` composes every intent in the same way and saves nothing: the Draft is left as it was, and an existing Draft is still required. It reports the same refusal when any intent fails, and otherwise says that every intent composes and how many operations a real run would add. Run it, fix the items it lists, and run the batch again without `--validate`. Over MCP, pass `validate: true`; the same list is in `facts.items`.
 
 There is no limit by intent or operation count.
 

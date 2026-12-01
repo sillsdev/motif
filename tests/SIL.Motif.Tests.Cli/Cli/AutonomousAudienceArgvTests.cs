@@ -122,6 +122,31 @@ public sealed class AutonomousAudienceArgvTests : IDisposable
     }
 
     [Fact]
+    public void HelpAutonomousGivesAnExampleForEachGuideVerbAndStatesTheGateRule()
+    {
+        var result = Run("help autonomous", developer: false, autonomousEnvironment: null);
+
+        Assert.Equal(0, result.ExitCode);
+        foreach (var verb in new[] { "guide list", "guide check", "guide show", "guide add", "guide edit", "guide decide", "guide move", "guide refresh-tables" })
+            Assert.Contains("  " + verb + " ", result.Output, StringComparison.Ordinal);
+        Assert.Contains("Only guide show, add, edit, move and refresh-tables are MCP tools", result.Output, StringComparison.Ordinal);
+        Assert.Contains("Note of a Text segment", result.Output, StringComparison.Ordinal);
+        Assert.Contains("no Trial, no declared [gate] and no receipt, and still needs --message", result.Output, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("apply")]
+    [InlineData("apply --proposal")]
+    public void ApplyHelpStatesTheGuideOnlyAndNotesOnlyGateRule(string command)
+    {
+        var result = Run("help " + command + " --full", developer: false, autonomousEnvironment: null);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("Guide-only and Notes-only Proposals", result.Output, StringComparison.Ordinal);
+        Assert.Contains("no declared `[gate]` and no receipt", result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TheDiscardCommandsHaveHelpPages()
     {
         var result = Run("help discard-draft --full --autonomous", developer: false, autonomousEnvironment: null);

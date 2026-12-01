@@ -685,8 +685,11 @@
   },
   "compose-batch": {
     "title": "Compose many intents",
-    "description": "Stages every intent in a JSON file in one Draft with one project load, through the same checks as each composing command alone. If any intent is refused nothing is added, and a label and a Rationale are still required before Finalize. The report lists the first 25 operations and says how to read the rest with show; only a person can Apply.",
+    "description": "Stages every intent in a JSON file in one Draft with one project load, through the same checks as each composing command alone. If any intent is refused nothing is added and every refused intent is listed; --validate checks the batch without saving. A label and a Rationale are still required before Finalize, and only a person can Apply.",
     "source": "Hand-written from command behavior.",
+    "fields": {
+      "validate": "Use only to check a batch before staging it: every intent is composed and every refusal is listed, and the Draft is left as it was; otherwise run the batch without it."
+    },
     "guides": [
       "workflow"
     ],
@@ -2258,6 +2261,11 @@
     "title": "Check a grammar",
     "description": "Runs the grammar checker against the project's current Baseline and stores its findings; use warnings to read them afterward. The stored-analysis comparison follows the Default proposal checks setting unless the command overrides it. It returns the first 10 findings with the full counts and names the next offset; --limit, --offset, --page and --all read the rest; whole-grammar advisories (compose.whole-word-environment, compose.one-stem-inflection-class, grammar.orphan-environment) never change the exit code; multiReadingTypes counts the Assessment's word types that have more than one reading, grouped by morpheme pattern, and is report-only.",
     "source": "Hand-written from docs/cli-api.md and command behavior."
+  },
+  "grammar progress": {
+    "title": "Show where a grammar stands",
+    "description": "Reads one row per progress measure from the stored corpus parse, the declared gold and negative sets, the Apply and Trial records and the lexicon: coverage, per-band coverage, gold and negatives, doubled share, parse cost and structure debt. Each row gives its definition, source and as-of; a missing source is unavailable, never a number.",
+    "source": "Authored from the typed grammar progress contract."
   },
   "grammar read": {
     "title": "Read grammar objects",

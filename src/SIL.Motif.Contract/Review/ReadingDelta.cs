@@ -153,8 +153,16 @@ public sealed record ReadingDeltaObject(string Id, long Readings, long Words);
 /// <param name="Rows">Manifest rows.</param>
 /// <param name="Readings">Reading copies across the rows.</param>
 /// <param name="ByObject">Reading and word counts per entry, MSA and allomorph, keyed by level.</param>
+/// <param name="ByMechanism">Rows and Reading copies per <see cref="ReadingMechanisms"/> class, every class listed, in that order.</param>
 public sealed record ReadingManifestSummary(string Kind, string? Path, long Rows, long Readings,
-    IReadOnlyDictionary<string, IReadOnlyList<ReadingDeltaObject>> ByObject);
+    IReadOnlyDictionary<string, IReadOnlyList<ReadingDeltaObject>> ByObject,
+    IReadOnlyList<ReadingMechanismCount> ByMechanism);
+
+/// <summary>The manifest rows of one mechanism class.</summary>
+/// <param name="Mechanism">One of <see cref="ReadingMechanisms.All"/>.</param>
+/// <param name="Rows">Manifest rows of the class.</param>
+/// <param name="Readings">Reading copies across those rows.</param>
+public sealed record ReadingMechanismCount(string Mechanism, long Rows, long Readings);
 
 /// <summary>
 /// The Reading changes of one Trial, computed from the evidence its first pass retained: no second measurement.

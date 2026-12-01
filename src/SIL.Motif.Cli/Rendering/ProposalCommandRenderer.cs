@@ -208,8 +208,11 @@ public static class ProposalCommandRenderer
     private static string RenderComposedBatch(ComposedBatchResponse r)
     {
         var sb = new StringBuilder();
-        sb.AppendLine($"Composed {r.IntentTotal ?? r.Intents.Count} intent(s) against draft '{r.DraftName}': " +
-            $"{r.OperationsAdded ?? r.Intents.Sum(intent => intent.Operations.Count)} operation(s) added.");
+        sb.AppendLine(r.Validated == true
+            ? $"Validated {r.IntentTotal ?? r.Intents.Count} intent(s) against draft '{r.DraftName}': every one composes, " +
+              $"{r.OperationsAdded ?? r.Intents.Sum(intent => intent.Operations.Count)} operation(s) would be added; nothing was saved."
+            : $"Composed {r.IntentTotal ?? r.Intents.Count} intent(s) against draft '{r.DraftName}': " +
+              $"{r.OperationsAdded ?? r.Intents.Sum(intent => intent.Operations.Count)} operation(s) added.");
         foreach (var intent in r.Intents)
         {
             sb.AppendLine($"  [{intent.Index}] {intent.Verb}: {intent.OperationTotal ?? intent.Operations.Count} operation(s)");
@@ -221,7 +224,9 @@ public static class ProposalCommandRenderer
         if (r.NextStep is { } nextStep) sb.AppendLine(nextStep);
         foreach (var advisory in r.Advisories ?? [])
             sb.AppendLine($"Advisory {advisory.Code} (intents {string.Join(", ", advisory.Intents)}): {advisory.Message}");
-        sb.AppendLine($"Draft now has {r.OperationCount} operation(s).");
+        sb.AppendLine(r.Validated == true
+            ? $"A real run would leave the Draft with {r.OperationCount} operation(s)."
+            : $"Draft now has {r.OperationCount} operation(s).");
         return sb.ToString();
     }
 

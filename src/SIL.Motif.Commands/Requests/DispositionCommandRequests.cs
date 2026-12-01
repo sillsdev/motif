@@ -6,7 +6,7 @@ namespace SIL.Motif.Commands.Requests;
 /// <param name="Category">One of name, loan, other-language, abbreviation, numeral, non-word or misspelling. The word artifact is accepted for non-word.</param>
 /// <param name="Evidence">What was seen that justifies the disposition. It cannot be empty.</param>
 /// <param name="Intended">For a misspelling, the one word the form was meant to be. Required for misspelling and refused for every other category.</param>
-/// <param name="Replace">End a different disposition that already stands and put this one in its place. Without it a different disposition is refused.</param>
+/// <param name="Replace">Use only when a form already stands with a different disposition that this call should end and replace; otherwise leave it off and such a form is refused.</param>
 /// <param name="RecordedBy">The person or agent recording it; defaults to the signed-in user.</param>
 public sealed record DisposeWordFormsRequest(
     string FwDataPath, string ProductVersion, IReadOnlyList<string> Forms, string Category, string Evidence,
@@ -41,11 +41,11 @@ public sealed record ListDispositionsRequest(
 /// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
 /// <param name="FilePath">A TSV (form, category, intended, evidence), a JSONL file of the same fields, or a grammar lane ledger whose Disposition rows are read.</param>
 /// <param name="InputFormat">tsv, jsonl or ledger; left out, the format is detected from the first line.</param>
-/// <param name="Replace">End a different disposition that already stands and put the row's in its place. Without it such a row is refused.</param>
+/// <param name="Replace">Use only when a row's form already stands with a different disposition that the row should end and replace; otherwise leave it off and such a row is refused.</param>
 /// <param name="DryRun">Report what would change and write nothing.</param>
-/// <param name="SkipRefused">Write the rows that are accepted even when others are refused. Without it any refused row means nothing is written.</param>
-/// <param name="Detail">Return a result for every row, not only the counts and refusals.</param>
+/// <param name="SkipRefused">Use only when the accepted rows should be written even though others are refused; otherwise leave it off and any refused row means nothing is written.</param>
+/// <param name="AllRows">Use only when a result for every row is needed, which is large for a big file; otherwise leave it off and the response has the counts and refusals.</param>
 /// <param name="RecordedBy">The person or agent recording them; defaults to the signed-in user.</param>
 public sealed record DisposeFromFileRequest(
     string FwDataPath, string ProductVersion, string FilePath, string? InputFormat = null, bool Replace = false,
-    bool DryRun = false, bool SkipRefused = false, bool Detail = false, string? RecordedBy = null);
+    bool DryRun = false, bool SkipRefused = false, bool AllRows = false, string? RecordedBy = null);

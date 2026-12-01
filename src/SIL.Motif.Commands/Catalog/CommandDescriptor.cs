@@ -29,7 +29,10 @@ public enum AgentClass
     /// <summary>Reads Motif's stored state or the project and changes nothing.</summary>
     Read,
 
-    /// <summary>Authors or revises a Draft or Proposal; nothing reaches the FieldWorks project.</summary>
+    /// <summary>
+    /// Authors or revises a Draft or Proposal, or records a reversible word-type disposition in Motif's own store;
+    /// nothing reaches the FieldWorks project.
+    /// </summary>
     Draft,
 
     /// <summary>Starts or reads a job or parser run that produces evidence about a Proposal or grammar.</summary>
