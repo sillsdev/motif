@@ -433,6 +433,7 @@ public static class CliVerbCatalog
                 "[--replaces <assessment-id>] [--full-object-timing] " +
                 "[--collect <name>[,<name>...]] [--time-limit-ms <ms>] [--parser-work-limit <work|unbounded>] [--max-seconds <seconds>] [--summary [--cursor <c>] [--limit <n>]] [--no-background] [--json]",
                 "The default per-word limit is 20,000,000 parser work.",
+                "--all-wordforms measures the project's wordform inventory, the same words trial --all-words measures: every wordform with a vernacular spelling, whether or not a Text uses it. A Trial without --all-words measures its listed words plus the configured review word sets, so its count can differ from the inventory. Both report their population (name, count, source); a long inventory run is bounded by --max-seconds.",
                 "--collect names the collectors for this run and wins over the project's .motif.toml collect, which wins over the built-in default; ParseTime is always collected.",
                 "Reaching the parser work limit is a stop at the work limit, the same on every computer. --time-limit-ms is the per-word limit (per-word-limit-ms in .motif.toml, perWordLimitMs in stored selections), only a safety net, in milliseconds on this computer; --max-seconds is the whole run's time budget.",
             }),
