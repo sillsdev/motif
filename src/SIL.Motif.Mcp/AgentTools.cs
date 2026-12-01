@@ -919,7 +919,8 @@ internal static class AgentTools
                 ("negative_words", Schema.StringArray("Attested counterexamples that should not parse."), false),
                 ("review_sets", Schema.StringArray("Named review sets to include."), false),
                 ("expect_loss", Schema.StringArray("Words the change intends to lose, frozen when the Trial is queued. They are reported in the saved gate and do not make it a loss; any other lost word does. A resumed Trial cannot change them."), false),
-                ("touched", Schema.Boolean("True adds to words every attested word whose Baseline analysis uses an allomorph, entry or sense the Proposal edits (matched by id, at most 500). Needs words or wordsFile; not with job."), false),
+                ("touched", Schema.Boolean("True makes finding the words the edited objects touch required; a Trial with words adds them (100, or 500 when asked) unless no_touched. Not with job."), false),
+                ("no_touched", Schema.Boolean("True measures exactly the words given. Not with job."), false),
                 ("no_base_sample", Schema.Boolean("True measures exactly the words given in words or wordsFile and adds no review word set: a working-set Trial for a development loop, recorded as sample working-set. It is never a gate and is compared only with another working-set Trial over the same list. Needs words; not with negative_words, review_sets or job."), false),
                 ("no_background", Schema.Boolean("True keeps the Trial foreground only: any Baseline recapture runs inline and no Parsimony job is queued after the Trial commits, so nothing commits after the tool returns. Not with job."), false),
                 ("wait_seconds", Schema.Integer("How long to wait. Default 40.", 1, 300), false),
@@ -937,7 +938,7 @@ internal static class AgentTools
                     ["Scope"] = null, ["AllWords"] = null,
                     ["ExpectedDraftRevision"] = null, ["Limits"] = null, ["BaselineAssessmentIds"] = null,
                     ["ReviewSetIds"] = null, ["ExpectedLosses"] = "expect_loss", ["ExpectedGoldDoubled"] = null, ["NoBackground"] = "no_background",
-                    ["NoBaseSample"] = "no_base_sample", ["Touched"] = "touched", ["Siblings"] = null,
+                    ["NoBaseSample"] = "no_base_sample", ["Touched"] = "touched", ["NoTouched"] = "no_touched", ["Siblings"] = null,
                     ["ProjectKey"] = null, ["EffectiveDetail"] = null, ["EffectiveSide"] = null,
                 } },
 
@@ -1927,9 +1928,10 @@ internal static class AgentTools
         var waitForTerminal = args.Flag("wait_terminal");
         var wait = TimeSpan.FromSeconds(Math.Clamp(args.Int("wait_seconds", 40), 1, 300));
         var job = args.Optional("job");
-        if (job is not null && (args.Has("words") || args.Has("words_file") || args.Has("negative_words") || args.Has("review_sets") || args.Has("expect_loss") || args.Has("no_background") || args.Has("no_base_sample") || args.Has("touched")))
+        if (job is not null && (args.Has("words") || args.Has("words_file") || args.Has("negative_words") || args.Has("review_sets") || args.Has("expect_loss") || args.Has("no_background") || args.Has("no_base_sample") || args.Has("touched") || args.Has("no_touched")))
             return ToolOutcome.Refused("tool.invalid-argument", FailureReason.InvalidArgument, "A resumed Trial cannot change its inputs.");
         TouchedWords? touched = null;
+        string? touchedSkipped = null;
         if (job is null)
         {
             var negatives = args.List("negative_words");
@@ -1944,12 +1946,13 @@ internal static class AgentTools
                 Words: words.Length == 0 ? null : words, NegativeWords: negatives, NoBackground: args.Flag("no_background"),
                 NoBaseSample: noBaseSample)
                 { ReviewSetIds = args.Has("review_sets") ? args.List("review_sets") : null, ExpectedLosses = args.List("expect_loss"),
-                    Touched = args.Flag("touched") };
+                    Touched = args.Flag("touched"), NoTouched = args.Flag("no_touched") };
             var queued = await Task.Run(() => TrialWorkflow.Enqueue(request,
                 RunnerOptions.ResolveRoot(), context.JobParserPath, BaselineMode.Required, cancellation), cancellation);
             if (!queued.Succeeded) return ToolOutcome.Refused(queued.Refusal!);
             job = queued.Value!.Job.JobId;
             touched = queued.Value.Touched;
+            touchedSkipped = queued.Value.TouchedSkipped;
         }
         var waited = await Task.Run(() => JobCommands.WaitForJob(
             new WaitForJobRequest(context.ProjectPath, job, context.ProductVersion, wait, waitForTerminal), context.StartRunner,
@@ -1957,13 +1960,19 @@ internal static class AgentTools
             wakeImmediately: true));
         if (!waited.Succeeded && (waitForTerminal || waited.Refusal!.Code is not ("job.wait-timeout" or "job.wait-cancelled")))
             return ToolOutcome.Refused(waited.Refusal!);
-        return WithTouched(TrialReviewTools.ReadJob(context, proposal, job), touched);
+        return WithTouched(TrialReviewTools.ReadJob(context, proposal, job), touched, touchedSkipped);
     }
 
     /// <summary>The touched counts and any targets the match could not follow ride in the next step, beside the report.</summary>
-    internal static ToolOutcome WithTouched(ToolOutcome read, TouchedWords? touched) =>
-        touched is null || read.Refusal is not null ? read
-            : read with { Next = touched.Describe() + (read.Next is null ? "" : " " + read.Next) };
+    internal static ToolOutcome WithTouched(ToolOutcome read, TouchedWords? touched, string? skipped = null)
+    {
+        if (read.Refusal is not null) return read;
+        if (touched is null) return skipped is null ? read : read with { Next = skipped + (read.Next is null ? "" : " " + read.Next) };
+        // The per-object section rides in the report beside the counts.
+        if (read.Value is JsonObject report)
+            report["touched"] = JsonNode.Parse(ProjectionJson.Serialize(touched.Report()));
+        return read with { Next = touched.Describe() + (read.Next is null ? "" : " " + read.Next) };
+    }
 
     // A wait that ran out is progress, not a failure: say where the job is and how to keep waiting.
     private static ToolOutcome? StillRunning(ServerContext context, Refusal refusal, string job)

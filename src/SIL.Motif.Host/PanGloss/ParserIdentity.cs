@@ -67,6 +67,44 @@ public sealed record ParserIdentity(string Version, string Sha256, string Path)
         }
     }
 
+    /// <summary>
+    /// Why the file at <paramref name="path"/> cannot be launched as the parser: <c>missing</c>,
+    /// <c>wrong architecture</c> (an executable built for another CPU) or <c>not executable</c>; null when it can.
+    /// </summary>
+    public static string? RejectionOf(string path)
+    {
+        if (!File.Exists(path)) return "missing";
+        if (ReadFreshKey(path) is not null) return null;
+        return BuiltForAnotherArchitecture(path) ? "wrong architecture" : "not executable";
+    }
+
+    private static bool BuiltForAnotherArchitecture(string path)
+    {
+        try
+        {
+            using var file = File.OpenRead(path);
+            Span<byte> header = stackalloc byte[64];
+            if (file.ReadAtLeast(header, header.Length, throwOnEndOfStream: false) < header.Length) return false;
+            var arm = RuntimeInformation.ProcessArchitecture == Architecture.Arm64;
+            if (header[0] == 0x7f && header[1] == 'E' && header[2] == 'L' && header[3] == 'F')
+                return BinaryPrimitives.ReadUInt16LittleEndian(header[18..]) != (arm ? 183 : 62);
+            if (header[0] == 'M' && header[1] == 'Z')
+            {
+                var peOffset = BinaryPrimitives.ReadInt32LittleEndian(header[60..]);
+                file.Position = peOffset + 4;
+                Span<byte> machine = stackalloc byte[2];
+                if (file.ReadAtLeast(machine, 2, throwOnEndOfStream: false) < 2) return false;
+                return BinaryPrimitives.ReadUInt16LittleEndian(machine) != (arm ? 0xAA64 : 0x8664);
+            }
+            return false;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
+            ArgumentException)
+        {
+            return false;
+        }
+    }
+
     private static bool LooksExecutable(FileStream file, string path)
     {
         if (OperatingSystem.IsWindows())

@@ -19,6 +19,10 @@ public static class EditAffixInflectionClassesIntentParser
 {
     public static EditAffixInflectionClassesIntent Parse(JsonElement input)
     {
+        if (input.ValueKind == JsonValueKind.Object)
+            foreach (var property in input.EnumerateObject())
+                if (property.Name.Contains("exclu", StringComparison.OrdinalIgnoreCase))
+                    throw new ContractParseException(InflectionClassRecipe.ExcludeRefusal);
         SoundSystemIntentParsing.Object(input, "EditAffixInflectionClasses",
             "target", "expectedInflectionClasses", "inflectionClasses");
         return new(LexicalFormAuthoring.Normalize(SoundSystemIntentParsing.Id(input, "target")),

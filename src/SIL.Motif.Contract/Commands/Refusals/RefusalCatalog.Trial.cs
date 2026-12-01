@@ -29,6 +29,7 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.TrialTraceUnavailable, FailureReason.Refused),
         Spec(RefusalCodes.TrialUpdateInProgress, FailureReason.Busy),
         Spec(RefusalCodes.TrialTouchedNeedsWords, FailureReason.InvalidArgument),
+        Spec(RefusalCodes.TrialTouchedContradiction, FailureReason.InvalidArgument),
         Spec(RefusalCodes.TrialTouchedNoBaseline, FailureReason.NotFound),
         Spec(RefusalCodes.TrialTouchedNoObjects, FailureReason.NotFound),
         Spec(RefusalCodes.TrialSiblingsInvalid, FailureReason.InvalidArgument),

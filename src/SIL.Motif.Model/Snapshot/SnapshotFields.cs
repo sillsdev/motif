@@ -94,6 +94,9 @@ public static partial class SnapshotFields
     /// <summary>One Segment's ordered Notes: each Note's identity and its text per writing system.</summary>
     public const string TextSegmentNotes = "texts/segment/notes";
 
+    /// <summary>The project's whole ParserParameters XML, the Hermit Crab settings every parse reads; only the Baseline digest projects it, so a change anywhere in it defeats before-parse reuse.</summary>
+    public const string MoMorphDataParserParameters = "grammar/moMorphData/parserParameters";
+
     /// <summary>Whether the parser's built-in default compounding is switched off in ParserParameters; never the rest of that XML.</summary>
     public const string MoMorphDataNoDefaultCompounding = "grammar/moMorphData/noDefaultCompounding";
 
@@ -130,5 +133,5 @@ public static partial class SnapshotFields
     /// only when the snapshot/effect shape changes in a way that could alter a digest for otherwise
     /// unchanged content.
     /// </summary>
-    public const string ProjectionVersion = "8";
+    public const string ProjectionVersion = "9";
 }

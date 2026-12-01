@@ -179,6 +179,7 @@ public sealed class ToolSurfaceTests
             "compose-delete-text-segment-note",
             "compose-edit-affix-inflection-classes",
             "compose-edit-environment",
+            "compose-edit-inflection-class-parent",
             "compose-edit-part-of-speech-inflection-class-default",
             "compose-edit-stem-allomorph-stem-name",
             "compose-edit-stem-inflection-class",
@@ -225,7 +226,7 @@ public sealed class ToolSurfaceTests
 
         var numeralEditors = CommandCatalog.All.Where(command =>
             command.Name is "compose-edit-part-of-speech-inflection-class-default" or
-                "compose-edit-affix-inflection-classes" or "compose-edit-stem-allomorph-stem-name" or
+                "compose-edit-affix-inflection-classes" or "compose-edit-inflection-class-parent" or "compose-edit-stem-allomorph-stem-name" or
                 "compose-edit-stem-inflection-class" or "compose-move-sense-to-entry" or
                 "compose-delete-sense" or "compose-remove-alternate-form" or "compose-delete-lexical-entry" or
                 "compose-move-example" or "compose-add-example" or
@@ -235,7 +236,7 @@ public sealed class ToolSurfaceTests
                 "compose-delete-environment" or "compose-edit-environment" or "compose-delete-exception-feature" or
                 "compose-delete-natural-class" or "compose-delete-text-segment-note" or "compose-delete-inflection-class" or
                 "compose-tag-stems-by-query" or "compose-remove-exception-feature").ToArray();
-        Assert.Equal(25, numeralEditors.Length);
+        Assert.Equal(26, numeralEditors.Length);
         Assert.All(numeralEditors, command =>
         {
             Assert.Equal(CommandSurface.Released, command.Surface);

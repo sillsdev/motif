@@ -616,6 +616,17 @@ judged. The effects are `lexical/lexSense/examples` of both senses, each with a 
 writing system with its translations, and both senses with their entries and glosses. The composers are
 `compose-move-example` and `compose-add-example`, CLI-first.
 
+`grammar/moInflClass/moveToOwner` targets one `MoInflClass` and has the closed `after` shape
+`{ "fromOwner": "<id>", "fromIsCategory": <bool>, "toOwner": "<id>", "toIsCategory": <bool> }`; an owner is a class unless its
+flag says it is the part of speech. LibLCM moves an owned object by giving it a new owner, as FieldWorks' class list does
+when a class is dragged under another, so the class keeps its identity, subclasses, stems and affix restrictions. It
+appends to the new owner's subclasses (or the category's classes). `fromOwner` must still own the class (otherwise the
+Draft is stale), the new owner must differ, be in the same part of speech, and not be the class or one of its own
+subclasses. The effects are the `grammar/moInflClass/subclasses` or `grammar/partOfSpeech/inflectionClasses` of both
+owners. The composer is `compose-edit-inflection-class-parent`, CLI-first; with `compose-author-inflection-class`,
+`compose-edit-affix-inflection-classes` and `compose-edit-part-of-speech-inflection-class-default` it is the FieldWorks
+way to say "all classes except X" (`docs/parser-help/workflow/inflection-classes-all-except.md`).
+
 `compose-add-sense` and `compose-set-sense-msa` add no operation kind. The first lowers to `lexical/lexEntry/createSenses` with a gloss, an optional definition and `lexical/lexSense/setMorphoSyntaxAnalysis` pointing at one of the entry's existing analyses; the second lowers to that last operation alone, for a sense of the same entry. Both refuse an analysis that is not owned by the sense's entry and name the next command in the refusal.
 
 `lexical/lexEntry/remove` targets one `LexEntry` and has the closed `after` shape `{ "lexicon": "<id>" }`, the project's lexicon, which a different value makes stale. It deletes the entry with

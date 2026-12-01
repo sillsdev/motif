@@ -1163,6 +1163,21 @@
     ],
     "redirect": "Use only if the sense needs a short translation equivalent; otherwise use compose-edit-definition for the full meaning or compose-edit-lexical-note for notes."
   },
+  "compose-edit-inflection-class-parent": {
+    "title": "Reparent an inflection class",
+    "description": "Moves an existing inflection class, with its subclasses, under another class of the same part of speech, or back to the top level, keeping its identity, stems and affix restrictions; Motif stages a Draft for a person to review and Apply. It is the FieldWorks way to say all classes except X: make X top-level, put the others under one parent, restrict the affix to the parent.",
+    "source": "Hand-written from the closed intent and composer contract.",
+    "fields": {
+      "draft": "Draft name.",
+      "class": "Id of the inflection class to move.",
+      "parent": "Id of the class that owns it afterwards, or null for the top level of its part of speech."
+    },
+    "goals": [
+      "Say every class except X by grouping the others under one parent",
+      "Flatten a subclass back to the top level"
+    ],
+    "redirect": "Use only if the classes already exist and must change owner; otherwise make a new subclass with compose-author-inflection-class and its parent."
+  },
   "compose-edit-inflectional-affix": {
     "title": "Edit an inflectional affix",
     "description": "Changes which existing category slots an inflectional affix MSA uses. Other MSA kinds and slots outside the category hierarchy are refused; Motif stages a Draft and never Applies it automatically. Only a person can Apply.",

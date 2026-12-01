@@ -18,6 +18,83 @@ public sealed class PanGlossExecutableTests : IDisposable
     }
 
     [Fact]
+    public void AMissingParserIsReportedWithTheFix()
+    {
+        var applicationDirectory = Directory.CreateDirectory(Path.Combine(_root, "app")).FullName;
+
+        var message = PanGlossExecutable.UnavailableMessage(
+            located: null, configuredPath: null, applicationDirectory, ParserFileName, repositoryRoot: null);
+
+        Assert.Contains(Path.Combine(applicationDirectory, ParserFileName) + " (missing)", message, StringComparison.Ordinal);
+        Assert.Contains(PanGlossExecutable.PathVariable, message, StringComparison.Ordinal);
+        Assert.Contains("beside motif", message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ACheckoutProbeNamesNoMoreThanFivePathsAndKeepsTheOneBesideMotif()
+    {
+        var applicationDirectory = Directory.CreateDirectory(Path.Combine(_root, "app")).FullName;
+        var repositoryRoot = Directory.CreateDirectory(Path.Combine(_root, "repo")).FullName;
+        for (var version = 0; version < 8; version++) Touch(ReleaseCopyPath(repositoryRoot, "v0.5." + version));
+
+        var message = PanGlossExecutable.UnavailableMessage(
+            located: null, configuredPath: null, applicationDirectory, ParserFileName, repositoryRoot);
+
+        Assert.Equal(5, message.Split(" (", StringSplitOptions.None).Length - 1);
+        Assert.Contains(Path.Combine(applicationDirectory, ParserFileName) + " (", message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AFileWithoutExecutePermissionIsReportedAsNotExecutable()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var file = Touch(Path.Combine(_root, "plain-" + ParserFileName));
+        File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+
+        var message = PanGlossExecutable.UnavailableMessage(
+            located: file, configuredPath: null, _root, ParserFileName, repositoryRoot: null);
+
+        Assert.Contains(Path.GetFullPath(file) + " (not executable)", message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AWindowsExecutableBuiltForAnotherCpuIsReportedAsWrongArchitecture()
+    {
+        var file = Path.Combine(_root, "foreign-pe-" + ParserFileName);
+        var image = new byte[256];
+        image[0] = (byte)'M'; image[1] = (byte)'Z';
+        image[60] = 128;
+        image[128] = (byte)'P'; image[129] = (byte)'E';
+        // 0x01C4 is IMAGE_FILE_MACHINE_ARMNT, which neither an x64 nor an arm64 host runs.
+        image[132] = 0xC4; image[133] = 0x01;
+        File.WriteAllBytes(file, image);
+        if (!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+        Assert.Equal("wrong architecture", SIL.Motif.Host.PanGloss.ParserIdentity.RejectionOf(file));
+    }
+
+    [Fact]
+    public void AnExecutableBuiltForAnotherCpuIsReportedAsWrongArchitecture()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var file = Path.Combine(_root, "foreign-" + ParserFileName);
+        var header = new byte[64];
+        header[0] = 0x7f; header[1] = (byte)'E'; header[2] = (byte)'L'; header[3] = (byte)'F'; header[4] = 2; header[5] = 1; header[6] = 1;
+        header[16] = 2;
+        // 40 is EM_ARM, which no x64 or arm64 host runs.
+        header[18] = 40;
+        header[24] = 1;
+        File.WriteAllBytes(file, header);
+        File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+        var message = PanGlossExecutable.UnavailableMessage(
+            located: file, configuredPath: null, _root, ParserFileName, repositoryRoot: null);
+
+        Assert.Contains(Path.GetFullPath(file) + " (wrong architecture)", message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void InsideACheckoutTheSiblingBuildBeatsABundledParser()
     {
         var applicationDirectory = Directory.CreateDirectory(Path.Combine(_root, "app")).FullName;

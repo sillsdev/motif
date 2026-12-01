@@ -114,6 +114,37 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         }
     }
 
+    [Theory]
+    [InlineData("missing", "missing")]
+    [InlineData("not-executable", "not executable")]
+    public void AutonomousApplyNamesAnUnavailableParserAndTheFix(string kind, string verdict)
+    {
+        if (kind == "not-executable" && OperatingSystem.IsWindows()) return;
+        WriteGateConfiguration();
+        var proposalId = FinalizeAndTrial("autonomous-gate-" + kind, "gate protected gloss");
+        using var parser = StandInParserWhenAbsent();
+        RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
+        RecordGate(proposalId, "green");
+        var unusable = Path.Combine(Path.GetDirectoryName(_fwDataPath)!, "unusable-pangloss");
+        if (kind == "not-executable")
+        {
+            File.WriteAllText(unusable, "not a program");
+            File.SetUnixFileMode(unusable, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
+        using var _ = SIL.Motif.Host.AmbientEnvironment.Push(new Dictionary<string, string?>
+            { [PanGlossExecutable.PathVariable] = unusable });
+
+        var result = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId,
+            Attribution: new ApplyAttribution(ApplyModes.Autonomous, "Review confirmed")));
+
+        Assert.Equal("apply.trial-gate", result.Refusal!.Code);
+        Assert.Contains("parser-unavailable", result.Refusal.Message, StringComparison.Ordinal);
+        Assert.Contains(unusable + " (" + verdict + ")", result.Refusal.Message, StringComparison.Ordinal);
+        Assert.Contains(PanGlossExecutable.PathVariable, result.Refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("beside motif", result.Refusal.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("no verifiable current identity", result.Refusal.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void ANewerWordListTrialLeavesTheGateVerdictUnchanged()
     {
