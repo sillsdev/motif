@@ -86,7 +86,7 @@ internal static class DraftSteps
 /// What a Draft's structural change would do to the stored corpus parse. Retiring an entry, an analysis or a form, deleting an analysis and
 /// removing a slot are decided by the parse: a word loses every reading or keeps some. Every other operation that names an object the parse
 /// can reach is reported as candidates, the words whose readings touch it, and needs a Trial parse for an exact answer. An operation the
-/// parse cannot speak to is listed as not analysed.
+/// parse cannot cost is refused in its own row.
 /// </summary>
 internal static class StructuralWhatIf
 {
@@ -112,11 +112,11 @@ internal static class StructuralWhatIf
         StructuralPrecision.Lost => 0, StructuralPrecision.MayLose => 1, StructuralPrecision.Reduced => 2, StructuralPrecision.CandidateWord => 3, StructuralPrecision.CappedWord => 4, _ => 5,
     };
 
-    public static StructuralWhatIfReport Run(string draft, IReadOnlyList<DraftStep> steps, MorphCatalog catalog, StructureMap? structure, ParsedReadings readings,
+    public static StructuralWhatIfReport Run(string draft, IReadOnlyList<DraftStep> steps, StructureMap? structure, ParsedReadings readings,
         IReadOnlyList<(string Word, long Tokens)> words, bool complete, int limit, StructuralWordsWritten? written = null, Action<IReadOnlyList<StructuralWord>>? sink = null)
     {
         var overlay = structure is null ? null : PlacementOverlay.From(steps, structure);
-        var plans = steps.Select(step => Classify(step, catalog, structure, readings, overlay)).ToList();
+        var plans = steps.Select(step => Classify(step, structure, overlay)).ToList();
         var exact = plans.Where(plan => plan.Precision == StructuralPrecision.Exact).ToList();
         var placement = plans.Where(plan => plan.Precision == StructuralPrecision.Placement).ToList();
         var candidate = plans.Where(plan => plan.Precision == StructuralPrecision.Candidate).ToList();
@@ -188,7 +188,7 @@ internal static class StructuralWhatIf
             new TypesTokens((int)plan.MayLoseTypes, plan.MayLoseTokens), plan.Refusal)).ToList();
         return new StructuralWhatIfReport(draft, complete, MethodName, Caution, rows, new TypesTokens(lost, lostTokens), new TypesTokens(reduced, reducedTokens),
             new TypesTokens(capped.Count, capped.Sum()), new TypesTokens(failed.Count, failed.Sum()), new TypesTokens(candidates, candidateTokens), new TypesTokens(mayLose, mayLoseTokens),
-            plans.Count(plan => plan.Precision == StructuralPrecision.NotAnalysed), plans.Count(plan => plan.Precision == StructuralPrecision.Refused), ordered.Count, [.. ordered.Take(limit)], written);
+            plans.Count(plan => plan.Precision == StructuralPrecision.Refused), ordered.Count, [.. ordered.Take(limit)], written);
     }
 
     /// <summary>Writes every affected word, one line each. Without <paramref name="force"/> the file is created only if absent; false when it exists.</summary>
@@ -208,7 +208,7 @@ internal static class StructuralWhatIf
         return true;
     }
 
-    private static Plan Classify(DraftStep step, MorphCatalog catalog, StructureMap? structure, ParsedReadings readings, PlacementOverlay? overlay)
+    private static Plan Classify(DraftStep step, StructureMap? structure, PlacementOverlay? overlay)
     {
         var target = DraftSteps.GuidOf(step.Target);
         Func<ReadingMorph[], bool> Any(IEnumerable<ReadingTarget> targets)
@@ -217,7 +217,6 @@ internal static class StructuralWhatIf
             return reading => reading.Any(morph => list.Any(item => item.Matches(morph)));
         }
         Plan Exact(string? text, string kind, string note, IEnumerable<ReadingTarget> targets) => new(step, text, kind, StructuralPrecision.Exact, note, Any(targets));
-        Plan Not(string? text, string kind, string note) => new(step, text, kind, StructuralPrecision.NotAnalysed, note, null);
         string? FirstId(string property) => step.Ids.TryGetValue(property, out var found) ? found.FirstOrDefault() : null;
 
         switch (step.Kind)
@@ -243,23 +242,7 @@ internal static class StructuralWhatIf
             }
         }
         if (Placed(step, target, structure, overlay) is { } placed) return placed;
-        if (step.Kind.StartsWith("grammar/moCompoundRule/", StringComparison.Ordinal) || step.Kind.StartsWith("grammar/moEndoCompound/", StringComparison.Ordinal) ||
-            step.Kind.StartsWith("grammar/moExoCompound/", StringComparison.Ordinal) || step.Kind == "grammar/moMorphData/createCompoundRule")
-            return new Plan(step, target, "compound", StructuralPrecision.Candidate,
-                "the parse does not record which rule built a compound: candidates are the words with a reading of two or more stems", reading => reading.Count(morph => morph.Kind == MorphKinds.Stem) >= 2);
-        if (target is null) return Not(null, "unknown", "the operation names no existing object to follow through the parse");
-        if (catalog.HasEntry(target))
-            return Candidate(step, target, "entry", "changes the entry: candidates are the words whose readings use it", [new ReadingTarget("entry", target)]);
-        if (catalog.Of(target) is not null)
-            return Candidate(step, target, "msa", "changes the analysis: candidates are the words whose readings use it", [new ReadingTarget("msa", target)]);
-        if (structure?.KindOf(target) is { } kind)
-        {
-            var reached = structure.MsasOf(target).Select(msa => new ReadingTarget("msa", msa)).Concat(structure.FormsOf(target).Select(form => new ReadingTarget("form", form)));
-            return Candidate(step, target, kind, $"changes the {kind.Replace('-', ' ')}: candidates are the words whose readings use an analysis or allomorph that names it", reached);
-        }
-        if (readings.Mentions(target))
-            return Candidate(step, target, "form", "changes the allomorph: candidates are the words whose readings use it", [new ReadingTarget("form", target)]);
-        return Not(target, "unknown", $"the stored parse records no route through this {step.Kind.Split('/').ElementAtOrDefault(1) ?? "object"}; a Trial parse answers it");
+        return Refuse(step, target, "unknown", "it is not one of the operations whose effect the corpus parse can cost");
     }
 
     private static Plan Candidate(DraftStep step, string id, string kind, string note, IEnumerable<ReadingTarget> targets)

@@ -175,6 +175,7 @@ public sealed class RefusalDefaultReasonTests
         ["job.parser-unavailable"] = "reason not determinable statically: a failure code a Worker records on a job, not a refusal",
         ["window.diagnostic-unreadable"] = "reason not determinable statically: a window-only code, which carries no FailureReason",
         [RefusalCodes.WindowDryRunFailed] = "a window-only diagnostic with no FailureReason",
+        [RefusalCodes.QueryDraftOperationNeedsTrial] = "reason not determinable statically: the code is set on one operation row of the what-if-draft report, not on a refused command",
         ["window.no-project"] = "reason not determinable statically: a window-only code, which carries no FailureReason",
         ["window.refresh-cancelled"] = "reason not determinable statically: a window-only code, which carries no FailureReason",
         ["window.refresh-failed"] = "reason not determinable statically: a window-only code, which carries no FailureReason",

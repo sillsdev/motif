@@ -15,7 +15,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
-/// <summary><c>--what-if-draft</c> over a recorded corpus parse: exact kinds, candidates, operations not analysed and the whole corpus.</summary>
+/// <summary><c>--what-if-draft</c> over a recorded corpus parse: exact kinds, placement, refused operations and the whole corpus.</summary>
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class StructuralWhatIfTests(PristineProjectFixture pristine) : IDisposable
 {
@@ -354,14 +354,14 @@ public sealed class StructuralWhatIfTests(PristineProjectFixture pristine) : IDi
     }
 
     [Fact]
-    public void DefaultClassAndRuleFeatureEditsAreRefusedNeverNotAnalysed()
+    public void DefaultClassAndRuleFeatureEditsAreRefused()
     {
         var report = Place(
             Step("op1", "grammar/partOfSpeech/setDefaultInflectionClass", Noun, ("ref", [ClassQ])),
             Step("op2", "grammar/phSegRuleRHS/addRefReqRuleFeats", G(0x779), ("member", [G(0x778)])),
             Step("op3", "grammar/phPhonRuleFeat/setItem", G(0x778), ("ref", [ClassQ])));
         Assert.All(report.Operations, row => Assert.Equal((StructuralPrecision.Refused, RefusalCodes.QueryDraftOperationNeedsTrial), (row.Precision, row.Refusal)));
-        Assert.Equal((3, 0), (report.Refused, report.NotAnalysed));
+        Assert.Equal(3, report.Refused);
     }
 
     [Fact]
@@ -397,18 +397,19 @@ public sealed class StructuralWhatIfTests(PristineProjectFixture pristine) : IDi
     }
 
     [Fact]
-    public void AnUnknownOperationIsListedAsNotAnalysedAndTheOthersStillAnswer()
+    public void AnOperationTheCorpusParseDoesNotCostIsRefusedInItsRowAndTheOthersStillAnswer()
     {
         var report = Run(
         [
             Step("op1", "grammar/phPhonData/createPhonRules", G(0x999)),
-            Step("op2", "grammar/partOfSpeech/deleteAffixSlots", Slot),
-        ]).Value!.WhatIfDraft!;
+            Step("op2", "lexical/lexEntry/removeAlternateForm", Entries[2], ("form", [Form(Sm)])),
+        ], limit: 500).Value!.WhatIfDraft!;
         Assert.Equal(2, report.Operations.Count);
-        Assert.Equal(StructuralPrecision.NotAnalysed, report.Operations[0].Precision);
+        Assert.Equal((StructuralPrecision.Refused, RefusalCodes.QueryDraftOperationNeedsTrial), (report.Operations[0].Precision, report.Operations[0].Refusal));
         Assert.Equal("op1", report.Operations[0].OperationId);
-        Assert.Equal(1, report.NotAnalysed);
-        Assert.Equal(1, report.MayLose.Types);
+        Assert.Contains("grammar/phPhonData/createPhonRules", report.Operations[0].Note, StringComparison.Ordinal);
+        Assert.Equal(1, report.Refused);
+        Assert.Equal(Fillers + 1, report.Lost.Types);
     }
 
     [Fact]
@@ -429,12 +430,16 @@ public sealed class StructuralWhatIfTests(PristineProjectFixture pristine) : IDi
         Assert.True(Run([Step("op1", "lexical/lexEntry/removeAlternateForm", Entries[2], ("form", [Form(Sm)]))], outPath: path, force: true).Succeeded);
     }
 
-    [Fact]
-    public void ACompoundRuleEditReportsTheWordsWithTwoStemsAsCandidates()
+    [Theory]
+    [InlineData("grammar/moEndoCompound/setHeadLast")]
+    [InlineData("lexical/lexEntry/clearOptional")]
+    [InlineData("grammar/partOfSpeech/deleteInflectionClasses")]
+    [InlineData("grammar/moInflAffMsa/addRefSlots")]
+    public void EveryUncostedOperationKindIsRefusedByDefault(string kind)
     {
-        var report = Run([Step("op1", "grammar/moEndoCompound/setHeadLast", G(0x888))]).Value!.WhatIfDraft!;
-        Assert.Equal((StructuralPrecision.Candidate, "compound"), (report.Operations[0].Precision, report.Operations[0].ObjectKind));
-        Assert.Equal(["tuku"], report.Words.Select(word => word.Word));
+        var report = Run([Step("op1", kind, G(0x888))]).Value!.WhatIfDraft!;
+        Assert.Equal((StructuralPrecision.Refused, RefusalCodes.QueryDraftOperationNeedsTrial), (report.Operations[0].Precision, report.Operations[0].Refusal));
+        Assert.Empty(report.Words);
     }
 
     [Fact]

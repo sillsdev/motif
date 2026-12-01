@@ -11,9 +11,6 @@ public static class StructuralPrecision
     /// <summary>Only the words that touch the changed objects are known; a Trial parse gives the exact answer.</summary>
     public const string Candidate = "candidate";
 
-    /// <summary>The operation is not one the stored parse can speak to; it is listed and never skipped silently.</summary>
-    public const string NotAnalysed = "not-analysed";
-
     /// <summary>
     /// The operation moves an inflection class, retargets an analysis (part of speech or class) or removes a slot. Only a Trial parse decides
     /// the effect, so the words it touches are <c>may-lose</c> or candidates and are never <c>lost</c>.
@@ -46,7 +43,7 @@ public static class StructuralPrecision
 /// <param name="Object">The id of the object it changes, or the forms retired; null when the operation names none.</param>
 /// <param name="ObjectKind"><c>entry</c>, <c>msa</c>, <c>form</c>, <c>slot</c>, <c>template</c>, <c>inflection-class</c>, <c>compound</c> or <c>unknown</c>.</param>
 /// <param name="Precision">One of <see cref="StructuralPrecision"/>.</param>
-/// <param name="Note">What the answer rests on, or why the operation is not analysed.</param>
+/// <param name="Note">What the answer rests on, or why it is refused.</param>
 /// <param name="Lost">Words that would lose every reading through this operation alone; zero unless exact.</param>
 /// <param name="Reduced">Words that would keep fewer readings through this operation alone; zero unless exact.</param>
 /// <param name="Candidates">Words whose readings touch the changed objects, for a candidate operation: needs a Trial parse for an exact answer.</param>
@@ -80,11 +77,10 @@ public sealed record StructuralWordsWritten(string Path, int Words);
 /// <param name="Failed">Words the batch gave no answer for: nothing is known about them.</param>
 /// <param name="Candidates">Words that touch an object of a candidate operation and are not lost: candidates (needs parse).</param>
 /// <param name="MayLose">Words every one of whose readings depends on a moved or retargeted object and none is shown to survive: a Trial parse decides.</param>
-/// <param name="NotAnalysed">How many operations the stored parse cannot speak to.</param>
 /// <param name="Refused">How many operations were refused as not soundly costed from the stored parse (run a Trial).</param>
 /// <param name="WordTypes">Word types affected in any way, before the cap on <paramref name="Words"/>.</param>
 /// <param name="Words">The affected words, lost then reduced then candidates, each by tokens; at most the limit.</param>
 /// <param name="Written">The <c>--out</c> file; null when not asked.</param>
 public sealed record StructuralWhatIfReport(string Draft, bool Complete, string Method, string Note, IReadOnlyList<DraftOperationRow> Operations,
-    TypesTokens Lost, TypesTokens Reduced, TypesTokens Capped, TypesTokens Failed, TypesTokens Candidates, TypesTokens MayLose, int NotAnalysed, int Refused, int WordTypes,
+    TypesTokens Lost, TypesTokens Reduced, TypesTokens Capped, TypesTokens Failed, TypesTokens Candidates, TypesTokens MayLose, int Refused, int WordTypes,
     IReadOnlyList<StructuralWord> Words, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] StructuralWordsWritten? Written = null);

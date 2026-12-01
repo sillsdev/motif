@@ -80,8 +80,8 @@ internal static class CorpusFormsText
             foreach (var row in draft.Operations)
                 text.AppendLine(string.Format(CultureInfo.InvariantCulture, "  {0}\t{1}\t{2} {3}\t{4}\t{5} lost\t{6} may lose (needs parse)\t{7} reduced\t{8} candidates (needs parse)\t{9}", row.OperationId, row.Kind,
                     row.ObjectKind, row.Object ?? "-", row.Refusal is { } code ? row.Precision + " " + code : row.Precision, row.Lost.Types, row.MayLose.Types, row.Reduced.Types, row.Candidates.Types, row.Note));
-            text.AppendLine(string.Format(CultureInfo.InvariantCulture, "  totals: {0} types ({1} tokens) lose every reading; {2} types ({3} tokens) may lose every reading (needs parse); {4} types ({5} tokens) keep fewer; {6} types ({7} tokens) are candidates (needs parse); {8} operations not analysed; {9} refused (run a Trial)",
-                draft.Lost.Types, draft.Lost.Tokens, draft.MayLose.Types, draft.MayLose.Tokens, draft.Reduced.Types, draft.Reduced.Tokens, draft.Candidates.Types, draft.Candidates.Tokens, draft.NotAnalysed, draft.Refused));
+            text.AppendLine(string.Format(CultureInfo.InvariantCulture, "  totals: {0} types ({1} tokens) lose every reading; {2} types ({3} tokens) may lose every reading (needs parse); {4} types ({5} tokens) keep fewer; {6} types ({7} tokens) are candidates (needs parse); {8} operations refused (run a Trial)",
+                draft.Lost.Types, draft.Lost.Tokens, draft.MayLose.Types, draft.MayLose.Tokens, draft.Reduced.Types, draft.Reduced.Tokens, draft.Candidates.Types, draft.Candidates.Tokens, draft.Refused));
             if (draft.Capped.Types > 0 || draft.Failed.Types > 0)
                 text.AppendLine(string.Format(CultureInfo.InvariantCulture, "  not counted above: {0} types ({1} tokens) with a capped parse that use a changed object, {2} types ({3} tokens) the batch gave no answer for",
                     draft.Capped.Types, draft.Capped.Tokens, draft.Failed.Types, draft.Failed.Tokens));
