@@ -264,7 +264,7 @@ public static class JobCommands
                 words.Sum(word => (long)Encoding.UTF8.GetByteCount(word) + 4) > 65536
                 ? JobWordLists.Store(database, words) : null;
             var input = new TrialJobInput(proposalJson, request.Scope, wordList is null ? words : null, request.AllWords, prerequisites,
-                request.Limits ?? ResolveTrialLimits(database, project, request.Scope),
+                request.Limits ?? ResolveTrialLimits(database, project, request.Scope, null)?.Limits,
                 request.BaselineAssessmentIds, request.NegativeWords, WordList: wordList,
                 ReviewInputs: request.ReviewInputs, ReviewBaselines: request.ReviewBaselines,
                 ReviewBeforeStopCode: request.ReviewBeforeStopCode,
@@ -386,24 +386,6 @@ public static class JobCommands
         }
     }
 
-    /// <summary>Snapshots effective limits for both sides of a Trial.</summary>
-    internal static CommandOutcome<EnqueueTrialRequest> FreezeTrialLimits(EnqueueTrialRequest request) =>
-        request.Limits is not null
-            ? CommandOutcome<EnqueueTrialRequest>.Success(request)
-            : ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
-                CommandOutcome<EnqueueTrialRequest>.Success(request with
-                {
-                    Limits = ResolveTrialLimits(database, project, request.Scope),
-                }));
-
-    // The default Selection's limits as Assess resolves them, so Baseline and Trial stop a word at the same cap.
-    internal static TrialLimits? ResolveTrialLimits(MotifDatabase database, ProjectLocator project, string? scopeName)
-    {
-        var limits = ReadTrialLimitPolicy(database, project, scopeName);
-        return limits is null ? null
-            : ParseRunLimits.Resolve(limits, ParseRunLimits.ReadRate(new AssessmentRepository(database)));
-    }
-
     /// <summary>
     /// The limit policy a Trial or Assessment runs under. A saved Selection's own limit wins, except a limit equal to the
     /// built-in default, which every Selection saved without a limit carries and which therefore counts as unset: the
@@ -420,24 +402,29 @@ public static class JobCommands
     }
 
     /// <summary>
-    /// Freezes the limits as <see cref="FreezeTrialLimits"/> does, and for a policy that sizes the time limit from the
-    /// parse rate, keeps the longer of its time limit and the one an earlier measurement of this Baseline used (see
-    /// <see cref="Assess.BeforeAssessmentReuse.AdoptEarlierSafetyNet"/>). A caller's limits and an explicit time are kept as given.
+    /// The limits a Trial runs under, resolved through <see cref="ParseRunLimits.ForRun"/> as Assess resolves them, so
+    /// Baseline and Trial stop a word at the same cap. Null when the project has no limit policy.
+    /// </summary>
+    internal static Assess.BeforeAssessmentReuse.AdoptedSafetyNet? ResolveTrialLimits(MotifDatabase database,
+        ProjectLocator project, string? scopeName, string? parserPath)
+    {
+        var policy = ReadTrialLimitPolicy(database, project, scopeName);
+        if (policy is null) return null;
+        var baseline = new BaselineRepository(database).GetCurrentPublished(ProjectWorkspaceKey.Compute(project));
+        return ParseRunLimits.ForRun(database, baseline?.Token, policy, parserPath);
+    }
+
+    /// <summary>
+    /// Freezes the limits a Trial runs under with <see cref="ResolveTrialLimits"/>. A caller's limits are kept as given.
     /// </summary>
     internal static CommandOutcome<EnqueueTrialRequest> FreezeTrialLimitsForReuse(EnqueueTrialRequest request, string? parserPath)
     {
-        var callerChose = request.Limits is not null;
-        var frozen = FreezeTrialLimits(request);
-        if (callerChose || !frozen.Succeeded || frozen.Value!.Limits is not { } limits) return frozen;
+        if (request.Limits is not null) return CommandOutcome<EnqueueTrialRequest>.Success(request);
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
         {
-            var policy = ReadTrialLimitPolicy(database, project, request.Scope);
-            var baseline = new BaselineRepository(database).GetCurrentPublished(ProjectWorkspaceKey.Compute(project));
-            var adopted = policy is { TimeMode: not SelectionTimeLimitMode.Explicit } && baseline is not null
-                ? Assess.BeforeAssessmentReuse.AdoptEarlierSafetyNet(database, baseline.Token, limits, parserPath)
-                : new Assess.BeforeAssessmentReuse.AdoptedSafetyNet(limits, null);
-            return CommandOutcome<EnqueueTrialRequest>.Success(frozen.Value! with
-                { Limits = adopted.Limits, AdoptedNetDetail = adopted.Detail });
+            var resolved = ResolveTrialLimits(database, project, request.Scope, parserPath);
+            return CommandOutcome<EnqueueTrialRequest>.Success(resolved is null ? request
+                : request with { Limits = resolved.Limits, AdoptedNetDetail = resolved.Detail });
         });
     }
 
