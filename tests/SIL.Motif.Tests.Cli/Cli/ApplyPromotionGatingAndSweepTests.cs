@@ -107,7 +107,16 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         Assert.Contains("--expect-loss", result.Refusal.Message, StringComparison.Ordinal);
         Assert.Equal("proposed", GetRecord(proposalId).Status);
         if (scenario == "working-set")
-            Assert.Contains("working-set Trial", result.Refusal.Message, StringComparison.Ordinal);
+        {
+            // The newer word-list Trial does not displace the gate Trial: the refusal reads the gate Trial, not it.
+            Assert.DoesNotContain("working-set", result.Refusal.Message, StringComparison.Ordinal);
+            using var database = ProjectMotifDatabase.Open(_fwDataPath);
+            var project = new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath));
+            var wordList = Trials.SelectJob(database, ProjectWorkspaceKey.Compute(project), proposalId)!;
+            Assert.NotEqual(wordList.JobId, result.Refusal.Facts["jobId"]);
+            Assert.Equal(Trials.SelectGateJob(database, ProjectWorkspaceKey.Compute(project), proposalId)!.JobId,
+                result.Refusal.Facts["jobId"]);
+        }
         if (scenario is "failed-latest" or "cancelled-latest" or "pending-latest")
         {
             var latest = TrialReviewReads.ReadStored(_fwDataPath, new ReviewReadRequest("project", proposalId, Latest: true));
