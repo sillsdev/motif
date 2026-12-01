@@ -2062,7 +2062,7 @@
     "fields": {
       "draft": "Draft name.",
       "from": "The language tag the environments are written in, for example ta.",
-      "to": "The language tag written; it must already be the default vernacular writing system, for example ta-Latn."
+      "to": "The language tag written; it must be the default vernacular writing system when this step is composed, so compose compose-set-default-vernacular first in the same Draft, for example ta-Latn."
     },
     "goals": [
       "Rewrite environments after the default writing system changes",
@@ -2071,7 +2071,7 @@
     "guides": [
       "workflow"
     ],
-    "redirect": "Use only after phoneme codes exist in the target and it is the default; for one environment use compose-edit-environment."
+    "redirect": "Use only after phoneme codes exist in the target and it is the default (earlier steps of the same Draft count); for one environment use compose-edit-environment."
   },
   "compose-transduce-forms": {
     "title": "Fill forms by converting",

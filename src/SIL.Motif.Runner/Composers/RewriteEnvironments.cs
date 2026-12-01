@@ -178,7 +178,7 @@ public static class RewriteEnvironmentsComposer
         if (newWs != cache.DefaultVernWs)
             throw new InvalidOperationException(
                 $"{NotDefault}: '{intent.To}' is not the default vernacular writing system, and an environment string is stored in the " +
-                "default one; fill the phoneme codes, make it the default with compose-set-default-vernacular, Apply, then rewrite.");
+                "default one; fill the phoneme codes, make it the default with compose-set-default-vernacular earlier in the same Draft (or Apply it), then rewrite.");
         var index = PhonemeEnvironmentSegmenter.Index(cache, oldWs, newWs);
         var builder = new SoundSystemAuthoring.Builder(null,
             $"Rewrites the literal segments of each environment from the `{intent.From}` codes to the `{intent.To}` codes, " +

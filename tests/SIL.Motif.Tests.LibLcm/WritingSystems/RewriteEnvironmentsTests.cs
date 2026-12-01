@@ -1,7 +1,13 @@
 using SIL.LCModel;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.Infrastructure;
+using SIL.Motif.Commands;
+using SIL.Motif.Commands.Requests;
+using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Requests;
+using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Worker.Store;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Runner.Apply;
 using SIL.Motif.Runner.Composers;
@@ -82,6 +88,61 @@ public sealed class RewriteEnvironmentsTests(PristineProjectFixture pristine) : 
         var (cache, from, _, _, _) = Project("/ க _ #", makeDefault: false);
         var refusal = Assert.Throws<InvalidOperationException>(() => RewriteEnvironmentsComposer.Plan(cache, new(from, "ta-Latn")));
         Assert.Contains(RewriteEnvironmentsComposer.NotDefault, refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void OneDraftThatFillsCodesSetsTheDefaultAndRewritesEnvironmentsAppliesInOrder()
+    {
+        var cache = pristine.NewScratch();
+        _caches.Add(cache);
+        var from = cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id;
+        var add = new Proposal(new Dictionary<string, string> { ["grammar"] = "1.0" }, CanonicalId.Mint(), null,
+            AddVernacularWritingSystemComposer.Build(cache, new("ta-Latn", null)));
+        ProposalApplier.Apply(cache, add, ScratchDryRun.Of(cache, add).Anchor, "motif-tests");
+        var fromWs = cache.WritingSystemFactory.GetWsFromStr(from);
+        var services = cache.ServiceLocator;
+        IPhEnvironment environment = null!;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var data = cache.LangProject.PhonologicalDataOA;
+            if (data.PhonemeSetsOS.Count == 0) data.PhonemeSetsOS.Add(services.GetInstance<IPhPhonemeSetFactory>().Create());
+            foreach (var old in new[] { "k", "a" })
+            {
+                var phoneme = services.GetInstance<IPhPhonemeFactory>().Create();
+                data.PhonemeSetsOS[0].PhonemesOC.Add(phoneme);
+                var code = services.GetInstance<IPhCodeFactory>().Create();
+                phoneme.CodesOS.Add(code);
+                code.Representation.set_String(fromWs, TsStringUtils.MakeString(old, fromWs));
+            }
+            environment = services.GetInstance<IPhEnvironmentFactory>().Create();
+            data.EnvironmentsOS.Add(environment);
+            environment.StringRepresentation = TsStringUtils.MakeString("/ k a _ #", fromWs);
+        });
+        new FwDataProjectLoader().Save(cache);
+        var path = cache.ProjectId.Path;
+        var version = SIL.Motif.Host.MotifProductVersion.CurrentText;
+        Assert.True(ProposalCommands.New(new(path, version, "route", "Switch to Latin")).Succeeded);
+
+        foreach (var (verb, intent) in new[]
+        {
+            ("compose-transduce-forms", $$"""{"from":"{{from}}","to":"ta-Latn","converter":"Any-Upper"}"""),
+            ("compose-set-default-vernacular", """{"ws":"ta-Latn"}"""),
+            ("compose-rewrite-environments", $$"""{"from":"{{from}}","to":"ta-Latn"}"""),
+        })
+        {
+            var composed = ProposalCommands.ComposeIntent(new(path, version, "route", verb, intent));
+            Assert.True(composed.Succeeded, $"{verb}: {composed.Refusal?.Message}");
+        }
+        var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, version, "route"));
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+
+        Proposal stored;
+        using (var database = ProjectMotifDatabase.Open(path))
+            stored = new ProposalRepository(database).GetFinalized(CanonicalId.Parse(finalized.Value!.ProposalId)).Item2;
+        ProposalApplier.Apply(cache, stored, ScratchDryRun.Of(cache, stored).Anchor, "motif-tests");
+
+        Assert.Equal("ta-Latn", cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id);
+        Assert.Equal("/ K A _ #", environment.StringRepresentation.Text);
     }
 
     private static void Apply(LcmCache cache, RewriteEnvironmentsPlan plan)

@@ -8,6 +8,6 @@ This is the composer behind `motif forms transduce --write --draft <name>`, whic
 
 Stages one write for every lexeme form, allomorph, phoneme code and wordform that has a form in `from` and an empty (or, with `"overwrite":true`, different) form in `to`, converted with the ICU transliterator `converter`. `to` must already be a vernacular writing system of the project. The reply gives counts by kind and at most 20 examples of each outcome of each kind, never a line for every write. A wordform whose result is text another wordform already holds, or another write of the same run gives, is counted as failed and not staged: two wordforms may not share a form. Run `motif forms transduce` first to read the counts.
 
-Environments are not covered, because an environment is one string; after the default is switched, rewrite them with `compose-rewrite-environments`.
+Environments are not covered, because an environment is one string; in the same Draft after the default is switched, rewrite them with `compose-rewrite-environments`.
 
 The writes are staged in the Draft. They do not change the FieldWorks project; only a person can Apply.
