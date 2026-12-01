@@ -148,6 +148,7 @@ public sealed class PanGlossAssessor : IAssessor
                     outcome is PanGlossOutcome.Completed ? "The invocation returned no retained evidence." : outcome.Message)
                 {
                     ExecutableMissing = outcome is PanGlossOutcome.Unavailable { ExecutableMissing: true },
+                    SlotsBusyDetail = outcome is PanGlossOutcome.Unavailable { SlotsBusy: true } ? outcome.Message : null,
                     ParserRefusal = outcome as PanGlossOutcome.Refused,
                     MemoryKill = (outcome as PanGlossOutcome.MemoryLimit)?.Kill,
                 };

@@ -1725,7 +1725,8 @@
     "fields": {
       "draft": "Draft name.",
       "from": "The language tag the environments are written in, for example ta.",
-      "to": "The language tag written; it must be the default vernacular writing system when this step is composed, so compose compose-set-default-vernacular first in the same Draft, for example ta-Latn."
+      "to": "The language tag written; it must be the default vernacular writing system when this step is composed, so compose compose-set-default-vernacular first in the same Draft, for example ta-Latn.",
+      "drop": "Optional list of literal codes of the from writing system to delete from every environment while rewriting, for a code that has no phonemic segment, such as the Tamil pulli [\"்\"]. Each must be a code of some phoneme in from; an environment left with an empty side is refused."
     },
     "goals": [
       "Rewrite environments after the default writing system changes",
