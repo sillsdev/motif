@@ -1,6 +1,7 @@
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.LCModel.Core.Text;
+using SIL.LCModel.DomainServices;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Store;
@@ -10,6 +11,8 @@ using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Runner.Apply;
+using SIL.Motif.Runner.DryRun;
 using SIL.Motif.Runner.Operations;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Store;
@@ -108,7 +111,7 @@ public sealed class AuthorWordformTests(PristineProjectFixture pristine)
     }
 
     [Fact]
-    public void ApplyingTheStagedOperationsStoresExactlyOneWordform()
+    public void ApplyingTheDraftThroughTheRealApplierStoresOneWordformWithTheDecision()
     {
         var (path, ws) = Prepare();
         const string draft = "apply-wordform";
@@ -120,21 +123,69 @@ public sealed class AuthorWordformTests(PristineProjectFixture pristine)
             decision = "misspelled", wordform = $"lookup:wordform:novaform|{ws}",
             intendedForm = new { form = "novoform", writingSystem = ws },
         }).Succeeded);
-        var operations = Envelopes(path, draft);
+        var proposal = LoadProposal(path, draft);
 
-        // Apply runs each staged operation's handler against the project, so the handlers are run here the same way.
-        using var cache = pristine.NewScratch();
+        using var cache = new FwDataProjectLoader().LoadScratchCache(path);
         var repository = cache.ServiceLocator.GetInstance<IWfiWordformRepository>();
         var before = repository.AllInstances().Count();
-        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        using (var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCache(path), "wordform"))
         {
-            foreach (var operation in OperationExecutionOrder.Sort(operations))
-                OperationHandlerRegistry.Resolve(operation.Kind, "test").ApplyAndCaptureEffect(cache, operation, new List<SIL.Motif.Contract.Ids.CanonicalId>());
-        });
+            var dry = ProposalDryRunner.Run(scratch, proposal);
+            ProposalApplier.Apply(cache, proposal, dry.Anchor, "tester");
+        }
 
         Assert.Equal(before + 1, repository.AllInstances().Count());
         Assert.True(repository.TryGetObject(TsStringUtils.MakeString("novaform", cache.DefaultVernWs), out var stored));
         Assert.Equal(2, stored.SpellingStatus);
+    }
+
+    [Fact]
+    public void OneBatchCreatesTheWordformAndNamesItByLookup()
+    {
+        var (path, ws) = Prepare();
+        const string draft = "one-batch";
+        Assert.True(ProposalCommands.New(new(path, Version, draft, "Synthetic batch")).Succeeded);
+
+        var result = ProposalCommands.ComposeBatch(new(path, Version, draft, JsonSerializer.Serialize(new
+        {
+            intents = new object[]
+            {
+                new { verb = Verb, intent = new { form = "novaform", writingSystem = ws } },
+                new
+                {
+                    verb = "compose-edit-analysis-decision",
+                    intent = new
+                    {
+                        decision = "misspelled", wordform = $"lookup:wordform:novaform|{ws}",
+                        intendedForm = new { form = "novoform", writingSystem = ws },
+                    },
+                },
+            },
+        })));
+
+        Assert.True(result.Succeeded, result.Refusal?.Message);
+        var operations = Envelopes(path, draft);
+        var creation = Assert.Single(operations, operation => operation.Kind == LangProjectWordformsOperationKinds.Create);
+        var spelling = Assert.Single(operations, operation => operation.Kind == WfiWordformSpellingStatusOperationKinds.SetSpellingStatus);
+        Assert.Equal(creation.EntityId, spelling.Target);
+        Assert.Contains(creation.OperationId, spelling.DependsOn.Select(dependency => dependency.OperationId));
+    }
+
+    [Fact]
+    public void AnAnalysisWritingSystemIsRefusedAndTheVernacularOnesAreNamed()
+    {
+        var (path, ws) = Prepare();
+        const string draft = "analysis-ws";
+        Assert.True(ProposalCommands.New(new(path, Version, draft, "Synthetic analysis ws")).Succeeded);
+        string analysis;
+        using (var cache = pristine.NewScratch()) analysis = cache.ServiceLocator.WritingSystems.DefaultAnalysisWritingSystem.Id;
+        Assert.NotEqual(ws, analysis);
+
+        var refused = Compose(path, draft, Verb, new { form = "novaform", writingSystem = analysis });
+
+        Assert.False(refused.Succeeded);
+        Assert.Contains("vernacular", refused.Refusal!.Message, StringComparison.Ordinal);
+        Assert.Contains(ws, refused.Refusal.Message, StringComparison.Ordinal);
     }
 
     private (string Path, string Ws) Prepare()

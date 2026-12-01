@@ -59,9 +59,16 @@ public static class AuthorWordformComposer
         ArgumentNullException.ThrowIfNull(intent);
         if (!cache.ServiceLocator.WritingSystemManager.TryGet(intent.WritingSystem, out var writingSystem))
             throw new InvalidOperationException($"'{ConstructName}': writing system '{intent.WritingSystem}' is not known to this project.");
+        var vernacular = cache.ServiceLocator.WritingSystems.CurrentVernacularWritingSystems.Select(system => system.Id).ToArray();
+        if (!vernacular.Contains(writingSystem.Id, StringComparer.Ordinal))
+            throw new InvalidOperationException($"'{ConstructName}': '{intent.WritingSystem}' is not a vernacular writing system of this project; " +
+                $"FieldWorks wordforms are vernacular. The vernacular writing systems are {string.Join(", ", vernacular)}.");
         var form = TsStringUtils.MakeString(intent.Form, writingSystem.Handle);
         if (cache.ServiceLocator.GetInstance<IWfiWordformRepository>().TryGetObject(form, out _)) return [];
         var id = IdentityOf(writingSystem.Id, intent.Form);
+        if (cache.ServiceLocator.GetInstance<ICmObjectRepository>().IsValidObjectId(id.ToGuid()))
+            throw new InvalidOperationException($"'{ConstructName}': the identity for this form is already held by a wordform whose form was changed; " +
+                "restore or rename that wordform first.");
         return
         [
             new OperationEnvelope(OperationIdOf(id), LangProjectWordformsOperationKinds.Create, id,
@@ -74,7 +81,7 @@ public static class AuthorWordformComposer
     {
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes($"motif/{role}\n{first}\n{second}"));
         var bytes = hash[..16];
-        bytes[6] = (byte)((bytes[6] & 0x0F) | 0x80);
+        bytes[7] = (byte)((bytes[7] & 0x0F) | 0x80);
         bytes[8] = (byte)((bytes[8] & 0x3F) | 0x80);
         return CanonicalId.FromGuid(new Guid(bytes));
     }
