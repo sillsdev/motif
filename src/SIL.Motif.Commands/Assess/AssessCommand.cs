@@ -434,8 +434,22 @@ public static class AssessCommand
                         servedIds = partial.AssessmentIds;
                         if (unserved.Length > 0)
                         {
-                            composition = composition with { Selection = SIL.Motif.Host.Corpus.Selection.Create(
-                                composition.Selection.Name, unserved, composition.Selection.Provenance) };
+                            var narrowed = SIL.Motif.Host.Corpus.Selection.Create(
+                                composition.Selection.Name, unserved, composition.Selection.Provenance);
+                            var narrowedDescriptor = composition.Descriptor with
+                            {
+                                PastedWords = composition.Descriptor.PastedWords.Where(narrowed.Words.Contains).ToArray(),
+                                ResolvedWords = narrowed.Words,
+                                ResolvedSha256 = narrowed.Sha256,
+                            };
+                            composition = composition with
+                            {
+                                Selection = narrowed,
+                                Descriptor = narrowedDescriptor with
+                                {
+                                    DescriptorSha256 = SIL.Motif.Contract.Canonicalization.SelectionDescriptorDigest.Compute(narrowedDescriptor),
+                                },
+                            };
                             scope = new AssessmentScope.Words(unserved, collected, limits.PerWordLimit,
                                 limits.PerWordParserWorkLimit) { Casing = casing };
                             parsedWords = scope.ParsedWords;
@@ -458,7 +472,7 @@ public static class AssessCommand
                             }
                             if (onDispatched is not null && assessments.GetHeader(servedIds[0])?.Invocation is { } servedInvocation &&
                                 BatchInvocationEvidence.ReadVerifiedWords(servedInvocation) is { } servedBatch)
-                                onDispatched(servedBatch, servedInvocation.ExecutableBytesSha256);
+                                onDispatched(servedBatch.Where(scope.ParsedWords.ToHashSet(StringComparer.Ordinal).Contains).ToArray(), servedInvocation.ExecutableBytesSha256);
                             return CommandOutcome<AssessCommandResponse>.Success(new AssessCommandResponse(
                                 baseline, composition.Projection, servedIds, string.Empty)
                                 {

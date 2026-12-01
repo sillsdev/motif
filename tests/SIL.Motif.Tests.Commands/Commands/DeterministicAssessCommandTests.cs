@@ -111,8 +111,10 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         var first = ParseId(request, parser, limits);
         Assert.Equal(first, ParseId(request, parser, limits));
         var otherWords = new AssessRequest(seeded.FwDataPath, new SelectionRequest(false, [], ["balay", "ba"], false, null));
-        var longer = Assert.IsType<AssessCommandResponse>(AssessCommand.AssessWithLimits(otherWords, root, parser, null,
-            CancellationToken.None, limits, reuseBefore: true).Value);
+        var longerResult = AssessCommand.AssessWithLimits(otherWords, root, parser, null,
+            CancellationToken.None, limits, reuseBefore: true);
+        Assert.True(longerResult.Succeeded, longerResult.Refusal?.Code + ": " + longerResult.Refusal?.Message);
+        var longer = longerResult.Value!;
         Assert.Equal(new ParseReuseReport(1, 1, null), longer.ParseReuse);
         Assert.NotEqual(first, ParseId(request, parser, limits with { PerWordLimit = TimeSpan.FromMilliseconds(500) }));
         Assert.NotEqual(first, ParseId(request, parser, limits with { PerWordParserWorkLimit = ParserWorkLimit.Unbounded }));
@@ -505,10 +507,14 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         return (parser, NewManagedRoot(), new TrialLimits(TimeSpan.FromSeconds(1), ParserWorkLimit.Default));
     }
 
-    private AssessCommandResponse AssessWords(SeededScratch seeded, string parser, string root, TrialLimits limits, params string[] words) =>
-        Assert.IsType<AssessCommandResponse>(AssessCommand.AssessWithLimits(
+    private AssessCommandResponse AssessWords(SeededScratch seeded, string parser, string root, TrialLimits limits, params string[] words)
+    {
+        var result = AssessCommand.AssessWithLimits(
             new AssessRequest(seeded.FwDataPath, new SelectionRequest(false, [], words, false, null)),
-            root, parser, null, CancellationToken.None, limits, reuseBefore: true).Value);
+            root, parser, null, CancellationToken.None, limits, reuseBefore: true);
+        Assert.True(result.Succeeded, JsonSerializer.Serialize(result.Refusal));
+        return result.Value!;
+    }
 
     private static string[] ParsedWordsOf(SeededScratch seeded, AssessCommandResponse response, string kind = "ParseTime")
     {
@@ -604,6 +610,29 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         Assert.Equal(bound ? new ParseReuseReport(2, 1, null) : new ParseReuseReport(0, 3, "no earlier before-evidence for this grammar"),
             next.ParseReuse);
         Assert.Equal(bound ? ["tao"] : ["ba", "balay", "tao"], ParsedWordsOf(seeded, next));
+    }
+
+    [Fact]
+    public void TheGateJoinKeepsAWholeRunForAShorterListAndCountsWordsNoRunHolds()
+    {
+        using var seeded = NewSeededScratch();
+        var (parser, root, limits) = PartialFixture("gate-join", "balay", "ba", "tao");
+        var wide = AssessWords(seeded, parser, root, limits, "balay", "ba");
+        var repository = OpenRepository(seeded.FwDataPath);
+        var before = repository.Get(wide.Measurements.Single(item => item.Kind == "Correctness").AssessmentId);
+        AssessmentRecord Candidate(params string[] words) => repository.Get(Assert.IsType<AssessCommandResponse>(
+            AssessCommand.AssessWithLimits(new AssessRequest(seeded.FwDataPath, new SelectionRequest(false, [], words, false, null)),
+                root, parser, null, CancellationToken.None, limits, reuseBefore: false).Value)
+            .Measurements.Single(item => item.Kind == "Correctness").AssessmentId);
+
+        var shorter = SIL.Motif.Commands.Assess.BeforeEvidenceMerge.MergeCorrectness([before], Candidate("ba"), out var none);
+        Assert.NotNull(shorter);
+        Assert.Equal(0, none);
+        Assert.Equal(["ba"], shorter!.Words!.Select(word => word.Word));
+
+        var longer = SIL.Motif.Commands.Assess.BeforeEvidenceMerge.MergeCorrectness([before], Candidate("balay", "ba", "tao"), out var missing);
+        Assert.NotNull(longer);
+        Assert.Equal(1, missing);
     }
 
     private (string Parser, AssessRequest Request, string Root) NetFixture(SeededScratch seeded, string name)

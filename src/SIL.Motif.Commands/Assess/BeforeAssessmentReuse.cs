@@ -229,8 +229,6 @@ internal static class BeforeAssessmentReuse
             var parserHash = BatchInvocationEvidence.DigestFile(parserPath);
             var version = ParserExecutableIdentity.ReadFreshVersion(parserPath);
             if (version == "unavailable") return null;
-            var expected = ApprovedExpectationsDigest.Compute(ApprovedMorphologyReader.Read(cache,
-                ApprovedMorphologyReader.FormsOf(scope.ParsedWords)));
             var bound = new BeforeAssessmentBindingRepository(database).Find(baseline.SemanticIdentity,
                 AssessmentKind.ParseTime.ToStoredKind());
             var candidates = assessments.ListRecentBaselineHeaders(AssessmentKind.ParseTime.ToStoredKind(), 50).ToList();
@@ -247,7 +245,7 @@ internal static class BeforeAssessmentReuse
                 var token = JsonSerializer.Deserialize<BaselineToken>(record.BaselineToken, MotifJson.CreateOptions());
                 if (record.AssessmentId != bound && !baseline.HasSameSemanticIdentity(token)) continue;
                 if (record.Invocation?.StoppedWordRetry is not null) continue;
-                if (HeaderRefusal(record, parserHash, version, cache, scope, expected, null) is not null) continue;
+                if (HeaderRefusal(record, parserHash, version, cache, scope, null, null) is not null) continue;
                 var stored = ScopeCodec.ReadTrial(record.ScopeJson, "reuse");
                 var collected = stored.Collect.Count == 0
                     ? new[] { AssessmentKind.ParseTime, AssessmentKind.ObjectTiming, AssessmentKind.Correctness }
@@ -257,6 +255,11 @@ internal static class BeforeAssessmentReuse
                 if (!EvidenceIntact(record, invocation)) continue;
                 var detail = assessments.GetSelected(record.AssessmentId);
                 if (detail.Words is null) continue;
+                // The stored digest covers the run's own rows, so the current approvals are read over those same words.
+                if (scope.Collect.Contains(AssessmentKind.Correctness) && invocation.ApprovedExpectationsSha256 !=
+                    ApprovedExpectationsDigest.Compute(ApprovedMorphologyReader.Read(cache,
+                        ApprovedMorphologyReader.FormsOf(detail.Words.Select(word => word.Word)))))
+                    continue;
                 var served = detail.Words.Where(word => !word.IsIncomplete && wanted.Contains(word.Word))
                     .Select(word => word.Word).ToHashSet(StringComparer.Ordinal);
                 var ids = new List<string> { record.AssessmentId };
@@ -304,7 +307,7 @@ internal static class BeforeAssessmentReuse
 
     /// <summary>Why the header alone rules a candidate out; null when it qualifies.</summary>
     private static string? HeaderRefusal(AssessmentRecord record, string parserHash, string version, LcmCache cache,
-        AssessmentScope.Words scope, string expected, Selection? selection)
+        AssessmentScope.Words scope, string? expected, Selection? selection)
     {
         var invocation = record.Invocation;
         if (invocation is null) return "has no recorded invocation";
@@ -313,7 +316,8 @@ internal static class BeforeAssessmentReuse
         if (invocation.GrammarExportFormat is null ||
             invocation.GrammarExportFormat != GrammarExportFormats.ForPath(cache.ProjectId.Path))
             return "used a different grammar export format";
-        if (scope.Collect.Contains(AssessmentKind.Correctness) && invocation.ApprovedExpectationsSha256 != expected)
+        if (expected is not null && scope.Collect.Contains(AssessmentKind.Correctness) &&
+            invocation.ApprovedExpectationsSha256 != expected)
             return "used different approved expectations";
         if (invocation.CollectStatistics != scope.Collect.Contains(AssessmentKind.ObjectTiming))
             return "collected different statistics";
