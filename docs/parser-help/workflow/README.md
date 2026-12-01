@@ -37,6 +37,7 @@ when_to_use: <the symptom or authoring moment that makes this page relevant>
 | [Affix status (inflectional/derivational/unclassified) is a modeling commitment](affix-status-and-spurious-parses.md) | morphotactics | an affix behaves as if it has no constraints |
 | [Optional slots, null affixes, and multiple templates model different facts](optional-slots-null-affixes-multiple-templates.md) | morphotactics | a paradigm cell has no overt marker in some forms |
 | [Inflection classes, subclasses, and the default class are MPR features](inflection-classes-and-mpr-features.md) | feature-system | an affix's allomorph choice is lexically arbitrary |
+| ["All inflection classes except X" is a parent class plus a default class](inflection-classes-all-except.md) | feature-system | an affix must go on every stem except one class, or unclassed stems are lost |
 | [Author default/exception blocks most-specific-first](ordered-rule-exception-blocks.md) | allomorphy | modeling a default form plus layered exceptions for one morpheme |
 | [Circumfixes and discontinuous morphemes: one entry or two slots](circumfixes-and-discontinuous-morphemes.md) | morphotactics | a single meaning surfaces as material on both sides of the stem |
 
