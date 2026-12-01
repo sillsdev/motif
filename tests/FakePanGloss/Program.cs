@@ -306,6 +306,7 @@ internal static class Program
         {
             Console.Error.WriteLine(
                 "usage: pangloss batch <grammar> <words.txt> --out <out.tsv> [--word-timeout-ms N] [--threads N] [--stats] [--cache <path>]");
+            WriteError("batch", "usage", "batch needs a grammar, a words file and --out.", "See pangloss batch --help.");
             return 2;
         }
         var projectPath = args[1];
@@ -449,11 +450,19 @@ internal static class Program
         return builder.ToString();
     }
 
+    /// <summary>Writes the <c>pangloss.error</c> document PanGloss prints on stdout.</summary>
+    private static void WriteError(string command, string code, string message, string hint) =>
+        Console.Out.WriteLine(JsonSerializer.Serialize(new
+        {
+            schema = "pangloss.error", schemaVersion = 1, code, command, message, hint,
+        }));
+
     private static int RunImport(string[] args)
     {
         if (args.Length != 4 || args[2] != "--out")
         {
             Console.Error.WriteLine("usage: pangloss import <fwDataPath> --out <grammarJsonPath>");
+            WriteError("import", "usage", "import needs a project path and --out.", "See pangloss import --help.");
             return 2;
         }
 
@@ -509,8 +518,11 @@ internal static class Program
 
         if (behaviour.Mode == "fail")
         {
-            Console.Error.WriteLine(behaviour.StandardError ?? "the fake parser was told to fail");
-            return behaviour.ExitCode == 0 ? 1 : behaviour.ExitCode;
+            var failure = behaviour.StandardError ?? "the fake parser was told to fail";
+            Console.Error.WriteLine(failure);
+            var failExit = behaviour.ExitCode == 0 ? 1 : behaviour.ExitCode;
+            if (failExit is 2 or 3) WriteError(args[0], failExit == 2 ? "usage" : "missing_prerequisite", failure, "See pangloss --help.");
+            return failExit;
         }
 
         // The fake alone interprets forwarded filters to build the predictable stats output.
@@ -649,8 +661,11 @@ internal static class Program
 
         if (behaviour.Mode == "fail")
         {
-            Console.Error.WriteLine(behaviour.StandardError ?? "the fake parser was told to fail");
-            return behaviour.ExitCode == 0 ? 1 : behaviour.ExitCode;
+            var failure = behaviour.StandardError ?? "the fake parser was told to fail";
+            Console.Error.WriteLine(failure);
+            var failExit = behaviour.ExitCode == 0 ? 1 : behaviour.ExitCode;
+            if (failExit is 2 or 3) WriteError(args[0], failExit == 2 ? "usage" : "missing_prerequisite", failure, "See pangloss --help.");
+            return failExit;
         }
 
         var signature = behaviour.TraceSignature ?? word + "-sig";
@@ -837,6 +852,7 @@ internal static class Program
         {
             Console.Error.WriteLine(
                 "usage: pangloss grammar-health <grammar> [--out <out.json>] [--fw-project <project>] [--stored-analyses bounded|all|off]");
+            WriteError("grammar-health", "usage", "grammar-health needs a grammar path.", "See pangloss grammar-health --help.");
             return 2;
         }
         var storedAnalysesIndex = Array.IndexOf(args, "--stored-analyses");
@@ -868,8 +884,11 @@ internal static class Program
 
         if (behaviour.Mode == "fail")
         {
-            Console.Error.WriteLine(behaviour.StandardError ?? "the fake parser was told to fail");
-            return behaviour.ExitCode == 0 ? 1 : behaviour.ExitCode;
+            var failure = behaviour.StandardError ?? "the fake parser was told to fail";
+            Console.Error.WriteLine(failure);
+            var failExit = behaviour.ExitCode == 0 ? 1 : behaviour.ExitCode;
+            if (failExit is 2 or 3) WriteError(args[0], failExit == 2 ? "usage" : "missing_prerequisite", failure, "See pangloss --help.");
+            return failExit;
         }
 
         var snapshotIndex = Array.IndexOf(args, "--snapshot-out");

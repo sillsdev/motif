@@ -345,6 +345,26 @@ public sealed class PanGlossInvokerTests : IDisposable
         Assert.Equal(["stats", grammar, "--cache", cache, "--group", "word", "--json"], Argv(grammar));
     }
 
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public async Task GrammarHealthRefusesWithTheTypedErrorWhenPanGlossExitsWithAnErrorDocument(int exitCode)
+    {
+        var grammar = Project("grammar-health-typed-error");
+        FakeParser.Behave(_root, new { mode = "fail", exitCode, standardError = "the grammar could not be read" });
+        using var invoker = Invoker();
+
+        var outcome = await invoker.RunAsync(
+            new PanGlossRequest.GrammarHealth(grammar, "p"), "test:grammar-health-typed-error", CancellationToken.None);
+
+        var refused = Assert.IsType<PanGlossOutcome.Refused>(outcome);
+        Assert.Equal(exitCode, refused.ExitCode);
+        Assert.Contains("\"schema\":\"pangloss.error\"", refused.StandardOutput, StringComparison.Ordinal);
+        Assert.Contains($"pangloss grammar-health exited {exitCode}", refused.Detail, StringComparison.Ordinal);
+        Assert.Contains("the grammar could not be read", refused.Detail, StringComparison.Ordinal);
+        Assert.Contains("See pangloss --help.", refused.Detail, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task GrammarHealthReturnsItsReportWhenPanGlossExitsNonzero()
     {

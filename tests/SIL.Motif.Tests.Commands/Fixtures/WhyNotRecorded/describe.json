@@ -1,960 +1,3674 @@
 {
- "schema": "pangloss.describe",
- "schemaVersion": 2,
- "binary": "pangloss",
- "facts": {
-  "format": "pangloss-grammar-facts",
-  "schemaVersion": 10,
-  "applicationId": 1346848321,
-  "contextSchema": "pangloss.facts-context",
-  "contextSchemaVersion": 1,
-  "statsManifestVersion": 3
- },
- "interfaces": {
-  "serve": {
-   "schema": "pangloss.serve",
-   "schemaVersion": 3,
-   "form": "jsonl"
+  "schema": "pangloss.describe",
+  "schemaVersion": 2,
+  "binary": "pangloss",
+  "facts": {
+    "format": "pangloss-grammar-facts",
+    "schemaVersion": 10,
+    "applicationId": 1346848321,
+    "contextSchema": "pangloss.facts-context",
+    "contextSchemaVersion": 1,
+    "statsManifestVersion": 3
   },
-  "batchTsv": {
-   "schema": "pangloss.batch-tsv",
-   "schemaVersion": 5,
-   "form": "tsv"
-  },
-  "diagnostic": {
-   "schema": "pangloss.diagnostic",
-   "schemaVersion": 2,
-   "batchCostColumn": "unavailable_when_tracing",
-   "engine": "hc",
-   "eventTuples": [
-    [
-     "none",
-     "reject",
-     "input",
-     "invalid_shape",
-     "shape"
-    ],
-    [
-     "analysis",
-     "observe",
-     "lookup",
-     "lookup_completed",
-     "lookup"
-    ],
-    [
-     "analysis",
-     "reject",
-     "lookup",
-     "lookup_no_seed",
-     "lookup"
-    ],
-    [
-     "analysis",
-     "reject",
-     "lookup",
-     "lookup_features",
-     "features"
-    ],
-    [
-     "analysis",
-     "observe",
-     "lookup",
-     "required_mpr_features",
-     "features"
-    ],
-    [
-     "analysis",
-     "observe",
-     "lookup",
-     "excluded_mpr_features",
-     "features"
-    ],
-    [
-     "analysis",
-     "observe",
-     "lookup",
-     "required_stem_name",
-     "stem_name"
-    ],
-    [
-     "analysis",
-     "reject",
-     "lookup",
-     "root_not_viable",
-     "lookup"
-    ],
-    [
-     "analysis",
-     "reject",
-     "template",
-     "required_slot_unfilled",
-     "template_slot"
-    ],
-    [
-     "synthesis",
-     "reject",
-     "template",
-     "required_slot_unfilled",
-     "template_slot"
-    ],
-    [
-     "synthesis",
-     "reject",
-     "completion",
-     "applicable_templates_not_applied",
-     "template_slot"
-    ],
-    [
-     "synthesis",
-     "reject",
-     "completion",
-     "nonfinal_template_last",
-     "template_slot"
-    ],
-    [
-     "synthesis",
-     "reject",
-     "completion",
-     "remaining_rules_in_stratum",
-     "count"
-    ],
-    [
-     "synthesis",
-     "reject",
-     "completion",
-     "remaining_analyzed_rules",
-     "count"
-    ],
-    [
-     "synthesis",
-     "reject",
-     "validity",
-     "bound_root",
-     "none"
-    ],
-    [
-     "synthesis",
-     "reject",
-     "surface",
-     "surface_mismatch",
-     "shape"
-    ],
-    [
-     "synthesis",
-     "observe",
-     "template",
-     "template_ineligible",
-     "template_slot"
-    ],
-    [
-     "analysis",
-     "observe",
-     "template",
-     "optional_slot_skipped",
-     "template_slot"
-    ],
-    [
-     "synthesis",
-     "observe",
-     "template",
-     "optional_slot_skipped",
-     "template_slot"
-    ],
-    [
-     "synthesis",
-     "reject",
-     "morphology",
-     "nonpartial_rule_prohibited_after_final_template",
-     "template_slot"
-    ],
-    [
-     "synthesis",
-     "reject",
-     "morphology",
-     "nonpartial_rule_required_after_nonfinal_template",
-     "template_slot"
-    ],
-    [
-     "synthesis",
-     "reject",
-     "validity",
-     "environment",
-     "environment"
-    ],
-    [
-     "analysis",
-     "observe",
-     "phonology",
-     "pattern_no_output",
-     "shape"
-    ],
-    [
-     "synthesis",
-     "observe",
-     "phonology",
-     "pattern_no_output",
-     "shape"
-    ],
-    [
-     "analysis",
-     "observe",
-     "morphology",
-     "pattern_no_match",
-     "shape"
-    ],
-    [
-     "synthesis",
-     "observe",
-     "morphology",
-     "pattern_no_match",
-     "shape"
-    ],
-    [
-     "synthesis",
-     "observe",
-     "morphology",
-     "required_mpr_features",
-     "features"
-    ],
-    [
-     "synthesis",
-     "observe",
-     "morphology",
-     "excluded_mpr_features",
-     "features"
-    ],
-    [
-     "synthesis",
-     "observe",
-     "phonology",
-     "required_mpr_features",
-     "features"
-    ],
-    [
-     "synthesis",
-     "observe",
-     "phonology",
-     "excluded_mpr_features",
-     "features"
-    ],
-    [
-     "analysis",
-     "observe",
-     "merge",
-     "equivalent_history",
-     "merge"
-    ],
-    [
-     "synthesis",
-     "observe",
-     "merge",
-     "equivalent_history",
-     "merge"
-    ]
-   ],
-   "limits": {
-    "evidenceAllocation": "equal_rows_first_remainder",
-    "maxBytes": {
-     "default": 16777216,
-     "max": 67108864,
-     "min": 1024
+  "interfaces": {
+    "serve": {
+      "schema": "pangloss.serve",
+      "schemaVersion": 3,
+      "form": "jsonl"
     },
-    "maxDepth": {
-     "default": 32,
-     "max": 256,
-     "min": 1,
-     "supported": true
+    "batchTsv": {
+      "schema": "pangloss.batch-tsv",
+      "schemaVersion": 5,
+      "form": "tsv"
     },
-    "maxEvents": {
-     "default": 128,
-     "max": 4096,
-     "min": 1
+    "diagnostic": {
+      "batchCostColumn": "unavailable_when_tracing",
+      "engine": "hc",
+      "eventTuples": [
+        [
+          "none",
+          "reject",
+          "input",
+          "invalid_shape",
+          "shape"
+        ],
+        [
+          "analysis",
+          "observe",
+          "lookup",
+          "lookup_completed",
+          "lookup"
+        ],
+        [
+          "analysis",
+          "reject",
+          "lookup",
+          "lookup_no_seed",
+          "lookup"
+        ],
+        [
+          "analysis",
+          "reject",
+          "lookup",
+          "lookup_features",
+          "features"
+        ],
+        [
+          "analysis",
+          "observe",
+          "lookup",
+          "required_mpr_features",
+          "features"
+        ],
+        [
+          "analysis",
+          "observe",
+          "lookup",
+          "excluded_mpr_features",
+          "features"
+        ],
+        [
+          "analysis",
+          "observe",
+          "lookup",
+          "required_stem_name",
+          "stem_name"
+        ],
+        [
+          "analysis",
+          "reject",
+          "lookup",
+          "root_not_viable",
+          "lookup"
+        ],
+        [
+          "analysis",
+          "reject",
+          "template",
+          "required_slot_unfilled",
+          "template_slot"
+        ],
+        [
+          "synthesis",
+          "reject",
+          "template",
+          "required_slot_unfilled",
+          "template_slot"
+        ],
+        [
+          "analysis",
+          "reject",
+          "template",
+          "required_slot_uncoverable",
+          "template_slot"
+        ],
+        [
+          "synthesis",
+          "reject",
+          "completion",
+          "applicable_templates_not_applied",
+          "template_slot"
+        ],
+        [
+          "synthesis",
+          "reject",
+          "completion",
+          "nonfinal_template_last",
+          "template_slot"
+        ],
+        [
+          "synthesis",
+          "reject",
+          "completion",
+          "remaining_rules_in_stratum",
+          "count"
+        ],
+        [
+          "synthesis",
+          "reject",
+          "completion",
+          "remaining_analyzed_rules",
+          "count"
+        ],
+        [
+          "synthesis",
+          "reject",
+          "validity",
+          "bound_root",
+          "none"
+        ],
+        [
+          "synthesis",
+          "reject",
+          "validity",
+          "allomorph_blocked",
+          "none"
+        ],
+        [
+          "synthesis",
+          "reject",
+          "morphology",
+          "allomorph_blocked",
+          "none"
+        ],
+        [
+          "synthesis",
+          "reject",
+          "surface",
+          "surface_mismatch",
+          "shape"
+        ],
+        [
+          "synthesis",
+          "observe",
+          "template",
+          "template_ineligible",
+          "template_slot"
+        ],
+        [
+          "analysis",
+          "observe",
+          "template",
+          "optional_slot_skipped",
+          "template_slot"
+        ],
+        [
+          "synthesis",
+          "observe",
+          "template",
+          "optional_slot_skipped",
+          "template_slot"
+        ],
+        [
+          "synthesis",
+          "reject",
+          "morphology",
+          "nonpartial_rule_prohibited_after_final_template",
+          "template_slot"
+        ],
+        [
+          "synthesis",
+          "reject",
+          "morphology",
+          "nonpartial_rule_required_after_nonfinal_template",
+          "template_slot"
+        ],
+        [
+          "synthesis",
+          "reject",
+          "validity",
+          "environment",
+          "environment"
+        ],
+        [
+          "analysis",
+          "observe",
+          "phonology",
+          "pattern_no_output",
+          "shape"
+        ],
+        [
+          "synthesis",
+          "observe",
+          "phonology",
+          "pattern_no_output",
+          "shape"
+        ],
+        [
+          "analysis",
+          "observe",
+          "morphology",
+          "pattern_no_match",
+          "shape"
+        ],
+        [
+          "synthesis",
+          "observe",
+          "morphology",
+          "pattern_no_match",
+          "shape"
+        ],
+        [
+          "synthesis",
+          "observe",
+          "morphology",
+          "required_mpr_features",
+          "features"
+        ],
+        [
+          "synthesis",
+          "observe",
+          "morphology",
+          "excluded_mpr_features",
+          "features"
+        ],
+        [
+          "synthesis",
+          "observe",
+          "phonology",
+          "required_mpr_features",
+          "features"
+        ],
+        [
+          "synthesis",
+          "observe",
+          "phonology",
+          "excluded_mpr_features",
+          "features"
+        ],
+        [
+          "analysis",
+          "observe",
+          "merge",
+          "equivalent_history",
+          "merge"
+        ],
+        [
+          "synthesis",
+          "observe",
+          "merge",
+          "equivalent_history",
+          "merge"
+        ]
+      ],
+      "limits": {
+        "evidenceAllocation": "equal_rows_first_remainder",
+        "maxBytes": {
+          "default": 16777216,
+          "max": 67108864,
+          "min": 1024
+        },
+        "maxDepth": {
+          "default": 32,
+          "max": 256,
+          "min": 1,
+          "supported": true
+        },
+        "maxEvents": {
+          "default": 128,
+          "max": 4096,
+          "min": 1
+        },
+        "maxPaths": {
+          "default": 16,
+          "max": 64,
+          "min": 1
+        },
+        "rowControlBytes": 3072,
+        "runControlBytes": 4096,
+        "summaryBytes": 2048
+      },
+      "maxFeaturePathDepth": 8,
+      "modes": [
+        "lineage"
+      ],
+      "operations": [
+        "parse",
+        "batch"
+      ],
+      "options": [
+        "--trace-rejections",
+        "--trace-options",
+        "--trace-max-paths",
+        "--trace-max-depth",
+        "--trace-max-events",
+        "--trace-max-bytes"
+      ],
+      "prefilter": [
+        "off"
+      ],
+      "projections": [
+        "parse_outputs",
+        "authored_morphs",
+        "syntactic_features"
+      ],
+      "schema": "pangloss.diagnostic",
+      "schemaVersion": 2,
+      "selectors": [
+        "authored_morphs",
+        "structural_zero",
+        "syntactic_features"
+      ],
+      "unsupportedCombinations": [
+        "legacy_trace",
+        "fst",
+        "prefilter",
+        "stats",
+        "cache",
+        "stats_manifest"
+      ]
     },
-    "maxPaths": {
-     "default": 16,
-     "max": 64,
-     "min": 1
+    "whyNot": {
+      "schema": "pangloss.whynot",
+      "ids": "grammar-xml",
+      "suiteRows": true,
+      "expectGuidChoices": true,
+      "kinds": [
+        "no_morph_match",
+        "environment_unmet",
+        "required_slot_empty",
+        "feature_clash",
+        "adhoc_prohibition",
+        "other_gate",
+        "required_co_occurrence"
+      ]
     },
-    "rowControlBytes": 3072,
-    "runControlBytes": 4096,
-    "summaryBytes": 2048
-   },
-   "maxFeaturePathDepth": 8,
-   "modes": [
-    "lineage"
-   ],
-   "operations": [
-    "parse",
-    "batch"
-   ],
-   "options": [
-    "--trace-rejections",
-    "--trace-options",
-    "--trace-max-paths",
-    "--trace-max-depth",
-    "--trace-max-events",
-    "--trace-max-bytes"
-   ],
-   "prefilter": [
-    "off"
-   ],
-   "projections": [
-    "parse_outputs",
-    "authored_morphs",
-    "syntactic_features"
-   ],
-   "selectors": [
-    "authored_morphs",
-    "structural_zero",
-    "syntactic_features"
-   ],
-   "unsupportedCombinations": [
-    "legacy_trace",
-    "fst",
-    "prefilter",
-    "stats",
-    "cache",
-    "stats_manifest"
-   ]
-  },
-  "whyNot": {
-   "schema": "pangloss.whynot",
-   "schemaVersion": 2,
-   "ids": "grammar-xml",
-   "suiteRows": true,
-   "expectGuidChoices": true,
-   "kinds": [
-    "no_morph_match",
-    "environment_unmet",
-    "adhoc_prohibition"
-   ]
-  }
- },
- "commands": [
-  {
-   "name": "analyze-text",
-   "summary": "Segment text files and report per-Occurrence Language Pack evidence and per-text and corpus counts as JSON (docs/text-analysis-format.md).",
-   "hidden": false,
-   "positionals": [
-    "text-file..."
-   ],
-   "flags": [
-    {
-     "name": "--word-mem-cap-mib",
-     "takes_value": true,
-     "summary": "counted MiB of retained per-word parser state (default 100; 0 unbounded)"
+    "serveOps": {
+      "effects": {
+        "allomorphFields": [
+          "allomorphId",
+          "form",
+          "segments",
+          "formPartial"
+        ],
+        "contract": "conservative: a rule is never claimed unable to change a form without proof; unproven is unknown with a reason. notOnForm (reason no_lhs_match) means the rule's target has no match on the allomorph's own form, including across its morpheme edges, and nothing earlier can change the form: no earlier rule in application order is anything but notOnForm on it (else may_be_fed), and no affix modifies stem material. It is not 'cannot change': bleeding is not considered",
+        "edges": [
+          "left",
+          "right"
+        ],
+        "effectFields": [
+          "rule",
+          "subrule",
+          "allomorphId",
+          "edge",
+          "mayApply",
+          "reason",
+          "lhsSpans",
+          "lhs",
+          "environment",
+          "matchPattern",
+          "rhs",
+          "boundaryMarker",
+          "unprintable",
+          "nonLocal",
+          "nonLocalReasons",
+          "outputMatchPattern",
+          "outputUnprintable",
+          "outputMayBeAltered",
+          "outputMayBeAlteredReasons"
+        ],
+        "errors": [
+          "bad_request",
+          "form_not_segmentable",
+          "unknown_morpheme",
+          "ambiguous_identity",
+          "authored_identity_unavailable",
+          "internal"
+        ],
+        "limits": {
+          "defaultMaxWork": 50000000,
+          "defaultRootsPerEnvironment": 3,
+          "defaultWordTimeoutMs": 10000,
+          "maxWordTimeoutMs": 600000,
+          "rootsPerEnvironmentMax": 50
+        },
+        "listedRuleReasons": "the loader's own text for a rule that is not compiled or disabled",
+        "mayApply": [
+          "unknown",
+          "notOnForm"
+        ],
+        "nonLocalCriteria": [
+          "unboundedQuantifier",
+          "alphaAgreement",
+          "iterativeSpreading",
+          "iterativeLengthChange"
+        ],
+        "outputAlteredReasons": [
+          "nonLocal",
+          "laterRewrite",
+          "laterInsertion",
+          "wordEdgeLaterStratum",
+          "selfInteraction",
+          "laterMorphology"
+        ],
+        "outputMatchPattern": "where the rule's output sits immediately after this rule applies: the environment with the target replaced by what the rule writes (lhs unified with rhs as the engine does), as match text; hand it to match with boundaryMarker when set. Null with an outputUnprintable entry (part outputMatchPattern, typed reason) when it cannot be exact; never approximate. Later rules can change those segments or their environment: outputMayBeAltered is true when the rule is nonLocal a later rule in the same or a later stratum could rewrite a segment the pattern covers, the rule's own output can satisfy its own environment at another site (selfInteraction), or a later stratum has a morphological rule that is not a plain prefix or suffix (laterMorphology); all conservative, with outputMayBeAlteredReasons [{reason, rule}]; null when there is no pattern",
+        "reasons": [
+          "environment_unchecked",
+          "lhs_may_straddle_edge",
+          "empty_lhs_epenthesis",
+          "lhs_not_modelable",
+          "lhs_boundary",
+          "underspecified_segments",
+          "stratum_precedes_morpheme",
+          "lhs_match_budget",
+          "form_not_segmentable_in_stratum",
+          "form_partly_unmodelled",
+          "may_be_fed",
+          "no_lhs_match"
+        ],
+        "request": [
+          "morpheme",
+          "edges",
+          "rootsPerEnvironment",
+          "maxWork",
+          "wordTimeoutMs"
+        ],
+        "resultFields": [
+          "complete",
+          "stopReason",
+          "partial",
+          "morpheme",
+          "allomorphs",
+          "effects",
+          "limits"
+        ],
+        "ruleText": "lhs, environment (left _ right) and rhs are pattern text in the syntax serve match reads, printed exactly or null with an unprintable entry; matchPattern is lhs / environment, to hand match with boundaryMarker when set. A subrule is one rhs alternative; nonLocal is null for a rule that is not compiled",
+        "stopReasons": [
+          "work_limit",
+          "deadline"
+        ],
+        "unprintableParts": [
+          "lhs",
+          "environment",
+          "matchPattern",
+          "rhs",
+          "rule",
+          "outputMatchPattern"
+        ],
+        "unprintableReasons": [
+          "stratum_table_differs",
+          "segment_not_writable",
+          "segment_not_in_surface_table",
+          "boundary_not_writable",
+          "multiple_boundaries",
+          "class_not_writable",
+          "feature_value",
+          "feature_name",
+          "alpha_across_features",
+          "too_many_variables",
+          "quantifier_bounds",
+          "segments_node",
+          "anchor_position",
+          "unknown_class",
+          "rule_not_printed",
+          "metathesis",
+          "environment_not_printed",
+          "output_not_single_class",
+          "alpha_not_in_environment",
+          "boundary_rewrite",
+          "rhs_node_kind",
+          "lhs_node_kind",
+          "output_underspecified_segments"
+        ],
+        "version": 1
+      },
+      "generate": {
+        "allomorphFields": [
+          "role",
+          "entryGuid",
+          "msaGuid",
+          "allomorphId",
+          "formGuid",
+          "shape",
+          "ruleName"
+        ],
+        "batch": {
+          "extraErrorCodes": [
+            "unknown_sense",
+            "sense_not_owned_by_entry"
+          ],
+          "noneCauses": [
+            "no_stem_msa",
+            "generated_empty",
+            "cap"
+          ],
+          "note": "generate --requests only; serve refuses these fields. One input row gives one output row per root MSA and combination",
+          "requestFields": {
+            "cell": "{msas: [ref, ...] | [[ref, ...], ...]}; ref is {entryGuid, msaGuid, msaClass} of an inflectional, derivational or unclassified affix MSA (or stem); an array of refs is one combination, an array of arrays one each",
+            "maxWorkPerCombo": "integer >= 1; most work one combination may use; maxWork is the total for the whole row, shared by every combination",
+            "target": "{entryGuid (required), senseGuid?, msaGuid?}; without an msaGuid every stem MSA of the entry is generated, each row naming the msaGuid used; exclusive with request"
+          },
+          "rowFields": [
+            "status",
+            "cause",
+            "target",
+            "cellIndex",
+            "comboKey",
+            "trace"
+          ],
+          "statuses": [
+            "ok",
+            "none",
+            "error"
+          ]
+        },
+        "errorCodes": [
+          "bad_request",
+          "request_too_large",
+          "authored_identity_unavailable",
+          "unknown_entry",
+          "unknown_msa",
+          "msa_not_owned_by_entry",
+          "ambiguous_identity",
+          "unsupported_msa_class",
+          "unsupported_form_selection",
+          "unknown_form",
+          "unsupported_schema_version",
+          "internal"
+        ],
+        "limits": {
+          "generationCap": 50000000,
+          "maxSeeds": {
+            "default": 10000,
+            "max": 1000000
+          },
+          "maxTraceSteps": {
+            "default": 50000,
+            "max": 5000000
+          }
+        },
+        "morphSpanFields": [
+          "derivations",
+          "segmentCount",
+          "morphemes",
+          "unattributed"
+        ],
+        "morphemeSpanFields": [
+          "item",
+          "spans",
+          "reason",
+          "rule"
+        ],
+        "requestFields": {
+          "attestedWords": "array of strings; each surface then carries attested, true when its NFD form is in the list",
+          "attestedWordsFile": "path to a word list, one word per line; as attestedWords. At most one of the two",
+          "maxSeeds": "integer >= 1",
+          "maxTraceSteps": "integer >= 1; counts retained trace nodes across every seed",
+          "maxWork": "integer >= 1; lowers the generation cap for this request",
+          "request": "the generate --request v1 object; a root or stem morpheme may carry formGuid to run only the seeds that use that form (an affix may not)",
+          "trace": "boolean, default false; true records each surface's rule steps",
+          "wordTimeoutMs": "integer >= 0; wall-clock deadline for this request"
+        },
+        "requestSchema": 1,
+        "resultFields": [
+          "complete",
+          "stopReason",
+          "workUnits",
+          "seedChoices",
+          "traceSteps",
+          "limits",
+          "seeds"
+        ],
+        "ruleFields": [
+          "kind",
+          "id",
+          "name",
+          "guid"
+        ],
+        "seedFields": [
+          "seedKey",
+          "allomorphs",
+          "surfaces",
+          "traceTruncated"
+        ],
+        "spanFields": [
+          "segments",
+          "offsets"
+        ],
+        "spanReasons": [
+          "span_unknown_truncation",
+          "span_ambiguous_copy",
+          "span_lost_by_rule",
+          "nested_morph",
+          "compound_unsupported",
+          "repeated_morpheme",
+          "morph_not_recorded",
+          "segments_not_aligned",
+          "inserted_by_rule",
+          "no_morph_owner",
+          "unrequested_morpheme"
+        ],
+        "stepFields": [
+          "stratum",
+          "rule",
+          "input",
+          "output",
+          "subrule"
+        ],
+        "stopReasons": [
+          "seed_product_exceeds_budget",
+          "work_limit",
+          "deadline",
+          "trace_limit",
+          "seed_limit"
+        ],
+        "surfaceFields": [
+          "surface",
+          "derivations",
+          "attested",
+          "steps",
+          "stepsUnresolved",
+          "alternatives",
+          "normalized",
+          "morphSpans"
+        ],
+        "trace": true,
+        "unattributedFields": [
+          "segments",
+          "offsets",
+          "reason",
+          "rule"
+        ],
+        "version": 1
+      },
+      "inventory": {
+        "classFields": [
+          "token",
+          "name",
+          "fullName",
+          "id",
+          "kind"
+        ],
+        "classKinds": [
+          "segment",
+          "feature"
+        ],
+        "classToken": "the text between the brackets of [token] in a match pattern: the class name, else its XML id when the name is empty, repeated by an earlier class, or not writable in brackets; null when neither spelling reaches the class",
+        "errors": [
+          "bad_request",
+          "internal"
+        ],
+        "featureFields": [
+          "name",
+          "id",
+          "values"
+        ],
+        "readOnly": true,
+        "request": [
+          "maxWork",
+          "wordTimeoutMs"
+        ],
+        "stopReasons": [
+          "work_limit",
+          "deadline"
+        ],
+        "version": 1,
+        "work": "one unit per class and per feature value listed"
+      },
+      "match": {
+        "constructs": {
+          "gated": [
+            "featureValue",
+            "alphaAcrossFeatures"
+          ],
+          "supported": [
+            "naturalClass",
+            "literal",
+            "optional",
+            "repeat",
+            "wordEdge",
+            "morphemeBoundary",
+            "environment",
+            "featureBundle",
+            "alphaVariable"
+          ]
+        },
+        "defaultSegmentTest": "engine",
+        "errors": [
+          "bad_request",
+          "pattern_parse",
+          "unknown_natural_class",
+          "unknown_feature",
+          "unsupported_construct",
+          "boundary_needs_marked_input",
+          "unknown_boundary_marker",
+          "too_many_words",
+          "words_file_unreadable",
+          "pattern_compile_failed",
+          "internal"
+        ],
+        "limits": {
+          "defaultMaxMatchesPerWord": 1000,
+          "defaultMaxWords": 100000,
+          "defaultMaxWork": 50000000,
+          "defaultWordTimeoutMs": 10000,
+          "maxMatchesPerWord": 100000,
+          "maxMatchesTotal": 1000000,
+          "maxPatternBytes": 4096,
+          "maxWordTimeoutMs": 600000,
+          "maxWords": 1000000
+        },
+        "offsets": "utf8ByteOffsetsInNfdText",
+        "request": [
+          "pattern",
+          "words",
+          "wordsFile",
+          "boundaryMarker",
+          "boundaryMarkers",
+          "maxWords",
+          "maxMatchesPerWord",
+          "maxWork",
+          "wordTimeoutMs",
+          "segmentTest"
+        ],
+        "segmentTests": [
+          "engine",
+          "identity"
+        ],
+        "statuses": [
+          "ok",
+          "unsegmentable",
+          "incomplete"
+        ],
+        "stopReasons": [
+          "match_cap",
+          "total_match_cap",
+          "work_limit",
+          "deadline"
+        ],
+        "version": 1,
+        "wordReasons": [
+          "no_character_definition",
+          "boundary_in_unmarked_word",
+          "unexpected_boundary"
+        ],
+        "zeroWidth": "reported: a pattern that can match the empty string reports an empty match at every position its anchors allow"
+      },
+      "parse": {
+        "defaultRuleCosts": false,
+        "defaultRuleTrace": false,
+        "defaultTraceDetails": false,
+        "request": [
+          "id",
+          "op",
+          "word",
+          "traceDetails",
+          "ruleTrace",
+          "ruleCosts"
+        ],
+        "ruleCosts": "true or a positive integer N (true is 8): the response gains a top-level ruleCosts object listing the N objects that reserved the most work steps for this word, with the unattributed remainder; it works on a word the parser stops on. It runs the parse with a stats collector, which does not change workSteps; with traceDetails false and no ruleTrace the parse stays untraced",
+        "ruleTrace": "with traceDetails false, the JSON rule-trace tree is appended to result only when ruleTrace is true; it is neither built nor sent otherwise. traceDetails true ignores ruleTrace"
+      }
     },
-    {
-     "name": "--profile",
-     "takes_value": true,
-     "summary": "the Segmentation profile: a writing-system .ldml or a JSON profile (required)"
-    },
-    {
-     "name": "--pack",
-     "takes_value": true,
-     "summary": "<language>=<grammar>: a Language Pack to check every Occurrence against; repeatable, one per language"
-    },
-    {
-     "name": "--work-cap",
-     "takes_value": true,
-     "summary": "N or \"unbounded\"; the work steps one word may spend in each pack (default: 5000000000)"
-    },
-    {
-     "name": "--word-timeout-ms",
-     "takes_value": true,
-     "summary": "wall-clock deadline per word and pack; a search it stops is reported incomplete"
-    },
-    {
-     "name": "--max-checked-occurrences",
-     "takes_value": true,
-     "summary": "check at most N Occurrences over all texts; the rest are reported unattempted"
-    },
-    {
-     "name": "--max-alternatives",
-     "takes_value": true,
-     "summary": "Segmentation alternatives kept per Occurrence (default: 16); more is reported incomplete"
-    },
-    {
-     "name": "--all-readings",
-     "takes_value": false,
-     "summary": "also enumerate alternatives for an Occurrence whose primary split is already analysed"
+    "error": {
+      "schema": "pangloss.error",
+      "schemaVersion": 1,
+      "sharedCodes": [
+        "usage",
+        "missing_prerequisite",
+        "grammar_load_failed",
+        "bad_request",
+        "internal"
+      ]
     }
-   ]
   },
-  {
-   "name": "batch",
-   "summary": "Parse every word in a word list against a grammar and write a batch TSV.",
-   "hidden": false,
-   "positionals": [
-    "grammar",
-    "words.txt",
-    "out.tsv"
-   ],
-   "flags": [
+  "commands": [
     {
-     "name": "--trace-rejections",
-     "takes_value": true,
-     "summary": "write a bounded rejection diagnostic JSONL artifact"
+      "name": "analyze-text",
+      "summary": "Segment text files and report per-Occurrence Language Pack evidence and per-text and corpus counts as JSON (docs/text-analysis-format.md).",
+      "hidden": false,
+      "positionals": [
+        "text-file..."
+      ],
+      "flags": [
+        {
+          "name": "--word-mem-cap-mib",
+          "takes_value": true,
+          "summary": "counted MiB of retained per-word parser state (default 100; 0 unbounded)",
+          "valueType": "integerOrUnbounded",
+          "default": "100",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--profile",
+          "takes_value": true,
+          "summary": "the Segmentation profile: a writing-system .ldml or a JSON profile (required)",
+          "valueType": "path",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--pack",
+          "takes_value": true,
+          "summary": "<language>=<grammar>: a Language Pack to check every Occurrence against; repeatable, one per language",
+          "valueType": "string",
+          "valueForm": "required",
+          "repeatable": true,
+          "level": "experimental"
+        },
+        {
+          "name": "--dictionary",
+          "takes_value": true,
+          "summary": "<language>=<prefix>: a Dictionary pack (<prefix>.aff, .dic and .pgdict.json) to check every Occurrence against; repeatable",
+          "valueType": "string",
+          "valueForm": "required",
+          "repeatable": true,
+          "level": "experimental"
+        },
+        {
+          "name": "--max-suggestion-chars",
+          "takes_value": true,
+          "summary": "longest rejected form, in characters, that is searched for suggestions (default 64); longer is incomplete",
+          "valueType": "integer",
+          "default": "64",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--work-cap",
+          "takes_value": true,
+          "summary": "N or \"unbounded\"; the work steps one word may spend in each pack (default: 5000000000)",
+          "valueType": "integerOrUnbounded",
+          "default": "5000000000",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--word-timeout-ms",
+          "takes_value": true,
+          "summary": "wall-clock deadline per word and pack; a search it stops is reported incomplete",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--max-checked-occurrences",
+          "takes_value": true,
+          "summary": "check at most N Occurrences over all texts; the rest are reported unattempted",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--max-alternatives",
+          "takes_value": true,
+          "summary": "Segmentation alternatives kept per Occurrence (default: 16); more is reported incomplete",
+          "valueType": "integer",
+          "default": "16",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--all-readings",
+          "takes_value": false,
+          "summary": "also enumerate alternatives for an Occurrence whose primary split is already analysed",
+          "valueForm": "none",
+          "repeatable": false,
+          "level": "experimental"
+        }
+      ],
+      "level": "experimental",
+      "outputSchema": [
+        {
+          "schema": "pangloss.text-analysis",
+          "schemaVersion": 3,
+          "form": "json"
+        }
+      ],
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "ran; an honest non-answer (a capped, timed-out or unknown result) is still 0, with the verdict in the output"
+        },
+        {
+          "code": 1,
+          "meaning": "ran and failed, or refused the request; the message is on stderr"
+        },
+        {
+          "code": 2,
+          "meaning": "usage error: unknown or repeated flag, missing or bad value, wrong argument count"
+        }
+      ]
     },
     {
-     "name": "--trace-options",
-     "takes_value": true,
-     "summary": "versioned rejection trace request metadata"
+      "name": "batch",
+      "summary": "Parse every word in a word list against a grammar and write a batch TSV.",
+      "hidden": false,
+      "positionals": [
+        "grammar",
+        "words.txt"
+      ],
+      "flags": [
+        {
+          "name": "--out",
+          "takes_value": true,
+          "summary": "the batch TSV path (default stdout); --start resumes by appending to it, so it needs --out",
+          "valueType": "path",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--trace-rejections",
+          "takes_value": true,
+          "summary": "write a bounded rejection diagnostic JSONL artifact",
+          "valueType": "path",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--trace-options",
+          "takes_value": true,
+          "summary": "versioned rejection trace request metadata",
+          "valueType": "string",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--trace-max-paths",
+          "takes_value": true,
+          "summary": "maximum retained witnesses per row (default 16)",
+          "valueType": "integer",
+          "default": "16",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--trace-max-depth",
+          "takes_value": true,
+          "summary": "maximum retained lineage edges per witness (default 32)",
+          "valueType": "integer",
+          "default": "32",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--trace-max-events",
+          "takes_value": true,
+          "summary": "maximum retained events per row (default 128)",
+          "valueType": "integer",
+          "default": "128",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--trace-max-bytes",
+          "takes_value": true,
+          "summary": "maximum encoded evidence bytes per invocation (default 16 MiB)",
+          "valueType": "integer",
+          "default": "16777216",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--engine",
+          "takes_value": true,
+          "summary": "hc|fst (default hc); adds JSON completion metadata; fst needs foma-tools, --threads 1, --work-cap unbounded, --word-mem-cap-mib 0 and --capture-cap-mib unbounded; no fallback; FST has no per-word deadline or process RSS bound: use an external watchdog with a deadline and memory ceiling",
+          "valueType": "enum",
+          "enum": [
+            "hc",
+            "fst"
+          ],
+          "default": "hc",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--word-mem-cap-mib",
+          "takes_value": true,
+          "summary": "counted MiB of retained per-word parser state (default 100; 0 unbounded); writes MEMCAP when reached",
+          "valueType": "integerOrUnbounded",
+          "default": "100",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--work-cap",
+          "takes_value": true,
+          "summary": "N or \"unbounded\"; the work steps one word may spend in analysis (default: 5000000000); confirmation may spend one sixteenth more",
+          "valueType": "integerOrUnbounded",
+          "default": "5000000000",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--capture-cap-mib",
+          "takes_value": true,
+          "summary": "N or \"unbounded\"; MiB of affix-matching capture state one word may hold at once (default: 256); a word that reaches it writes a MEMCAP row",
+          "valueType": "integerOrUnbounded",
+          "default": "256",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--word-timeout-ms",
+          "takes_value": true,
+          "summary": "wall-clock deadline per word, independent of --work-cap",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--threads",
+          "takes_value": true,
+          "summary": "thread count; 1 keeps the crash-resumable sequential writer",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--start",
+          "takes_value": true,
+          "summary": "0-based resume index; skips already-completed words and appends to <out.tsv>",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--analyses",
+          "takes_value": true,
+          "summary": "write FieldWorks ParseAnalysis JSONL rows to this sidecar path",
+          "valueType": "path",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--morph-spans",
+          "takes_value": false,
+          "summary": "add per-morph surface spans (morphSpans) to each --analyses reading; requires --analyses, off the prefilter, stats and fst paths",
+          "valueForm": "none",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--retire",
+          "takes_value": true,
+          "summary": "comma-separated entry or allomorph guids: what-if-retire; parse with them deleted in memory and write one pangloss.retire row per word to --retire-out; needs a .fwdata, .fwbackup or snapshot .json grammar",
+          "valueType": "guidList",
+          "valueForm": "required",
+          "repeatable": true,
+          "level": "stable"
+        },
+        {
+          "name": "--retire-out",
+          "takes_value": true,
+          "summary": "the pangloss.retire JSONL report path for --retire; no batch TSV is written",
+          "valueType": "path",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--without",
+          "takes_value": true,
+          "summary": "comma-separated guids of lexical entries, allomorphs, phonological rules, compound rules, affix templates or ad hoc co-occurrence rules to leave out: parse as if they were deleted from the grammar; a template slot or any other object, or an unknown guid, is an error naming its kind; needs a .fwdata, .fwbackup or snapshot .json grammar",
+          "valueType": "guidList",
+          "valueForm": "required",
+          "repeatable": true,
+          "level": "stable"
+        },
+        {
+          "name": "--query-fields",
+          "takes_value": false,
+          "summary": "add readingCount, a typed failure, and per-morph entry and signature (plus a reading signature) to each --analyses row; requires --analyses",
+          "valueForm": "none",
+          "repeatable": false,
+          "level": "frozen"
+        },
+        {
+          "name": "--result-cache",
+          "takes_value": true,
+          "summary": "<dir>|auto: replay rows of an unchanged grammar, options and word from a size-capped cache; requires --analyses, refuses --stats, --cache, --partials, --start, --prefilter, --engine, --cost-column, --phase-marks and --trace-*; refuses an <out.tsv> or --analyses path that is the grammar or word list; keyed by the grammar bytes and the running executable's bytes",
+          "valueType": "string",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--result-cache-max-mib",
+          "takes_value": true,
+          "summary": "cache size bound in MiB (default 256); least recently used grammars are evicted",
+          "valueType": "integer",
+          "default": "256",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--guess",
+          "takes_value": true,
+          "summary": "retry an out-of-lexicon empty analysis via the lexical-pattern guesser; =false turns it off; overrides the project's <HC><GuessRoots> (default true), which applies when the flag is absent",
+          "valueType": "boolean",
+          "valueForm": "optional",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--partials",
+          "takes_value": true,
+          "summary": "append up to K same-pass rejection summaries as JSON (K=1..3); requires --prefilter off",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--work-columns",
+          "takes_value": false,
+          "summary": "append each word's work_steps (its deterministic work) to its TSV row",
+          "valueForm": "none",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--cost-column",
+          "takes_value": false,
+          "summary": "append each word's work_steps and then its fixed-weight parse cost, the last field; compare two runs with cost-compare",
+          "valueForm": "none",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--no-flush",
+          "takes_value": false,
+          "summary": "with --threads 1, keep rows buffered instead of flushing after each word; same file at exit, no crash-resume; for instruction counting",
+          "valueForm": "none",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--phase-marks",
+          "takes_value": false,
+          "summary": "with --threads 1, start and join a spinning thread before the first word and after the last, so a PMC trace can count the parse apart from the grammar load; for instruction-compare",
+          "valueForm": "none",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--stats",
+          "takes_value": false,
+          "summary": "record batch statistics in the stats cache (full profile by default)",
+          "valueForm": "none",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--stats-profile",
+          "takes_value": true,
+          "summary": "full|word-only (requires --stats); word-only records per-word timing, work and outcomes, omitting object, gate and prune counters",
+          "valueType": "enum",
+          "enum": [
+            "full",
+            "word-only"
+          ],
+          "default": "full",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--cache-pack",
+          "takes_value": false,
+          "summary": "compress facts at rest, leaving word rows directly readable (requires full stats)",
+          "valueForm": "none",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--stats-compact",
+          "takes_value": false,
+          "summary": "retain object totals without allomorph/stratum dimensions (requires full stats)",
+          "valueForm": "none",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--cache",
+          "takes_value": true,
+          "summary": "stats cache path override (with --stats)",
+          "valueType": "path",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--stats-manifest",
+          "takes_value": true,
+          "summary": "publish a frozen stats-run manifest after the stats cache commits",
+          "valueType": "path",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--always-enforce-final-templates",
+          "takes_value": true,
+          "summary": "enforce template order even where partial-rule rescue would allow interleaving; =false turns it off; overrides the project's <HC><MakePartialsFinal>, which applies when the flag is absent",
+          "valueType": "boolean",
+          "valueForm": "optional",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--prefilter",
+          "takes_value": true,
+          "summary": "auto|on|off (default off); on is a verification and measurement mode: no warm-up, calibration, budget or minimum batch length, every stage that is valid for the grammar runs on every word (a stage that is not valid is off with its reason) and the whole construction is paid whatever the batch length; auto lets a load-time calibration decide whether a rule-admission filter and a tiled whole-word test, built from the grammar, narrow each word's parse; needs the foma-tools build feature (auto and on); refused with --stats and --word-timeout-ms; --work-columns and --cost-column give the work the selected pipeline spent; prints PREFILTER and PREFILTER-TOTAL lines on stderr; the gate prices parses in full parser work (auto and on turn the cost meter on, with or without --cost-column, so the decision line is the same either way; auto turns it off again after the calibration unless --cost-column is given); analyses equal off on every word whose parse completes in both modes, and a word that is incomplete in either mode (work cap, capture cap) can have a different partial list; batches under 512 words stay plain",
+          "valueType": "enum",
+          "enum": [
+            "auto",
+            "on",
+            "off"
+          ],
+          "default": "off",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        }
+      ],
+      "level": "stable",
+      "outputSchema": [
+        {
+          "schema": "pangloss.batch-tsv",
+          "schemaVersion": 5,
+          "form": "tsv"
+        },
+        {
+          "schema": "pangloss.parse-analysis",
+          "schemaVersion": 1,
+          "form": "jsonl"
+        },
+        {
+          "schema": "pangloss.diagnostic",
+          "schemaVersion": 2,
+          "form": "jsonl"
+        },
+        {
+          "schema": "pangloss.retire",
+          "schemaVersion": 2,
+          "form": "jsonl"
+        },
+        {
+          "schema": "pangloss.batch-stats-manifest",
+          "schemaVersion": 3,
+          "form": "json"
+        }
+      ],
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "ran; an honest non-answer (a capped, timed-out or unknown result) is still 0, with the verdict in the output"
+        },
+        {
+          "code": 1,
+          "meaning": "ran and failed, or refused the request; the message is on stderr"
+        },
+        {
+          "code": 2,
+          "meaning": "usage error: unknown or repeated flag, missing or bad value, wrong argument count"
+        }
+      ],
+      "example": "pangloss batch grammar.xml words.txt --out out.tsv --threads 4"
     },
     {
-     "name": "--trace-max-paths",
-     "takes_value": true,
-     "summary": "maximum retained witnesses per row (default 16)"
+      "name": "cost-compare",
+      "summary": "Compare two `batch --cost-column` runs of one word list: better, worse or no clear change, independent of machine load.",
+      "hidden": false,
+      "positionals": [
+        "before.tsv",
+        "after.tsv"
+      ],
+      "flags": [
+        {
+          "name": "--json",
+          "takes_value": false,
+          "summary": "print the comparison as one JSON object",
+          "valueForm": "none",
+          "repeatable": false,
+          "level": "experimental"
+        }
+      ],
+      "level": "experimental",
+      "outputSchema": [
+        {
+          "schema": "pangloss.cost-compare",
+          "schemaVersion": 1,
+          "form": "json"
+        }
+      ],
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "ran; an honest non-answer (a capped, timed-out or unknown result) is still 0, with the verdict in the output"
+        },
+        {
+          "code": 1,
+          "meaning": "ran and failed, or refused the request; the message is on stderr"
+        },
+        {
+          "code": 2,
+          "meaning": "usage error: unknown or repeated flag, missing or bad value, wrong argument count"
+        },
+        {
+          "code": 3,
+          "meaning": "a prerequisite is missing: an earlier step's output the command needs is absent"
+        }
+      ],
+      "errorCodes": [
+        "usage",
+        "missing_prerequisite",
+        "internal"
+      ]
     },
     {
-     "name": "--trace-max-depth",
-     "takes_value": true,
-     "summary": "maximum retained lineage edges per witness (default 32)"
+      "name": "readings-histogram",
+      "summary": "Count the words of a `batch` TSV by how many Readings each has (0, 1, 2, ...); words that did not finish ok are counted apart.",
+      "hidden": false,
+      "positionals": [
+        "batch.tsv"
+      ],
+      "flags": [
+        {
+          "name": "--json",
+          "takes_value": false,
+          "summary": "print the histogram as one JSON object",
+          "valueForm": "none",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--grammar",
+          "takes_value": true,
+          "summary": "also report each Reading's kinds of object (lex_entry, morph_rule, guessed_root, unresolved) and how each later Reading differs from the first entry of the sorted signature (not the first parse); the grammar must be the one the batch ran",
+          "valueType": "path",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--limit",
+          "takes_value": true,
+          "summary": "with --grammar, list at most N words that have several Readings (default 100); the counts always cover every word",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        }
+      ],
+      "level": "experimental",
+      "outputSchema": [
+        {
+          "schema": "pangloss.readings-histogram",
+          "schemaVersion": 1,
+          "form": "json"
+        }
+      ],
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "ran; an honest non-answer (a capped, timed-out or unknown result) is still 0, with the verdict in the output"
+        },
+        {
+          "code": 1,
+          "meaning": "ran and failed, or refused the request; the message is on stderr"
+        },
+        {
+          "code": 2,
+          "meaning": "usage error: unknown or repeated flag, missing or bad value, wrong argument count"
+        }
+      ],
+      "errorCodes": [
+        "usage",
+        "grammar_load_failed",
+        "bad_request",
+        "internal"
+      ]
     },
     {
-     "name": "--trace-max-events",
-     "takes_value": true,
-     "summary": "maximum retained events per row (default 128)"
+      "name": "generate",
+      "summary": "Generate from HC XML MorphemeId selectors, an exact FieldWorks entry/MSA request, or a JSONL batch of such requests (`--requests`); a request lists morphemes in generation order, not surface order.",
+      "hidden": false,
+      "positionals": [
+        "grammar",
+        "root-morpheme-id?",
+        "other-morpheme-id..."
+      ],
+      "flags": [
+        {
+          "name": "--request",
+          "takes_value": true,
+          "summary": "versioned exact FieldWorks entry/MSA JSON request; a formGuid on the root or a stem morpheme runs only the seeds using that form, on an affix it is refused",
+          "valueType": "path",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--requests",
+          "takes_value": true,
+          "summary": "JSONL file of `serve` generate requests (`-` reads stdin); one response row per line on stdout, in order; a bad line is an error row and the batch continues",
+          "valueType": "path",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--attested",
+          "takes_value": true,
+          "summary": "with --requests: a word list, one word per line; every surface in every row gets attested true/false (NFD comparison) unless the row sends its own attestedWords or attestedWordsFile",
+          "valueType": "path",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--out",
+          "takes_value": true,
+          "summary": "with --requests: write every row to this JSONL file and print only a bounded summary (counts per status and cause, the first none rows, the out path, and complete:false with how to resume when capped); without it rows go to stdout",
+          "valueType": "path",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--append",
+          "takes_value": false,
+          "summary": "with --out: append to the file instead of replacing it, to extend a capped run",
+          "valueForm": "none",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--max-rows",
+          "takes_value": true,
+          "summary": "with --requests: stop after the input line that brings the rows written to N or more, when input remains; the summary gives nextLine",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--start-line",
+          "takes_value": true,
+          "summary": "with --requests: skip input lines before this 1-based line, to resume a capped run",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--trace-all",
+          "takes_value": false,
+          "summary": "with --requests: every `target` row carries trace and per-surface rule steps, not only its none rows",
+          "valueForm": "none",
+          "repeatable": false,
+          "level": "experimental"
+        }
+      ],
+      "level": "stable",
+      "outputSchema": [
+        {
+          "schema": "pangloss.generate-rows",
+          "schemaVersion": 1,
+          "form": "jsonl"
+        }
+      ],
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "ran; an honest non-answer (a capped, timed-out or unknown result) is still 0, with the verdict in the output"
+        },
+        {
+          "code": 1,
+          "meaning": "ran and failed, or refused the request; the message is on stderr"
+        },
+        {
+          "code": 2,
+          "meaning": "usage error: unknown or repeated flag, missing or bad value, wrong argument count"
+        }
+      ]
     },
     {
-     "name": "--engine",
-     "takes_value": true,
-     "summary": "hc|fst (default hc); adds JSON completion metadata; fst needs foma-tools, --threads 1, --work-cap unbounded, --word-mem-cap-mib 0 and --capture-cap-mib unbounded; no fallback; FST has no per-word deadline or process RSS bound: use an external watchdog with a deadline and memory ceiling"
+      "name": "parse",
+      "summary": "Parse, and optionally trace/gloss/realize, a single word against a grammar.",
+      "hidden": false,
+      "positionals": [
+        "grammar",
+        "word"
+      ],
+      "flags": [
+        {
+          "name": "--without",
+          "takes_value": true,
+          "summary": "comma-separated guids of lexical entries, allomorphs, phonological rules, compound rules, affix templates or ad hoc co-occurrence rules to leave out: parse as if they were deleted from the grammar; a template slot or any other object, or an unknown guid, is an error naming its kind; needs a .fwdata, .fwbackup or snapshot .json grammar",
+          "valueType": "guidList",
+          "valueForm": "required",
+          "repeatable": true,
+          "level": "stable"
+        },
+        {
+          "name": "--trace-rejections",
+          "takes_value": true,
+          "summary": "write a bounded rejection diagnostic JSONL artifact",
+          "valueType": "path",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--trace-options",
+          "takes_value": true,
+          "summary": "versioned rejection trace request metadata",
+          "valueType": "string",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--trace-max-paths",
+          "takes_value": true,
+          "summary": "maximum retained witnesses per row (default 16)",
+          "valueType": "integer",
+          "default": "16",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--trace-max-depth",
+          "takes_value": true,
+          "summary": "maximum retained lineage edges per witness (default 32)",
+          "valueType": "integer",
+          "default": "32",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--trace-max-events",
+          "takes_value": true,
+          "summary": "maximum retained events per row (default 128)",
+          "valueType": "integer",
+          "default": "128",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--trace-max-bytes",
+          "takes_value": true,
+          "summary": "maximum encoded evidence bytes per invocation (default 16 MiB)",
+          "valueType": "integer",
+          "default": "16777216",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--word-mem-cap-mib",
+          "takes_value": true,
+          "summary": "counted MiB of retained per-word parser state (default 100; 0 unbounded)",
+          "valueType": "integerOrUnbounded",
+          "default": "100",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--work-cap",
+          "takes_value": true,
+          "summary": "N|unbounded; the work steps one word may spend in analysis (default 5000000000); confirmation may spend one sixteenth more",
+          "valueType": "integerOrUnbounded",
+          "default": "5000000000",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--word-timeout-ms",
+          "takes_value": true,
+          "summary": "bound HC word search wall-clock time",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--trace",
+          "takes_value": true,
+          "summary": "trace to stdout, or to a file with --trace=<file>",
+          "valueType": "path",
+          "valueForm": "optional",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--json",
+          "takes_value": false,
+          "summary": "write the trace as JSON instead of text (requires --trace)",
+          "valueForm": "none",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--rule-costs",
+          "takes_value": true,
+          "summary": "[=N]; print a ruleCosts: JSON line after the parse line: the N (default 8) objects that reserved the most work steps, so a word the parser stops on shows which rule spent the budget",
+          "valueType": "integer",
+          "default": "8",
+          "valueForm": "optional",
+          "repeatable": false,
+          "level": "frozen"
+        },
+        {
+          "name": "--trace-details",
+          "takes_value": false,
+          "summary": "emit the opt-in Try-a-Word-style JSON envelope (requires --trace and --json)",
+          "valueForm": "none",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--gloss",
+          "takes_value": false,
+          "summary": "print a Leipzig gloss line per analysis",
+          "valueForm": "none",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--natural-gloss",
+          "takes_value": true,
+          "summary": "eng; print a natural-language realization line per analysis",
+          "valueType": "enum",
+          "enum": [
+            "eng"
+          ],
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--realize-map",
+          "takes_value": true,
+          "summary": "explicit --natural-gloss sidecar map path override",
+          "valueType": "path",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--guess",
+          "takes_value": true,
+          "summary": "retry an out-of-lexicon empty analysis via the lexical-pattern guesser; =false turns it off; overrides the project's <HC><GuessRoots> (default true), which applies when the flag is absent",
+          "valueType": "boolean",
+          "valueForm": "optional",
+          "repeatable": false,
+          "level": "stable"
+        }
+      ],
+      "level": "stable",
+      "outputSchema": [
+        {
+          "schema": "pangloss.trace",
+          "schemaVersion": 1,
+          "form": "json"
+        },
+        {
+          "schema": "pangloss.trace-details",
+          "schemaVersion": 7,
+          "form": "json"
+        },
+        {
+          "schema": "pangloss.diagnostic",
+          "schemaVersion": 2,
+          "form": "jsonl"
+        }
+      ],
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "ran; an honest non-answer (a capped, timed-out or unknown result) is still 0, with the verdict in the output"
+        },
+        {
+          "code": 1,
+          "meaning": "ran and failed, or refused the request; the message is on stderr"
+        },
+        {
+          "code": 2,
+          "meaning": "usage error: unknown or repeated flag, missing or bad value, wrong argument count"
+        }
+      ],
+      "errorCodes": [
+        "usage",
+        "grammar_load_failed",
+        "bad_request",
+        "internal"
+      ],
+      "example": "pangloss parse grammar.xml walked"
     },
     {
-     "name": "--word-mem-cap-mib",
-     "takes_value": true,
-     "summary": "counted MiB of retained per-word parser state (default 100; 0 unbounded); writes MEMCAP when reached"
+      "name": "why-not",
+      "summary": "Explain why a word is not parsed along given morph candidates: the first failing constraint, typed; or run a JSONL suite of such queries (`why-not <grammar> <queries.jsonl> [--out <output.jsonl>]`).",
+      "hidden": false,
+      "positionals": [
+        "grammar",
+        "word|queries.jsonl"
+      ],
+      "flags": [
+        {
+          "name": "--out",
+          "takes_value": true,
+          "summary": "the suite form only: write the answer lines (JSONL) to this path (default stdout)",
+          "valueType": "path",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--expect",
+          "takes_value": true,
+          "summary": "one candidate, repeatable: grammar.xml morpheme ids (NCNames, so no `,`, `|` or `@`) in surface order, `,` between positions, `|` between choices at a position; an id several morphemes share is refused, use --expect-guid",
+          "valueType": "string",
+          "valueForm": "required",
+          "repeatable": true,
+          "level": "stable"
+        },
+        {
+          "name": "--allomorphs",
+          "takes_value": true,
+          "summary": "pin allomorphs by grammar.xml allomorph id: `a1,,a3|a4` gives one id per choice of the preceding --expect, an empty token leaving that choice unpinned",
+          "valueType": "string",
+          "valueForm": "required",
+          "repeatable": true,
+          "level": "stable"
+        },
+        {
+          "name": "--expect-guid",
+          "takes_value": true,
+          "summary": "one candidate by FieldWorks identity, repeatable: entryGuid:msaGuid per choice, same `,` and `|` shape",
+          "valueType": "string",
+          "valueForm": "required",
+          "repeatable": true,
+          "level": "stable"
+        },
+        {
+          "name": "--expect-json",
+          "takes_value": true,
+          "summary": "file or - : a JSON array of candidates, each an array of positions, each an array of {morpheme, guid?} choices",
+          "valueType": "path",
+          "valueForm": "required",
+          "repeatable": true,
+          "level": "stable"
+        },
+        {
+          "name": "--json",
+          "takes_value": false,
+          "summary": "write the pangloss.whynot report (docs/formats/why-not.md)",
+          "valueForm": "none",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--work-cap",
+          "takes_value": true,
+          "summary": "N|unbounded: bound the parser work spent on each concrete morph sequence; a hit answers unknown with stop work_cap",
+          "valueType": "integerOrUnbounded",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--word-timeout-ms",
+          "takes_value": true,
+          "summary": "bound the time spent on each concrete morph sequence; a hit answers unknown with stop deadline",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        }
+      ],
+      "level": "stable",
+      "outputSchema": [
+        {
+          "schema": "pangloss.whynot",
+          "schemaVersion": 2,
+          "form": "json"
+        },
+        {
+          "schema": "pangloss.whynot-rows",
+          "schemaVersion": 1,
+          "form": "jsonl"
+        }
+      ],
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "ran; an honest non-answer (a capped, timed-out or unknown result) is still 0, with the verdict in the output"
+        },
+        {
+          "code": 1,
+          "meaning": "ran and failed, or refused the request; the message is on stderr"
+        },
+        {
+          "code": 2,
+          "meaning": "usage error: unknown or repeated flag, missing or bad value, wrong argument count"
+        }
+      ],
+      "errorCodes": [
+        "usage",
+        "grammar_load_failed",
+        "bad_request",
+        "internal"
+      ],
+      "example": "pangloss why-not grammar.xml walked --expect w1,s1 --json"
     },
     {
-     "name": "--work-cap",
-     "takes_value": true,
-     "summary": "N or \"unbounded\"; the work steps one word may spend in analysis (default: 5000000000); confirmation may spend one sixteenth more"
+      "name": "serve",
+      "summary": "Long-lived parser: load a project once, then answer line-delimited JSON requests on stdin: ops parse, generate, inventory, match, effects, shadowedAllomorphs, health and shutdown (protocol in docs/formats/serve-protocol.md).",
+      "hidden": false,
+      "positionals": [],
+      "flags": [
+        {
+          "name": "--word-mem-cap-mib",
+          "takes_value": true,
+          "summary": "counted MiB of retained per-word parser state (default 100; 0 unbounded)",
+          "valueType": "integerOrUnbounded",
+          "default": "100",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--project",
+          "takes_value": true,
+          "summary": "the .fwdata project or pg-snapshot .json to load and compile once (required)",
+          "valueType": "path",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--work-cap",
+          "takes_value": true,
+          "summary": "N|unbounded; the work steps one word may spend in analysis (default 5000000000); confirmation may spend one sixteenth more",
+          "valueType": "integerOrUnbounded",
+          "default": "5000000000",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--word-timeout-ms",
+          "takes_value": true,
+          "summary": "bound HC word search wall-clock time per word",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--guess",
+          "takes_value": true,
+          "summary": "force the root guesser on, or off with =false, as `parse --guess`",
+          "valueType": "boolean",
+          "valueForm": "optional",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--timing",
+          "takes_value": false,
+          "summary": "add phase timings (import, compile on the ready line; parse, render on each result)",
+          "valueForm": "none",
+          "repeatable": false,
+          "level": "stable"
+        }
+      ],
+      "level": "stable",
+      "outputSchema": [
+        {
+          "schema": "pangloss.serve",
+          "schemaVersion": 3,
+          "form": "jsonl"
+        },
+        {
+          "schema": "pangloss.diagnostic",
+          "schemaVersion": 2,
+          "form": "jsonl"
+        }
+      ],
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "ran; an honest non-answer (a capped, timed-out or unknown result) is still 0, with the verdict in the output"
+        },
+        {
+          "code": 1,
+          "meaning": "ran and failed, or refused the request; the message is on stderr"
+        },
+        {
+          "code": 2,
+          "meaning": "usage error: unknown or repeated flag, missing or bad value, wrong argument count"
+        }
+      ],
+      "errorCodes": [
+        "usage",
+        "grammar_load_failed",
+        "bad_request",
+        "internal"
+      ],
+      "example": "pangloss serve --project project.fwdata"
     },
     {
-     "name": "--capture-cap-mib",
-     "takes_value": true,
-     "summary": "N or \"unbounded\"; MiB of affix-matching capture state one word may hold at once (default: 256); a word that reaches it writes a MEMCAP row"
+      "name": "import",
+      "summary": "Import a FieldWorks .fwdata project into a pg-snapshot JSON file.",
+      "hidden": false,
+      "positionals": [
+        "project.fwdata"
+      ],
+      "flags": [
+        {
+          "name": "--out",
+          "takes_value": true,
+          "summary": "write the snapshot JSON to this path (default stdout)",
+          "valueType": "path",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        }
+      ],
+      "level": "stable",
+      "outputSchema": [
+        {
+          "schema": "pangloss.snapshot",
+          "schemaVersion": 3,
+          "form": "json"
+        }
+      ],
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "ran; an honest non-answer (a capped, timed-out or unknown result) is still 0, with the verdict in the output"
+        },
+        {
+          "code": 1,
+          "meaning": "ran and failed, or refused the request; the message is on stderr"
+        },
+        {
+          "code": 2,
+          "meaning": "usage error: unknown or repeated flag, missing or bad value, wrong argument count"
+        }
+      ],
+      "example": "pangloss import project.fwdata --out snapshot.json"
     },
     {
-     "name": "--word-timeout-ms",
-     "takes_value": true,
-     "summary": "wall-clock deadline per word, independent of --work-cap"
+      "name": "export-hc-xml",
+      "summary": "Write the HermitCrab XML the C# loader reads for a pg-snapshot JSON file; refuses what the XML cannot express.",
+      "hidden": false,
+      "positionals": [
+        "snapshot.json"
+      ],
+      "flags": [
+        {
+          "name": "--out",
+          "takes_value": true,
+          "summary": "write the XML to this new path instead of stdout; an existing file is never replaced",
+          "valueType": "path",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--json",
+          "takes_value": false,
+          "summary": "write one pangloss.export-hc-xml result object to stdout (needs --out); refusals are listed in it",
+          "valueForm": "none",
+          "repeatable": false,
+          "level": "experimental"
+        }
+      ],
+      "level": "experimental",
+      "outputSchema": [
+        {
+          "schema": "pangloss.export-hc-xml",
+          "schemaVersion": 1,
+          "form": "json"
+        }
+      ],
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "ran; an honest non-answer (a capped, timed-out or unknown result) is still 0, with the verdict in the output"
+        },
+        {
+          "code": 1,
+          "meaning": "failed or refused; the reasons are on stderr, and in the --json error document's `detail` when a refusal"
+        },
+        {
+          "code": 2,
+          "meaning": "usage error: unknown or repeated flag, missing or bad value, wrong argument count"
+        }
+      ],
+      "errorCodes": [
+        "usage",
+        "bad_request",
+        "snapshot_unreadable",
+        "snapshot_invalid",
+        "output_unwritable",
+        "adhoc_prohibitions_unsupported",
+        "affix_process_unsupported",
+        "affix_without_form",
+        "alpha_variables_unsupported",
+        "boundary_without_grapheme",
+        "complex_features_unsupported",
+        "compound_rules_unsupported",
+        "context_boundary_unknown",
+        "context_class_unknown",
+        "context_phoneme_unknown",
+        "entry_refs_unsupported",
+        "environment_invalid",
+        "environment_unknown",
+        "export_does_not_load",
+        "feature_constraints_unsupported",
+        "feature_value_unsupported",
+        "form_not_segmentable",
+        "grapheme_collision",
+        "infl_types_unsupported",
+        "inflection_class_unsupported",
+        "inflectional_without_slot",
+        "metathesis_unsupported",
+        "morph_type_unsupported",
+        "morpheme_boundary_missing",
+        "ms_environment_unsupported",
+        "msa_equality_unsupported",
+        "msa_merge_unsupported",
+        "natural_class_member_unknown",
+        "nested_iteration_unsupported",
+        "no_parts_of_speech",
+        "no_phonemes",
+        "parser_parameter_unsupported",
+        "pattern_form_unsupported",
+        "phoneme_without_grapheme",
+        "pos_detail_unsupported",
+        "position_unsupported",
+        "reduplication_unsupported",
+        "rule_without_subrule",
+        "slot_unknown",
+        "stem_msa_on_affix_forms",
+        "stem_name_unsupported",
+        "stem_without_category",
+        "unclassified_affix_unsupported",
+        "unknown_exception_feature",
+        "unknown_part_of_speech"
+      ],
+      "example": "pangloss export-hc-xml snapshot.json --out grammar.xml --json"
     },
     {
-     "name": "--threads",
-     "takes_value": true,
-     "summary": "thread count; 1 keeps the crash-resumable sequential writer"
+      "name": "facts",
+      "summary": "Build an immutable SQLite facts artifact from a pg-snapshot JSON file.",
+      "hidden": false,
+      "positionals": [
+        "snapshot.json"
+      ],
+      "flags": [
+        {
+          "name": "--out",
+          "takes_value": true,
+          "summary": "new SQLite facts artifact path; existing files are never replaced",
+          "valueType": "path",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--context",
+          "takes_value": true,
+          "summary": "versioned facts identity context JSON",
+          "valueType": "path",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--stats",
+          "takes_value": true,
+          "summary": "frozen statistics cache path (requires --stats-manifest)",
+          "valueType": "path",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--stats-manifest",
+          "takes_value": true,
+          "summary": "manifest for the exact frozen batch stats run (requires --stats)",
+          "valueType": "path",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--light",
+          "takes_value": false,
+          "summary": "omit the tables and rows Motif does not read, and declare each omission in the file",
+          "valueForm": "none",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--json",
+          "takes_value": false,
+          "summary": "write one machine-readable result object to stdout",
+          "valueForm": "none",
+          "repeatable": false,
+          "level": "stable"
+        }
+      ],
+      "level": "stable",
+      "outputSchema": [
+        {
+          "schema": "pangloss.facts-result",
+          "schemaVersion": 1,
+          "form": "json"
+        },
+        {
+          "schema": "pangloss-grammar-facts",
+          "schemaVersion": 10,
+          "form": "sqlite"
+        }
+      ],
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "ran; an honest non-answer (a capped, timed-out or unknown result) is still 0, with the verdict in the output"
+        },
+        {
+          "code": 1,
+          "meaning": "ran and failed, or refused the request; the message is on stderr"
+        },
+        {
+          "code": 2,
+          "meaning": "usage error: unknown or repeated flag, missing or bad value, wrong argument count"
+        },
+        {
+          "code": 3,
+          "meaning": "a prerequisite is missing: an earlier step's output the command needs is absent"
+        }
+      ],
+      "errorCodes": [
+        "usage",
+        "missing_prerequisite",
+        "invalid_context",
+        "unsupported_context_version",
+        "invalid_snapshot",
+        "unsupported_snapshot_version",
+        "unsupported_facts_source",
+        "model_mismatch",
+        "compile_failed",
+        "output_exists",
+        "input_output_collision",
+        "stats_context_mismatch",
+        "stats_run_unavailable",
+        "facts_write_failed"
+      ],
+      "example": "pangloss facts snapshot.json --out facts.sqlite --context context.json"
     },
     {
-     "name": "--start",
-     "takes_value": true,
-     "summary": "0-based resume index; skips already-completed words and appends to <out.tsv>"
+      "name": "fst-health",
+      "summary": "Run grammar-only FST characterization and write a HealthReport.",
+      "hidden": false,
+      "positionals": [
+        "grammar"
+      ],
+      "flags": [
+        {
+          "name": "--out",
+          "takes_value": true,
+          "summary": "write the health JSON to this path (default stdout)",
+          "valueType": "path",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--fst-strategy",
+          "takes_value": true,
+          "summary": "surface-enum, factored or auto",
+          "valueType": "enum",
+          "enum": [
+            "surface-enum",
+            "factored",
+            "auto"
+          ],
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--fst-auto-order",
+          "takes_value": true,
+          "summary": "ordered comma-separated construction strategies",
+          "valueType": "string",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--fst-closure-work",
+          "takes_value": true,
+          "summary": "construction closure work allowance",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--fst-structural-work",
+          "takes_value": true,
+          "summary": "structural closure work allowance",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--fst-structural-bytes",
+          "takes_value": true,
+          "summary": "structural closure retained-byte allowance",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--fst-closure-depth",
+          "takes_value": true,
+          "summary": "construction closure depth allowance",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--fst-derivation-depth",
+          "takes_value": true,
+          "summary": "construction derivation depth allowance",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--fst-compound-depth",
+          "takes_value": true,
+          "summary": "construction compound depth allowance",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        }
+      ],
+      "level": "experimental",
+      "outputSchema": [
+        {
+          "schema": "pangloss.fst-health",
+          "schemaVersion": 11,
+          "form": "json"
+        }
+      ],
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "ran; an honest non-answer (a capped, timed-out or unknown result) is still 0, with the verdict in the output"
+        },
+        {
+          "code": 1,
+          "meaning": "ran and failed, or refused the request; the message is on stderr"
+        },
+        {
+          "code": 2,
+          "meaning": "usage error: unknown or repeated flag, missing or bad value, wrong argument count"
+        }
+      ]
     },
     {
-     "name": "--analyses",
-     "takes_value": true,
-     "summary": "write FieldWorks ParseAnalysis JSONL rows to this sidecar path"
+      "name": "fst-verify",
+      "summary": "Compare each word's complete FST and plain HC-Rust analysis sets.",
+      "hidden": false,
+      "positionals": [
+        "grammar",
+        "words"
+      ],
+      "flags": [
+        {
+          "name": "--out",
+          "takes_value": true,
+          "summary": "per-word TSV output (default stdout)",
+          "valueType": "path",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--report-out",
+          "takes_value": true,
+          "summary": "write the JSON report (totals, identities and per-word verdicts) to this path",
+          "valueType": "path",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--work-cap",
+          "takes_value": true,
+          "summary": "same per-word parser work allowance as batch",
+          "valueType": "integerOrUnbounded",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--word-timeout-ms",
+          "takes_value": true,
+          "summary": "per-word deadline; stopped words are incomparable",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--word-mem-cap-mib",
+          "takes_value": true,
+          "summary": "parser retained-state allowance, 0 disables",
+          "valueType": "integerOrUnbounded",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--capture-cap-mib",
+          "takes_value": true,
+          "summary": "matcher capture allowance, or unbounded",
+          "valueType": "integerOrUnbounded",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--apply-path-cap",
+          "takes_value": true,
+          "summary": "FST proposal path allowance (default 1000000)",
+          "valueType": "integer",
+          "default": "1000000",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--apply-candidate-cap",
+          "takes_value": true,
+          "summary": "FST candidate allowance (default 1000000)",
+          "valueType": "integer",
+          "default": "1000000",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--always-enforce-final-templates",
+          "takes_value": true,
+          "summary": "enforce final templates on both parsers; optional =true|false",
+          "valueType": "boolean",
+          "valueForm": "optional",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--fst-strategy",
+          "takes_value": true,
+          "summary": "surface-enum, factored or auto",
+          "valueType": "enum",
+          "enum": [
+            "surface-enum",
+            "factored",
+            "auto"
+          ],
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--fst-auto-order",
+          "takes_value": true,
+          "summary": "ordered comma-separated construction strategies",
+          "valueType": "string",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--fst-closure-work",
+          "takes_value": true,
+          "summary": "construction closure work allowance",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--fst-structural-work",
+          "takes_value": true,
+          "summary": "structural closure work allowance",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--fst-structural-bytes",
+          "takes_value": true,
+          "summary": "structural closure retained-byte allowance",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--fst-closure-depth",
+          "takes_value": true,
+          "summary": "construction closure depth allowance",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--fst-derivation-depth",
+          "takes_value": true,
+          "summary": "construction derivation depth allowance",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--fst-compound-depth",
+          "takes_value": true,
+          "summary": "construction compound depth allowance",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        }
+      ],
+      "level": "experimental",
+      "outputSchema": [
+        {
+          "schema": "pangloss.fst-verify",
+          "schemaVersion": 2,
+          "form": "json"
+        }
+      ],
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "ran; an honest non-answer (a capped, timed-out or unknown result) is still 0, with the verdict in the output"
+        },
+        {
+          "code": 1,
+          "meaning": "ran and failed, or refused the request; the message is on stderr"
+        },
+        {
+          "code": 2,
+          "meaning": "usage error: unknown or repeated flag, missing or bad value, wrong argument count"
+        }
+      ]
     },
     {
-     "name": "--guess",
-     "takes_value": false,
-     "summary": "retry an out-of-lexicon empty analysis via the lexical-pattern guesser; =false turns it off; overrides the project's <HC><GuessRoots> (default true), which applies when the flag is absent"
+      "name": "grammar-health",
+      "summary": "Run the ported hc-* HermitCrab grammar-authoring checks and print the findings.",
+      "hidden": false,
+      "positionals": [
+        "grammar"
+      ],
+      "flags": [
+        {
+          "name": "--out",
+          "takes_value": true,
+          "summary": "write the health JSON to this path (default stdout)",
+          "valueType": "path",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--fst-strategy",
+          "takes_value": true,
+          "summary": "surface-enum, factored or auto",
+          "valueType": "enum",
+          "enum": [
+            "surface-enum",
+            "factored",
+            "auto"
+          ],
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--fst-auto-order",
+          "takes_value": true,
+          "summary": "ordered comma-separated construction strategies",
+          "valueType": "string",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--fst-closure-work",
+          "takes_value": true,
+          "summary": "construction closure work allowance",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--fst-structural-work",
+          "takes_value": true,
+          "summary": "structural closure work allowance",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--fst-structural-bytes",
+          "takes_value": true,
+          "summary": "structural closure retained-byte allowance",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--fst-closure-depth",
+          "takes_value": true,
+          "summary": "construction closure depth allowance",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--fst-derivation-depth",
+          "takes_value": true,
+          "summary": "construction derivation depth allowance",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--fst-compound-depth",
+          "takes_value": true,
+          "summary": "construction compound depth allowance",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--fst",
+          "takes_value": false,
+          "summary": "include FST-blocking grammar findings (requires foma-tools); finite inspection reports incomplete checks explicitly.",
+          "valueForm": "none",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--fw-project",
+          "takes_value": true,
+          "summary": "FieldWorks project/database name used for deep links.",
+          "valueType": "string",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--log-guids",
+          "takes_value": false,
+          "summary": "append each item's FieldWorks GUID to its human-readable log title.",
+          "valueForm": "none",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--shadowed",
+          "takes_value": false,
+          "summary": "add the shadowed-alternates report: a grammar.allomorph.shadowed warning per proven alternate and the whole report under `shadowed_alternates`; act only on its removableGuids.",
+          "valueForm": "none",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--include-selectable",
+          "takes_value": false,
+          "summary": "with --shadowed, also list the selectable alternates (and live dead-continuation rows).",
+          "valueForm": "none",
+          "repeatable": false,
+          "level": "frozen"
+        },
+        {
+          "name": "--stored-analyses",
+          "takes_value": true,
+          "summary": "bounded (default): compare FieldWorks stored analyses until a fixed work budget is spent; all: compare every wordform; off: skip the comparison. It reports missing and extra Readings, with a per-wordform outcome under `stored_analysis_words`.",
+          "valueType": "enum",
+          "enum": [
+            "bounded",
+            "all",
+            "off"
+          ],
+          "default": "bounded",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--snapshot-out",
+          "takes_value": true,
+          "summary": "also write the grammar snapshot `import` would write (byte-identical) from the same import; .fwdata/.fwbackup input only.",
+          "valueType": "path",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--facts-out",
+          "takes_value": true,
+          "summary": "also write the facts database `facts <that snapshot> --out --context` would write; needs --facts-context.",
+          "valueType": "path",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--facts-context",
+          "takes_value": true,
+          "summary": "the facts context JSON, as `facts --context`; needs --facts-out.",
+          "valueType": "path",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--facts-light",
+          "takes_value": false,
+          "summary": "write a light facts database, as `facts --light`; needs --facts-out.",
+          "valueForm": "none",
+          "repeatable": false,
+          "level": "stable"
+        }
+      ],
+      "level": "stable",
+      "outputSchema": [
+        {
+          "schema": "pangloss.grammar-health",
+          "schemaVersion": 6,
+          "form": "json"
+        },
+        {
+          "schema": "pangloss.compile-error",
+          "schemaVersion": 2,
+          "form": "json"
+        }
+      ],
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "ran; an honest non-answer (a capped, timed-out or unknown result) is still 0, with the verdict in the output"
+        },
+        {
+          "code": 1,
+          "meaning": "ran and failed, or refused the request; the message is on stderr"
+        },
+        {
+          "code": 2,
+          "meaning": "usage error: unknown or repeated flag, missing or bad value, wrong argument count"
+        }
+      ],
+      "example": "pangloss grammar-health project.fwdata --out health.json"
     },
     {
-     "name": "--partials",
-     "takes_value": true,
-     "summary": "append up to K same-pass rejection summaries as JSON (K=1..3); requires --prefilter off"
+      "name": "coverage",
+      "summary": "Report capability/conformance coverage over the registered characteristic ledger.",
+      "hidden": false,
+      "positionals": [],
+      "flags": [
+        {
+          "name": "--out",
+          "takes_value": true,
+          "summary": "write the canonical JSON to this path (default: the human-readable summary on stdout, or JSON with --json)",
+          "valueType": "path",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--json",
+          "takes_value": false,
+          "summary": "print canonical JSON to stdout instead of the human-readable summary",
+          "valueForm": "none",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--grammar",
+          "takes_value": true,
+          "summary": "also compute plan-node interaction coverage for this grammar",
+          "valueType": "path",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        }
+      ],
+      "level": "experimental",
+      "outputSchema": [
+        {
+          "schema": "pangloss.coverage",
+          "schemaVersion": 4,
+          "form": "json"
+        }
+      ],
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "ran; an honest non-answer (a capped, timed-out or unknown result) is still 0, with the verdict in the output"
+        },
+        {
+          "code": 1,
+          "meaning": "ran and failed, or refused the request; the message is on stderr"
+        },
+        {
+          "code": 2,
+          "meaning": "usage error: unknown or repeated flag, missing or bad value, wrong argument count"
+        }
+      ],
+      "errorCodes": [
+        "usage",
+        "grammar_load_failed",
+        "bad_request",
+        "internal"
+      ]
     },
     {
-     "name": "--work-columns",
-     "takes_value": false,
-     "summary": "append each word's work_steps (its deterministic work) to its TSV row"
+      "name": "plan-diagram",
+      "summary": "Render a grammar's compiled Plan as JSON or a mermaid diagram.",
+      "hidden": false,
+      "positionals": [
+        "grammar"
+      ],
+      "flags": [
+        {
+          "name": "--out",
+          "takes_value": true,
+          "summary": "write the diagram or JSON to this path (default stdout)",
+          "valueType": "path",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--json",
+          "takes_value": false,
+          "summary": "print the plan document JSON instead of a mermaid diagram",
+          "valueForm": "none",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--full",
+          "takes_value": false,
+          "summary": "render every node, no sibling-leaf collapsing (mutually exclusive with --threshold)",
+          "valueForm": "none",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--threshold",
+          "takes_value": true,
+          "summary": "sibling-leaf collapse threshold (mutually exclusive with --full)",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        }
+      ],
+      "level": "experimental",
+      "outputSchema": [
+        {
+          "schema": "pangloss.plan-diagram",
+          "schemaVersion": 2,
+          "form": "json"
+        }
+      ],
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "ran; an honest non-answer (a capped, timed-out or unknown result) is still 0, with the verdict in the output"
+        },
+        {
+          "code": 1,
+          "meaning": "ran and failed, or refused the request; the message is on stderr"
+        },
+        {
+          "code": 2,
+          "meaning": "usage error: unknown or repeated flag, missing or bad value, wrong argument count"
+        }
+      ],
+      "errorCodes": [
+        "usage",
+        "grammar_load_failed",
+        "bad_request",
+        "internal"
+      ]
     },
     {
-     "name": "--cost-column",
-     "takes_value": false,
-     "summary": "append each word's work_steps and then its fixed-weight parse cost, the last field; compare two runs with cost-compare"
+      "name": "make-report",
+      "summary": "Compose a markdown readiness report from an already-built artifact.",
+      "hidden": false,
+      "positionals": [
+        "grammar"
+      ],
+      "flags": [
+        {
+          "name": "--out",
+          "takes_value": true,
+          "summary": "write the markdown report to this path (default stdout)",
+          "valueType": "path",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--pack",
+          "takes_value": true,
+          "summary": "the built .pgpack artifact to report on",
+          "valueType": "path",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--policy",
+          "takes_value": true,
+          "summary": "readiness threshold policy JSON override (default: policy_v1)",
+          "valueType": "path",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        }
+      ],
+      "level": "experimental",
+      "outputSchema": [],
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "ran; an honest non-answer (a capped, timed-out or unknown result) is still 0, with the verdict in the output"
+        },
+        {
+          "code": 1,
+          "meaning": "ran and failed, or refused the request; the message is on stderr"
+        },
+        {
+          "code": 2,
+          "meaning": "usage error: unknown or repeated flag, missing or bad value, wrong argument count"
+        }
+      ]
     },
     {
-     "name": "--no-flush",
-     "takes_value": false,
-     "summary": "with --threads 1, keep rows buffered instead of flushing after each word; same file at exit, no crash-resume; for instruction counting"
+      "name": "stats-cache",
+      "summary": "Pack statistics at rest or unpack for direct fact queries.",
+      "hidden": false,
+      "positionals": [
+        "pack|unpack"
+      ],
+      "flags": [
+        {
+          "name": "--cache",
+          "takes_value": true,
+          "summary": "statistics cache path",
+          "valueType": "path",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--out",
+          "takes_value": true,
+          "summary": "write an unpacked copy, leaving the source unchanged",
+          "valueType": "path",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        }
+      ],
+      "level": "stable",
+      "outputSchema": [],
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "ran; an honest non-answer (a capped, timed-out or unknown result) is still 0, with the verdict in the output"
+        },
+        {
+          "code": 1,
+          "meaning": "ran and failed, or refused the request; the message is on stderr"
+        },
+        {
+          "code": 2,
+          "meaning": "usage error: unknown or repeated flag, missing or bad value, wrong argument count"
+        }
+      ]
     },
     {
-     "name": "--phase-marks",
-     "takes_value": false,
-     "summary": "with --threads 1, start and join a spinning thread before the first word and after the last, so a PMC trace can count the parse apart from the grammar load; for instruction-compare"
+      "name": "stats",
+      "summary": "Report per-project HC/Foma engine statistics from the stats cache.",
+      "hidden": false,
+      "positionals": [
+        "project-or-grammar"
+      ],
+      "flags": [
+        {
+          "name": "--stats-profile",
+          "takes_value": true,
+          "summary": "full|word-only, selects the default cache file when --cache is omitted",
+          "valueType": "enum",
+          "enum": [
+            "full",
+            "word-only"
+          ],
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--group",
+          "takes_value": true,
+          "summary": "word|object|allomorph|morpheme|group|never-fires|gate (default: object)",
+          "valueType": "enum",
+          "enum": [
+            "word",
+            "object",
+            "allomorph",
+            "morpheme",
+            "group",
+            "never-fires",
+            "gate"
+          ],
+          "default": "object",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--kind",
+          "takes_value": true,
+          "summary": "restrict to one ObjectKind",
+          "valueType": "string",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--object",
+          "takes_value": true,
+          "summary": "restrict to one object's structural key",
+          "valueType": "string",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--stratum",
+          "takes_value": true,
+          "summary": "restrict to one stratum's structural key",
+          "valueType": "string",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--direction",
+          "takes_value": true,
+          "summary": "analysis|synthesis",
+          "valueType": "enum",
+          "enum": [
+            "analysis",
+            "synthesis"
+          ],
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--word",
+          "takes_value": true,
+          "summary": "narrow to one word's own fact rows",
+          "valueType": "string",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--top",
+          "takes_value": true,
+          "summary": "top N rows per kind after totals are computed",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--sort",
+          "takes_value": true,
+          "summary": "time|no-root|amp|uses|attempts (only for --group object)",
+          "valueType": "enum",
+          "enum": [
+            "time",
+            "no-root",
+            "amp",
+            "uses",
+            "attempts"
+          ],
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--exclude-censored",
+          "takes_value": false,
+          "summary": "exclude words whose run was capped/timed out/invalid-shape",
+          "valueForm": "none",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--wide",
+          "takes_value": false,
+          "summary": "append work (and, with --group object, work_steps)/not_applied/no_root/surface_mismatch/identity_quality columns; --group object|allomorph always ends with words, the distinct words with at least one use (uses counts appearances)",
+          "valueForm": "none",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--by-kind",
+          "takes_value": false,
+          "summary": "one section per kind, each with its share of the run's total time",
+          "valueForm": "none",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--json",
+          "takes_value": false,
+          "summary": "print JSON Lines rows (a meta line, then one row per result; requires --group) instead of the text table",
+          "valueForm": "none",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--cache",
+          "takes_value": true,
+          "summary": "stats cache path override",
+          "valueType": "path",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        },
+        {
+          "name": "--out",
+          "takes_value": true,
+          "summary": "write the report here instead of stdout",
+          "valueType": "path",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        }
+      ],
+      "level": "stable",
+      "outputSchema": [
+        {
+          "schema": "pangloss.stats",
+          "schemaVersion": 1,
+          "form": "jsonl"
+        },
+        {
+          "schema": "pangloss.stats-cache",
+          "schemaVersion": 13,
+          "form": "sqlite"
+        }
+      ],
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "ran; an honest non-answer (a capped, timed-out or unknown result) is still 0, with the verdict in the output"
+        },
+        {
+          "code": 1,
+          "meaning": "ran and failed, or refused the request; the message is on stderr"
+        },
+        {
+          "code": 2,
+          "meaning": "usage error: unknown or repeated flag, missing or bad value, wrong argument count"
+        },
+        {
+          "code": 3,
+          "meaning": "the cache holds no per-object facts (a word-only run)"
+        }
+      ],
+      "errorCodes": [
+        "usage",
+        "missing_prerequisite",
+        "internal"
+      ]
     },
     {
-     "name": "--stats",
-     "takes_value": false,
-     "summary": "record batch statistics in the stats cache (full profile by default)"
+      "name": "phonology-examples",
+      "summary": "Measure ordered phonology with a bounded, versioned JSON request under exact lexical context.",
+      "hidden": false,
+      "positionals": [
+        "grammar",
+        "request.json"
+      ],
+      "flags": [
+        {
+          "name": "--out",
+          "takes_value": true,
+          "summary": "write the result JSON to this path (default stdout)",
+          "valueType": "path",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "stable"
+        }
+      ],
+      "level": "stable",
+      "outputSchema": [
+        {
+          "schema": "pangloss.phonology-examples",
+          "schemaVersion": 3,
+          "form": "json"
+        }
+      ],
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "ran; an honest non-answer (a capped, timed-out or unknown result) is still 0, with the verdict in the output"
+        },
+        {
+          "code": 1,
+          "meaning": "ran and failed, or refused the request; the message is on stderr"
+        },
+        {
+          "code": 2,
+          "meaning": "usage error: unknown or repeated flag, missing or bad value, wrong argument count"
+        }
+      ]
     },
     {
-     "name": "--stats-profile",
-     "takes_value": true,
-     "summary": "full|word-only (requires --stats); word-only records per-word timing, work and outcomes, omitting object, gate and prune counters"
+      "name": "recipe-optimize",
+      "summary": "Search backend recipe candidates for a grammar under a fixed evidence budget.",
+      "hidden": false,
+      "positionals": [
+        "grammar",
+        "words.txt"
+      ],
+      "flags": [
+        {
+          "name": "--out",
+          "takes_value": true,
+          "summary": "the directory the search writes its report and artifacts to (required)",
+          "valueType": "path",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--seed",
+          "takes_value": true,
+          "summary": "deterministic search seed",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--candidates",
+          "takes_value": true,
+          "summary": "Budget::candidates",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--evaluations",
+          "takes_value": true,
+          "summary": "Budget::evaluations",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--elapsed-ns",
+          "takes_value": true,
+          "summary": "Budget::elapsed",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--build-ns",
+          "takes_value": true,
+          "summary": "Budget::build",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--memory-bytes",
+          "takes_value": true,
+          "summary": "Budget::memory; also the supervisor's kill threshold",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--confirmation-work",
+          "takes_value": true,
+          "summary": "Budget::confirmation; a call count, not nanoseconds",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--reserve-ns",
+          "takes_value": true,
+          "summary": "Budget::reserve; must not exceed --elapsed-ns",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--oracle-work-cap",
+          "takes_value": true,
+          "summary": "RuntimeBudget::oracle_work_cap override (default: RuntimeBudget's own default)",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--oracle-liveness-net-ms",
+          "takes_value": true,
+          "summary": "aborts the run (never excludes a word) if a word runs past this deadline",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--oracle-memory-ceiling-bytes",
+          "takes_value": true,
+          "summary": "aborts the run if exceeded; never classifies a word",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--search-all-families",
+          "takes_value": false,
+          "summary": "search every backend family regardless of the compositional-topology heuristic",
+          "valueForm": "none",
+          "repeatable": false,
+          "level": "experimental"
+        }
+      ],
+      "level": "experimental",
+      "outputSchema": [
+        {
+          "schema": "pangloss.backend-report",
+          "schemaVersion": 7,
+          "form": "json"
+        },
+        {
+          "schema": "pangloss.recipe-optimize-status",
+          "schemaVersion": 2,
+          "form": "json"
+        }
+      ],
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "ran; an honest non-answer (a capped, timed-out or unknown result) is still 0, with the verdict in the output"
+        },
+        {
+          "code": 1,
+          "meaning": "ran and failed, or refused the request; the message is on stderr"
+        },
+        {
+          "code": 2,
+          "meaning": "usage error: unknown or repeated flag, missing or bad value, wrong argument count"
+        }
+      ]
     },
     {
-     "name": "--cache-pack",
-     "takes_value": false,
-     "summary": "compress facts at rest, leaving word rows directly readable (requires full stats)"
+      "name": "__recipe-optimize-child",
+      "summary": "Internal recipe-optimize worker process; not for direct use.",
+      "hidden": true,
+      "positionals": [
+        "grammar",
+        "words.txt"
+      ],
+      "flags": [
+        {
+          "name": "--out",
+          "takes_value": true,
+          "summary": "the directory the search writes its report and artifacts to (required)",
+          "valueType": "path",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--seed",
+          "takes_value": true,
+          "summary": "deterministic search seed",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--candidates",
+          "takes_value": true,
+          "summary": "Budget::candidates",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--evaluations",
+          "takes_value": true,
+          "summary": "Budget::evaluations",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--elapsed-ns",
+          "takes_value": true,
+          "summary": "Budget::elapsed",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--build-ns",
+          "takes_value": true,
+          "summary": "Budget::build",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--memory-bytes",
+          "takes_value": true,
+          "summary": "Budget::memory; also the supervisor's kill threshold",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--confirmation-work",
+          "takes_value": true,
+          "summary": "Budget::confirmation; a call count, not nanoseconds",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--reserve-ns",
+          "takes_value": true,
+          "summary": "Budget::reserve; must not exceed --elapsed-ns",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--oracle-work-cap",
+          "takes_value": true,
+          "summary": "RuntimeBudget::oracle_work_cap override (default: RuntimeBudget's own default)",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--oracle-liveness-net-ms",
+          "takes_value": true,
+          "summary": "aborts the run (never excludes a word) if a word runs past this deadline",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--oracle-memory-ceiling-bytes",
+          "takes_value": true,
+          "summary": "aborts the run if exceeded; never classifies a word",
+          "valueType": "integer",
+          "valueForm": "required",
+          "repeatable": false,
+          "level": "experimental"
+        },
+        {
+          "name": "--search-all-families",
+          "takes_value": false,
+          "summary": "search every backend family regardless of the compositional-topology heuristic",
+          "valueForm": "none",
+          "repeatable": false,
+          "level": "experimental"
+        }
+      ],
+      "level": "experimental",
+      "outputSchema": [],
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "ran; an honest non-answer (a capped, timed-out or unknown result) is still 0, with the verdict in the output"
+        },
+        {
+          "code": 1,
+          "meaning": "ran and failed, or refused the request; the message is on stderr"
+        },
+        {
+          "code": 2,
+          "meaning": "usage error: unknown or repeated flag, missing or bad value, wrong argument count"
+        }
+      ]
     },
     {
-     "name": "--stats-compact",
-     "takes_value": false,
-     "summary": "retain object totals without allomorph/stratum dimensions (requires full stats)"
-    },
-    {
-     "name": "--cache",
-     "takes_value": true,
-     "summary": "stats cache path override (with --stats)"
-    },
-    {
-     "name": "--stats-manifest",
-     "takes_value": true,
-     "summary": "publish a frozen stats-run manifest after the stats cache commits"
-    },
-    {
-     "name": "--always-enforce-final-templates",
-     "takes_value": false,
-     "summary": "enforce template order even where partial-rule rescue would allow interleaving; =false turns it off; overrides the project's <HC><MakePartialsFinal>, which applies when the flag is absent"
-    },
-    {
-     "name": "--prefilter",
-     "takes_value": true,
-     "summary": "auto|on|off (default off); on is a verification and measurement mode: no warm-up, calibration, budget or minimum batch length, every stage that is valid for the grammar runs on every word (a stage that is not valid is off with its reason) and the whole construction is paid whatever the batch length; auto lets a load-time calibration decide whether a rule-admission filter and a tiled whole-word test, built from the grammar, narrow each word's parse; needs the foma-tools build feature (auto and on); refused with --stats and --word-timeout-ms; --work-columns and --cost-column give the work the selected pipeline spent; prints PREFILTER and PREFILTER-TOTAL lines on stderr; the gate prices parses in full parser work (auto and on turn the cost meter on, with or without --cost-column, so the decision line is the same either way; auto turns it off again after the calibration unless --cost-column is given); analyses equal off on every word whose parse completes in both modes, and a word that is incomplete in either mode (work cap, capture cap) can have a different partial list; batches under 512 words stay plain"
+      "name": "__compile-worker-child",
+      "summary": "Internal out-of-process foma compile worker; not for direct use.",
+      "hidden": true,
+      "positionals": [],
+      "flags": [],
+      "level": "experimental",
+      "outputSchema": [],
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "ran; an honest non-answer (a capped, timed-out or unknown result) is still 0, with the verdict in the output"
+        },
+        {
+          "code": 1,
+          "meaning": "ran and failed, or refused the request; the message is on stderr"
+        },
+        {
+          "code": 2,
+          "meaning": "usage error: unknown or repeated flag, missing or bad value, wrong argument count"
+        }
+      ]
     }
-   ]
-  },
-  {
-   "name": "cost-compare",
-   "summary": "Compare two `batch --cost-column` runs of one word list: better, worse or no clear change, independent of machine load.",
-   "hidden": false,
-   "positionals": [
-    "before.tsv",
-    "after.tsv"
-   ],
-   "flags": [
+  ],
+  "environment": [
     {
-     "name": "--json",
-     "takes_value": false,
-     "summary": "print the comparison as one JSON object"
+      "name": "HC_RSL",
+      "level": "experimental",
+      "changes_results": true,
+      "summary": "required-slot lookahead setting; changes which parses are found"
+    },
+    {
+      "name": "HC_STEP_STATS",
+      "level": "experimental",
+      "changes_results": false,
+      "summary": "per-word step counters; refused by --prefilter and --result-cache"
+    },
+    {
+      "name": "HC_FST_PROFILE",
+      "level": "experimental",
+      "changes_results": false,
+      "summary": "per-word FST profile; refused by --prefilter and --result-cache"
+    },
+    {
+      "name": "HC_FRONTIER_STATS",
+      "level": "experimental",
+      "changes_results": false,
+      "summary": "per-word frontier counters; refused by --prefilter and --result-cache"
+    },
+    {
+      "name": "HC_WORD_STATS",
+      "level": "experimental",
+      "changes_results": false,
+      "summary": "per-word statistics; refused by --prefilter and --result-cache"
+    },
+    {
+      "name": "HC_ALT_YIELD",
+      "level": "experimental",
+      "changes_results": false,
+      "summary": "alternative-yield counters; refused by --prefilter and --result-cache"
+    },
+    {
+      "name": "HC_BRANCH_CENSUS",
+      "level": "experimental",
+      "changes_results": false,
+      "summary": "branch census counters; refused by --prefilter and --result-cache"
+    },
+    {
+      "name": "HC_ALLOC_STATS",
+      "level": "experimental",
+      "changes_results": false,
+      "summary": "allocation counters; counts only in an alloc-trace build"
+    },
+    {
+      "name": "HC_DEBUG_CANDIDATES",
+      "level": "experimental",
+      "changes_results": false,
+      "summary": "print FST candidate debugging lines"
+    },
+    {
+      "name": "HC_APPLY_PATH_BUDGET",
+      "level": "experimental",
+      "changes_results": false,
+      "summary": "FST apply path allowance"
+    },
+    {
+      "name": "HC_APPLY_CANDIDATE_BUDGET",
+      "level": "experimental",
+      "changes_results": false,
+      "summary": "FST apply candidate allowance"
+    },
+    {
+      "name": "HC_DERIV_CHAIN_DEPTH_BUDGET",
+      "level": "experimental",
+      "changes_results": false,
+      "summary": "FST derivation chain depth allowance"
+    },
+    {
+      "name": "HC_COMPOUND_CHAIN_DEPTH_BUDGET",
+      "level": "experimental",
+      "changes_results": false,
+      "summary": "FST compound chain depth allowance"
+    },
+    {
+      "name": "HC_PREEXPAND_PROBE_CAP",
+      "level": "experimental",
+      "changes_results": false,
+      "summary": "FST pre-expansion probe cap"
+    },
+    {
+      "name": "PG_ROOT_CACHE_STATS",
+      "level": "experimental",
+      "changes_results": false,
+      "summary": "print root-search cache statistics"
+    },
+    {
+      "name": "PANGLOSS_TRACE_EMIT_STAGES",
+      "level": "experimental",
+      "changes_results": false,
+      "summary": "trace FST emit stages"
+    },
+    {
+      "name": "PANGLOSS_CGROUP_DELEGATED_ROOT",
+      "level": "experimental",
+      "changes_results": false,
+      "summary": "delegated cgroup root for worker containment (Linux)"
+    },
+    {
+      "name": "PANGLOSS_RECIPE_OPTIMIZE_CHILD",
+      "level": "experimental",
+      "changes_results": false,
+      "summary": "set by recipe-optimize for its child process; internal"
+    },
+    {
+      "name": "XDG_CACHE_HOME",
+      "level": "experimental",
+      "changes_results": false,
+      "summary": "cache root on Linux"
+    },
+    {
+      "name": "XDG_DATA_HOME",
+      "level": "experimental",
+      "changes_results": false,
+      "summary": "data root on Linux"
+    },
+    {
+      "name": "LOCALAPPDATA",
+      "level": "experimental",
+      "changes_results": false,
+      "summary": "cache and data root on Windows"
+    },
+    {
+      "name": "HOME",
+      "level": "experimental",
+      "changes_results": false,
+      "summary": "home directory fallback for cache and data roots"
     }
-   ]
-  },
-  {
-   "name": "generate",
-   "summary": "Generate from HC XML MorphemeId selectors or an exact FieldWorks entry/MSA request; a request lists morphemes in generation order, not surface order.",
-   "hidden": false,
-   "positionals": [
-    "grammar",
-    "root-morpheme-id",
-    "other-morpheme-id..."
-   ],
-   "flags": [
-    {
-     "name": "--request",
-     "takes_value": true,
-     "summary": "versioned exact FieldWorks entry/MSA JSON request; v1 refuses formGuid selection"
-    }
-   ]
-  },
-  {
-   "name": "parse",
-   "summary": "Parse, and optionally trace/gloss/realize, a single word against a grammar.",
-   "hidden": false,
-   "positionals": [
-    "grammar",
-    "word"
-   ],
-   "flags": [
-    {
-     "name": "--trace-rejections",
-     "takes_value": true,
-     "summary": "write a bounded rejection diagnostic JSONL artifact"
-    },
-    {
-     "name": "--trace-options",
-     "takes_value": true,
-     "summary": "versioned rejection trace request metadata"
-    },
-    {
-     "name": "--trace-max-paths",
-     "takes_value": true,
-     "summary": "maximum retained witnesses per row (default 16)"
-    },
-    {
-     "name": "--trace-max-depth",
-     "takes_value": true,
-     "summary": "maximum retained lineage edges per witness (default 32)"
-    },
-    {
-     "name": "--trace-max-events",
-     "takes_value": true,
-     "summary": "maximum retained events per row (default 128)"
-    },
-    {
-     "name": "--word-mem-cap-mib",
-     "takes_value": true,
-     "summary": "counted MiB of retained per-word parser state (default 100; 0 unbounded)"
-    },
-    {
-     "name": "--work-cap",
-     "takes_value": true,
-     "summary": "N|unbounded; the work steps one word may spend in analysis (default 5000000000); confirmation may spend one sixteenth more"
-    },
-    {
-     "name": "--word-timeout-ms",
-     "takes_value": true,
-     "summary": "bound HC word search wall-clock time"
-    },
-    {
-     "name": "--trace",
-     "takes_value": true,
-     "summary": "trace to stdout, or to a file with --trace=<file>"
-    },
-    {
-     "name": "--trace-format",
-     "takes_value": true,
-     "summary": "text|json (default text)"
-    },
-    {
-     "name": "--trace-details",
-     "takes_value": false,
-     "summary": "emit the opt-in Try-a-Word-style JSON envelope (requires JSON tracing)"
-    },
-    {
-     "name": "--gloss",
-     "takes_value": false,
-     "summary": "print a Leipzig gloss line per analysis"
-    },
-    {
-     "name": "--natural-gloss",
-     "takes_value": true,
-     "summary": "eng; print a natural-language realization line per analysis"
-    },
-    {
-     "name": "--realize-map",
-     "takes_value": true,
-     "summary": "explicit --natural-gloss sidecar map path override"
-    },
-    {
-     "name": "--guess",
-     "takes_value": false,
-     "summary": "retry an out-of-lexicon empty analysis via the lexical-pattern guesser; =false turns it off; overrides the project's <HC><GuessRoots> (default true), which applies when the flag is absent"
-    }
-   ]
-  },
-  {
-   "name": "why-not",
-   "summary": "Explain why a word is not parsed along given morph candidates: the first failing constraint, typed; or run a JSONL suite of such queries (`why-not <grammar> <queries.jsonl> <output.jsonl>`).",
-   "hidden": false,
-   "positionals": [
-    "grammar",
-    "word|queries.jsonl",
-    "output.jsonl?"
-   ],
-   "flags": [
-    {
-     "name": "--expect",
-     "takes_value": true,
-     "summary": "one candidate, repeatable: grammar.xml morpheme ids (NCNames, so no `,`, `|` or `@`) in surface order, `,` between positions, `|` between choices at a position; an id several morphemes share is refused, use --expect-guid"
-    },
-    {
-     "name": "--allomorphs",
-     "takes_value": true,
-     "summary": "pin allomorphs by grammar.xml allomorph id: `a1,,a3|a4` gives one id per choice of the preceding --expect, an empty token leaving that choice unpinned"
-    },
-    {
-     "name": "--expect-guid",
-     "takes_value": true,
-     "summary": "one candidate by FieldWorks identity, repeatable: entryGuid:msaGuid per choice, same `,` and `|` shape"
-    },
-    {
-     "name": "--expect-json",
-     "takes_value": true,
-     "summary": "file or - : a JSON array of candidates, each an array of positions, each an array of {morpheme, guid?} choices"
-    },
-    {
-     "name": "--json",
-     "takes_value": false,
-     "summary": "write the pangloss.whynot report (docs/formats/why-not.md)"
-    },
-    {
-     "name": "--work-cap",
-     "takes_value": true,
-     "summary": "N|unbounded: bound the parser work spent on each concrete morph sequence; a hit answers unknown with stop work_cap"
-    },
-    {
-     "name": "--word-timeout-ms",
-     "takes_value": true,
-     "summary": "bound the time spent on each concrete morph sequence; a hit answers unknown with stop deadline"
-    }
-   ]
-  },
-  {
-   "name": "serve",
-   "summary": "Long-lived parser: load a project once, then answer line-delimited JSON parse requests on stdin (protocol in docs/formats/serve-protocol.md).",
-   "hidden": false,
-   "positionals": [],
-   "flags": [
-    {
-     "name": "--word-mem-cap-mib",
-     "takes_value": true,
-     "summary": "counted MiB of retained per-word parser state (default 100; 0 unbounded)"
-    },
-    {
-     "name": "--project",
-     "takes_value": true,
-     "summary": "the .fwdata project or pg-snapshot .json to load and compile once (required)"
-    },
-    {
-     "name": "--work-cap",
-     "takes_value": true,
-     "summary": "N|unbounded; the work steps one word may spend in analysis (default 5000000000); confirmation may spend one sixteenth more"
-    },
-    {
-     "name": "--word-timeout-ms",
-     "takes_value": true,
-     "summary": "bound HC word search wall-clock time per word"
-    },
-    {
-     "name": "--guess",
-     "takes_value": false,
-     "summary": "force the root guesser on, or off with =false, as `parse --guess`"
-    },
-    {
-     "name": "--timing",
-     "takes_value": false,
-     "summary": "add phase timings (import, compile on the ready line; parse, render on each result)"
-    }
-   ]
-  },
-  {
-   "name": "import",
-   "summary": "Import a FieldWorks .fwdata project into a pg-snapshot JSON file.",
-   "hidden": false,
-   "positionals": [
-    "project.fwdata",
-    "out.json"
-   ],
-   "flags": []
-  },
-  {
-   "name": "facts",
-   "summary": "Build an immutable SQLite facts artifact from a pg-snapshot JSON file.",
-   "hidden": false,
-   "positionals": [
-    "snapshot.json"
-   ],
-   "flags": [
-    {
-     "name": "--out",
-     "takes_value": true,
-     "summary": "new SQLite facts artifact path; existing files are never replaced"
-    },
-    {
-     "name": "--context",
-     "takes_value": true,
-     "summary": "versioned facts identity context JSON"
-    },
-    {
-     "name": "--stats",
-     "takes_value": true,
-     "summary": "frozen statistics cache path (requires --stats-manifest)"
-    },
-    {
-     "name": "--stats-manifest",
-     "takes_value": true,
-     "summary": "manifest for the exact frozen batch stats run (requires --stats)"
-    },
-    {
-     "name": "--light",
-     "takes_value": false,
-     "summary": "omit the tables and rows Motif does not read, and declare each omission in the file"
-    },
-    {
-     "name": "--json",
-     "takes_value": false,
-     "summary": "write one machine-readable result object to stdout"
-    }
-   ]
-  },
-  {
-   "name": "grammar-health",
-   "summary": "Run the ported hc-* HermitCrab grammar-authoring checks and print the findings.",
-   "hidden": false,
-   "positionals": [
-    "grammar",
-    "out.json?"
-   ],
-   "flags": [
-    {
-     "name": "--fst",
-     "takes_value": false,
-     "summary": "include FST-blocking grammar findings (requires foma-tools); finite inspection reports incomplete checks explicitly."
-    },
-    {
-     "name": "--fw-project",
-     "takes_value": true,
-     "summary": "FieldWorks project/database name used for deep links."
-    },
-    {
-     "name": "--log-guids",
-     "takes_value": false,
-     "summary": "append each item's FieldWorks GUID to its human-readable log title."
-    },
-    {
-     "name": "--stored-analyses",
-     "takes_value": true,
-     "summary": "bounded (default): compare FieldWorks stored analyses until a fixed work budget is spent; all: compare every wordform; off: skip the comparison."
-    },
-    {
-     "name": "--snapshot-out",
-     "takes_value": true,
-     "summary": "also write the grammar snapshot `import` would write (byte-identical) from the same import; .fwdata/.fwbackup input only."
-    },
-    {
-     "name": "--facts-out",
-     "takes_value": true,
-     "summary": "also write the facts database `facts <that snapshot> --out --context` would write; needs --facts-context."
-    },
-    {
-     "name": "--facts-context",
-     "takes_value": true,
-     "summary": "the facts context JSON, as `facts --context`; needs --facts-out."
-    },
-    {
-     "name": "--facts-light",
-     "takes_value": false,
-     "summary": "write a light facts database, as `facts --light`; needs --facts-out."
-    }
-   ]
-  },
-  {
-   "name": "stats-cache",
-   "summary": "Pack statistics at rest or unpack for direct fact queries.",
-   "hidden": false,
-   "positionals": [
-    "pack|unpack"
-   ],
-   "flags": [
-    {
-     "name": "--cache",
-     "takes_value": true,
-     "summary": "statistics cache path"
-    },
-    {
-     "name": "--out",
-     "takes_value": true,
-     "summary": "write an unpacked copy, leaving the source unchanged"
-    }
-   ]
-  },
-  {
-   "name": "stats",
-   "summary": "Report per-project HC/Foma engine statistics from the stats cache.",
-   "hidden": false,
-   "positionals": [
-    "project-or-grammar"
-   ],
-   "flags": [
-    {
-     "name": "--stats-profile",
-     "takes_value": true,
-     "summary": "full|word-only, selects the default cache file when --cache is omitted"
-    },
-    {
-     "name": "--group",
-     "takes_value": true,
-     "summary": "word|object|allomorph|morpheme|group|never-fires|gate (default: object)"
-    },
-    {
-     "name": "--kind",
-     "takes_value": true,
-     "summary": "restrict to one ObjectKind"
-    },
-    {
-     "name": "--object",
-     "takes_value": true,
-     "summary": "restrict to one object's structural key"
-    },
-    {
-     "name": "--stratum",
-     "takes_value": true,
-     "summary": "restrict to one stratum's structural key"
-    },
-    {
-     "name": "--direction",
-     "takes_value": true,
-     "summary": "analysis|synthesis"
-    },
-    {
-     "name": "--word",
-     "takes_value": true,
-     "summary": "narrow to one word's own fact rows"
-    },
-    {
-     "name": "--top",
-     "takes_value": true,
-     "summary": "top N rows per kind after totals are computed"
-    },
-    {
-     "name": "--sort",
-     "takes_value": true,
-     "summary": "time|no-root|amp|uses|attempts (only for --group object)"
-    },
-    {
-     "name": "--exclude-censored",
-     "takes_value": false,
-     "summary": "exclude words whose run was capped/timed out/invalid-shape"
-    },
-    {
-     "name": "--wide",
-     "takes_value": false,
-     "summary": "append work (and, with --group object, work_steps)/not_applied/no_root/surface_mismatch/identity_quality columns"
-    },
-    {
-     "name": "--by-kind",
-     "takes_value": false,
-     "summary": "one section per kind, each with its share of the run's total time"
-    },
-    {
-     "name": "--format",
-     "takes_value": true,
-     "summary": "text|jsonl (default text)"
-    },
-    {
-     "name": "--cache",
-     "takes_value": true,
-     "summary": "stats cache path override"
-    },
-    {
-     "name": "--out",
-     "takes_value": true,
-     "summary": "write the report here instead of stdout"
-    }
-   ]
-  },
-  {
-   "name": "phonology-examples",
-   "summary": "Measure ordered phonology with a bounded, versioned JSON request under exact lexical context.",
-   "hidden": false,
-   "positionals": [
-    "grammar",
-    "request.json",
-    "out.json?"
-   ],
-   "flags": []
-  },
-  {
-   "name": "describe",
-   "summary": "Print this CLI's subcommand/flag surface as machine-readable JSON.",
-   "hidden": false,
-   "positionals": [],
-   "flags": []
-  }
- ]
+  ]
 }
