@@ -1431,6 +1431,10 @@ public sealed class TrialReviewArgvTests
     [InlineData("--expect-loss")]
     [InlineData("--expect-gold-doubled")]
     [InlineData("--expect-gold-lost")]
+    [InlineData("--expect-retired")]
+    [InlineData("--expect-added")]
+    [InlineData("--max-doubled")]
+    [InlineData("--max-doubled-frac")]
     public void ApplyRefusesARemovedDeclaredSetFlagAndNamesTheTrialReplacement(string flag)
     {
         using var output = new StringWriter();

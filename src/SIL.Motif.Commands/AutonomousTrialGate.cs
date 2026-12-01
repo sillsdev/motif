@@ -98,7 +98,8 @@ internal static class AutonomousTrialGate
     /// <summary>The echo an Apply result carries for a waiver, or null when the Trial declared nothing.</summary>
     internal static DeclaredSetsEcho? EchoOf(TrialGateWaiver? waiver) => waiver is null ? null :
         new(waiver.ReportId, waiver.ReportDigest, waiver.Losses.Select(loss => loss.Word).ToArray(),
-            waiver.GoldDoubled ?? [], waiver.DeclaredSetsDigest ?? "");
+            waiver.GoldDoubled ?? [],
+            waiver.DeclaredSetsDigest ?? DeclaredSetsDigest(waiver.ReportDigest, waiver.Losses, waiver.GoldDoubled ?? []));
 
     /// <summary>
     /// Why Autonomous Apply may not proceed, or null when the newest Trial's gate is green. <paramref name="waived"/> lists
