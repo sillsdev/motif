@@ -378,26 +378,4 @@ public sealed class ImportRecordViewModelTests
 
         Assert.True(seen.IsCancellationRequested);
     }
-
-    [UiThreadFact]
-    public async Task AfterDisposeNoCommandRunsAndNoneCanExecute()
-    {
-        var (model, client) = Make((request, _) => Ok(Plan(operations: 2, draft: request.DraftName)));
-        await model.PreviewAsync();
-        model.DraftName = "staged";
-        Assert.True(model.StageCommand.CanExecute(null));
-        var requests = client.StageRecordImportRequests.Count;
-
-        model.Dispose();
-        await model.PreviewAsync();
-        await model.StageAsync();
-        await model.PreviewCommand.ExecuteAsync(null);
-
-        Assert.Equal(requests, client.StageRecordImportRequests.Count);
-        Assert.False(model.CanPreview);
-        Assert.False(model.CanStage);
-        Assert.False(model.PreviewCommand.CanExecute(null));
-        Assert.False(model.StageCommand.CanExecute(null));
-        Assert.Equal(ImportRecordState.Loaded, model.State);
-    }
 }

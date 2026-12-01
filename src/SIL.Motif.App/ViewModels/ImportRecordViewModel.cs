@@ -38,7 +38,6 @@ public sealed partial class ImportRecordViewModel : ObservableObject, IDisposabl
     private CancellationTokenSource? _running;
     private int _generation;
     private bool _staging;
-    private bool _disposed;
 
     public ImportRecordViewModel(ICommandClient commands, string project)
     {
@@ -48,7 +47,7 @@ public sealed partial class ImportRecordViewModel : ObservableObject, IDisposabl
         PreviousPageCommand = new AsyncRelayCommand(() => PreviewAsync(Page - 1), () => CanPreview && Page > 1);
         NextPageCommand = new AsyncRelayCommand(() => PreviewAsync(Page + 1), () => CanPreview && Page < PageCount);
         StageCommand = new AsyncRelayCommand(() => StageAsync(), () => CanStage);
-        CancelCommand = new RelayCommand(Cancel, () => !_disposed && IsBusy && !_staging);
+        CancelCommand = new RelayCommand(Cancel, () => IsBusy && !_staging);
     }
 
     public IAsyncRelayCommand PreviewCommand { get; }
@@ -89,10 +88,10 @@ public sealed partial class ImportRecordViewModel : ObservableObject, IDisposabl
     public int OperationCount => Preview?.OperationCount ?? 0;
     public int RefusalCount => Preview?.RefusalCount ?? 0;
 
-    public bool CanPreview => !_disposed && !IsBusy && !string.IsNullOrWhiteSpace(FilePath);
+    public bool CanPreview => !IsBusy && !string.IsNullOrWhiteSpace(FilePath);
 
     /// <summary>A previewed file with operations to stage, a Draft name, and nothing already staged or running.</summary>
-    public bool CanStage => !_disposed && !IsBusy && State is ImportRecordState.Loaded or ImportRecordState.Refused
+    public bool CanStage => !IsBusy && State is ImportRecordState.Loaded or ImportRecordState.Refused
         && Preview is { OperationCount: > 0 } && !string.IsNullOrWhiteSpace(DraftName);
 
     partial void OnFilePathChanged(string value)
@@ -135,18 +134,16 @@ public sealed partial class ImportRecordViewModel : ObservableObject, IDisposabl
         if (!_staging) _running?.Cancel();
     }
 
-    /// <summary>Stops a preview in flight and disables the commands; a stage already started finishes.</summary>
+    /// <summary>Cancels a preview in flight; a stage already started is left to finish, as <see cref="Cancel"/> does.</summary>
     public void Dispose()
     {
-        _disposed = true;
         _generation++;
         if (!_staging) _running?.Cancel();
-        NotifyCommands();
     }
 
     private async Task RunAsync(RecordImportRequest request, bool staging)
     {
-        if (_disposed || IsBusy || (staging ? !CanStage : !CanPreview)) return;
+        if (IsBusy || (staging ? !CanStage : !CanPreview)) return;
         var generation = ++_generation;
         using var cancellation = new CancellationTokenSource();
         _running = cancellation;
