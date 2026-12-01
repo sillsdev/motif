@@ -28,7 +28,18 @@ public static class AuthorTextComposer
         DerivedIdentity.Derive("text", JsonSerializer.Serialize(new { ws = writingSystemTag, analysisWs = analysisWritingSystemTag }),
             JsonSerializer.Serialize(new { intent.Title, intent.Paragraphs }));
 
-    /// <summary>Returns the wordform creations and the Text creation, or nothing when the project already holds this Text.</summary>
+    /// <summary>The writing system handle, the analysis writing system tag and the canonical tag the intent names.</summary>
+    internal static (int Ws, string AnalysisWs, string WritingSystemTag) Resolve(LcmCache cache, AuthorTextIntent intent)
+    {
+        var ws = cache.WritingSystemFactory.GetWsFromStr(intent.WritingSystem);
+        if (ws == 0) throw new InvalidOperationException($"'{ConstructName}': writing system '{intent.WritingSystem}' is not known to this project.");
+        var analysisWs = intent.AnalysisWritingSystem ?? cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
+        if (!cache.ServiceLocator.WritingSystems.AnalysisWritingSystems.Any(system => system.Id == analysisWs))
+            throw new InvalidOperationException($"'{ConstructName}': '{analysisWs}' is not an analysis writing system of this project.");
+        return (ws, analysisWs, cache.ServiceLocator.WritingSystemManager.Get(ws).Id);
+    }
+
+    /// <summary>Returns the wordform creations and the Text creation, or nothing when the project already holds this Text exactly as authored; a Text held under its identity but changed is refused.</summary>
     /// <param name="cache">The project whose writing systems and existing forms determine tokenization and reuse.</param>
     /// <param name="scratch">A disposable copy with the same wordforms and writing-system definitions.</param>
     /// <param name="intent">The authored text and annotations.</param>
@@ -38,16 +49,10 @@ public static class AuthorTextComposer
         ArgumentNullException.ThrowIfNull(scratch);
         if (ReferenceEquals(cache, scratch)) throw new ArgumentException("The parsing cache must be disposable.", nameof(scratch));
         ArgumentNullException.ThrowIfNull(intent);
-        var ws = cache.WritingSystemFactory.GetWsFromStr(intent.WritingSystem);
-        if (ws == 0) throw new InvalidOperationException($"'{ConstructName}': writing system '{intent.WritingSystem}' is not known to this project.");
-        var analysisWs = intent.AnalysisWritingSystem ?? cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
-        if (!cache.ServiceLocator.WritingSystems.AnalysisWritingSystems.Any(system => system.Id == analysisWs))
-            throw new InvalidOperationException($"'{ConstructName}': '{analysisWs}' is not an analysis writing system of this project.");
-        var writingSystemTag = cache.ServiceLocator.WritingSystemManager.Get(ws).Id;
+        var (ws, analysisWs, writingSystemTag) = Resolve(cache, intent);
         var textId = IdentityOf(writingSystemTag, analysisWs, intent);
         var objects = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
-        // The identity covers the whole intent, so an object already held under it is this same Text.
-        if (objects.IsValidObjectId(textId.ToGuid())) return [];
+        if (AuthorTextExisting.Check(cache, intent) is not null) return [];
         var project = CanonicalId.FromGuid(cache.LangProject.Guid);
         var repository = cache.ServiceLocator.GetInstance<IWfiWordformRepository>();
         var wordforms = new Dictionary<string, CanonicalId>(StringComparer.Ordinal);

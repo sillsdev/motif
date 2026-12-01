@@ -11,6 +11,9 @@ using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Runner.Apply;
+using SIL.Motif.Runner.Composers;
+using SIL.Motif.Runner.DryRun;
 using SIL.Motif.Runner.Operations;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Store;
@@ -131,6 +134,56 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
         Assert.False(cleared.Succeeded);
         var operations = Envelopes(path, "toggle");
         Assert.Equal(operations.Count, operations.Select(operation => operation.OperationId).Distinct().Count());
+    }
+
+    [Fact]
+    public void ARepeatNamesTheTextAsAlreadyAuthoredAndAnEditedTextIsRefusedNamingTheDifference()
+    {
+        var (path, ws) = Prepare();
+        const string draft = "held";
+        Assert.True(ProposalCommands.New(new(path, Version, draft, "Synthetic held")).Succeeded);
+        var intent = Text(ws, "Held title", "novaform kitu", "a note");
+        Assert.True(Compose(path, draft, TextVerb, intent).Succeeded);
+
+        var again = ProposalCommands.ComposeAuthorText(new(path, Version, draft, JsonSerializer.Serialize(intent)));
+
+        Assert.True(again.Succeeded, again.Refusal?.Message);
+        var held = Assert.Single(again.Value!.RelatedObjects!);
+        Assert.StartsWith("already authored: Held title ", held.Name, StringComparison.Ordinal);
+
+        var proposal = LoadProposal(path, draft);
+        using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
+        {
+            using (var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCache(path), "held"))
+            {
+                var dry = ProposalDryRunner.Run(scratch, proposal);
+                ProposalApplier.Apply(cache, proposal, dry.Anchor, "tester");
+            }
+            var stored = (IText)cache.ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(
+                SIL.Motif.Contract.Ids.CanonicalId.Parse(held.Id).ToGuid());
+            var analysis = cache.DefaultAnalWs;
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                ((IStTxtPara)stored.ContentsOA!.ParagraphsOS[0]).SegmentsOS[0].NotesOS[0].Content
+                    .set_String(analysis, TsStringUtils.MakeString("changed", analysis)));
+            new FwDataProjectLoader().Save(cache);
+        }
+
+        Assert.True(ProposalCommands.New(new(path, Version, "later", "Synthetic later")).Succeeded);
+        var refused = ProposalCommands.ComposeAuthorText(new(path, Version, "later", JsonSerializer.Serialize(intent)));
+        Assert.False(refused.Succeeded);
+        Assert.Contains("Held title", refused.Refusal!.Message, StringComparison.Ordinal);
+        Assert.Contains("notes differ", refused.Refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DerivedIdsForAFixedIntentArePinnedSoTheirInputShapeCannotChangeThemSilently()
+    {
+        var intent = new AuthorTextIntent("Pinned", "qaa-x-pin", [new AuthorTextParagraph([new AuthorTextSegment("one two", Notes: ["n"])])]);
+        var text = AuthorTextComposer.IdentityOf("qaa-x-pin", "en", intent);
+
+        Assert.Equal("1uAEX6hvg2ad56gY7c-qrg", text.Value);
+        Assert.Equal("xIJrobRugLe8GDLPE5nefg", AuthorWordformComposer.IdentityOf("qaa-x-pin", "novaform").Value);
+        Assert.Equal("UAFmbqLHi9GTkQX34zdtrA", AuthorWordformComposer.OperationIdOf(AuthorWordformComposer.IdentityOf("qaa-x-pin", "novaform")).Value);
     }
 
     private static string Describe(OperationEnvelope operation) =>
