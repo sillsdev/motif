@@ -1,19 +1,18 @@
 {
-  "version": "0.35.8",
-  "tag": "v0.35.8",
+  "version": "0.36.0",
+  "tag": "v0.36.0",
   "interfaces": {
-    "sourceTag": "v0.35.8",
-    "describeSchemaVersion": 1,
-    "grammarHealthSchemaVersion": 5,
-    "traceDetailsSchemaId": "pangloss.trace-details.v5",
-    "rejectionTraceSchemaId": "pangloss.diagnostic.v1",
+    "sourceTag": "v0.36.0",
+    "describeSchemaVersion": 2,
+    "grammarHealthSchemaVersion": 6,
+    "traceDetailsSchemaId": "pangloss.trace-details",
+    "rejectionTraceSchemaId": "pangloss.diagnostic",
     "rejectionTraceModes": [
       "lineage"
     ],
     "statsCacheVersion": 13,
-    "serveProtocol": 2,
     "batchTsv": 5,
-    "compileErrorSchemaVersion": 1,
+    "compileErrorSchemaVersion": 2,
     "batchTsvColumns": [
       "index",
       "word",
@@ -23,11 +22,12 @@
     ],
     "facts": {
       "schemaVersion": 10,
-      "contextVersion": 1,
-      "statsManifestVersion": 2
+      "statsManifestVersion": 3,
+      "contextSchemaVersion": 1
     },
     "requests": {
       "batch": {
+        "--out": true,
         "--word-timeout-ms": true,
         "--work-cap": true,
         "--threads": true,
@@ -40,20 +40,23 @@
       "stats": {
         "--cache": true,
         "--group": true,
-        "--format": true
+        "--json": false
       },
-      "import": {},
+      "import": {
+        "--out": true
+      },
       "generate": {
         "--requests": true,
         "--out": true
       },
       "parse": {
         "--trace": true,
-        "--trace-format": true,
         "--trace-details": false,
-        "--work-cap": true
+        "--work-cap": true,
+        "--json": false
       },
       "grammar-health": {
+        "--out": true,
         "--fw-project": true,
         "--stored-analyses": true,
         "--fst": false,
@@ -77,16 +80,19 @@
       "surface-enum",
       "factored",
       "auto"
-    ]
+    ],
+    "traceDetailsSchemaVersion": 7,
+    "rejectionTraceSchemaVersion": 2,
+    "serveSchemaVersion": 3
   },
   "assets": {
     "win-x64": {
-      "url": "https://github.com/sillsdev/PanGloss/releases/download/v0.35.8/pangloss-win-x64.exe",
-      "sha256": "2c26a73000fc9a495a912b85f0598f809992c65e5155f6dac1029753e3afc788"
+      "url": "https://github.com/sillsdev/PanGloss/releases/download/v0.36.0/pangloss-win-x64.exe",
+      "sha256": "dd2daa0263f2482d8c529527b37a2181229057ae7859e9fe6939d4d3d8c72079"
     },
     "linux-x64": {
-      "url": "https://github.com/sillsdev/PanGloss/releases/download/v0.35.8/pangloss-linux-x64",
-      "sha256": "f529af6030404a4fae9f8d53076199b6b0e3549ce961dc366e505b1f2cd66e68"
+      "url": "https://github.com/sillsdev/PanGloss/releases/download/v0.36.0/pangloss-linux-x64",
+      "sha256": "0a2c97d2ed38ac75364c9207c4ffe38191f27d8b1d551eaf8ee9e45454f045cf"
     }
   }
 }

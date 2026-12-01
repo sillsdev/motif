@@ -35,7 +35,7 @@ public sealed class FakePanGlossBatchTests : IDisposable
         var cache = Path.Combine(_root, "cache.bin");
         FakeParser.Behave(_root, new { words = new[] { new { word = "motifa", outcome = "complete" } } });
 
-        var result = Run("batch", project, words, outPath, "--word-timeout-ms", "1000", "--threads", "1",
+        var result = Run("batch", project, words, "--out", outPath, "--word-timeout-ms", "1000", "--threads", "1",
             "--stats", "--cache", cache);
 
         Assert.True(result.ExitCode == 0, result.FailureDetails);
@@ -79,12 +79,13 @@ public sealed class FakePanGlossBatchTests : IDisposable
         var reportPath = Path.Combine(_root, "report.json");
         File.WriteAllText(grammar, "never read");
 
-        var result = Run("grammar-health", grammar, reportPath);
+        var result = Run("grammar-health", grammar, "--out", reportPath);
 
         Assert.True(result.ExitCode == 0, result.FailureDetails);
         using var report = JsonDocument.Parse(File.ReadAllText(reportPath));
         var root = report.RootElement;
-        Assert.Equal(5, root.GetProperty("schema_version").GetInt32());
+        Assert.Equal("pangloss.grammar-health", root.GetProperty("schema").GetString());
+        Assert.Equal(6, root.GetProperty("schemaVersion").GetInt32());
         Assert.False(root.GetProperty("fst_checked").GetBoolean());
         Assert.Equal(JsonValueKind.Null, root.GetProperty("fst_check_error").ValueKind);
         var project = root.GetProperty("fieldworks_project");
@@ -147,8 +148,8 @@ public sealed class FakePanGlossBatchTests : IDisposable
         var result = subcommand switch
         {
             "batch" => RunBounded("batch", project, Path.Combine(_root, "words.txt"),
-                Path.Combine(_root, "out.tsv"), "--word-timeout-ms", "1000", "--threads", "1"),
-            "grammar-health" => RunBounded("grammar-health", project, Path.Combine(_root, "report.json")),
+                "--out", Path.Combine(_root, "out.tsv"), "--word-timeout-ms", "1000", "--threads", "1"),
+            "grammar-health" => RunBounded("grammar-health", project, "--out", Path.Combine(_root, "report.json")),
             _ => throw new ArgumentOutOfRangeException(nameof(subcommand)),
         };
 

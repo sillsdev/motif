@@ -1,5 +1,6 @@
 {
-  "schema_version": 4,
+  "schema": "pangloss.grammar-health",
+  "schemaVersion": 4,
   "fieldworks_project": {
     "name": "Sena 3",
     "source": "argument"

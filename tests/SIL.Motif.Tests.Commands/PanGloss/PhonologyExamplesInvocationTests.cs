@@ -68,17 +68,18 @@ public sealed class PhonologyExamplesInvocationTests : IDisposable
         var outcome = await Run();
         var measurement = Measurement(outcome);
         var argv = JsonSerializer.Deserialize<string[]>(Captured("argv"))!;
-        Assert.Equal(4, argv.Length);
+        Assert.Equal(5, argv.Length);
         Assert.Equal("phonology-examples", argv[0]);
         Assert.NotEqual(_grammar, argv[1]);
         Assert.Equal(Path.GetFileName(_grammar), Path.GetFileName(argv[1]));
         Assert.Equal("inputs", Path.GetFileName(Path.GetDirectoryName(argv[1])));
         Assert.Equal("request.json", Path.GetFileName(argv[2]));
-        Assert.Equal("result.json", Path.GetFileName(argv[3]));
+        Assert.Equal("--out", argv[3]);
+        Assert.Equal("result.json", Path.GetFileName(argv[4]));
         Assert.False(Directory.Exists(Path.GetDirectoryName(argv[2])));
         var requestBytes = Encoding.UTF8.GetBytes(Captured("request"));
         using var request = JsonDocument.Parse(requestBytes);
-        Assert.Equal(["version", "limits", "examples"], request.RootElement.EnumerateObject().Select(p => p.Name));
+        Assert.Equal(["schemaVersion", "limits", "examples"], request.RootElement.EnumerateObject().Select(p => p.Name));
         var example = request.RootElement.GetProperty("examples")[0];
         Assert.False(example.TryGetProperty("citation", out _));
         Assert.Equal("m+baya", example.GetProperty("underlying").GetString());
@@ -127,7 +128,7 @@ public sealed class PhonologyExamplesInvocationTests : IDisposable
             Path.Combine(Path.GetDirectoryName(other)!, "_phonology-argv.json")))!;
         Assert.NotEqual(firstArgs[1], secondArgs[1]);
         Assert.NotEqual(firstArgs[2], secondArgs[2]);
-        Assert.NotEqual(firstArgs[3], secondArgs[3]);
+        Assert.NotEqual(firstArgs[4], secondArgs[4]);
     }
 
     [Fact]
@@ -270,7 +271,7 @@ public sealed class PhonologyExamplesInvocationTests : IDisposable
     }
 
     [Theory]
-    [InlineData("version", 1)]
+    [InlineData("schemaVersion", 1)]
     [InlineData("limits/workCap", 1002)]
     [InlineData("limits/timeoutMs", 5001)]
     [InlineData("rows/0/effectiveLimits/workCap", 1002)]

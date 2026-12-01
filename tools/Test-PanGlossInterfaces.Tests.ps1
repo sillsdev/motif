@@ -63,7 +63,7 @@ try {
     $wrongBehavior = @{
         subcommands = @{
             'grammar-health' = @{
-                grammarHealthReportJson = '{"schema_version":99,"locale":"en","fieldworks_project":{},"summary":[],"diagnostics":[]}'
+                grammarHealthReportJson = '{"schema":"pangloss.grammar-health","schemaVersion":99,"locale":"en","fieldworks_project":{},"summary":[],"diagnostics":[]}'
             }
         }
     } | ConvertTo-Json -Depth 6
@@ -71,7 +71,7 @@ try {
     $failure = $null
     try { Invoke-Gate $wrongParser $wrongProbe } catch { $failure = $_.Exception.Message }
     if ($null -eq $failure -or
-        -not $failure.Contains('grammar-health schema_version expected', [StringComparison]::Ordinal) -or
+        -not $failure.Contains('grammar-health schemaVersion expected', [StringComparison]::Ordinal) -or
         -not $failure.Contains('actual ''99''', [StringComparison]::Ordinal)) {
         throw "The gate did not name the wrong grammar-health version; got '$failure'."
     }
@@ -83,7 +83,7 @@ try {
         phases = @{
             parse = @(
                 @{},
-                @{ mode = 'fail'; exitCode = 1; standardError = '{"schema_version":1,"status":"compile_error","issues":[]}' }
+                @{ mode = 'fail'; exitCode = 1; standardError = '{"schema":"pangloss.compile-error","schemaVersion":2,"status":"compile_error","issues":[]}' }
             )
         }
     } | ConvertTo-Json -Depth 6

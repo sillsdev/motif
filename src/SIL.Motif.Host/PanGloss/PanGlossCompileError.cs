@@ -5,14 +5,15 @@ namespace SIL.Motif.Host.PanGloss;
 
 /// <summary>
 /// The structured refusal PanGloss writes on one standard-error line when a grammar cannot compile: schema
-/// version 1 of its compile-error report, whose <c>status</c> is <c>compile_error</c>.
+/// <c>pangloss.compile-error</c> version 2 of its compile-error report, whose <c>status</c> is <c>compile_error</c>.
 /// </summary>
 /// <remarks>
 /// Standard error can also carry progress lines, so the report is found by its status, not by position. A
-/// line with another schema version is not read, and the caller keeps PanGloss's raw words instead.
+/// line with another schema or version is not read, and the caller keeps PanGloss's raw words instead.
 /// </remarks>
 public sealed record PanGlossCompileError(string Message, IReadOnlyList<PanGlossCompileError.Issue> Issues)
 {
+    public const string SchemaId = PanGlossInterfaceVersions.CompileErrorSchemaId;
     public const int SchemaVersion = PanGlossInterfaceVersions.CompileErrorSchemaVersion;
 
     /// <summary>One conversion finding; <see cref="Fatal"/> marks the ones that prevented compilation.</summary>
@@ -31,8 +32,10 @@ public sealed record PanGlossCompileError(string Message, IReadOnlyList<PanGloss
                 var root = document.RootElement;
                 if (root.ValueKind != JsonValueKind.Object ||
                     !root.TryGetProperty("status", out var status) || status.GetString() != "compile_error" ||
-                    !root.TryGetProperty("schema_version", out var version) || version.ValueKind != JsonValueKind.Number ||
-                    version.GetInt32() != SchemaVersion)
+                    !root.TryGetProperty("schema", out var schema) || schema.ValueKind != JsonValueKind.String ||
+                    schema.GetString() != SchemaId ||
+                    !root.TryGetProperty("schemaVersion", out var version) || version.ValueKind != JsonValueKind.Number ||
+                    !version.TryGetInt32(out var number) || number != SchemaVersion)
                     continue;
                 var issues = new List<Issue>();
                 if (root.TryGetProperty("issues", out var list) && list.ValueKind == JsonValueKind.Array)

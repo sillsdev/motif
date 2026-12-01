@@ -80,11 +80,21 @@ public sealed class GrammarFactsReaderTests : IDisposable
     }
 
     [Fact]
+    public void RefusesAResponseWithAnotherResultSchemaVersion()
+    {
+        var facts = new FactsFile(_root);
+
+        var failure = Refusal(facts, response => response["schemaVersion"] = 2);
+
+        Assert.Contains("pangloss.facts-result version 1", failure.Message);
+    }
+
+    [Fact]
     public void RefusesAResponseOfAnotherSchemaVersionAndNamesThePinnedPanGloss()
     {
         var facts = new FactsFile(_root);
 
-        var failure = Refusal(facts, response => response["schemaVersion"] = 7);
+        var failure = Refusal(facts, response => response["factsSchemaVersion"] = 7);
 
         Assert.Contains("schema version 7, not 10", failure.Message);
         Assert.Contains("PanGloss " + PanGlossInterfaceVersions.SourceTag, failure.Message);
@@ -330,7 +340,9 @@ public sealed class GrammarFactsReaderTests : IDisposable
             _response = new Dictionary<string, object?>
             {
                 ["applicationId"] = GrammarFactsReader.ApplicationId,
-                ["schemaVersion"] = GrammarFactsReader.SchemaVersion,
+                ["schema"] = PanGlossInterfaceVersions.FactsResultSchemaId,
+                ["schemaVersion"] = PanGlossInterfaceVersions.FactsResultSchemaVersion,
+                ["factsSchemaVersion"] = GrammarFactsReader.SchemaVersion,
                 ["format"] = "pangloss-grammar-facts",
                 ["sourceSha256"] = SourceDigest,
                 ["modelFingerprint"] = modelFingerprint,

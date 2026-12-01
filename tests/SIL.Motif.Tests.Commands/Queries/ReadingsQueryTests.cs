@@ -12,7 +12,7 @@ namespace SIL.Motif.Tests.Commands;
 
 /// <summary>
 /// <c>readings</c>, <c>--group-by cause</c>, <c>only-via</c> and <c>--what-if-retire</c> over a corpus parse. The batch lines are built here in the
-/// <c>fieldworks-parse-analysis/v1</c> shape with spans that tile each word (the pinned PanGloss's own recording has one reading per word).
+/// <c>pangloss.parse-analysis</c> shape with spans that tile each word (the pinned PanGloss's own recording has one reading per word).
 /// </summary>
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class ReadingsQueryTests(PristineProjectFixture pristine) : IDisposable
@@ -59,7 +59,7 @@ public sealed class ReadingsQueryTests(PristineProjectFixture pristine) : IDispo
         }
         var row = new JsonObject
         {
-            ["schema"] = "fieldworks-parse-analysis/v1", ["index"] = 0, ["word"] = word, ["elapsedMs"] = 0,
+            ["schema"] = "pangloss.parse-analysis", ["schemaVersion"] = 1, ["index"] = 0, ["word"] = word, ["elapsedMs"] = 0,
             ["capped"] = flags == "capped", ["timedOut"] = false, ["invalidShape"] = false, ["analyses"] = analyses, ["unavailable"] = new JsonArray(),
         };
         return row.ToJsonString();

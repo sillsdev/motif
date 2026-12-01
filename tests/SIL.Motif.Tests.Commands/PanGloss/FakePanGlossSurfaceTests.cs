@@ -87,7 +87,7 @@ public sealed class FakePanGlossSurfaceTests
         var result = await CheckSurfaceAsync(executable, CancellationToken.None);
 
         Assert.False(result.IsValid);
-        Assert.Contains("schema version 1", result.Message, StringComparison.Ordinal);
+        Assert.Contains("version 2", result.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -129,11 +129,12 @@ public sealed class FakePanGlossSurfaceTests
     public async Task FakeDescriptionNamesExactlyItsDispatchCommands()
     {
         using var description = await Describe(FakeParser.ExecutablePath);
-        Assert.Equal(1, description.RootElement.GetProperty("schema_version").GetInt32());
+        Assert.Equal("pangloss.describe", description.RootElement.GetProperty("schema").GetString());
+        Assert.Equal(2, description.RootElement.GetProperty("schemaVersion").GetInt32());
         Assert.Equal("pangloss", description.RootElement.GetProperty("binary").GetString());
         AssertFactsIdentity(description.RootElement.GetProperty("facts"));
         var commands = Commands(description);
-        Assert.Equal(new[] { "batch", "describe", "facts", "generate", "grammar-health", "import", "parse", "serve", "stats" },
+        Assert.Equal(new[] { "batch", "facts", "generate", "grammar-health", "import", "parse", "serve", "stats" },
             commands.Keys.OrderBy(name => name));
         AssertRequestsMatch(commands);
         AssertTraceCommandIsDeclared(commands);
@@ -186,7 +187,7 @@ public sealed class FakePanGlossSurfaceTests
         [
             new PanGlossRequest.Batch("project.fwdata", ["motifa"], TimeSpan.FromSeconds(1), "cache.sqlite")
                 { StatsManifestPath = "stats-manifest.json" },
-            new PanGlossRequest.Stats("project.fwdata", "cache.sqlite", ["--group", "word", "--format", "jsonl"]),
+            new PanGlossRequest.Stats("project.fwdata", "cache.sqlite", ["--group", "word", "--json"]),
             new PanGlossRequest.Facts("snapshot.json", "{}", "facts-artifact"),
             new PanGlossRequest.Import("project.fwdata", "grammar.json"),
             new PanGlossRequest.GenerateRequests("project.fwdata", [], "rows.jsonl"),
@@ -225,16 +226,18 @@ public sealed class FakePanGlossSurfaceTests
                 .ToDictionary(flag => flag.GetProperty("name").GetString()!, flag => flag);
             var pinnedFlags = pinnedRequests.GetProperty(request.Subcommand);
             Assert.Equal(flags.Keys.Where(name => request.Subcommand == "stats"
-                        ? name is "--cache" or "--group" or "--format"
+                        ? name is "--cache" or "--group" or "--json"
                         : request.Subcommand == "batch"
-                            ? name is "--word-timeout-ms" or "--work-cap" or "--capture-cap-mib" or "--threads" or "--analyses" or "--stats" or "--cache" or "--stats-manifest"
+                            ? name is "--out" or "--word-timeout-ms" or "--work-cap" or "--capture-cap-mib" or "--threads" or "--analyses" or "--stats" or "--cache" or "--stats-manifest"
                             : request.Subcommand == "parse"
-                                ? name is "--trace" or "--trace-format" or "--trace-details" or "--work-cap"
+                                ? name is "--trace" or "--json" or "--trace-details" or "--work-cap"
+                                : request.Subcommand == "import"
+                                    ? name is "--out"
                                 : request.Subcommand == "generate"
                                     ? name is "--requests" or "--out"
                                     : request.Subcommand == "facts"
                                     ? name is "--out" or "--context" or "--stats" or "--stats-manifest" or "--json" or "--light"
-                                    : request.Subcommand == "grammar-health" && name is "--fw-project" or "--stored-analyses" or
+                                    : request.Subcommand == "grammar-health" && name is "--out" or "--fw-project" or "--stored-analyses" or
                                         "--fst" or "--snapshot-out" or "--facts-out" or "--facts-context" or "--facts-light")
                     .OrderBy(name => name, StringComparer.Ordinal),
                 pinnedFlags.EnumerateObject().Select(flag => flag.Name).OrderBy(name => name, StringComparer.Ordinal));
@@ -276,16 +279,16 @@ public sealed class FakePanGlossSurfaceTests
         facts.TryGetProperty("format", out var format) && format.GetString() == "pangloss-grammar-facts" &&
         facts.TryGetProperty("schemaVersion", out var schemaVersion) && schemaVersion.GetInt32() == 8 &&
         facts.TryGetProperty("applicationId", out var applicationId) && applicationId.GetInt64() == 1346848321 &&
-        facts.TryGetProperty("contextFormat", out var contextFormat) && contextFormat.GetString() == "pangloss-facts-context" &&
-        facts.TryGetProperty("contextVersion", out var contextVersion) && contextVersion.GetInt32() == 1;
+        facts.TryGetProperty("contextSchema", out var contextFormat) && contextFormat.GetString() == "pangloss.facts-context" &&
+        facts.TryGetProperty("contextSchemaVersion", out var contextVersion) && contextVersion.GetInt32() == 1;
 
     private static void AssertFactsIdentity(JsonElement facts)
     {
         Assert.Equal("pangloss-grammar-facts", facts.GetProperty("format").GetString());
         Assert.Equal(10, facts.GetProperty("schemaVersion").GetInt32());
         Assert.Equal(1346848321, facts.GetProperty("applicationId").GetInt64());
-        Assert.Equal("pangloss-facts-context", facts.GetProperty("contextFormat").GetString());
-        Assert.Equal(1, facts.GetProperty("contextVersion").GetInt32());
+        Assert.Equal("pangloss.facts-context", facts.GetProperty("contextSchema").GetString());
+        Assert.Equal(1, facts.GetProperty("contextSchemaVersion").GetInt32());
     }
 
     /// A narrower check for `parse`, skipping AssertRequestsMatch's value-adjacency walk (see its comment).
@@ -298,9 +301,8 @@ public sealed class FakePanGlossSurfaceTests
             .ToDictionary(flag => flag.GetProperty("name").GetString()!, flag => flag);
         Assert.True(flags.TryGetValue("--trace", out var trace));
         Assert.True(trace.GetProperty("takes_value").GetBoolean());
-        Assert.True(flags.TryGetValue("--trace-format", out var traceFormat),
-            "the description does not declare 'parse --trace-format'.");
-        Assert.True(traceFormat.GetProperty("takes_value").GetBoolean());
+        Assert.True(flags.TryGetValue("--json", out var json), "the description does not declare 'parse --json'.");
+        Assert.False(json.GetProperty("takes_value").GetBoolean());
         Assert.True(flags.TryGetValue("--trace-details", out var traceDetails),
             "the description does not declare 'parse --trace-details'.");
         Assert.False(traceDetails.GetProperty("takes_value").GetBoolean());

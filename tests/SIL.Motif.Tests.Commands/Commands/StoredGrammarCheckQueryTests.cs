@@ -391,7 +391,8 @@ public sealed class StoredGrammarCheckQueryTests : IDisposable
 
     private const string ReportWithOneFinding = """
         {
-          "schema_version": 5,
+          "schema": "pangloss.grammar-health",
+          "schemaVersion": 6,
           "fst_checked": false, "fst_check_error": null,
           "fieldworks_project": {
             "name": null,
@@ -428,7 +429,8 @@ public sealed class StoredGrammarCheckQueryTests : IDisposable
 
     private const string EmptyReport = """
         {
-          "schema_version": 5,
+          "schema": "pangloss.grammar-health",
+          "schemaVersion": 6,
           "fst_checked": false, "fst_check_error": null,
           "fieldworks_project": {
             "name": null,

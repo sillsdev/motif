@@ -337,19 +337,39 @@ public sealed class PanGlossInvokerTests : IDisposable
         using var invoker = Invoker();
 
         var outcome = await invoker.RunAsync(
-            new PanGlossRequest.Stats(grammar, cache, ["--group", "word", "--format", "jsonl"]),
+            new PanGlossRequest.Stats(grammar, cache, ["--group", "word", "--json"]),
             "test:stats", CancellationToken.None);
 
         var completed = Assert.IsType<PanGlossOutcome.Completed>(outcome);
         Assert.Contains("\"orientation\":\"word\"", completed.Output, StringComparison.Ordinal);
-        Assert.Equal(["stats", grammar, "--cache", cache, "--group", "word", "--format", "jsonl"], Argv(grammar));
+        Assert.Equal(["stats", grammar, "--cache", cache, "--group", "word", "--json"], Argv(grammar));
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public async Task GrammarHealthRefusesWithTheTypedErrorWhenPanGlossExitsWithAnErrorDocument(int exitCode)
+    {
+        var grammar = Project("grammar-health-typed-error");
+        FakeParser.Behave(_root, new { mode = "fail", exitCode, standardError = "the grammar could not be read" });
+        using var invoker = Invoker();
+
+        var outcome = await invoker.RunAsync(
+            new PanGlossRequest.GrammarHealth(grammar, "p"), "test:grammar-health-typed-error", CancellationToken.None);
+
+        var refused = Assert.IsType<PanGlossOutcome.Refused>(outcome);
+        Assert.Equal(exitCode, refused.ExitCode);
+        Assert.Contains("\"schema\":\"pangloss.error\"", refused.StandardOutput, StringComparison.Ordinal);
+        Assert.Contains($"pangloss grammar-health exited {exitCode}", refused.Detail, StringComparison.Ordinal);
+        Assert.Contains("the grammar could not be read", refused.Detail, StringComparison.Ordinal);
+        Assert.Contains("See pangloss --help.", refused.Detail, StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task GrammarHealthReturnsItsReportWhenPanGlossExitsNonzero()
     {
         var grammar = Project("grammar-health-error");
-        const string report = "{\"schema_version\":4,\"locale\":\"en\",\"fieldworks_project\":{\"name\":\"p\",\"source\":\"argument\"},\"summary\":[],\"diagnostics\":[]}";
+        const string report = "{\"schema\":\"pangloss.grammar-health\",\"schemaVersion\":6,\"locale\":\"en\",\"fieldworks_project\":{\"name\":\"p\",\"source\":\"argument\"},\"summary\":[],\"diagnostics\":[]}";
         FakeParser.Behave(_root, new { ExitCode = 1, GrammarHealthReportJson = report });
         using var invoker = Invoker();
 
@@ -491,7 +511,7 @@ public sealed class PanGlossInvokerTests : IDisposable
             "test:trace-optional-value", CancellationToken.None);
 
         Assert.IsType<PanGlossOutcome.Completed>(outcome);
-        Assert.Equal(["parse", grammar, "motifa", "--trace", "--trace-format", "json", "--trace-details"],
+        Assert.Equal(["parse", grammar, "motifa", "--trace", "--json", "--trace-details"],
             Argv(grammar));
         Assert.Equal(["describe", "parse"], FakeParser.Invocations(executable));
     }
@@ -506,19 +526,19 @@ public sealed class PanGlossInvokerTests : IDisposable
             "test:trace-parser-work-limit", CancellationToken.None);
 
         Assert.IsType<PanGlossOutcome.Completed>(outcome);
-        Assert.Equal(["parse", grammar, "motifa", "--trace", "--trace-format", "json", "--trace-details",
+        Assert.Equal(["parse", grammar, "motifa", "--trace", "--json", "--trace-details",
             "--work-cap", "700"], Argv(grammar));
     }
 
     [Theory]
     [InlineData(true, false)]
     [InlineData(false, true)]
-    public async Task ATraceWhoseSearchStoppedKeepsItsDocumentWhenPanGlossExitsNonzero(bool capped, bool timedOut)
+    public async Task ATraceWhoseSearchStoppedKeepsItsDocumentWhenPanGlossExitsZero(bool capped, bool timedOut)
     {
         var grammar = Project("trace-stopped-nonzero");
         FakeParser.Behave(_root, new
         {
-            ExitCode = 1, TraceCapped = capped, TraceTimedOut = timedOut,
+            ExitCode = 0, TraceCapped = capped, TraceTimedOut = timedOut,
             TraceJson = "{\"type\":\"WordAnalysis\",\"inputShape\":\"motifa\",\"children\":[]}",
         });
         using var invoker = Invoker();
@@ -583,12 +603,12 @@ public sealed class PanGlossInvokerTests : IDisposable
         using var invoker = Invoker();
 
         var outcome = await invoker.RunAsync(
-            new PanGlossRequest.Stats(grammar, cache, ["--group=word", "--format=jsonl"]),
+            new PanGlossRequest.Stats(grammar, cache, ["--group=word", "--json"]),
             "test:stats-inline-values", CancellationToken.None);
 
         var completed = Assert.IsType<PanGlossOutcome.Completed>(outcome);
         Assert.Contains("\"orientation\":\"word\"", completed.Output, StringComparison.Ordinal);
-        Assert.Equal(["stats", grammar, "--cache", cache, "--group=word", "--format=jsonl"], Argv(grammar));
+        Assert.Equal(["stats", grammar, "--cache", cache, "--group=word", "--json"], Argv(grammar));
     }
 
     [Fact]
@@ -1132,7 +1152,7 @@ public sealed class PanGlossInvokerTests : IDisposable
 
         Assert.IsType<PanGlossOutcome.Completed>(outcome);
         Assert.True(File.Exists(grammarJson));
-        Assert.Equal(["import", fwdata, grammarJson], Argv(fwdata));
+        Assert.Equal(["import", fwdata, "--out", grammarJson], Argv(fwdata));
     }
 
     [Fact]
@@ -1161,7 +1181,7 @@ public sealed class PanGlossInvokerTests : IDisposable
     public async Task Import_FatalSourceProblemsAreReturnedAsCompileErrorRefusal()
     {
         const string compileError = """
-            {"schema_version":1,"status":"compile_error","path":"project.fwdata","message":"A source environment cannot be resolved.","issues":[{"code":"grammar.environment.unresolved","kind":"source","object_guid":"00000000-0000-4000-8000-000000000001","object_kind":"MoForm","field":"PhoneEnv","text":"The authored environment does not resolve.","advice":"Repair the environment in FieldWorks.","fatal":true}]}
+            {"schema":"pangloss.compile-error","schemaVersion":2,"status":"compile_error","path":"project.fwdata","message":"A source environment cannot be resolved.","issues":[{"code":"grammar.environment.unresolved","kind":"source","object_guid":"00000000-0000-4000-8000-000000000001","object_kind":"MoForm","field":"PhoneEnv","text":"The authored environment does not resolve.","advice":"Repair the environment in FieldWorks.","fatal":true}]}
             """;
         var fwdata = Project("import-compile-error");
         FakeParser.Behave(_root, new { mode = "fail", exitCode = 1, standardError = compileError });
@@ -1211,10 +1231,11 @@ public sealed class PanGlossInvokerTests : IDisposable
         Assert.Equal("batch", argv[0]);
         Assert.Equal(project, argv[1]);
         Assert.EndsWith("words.txt", argv[2], StringComparison.Ordinal);
-        Assert.EndsWith("out.tsv", argv[3], StringComparison.Ordinal);
+        Assert.Equal("--out", argv[3]);
+        Assert.EndsWith("out.tsv", argv[4], StringComparison.Ordinal);
         Assert.Equal(["--word-timeout-ms", "1500", "--work-cap",
             ParserWorkLimit.DefaultWork.ToString(CultureInfo.InvariantCulture), "--work-columns", "--threads",
-            PanGlossCpuBudget.DefaultBatchThreadCount.ToString(CultureInfo.InvariantCulture), "--stats", "--cache", cache], argv[4..]);
+            PanGlossCpuBudget.DefaultBatchThreadCount.ToString(CultureInfo.InvariantCulture), "--stats", "--cache", cache], argv[5..]);
         Assert.True(File.Exists(cache));
     }
 
@@ -1229,7 +1250,7 @@ public sealed class PanGlossInvokerTests : IDisposable
 
         Assert.Equal(["--word-timeout-ms", "1000", "--work-cap",
             ParserWorkLimit.DefaultWork.ToString(CultureInfo.InvariantCulture), "--work-columns", "--threads",
-            PanGlossCpuBudget.DefaultBatchThreadCount.ToString(CultureInfo.InvariantCulture)], Argv(project)[4..]);
+            PanGlossCpuBudget.DefaultBatchThreadCount.ToString(CultureInfo.InvariantCulture)], Argv(project)[5..]);
     }
 
     [Fact]
@@ -1243,7 +1264,7 @@ public sealed class PanGlossInvokerTests : IDisposable
             "test:batch-threads", CancellationToken.None);
 
         Assert.Equal(["--word-timeout-ms", "1000", "--work-cap",
-            ParserWorkLimit.DefaultWork.ToString(CultureInfo.InvariantCulture), "--work-columns", "--threads", "3"], Argv(project)[4..]);
+            ParserWorkLimit.DefaultWork.ToString(CultureInfo.InvariantCulture), "--work-columns", "--threads", "3"], Argv(project)[5..]);
     }
 
     [Fact]
@@ -1300,7 +1321,7 @@ public sealed class PanGlossInvokerTests : IDisposable
             "test:batch-budget", CancellationToken.None);
 
         Assert.Equal(["--word-timeout-ms", "700", "--work-cap", "12300", "--work-columns", "--threads",
-            PanGlossCpuBudget.DefaultBatchThreadCount.ToString(CultureInfo.InvariantCulture)], Argv(project)[4..]);
+            PanGlossCpuBudget.DefaultBatchThreadCount.ToString(CultureInfo.InvariantCulture)], Argv(project)[5..]);
     }
 
     [Fact]
@@ -1312,7 +1333,7 @@ public sealed class PanGlossInvokerTests : IDisposable
         await invoker.RunAsync(new PanGlossRequest.Trace(project, "motifa"),
             "test:trace", CancellationToken.None, Timeout.InfiniteTimeSpan);
 
-        Assert.Equal(["parse", project, "motifa", "--trace", "--trace-format", "json", "--trace-details"],
+        Assert.Equal(["parse", project, "motifa", "--trace", "--json", "--trace-details"],
             Argv(project));
         Assert.DoesNotContain("--step-cap", Argv(project));
         Assert.DoesNotContain("--word-timeout-ms", Argv(project));
@@ -1857,7 +1878,7 @@ public sealed class PanGlossInvokerTests : IDisposable
         new(snapshot, FactsContextJson, artifactDirectory);
 
     private static readonly string FactsContextJson =
-        "{\"format\":\"pangloss-facts-context\",\"version\":1,\"baselineToken\":{\"token\":\"test\"}," +
+        "{\"schema\":\"pangloss.facts-context\",\"schemaVersion\":1,\"baselineToken\":{\"token\":\"test\"}," +
         "\"inputKind\":\"baseline\",\"dryRunDigest\":null}";
 
     private static string[] Argv(string besidePath) =>

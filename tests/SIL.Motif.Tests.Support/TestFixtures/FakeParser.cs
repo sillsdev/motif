@@ -99,7 +99,7 @@ internal static class FakeParser
                 {
                     new { form = word, headword = word, gloss = "seeded gloss", category = "stem" },
                 },
-                projection = new { profile = "fieldworks-parse-analysis/v1", status = "recorded" },
+                projection = new { profile = "pangloss.parse-analysis", status = "recorded" },
             },
         },
     };

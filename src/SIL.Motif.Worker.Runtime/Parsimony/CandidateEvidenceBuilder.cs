@@ -520,8 +520,8 @@ public sealed class ParsimonyCandidateEvidenceBuilder
         Directory.CreateDirectory(outputDirectory);
         var contextJson = JsonSerializer.Serialize(new
         {
-            format = "pangloss-facts-context",
-            version = 1,
+            schema = PanGlossInterfaceVersions.FactsContextSchemaId,
+            schemaVersion = PanGlossInterfaceVersions.FactsContextVersion,
             baselineToken = token,
             inputKind = candidate ? "proposal-dry-run" : "baseline",
             dryRunDigest = candidate ? dryRunEffectDigest : null,

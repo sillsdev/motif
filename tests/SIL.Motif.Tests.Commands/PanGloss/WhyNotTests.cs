@@ -132,10 +132,10 @@ public sealed class WhyNotTests : IDisposable
 
     [Theory]
     [InlineData(null, true, false, "declares no interfaces.whyNot")]
-    [InlineData("{ \"schema\": \"pangloss.whynot.v2\", \"ids\": \"grammar-xml\", \"kinds\": [] }", true, false, "pangloss.whynot.v2")]
-    [InlineData("{ \"schema\": \"pangloss.whynot.v1\", \"ids\": \"ordinals\", \"kinds\": [] }", true, false, "ordinals")]
-    [InlineData("{ \"schema\": \"pangloss.whynot.v1\", \"ids\": \"grammar-xml\", \"kinds\": [] }", false, false, "no why-not command")]
-    [InlineData("{ \"schema\": \"pangloss.whynot.v1\", \"ids\": \"grammar-xml\", \"kinds\": [] }", true, true, "no why-not command")]
+    [InlineData("{ \"schema\": \"pangloss.other\", \"ids\": \"grammar-xml\", \"kinds\": [] }", true, false, "pangloss.other")]
+    [InlineData("{ \"schema\": \"pangloss.whynot\", \"schemaVersion\": 2, \"ids\": \"ordinals\", \"kinds\": [] }", true, false, "ordinals")]
+    [InlineData("{ \"schema\": \"pangloss.whynot\", \"schemaVersion\": 2, \"ids\": \"grammar-xml\", \"kinds\": [] }", false, false, "no why-not command")]
+    [InlineData("{ \"schema\": \"pangloss.whynot\", \"schemaVersion\": 2, \"ids\": \"grammar-xml\", \"kinds\": [] }", true, true, "no why-not command")]
     public void ACapabilityMissingOrDifferentIsNamed(string? whyNot, bool command, bool hidden, string expected)
     {
         var capabilities = PanGlossSurface.ReadDescription(WhyNotFixtures.Describe(whyNot, command, hidden), out _)!;
@@ -306,9 +306,9 @@ public sealed class WhyNotTests : IDisposable
     }
 
     [Theory]
-    [InlineData("{\"schema\":\"pangloss.whynot.v2\",\"word\":\"w\",\"results\":[],\"best\":null}")]
+    [InlineData("{\"schema\":\"pangloss.whynot\",\"schemaVersion\":3,\"word\":\"w\",\"results\":[],\"best\":null}")]
     [InlineData("not json")]
-    [InlineData("{\"schema\":\"pangloss.whynot.v1\",\"word\":\"w\",\"results\":[],\"best\":null}")]
+    [InlineData("{\"schema\":\"pangloss.whynot\",\"schemaVersion\":1,\"word\":\"w\",\"results\":[],\"best\":null}")]
     public void AReportThatDoesNotMatchTheQuestionIsMalformed(string report)
     {
         Assert.False(WhyNotProjection.TryProject(report, "w", "baseline", OneCandidate, [], out var response, out var error));

@@ -752,7 +752,8 @@ public sealed class TrialJobHandlerTests : IDisposable
 
     private const string ReportWithAWholeToolPlace = """
         {
-          "schema_version": 5,
+          "schema": "pangloss.grammar-health",
+          "schemaVersion": 6,
           "fst_checked": false, "fst_check_error": null,
           "fieldworks_project": { "name": null, "source": null },
           "summary": [
@@ -1147,7 +1148,7 @@ public sealed class TrialJobHandlerTests : IDisposable
         {
             if (++calls == 2)
                 throw new AssessorUnavailableException("pangloss", "memory") { MemoryKill = new PanGlossMemoryKill(1024, null) };
-            var morphology = new ParseWordEvidence("fieldworks-parse-analysis/v1", 0, UnanalysedWordform, 1, false, false, false, [], []);
+            var morphology = new ParseWordEvidence("pangloss.parse-analysis", 0, UnanalysedWordform, 1, false, false, false, [], []);
             return new AssessmentRaw.WordMeasurements([new AssessedWord(UnanalysedWordform, "no-analysis", []) { Morphology = morphology }]);
         });
         var job = CreateTrialJob(proposalJson, [UnanalysedWordform], reviewInputs: reference);
@@ -1615,7 +1616,7 @@ public sealed class TrialJobHandlerTests : IDisposable
         }).ToDictionary(vector => vector.Word, StringComparer.Ordinal);
         Assert.Equal(2, vectors.Count);
         ParseWordEvidence Word(string form, IReadOnlyList<ParseAnalysis> analyses) =>
-            new("fieldworks-parse-analysis/v1", 0, form, 1, false, false, false, analyses, []);
+            new("pangloss.parse-analysis", 0, form, 1, false, false, false, analyses, []);
         var proposalId = CanonicalId.Mint("proposal/");
         var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.SecondSenseId, "an unrelated edit");
         SaveCommittedProposal(proposalId, proposalJson);

@@ -281,5 +281,5 @@ public sealed class HumanAgreementDifferenceClassifierTests
     private static ParseAnalysis B() => new([new ParseMorph(FormB, MsaA, null, null)]);
     private static ParseAnalysis[] Readings(int count) => Enumerable.Range(0, count).Select(index => A(index.ToString())).ToArray();
     private static ParseWordEvidence Evidence(params ParseAnalysis[] readings) =>
-        new("fieldworks-parse-analysis/v1", 0, "w", 1, false, false, false, readings, []);
+        new("pangloss.parse-analysis", 0, "w", 1, false, false, false, readings, []);
 }

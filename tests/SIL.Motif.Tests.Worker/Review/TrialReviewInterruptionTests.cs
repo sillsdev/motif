@@ -21,7 +21,7 @@ public sealed class TrialReviewInterruptionTests
 
     private static ParseWordEvidence Row(string word, bool capped = false, bool timedOut = false,
         IReadOnlyList<ParseAnalysis>? analyses = null) =>
-        new("fieldworks-parse-analysis/v1", 0, word, 1, capped, timedOut, false, analyses ?? [], []);
+        new("pangloss.parse-analysis", 0, word, 1, capped, timedOut, false, analyses ?? [], []);
 
     [Fact]
     public void WorkAndTimeStopMasksRemainSeparate()

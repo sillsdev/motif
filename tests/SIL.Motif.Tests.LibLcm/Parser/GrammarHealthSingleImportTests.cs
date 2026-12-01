@@ -31,7 +31,7 @@ public sealed class GrammarHealthSingleImportTests(PristineProjectFixture pristi
             var newSnapshot = Path.Combine(root, "combined.json");
             var context = JsonSerializer.Serialize(new
             {
-                format = "pangloss-facts-context", version = 1,
+                schema = "pangloss.facts-context", schemaVersion = 1,
                 baselineToken = new { bundleDigest = "sha256:" + new string('a', 64) },
                 inputKind = "baseline", dryRunDigest = (string?)null,
             });

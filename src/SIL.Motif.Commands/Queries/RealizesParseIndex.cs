@@ -108,7 +108,7 @@ internal sealed class RealizesParseIndex
     /// <summary>The answer for each word type.</summary>
     public IReadOnlyDictionary<string, IndexedWord> Words { get; }
 
-    /// <summary>Reads the <c>fieldworks-parse-analysis/v1</c> lines <c>pangloss batch --analyses --morph-spans</c> wrote; a word with no line is <see cref="IndexedStatus.Failed"/>.</summary>
+    /// <summary>Reads the <c>pangloss.parse-analysis</c> version 1 lines <c>pangloss batch --analyses --morph-spans</c> wrote; a word with no line is <see cref="IndexedStatus.Failed"/>.</summary>
     public static RealizesParseIndex FromBatch(string analysesPath, IEnumerable<string> words)
     {
         var read = new Dictionary<string, IndexedWord>(StringComparer.Ordinal);
@@ -121,6 +121,10 @@ internal sealed class RealizesParseIndex
             {
                 using var document = JsonDocument.Parse(line);
                 var row = document.RootElement;
+                if (row.GetProperty("schema").GetString() != PanGlossInterfaceVersions.ParseAnalysisSchemaId ||
+                    row.GetProperty("schemaVersion").GetInt32() != PanGlossInterfaceVersions.ParseAnalysisSchemaVersion)
+                    throw new InvalidOperationException(
+                        $"its schema is not {PanGlossInterfaceVersions.ParseAnalysisSchemaId} version {PanGlossInterfaceVersions.ParseAnalysisSchemaVersion}");
                 var word = row.GetProperty("word").GetString() ?? throw new KeyNotFoundException("word");
                 var status = Flag(row, "invalidShape") ? IndexedStatus.Unsegmentable : Flag(row, "timedOut") ? IndexedStatus.TimedOut
                     : Flag(row, "capped") ? IndexedStatus.Capped : IndexedStatus.Ok;
@@ -348,7 +352,7 @@ internal sealed class PanGlossIndexBuilder(string executable) : IRealizesIndexBu
         };
         foreach (var argument in new[]
                  {
-                     "batch", grammarPath, wordsPath, Path.Combine(folder, "out.tsv"), "--word-timeout-ms", WordTimeoutMs.ToString(),
+                     "batch", grammarPath, wordsPath, "--out", Path.Combine(folder, "out.tsv"), "--word-timeout-ms", WordTimeoutMs.ToString(),
                      "--threads", Math.Clamp(Environment.ProcessorCount / 2, 1, 4).ToString(), "--analyses", analyses, "--morph-spans",
                  })
             start.ArgumentList.Add(argument);

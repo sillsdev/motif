@@ -128,7 +128,7 @@ public sealed class StatsArgvTests : IDisposable
         Assert.Equal("word", response.Rows[0].GetProperty("group").GetString());
         var argv = ReadArgv();
         AssertVerifiedReplayPaths(fwDataPath, assessmentId, argv);
-        Assert.Equal(["--format", "jsonl"], argv[4..]);
+        Assert.Equal(["--json"], argv[4..]);
         var record = ReadAssessment(fwDataPath, assessmentId);
         Assert.Equal(record.Invocation!.SourcePath, response.GrammarPath);
         Assert.Equal(record.CachePath, response.CachePath);

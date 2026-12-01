@@ -8,14 +8,14 @@ internal static class WhyNotFixtures
 {
     internal static string Describe(string? whyNot, bool command = true, bool hidden = false)
     {
-        var interfaces = "\"serveProtocol\": 2, \"batchTsv\": 5" + (whyNot is null ? "" : ", \"whyNot\": " + whyNot);
+        var interfaces = "\"serve\": { \"schema\": \"pangloss.serve\", \"schemaVersion\": 3 }, \"batchTsv\": { \"schema\": \"pangloss.batch-tsv\", \"schemaVersion\": 5 }" + (whyNot is null ? "" : ", \"whyNot\": " + whyNot);
         var rows = new List<string>
         {
             "{ \"name\": \"parse\", \"positionals\": [\"grammar\", \"word\"], \"flags\": [ { \"name\": \"--trace\", \"takes_value\": true } ] }",
         };
         if (command)
             rows.Add("{ \"name\": \"why-not\", \"hidden\": " + (hidden ? "true" : "false") + ", " + WhyNotRow);
-        return "{ \"schema_version\": 1, \"binary\": \"pangloss\", \"interfaces\": { " + interfaces + " }, \"commands\": [" +
+        return "{ \"schema\": \"pangloss.describe\", \"schemaVersion\": 2, \"binary\": \"pangloss\", \"interfaces\": { " + interfaces + " }, \"commands\": [" +
             string.Join(',', rows) + "] }";
     }
 
@@ -27,7 +27,7 @@ internal static class WhyNotFixtures
         """;
 
     internal const string DeclaredWhyNot = """
-        { "schema": "pangloss.whynot.v1", "ids": "grammar-xml", "suiteRows": true,
+        { "schema": "pangloss.whynot", "schemaVersion": 2, "ids": "grammar-xml", "suiteRows": true,
           "kinds": ["no_morph_match", "environment_unmet", "adhoc_prohibition"] }
         """;
 
@@ -36,7 +36,7 @@ internal static class WhyNotFixtures
         """;
 
     internal static string Report(params string[] results) =>
-        "{\"schema\":\"pangloss.whynot.v1\",\"word\":\"kibakek\",\"results\":[" + string.Join(',', results) + "],\"best\":0}";
+        "{\"schema\":\"pangloss.whynot\",\"schemaVersion\":2,\"word\":\"kibakek\",\"results\":[" + string.Join(',', results) + "],\"best\":0}";
 
     internal const string Accepted = $$"""
         { {{Expect}}, "result": "accepted",

@@ -6,9 +6,10 @@ using SIL.Motif.Host.PanGloss;
 namespace SIL.Motif.Tests.PanGloss;
 
 /// <summary>
-/// Output of a real <c>pangloss 0.27.0</c> built from the why-not-s3 branch (head b5dd2637a): <c>--describe</c>, and
-/// <c>why-not --expect-json ... --json</c> on a Motif test project (accepted, no_morph_match) and on PanGloss's own
-/// guid fixture project (environments, prohibition). Nothing is edited.
+/// <c>describe.json</c> is the <c>--describe</c> output of the pinned PanGloss v0.36.0. The why-not answers come from a
+/// real <c>pangloss 0.27.0</c> built from the why-not-s3 branch (head b5dd2637a), <c>why-not --expect-json ... --json</c>
+/// on a Motif test project (accepted, no_morph_match) and on PanGloss's own guid fixture project (environments,
+/// prohibition), with only the schema and schemaVersion header moved to the v0.36.0 ids.
 /// </summary>
 public sealed class WhyNotRecordedTests
 {
@@ -59,8 +60,8 @@ public sealed class WhyNotRecordedTests
         var capabilities = PanGlossSurface.ReadDescription(Recorded("describe"), out var detail)!;
         Assert.NotNull(capabilities);
         Assert.Null(capabilities.WhyNotRefusal());
-        Assert.Equal(["no_morph_match", "environment_unmet", "adhoc_prohibition"], capabilities.WhyNot!.Kinds.ToArray());
-        Assert.True(capabilities.WhyNot.ExpectGuidChoices);
+        Assert.All(["no_morph_match", "environment_unmet", "adhoc_prohibition"], kind => Assert.Contains(kind, capabilities.WhyNot!.Kinds));
+        Assert.True(capabilities.WhyNot!.ExpectGuidChoices);
         Assert.Null(capabilities.GuidChoiceRefusal([Cand("a")]));
         var request = new PanGlossRequest.WhyNot("g.fwdata", "ta", [Cand("a")]);
         Assert.Null(PanGlossSurface.CheckRequest("pangloss", request, new PanGlossSurfaceCheck(true, string.Empty, capabilities)).Failure);

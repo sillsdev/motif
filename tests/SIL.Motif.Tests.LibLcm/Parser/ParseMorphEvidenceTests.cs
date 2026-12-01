@@ -74,7 +74,7 @@ public sealed class ParseMorphEvidenceTests
         var next = JsonSerializer.Serialize(row with { Index = 1 }, ParseMorphEvidence.JsonOptions);
         Assert.Equal(2, ParseMorphEvidence.Read(wire + "\n" + next, ["word", "word"]).Count);
         Assert.Throws<InvalidDataException>(() => ParseMorphEvidence.Read(wire + "\n" + wire, ["word", "word"]));
-        Assert.Throws<InvalidDataException>(() => ParseMorphEvidence.Read(wire.Replace("/v1", "/v2"), ["word"]));
+        Assert.Throws<InvalidDataException>(() => ParseMorphEvidence.Read(wire.Replace("\"schemaVersion\":1", "\"schemaVersion\":2"), ["word"]));
         Assert.Throws<InvalidDataException>(() => ParseMorphEvidence.Read(wire.Replace("\"index\":0", "\"index\":0,\"index\":1"), ["word"]));
         Assert.Throws<InvalidDataException>(() => ParseMorphEvidence.Read(wire.Replace(Form, "42"), ["word"]));
         Assert.Throws<InvalidDataException>(() => ParseMorphEvidence.Read(

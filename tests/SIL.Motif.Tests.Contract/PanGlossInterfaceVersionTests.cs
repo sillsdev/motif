@@ -27,6 +27,12 @@ public sealed class PanGlossInterfaceVersionTests
             interfaces.GetProperty("traceDetailsSchemaId").GetString());
         Assert.Equal(PanGlossInterfaceVersions.RejectionTraceSchemaId,
             interfaces.GetProperty("rejectionTraceSchemaId").GetString());
+        Assert.Equal(PanGlossInterfaceVersions.TraceDetailsSchemaVersion,
+            interfaces.GetProperty("traceDetailsSchemaVersion").GetInt32());
+        Assert.Equal(PanGlossInterfaceVersions.RejectionTraceSchemaVersion,
+            interfaces.GetProperty("rejectionTraceSchemaVersion").GetInt32());
+        Assert.Equal(PanGlossInterfaceVersions.ServeSchemaVersion,
+            interfaces.GetProperty("serveSchemaVersion").GetInt32());
         Assert.Equal(PanGlossInterfaceVersions.RejectionTraceModes,
             interfaces.GetProperty("rejectionTraceModes").EnumerateArray().Select(mode => mode.GetString()).ToArray());
         Assert.Equal(PanGlossInterfaceVersions.StatsCacheVersion,
@@ -50,7 +56,7 @@ public sealed class PanGlossInterfaceVersionTests
 
         var facts = interfaces.GetProperty("facts");
         Assert.Equal(PanGlossInterfaceVersions.FactsSchemaVersion, facts.GetProperty("schemaVersion").GetInt32());
-        Assert.Equal(PanGlossInterfaceVersions.FactsContextVersion, facts.GetProperty("contextVersion").GetInt32());
+        Assert.Equal(PanGlossInterfaceVersions.FactsContextVersion, facts.GetProperty("contextSchemaVersion").GetInt32());
         Assert.Equal(PanGlossInterfaceVersions.StatsManifestVersion,
             facts.GetProperty("statsManifestVersion").GetInt32());
     }

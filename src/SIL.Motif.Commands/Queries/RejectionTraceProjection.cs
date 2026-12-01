@@ -8,7 +8,7 @@ using SIL.Motif.Host.PanGloss;
 namespace SIL.Motif.Commands.Queries;
 
 /// <summary>
-/// Maps one <c>pangloss.diagnostic.v1</c> capture to Motif's response: PanGloss's authored GUIDs become canonical ids,
+/// Maps one <c>pangloss.diagnostic</c> capture to Motif's response: PanGloss's authored GUIDs become canonical ids,
 /// and anything it could not bind to authored data stays an explicit unknown. Nothing here runs a parser or infers a
 /// cause the capture did not record.
 /// </summary>
@@ -54,7 +54,7 @@ public static class RejectionTraceProjection
         return new RejectionTraceResponse(
             "parse", input, tracedAgainst,
             new RejectionTraceProducer(Str(header, "parserVersion") ?? "unknown", Str(header, "parserBuild") ?? "unknown",
-                Str(header, "schemaVersion") ?? RejectionTraceDocument.SchemaVersion, Str(header, "mode") ?? "unknown",
+                RejectionTraceDocument.Format, Str(header, "mode") ?? "unknown",
                 Str(grammar, "hash"), Str(grammar, "semantics")),
             new RejectionTraceSearch(Str(search, "status") ?? "unknown", Str(search, "outputCensus") ?? "unavailable",
                 Num(search, "outputCount"), Num(search, "workUnits"), Strings(search, "stopReasons"))

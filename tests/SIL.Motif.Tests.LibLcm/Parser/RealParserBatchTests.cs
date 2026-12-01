@@ -310,7 +310,7 @@ public sealed class RealParserBatchTests(PristineProjectFixture pristine)
                 row => row.Key.StartsWith("lex_entry:", StringComparison.Ordinal));
 
             var query = await invoker.RunAsync(new PanGlossRequest.Stats(cache.ProjectId.Path, cachePath,
-                    ["--group", "word", "--format", "jsonl"]),
+                    ["--group", "word", "--json"]),
                 "test:stats-v9-query", CancellationToken.None);
             var statsOutput = Assert.IsType<PanGlossOutcome.Completed>(query).Output;
             var rows = statsOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries);
