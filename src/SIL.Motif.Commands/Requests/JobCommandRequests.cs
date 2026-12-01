@@ -39,6 +39,9 @@ public sealed record EnqueueTrialRequest(
     /// </summary>
     public bool Touched { get; init; }
 
+    /// <summary>Adds no touched words.</summary>
+    public bool NoTouched { get; init; }
+
     /// <summary>
     /// Adds to <see cref="Words"/> corpus words that share a form the Proposal touches; needs <see cref="Words"/> and a
     /// corpus-types file. Null when no siblings were asked for.

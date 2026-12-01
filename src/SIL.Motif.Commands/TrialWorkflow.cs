@@ -24,7 +24,11 @@ public enum BaselineMode
 /// <param name="BaselineWarning">Null when the Trial carries its Baseline; otherwise why it will have no Difference.</param>
 /// <param name="Touched">The touched words a <c>--touched</c> Trial added; null when it did not ask.</param>
 /// <param name="Siblings">The line saying which siblings a <c>--siblings</c> Trial added; null when it did not ask.</param>
-public sealed record TrialEnqueued(JobEnqueuedResponse Job, string? BaselineWarning, TouchedWords? Touched = null, string? Siblings = null);
+public sealed record TrialEnqueued(JobEnqueuedResponse Job, string? BaselineWarning, TouchedWords? Touched = null, string? Siblings = null)
+{
+    /// <summary>Why the touched words that a word-list Trial adds by default were not added; null when they were, or were not asked for.</summary>
+    public string? TouchedSkipped { get; init; }
+}
 
 /// <summary>
 /// Queues a Trial together with its Baseline Assessments: the Trial's words are assessed against the project's
@@ -52,11 +56,15 @@ public static class TrialWorkflow
         EnqueueWithUpdateGate(() => TrialBaselines.WithAdmission(request = request.WithPrequeueClock(), (admission, busy) =>
         {
             TouchedWords? touched = null;
-            if (request.Touched)
+            string? touchedSkipped = null;
+            if (request.Touched || TouchedByDefault(request))
             {
                 var expanded = ExpandTouched(request);
-                if (!expanded.Succeeded) return CommandOutcome<TrialEnqueued>.Refused(expanded.Refusal!);
-                (request, touched) = (expanded.Value!.Request, expanded.Value.Touched);
+                if (expanded.Succeeded) (request, touched) = (expanded.Value!.Request, expanded.Value.Touched);
+                // A Trial that did not ask for touched words is not refused because they cannot be found.
+                else if (request.Touched) return CommandOutcome<TrialEnqueued>.Refused(expanded.Refusal!);
+                else if (expanded.Refusal!.Code != RefusalCodes.TrialTouchedNoObjects)
+                    touchedSkipped = "touched: not added (" + expanded.Refusal.Message + ")";
             }
             string? siblings = null;
             if (request.Siblings is not null)
@@ -84,8 +92,12 @@ public static class TrialWorkflow
                         request.NoBackground)
                     : CommandOutcome<AssessCommandResponse>.Refused(busy),
                 mode, parserPath ?? SIL.Motif.Host.Parser.PanGlossExecutable.TryLocate(), admission);
-            return (touched is null && siblings is null) || !enqueued.Succeeded ? enqueued
-                : CommandOutcome<TrialEnqueued>.Success(enqueued.Value! with { Touched = touched, Siblings = siblings });
+            return (touched is null && siblings is null && touchedSkipped is null) || !enqueued.Succeeded ? enqueued
+                : CommandOutcome<TrialEnqueued>.Success(enqueued.Value! with
+                {
+                    Job = enqueued.Value!.Job with { Touched = touched?.Report(), TouchedNotAddedReason = touchedSkipped },
+                    Touched = touched, Siblings = siblings, TouchedSkipped = touchedSkipped,
+                });
         }));
 
     private sealed record ExpandedTrial(EnqueueTrialRequest Request, TouchedWords Touched);
@@ -104,8 +116,16 @@ public static class TrialWorkflow
             request with { Words = words, SiblingSample = sample.Value }, sample.Value.Describe()));
     }
 
+    // A Trial that names its words checks the words its edits touch too, unless it says --no-touched.
+    private static bool TouchedByDefault(EnqueueTrialRequest request) =>
+        !request.NoTouched && request.Words is { Count: > 0 } && !request.AllWords &&
+        !request.NoBaseSample && request.BaselineAssessmentIds is null;
+
     private static Refusal? TouchedNeedsWords(EnqueueTrialRequest request) =>
-        request.Touched && (request.Words is not { Count: > 0 } || request.AllWords)
+        request.Touched && request.NoTouched
+            ? new Refusal(RefusalCodes.TrialTouchedContradiction, FailureReason.InvalidArgument,
+                "--touched and --no-touched contradict each other. Next: leave one of them out.")
+            : request.Touched && (request.Words is not { Count: > 0 } || request.AllWords)
             ? new Refusal(RefusalCodes.TrialTouchedNeedsWords, FailureReason.InvalidArgument,
                 "--touched adds to a word list, and none was given. Next: pass --words <file>, or leave --touched out.")
             : null;
@@ -113,7 +133,8 @@ public static class TrialWorkflow
     // The touched words join the caller's own list, which keeps its order and comes first.
     private static CommandOutcome<ExpandedTrial> ExpandTouched(EnqueueTrialRequest request)
     {
-        var touched = TrialTouchedWords.Resolve(request.FwDataPath, request.ProductVersion, request.ProposalId);
+        var touched = TrialTouchedWords.Resolve(request.FwDataPath, request.ProductVersion, request.ProposalId,
+            request.Touched ? TrialTouchedWords.Cap : TrialTouchedWords.DefaultCap);
         if (!touched.Succeeded) return CommandOutcome<ExpandedTrial>.Refused(touched.Refusal!);
         var words = TrialTouchedWords.Merge(request.Words!, touched.Value!.Words);
         return CommandOutcome<ExpandedTrial>.Success(new ExpandedTrial(request with { Words = words }, touched.Value!));

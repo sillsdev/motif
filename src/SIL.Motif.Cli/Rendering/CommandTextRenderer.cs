@@ -117,7 +117,7 @@ public static class CommandTextRenderer
             ReviewNumbersResponse r => RenderReviewNumbers(r),
             MeasurePendingResult r => RenderReviewNumbers(r.Numbers),
             CompareResponse r => RenderCompare(r),
-            JobEnqueuedResponse r => r.JobId + Environment.NewLine,
+            JobEnqueuedResponse r => r.JobId + Environment.NewLine + (r.Touched is { } touched ? RenderTouched(touched) : ""),
             JobStatusResponse r => RenderJobStatus(r),
             JobQueueListResponse r => RenderJobQueueList(r),
             JobAssessmentsResponse r => RenderJobAssessments(r),
@@ -1404,6 +1404,20 @@ public static class CommandTextRenderer
         var text = new StringBuilder();
         text.AppendLine("Comparison " + response.AssessmentId);
         text.Append(response.Text);
+        return text.ToString();
+    }
+
+    /// <summary>The touched words of a Trial as their own section: the counts, then one line per edited object.</summary>
+    internal static string RenderTouched(TouchedReport touched, bool header = true)
+    {
+        var text = new StringBuilder();
+        if (header) text.AppendLine($"touched words: added {touched.Added:N0} of {touched.Matched:N0} matched (cap {touched.Cap:N0}), " +
+            $"from {touched.BaselineWords:N0} Baseline word(s)" + (touched.AttestedWords is { } attested && touched.BaselineWords < attested ? $" of {attested:N0} attested" : ""));
+        foreach (var edited in touched.Objects)
+            text.AppendLine("  " + edited.Kind + " " + (edited.Name is { Length: > 0 } name ? name + " " : "") + edited.Id + ": " +
+                (!edited.Traced ? "not traced to words"
+                : $"{edited.Words:N0} word(s)" + (edited.NotAdded > 0 ? $" ({edited.NotAdded:N0} not added)" : "") + (edited.Words == 0 ? "" : " e.g. " + string.Join(", ", edited.Examples) + (edited.Words > edited.Examples.Count ? ", ..." : ""))));
+        if (header && touched.NotTraced.Length > 0) text.AppendLine("  " + touched.NotTraced);
         return text.ToString();
     }
 

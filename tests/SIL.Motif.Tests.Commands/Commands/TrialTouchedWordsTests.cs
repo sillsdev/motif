@@ -40,34 +40,33 @@ public sealed class TrialTouchedWordsTests(PristineProjectFixture pristine)
     {
         using var cache = pristine.NewScratch();
         var seed = pristine.Seed;
-        var (morphs, infos) = (new HashSet<Guid>(), new HashSet<Guid>());
-        Assert.Null(TrialTouchedWords.Expand(cache, seed.FirstEntryId, morphs, infos));
-        Assert.Contains(seed.FirstLexemeFormId, morphs);
-        Assert.NotEmpty(infos);
-        Assert.DoesNotContain(seed.SecondLexemeFormId, morphs);
+        var entry = new TrialTouchedWords.Reach();
+        Assert.Null(TrialTouchedWords.Expand(cache, seed.FirstEntryId, entry));
+        Assert.Contains(seed.FirstLexemeFormId, entry.Morphs);
+        Assert.NotEmpty(entry.Infos);
+        Assert.DoesNotContain(seed.SecondLexemeFormId, entry.Morphs);
 
         var sense = cache.ServiceLocator.GetInstance<ILexSenseRepository>().GetObject(seed.SecondSenseId);
-        var (senseMorphs, senseInfos) = (new HashSet<Guid>(), new HashSet<Guid>());
-        Assert.Null(TrialTouchedWords.Expand(cache, seed.SecondSenseId, senseMorphs, senseInfos));
-        Assert.Empty(senseMorphs);
-        Assert.Equal([sense.MorphoSyntaxAnalysisRA.Guid], senseInfos);
+        var senseReach = new TrialTouchedWords.Reach();
+        Assert.Null(TrialTouchedWords.Expand(cache, seed.SecondSenseId, senseReach));
+        Assert.Empty(senseReach.Morphs);
+        Assert.Equal([sense.MorphoSyntaxAnalysisRA.Guid], senseReach.Infos);
 
-        var (formMorphs, formInfos) = (new HashSet<Guid>(), new HashSet<Guid>());
-        Assert.Null(TrialTouchedWords.Expand(cache, seed.SecondLexemeFormId, formMorphs, formInfos));
-        Assert.Equal([seed.SecondLexemeFormId], formMorphs);
-        Assert.Empty(formInfos);
+        var form = new TrialTouchedWords.Reach();
+        Assert.Null(TrialTouchedWords.Expand(cache, seed.SecondLexemeFormId, form));
+        Assert.Equal([seed.SecondLexemeFormId], form.Morphs);
+        Assert.Empty(form.Infos);
     }
 
     [Fact]
     public void AnObjectItCannotFollowIsNamedByKindAndAnAbsentOneIsNamedAsAbsent()
     {
         using var cache = pristine.NewScratch();
-        var (morphs, infos) = (new HashSet<Guid>(), new HashSet<Guid>());
+        var reach = new TrialTouchedWords.Reach();
         var kind = cache.ServiceLocator.ObjectRepository.GetObject(pristine.Seed.PartOfSpeechId).ClassName;
-        Assert.Equal(kind, TrialTouchedWords.Expand(cache, pristine.Seed.PartOfSpeechId, morphs, infos));
-        Assert.Equal("not in Baseline", TrialTouchedWords.Expand(cache, Guid.NewGuid(), morphs, infos));
-        Assert.Empty(morphs);
-        Assert.Empty(infos);
+        Assert.Equal(kind, TrialTouchedWords.Expand(cache, pristine.Seed.PartOfSpeechId, reach));
+        Assert.Equal("not in Baseline", TrialTouchedWords.Expand(cache, Guid.NewGuid(), reach));
+        Assert.True(reach.IsEmpty);
     }
 
     [Fact]

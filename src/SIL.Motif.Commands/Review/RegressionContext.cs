@@ -92,11 +92,10 @@ internal sealed record RegressionContext(IReadOnlyList<OperationObjects> Operati
             if (reader is not null)
                 foreach (var id in ids.ToArray())
                 {
-                    var morphs = new HashSet<Guid>();
-                    var infos = new HashSet<Guid>();
-                    TrialTouchedWords.Expand(reader.Cache, id, morphs, infos);
-                    ids.UnionWith(morphs);
-                    ids.UnionWith(infos);
+                    var reach = new TrialTouchedWords.Reach();
+                    TrialTouchedWords.Expand(reader.Cache, id, reach);
+                    ids.UnionWith(reach.Morphs);
+                    ids.UnionWith(reach.Infos);
                 }
             operations.Add(new OperationObjects(position, operation.OperationId.ToString(), operation.Kind, ids));
         }
