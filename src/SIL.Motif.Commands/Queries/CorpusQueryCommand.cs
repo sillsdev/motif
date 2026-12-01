@@ -199,6 +199,7 @@ public static class CorpusQueryCommand
             catch (QueryRefusalException refused) { return CommandOutcome<CorpusFormsResponse>.Refused(refused.Refusal); }
         }
         ParsedReadings? readings = null;
+        var unparsedRetire = new List<string>();
         ReadingsReport? readingsReport = null;
         ReadingsReport? baselineReport = null;
         BaselineCells? baseline = null;
@@ -283,10 +284,17 @@ public static class CorpusQueryCommand
                     {
                         "entry" => catalogUsed!.HasEntry(target.Id),
                         "msa" => readings.Mentions(target.Id) || catalogUsed?.Of(target.Id) is not null,
-                        "form" => readings.Mentions(target.Id),
-                        _ => readings.Mentions(target.Id),
+                        "form" => readings.Mentions(target.Id) || catalogUsed?.HasAllomorph(target.Id) == true,
+                        _ => readings.Mentions(target.Id) || catalogUsed?.HasAllomorph(target.Id) == true,
                     };
                     if (!known) throw ReadingsIdRefusals.Unknown(target, catalogUsed is not null);
+                }
+                foreach (var target in retire)
+                {
+                    var carried = target.Kind == "entry"
+                        ? (catalogUsed!.MsasOf(target.Id) ?? []).Any(readings.Mentions)
+                        : readings.Mentions(target.Id);
+                    if (!carried) unparsedRetire.Add(target.ToString());
                 }
             }
             catch (QueryRefusalException refused) { return CommandOutcome<CorpusFormsResponse>.Refused(refused.Refusal); }
@@ -351,7 +359,10 @@ public static class CorpusQueryCommand
             IReadOnlyList<MorphemeGroup>? byMorph = null;
             if (request.ByMorph && realizes is not null) byMorph = ByMorphemes(realizes, matchedRows);
             if (readings is not null && retire.Count > 0)
+            {
                 whatIf = Retirement.Estimate(readings, [.. matchedRows.Select(row => (row.Form, row.Tokens))], retire, readingsReport!.Complete, limit);
+                if (unparsedRetire.Count > 0) whatIf = whatIf with { Note = whatIf.Note + "; " + ReadingSetRetire.UnparsedNote(unparsedRetire) };
+            }
             ApprovedReport? approvedReport = null;
             if (readings is not null && approvedWords is not null)
                 approvedReport = ApprovedReadingsComparison.Compare(approvedWords, corpus, readings, readingsReport!.Complete);

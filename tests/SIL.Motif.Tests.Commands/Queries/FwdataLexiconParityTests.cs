@@ -148,6 +148,17 @@ public sealed class FwdataLexiconParityTests(PristineProjectFixture pristine)
     public void ASyntheticProjectReadsAsLibLcmReadsIt() => AssertParity(Synthetic());
 
     [Fact]
+    public void EveryAllomorphOfTheFileIsReadWithoutTheForms()
+    {
+        var path = Synthetic();
+        var expected = System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(path), "<rt class=\"Mo(?:\\w*Allomorph|AffixProcess)\" guid=\"([0-9a-fA-F-]+)\"")
+            .Select(match => match.Groups[1].Value).Order(StringComparer.OrdinalIgnoreCase).ToList();
+        Assert.NotEmpty(expected);
+        var read = FwdataLexicon.Read(path, withForms: false).Allomorphs.Order(StringComparer.OrdinalIgnoreCase).ToList();
+        Assert.Equal(expected, read);
+    }
+
+    [Fact]
     public void TheHomographsAreNumberedAsLibLcmNumbersThem()
     {
         var lexicon = FwdataLexicon.Read(Synthetic(), withForms: true);
