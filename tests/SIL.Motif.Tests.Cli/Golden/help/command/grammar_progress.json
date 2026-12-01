@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "grammar progress",
+  "slug": "grammar-progress",
+  "title": "Show where a grammar stands",
+  "description": "Reads one row per progress measure from the stored corpus parse, the declared gold and negative sets, the Apply and Trial records and the lexicon: coverage, per-band coverage, gold and negatives, doubled share, parse cost and structure debt. Each row gives its definition, source and as-of; a missing source is unavailable, never a number.",
+  "usage": [
+    "Usage: motif grammar progress --project \u003Cfwdata\u003E [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/grammar-progress/"
+}

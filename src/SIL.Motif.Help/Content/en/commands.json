@@ -2259,6 +2259,11 @@
     "description": "Runs the grammar checker against the project's current Baseline and stores its findings; use warnings to read them afterward. The stored-analysis comparison follows the Default proposal checks setting unless the command overrides it. It returns the first 10 findings with the full counts and names the next offset; --limit, --offset, --page and --all read the rest; whole-grammar advisories (compose.whole-word-environment, compose.one-stem-inflection-class, grammar.orphan-environment) never change the exit code; multiReadingTypes counts the Assessment's word types that have more than one reading, grouped by morpheme pattern, and is report-only.",
     "source": "Hand-written from docs/cli-api.md and command behavior."
   },
+  "grammar progress": {
+    "title": "Show where a grammar stands",
+    "description": "Reads one row per progress measure from the stored corpus parse, the declared gold and negative sets, the Apply and Trial records and the lexicon: coverage, per-band coverage, gold and negatives, doubled share, parse cost and structure debt. Each row gives its definition, source and as-of; a missing source is unavailable, never a number.",
+    "source": "Authored from the typed grammar progress contract."
+  },
   "grammar read": {
     "title": "Read grammar objects",
     "description": "Reads phonemes, natural classes, environments, parts of speech, inflection features, lexical entries (with their analyses), phonological rules or affix templates with their slots and affixes from the current Baseline, or with --at <proposalId> from the grammar that Proposal's latest Trial ran against. Use an exact canonical id, an exact form or a name query, and page through larger lists. A bare exact form such as zi also matches the affix headword zi-, and the result says so; write the marker to match only the marked form.",

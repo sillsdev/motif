@@ -24,6 +24,7 @@ using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Records;
 using SIL.Motif.Commands.Workset;
+using SIL.Motif.Commands.Grammar;
 using SIL.Motif.Commands.Review;
 using SIL.Motif.Contract.Canonicalization;
 using SIL.Motif.Contract;
@@ -3166,6 +3167,14 @@ try
                     alreadyRendered = true;
                     result = new CommandResult(0, GrammarReadTextRenderer.Render(grammarRead.Value!));
                 }
+                break;
+            }
+            if (positionals.Count == 1 && positionals[0] == "progress")
+            {
+                if (flags.Keys.Any(name => name is not ("project" or "json")) ||
+                    !flags.TryGetValue("project", out var grammarProgressProject))
+                    return Usage(UsageLineFor("grammar progress"), asJson);
+                result = RenderCommand(GrammarProgressCommand.Run(new GrammarProgressRequest(grammarProgressProject)));
                 break;
             }
             if (positionals.Count != 1 || positionals[0] != "check" ||
