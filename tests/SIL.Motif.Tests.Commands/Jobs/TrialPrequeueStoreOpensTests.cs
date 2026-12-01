@@ -44,9 +44,10 @@ public sealed class TrialPrequeueStoreOpensTests : IDisposable
         using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
         var input = TrialJobInput.Parse(new JobRepository(database).Get(queued.Value!.Job.JobId)!.InputJson);
         var prequeue = Assert.Single(input.CliPhases!, phase => phase.Name == TrialPhaseNames.CliPrequeue);
-        Assert.StartsWith("store opens 1 in ", prequeue.Detail);
-        Assert.DoesNotContain(", shared 0", prequeue.Detail);
-        Assert.Contains(", shared ", prequeue.Detail);
+        var detail = prequeue.Detail ?? "no detail";
+        Assert.True(detail.StartsWith("store opens 1 in ", StringComparison.Ordinal), detail);
+        Assert.True(!detail.Contains(", shared 0", StringComparison.Ordinal) &&
+            detail.Contains(", shared ", StringComparison.Ordinal), detail);
     }
 
     [Fact]
