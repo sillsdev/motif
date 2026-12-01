@@ -554,6 +554,9 @@ public static class CliVerbCatalog
                 "[--by kind|rule] [--rule <kind>:<key>] [--structural | --local --scope <scope>] [--top N] [--json]",
             }),
         new CliVerbDescriptor(
+            "Project", "query", "query corpus screen",
+            new[] { "query corpus screen --project <fwdata> [--no-wait] [--words-out <words.tsv>] [--json]" }),
+        new CliVerbDescriptor(
             "Project", "activity", "activity",
             new[] { "activity --log <file.jsonl|folder> [--json]" }),
         new CliVerbDescriptor(

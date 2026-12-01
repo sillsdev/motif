@@ -89,6 +89,8 @@ internal static class StoreUpgradeSteps
         new(78, "The Corpus Source index is read in place and is derived.", Authored: [], Derived: []),
         new(79, "Word type dispositions are authored judgements and are carried.",
             Authored: ["WordTypeDispositions"], Derived: []),
+        new(80, "Corpus screen summaries are a history of past measurements and are carried.",
+            Authored: ["CorpusScreenSummaries"], Derived: []),
     ];
 
     /// <summary>Every table the upgrade carries.</summary>

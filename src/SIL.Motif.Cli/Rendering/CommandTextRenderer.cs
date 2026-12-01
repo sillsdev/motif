@@ -110,6 +110,7 @@ public static class CommandTextRenderer
             FindComposerResponse r => RenderFindComposer(r),
             GroupResponse r => RenderGroup(r),
             WorksetBuildResponse r => WorksetText.Render(r),
+            CorpusScreenResponse r => ScreenText.Render(r),
             ProposalComparison r => RenderProposalComparison(r),
             ReadingDelta r => ReadingDeltaText.Render(r),
             TrialExportReceipt r => RenderTrialExport(r),
