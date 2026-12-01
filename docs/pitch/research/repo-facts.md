@@ -24,8 +24,7 @@ Sources: Motif `docs/release-notes/0.2.0-beta002.md`, `pangloss-release.json`, c
 
 ## Motif: the demonstrated workflow
 
-The beta's seven main pages are Overview, Texts, Try a Word, Timing, Warnings, Review changes and
-AI Handoff. A person stages Approved, Disapproved or Unknown Opinions one analysis at a time, adds
+The beta's six main pages are Overview, Texts, Try a Word, Timing, Warnings and Review changes. A person stages Approved, Disapproved or Unknown Opinions one analysis at a time, adds
 parser analyses, or removes a stored analysis. Review changes shows the pending effects; Apply is
 explicit and refuses while FieldWorks owns the project. Trial and Dry Run use a copy, not the live project.
 
@@ -50,15 +49,11 @@ commits `a3cb84d91`, `a4c508ccf`, `5c46cd7bb`, `86c8a634c`, `3ff2cb858`, `2703c3
 
 Source: Motif `docs/release-notes/0.2.0-beta002.md`; commits `e83791a74`, `a4c508ccf`.
 
-## AI assistance: Handoff and connected tools
+## AI assistance: connected tools
 
-Handoff remains a manual outbound folder. It contains the grammar, selected Texts, a helper reader and
-orientation; measured results are present for an Assessment, and a word-specific Handoff can preserve
-its displayed diagnostic without re-parsing. Current names include `parse-results.json` and
-`read_results.py`, replacing the older fact sheet's names. Motif sends no Handoff files itself; a person
-chooses what to share. Avoid a fixed five-file claim for all modes.
-
-Advanced AI mode is opt-in. While off, MCP exposes no tools. A connected assistant names a Known
+There is no Advanced AI mode and no AI Handoff (ADR 0038); every assistant-eligible command is Released.
+Claude Desktop connects over local MCP and ChatGPT through the supervised tunnel (ADR 0009 D17/D18).
+Diagnostics' Copy Trace is the remaining copy path. A connected assistant names a Known
 project per call; it cannot add projects or Apply. Tools come from the typed command catalog. It can
 draft supported semantic changes, Dry Run and Trial a Draft before Finalize, read a paged Difference,
 revise, then Finalize for a person's review. Evidence is bound to the exact content and Baseline;
@@ -71,8 +66,8 @@ failures and harness defects, grades Proposal effects by independent read-back, 
 Episodes in Price to solve. This is evaluation machinery, not published evidence that AI can build a
 working grammar in weeks.
 
-Sources: Help `guide/ai-handoff.md`, `guide/ai-assistants.md`; `docs/architecture.md`;
-ADRs 0009/0059; `plugin/CONTEXT.md`; `docs/agent-plugin-release-smoke.md`; commits `602fecffe`, `12fa14efa`.
+Sources: Help `guide/ai-assistants.md`; `docs/architecture.md`;
+ADRs 0009/0038/0059; `plugin/CONTEXT.md`; `docs/agent-plugin-release-smoke.md`; commits `602fecffe`, `12fa14efa`.
 
 ## Proposal review: infrastructure and remaining window work
 
