@@ -1,3 +1,4 @@
+using SIL.Motif.Model.Snapshot;
 using SIL.Motif.Runner.Execution;
 using System.Text.Json;
 using SIL.LCModel;
@@ -390,7 +391,7 @@ public sealed class InflFeatsSafetyTests : IDisposable
         var selection = Selection(create.EntityId!.Value, feature, values[0], create.OperationId);
         var proposal = Proposal(selection.Prepend(create).ToArray());
         var evaluated = ScratchDryRun.Of(_cache, proposal);
-        Assert.Equal("8", evaluated.Anchor.ProjectionVersion);
+        Assert.Equal(SnapshotFields.ProjectionVersion, evaluated.Anchor.ProjectionVersion);
         var obsolete = evaluated.Anchor with { ProjectionVersion = "7" };
         var before = BaselineSemanticDigest.Compute(_cache);
         var refusal = Assert.Throws<PreconditionRefusal>(() =>
@@ -403,7 +404,7 @@ public sealed class InflFeatsSafetyTests : IDisposable
         Assert.False(Exists(_cache, selection[0].EntityId!.Value));
         Assert.DoesNotContain(ProjectAppliedLog.ReadAll(_cache), applied => applied.ProposalId == proposal.ProposalId.ToGuid());
         var recaptured = ScratchDryRun.Of(_cache, proposal);
-        Assert.Equal("8", recaptured.Anchor.ProjectionVersion);
+        Assert.Equal(SnapshotFields.ProjectionVersion, recaptured.Anchor.ProjectionVersion);
         ProposalApplier.Apply(_cache, proposal, recaptured.Anchor, "feature-projection-tests");
         Assert.Equal(create.EntityId.Value.ToGuid(), Get<IMoInflAffMsa>(_cache, msa).InflFeatsOA!.Guid);
         Assert.Equal(selection[0].EntityId!.Value.ToGuid(), Assert.Single(Get<IMoInflAffMsa>(_cache, msa).InflFeatsOA!.FeatureSpecsOC).Guid);

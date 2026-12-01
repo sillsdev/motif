@@ -468,7 +468,7 @@
       "token": {
         "projectIdentity": "{ProjectIdentity}",
         "semanticSnapshotDigest": "<varies>",
-        "projectionVersion": "8",
+        "projectionVersion": "9",
         "capturedUtc": "<varies>",
         "bundleDigest": "<varies>"
       },
