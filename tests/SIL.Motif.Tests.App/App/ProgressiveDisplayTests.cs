@@ -57,7 +57,7 @@ public sealed class ProgressiveDisplayTests
 
     private static readonly string[] ViewNames =
     [
-        "DiagnosticPanel", "HandoffPanel", "ImportRecordWindow",
+        "DiagnosticPanel", "ImportRecordWindow",
         "MotifWorkspaceView",
         "Pages/DiagnosticsPage", "Pages/GrammarGuidePage", "Pages/ProposalsPage", "Guide/GuideExamples", "Guide/GuideGrammarNames",
         "Guide/GuideQueryTables", "Guide/GuideQueryBlock", "Guide/GuideQueryDisplay",
@@ -1027,7 +1027,6 @@ public sealed class ProgressiveDisplayTests
                 ReadyWhyFold(workspace)),
             "DiagnosticPanel" => new DiagnosticPanel(trace.Diagnostics),
             "ImportRecordWindow" => BuildImportRecordContent(),
-            "HandoffPanel" => new HandoffPanel(workspace.PageModel<SettingsPageModel>().Handoff.Handoff),
             "SettingsPage" => BuildSettingsPage(workspace),
             "SettingsNavigation" => BuildSettingsPage(workspace).Navigation,
             "Pages/DiagnosticsPage" => new DiagnosticsPage(workspace.PageModel<DiagnosticsPageModel>()),

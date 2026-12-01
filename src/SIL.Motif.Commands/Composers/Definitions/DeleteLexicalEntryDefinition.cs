@@ -22,7 +22,7 @@ internal sealed class DeleteLexicalEntryDefinition : ComposerDefinition<DeleteLe
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_delete_lexical_entry", AgentTool: false);
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_delete_lexical_entry", AgentTool: false);
 
     /// <inheritdoc />
     public override DeleteLexicalEntryIntent Parse(JsonElement authored) => DeleteLexicalEntryIntentParser.Parse(authored);

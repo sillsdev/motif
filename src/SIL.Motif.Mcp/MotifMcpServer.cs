@@ -19,7 +19,6 @@ namespace SIL.Motif.Mcp;
 /// <param name="Runner">
 /// What wakes the job runner after a job is queued, or <see langword="null"/> for the one the environment selects.
 /// </param>
-/// <param name="AdvancedAiModeEnabled">Whether the process has confirmed the user's Advanced AI mode choice.</param>
 /// <param name="ParserPath">The parser the server's jobs use, or <see langword="null"/> to locate one.</param>
 /// <param name="Environment">
 /// The environment variables the server's settings read (worker root, test timeouts), or <see langword="null"/>
@@ -28,7 +27,7 @@ namespace SIL.Motif.Mcp;
 /// <param name="Calls">The daily call log each tool call is written to, or <see langword="null"/> for none.</param>
 public sealed record McpLaunchOptions(
     string? Profile = null, IJobRunnerLauncher? Runner = null,
-    bool AdvancedAiModeEnabled = false, string? ParserPath = null,
+    string? ParserPath = null,
     IReadOnlyDictionary<string, string?>? Environment = null, CallLog? Calls = null);
 
 /// <summary>
@@ -41,9 +40,6 @@ public static class MotifMcpServer
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private const string ListRequestsTool = "motif_list_requests";
     private const string OpenRequestsPromptName = "motif_work_on_open_requests";
-    private const string AdvancedAiSetupPromptName = "motif_advanced_ai_setup";
-    private const string AdvancedAiSetupPromptDescription =
-        "Explain how to enable Motif tools after Advanced AI mode was off at server startup.";
 
     /// <summary>Serves one client over <paramref name="input"/> and <paramref name="output"/> until it disconnects.</summary>
     public static async Task RunAsync(McpLaunchOptions options, Stream input, Stream output, TextWriter log,
@@ -53,38 +49,23 @@ public static class MotifMcpServer
         using var ambient = options.Environment is null ? null : AmbientEnvironment.Push(options.Environment);
         var profile = options.Profile is null ? ToolProfile.Builtin : ToolProfile.Load(options.Profile);
         var context = new ServerContext(string.Empty, MotifProductVersion.CurrentText,
-            options.Runner ?? ProcessRunnerLauncher.FromEnvironment(), new ActivityLog(options.Calls), profile, log, options.AdvancedAiModeEnabled, options.ParserPath);
+            options.Runner ?? ProcessRunnerLauncher.FromEnvironment(), new ActivityLog(options.Calls), profile, log, options.ParserPath);
         var policy = ExposurePolicy.Create(new ExposureSettings(
-            new SIL.Motif.Commands.Catalog.CommandSurfacePolicy(false, options.AdvancedAiModeEnabled), profile), AgentTools.All);
+            new SIL.Motif.Commands.Catalog.CommandSurfacePolicy(false), profile), AgentTools.All);
         var exposed = policy.Tools;
         var includeParsimonyResources = policy.Exposes("parsimony measures");
-        var includeReviewDrillDown = options.AdvancedAiModeEnabled && exposed.Any(tool => tool.Tool.Name == "motif_difference");
-        var includeReviewResources = includeReviewDrillDown || options.AdvancedAiModeEnabled && exposed.Any(tool => tool.Tool.Name == "motif_trial");
-        var prompts = options.AdvancedAiModeEnabled
-            ? new[]
+        var includeReviewDrillDown = exposed.Any(tool => tool.Tool.Name == "motif_difference");
+        var includeReviewResources = includeReviewDrillDown || exposed.Any(tool => tool.Tool.Name == "motif_trial");
+        var prompts = new[]
+        {
+            new Prompt
             {
-                new Prompt
-                {
-                    Name = OpenRequestsPromptName,
-                    Title = "Work on Open Requests",
-                    Description = "Answer the linguist's open Requests with one Proposal.",
-                    Arguments = [],
-                },
-            }
-            : new[]
-            {
-                new Prompt
-                {
-                    Name = AdvancedAiSetupPromptName,
-                    Title = "Enable Motif tools",
-                    Description = AdvancedAiSetupPromptDescription,
-                    Arguments = [],
-                },
-            };
-        var setupPromptText =
-            SIL.Motif.Commands.Preferences.FileAdvancedAiModePreferenceStore.DisabledServerInstructions +
-            " Check the current mode with 'motif settings advanced-ai'. This prompt only gives setup instructions; " +
-            "it does not read or change any project or setting.";
+                Name = OpenRequestsPromptName,
+                Title = "Work on Open Requests",
+                Description = "Answer the linguist's open Requests with one Proposal.",
+                Arguments = [],
+            },
+        };
         using var loggerFactory = new StderrLoggerFactory(log);
         var server = McpServer.Create(new StreamServerTransport(input, output, "motif"), new McpServerOptions
         {
@@ -110,30 +91,17 @@ public static class MotifMcpServer
                 }),
                 GetPromptHandler = (request, _) =>
                 {
-                    if (options.AdvancedAiModeEnabled && request.Params?.Name == OpenRequestsPromptName)
-                        return ValueTask.FromResult(new GetPromptResult
-                        {
-                            Description = "Answer the linguist's open Requests with one Proposal.",
-                            Messages =
-                            [
-                                new PromptMessage
-                                {
-                                    Role = Role.User,
-                                    Content = new TextContentBlock { Text = DefaultInstructions.OpenRequestsPrompt },
-                                },
-                            ],
-                        });
-                    if (options.AdvancedAiModeEnabled || request.Params?.Name != AdvancedAiSetupPromptName)
+                    if (request.Params?.Name != OpenRequestsPromptName)
                         throw new McpProtocolException("The requested prompt is not available.", McpErrorCode.InvalidParams);
                     return ValueTask.FromResult(new GetPromptResult
                     {
-                        Description = AdvancedAiSetupPromptDescription,
+                        Description = "Answer the linguist's open Requests with one Proposal.",
                         Messages =
                         [
                             new PromptMessage
                             {
                                 Role = Role.User,
-                                Content = new TextContentBlock { Text = setupPromptText },
+                                Content = new TextContentBlock { Text = DefaultInstructions.OpenRequestsPrompt },
                             },
                         ],
                     });
@@ -173,7 +141,7 @@ public static class MotifMcpServer
     /// <summary>The tools <paramref name="profile"/> exposes, in a stable order.</summary>
     internal static IReadOnlyList<ExposedTool> Expose(ToolProfile profile) =>
         ExposurePolicy.Create(new ExposureSettings(
-            new SIL.Motif.Commands.Catalog.CommandSurfacePolicy(false, true), profile), AgentTools.All).Tools;
+            new SIL.Motif.Commands.Catalog.CommandSurfacePolicy(false), profile), AgentTools.All).Tools;
 
     internal static async ValueTask<CallToolResult> CallAsync(ServerContext context, IReadOnlyList<ExposedTool> tools,
         string name, IDictionary<string, JsonElement>? arguments, CancellationToken cancellation)
@@ -187,12 +155,7 @@ public static class MotifMcpServer
         var tool = tools.FirstOrDefault(candidate => candidate.Name == name);
         ToolOutcome outcome;
         CallToolResult result;
-        if (ExposurePolicy.CallGate(context.AdvancedAiModeEnabled) is { } gate)
-        {
-            outcome = gate;
-            result = RefusalMapper.ToResult(outcome.Refusal!, tools, args);
-        }
-        else if (tool is null)
+        if (tool is null)
         {
             outcome = ToolOutcome.Refused("tool.unknown", FailureReason.InvalidArgument,
                 $"There is no tool named '{name}'. The tools are: {string.Join(", ", tools.Select(t => t.Name))}.");

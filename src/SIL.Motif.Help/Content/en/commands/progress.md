@@ -1,0 +1,17 @@
+# Read Progress
+
+`progress` counts approved and misspelled places in saved Texts, or eligible places in an indexed Source. Source approval counts are unavailable, so read a summary or page through Passages. It reads the project and changes nothing.
+
+## Example
+
+```powershell
+motif progress --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" --json
+```
+
+## What it prints
+
+Choose Texts with `--texts` or a Source with `--source`. `--detail summary|passages` picks counts or places, and `--limit` and `--cursor` page through the places. A missing count is never read as zero, and Motif does not turn parse completion into a percentage of approved places.
+
+## Related commands
+
+- [Read a Source passage](cmd:source%20passage) reads one place in a Source.

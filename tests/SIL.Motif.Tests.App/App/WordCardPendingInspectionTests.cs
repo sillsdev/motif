@@ -30,8 +30,7 @@ public sealed class WordCardPendingInspectionTests
             var client = new FakeCommandClient();
             var selection = new SelectionViewModel(client);
             var context = new WorkspaceContext(selection, new AssessViewModel(client, selection),
-                new ChangesViewModel(client), client, new NoFolderPicker(), new NoDragSource(),
-                new BaselineViewModel(client));
+                new ChangesViewModel(client), client, new BaselineViewModel(client));
             var named = new ParserReadingMorphViewModel(new ParserReadingMorph("wa-", "3PL", "prefix", null, false, null)
             {
                 AllomorphId = "11111111-1111-1111-1111-111111111111",
@@ -100,8 +99,7 @@ public sealed class WordCardPendingInspectionTests
             var client = new FakeCommandClient();
             var selection = new SelectionViewModel(client);
             var context = new WorkspaceContext(selection, new AssessViewModel(client, selection),
-                new ChangesViewModel(client), client, new NoFolderPicker(), new NoDragSource(),
-                new BaselineViewModel(client));
+                new ChangesViewModel(client), client, new BaselineViewModel(client));
             var morphs = new[] { "u-", "me-", "ja", "-a" }.Select((form, index) =>
                 new ParserReadingMorphViewModel(new ParserReadingMorph(form, "SM.2SG/3/11/14 PRF", "prefix", null, false, null)
                 {
@@ -153,14 +151,5 @@ public sealed class WordCardPendingInspectionTests
         }, TimeSpan.FromSeconds(30));
     }
 
-    private sealed class NoFolderPicker : IHandoffFolderPicker
-    {
-        public Task<string?> PickFolderAsync(CancellationToken cancellationToken) => Task.FromResult<string?>(null);
-    }
 
-    private sealed class NoDragSource : IFileDragSource
-    {
-        public Task<DragDropEffects> StartDragAsync(PointerPressedEventArgs trigger,
-            IReadOnlyList<string> filePaths, DragDropEffects allowedEffects) => Task.FromResult(DragDropEffects.None);
-    }
 }

@@ -10,7 +10,6 @@ using SIL.LCModel.DomainServices;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Baselines;
-using SIL.Motif.Commands.Preferences;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract.Commands;
@@ -52,7 +51,6 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
     private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-record-disposition-" + Guid.NewGuid().ToString("N"));
     private readonly string _projectPath;
     private readonly string _workerRoot;
-    private readonly string _preferencePath;
     private readonly CanonicalId _recordTypeId;
     private readonly string[] _memberGuids;
     private readonly string _entryGuid;
@@ -180,7 +178,6 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
     {
         Directory.CreateDirectory(_root);
         _workerRoot = Path.Combine(_root, "worker");
-        _preferencePath = Path.Combine(_root, "advanced-ai-mode.json");
         var source = Path.GetDirectoryName(fixture.ProjectPath)!;
         var destination = Path.Combine(_root, "project");
         foreach (var directory in Directory.GetDirectories(source, "*", SearchOption.AllDirectories))
@@ -215,7 +212,6 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         var draft = "disposition-" + disposition;
         Assert.True(ProposalCommands.New(new NewDraftRequest(_projectPath, ProductVersion, draft,
             "Record a disposition for one frozen finding")).Succeeded);
-        new FileAdvancedAiModePreferenceStore(_preferencePath).SetEnabled(true);
         var arguments = new List<string>
         {
             "parsimony", "dispose", "--project", _projectPath, "--report", reportId,
@@ -225,8 +221,8 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         };
         if (disposition == "ask") arguments.AddRange(["--question", "Should these forms remain listed?"]);
         arguments.Add("--json");
-        var start = CliProcess.CreateStartInfoWithAdvancedAiModePath(
-            _workerRoot, null, developerCommands: false, _preferencePath, [.. arguments]);
+        var start = CliProcess.CreateStartInfo(
+            _workerRoot, null, developerCommands: false, [.. arguments]);
         var cli = disposition == "fix"
             ? await CliProcess.RunAsync(start)
             : CliInProcess.Run(start, [.. arguments]);
@@ -304,7 +300,6 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         var draft = "recipe-disposition-" + measureId.Replace('-', '_') + "-" + disposition;
         Assert.True(ProposalCommands.New(new NewDraftRequest(_projectPath, ProductVersion, draft,
             "Record a recipe disposition against its exact finding")).Succeeded);
-        new FileAdvancedAiModePreferenceStore(_preferencePath).SetEnabled(true);
         var reason = recipe.ReasonFor(disposition);
         var arguments = new List<string>
         {
@@ -314,8 +309,8 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         };
         if (disposition == "ask") arguments.AddRange(["--question", recipe.Question]);
         arguments.Add("--json");
-        var start = CliProcess.CreateStartInfoWithAdvancedAiModePath(
-            _workerRoot, null, developerCommands: false, _preferencePath, [.. arguments]);
+        var start = CliProcess.CreateStartInfo(
+            _workerRoot, null, developerCommands: false, [.. arguments]);
         var cli = CliInProcess.Run(start, [.. arguments]);
 
         Assert.True(cli.ExitCode == 0, cli.Error + Environment.NewLine + cli.Output);
@@ -896,8 +891,8 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         }
 
         using var owner = new FieldWorksSimulator(_projectPath).Hold();
-        var cli = await CliProcess.RunAsync(CliProcess.CreateStartInfoWithAdvancedAiModePath(
-            _workerRoot, null, developerCommands: true, _preferencePath,
+        var cli = await CliProcess.RunAsync(CliProcess.CreateStartInfo(
+            _workerRoot, null, developerCommands: true,
             "apply", "--project", _projectPath, proposal.ProposalId.Value, "--force", "--json"));
 
         Assert.NotEqual(0, cli.ExitCode);

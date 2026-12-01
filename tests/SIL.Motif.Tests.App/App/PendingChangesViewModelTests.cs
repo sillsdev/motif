@@ -426,7 +426,7 @@ public sealed class PendingChangesViewModelTests
         var selection = new SelectionViewModel(fake);
         fake.CurrentBaselineCompletesWith(new CurrentBaselineResponse(null, null, false));
         var context = new WorkspaceContext(selection, new AssessViewModel(fake, selection), changes, fake,
-            new FolderPicker(), new DragSource(), new BaselineViewModel(fake));
+            new BaselineViewModel(fake));
 
         await context.OpenProjectAsync("project.fwdata");
 
@@ -477,18 +477,7 @@ public sealed class PendingChangesViewModelTests
         Assert.Equal("change.revision-conflict", changes.LastRefusal?.Code);
     }
 
-    private sealed class FolderPicker : IHandoffFolderPicker
-    {
-        public Task<string?> PickFolderAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<string?>(null);
-    }
 
-    private sealed class DragSource : IFileDragSource
-    {
-        public Task<DragDropEffects> StartDragAsync(
-            Avalonia.Input.PointerPressedEventArgs trigger, IReadOnlyList<string> filePaths,
-            DragDropEffects allowedEffects) => Task.FromResult(allowedEffects);
-    }
 
     [UiThreadFact]
     public async Task ReplacingTheChangeListRaisesOneCollectionNotificationHoweverManyChangesArrive()

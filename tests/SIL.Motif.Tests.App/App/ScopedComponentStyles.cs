@@ -10,7 +10,7 @@ namespace SIL.Motif.Tests.App;
 internal static class ScopedComponentStyles
 {
     private static readonly string[] All =
-        ["Settings", "Setup", "TryWord", "Warnings", "Proposals", "Handoff", "Diagnostics", "Sources",
+        ["Settings", "Setup", "TryWord", "Warnings", "Proposals", "Diagnostics", "Sources",
         // W9-progress
         "Progress",
         // Word panel

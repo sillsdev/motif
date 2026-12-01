@@ -25,7 +25,7 @@ internal sealed class SetStemPartOfSpeechDefinition : ComposerDefinition<SetStem
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_set_stem_part_of_speech", AgentTool: false);
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_set_stem_part_of_speech", AgentTool: false);
 
     /// <inheritdoc />
     public override SetStemPartOfSpeechIntent Parse(JsonElement authored) => SetStemPartOfSpeechIntentParser.Parse(authored);

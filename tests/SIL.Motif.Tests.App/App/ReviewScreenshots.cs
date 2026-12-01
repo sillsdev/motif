@@ -105,7 +105,7 @@ internal static class ReviewScreenshots
         var selection = new SelectionViewModel(fake);
         var workspace = new WorkspaceShellViewModel(
             new ProjectViewModel(fake, new Picker()), new BaselineViewModel(fake),
-            selection, new AssessViewModel(fake, selection), new Folder(), new Drag(), fake,
+            selection, new AssessViewModel(fake, selection), fake,
             clock, techDemoNotice: PageScreenshots.FirstRunNotice());
         var window = new MainWindow();
         window.Compose(workspace);
@@ -172,16 +172,5 @@ internal static class ReviewScreenshots
             Task.FromResult<string?>(ProjectPath);
     }
 
-    private sealed class Folder : IHandoffFolderPicker
-    {
-        public Task<string?> PickFolderAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<string?>(null);
-    }
 
-    private sealed class Drag : IFileDragSource
-    {
-        public Task<DragDropEffects> StartDragAsync(
-            PointerPressedEventArgs trigger, IReadOnlyList<string> filePaths, DragDropEffects allowedEffects) =>
-            Task.FromResult(allowedEffects);
-    }
 }

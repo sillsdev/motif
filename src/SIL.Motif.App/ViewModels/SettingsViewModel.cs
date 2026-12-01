@@ -31,7 +31,6 @@ internal enum SettingsGroup
     ProposalChecks,
     WritingSystems,
     HelpAndReports,
-    AssistantAccess,
     About,
 }
 
@@ -69,7 +68,6 @@ internal static class SettingsExpanderKeys
     public const string ReportIncludes = "Settings.ReportIncludes";
     public const string VernacularDetails = "Settings.VernacularDetails";
     public const string AnalysisDetails = "Settings.AnalysisDetails";
-    public const string ShowHandoff = "Settings.ShowHandoff";
 }
 
 internal sealed class WritingSystemSettingsRow : ObservableObject
@@ -221,13 +219,11 @@ internal sealed partial class SettingsViewModel : ObservableObject
             new(SettingsGroup.ProposalChecks, MotifAppStrings.DefaultProposalChecks),
             new(SettingsGroup.WritingSystems, MotifAppStrings.WritingSystems),
             new(SettingsGroup.HelpAndReports, MotifAppStrings.HelpAndProblemReports),
-            new(SettingsGroup.AssistantAccess, MotifAppStrings.AssistantAccessHeading),
             new(SettingsGroup.About, MotifAppStrings.AboutMotif),
         ]);
         _selectedGroup = MapSettingsGroup(saved.LastSettingsGroup);
         _shortcutListShown = Remembered(SettingsExpanderKeys.ShortcutList);
         _reportIncludesExpanded = Remembered(SettingsExpanderKeys.ReportIncludes);
-        _showHandoffByCopyingFiles = Remembered(SettingsExpanderKeys.ShowHandoff);
         RefreshNavigationOptions(SelectedGroup);
         ApplyTheme();
         _preferences.Changed += OnPreferencesChanged;
@@ -325,19 +321,6 @@ internal sealed partial class SettingsViewModel : ObservableObject
     public bool HasStoredAnalysesRefusal => !string.IsNullOrEmpty(StoredAnalysesRefusal);
     public bool IsWritingSystemsSelected => SelectedGroup == SettingsGroup.WritingSystems;
     public bool IsHelpAndReportsSelected => SelectedGroup == SettingsGroup.HelpAndReports;
-    public bool IsAssistantAccessSelected => SelectedGroup == SettingsGroup.AssistantAccess;
-
-    /// <summary>Whether assistants such as Claude Desktop may use Motif's tools through the MCP; the same preference the CLI advanced-ai-mode command writes.</summary>
-    public bool AssistantsMayUseTools
-    {
-        get => _workspace.Context.AdvancedAiModePreferences?.IsEnabled ?? true;
-        set
-        {
-            if (AssistantsMayUseTools == value) return;
-            _workspace.Context.AdvancedAiModePreferences?.SetEnabled(value);
-            OnPropertyChanged();
-        }
-    }
 
     public bool IsAboutSelected => SelectedGroup == SettingsGroup.About;
     public string GroupParsingLabel => HasProject ? string.Format(MotifAppStrings.ParsingForProjectFormat, ProjectName) : MotifAppStrings.Parsing;
@@ -737,7 +720,6 @@ internal sealed partial class SettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(IsProposalChecksSelected));
         OnPropertyChanged(nameof(IsWritingSystemsSelected));
         OnPropertyChanged(nameof(IsHelpAndReportsSelected));
-        OnPropertyChanged(nameof(IsAssistantAccessSelected));
         OnPropertyChanged(nameof(IsAboutSelected));
         OnPropertyChanged(nameof(ShowSettingsFooter));
         OnPropertyChanged(nameof(SelectedNavigationEntry));
@@ -1083,11 +1065,6 @@ internal sealed partial class SettingsViewModel : ObservableObject
 
     partial void OnReportIncludesExpandedChanged(bool value) => Remember(SettingsExpanderKeys.ReportIncludes, value);
 
-    [ObservableProperty]
-    private bool _showHandoffByCopyingFiles;
-
-    partial void OnShowHandoffByCopyingFilesChanged(bool value) => Remember(SettingsExpanderKeys.ShowHandoff, value);
-
     private bool Remembered(string key) => _preferences.GetExpanded(key) ?? false;
 
     private void Remember(string key, bool expanded)
@@ -1133,7 +1110,6 @@ internal sealed partial class SettingsViewModel : ObservableObject
             ZoomPercent = UserPreferences.Defaults.ZoomPercent;
             ThemeChoice = WindowThemeChoice.System;
             SelectedGroup = SettingsGroup.Display;
-            ShowHandoffByCopyingFiles = false;
         }
         finally
         {
@@ -1186,7 +1162,6 @@ internal sealed partial class SettingsViewModel : ObservableObject
         SIL.Motif.App.Services.SettingsGroup.WritingSystems => SettingsGroup.WritingSystems,
         SIL.Motif.App.Services.SettingsGroup.Texts => SettingsGroup.Display,
         SIL.Motif.App.Services.SettingsGroup.Help => SettingsGroup.HelpAndReports,
-        SIL.Motif.App.Services.SettingsGroup.AssistantAccess => SettingsGroup.AssistantAccess,
         SIL.Motif.App.Services.SettingsGroup.About => SettingsGroup.About,
         _ => SettingsGroup.Display,
     };
@@ -1198,7 +1173,6 @@ internal sealed partial class SettingsViewModel : ObservableObject
         SettingsGroup.ProposalChecks => SIL.Motif.App.Services.SettingsGroup.ProposalChecks,
         SettingsGroup.WritingSystems => SIL.Motif.App.Services.SettingsGroup.WritingSystems,
         SettingsGroup.HelpAndReports => SIL.Motif.App.Services.SettingsGroup.Help,
-        SettingsGroup.AssistantAccess => SIL.Motif.App.Services.SettingsGroup.AssistantAccess,
         SettingsGroup.About => SIL.Motif.App.Services.SettingsGroup.About,
         _ => SIL.Motif.App.Services.SettingsGroup.Display,
     };

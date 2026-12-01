@@ -1,7 +1,6 @@
 using SIL.Motif.App.Services;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Baselines;
-using SIL.Motif.Commands.Handoff;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
@@ -36,14 +35,13 @@ public sealed class AdapterCancellationTests(PristineProjectFixture pristine)
     public async Task EveryMethodCalledWithACancelledTokenReturnsAnOutcomeInsteadOfThrowing()
     {
         using var project = new WalkthroughProject(pristine);
-        var outputDirectory = Path.Combine(project.ManagedRoot, "handoff");
         var client = RealCommandClient.Create(project.ManagedRoot, FakeParser.ExecutablePath);
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
         var token = cancelled.Token;
 
         await client.ListKnownProjectsAsync(token);
-        foreach (var call in EveryOutcomeCall(client, project.FwDataPath, outputDirectory, "revision/absent"))
+        foreach (var call in EveryOutcomeCall(client, project.FwDataPath, "revision/absent"))
         {
             var outcome = await call.Run(token);
             Assert.True(outcome.Succeeded || outcome.Refusal is not null, $"{call.Name} returned no outcome.");
@@ -54,7 +52,6 @@ public sealed class AdapterCancellationTests(PristineProjectFixture pristine)
     public async Task ACallWaitingForTheProjectIsCancelledPromptlyAndNeverStarts()
     {
         using var project = new WalkthroughProject(pristine);
-        var outputDirectory = Path.Combine(project.ManagedRoot, "handoff");
         var client = RealCommandClient.Create(project.ManagedRoot, FakeParser.ExecutablePath);
         CaptureBaselineWithAWaitingParser(project, out var heartbeat);
         var loaded = await client.LoadPendingChangesAsync(
@@ -64,16 +61,16 @@ public sealed class AdapterCancellationTests(PristineProjectFixture pristine)
         await using (var hold = await HoldTheProjectAsync(client, project, heartbeat))
         {
             using var queuedCancellation = new CancellationTokenSource();
-            var queued = GatedCalls(client, project.FwDataPath, outputDirectory, loaded.Value!.Revision)
+            var queued = GatedCalls(client, project.FwDataPath, loaded.Value!.Revision)
                 .Select(call => (call.Name, Outcome: call.Run(queuedCancellation.Token)))
                 .ToArray();
-            foreach (var competingParse in queued.Where(call => call.Name is "TraceWord" or "Handoff"))
+            foreach (var competingParse in queued.Where(call => call.Name is "TraceWord"))
             {
                 var busy = await competingParse.Outcome;
                 Assert.Equal(FailureReason.Busy, busy.Refusal?.Reason);
                 Assert.Equal("parse.already-running-here", busy.Refusal?.Code);
             }
-            queued = queued.Where(call => call.Name is not ("TraceWord" or "Handoff")).ToArray();
+            queued = queued.Where(call => call.Name is not "TraceWord").ToArray();
             await Task.Delay(100);
             Assert.All(queued, call => Assert.False(call.Outcome.IsCompleted, $"{call.Name} did not wait."));
 
@@ -89,7 +86,6 @@ public sealed class AdapterCancellationTests(PristineProjectFixture pristine)
         }
 
         Assert.Empty(WalkthroughStoreAssertions.ListInvocations(project.FwDataPath));
-        Assert.False(Directory.Exists(outputDirectory));
         var pending = await client.LoadPendingChangesAsync(
             new PendingChangesRequest(project.FwDataPath, ProductVersion), CancellationToken.None);
         Assert.Empty(pending.Value!.Changes);
@@ -180,7 +176,7 @@ public sealed class AdapterCancellationTests(PristineProjectFixture pristine)
         };
 
     private static IEnumerable<OutcomeCall> GatedCalls(
-        CommandClient client, string path, string outputDirectory, string revision)
+        CommandClient client, string path, string revision)
     {
         var words = new SelectionRequest(false, [], ["motifa"], false, null);
         yield return new("CaptureBaseline", Observe(token =>
@@ -189,9 +185,6 @@ public sealed class AdapterCancellationTests(PristineProjectFixture pristine)
             client.ListTextsAsync(new TextInventoryRequest(path), token)));
         yield return new("Assess", Observe(token =>
             client.AssessAsync(new AssessRequest(path, words), new Progress<AssessmentProgress>(), token)));
-        yield return new("Handoff", Observe(token => client.HandoffAsync(
-            new HandoffRequest(path, outputDirectory, words, Assess: true),
-            new Progress<AssessmentProgress>(), token)));
         yield return new("ApplyPending", Observe(token => client.ApplyPendingAsync(
             new ApplyPendingRequest(path, "draft/absent", revision), token)));
         yield return new("LoadPendingChanges", Observe(token => client.LoadPendingChangesAsync(
@@ -222,9 +215,9 @@ public sealed class AdapterCancellationTests(PristineProjectFixture pristine)
     }
 
     private static IEnumerable<OutcomeCall> EveryOutcomeCall(
-        CommandClient client, string path, string outputDirectory, string revision)
+        CommandClient client, string path, string revision)
     {
-        foreach (var call in GatedCalls(client, path, outputDirectory, revision)) yield return call;
+        foreach (var call in GatedCalls(client, path, revision)) yield return call;
         yield return new("MeasurePending", Observe(token => client.MeasurePendingAsync(
             new MeasurePendingRequest(path, "draft/absent", revision, ["motifa"]),
             new Progress<MeasureProgress>(), token)));

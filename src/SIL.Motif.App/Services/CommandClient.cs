@@ -2,7 +2,6 @@ using SIL.Motif.Host;
 using SIL.Motif.Commands.Assess;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands;
-using SIL.Motif.Commands.Handoff;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
@@ -22,7 +21,7 @@ namespace SIL.Motif.App.Services;
 /// view model instead of the command's own typed cancellation refusal, pinned by
 /// <c>CommandClientCancellationTests.ACancellationBeforeTheCommandStartsIsStillATypedRefusal</c>.
 /// </para>
-/// <see cref="HandoffAsync"/> reports command progress through the supplied <c>progress</c> callback.
+/// <see cref="AssessAsync"/> reports command progress through the supplied <c>progress</c> callback.
 /// <para>
 /// Every call that opens a project copy through LibLCM runs one at a time. LibLCM locks a project file
 /// exclusively, and the window starts several such reads at once when a project is chosen — the grammar
@@ -117,18 +116,6 @@ public sealed partial class CommandClient : ICommandClient
     public Task<CommandOutcome<StatsCommandResponse>> StatsAsync(
         StatsRequest request, CancellationToken cancellationToken) =>
         Task.Run(() => StatsCommand.Stats(request, _options.ParserPath, cancellationToken));
-
-    public Task<CommandOutcome<HandoffCommandResponse>> HandoffAsync(
-        HandoffRequest request, IProgress<AssessmentProgress> progress, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(progress);
-        Task<CommandOutcome<HandoffCommandResponse>> Run() =>
-            AfterStartGate(GatedCommand.Handoff, cancellationToken, () => OneAtATime(
-                () => HandoffCommand.Handoff(request, _managedRoot, _options.ParserPath,
-                    progress.Report, cancellationToken), cancellationToken));
-        return request.Assess && request.InvocationId is null && request.SelectedTrace is null
-            ? ParseOneAtATime(Run) : Run();
-    }
 
     private async Task<CommandOutcome<T>> ParseOneAtATime<T>(Func<Task<CommandOutcome<T>>> run) where T : class
     {

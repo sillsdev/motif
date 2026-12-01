@@ -1,20 +1,17 @@
 using System.Text;
 using Avalonia.Controls;
-using Avalonia.Input;
 using Avalonia.Platform.Storage;
 
 namespace SIL.Motif.App.Services;
 
 /// <summary>
-/// Wraps one window's <see cref="TopLevel"/> — its storage provider and its drag-and-drop entry point —
-/// behind <see cref="IProjectPicker"/>, <see cref="IHandoffFolderPicker"/>, <see cref="IDiagnosticFilePicker"/>,
-/// <see cref="IReportFilePicker"/>, and <see cref="IFileDragSource"/>, so no view model needs to name <see cref="TopLevel"/>,
-/// <see cref="IStorageProvider"/>, <see cref="IStorageFile"/>, or <see cref="IDataTransfer"/>. As
+/// Wraps one window's <see cref="TopLevel"/> and its storage provider behind <see cref="IProjectPicker"/>,
+/// <see cref="IDiagnosticFilePicker"/>, <see cref="IReportFilePicker"/>, and <see cref="IRecordFilePicker"/>, so no
+/// view model needs to name <see cref="TopLevel"/>, <see cref="IStorageProvider"/>, or <see cref="IStorageFile"/>. As
 /// <see cref="IDiagnosticWindowDialogs"/> it gives another window dialogs of its own.
 /// </summary>
 public sealed class AvaloniaStoragePickers :
-    IProjectPicker, IHandoffFolderPicker, IDiagnosticFilePicker, IDiagnosticWindowDialogs, IFileDragSource,
-    IReportFilePicker, IRecordFilePicker
+    IProjectPicker, IDiagnosticFilePicker, IDiagnosticWindowDialogs, IReportFilePicker, IRecordFilePicker
 {
     private static readonly FilePickerFileType FwDataFileType =
         new("FieldWorks project or backup") { Patterns = ["*.fwdata", "*.fwbackup"] };
@@ -43,20 +40,6 @@ public sealed class AvaloniaStoragePickers :
             FileTypeFilter = [FwDataFileType],
         });
         return files.Count > 0 ? files[0].TryGetLocalPath() : null;
-    }
-
-    /// <summary>The title of the dialog that chooses where the AI Handoff files are written.</summary>
-    public const string FolderPickerTitle = "Choose where to write the AI Handoff";
-
-    public async Task<string?> PickFolderAsync(CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        var folders = await _topLevel.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
-        {
-            Title = FolderPickerTitle,
-            AllowMultiple = false,
-        });
-        return folders.Count > 0 ? folders[0].TryGetLocalPath() : null;
     }
 
     public async Task<string?> PickRecordFileAsync(CancellationToken cancellationToken = default)
@@ -120,20 +103,5 @@ public sealed class AvaloniaStoragePickers :
         await writer.WriteAsync(text.AsMemory(), cancellationToken);
         await writer.FlushAsync(cancellationToken);
         return true;
-    }
-
-    public async Task<DragDropEffects> StartDragAsync(
-        PointerPressedEventArgs trigger, IReadOnlyList<string> filePaths, DragDropEffects allowedEffects)
-    {
-        ArgumentNullException.ThrowIfNull(trigger);
-        ArgumentNullException.ThrowIfNull(filePaths);
-
-        var transfer = new DataTransfer();
-        foreach (var path in filePaths)
-        {
-            var file = await _topLevel.StorageProvider.TryGetFileFromPathAsync(new Uri(path));
-            if (file is not null) transfer.Add(DataTransferItem.CreateFile(file));
-        }
-        return await DragDrop.DoDragDropAsync(trigger, transfer, allowedEffects);
     }
 }

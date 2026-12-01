@@ -89,8 +89,8 @@
     "redirect": "Use only if the sentence shows how this one sense is used; otherwise move an existing example with compose-move-example, or keep notes on form in compose-edit-lexical-note."
   },
   "compose-add-exception-features": {
-    "title": "Add exception features to many entries",
-    "description": "Adds the same exception features to many entries in one Draft, keeping what each already has and removing nothing. Use it to restrict an affix to a list of entries. A derivational affix takes From Exception Features, or To Exception Features with side to. Motif stages a Draft for a person to review and Apply.",
+    "title": "Add exception features",
+    "description": "Adds the same exception features to many entries in one Draft, keeping what each already has and removing nothing. Use it to restrict an affix to a list of entries; a derivational affix takes From Exception Features, or To Exception Features with side to. Motif stages a Draft for a person to review and Apply.",
     "source": "Authored from the typed command contract.",
     "fields": {
       "draft": "Draft name.",
@@ -110,7 +110,7 @@
   },
   "compose-add-morphosyntax-analysis": {
     "title": "Add a grammatical analysis",
-    "description": "Stages one more grammatical info on an entry that already has one, as FieldWorks holds it: an entry owns any number of analyses, each sense points at one, and the parser loads every analysis of the entry as its own rule or stem. One suffix entry can then serve two categories. A derivational analysis can name its one From inflection class, so an entry with one analysis per class attaches to several classes. The new analysis can take existing senses of the entry, a new sense with a gloss, or neither. It refuses a stem analysis on an affix, an affix analysis on a stem, and a sense that belongs to another entry. Dry Run and Trial before a person Applies the Proposal.",
+    "description": "Stages one more grammatical analysis on an entry that already has one, as FieldWorks holds it: an entry owns any number of analyses, each sense points at one, and the parser loads each as its own rule or stem. The new analysis can take existing senses, a new sense with a gloss, or neither; a derivational one can name its one From inflection class. It refuses a stem analysis on an affix, an affix analysis on a stem, and a sense of another entry, and a person reviews the Dry Run and Trial before Apply.",
     "source": "Authored from the typed command contract.",
     "fields": {
       "draft": "Draft name.",
@@ -134,7 +134,7 @@
     "redirect": "Use only if one form also serves another category or class; otherwise add a sense with compose-add-sense or retype with compose-change-affix-kind. If you see one analysis added to many entries, look for a derivational affix, possibly zero."
   },
   "compose-add-phonological-feature-value": {
-    "title": "Add a phonological feature value",
+    "title": "Add a feature value",
     "description": "Stages one more value for an existing closed phonological feature. The feature must belong to the phonological feature system, and the value name and abbreviation must be new to it. Only a person can Apply.",
     "source": "Authored from the typed command contract.",
     "fields": {
@@ -345,7 +345,7 @@
   },
   "compose-author-circumfix": {
     "title": "Author a circumfix",
-    "description": "Stages a new circumfix entry as FieldWorks holds it: one entry whose prefix part and suffix part attach to a stem together, with one sense and one grammatical analysis. The parser pairs the two parts, so neither part alone attaches. Dry Run and Trial before a person Applies the Proposal. In a compose-batch file its two parts are labelled @label:prefix and @label:suffix.",
+    "description": "Stages a new circumfix entry as FieldWorks holds it: one entry whose prefix part and suffix part attach to a stem together, with one sense and one grammatical analysis. The parser pairs the two parts, so neither alone attaches, and in a compose-batch file they are labelled @label:prefix and @label:suffix. Dry Run and Trial before a person Applies the Proposal.",
     "source": "Authored from the typed command contract.",
     "fields": {
       "draft": "Draft name.",
@@ -585,7 +585,7 @@
   },
   "compose-author-phonological-feature": {
     "title": "Author a phonological feature",
-    "description": "Stages a closed phonological feature and its values in the project's phonological feature system, such as place with labial, coronal and velar. Phonemes carry the values and a natural class can be defined by them. Defining the first feature of a featureless project changes how rewrite rules that name segment classes are read, so Trial the rules after it. Only a person can Apply.",
+    "description": "Stages a closed phonological feature and its values, such as place with labial, coronal and velar, in the project's phonological feature system. Phonemes carry the values and a natural class can be defined by them. Defining the first feature of a featureless project changes how rewrite rules that name segment classes are read, so Trial the rules after it, and only a person can Apply.",
     "source": "Authored from the typed command contract.",
     "fields": {
       "draft": "Draft name.",
@@ -668,7 +668,7 @@
   },
   "compose-batch": {
     "title": "Compose many intents",
-    "description": "Stages every intent in a JSON file in one Draft with one project load, through the same checks as each composing command alone. If any intent is refused, nothing is added, and both a label and a Rationale are still required before Finalize. Only a person can Apply. The report lists the first 25 operations and says how to read the rest with show.",
+    "description": "Stages every intent in a JSON file in one Draft with one project load, through the same checks as each composing command alone. If any intent is refused nothing is added, and a label and a Rationale are still required before Finalize. The report lists the first 25 operations and says how to read the rest with show; only a person can Apply.",
     "source": "Hand-written from command behavior.",
     "guides": [
       "workflow"
@@ -751,8 +751,8 @@
     "redirect": "Use only if the sense has no gloss, definition or example and nothing refers to it; otherwise use compose-delete-sense, or keep its content with compose-move-sense-to-entry."
   },
   "compose-delete-environment": {
-    "title": "Delete a phonological environment",
-    "description": "Deletes a phonological environment that no allomorph, rule or other object uses. It refuses an environment still in use and names each user. Motif stages a Draft for a person to review and Apply.",
+    "title": "Delete an environment",
+    "description": "Deletes a phonological environment that no allomorph, rule or other object uses, and refuses one still in use by naming each user. Motif stages a Draft for a person to review and Apply.",
     "source": "Hand-written from the closed intent and composer contract.",
     "fields": {
       "draft": "Draft name.",
@@ -1032,8 +1032,8 @@
     "redirect": "Use only if the dictionary headword differs from the form the parser reads; otherwise fix the parser form with compose-rewrite-lexeme-form. A citation form changes no parse (guide conditioned-allomorphs)."
   },
   "compose-edit-clitic-attachment": {
-    "title": "Edit a clitic’s Attaches to Categories",
-    "description": "Set the Attaches to Categories of a clitic stem analysis to an exact set of parts of speech. Review the before and after category names in the Dry Run.",
+    "title": "Edit a clitic's attachment",
+    "description": "Sets the Attaches to Categories of a clitic stem analysis to an exact set of parts of speech. Review the before and after category names in the Dry Run.",
     "source": "Hand-written from the closed intent and composer contract.",
     "fields": {
       "draft": "Draft name.",
@@ -1110,8 +1110,8 @@
     "redirect": "Use only if a derivational affix takes or gives one inflection class or exception-feature set; otherwise use compose-edit-affix-inflection-classes for an inflectional form. One analysis on a parent class covers its subclasses (guide suffix-prefix-slots)."
   },
   "compose-edit-environment": {
-    "title": "Edit a phonological environment",
-    "description": "Rewrites the left context, the right context or both of an existing environment in place, so the allomorphs that name it keep their link. It refuses an unknown phoneme or natural class, a stale target, or a kept side that does not read back. Motif stages a Draft for a person to review and Apply.",
+    "title": "Edit an environment",
+    "description": "Rewrites the left context, the right context or both of an existing environment in place, so the allomorphs that name it keep their link. It refuses an unknown phoneme or natural class, a stale target, or a kept side that does not read back, and Motif stages a Draft for a person to review and Apply.",
     "source": "Hand-written from the closed intent and composer contract.",
     "fields": {
       "draft": "Draft name.",
@@ -1131,7 +1131,7 @@
   },
   "compose-edit-exception-features": {
     "title": "Set exception features",
-    "description": "Sets the exact exception features a stem or clitic carries, or the ones an inflectional affix requires of its stem. An empty list clears the set. Derivational affixes use their own command. Motif stages a Draft for a person to review and Apply.",
+    "description": "Sets the exact exception features a stem or clitic carries, or the ones an inflectional affix requires of its stem; an empty list clears the set. Derivational affixes use their own command, and Motif stages a Draft for a person to review and Apply.",
     "source": "Authored from the typed command contract.",
     "fields": {
       "draft": "Draft name.",
@@ -1227,8 +1227,8 @@
     "redirect": "Use only if the class lacks a sound its pattern needs or has one it must not; otherwise author a separate class. Every listed user changes with it (guide nasal-assimilation)."
   },
   "compose-edit-natural-class-features": {
-    "title": "Edit a natural class's features",
-    "description": "Stages a change to the feature values that define a feature-based natural class: set a constraint (a feature the class already constrains takes the new value in place) and clear constraints. The class must keep at least one constraint, and a segment class is refused. The response lists the environments, rules and insertions that use the class. Only a person can Apply.",
+    "title": "Edit a class's features",
+    "description": "Stages a change to the feature values that define a feature-based natural class: set a constraint, where a feature the class already constrains takes the new value in place, and clear constraints. The class must keep at least one constraint and a segment class is refused, and the response lists the environments, rules and insertions that use the class. Only a person can Apply.",
     "source": "Authored from the typed command contract.",
     "fields": {
       "draft": "Draft name.",
@@ -1267,7 +1267,7 @@
     "redirect": "Use only if most stems of the category share one inflection class; otherwise set classes on stems with compose-edit-stem-inflection-class. A default never covers exceptions (guide feature-conditioned-slots)."
   },
   "compose-edit-phoneme": {
-    "title": "Edit a phoneme's representations",
+    "title": "Edit a phoneme's spellings",
     "description": "Stages new written representations for an existing phoneme, or respells one it has, so a multigraph such as ng, ts or dy is another way the same segment is written and never a second phoneme. It refuses a spelling another phoneme or boundary already has, and a respelling that an environment writes. Dry Run and Trial before a person Applies the Proposal.",
     "source": "Authored from the typed command contract.",
     "fields": {
@@ -1289,7 +1289,7 @@
   },
   "compose-edit-phoneme-features": {
     "title": "Set a phoneme's features",
-    "description": "Stages feature values on an existing phoneme: set a value (a feature the phoneme already has takes the new value in place, one it lacks gains it) and clear features. A phoneme with no feature structure gets one. It refuses a value that does not belong to its feature, a feature both set and cleared, a clear of an absent feature and a change that alters nothing. Only a person can Apply.",
+    "description": "Stages feature values on an existing phoneme: set a value, where a feature the phoneme already has takes the new value in place and one it lacks gains it, and clear features. A phoneme with no feature structure gets one, and it refuses a value that does not belong to its feature, a feature both set and cleared, a clear of an absent feature and a change that alters nothing; only a person can Apply.",
     "source": "Authored from the typed command contract.",
     "fields": {
       "draft": "Draft name.",
@@ -1397,8 +1397,8 @@
     "redirect": "Use only if the stem belongs to a declension or conjugation class its affix forms follow; otherwise use a feature for agreement. If you see a class with one stem, look for an exception feature or listed form (guide feature-conditioned-slots)."
   },
   "compose-edit-text-notes": {
-    "title": "Edit the Notes of existing text segments",
-    "description": "Stages, in bulk, the replacement of the Notes of segments in existing Texts: each edit names a Text, a segment or a word in it, and the one Note the segment is to hold. Apply refuses a segment whose Notes, in any writing system, changed since the edit was composed. Other Notes of the segment are removed. Give one intent with many edits, or --notes-tsv, never one intent per edit. A Trial reparses nothing of the grammar. Dry Run and Trial before a person Applies the Proposal.",
+    "title": "Edit text segment Notes",
+    "description": "Stages, in bulk, the replacement of the Notes of segments in existing Texts: each edit names a Text, a segment or a word in it, and the one Note the segment is to hold, and other Notes of the segment are removed. Give one intent with many edits, or --notes-tsv, never one intent per edit, and Apply refuses a segment whose Notes changed since the edit was composed. A Trial reparses nothing of the grammar; Dry Run and Trial before a person Applies the Proposal.",
     "source": "Authored from the typed command contract.",
     "fields": {
       "draft": "Draft name.",
@@ -1513,8 +1513,8 @@
     "redirect": "Use only if the language has no contrast between the two phonemes; otherwise keep both, since the contrast cannot be recovered from the words afterwards (guides nasal-assimilation, conditioned-allomorphs)."
   },
   "compose-move-example": {
-    "title": "Move an example to another sense",
-    "description": "Moves one example sentence, with its translations, from its sense to another sense, which may belong to another entry, keeping its identity; Motif stages a Draft for a person to review and Apply. It refuses an example that any other object refers to, a move to the sense that already owns it, an unknown example or sense, and a neighbour that is not an example of the target sense.",
+    "title": "Move an example",
+    "description": "Moves one example sentence, with its translations, from its sense to another sense, which may belong to another entry, keeping its identity. It refuses an example that any other object refers to, a move to the sense that already owns it, an unknown example or sense, and a neighbour that is not an example of the target sense. Motif stages a Draft for a person to review and Apply.",
     "source": "Hand-written from the closed intent and composer contract.",
     "fields": {
       "draft": "Draft name.",
@@ -1570,8 +1570,8 @@
     "redirect": "Use only if one rule feeds or bleeds another; otherwise leave the order. Each rule reads the output of the one before it, so Trial a word that needs the chain (guide nasal-assimilation)."
   },
   "compose-record-source-validated-decision": {
-    "title": "Stage a source-validated decision",
-    "description": "Stages, in a Draft, a decision a named program made from cited sources: an approval or disapproval of one existing analysis under a non-human agent, or the evidence for a wordform or analysis alone. It is never a person's decision and never sets spelling status; only a person can Apply.",
+    "title": "Stage a sourced decision",
+    "description": "Stages, in a Draft, a decision a named program made from cited sources: an approval or disapproval of one existing analysis under a non-human agent, or the evidence for a wordform or analysis alone. It is never a person's decision and never sets spelling status, and only a person can Apply.",
     "source": "Authored from the typed composer contract.",
     "fields": {
       "draft": "Draft name.",
@@ -1638,7 +1638,7 @@
   },
   "compose-remove-feature-value": {
     "title": "Remove a feature value",
-    "description": "Stages the removal of one feature's specification from a stem's MsFeatures, an inflectional affix's InflFeats, or a derivational affix's FromMsFeatures or ToMsFeatures, so the stem stops carrying the feature or the affix stops requiring or giving it. The feature structure stays. Refuses a feature the structure does not specify. Only a person can Apply.",
+    "description": "Stages the removal of one feature's specification from a stem's MsFeatures, an inflectional affix's InflFeats, or a derivational affix's FromMsFeatures or ToMsFeatures, so the stem stops carrying the feature or the affix stops requiring or giving it. The feature structure stays, and it refuses a feature the structure does not specify. Only a person can Apply.",
     "source": "Authored from the typed command contract.",
     "fields": {
       "draft": "Draft name.",
@@ -1849,7 +1849,7 @@
     "redirect": "Use only if phonological rules must also see the attached clitic; otherwise keep the default. Trial clitic words first and ask the linguist (guide workflow)."
   },
   "compose-set-occurrence-approval": {
-    "title": "Approve or clear an Occurrence of a Source",
+    "title": "Approve a Source word",
     "description": "Stages the approval of one word of a Paratext Source with an analysis, or clears it back to a guess. Approving also approves the analysis when its Opinion is Unknown, and adds the analysis first when only a parser reading exists.",
     "source": "Hand-written from SourceApprovalComposers.",
     "fields": {
@@ -1965,7 +1965,7 @@
     "redirect": "Use only if a Source should leave the list or return to it; otherwise edit it with compose-set-source-context or compose-set-source-name. A removed Source keeps its id."
   },
   "compose-set-source-versification": {
-    "title": "Change a Source's versification",
+    "title": "Set a Source's versification",
     "description": "Stages a new versification for a Source; its Context must still read in it.",
     "source": "Hand-written from SourceComposers.",
     "fields": {
@@ -2001,8 +2001,8 @@
     "redirect": "Use only if the evidence says the stem belongs to another category; otherwise add an analysis with compose-add-morphosyntax-analysis for a form that serves both. Its affixes' slots follow the category (guide suffix-prefix-slots)."
   },
   "compose-split-phoneme": {
-    "title": "Split a spelling into a phoneme",
-    "description": "Stages the move of one spelling of a phoneme into a new phoneme of its own, which undoes a merge. The phoneme keeps its other spellings, and the new phoneme starts with no natural class and no features. It refuses a spelling an environment writes. Dry Run and Trial before a person Applies the Proposal.",
+    "title": "Split a spelling off",
+    "description": "Stages the move of one spelling of a phoneme into a new phoneme of its own, which undoes a merge. The phoneme keeps its other spellings and the new phoneme starts with no natural class and no features, and it refuses a spelling an environment writes. Dry Run and Trial before a person Applies the Proposal.",
     "source": "Authored from the typed command contract.",
     "fields": {
       "draft": "Draft name.",
@@ -2214,8 +2214,8 @@
     "source": "Authored from the typed command contract."
   },
   "guide add": {
-    "title": "Add a Grammar Guide section or part",
-    "description": "Stages a new Grammar Guide item in a Draft: a title, the part or section it goes under, where it goes, and optionally its body as FieldWorks Markdown in the ADR 0005 template. It takes the next permanent GDR-n number. A project with no Grammar Guide list gets the list too. Nothing reaches the FieldWorks project until a person applies the Draft. On a new project the order is guide add, apply, baseline capture, then guide check: the Guide reads see only the Baseline. Available in Advanced AI mode.",
+    "title": "Add a Guide section",
+    "description": "Stages a new Grammar Guide item in a Draft: a title, the part or section it goes under, where it goes, and optionally its body as FieldWorks Markdown in the ADR 0005 template. It takes the next permanent GDR-n number, a project with no Grammar Guide list gets the list too, and nothing reaches the FieldWorks project until a person applies the Draft. On a new project the order is guide add, apply, baseline capture, then guide check, because the Guide reads see only the Baseline.",
     "source": "Hand-written from the Grammar Guide staging path shared with the window.",
     "fields": {
       "title": "The new item's title, plain text on one line.",
@@ -2237,8 +2237,8 @@
     "source": "Hand-written from the Grammar Guide template (ADR 0005 decision 2)."
   },
   "guide edit": {
-    "title": "Edit a Grammar Guide section",
-    "description": "Stages an edit of one existing Grammar Guide section, given as FieldWorks Markdown, in a Draft: the whole record that guide show prints with format fw-md, or the Discussion body alone. Nothing reaches the FieldWorks project until a person applies the Draft; a Guide edit changes no word, so its Trial is exempt from the Autonomous gate. A new section is added with guide add. When the Draft already holds an edit of the section, start from guide show with asOf set to that Draft. Available in Advanced AI mode.",
+    "title": "Edit a Guide section",
+    "description": "Stages an edit of one existing Grammar Guide section, given as FieldWorks Markdown, in a Draft: the whole record that guide show prints with format fw-md, or the Discussion body alone. Nothing reaches the FieldWorks project until a person applies the Draft, and a Guide edit changes no word, so its Trial is exempt from the Autonomous gate. A new section is added with guide add, and when the Draft already holds an edit of the section, start from guide show with asOf set to that Draft.",
     "source": "Hand-written from the Grammar Guide staging path shared with the window.",
     "fields": {
       "id": "The section's GDR-n number or canonical id.",
@@ -2253,7 +2253,7 @@
   },
   "guide move": {
     "title": "Move a Grammar Guide section",
-    "description": "Stages the move of one Grammar Guide section, with its subtree, under another parent or to another place among its siblings in a Draft. The section keeps its GDR-n number and its id, so links to it stay valid. Nothing reaches the FieldWorks project until a person applies the Draft. Available in Advanced AI mode.",
+    "description": "Stages the move of one Grammar Guide section, with its subtree, under another parent or to another place among its siblings in a Draft. The section keeps its GDR-n number and its id, so links to it stay valid. Nothing reaches the FieldWorks project until a person applies the Draft.",
     "source": "Hand-written from the Grammar Guide staging path shared with the window.",
     "fields": {
       "id": "The section's GDR-n number or canonical id.",
@@ -2264,8 +2264,8 @@
     }
   },
   "guide refresh-tables": {
-    "title": "Save the tables of a Grammar Guide's query blocks",
-    "description": "Runs each motif query corpus forms block of a Grammar Guide section, or of every section, read-only and stages its saved table in a Draft: a caption and the first ten rows, stored right after the block as an ordinary FieldWorks table, so FieldWorks shows it without Motif. Only this command and the window's Save table write a table; Motif always shows a recomputed result. Nothing reaches the FieldWorks project until a person applies the Draft. Available in Advanced AI mode.",
+    "title": "Save Guide query tables",
+    "description": "Runs each motif query corpus forms block of a Grammar Guide section, or of every section, read-only and stages its saved table in a Draft: a caption and the first ten rows, stored right after the block as an ordinary FieldWorks table, so FieldWorks shows it without Motif. Only this command and the window's Save table write a table, and Motif always shows a recomputed result. Nothing reaches the FieldWorks project until a person applies the Draft.",
     "source": "Hand-written from the Grammar Guide staging path shared with the window.",
     "fields": {
       "id": "The section's GDR-n number or canonical id; omit for every section with a query block.",
@@ -2282,11 +2282,6 @@
     "title": "Check a Hand Analysis",
     "description": "Validates a hand-analysis JSON file and resolves its saved FieldWorks identities without changing project records. Reports matching wordforms and allomorphs, marker defaults and type-mismatch consequences; Home and external Source guards remain unverified.",
     "source": "Hand-written from the hand-analysis contract and read-only project resolver."
-  },
-  "handoff": {
-    "title": "Prepare an AI Handoff",
-    "description": "Writes a folder with the grammar and selected Texts, plus retained parse evidence when an invocation is selected. The files contain real project data, so review them before sharing.",
-    "source": "Hand-written from docs/cli-api.md and command behavior."
   },
   "hypothesis add": {
     "title": "State a hypothesis",
@@ -2334,8 +2329,8 @@
     "source": "Hand-written from the id convert command behavior."
   },
   "import": {
-    "title": "Import an edited record file",
-    "description": "Plans an edited record file against the saved project and lowers it to operations. Without --draft it is a dry run that writes nothing; with --draft <name> it stages the operations in a new Draft. It never applies: only a person can Apply. A stale or missing base refuses the whole file; changes with no operation are listed with their codes.",
+    "title": "Import an edited record",
+    "description": "Plans an edited record file against the saved project and lowers it to operations; without --draft it is a dry run that writes nothing, and with --draft <name> it stages the operations in a new Draft. It never applies, because only a person can Apply. A stale or missing base refuses the whole file, and changes with no operation are listed with their codes.",
     "source": "Authored from the R1d record-import plan and the typed command contract.",
     "guides": [
       "workflow"
@@ -2500,7 +2495,7 @@
     "source": "Hand-written from command behavior."
   },
   "parsimony --rule-attempts": {
-    "title": "Check a batch for same-shape additions",
+    "title": "Check a batch for repeats",
     "description": "Reads a compose-batch intents file and reports groups of five or more variants that share one shape and have no recorded rule try. It reads the current Baseline only and runs no parse.",
     "source": "Hand-written from command behavior."
   },
@@ -2565,8 +2560,8 @@
     "source": "Hand-written from command behavior."
   },
   "parsimony status": {
-    "title": "Read a Proposal's Parsimony status",
-    "description": "Says whether Parsimony has measured a Proposal's candidate after its Trial: not set up, not yet run, queued, running, ready, stale or failed, with a Grammar group and a Text group. It reads stored jobs and Reports only and never starts a run. Parsimony is advisory and never changes the Trial, Readiness or Apply.",
+    "title": "Read Parsimony status",
+    "description": "Says whether Parsimony has measured a Proposal's candidate after its Trial: not set up, not yet run, queued, running, ready, stale or failed, with a Grammar group and a Text group. It reads stored jobs and Reports only and never starts a run, and Parsimony is advisory and never changes the Trial, Readiness or Apply.",
     "source": "Hand-written from command behavior."
   },
   "parsimony view": {
@@ -2815,7 +2810,7 @@
   },
   "show": {
     "title": "Show a Proposal",
-    "description": "Reads one saved Proposal or Draft by id, with its status, label, Rationale, Comments and operations; --current adds the value each change's field holds now, and an Applied Proposal carries its appliedRecord: the effects and evidence counts Apply saved. In JSON Comments, missing findings means unchecked, [] means checked and clean, and a non-empty array lists findings. It returns the first 10 operations and names the next offset; --limit, --offset, --page and --all read the rest. It does not change the FieldWorks project.",
+    "description": "Reads one saved Proposal or Draft by id, with its status, label, Rationale, Comments and operations; --current adds the value each change's field holds now, and an Applied Proposal carries its appliedRecord: the effects and evidence counts Apply saved. It returns the first 10 operations and names the next offset, and --limit, --offset, --page and --all read the rest. In JSON Comments, missing findings means unchecked, [] means checked and clean, and a non-empty array lists findings.",
     "source": "Authored from the typed command contract."
   },
   "show-corpus": {

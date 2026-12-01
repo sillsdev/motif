@@ -139,7 +139,7 @@ public sealed class ToolArgumentValidationTests
 
         public ServerContext Context(ActivityLog activity, ToolProfile? profile = null) => new(Path, "1.0", new NoRunnerLauncher(
             new JobRunnerLaunchOptions(RunnerOptions.ResolveRoot(), null)), activity, profile ?? ToolProfile.Builtin,
-            TextWriter.Null, advancedAiModeEnabled: true);
+            TextWriter.Null);
 
         public void Dispose()
         {

@@ -1,6 +1,6 @@
 {
   "name": "motif_parsimony_status",
-  "description": "Read a Proposal\u0027s Parsimony status. Says whether Parsimony has measured a Proposal\u0027s candidate after its Trial: not set up, not yet run, queued, running, ready, stale or failed, with a Grammar group and a Text group. It reads stored jobs and Reports only and never starts a run. Parsimony is advisory and never changes the Trial, Readiness or Apply.\nCommand: parsimony status. Agent class: Read.\nProposalId: The Proposal to read the status of.",
+  "description": "Read Parsimony status. Says whether Parsimony has measured a Proposal\u0027s candidate after its Trial: not set up, not yet run, queued, running, ready, stale or failed, with a Grammar group and a Text group. It reads stored jobs and Reports only and never starts a run, and Parsimony is advisory and never changes the Trial, Readiness or Apply.\nCommand: parsimony status. Agent class: Read.\nProposalId: The Proposal to read the status of.",
   "inputSchema": {
     "type": "object",
     "properties": {

@@ -7,6 +7,6 @@
   "usage": [
     "Usage: motif project initialize --project \u003Cfwdata\u003E --confirm \u0022Initialize this project to work with Motif Proposals?\u0022 [--json]"
   ],
-  "surface": "AdvancedAi",
+  "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/project-initialize/"
 }

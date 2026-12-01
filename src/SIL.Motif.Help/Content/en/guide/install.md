@@ -24,6 +24,6 @@ Motif keeps a local call log of command and tool names, argument names, sizes an
 
 Motif reads writing systems from the project's own files and the shared writing-system repository. It makes no online language-tag lookups unless you set `MOTIF_SLDR_ONLINE=1`, so a machine without a network can open and check projects. Motif may still read a language-tag cache already on the machine from the SIL Locale Data Repository.
 
-**Report a problem** lets you review a report before you send it. By default the report leaves out project and language data. Optional local details and AI Handoff files can contain private data, so review them before you share them.
+**Report a problem** lets you review a report before you send it. By default the report leaves out project and language data. Optional local details can contain private data, so review them before you share them.
 
 Automatic updates are not enabled. Download and install a newer release yourself. Uninstalling Motif removes its installation and command registration. It leaves your FieldWorks project and Motif data in place.

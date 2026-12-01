@@ -11,7 +11,7 @@ function Get-MotifHelpGoldenPath {
     Join-Path $RepoRoot 'tests/SIL.Motif.Tests.Cli/Golden/help'
 }
 
-# Runs `motif help --all --json` with developer commands, Autonomous and Advanced AI mode off.
+# Runs `motif help --all --json` with developer commands and Autonomous off.
 function Invoke-MotifOffModeHelp {
     param(
         [Parameter(Mandatory)][string] $RepoRoot,
@@ -21,7 +21,6 @@ function Invoke-MotifOffModeHelp {
     if (-not (Test-Path -LiteralPath $cli)) { throw "The CLI was not built at $cli." }
     $scratch = Join-Path ([IO.Path]::GetTempPath()) ('motif-help-golden-' + [Guid]::NewGuid().ToString('N'))
     [void] [IO.Directory]::CreateDirectory($scratch)
-    [IO.File]::WriteAllText((Join-Path $scratch 'advanced-ai-mode.json'), '{"advancedAiMode":false}')
     $start = [Diagnostics.ProcessStartInfo]::new($cli)
     foreach ($argument in 'help', '--all', '--json') { $start.ArgumentList.Add($argument) }
     $start.RedirectStandardOutput = $true
@@ -30,7 +29,6 @@ function Invoke-MotifOffModeHelp {
     $start.StandardOutputEncoding = [Text.UTF8Encoding]::new($false)
     [void] $start.Environment.Remove('MOTIF_DEVELOPER_COMMANDS')
     [void] $start.Environment.Remove('MOTIF_AUTONOMOUS')
-    $start.Environment['MOTIF_ADVANCED_AI_MODE_PATH'] = Join-Path $scratch 'advanced-ai-mode.json'
     # Every CLI action appends a usage-log line under the worker root (default: per user), even `help`.
     # Redirect it so the gate neither reads nor writes the user's state.
     $start.Environment['MOTIF_WORKER_ROOT'] = Join-Path $scratch 'worker'

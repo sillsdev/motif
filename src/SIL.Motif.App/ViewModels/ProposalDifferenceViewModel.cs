@@ -68,8 +68,8 @@ public sealed partial class ProposalDifferenceViewModel : ObservableObject
     private string? _limitation;
     private string? _beforeState;
     private string? _afterState;
-    private int? _nextWordOffset;
-    private int? _nextPlaceOffset;
+    private string? _nextWordCursor;
+    private string? _nextPlaceCursor;
     private int _placesTotal;
     private int _placesListed;
     private int _reads;

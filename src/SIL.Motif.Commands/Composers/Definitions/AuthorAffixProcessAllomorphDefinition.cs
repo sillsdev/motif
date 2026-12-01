@@ -38,7 +38,7 @@ internal sealed class AuthorAffixProcessAllomorphDefinition : ComposerDefinition
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_add_affix_process_allomorph");
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_add_affix_process_allomorph");
 
     /// <inheritdoc />
     public override AuthorAffixProcessAllomorphIntent Parse(JsonElement authored) =>

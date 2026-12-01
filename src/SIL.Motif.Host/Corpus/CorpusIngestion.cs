@@ -127,7 +127,7 @@ public sealed class CorpusIngestion
     }
 
     /// <summary>
-    /// Take in a whole handoff bundle: the corpus metadata and every document it names, in one call.
+    /// Take in a whole corpus bundle: the corpus metadata and every document it names, in one call.
     /// </summary>
     /// <remarks>
     /// The expected route. An external tool writes a bundle describing what it fetched; this reads it. Adding

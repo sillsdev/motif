@@ -101,7 +101,7 @@ public sealed partial class ReviewUndoRealClientTests(PristineProjectFixture pri
         var selection = new SelectionViewModel(client);
         var changes = new ChangesViewModel(client);
         var context = new WorkspaceContext(selection, new AssessViewModel(client, selection), changes, client,
-            new FolderPicker(), new DragSource(), new BaselineViewModel(client));
+            new BaselineViewModel(client));
         await context.OpenProjectAsync(project.FwDataPath);
 
         var words = TextWordsQuery.Query(new TextWordsRequest(project.FwDataPath, [project.Text.TextId]));
@@ -139,7 +139,7 @@ public sealed partial class ReviewUndoRealClientTests(PristineProjectFixture pri
         var selection = new SelectionViewModel(client);
         var changes = new ChangesViewModel(client);
         var context = new WorkspaceContext(selection, new AssessViewModel(client, selection), changes, client,
-            new FolderPicker(), new DragSource(), new BaselineViewModel(client));
+            new BaselineViewModel(client));
         await context.OpenProjectAsync(project.FwDataPath);
         var words = TextWordsQuery.Query(new TextWordsRequest(project.FwDataPath, [project.Text.TextId]));
         Assert.True(words.Succeeded, words.Refusal?.Message);
@@ -265,15 +265,5 @@ public sealed partial class ReviewUndoRealClientTests(PristineProjectFixture pri
         return assessmentId;
     }
 
-    private sealed class FolderPicker : IHandoffFolderPicker
-    {
-        public Task<string?> PickFolderAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<string?>(null);
-    }
 
-    private sealed class DragSource : IFileDragSource
-    {
-        public Task<DragDropEffects> StartDragAsync(PointerPressedEventArgs trigger,
-            IReadOnlyList<string> filePaths, DragDropEffects allowedEffects) => Task.FromResult(allowedEffects);
-    }
 }

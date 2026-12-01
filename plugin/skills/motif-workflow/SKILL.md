@@ -39,7 +39,7 @@ Every command takes `--project <p>.fwdata`; there is no current project.
 
 ## When the tools are missing
 
-If no `motif_*` tools appear and the client says the server connected, the mode gate is closed: run
-`motif settings advanced-ai on` (in a sandbox set `MOTIF_ADVANCED_AI_MODE_PATH` to a writable file first),
-restart the Motif MCP server and reconnect. If the server failed to start, read its launch log. The CLI
+If no `motif_*` tools appear, check the MCP connection status. If the server failed to start, read its launch log.
+If the client never lists a Motif server, the person must add `motif mcp` to its MCP configuration (the Connect an
+assistant Help page has the steps) and restart it. The CLI
 works without the MCP server.

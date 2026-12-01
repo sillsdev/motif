@@ -188,7 +188,7 @@ public sealed partial class ProposalDifferenceViewModel
         var generation = Reset();
         _differenceId = choice.DifferenceId;
         State = ProposalDifferenceState.Loading;
-        var read = await ReadAsync(Request(0), Restart(ref _loadCancellation)).ConfigureAwait(true);
+        var read = await ReadAsync(Request(null), Restart(ref _loadCancellation)).ConfigureAwait(true);
         if (generation != _generation || read is null) return;
         if (!read.Succeeded)
         {

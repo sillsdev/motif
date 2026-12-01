@@ -117,7 +117,7 @@ public sealed class TrialLimitsTests
         SaveDefault(new SelectionParsingLimits(ParserWorkLimit.Default, SelectionTimeLimitMode.Estimated, null));
         WriteProjectConfig("[parser]\nwork-limit = 50000000\n");
 
-        // The Trial freeze, and the trace, why-lost and Handoff reads that share the resolver.
+        // The Trial freeze, and the trace and why-lost reads that share the resolver.
         Assert.Equal(50_000_000, QueuedLimits("project-limit").PerWordParserWorkLimit.Work);
         Assert.Equal(new ParserWorkLimit(50_000_000), ProjectWorkLimit.ForProject(_fwDataPath).Limit);
         using var database = ProjectMotifDatabase.Open(_fwDataPath);

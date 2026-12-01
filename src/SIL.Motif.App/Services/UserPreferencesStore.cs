@@ -27,7 +27,6 @@ public enum SettingsGroup
     Help,
     About,
     Texts,
-    AssistantAccess,
 }
 
 /// <summary>The trace detail choice stored for this Motif installation.</summary>
@@ -219,14 +218,14 @@ public sealed class FileUserPreferencesStore : IUserPreferencesStore, IDisposabl
         }
     }
 
-    private const string RetiredAssistantGroup = "AssistantConnections";
+    private static readonly string[] RetiredAssistantGroups = ["AssistantConnections", "AssistantAccess"];
 
-    // The retired Assistant Connections group opens on Display.
+    // The retired Assistant Connections and Assistant Access groups open on Display.
     private static string RetireAssistantGroup(string json)
     {
         if (JsonNode.Parse(json) is JsonObject root &&
             root[nameof(UserPreferences.LastSettingsGroup)] is JsonValue group &&
-            group.TryGetValue<string>(out var name) && name == RetiredAssistantGroup)
+            group.TryGetValue<string>(out var name) && RetiredAssistantGroups.Contains(name, StringComparer.Ordinal))
         {
             root[nameof(UserPreferences.LastSettingsGroup)] = nameof(SettingsGroup.Display);
             return root.ToJsonString();

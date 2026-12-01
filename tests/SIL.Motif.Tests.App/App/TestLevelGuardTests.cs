@@ -289,7 +289,6 @@ public sealed class TestLevelGuardTests
     [InlineData(typeof(CompareOverviewParityTests), "Integration")]
     [InlineData(typeof(WalkthroughHelpers.WalkthroughScriptLoaderTests), "Unit")]
     [InlineData(typeof(WalkthroughHelpers.WalkthroughArtifactTests), "Unit")]
-    [InlineData(typeof(WalkthroughHelpers.FakeChatReceiverTests), "Unit")]
     [InlineData(typeof(WalkthroughHelpers.HeadlessClickTests), "Unit")]
     [InlineData(typeof(WalkthroughHelpers.WalkthroughViewportTests), "Unit")]
     public void CheapHelpersAndRealClientSeamsSelectTheirIntendedLevel(Type type, string level)

@@ -22,7 +22,7 @@ public sealed partial class ProposalDifferenceViewModel
         _offer = offer;
         RefreshTexts();
         State = ProposalDifferenceState.Loading;
-        var read = await ReadAsync(Request(0), Restart(ref _loadCancellation, cancellationToken)).ConfigureAwait(true);
+        var read = await ReadAsync(Request(null), Restart(ref _loadCancellation, cancellationToken)).ConfigureAwait(true);
         if (generation != _generation || read is null) return;
         if (!read.Succeeded)
         {
@@ -85,7 +85,7 @@ public sealed partial class ProposalDifferenceViewModel
         SetSaved(null);
         _checkOnly = false;
         _bucket = _limitation = _beforeState = _afterState = null;
-        _nextWordOffset = _nextPlaceOffset = null;
+        _nextWordCursor = _nextPlaceCursor = null;
         ShownRefusal = null;
         Summary = null;
         EvidenceWords = [];
@@ -100,8 +100,8 @@ public sealed partial class ProposalDifferenceViewModel
         return generation;
     }
 
-    private ProposalDifferenceShowRequest Request(int offset) =>
-        new(_projectPath!, _proposalId, _differenceId, _checkOnly, _bucket, _beforeState, _afterState, offset, PageSize,
+    private ProposalDifferenceShowRequest Request(string? cursor) =>
+        new(_projectPath!, _proposalId, _differenceId, _checkOnly, _bucket, _beforeState, _afterState, cursor, PageSize,
             _limitation);
 
     private void BuildChips(ProposalDifferenceSummary summary, bool kept)
@@ -152,8 +152,8 @@ public sealed partial class ProposalDifferenceViewModel
         MatchingWords = response.MatchingWords;
         RaiseWordsStatus();
         UnreadableEvidence = response.UnreadableEvidence ?? [];
-        _nextWordOffset = response.NextOffset;
-        CanShowMoreWords = response.NextOffset is not null && Words.Count < MostShown;
+        _nextWordCursor = response.NextCursor;
+        CanShowMoreWords = response.NextCursor is not null && Words.Count < MostShown;
     }
 
     // True when a read found the word detail gone (Proposal decided meanwhile); the section is then summary only.
@@ -162,7 +162,7 @@ public sealed partial class ProposalDifferenceViewModel
         if (response.WordDetailKept == WordDetailKept && response.WordDetailUnreadable == WordDetailUnreadable) return false;
         _checkOnly = false;
         _bucket = _limitation = _beforeState = _afterState = null;
-        _nextWordOffset = _nextPlaceOffset = null;
+        _nextWordCursor = _nextPlaceCursor = null;
         ShownRefusal = null;
         ClearSelectedWord();
         Summary = response.Summary;
@@ -210,10 +210,10 @@ public sealed partial class ProposalDifferenceViewModel
         ClearSelectedWord();
         UpdateActive();
         // The old filter's page offset and Show More button must not reach the new filter's read.
-        _nextWordOffset = null;
+        _nextWordCursor = null;
         CanShowMoreWords = false;
         var generation = ++_wordsGeneration;
-        var read = await ReadAsync(Request(0), Restart(ref _wordsCancellation)).ConfigureAwait(true);
+        var read = await ReadAsync(Request(null), Restart(ref _wordsCancellation)).ConfigureAwait(true);
         if (generation != _wordsGeneration || read is null) return;
         if (!read.Succeeded)
         {
@@ -227,9 +227,9 @@ public sealed partial class ProposalDifferenceViewModel
 
     private async Task ShowMoreWordsAsync()
     {
-        if (_nextWordOffset is not { } offset) return;
+        if (_nextWordCursor is not { } cursor) return;
         var generation = ++_wordsGeneration;
-        var read = await ReadAsync(Request(offset), Restart(ref _wordsCancellation)).ConfigureAwait(true);
+        var read = await ReadAsync(Request(cursor), Restart(ref _wordsCancellation)).ConfigureAwait(true);
         if (generation != _wordsGeneration || read is null) return;
         if (!read.Succeeded)
         {

@@ -1,9 +1,8 @@
 namespace SIL.Motif.Host.Texts;
 
 /// <summary>
-/// Motif's own reading of one FieldWorks Text — the immutable spine both <see cref="FlexTextJsonWriter"/>
-/// and <see cref="FlexTextXmlWriter"/> serialize, and both parse back into, so the two formats can never
-/// drift from each other.
+/// Motif's own reading of one FieldWorks Text: the immutable spine every reader of a Text's paragraphs and
+/// words works from.
 /// </summary>
 /// <param name="Guid">The Text's own identity, carried through unchanged from LibLCM.</param>
 /// <param name="Title">
@@ -77,41 +76,4 @@ public static class InterlinearAnalysisStatus
 
     /// <summary>An analysis is chosen but carries no human approval evaluation.</summary>
     public const string Unapproved = "unapproved";
-}
-
-/// <summary>
-/// Derives a Handoff filename for one Text that cannot collide with another, even when two Texts share a
-/// title or a title contains characters unsafe for a filename.
-/// </summary>
-public static class InterlinearTextFileNaming
-{
-    /// <param name="projection">The Text to name a file for.</param>
-    /// <param name="extension">The suffix after the guid, e.g. <c>"flextext.json"</c>.</param>
-    public static string BuildFileName(InterlinearTextProjection projection, string extension)
-    {
-        if (string.IsNullOrWhiteSpace(extension)) throw new ArgumentException("Required.", nameof(extension));
-        return $"{BuildKey(projection)}.{extension}";
-    }
-
-    /// <summary>
-    /// Builds the same collision-proof <c>&lt;title&gt;-&lt;guid&gt;</c> string <see cref="BuildFileName"/>
-    /// uses as a filename stem, for a caller that keys a record by it instead — <c>texts.json</c> keys every
-    /// selected Text this way (ADR 0009 decision 12).
-    /// </summary>
-    public static string BuildKey(InterlinearTextProjection projection)
-    {
-        ArgumentNullException.ThrowIfNull(projection);
-        var title = projection.Title.Count > 0 ? projection.Title[0].Value : string.Empty;
-        return $"{Sanitize(title)}-{projection.Guid:N}";
-    }
-
-    private static string Sanitize(string title)
-    {
-        if (string.IsNullOrWhiteSpace(title)) return "untitled";
-
-        var invalid = Path.GetInvalidFileNameChars();
-        var chars = title.Select(ch => invalid.Contains(ch) || char.IsWhiteSpace(ch) ? '_' : ch).ToArray();
-        var sanitized = new string(chars).Trim('_', '.');
-        return sanitized.Length == 0 ? "untitled" : sanitized;
-    }
 }

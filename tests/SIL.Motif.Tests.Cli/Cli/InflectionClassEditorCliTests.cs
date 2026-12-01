@@ -19,7 +19,7 @@ public sealed class InflectionClassEditorCliTests
     public void EditorVerbsRemainDraftCommandsButAreNotAgentToolsAndReachCliUsage(string verb)
     {
         var descriptor = Assert.Single(CommandCatalog.All, command => command.Name == verb);
-        Assert.Equal(CommandSurface.AdvancedAi, descriptor.Surface);
+        Assert.Equal(CommandSurface.Released, descriptor.Surface);
         Assert.Equal(AgentClass.Draft, descriptor.Agent);
         Assert.False(descriptor.ExposeAsAgentTool);
         Assert.False(descriptor.IsAgentTool);
@@ -58,7 +58,7 @@ public sealed class InflectionClassEditorCliTests
     public void EditorVerbsThatAreDraftAgentToolsStillReachCliUsage(string verb)
     {
         var descriptor = Assert.Single(CommandCatalog.All, command => command.Name == verb);
-        Assert.Equal(CommandSurface.AdvancedAi, descriptor.Surface);
+        Assert.Equal(CommandSurface.Released, descriptor.Surface);
         Assert.Equal(AgentClass.Draft, descriptor.Agent);
         Assert.True(descriptor.ExposeAsAgentTool);
         Assert.True(descriptor.IsAgentTool);
@@ -79,10 +79,10 @@ public sealed class InflectionClassEditorCliTests
     }
 
     [Fact]
-    public void ExistingAdvancedAiDraftCommandsKeepDefaultAgentExposure()
+    public void ExistingDraftCommandsKeepDefaultAgentExposure()
     {
         var descriptor = new CommandDescriptor("existing", typeof(string), typeof(string),
-            CommandSurface.AdvancedAi, AgentClass.Draft);
+            CommandSurface.Released, AgentClass.Draft);
 
         Assert.True(descriptor.ExposeAsAgentTool);
         Assert.True(descriptor.IsAgentTool);

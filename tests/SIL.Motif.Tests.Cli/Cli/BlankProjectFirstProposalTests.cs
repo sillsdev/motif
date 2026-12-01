@@ -1,7 +1,6 @@
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.Motif.Commands;
-using SIL.Motif.Commands.Preferences;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Responses;
@@ -38,8 +37,6 @@ public sealed class BlankProjectFirstProposalTests(ITestOutputHelper output)
         Directory.CreateDirectory(workerRoot);
         var wordsPath = Path.Combine(root, "trial-words.txt");
         File.WriteAllLines(wordsPath, ["kwa", "heri", "kiti", "kwa'heri"]);
-        var preferencePath = Path.Combine(workerRoot, "advanced-ai-mode.json");
-        new FileAdvancedAiModePreferenceStore(preferencePath).SetEnabled(true);
         var runner = new JobRunnerLaunchOptions(workerRoot, parser)
         {
             WorkerExecutable = BuildOutput.Worker,
@@ -49,18 +46,17 @@ public sealed class BlankProjectFirstProposalTests(ITestOutputHelper output)
 
         try
         {
-            var created = await RunAsync(runner, preferencePath, "project", "create", "--into", projectRoot,
+            var created = await RunAsync(runner, "project", "create", "--into", projectRoot,
                 "--name", "Kiswahili", "--vernacular", "swh", "--word-forming", "'", "--json");
             Report("project create", created);
             Assert.True(created.ExitCode == 0, created.Error);
             var projectPath = JsonDocument.Parse(created.Output).RootElement.GetProperty("fwDataPath").GetString()!;
 
-            var baseline = await RunAsync(runner, preferencePath,
-                "baseline", "capture", "--project", projectPath, "--json");
+            var baseline = await RunAsync(runner, "baseline", "capture", "--project", projectPath, "--json");
             Report("baseline capture", baseline);
             Assert.True(baseline.ExitCode == 0, baseline.Error + Environment.NewLine + baseline.Output);
 
-            var blank = await RunAsync(runner, preferencePath, "assess", projectPath, "--words", wordsPath, "--json");
+            var blank = await RunAsync(runner, "assess", projectPath, "--words", wordsPath, "--json");
             Report("assess before any phoneme", blank);
             Assert.True(blank.ExitCode == 0, blank.Error + Environment.NewLine + blank.Output);
 
@@ -73,8 +69,8 @@ public sealed class BlankProjectFirstProposalTests(ITestOutputHelper output)
                 string[] arguments = ["compose-author-phoneme", "--project", projectPath,
                     "--draft", draft, "--intent", intent];
                 var composed = letter == "k"
-                    ? await RunAsync(runner, preferencePath, arguments)
-                    : RunInProcess(runner, preferencePath, arguments);
+                    ? await RunAsync(runner, arguments)
+                    : RunInProcess(runner, arguments);
                 Report("compose " + letter, composed);
                 Assert.True(composed.ExitCode == 0, composed.Error + Environment.NewLine + composed.Output);
             }
@@ -87,17 +83,17 @@ public sealed class BlankProjectFirstProposalTests(ITestOutputHelper output)
             Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
             var proposalId = finalized.Value!.ProposalId;
 
-            var dryRun = await RunAsync(runner, preferencePath, "dry-run", "--project", projectPath,
+            var dryRun = await RunAsync(runner, "dry-run", "--project", projectPath,
                 proposalId, "--wait", "--json");
             Report("dry-run", dryRun);
             Assert.True(dryRun.ExitCode == 0, dryRun.Error + Environment.NewLine + dryRun.Output);
 
-            var trial = await RunAsync(runner, preferencePath, "trial", "--project", projectPath,
+            var trial = await RunAsync(runner, "trial", "--project", projectPath,
                 proposalId, "--words", wordsPath, "--wait", "--wait-timeout-ms", "180000", "--json");
             Report("trial", trial);
             Assert.True(trial.ExitCode == 0, trial.Error + Environment.NewLine + trial.Output);
             // A waited Trial prints its review summary, so the job's own status is read back.
-            var shown = await RunAsync(runner, preferencePath, "jobs", "show", JobProgress.LatestJobId(projectPath, JobCommands.TrialKind)!,
+            var shown = await RunAsync(runner, "jobs", "show", JobProgress.LatestJobId(projectPath, JobCommands.TrialKind)!,
                 "--project", projectPath, "--json");
             Assert.True(shown.ExitCode == 0, shown.Error + Environment.NewLine + shown.Output);
             var trialStatus = ProjectionJson.Deserialize<JobStatusResponse>(shown.Output)!;
@@ -133,10 +129,9 @@ public sealed class BlankProjectFirstProposalTests(ITestOutputHelper output)
         output.WriteLine($"== {step}: exit {result.ExitCode}\n{result.Output}\n{result.Error}");
 
     private static Task<(int ExitCode, string Output, string Error)> RunAsync(
-        JobRunnerLaunchOptions runner, string preferencePath, params string[] arguments)
+        JobRunnerLaunchOptions runner, params string[] arguments)
     {
         var start = CliProcess.Start(runner, arguments);
-        start.Environment[FileAdvancedAiModePreferenceStore.PathEnvironmentVariable] = preferencePath;
         start.Environment[SIL.Motif.Commands.Catalog.CommandSurfacePolicy.DeveloperCommandsEnvironmentVariable] = "1";
         // The same switch makes Apply need --message, so only project creation gets it.
         if (arguments is ["project", "create", ..])
@@ -145,10 +140,9 @@ public sealed class BlankProjectFirstProposalTests(ITestOutputHelper output)
     }
 
     private static (int ExitCode, string Output, string Error) RunInProcess(
-        JobRunnerLaunchOptions runner, string preferencePath, params string[] arguments)
+        JobRunnerLaunchOptions runner, params string[] arguments)
     {
         var start = CliProcess.Start(runner, arguments);
-        start.Environment[FileAdvancedAiModePreferenceStore.PathEnvironmentVariable] = preferencePath;
         start.Environment[SIL.Motif.Commands.Catalog.CommandSurfacePolicy.DeveloperCommandsEnvironmentVariable] = "1";
         var result = CliInProcess.Run(start, arguments);
         return (result.ExitCode, result.Output, result.Error);

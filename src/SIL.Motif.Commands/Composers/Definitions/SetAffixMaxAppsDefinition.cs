@@ -27,7 +27,7 @@ internal sealed class SetAffixMaxAppsDefinition : ComposerDefinition<SetAffixMax
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_set_affix_max_apps");
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_set_affix_max_apps");
 
     /// <inheritdoc />
     public override SetAffixMaxAppsIntent Parse(JsonElement authored) =>

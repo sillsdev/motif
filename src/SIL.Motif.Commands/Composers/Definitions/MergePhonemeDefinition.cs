@@ -29,7 +29,7 @@ internal sealed class MergePhonemeDefinition : ComposerDefinition<MergePhonemeIn
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_merge_phoneme");
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_merge_phoneme");
 
     /// <inheritdoc />
     public override MergePhonemeIntent Parse(JsonElement authored) => MergePhonemeIntentParser.Parse(authored);

@@ -118,7 +118,7 @@ public sealed class ProposalDifferenceViewModelTests
         var request = fixture.Requests[^1];
         Assert.Equal("delta.regression", request.Bucket);
         Assert.Equal("difference/one", request.DifferenceId);
-        Assert.Equal(0, request.Offset);
+        Assert.Equal(0, request.CursorOffset());
         Assert.True(regression.IsActive);
         Assert.True(model.HasFilter);
         Assert.Equal(10, model.MatchingWords);
@@ -174,7 +174,7 @@ public sealed class ProposalDifferenceViewModelTests
         model.ShowMoreWordsCommand.Execute(null);
         await Task.Yield();
 
-        Assert.Equal(25, fixture.Requests[^1].Offset);
+        Assert.Equal(25, fixture.Requests[^1].CursorOffset());
         Assert.Equal(30, model.Words.Count);
         Assert.Equal("word29", model.Words[^1].Label);
         Assert.False(model.CanShowMoreWords);
@@ -193,7 +193,7 @@ public sealed class ProposalDifferenceViewModelTests
         var request = fixture.Requests[^1];
         Assert.Equal("word03", request.Word);
         Assert.Equal("difference/one", request.DifferenceId);
-        Assert.Equal(0, request.OccurrenceOffset);
+        Assert.Equal(0, request.CursorOffset());
         Assert.Equal("Places of word03", model.SelectedWordTitle);
         Assert.Equal("One Approved Match → No Approved Match", model.SelectedWordMovedText);
         Assert.Equal("Lost an Approved Analysis", model.SelectedWordBucketsText);
@@ -205,7 +205,7 @@ public sealed class ProposalDifferenceViewModelTests
         model.ShowMorePlacesCommand.Execute(null);
         await Task.Yield();
 
-        Assert.Equal(25, fixture.Requests[^1].OccurrenceOffset);
+        Assert.Equal(25, fixture.Requests[^1].CursorOffset());
         Assert.Equal(30, model.Places.Count);
         Assert.False(model.CanShowMorePlaces);
 
@@ -240,7 +240,7 @@ public sealed class ProposalDifferenceViewModelTests
         Assert.False(model.CanShowMorePlaces);
         Assert.True(model.ShowsPlacesStatus);
         Assert.Equal("Showing 100 of 150.", model.PlacesStatusText);
-        Assert.Equal(75, fixture.Requests[^1].OccurrenceOffset);
+        Assert.Equal(75, fixture.Requests[^1].CursorOffset());
     }
 
     [UiThreadFact]
@@ -548,7 +548,7 @@ public sealed class ProposalDifferenceViewModelTests
         await Task.Yield();
         await Task.Delay(50);
 
-        Assert.All(fixture.Requests.Skip(loaded), request => Assert.Equal(0, request.Offset));
+        Assert.All(fixture.Requests.Skip(loaded), request => Assert.Equal(0, request.CursorOffset()));
         Assert.Equal(10, model.Words.Count);
         Assert.All(model.Words, word => Assert.True(int.Parse(word.Label[4..]) < 10));
     }
@@ -560,7 +560,7 @@ public sealed class ProposalDifferenceViewModelTests
         var fixture = new ProposalDifferenceFixture();
         var (model, _, _) = Make(fixture);
         await model.LoadAsync(Project, "proposal/one");
-        fixture.BeforeRead = (request, _) => request.Offset == 25 ? gate.Task : Task.CompletedTask;
+        fixture.BeforeRead = (request, _) => request.CursorOffset() == 25 ? gate.Task : Task.CompletedTask;
 
         model.ShowMoreWordsCommand.Execute(null);
         Chip(model.CheckChips, "Lost an Approved Analysis").ChooseCommand.Execute(null);

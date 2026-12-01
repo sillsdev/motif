@@ -21,8 +21,7 @@ internal static class FakeComposedWindow
         string? settingsFilePath = null, IUriLauncher? uriLauncher = null,
         SIL.Motif.Host.Preferences.IDefaultProposalChecksStore? defaultProposalChecks = null,
         ApplicationFacts? applicationFacts = null, IUserPreferencesStore? preferencesStore = null,
-        TechDemoNoticeViewModel? techDemoNotice = null,
-        SIL.Motif.Commands.Preferences.IAdvancedAiModePreferenceStore? advancedAiModePreferences = null)
+        TechDemoNoticeViewModel? techDemoNotice = null)
     {
         fake ??= new FakeCommandClient();
         var selection = new SelectionViewModel(fake);
@@ -36,9 +35,9 @@ internal static class FakeComposedWindow
             new BaselineViewModel(fake),
             selection,
             new AssessViewModel(fake, selection),
-            new NoFolderPicker(), new NoDragSource(), fake,
+            fake,
             clipboard: new AvaloniaClipboard(window), defaultProposalChecks: defaultProposalChecks,
-            techDemoNotice: techDemoNotice, advancedAiModePreferences: advancedAiModePreferences);
+            techDemoNotice: techDemoNotice);
         window.Compose(workspace);
         if (preferencesStore is null && settingsFilePath is null) workspace.Context.Diagnostics = true;
         return (workspace, window);
@@ -56,7 +55,7 @@ internal static class FakeComposedWindow
             new BaselineViewModel(fake),
             selection,
             new AssessViewModel(fake, selection),
-            new NoFolderPicker(), new NoDragSource(), fake,
+            fake,
             defaultProposalChecks: defaultProposalChecks, techDemoNotice: techDemoNotice);
     }
 
@@ -66,16 +65,5 @@ internal static class FakeComposedWindow
             Task.FromResult<string?>(null);
     }
 
-    private sealed class NoFolderPicker : IHandoffFolderPicker
-    {
-        public Task<string?> PickFolderAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<string?>(null);
-    }
 
-    private sealed class NoDragSource : IFileDragSource
-    {
-        public Task<Avalonia.Input.DragDropEffects> StartDragAsync(
-            Avalonia.Input.PointerPressedEventArgs trigger, IReadOnlyList<string> filePaths,
-            Avalonia.Input.DragDropEffects allowedEffects) => Task.FromResult(Avalonia.Input.DragDropEffects.None);
-    }
 }

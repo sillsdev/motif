@@ -45,8 +45,8 @@ public sealed class ProposalDocumentDifferenceTests
             if (request.ProposalId != "one" || !(reader switch
                 {
                     "saved" => request.DifferenceId == "one/newest",
-                    "words" => request.Word is null && request.Offset == 50,
-                    _ => request.Word is not null && request.OccurrenceOffset == 50,
+                    "words" => request.Word is null && request.CursorOffset() == 50,
+                    _ => request.Word is not null && request.CursorOffset() == 50,
                 })) return;
             entered.TrySetResult(token);
             if (ignoresCancellation) await release.Task;

@@ -7,6 +7,6 @@
   "usage": [
     "Usage: motif parsimony revise \u003CrecordId\u003E --project \u003Cfwdata\u003E --draft \u003Cname\u003E --expected-heads \u0027\u003CrevisionId and contentDigest JSON array\u003E\u0027 --disposition keep|fix|ask|defer [--reason \u003Ctext\u003E | --clear-reason] [--question \u003Ctext\u003E] [--json]"
   ],
-  "surface": "AdvancedAi",
+  "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/parsimony-revise/"
 }

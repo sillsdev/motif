@@ -10,7 +10,7 @@ internal static class WalkthroughStoredTimes
 {
     /// <summary>
     /// The Assessor stamps each Assessment from the machine's clock, so a seeded project would show the minute it was
-    /// seeded in the project chip and in the AI Handoff's stale-files check. The latest run of the Assessor takes
+    /// seeded in the project chip. The latest run of the Assessor takes
     /// <paramref name="latest"/> and each earlier one a second less, so their order stays what it was.
     /// </summary>
     internal static void Pin(WalkthroughProjectContext project, DateTimeOffset latest)

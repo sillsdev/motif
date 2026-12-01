@@ -160,7 +160,6 @@ public sealed class StoreDerivedFromProjectTests : IDisposable
         };
         start.Environment[RunnerOptions.RootVariable] = _workerRoot;
         start.Environment[CommandSurfacePolicy.AutonomousEnvironmentVariable] = "1";
-        CliProcess.EnableAdvancedAiMode(start, _workerRoot);
 
         using var process = Process.Start(start)!;
         // Both pipes drain concurrently: a sequential read deadlocks past the pipe buffer.

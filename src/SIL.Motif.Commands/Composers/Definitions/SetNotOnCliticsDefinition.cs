@@ -24,7 +24,7 @@ internal sealed class SetNotOnCliticsDefinition : ComposerDefinition<SetNotOnCli
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_set_not_on_clitics");
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_set_not_on_clitics");
 
     /// <inheritdoc />
     public override SetNotOnCliticsIntent Parse(JsonElement authored) =>
