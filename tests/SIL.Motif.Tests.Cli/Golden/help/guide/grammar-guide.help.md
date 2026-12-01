@@ -16,6 +16,10 @@ What you type is added to your pending changes. It does not change the FieldWork
 
 **In the Grammar** lists the names of the grammar objects the section's text links to, each with **Open in FieldWorks**. A link whose object was deleted is listed as missing. A link to an object outside this project is listed as outside it.
 
+## Query blocks
+
+A section can carry a live query over a corpus. The page shows its answer as a table, and you can run, edit and save it. See [Query blocks in the Grammar Guide](guide:guide-query-blocks).
+
 ## Examples from your texts
 
 Examples from your texts, counts of approved readings and the Proposals that disagree about a section appear only when Motif can match them to the section's linked grammar. Until then this part of the page is not shown, and Motif does not guess from similar words.

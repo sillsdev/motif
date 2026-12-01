@@ -4,7 +4,7 @@ Check two Proposals in **Proposals**, then choose **Compare 2 Proposals**. The c
 
 Each side shows the Proposal's name, status, Rationale, the changes it makes to the grammar and its Comments count. **Will Fill In** and **Will Change** list the words each Proposal affects. **Where They Differ** lists the words whose effect differs between the two, with **Show in Texts** for each.
 
-Motif compares two Proposals only when it can show they were measured the same way: the same project, baseline grammar, Text, decisions, parser and tokenizer, with a complete search for every listed word. When any of that is missing or has changed, the comparison says **Outdated** or **Comparison Unavailable**, gives the reason and offers **Measure Both Again**. Motif never subtracts two measurements it cannot match, and an unmeasured or incomplete word is never shown as no change.
+Motif compares two Proposals only when it can show that both were measured the same way. That means the same project, baseline grammar, Text, decisions, parser and tokenizer, and a complete search for every listed word. When any of that is missing or has changed, the comparison says **Outdated** or **Comparison Unavailable**, gives the reason and offers **Measure Both Again**. Motif does not subtract two measurements it cannot match. It shows an unmeasured or incomplete word as unavailable, not as no change.
 
 Two Proposals that change some of the same words overlap. Overlap alone does not show which is better. Evidence covers a single Text, and the exact approved places a Proposal stops filling in are not available, so the comparison does not list them.
 

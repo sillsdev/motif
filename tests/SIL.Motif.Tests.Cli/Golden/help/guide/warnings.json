@@ -3,6 +3,6 @@
   "code": "warnings",
   "slug": "warnings",
   "title": "Warnings",
-  "description": "Turn on View \u2192 Diagnostics, then open the Warnings tab on Diagnostics. It reads the stored grammar check for the current project. Opening the page never starts a check or a parse.",
+  "description": "Turn on View \u2192 Diagnostics, then open the Warnings tab on Diagnostics. It reads the stored grammar check for the current project. Opening the page does not start a check or a parse.",
   "url": "https://motif-docs.pages.dev/guide/warnings/"
 }

@@ -20,11 +20,11 @@ const guideSections = [
 	},
 	{
 		title: 'Everyday tasks',
-		pages: ['refresh-numbers', 'change-an-analysis', 'replace-a-pending-change', 'apply-to-fieldworks', 'review-a-proposal', 'when-a-change-no-longer-fits', 'switch-projects', 'cancel-a-long-run', 'when-something-goes-wrong'],
+		pages: ['refresh-numbers', 'change-an-analysis', 'replace-a-pending-change', 'apply-to-fieldworks', 'review-a-proposal', 'when-a-change-no-longer-fits', 'switch-projects', 'cancel-a-long-run', 'query-a-corpus', 'guide-query-blocks', 'trial-siblings', 'back-up-and-upgrade-the-store', 'when-something-goes-wrong'],
 	},
 	{
 		title: 'Concepts',
-		pages: ['baseline', 'assessment', 'pangloss', 'text-coverage', 'default-selection', 'drift', 'pending-changes', 'writing-systems'],
+		pages: ['baseline', 'assessment', 'pangloss', 'text-coverage', 'default-selection', 'drift', 'pending-changes', 'writing-systems', 'corpus', 'call-log'],
 	},
 	{
 		title: 'Advanced AI mode',
