@@ -44,23 +44,11 @@ public static partial class RecordImportCommand
         exception is InvalidOperationException or ArgumentException or KeyNotFoundException or FormatException
             or InvalidCastException or OverflowException or System.Text.Json.JsonException or ContractParseException;
 
-    /// <summary>Tests change the project between the preview and the stage by setting this, for their own async flow only.</summary>
-    internal static Action? BeforeStage
-    {
-        get => _beforeStage.Value;
-        set => _beforeStage.Value = value;
-    }
+    /// <summary>Tests change the project between the preview and the stage by setting this for the length of one scope.</summary>
+    internal static readonly TestHook<Action> BeforeStage = new();
 
-    private static readonly AsyncLocal<Action?> _beforeStage = new();
-
-    /// <summary>Tests make one file's operation fail unexpectedly by throwing from this, for their own async flow only.</summary>
-    internal static Action<OperationEnvelope>? ScratchProbe
-    {
-        get => _scratchProbe.Value;
-        set => _scratchProbe.Value = value;
-    }
-
-    private static readonly AsyncLocal<Action<OperationEnvelope>?> _scratchProbe = new();
+    /// <summary>Tests make one file's operation fail unexpectedly by throwing from this, for the length of one scope.</summary>
+    internal static readonly TestHook<Action<OperationEnvelope>> ScratchProbe = new();
 
     /// <summary>Identifies the lowering's operations, so a stage can check what was previewed.</summary>
     private static string Digest(IReadOnlyList<OperationEnvelope> operations)
@@ -138,7 +126,7 @@ public static partial class RecordImportCommand
             }
             try
             {
-                ScratchProbe?.Invoke(byId[id]);
+                ScratchProbe.Value?.Invoke(byId[id]);
                 OperationHandlerRegistry.Resolve(byId[id].Kind, "Draft composer preparation")
                     .ApplyAndCaptureEffect(cache, byId[id], new List<CanonicalId>());
             }

@@ -409,7 +409,7 @@ public sealed class RecordBatchImportTests(PristineProjectFixture pristine) : ID
         Write(seed, "b-second.fw.md", seed.Main, edit: document => Sense(document)["definition"] = LinkTo(first), root: second);
         Write(seed, "c-free.fw.md", seed.Main);
         var reads = new int[1];
-        RecordImportCommand.FileReads.Value = reads;
+        using var counting = RecordImportCommand.FileReads.Set(reads);
 
         var outcome = RecordImportCommand.Run(Dry(seed));
 
@@ -419,7 +419,7 @@ public sealed class RecordBatchImportTests(PristineProjectFixture pristine) : ID
         Assert.Equal(2, outcome.Value.Dir!.Review!.BatchEdges);
         // Only the file that links forward, to an entry a later file creates, is read again once the batch is complete.
         Assert.Equal(4, reads[0]);
-        RecordImportCommand.FileReads.Value = null;
+        counting.Dispose();
         RoundTrips(seed, ("a-first.fw.md", first), ("b-second.fw.md", second));
     }
 
@@ -432,10 +432,10 @@ public sealed class RecordBatchImportTests(PristineProjectFixture pristine) : ID
         Write(seed, "b-nowhere.fw.md", seed.Main, edit: document => Sense(document)["definition"] = LinkTo(Guid.NewGuid()));
         Write(seed, "c-free.fw.md", seed.Main);
         var reads = new int[1];
-        RecordImportCommand.FileReads.Value = reads;
+        using var counting = RecordImportCommand.FileReads.Set(reads);
 
         var rows = Rows(seed);
-        RecordImportCommand.FileReads.Value = null;
+        counting.Dispose();
 
         // a-self and b-nowhere are each read twice.
         Assert.Equal(5, reads[0]);
