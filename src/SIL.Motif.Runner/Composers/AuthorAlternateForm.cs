@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using SIL.LCModel;
+using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
@@ -150,16 +151,21 @@ public static class AuthorAlternateFormComposer
     private static void RequireStemName(LcmCache cache, ILexEntry entry, MoFormConcreteClass formClass, CanonicalId id)
     {
         if (formClass != MoFormConcreteClass.StemAllomorph)
-            throw new InvalidOperationException($"'{ConstructName}': only a stem form takes 'stemName'.");
+            throw new InflectionReferenceRefusal(RefusalCodes.InflectionStemNameOnAffix, ConstructName, "stemName",
+                id.Value, "only a stem form takes 'stemName'; this form is an affix.");
         var name = InflectionReferences.StemName(cache, id, ConstructName);
         var categories = entry.MorphoSyntaxAnalysesOC.OfType<IMoStemMsa>()
             .Select(msa => msa.PartOfSpeechRA).OfType<IPartOfSpeech>().ToArray();
         if (categories.Length == 0)
             throw new InvalidOperationException($"'{ConstructName}': the entry has no stem analysis with a part of speech.");
         if (!categories.Any(category => LexicalFormAuthoring.InCategoryOrAncestor(name.Owner as IPartOfSpeech, category)))
-            throw new InvalidOperationException(
-                $"'{ConstructName}': stem name '{id.Value}' does not belong to a stem category of the entry or one of its ancestors.");
+            throw new InflectionReferenceRefusal(RefusalCodes.InflectionStemNameWrongCategory, ConstructName, "stemName",
+                id.Value, $"stem name '{id.Value}' belongs to '{CategoryId(name.Owner)}', not to a stem category of the " +
+                    $"entry ('{string.Join("', '", categories.Select(item => CategoryId(item)))}') or one of its ancestors.",
+                ("stemNameCategory", CategoryId(name.Owner)), ("entryCategory", string.Join(",", categories.Select(CategoryId))));
     }
+
+    private static string CategoryId(ICmObject? category) => category is null ? "none" : CanonicalId.FromGuid(category.Guid).Value;
 
     /// <summary>The gap for a form with no named neighbour.</summary>
     private static Placement? DefaultPlacement(ILexEntry entry, bool restricted)

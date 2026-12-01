@@ -147,13 +147,17 @@ public sealed class PronounParadigmComposerTests : IDisposable
         var affix = AddInflectionalPrefix(_cache, "m", _pronoun);
         var other = AddStem(_cache, "water", AddCategory(_cache, "Noun"));
 
-        var onAffix = Assert.Throws<InvalidOperationException>(() => AuthorAlternateFormComposer.Build(_cache,
+        var onAffix = Refusal(() => AuthorAlternateFormComposer.Build(_cache,
             Alternate(affix.Entry, MorphType(MoMorphTypeTags.kguidMorphPrefix), name)));
-        var onOther = Assert.Throws<InvalidOperationException>(() => AuthorAlternateFormComposer.Build(_cache,
+        var onOther = Refusal(() => AuthorAlternateFormComposer.Build(_cache,
             Alternate(other.Entry, MorphType(MoMorphTypeTags.kguidMorphStem), name)));
 
-        Assert.Contains("only a stem form takes 'stemName'", onAffix.Message);
-        Assert.Contains("does not belong to a stem category", onOther.Message);
+        Assert.Equal(RefusalCodes.InflectionStemNameOnAffix, onAffix.Code);
+        Assert.Equal(name.Value, onAffix.Facts["stemName"]);
+        Assert.Equal(RefusalCodes.InflectionStemNameWrongCategory, onOther.Code);
+        Assert.Equal(name.Value, onOther.Facts["stemName"]);
+        Assert.Equal(_pronoun.Value, onOther.Facts["stemNameCategory"]);
+        Assert.NotEqual(_pronoun.Value, onOther.Facts["entryCategory"]);
     }
 
     private AuthorLexicalEntryIntent Suffix(LexicalEntryMsa msa) => new("n", Vern(_cache),

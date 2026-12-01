@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using SIL.LCModel;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
@@ -9,9 +10,10 @@ using SIL.Motif.Runner.Execution;
 namespace SIL.Motif.Runner.Composers;
 
 /// <summary>An inflection-authoring reference to a category, stem name, feature or value the project does not have.</summary>
-internal sealed class InflectionReferenceRefusal(string code, string construct, string fact, string id, string reason)
+internal sealed class InflectionReferenceRefusal(string code, string construct, string fact, string id, string reason,
+    params (string Key, string Value)[] more)
     : ProposalRefusalException(code, FailureReason.Refused, $"'{construct}': {reason}",
-        new Dictionary<string, string> { [fact] = id });
+        more.Aggregate(new Dictionary<string, string> { [fact] = id }, (facts, item) => { facts[item.Key] = item.Value; return facts; }));
 
 /// <summary>Resolves the objects an inflection-authoring intent names, refusing each missing one by name.</summary>
 internal static class InflectionReferences
