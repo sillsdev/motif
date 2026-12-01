@@ -51,7 +51,7 @@ public static class TrialBaselines
     {
         ArgumentNullException.ThrowIfNull(request);
         if (request.BaselineAssessmentIds is not null) return enqueue(null, null);
-        return ProjectStoreCommand.Run(request.FwDataPath, MotifProductVersion.CurrentText, (database, _) =>
+        return ProjectStoreCommand.RunShared(request.FwDataPath, MotifProductVersion.CurrentText, (database, _) =>
         {
             using var admission = ProjectParseLease.TryAcquire(database);
             return enqueue(admission, admission is null ? ProjectParseLease.BusyRefusal() : null);

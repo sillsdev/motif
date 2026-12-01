@@ -1233,8 +1233,11 @@ try
                 break;
             }
             var trialResultExit = 0;
+            var trialWarnings = RunnerWarnings.Once(error.WriteLine);
             result = RunWithConsoleCancellation(cancellationToken =>
             {
+                // A waiting Trial will need a runner; starting it now lets its cold start overlap the pre-queue work.
+                if (flags.ContainsKey("wait")) startRunner(trialProject, trialWarnings);
                 var queued = TrialWorkflow.Enqueue(
                     new EnqueueTrialRequest(
                         trialProject, CliProductVersion(), positionals[0], flags.GetValueOrDefault("scope"),
@@ -1258,10 +1261,9 @@ try
                     return RenderCommand(CommandOutcome<JobEnqueuedResponse>.Success(queued.Value.Job), successAsJson: false);
                 }
                 var trialJobId = queued.Value.Job.JobId;
-                var warnings = RunnerWarnings.Once(error.WriteLine);
                 var waited = JobCommands.WaitForJob(
                     new WaitForJobRequest(trialProject, trialJobId, CliProductVersion(), trialWaitTimeout, waitForTerminal),
-                    () => startRunner(trialProject, warnings), error.WriteLine, cancellationToken,
+                    () => startRunner(trialProject, trialWarnings), error.WriteLine, cancellationToken,
                     trialProposal: positionals[0], wakeImmediately: true);
                 if (waited.Value is { Status: SIL.Motif.Contract.Jobs.JobStatus.Completed })
                 {

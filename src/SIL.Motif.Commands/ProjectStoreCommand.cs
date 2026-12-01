@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Threading;
 using SIL.LCModel;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Projects;
@@ -48,6 +49,43 @@ public static class ProjectStoreCommand
         Func<MotifDatabase, ProjectLocator, CommandOutcome<T>> act,
         TimeSpan? ownershipPatience = null, TimeProvider? timeProvider = null) where T : class? =>
         RunCore(fwDataPath, productVersion, act, ownershipPatience, timeProvider, retainDatabase: false);
+
+    /// <summary>
+    /// As <see cref="Run{T}"/>, and every <see cref="Run{T}"/> the verb makes for the same project on this flow meanwhile
+    /// uses this open store instead of opening another, so one Trial enqueue opens its store once.
+    /// </summary>
+    internal static CommandOutcome<T> RunShared<T>(string fwDataPath, string productVersion,
+        Func<MotifDatabase, ProjectLocator, CommandOutcome<T>> act) where T : class? =>
+        RunCore(fwDataPath, productVersion, act, null, null, retainDatabase: false, share: true);
+
+    /// <summary>Counts the stores a flow opened and the time they took, for the pre-queue receipt.</summary>
+    internal sealed class OpenTally
+    {
+        private int _opened;
+        private int _shared;
+        private long _openTicks;
+
+        internal void Opened(long ticks)
+        {
+            Interlocked.Increment(ref _opened);
+            Interlocked.Add(ref _openTicks, ticks);
+        }
+
+        internal void Shared() => Interlocked.Increment(ref _shared);
+
+        internal int Opens => Volatile.Read(ref _opened);
+
+        internal string Describe() => string.Create(CultureInfo.InvariantCulture,
+            $"store opens {Opens} in {TimeSpan.FromTicks(Volatile.Read(ref _openTicks) * TimeSpan.TicksPerSecond / System.Diagnostics.Stopwatch.Frequency).TotalSeconds:0.000} s, shared {Volatile.Read(ref _shared)}");
+    }
+
+    private sealed record ActiveStore(string FullFwDataPath, Version WorkerVersion, MotifDatabase Database, ProjectLocator Project);
+
+    private static readonly AsyncLocal<ActiveStore?> Active = new();
+    private static readonly AsyncLocal<OpenTally?> Tally = new();
+
+    /// <summary>Starts counting this flow's store opens.</summary>
+    internal static OpenTally BeginOpenTally() => Tally.Value = new OpenTally();
 
     /// <summary>Reads a validated existing project store without creating or upgrading it.</summary>
     /// <typeparam name="T">The successful result type.</typeparam>
@@ -159,7 +197,7 @@ public static class ProjectStoreCommand
 
     private static CommandOutcome<T> RunCore<T>(string fwDataPath, string productVersion,
         Func<MotifDatabase, ProjectLocator, CommandOutcome<T>> act,
-        TimeSpan? ownershipPatience, TimeProvider? timeProvider, bool retainDatabase) where T : class?
+        TimeSpan? ownershipPatience, TimeProvider? timeProvider, bool retainDatabase, bool share = false) where T : class?
     {
         ArgumentNullException.ThrowIfNull(act);
 
@@ -167,11 +205,23 @@ public static class ProjectStoreCommand
         if (!located.Succeeded) return CommandOutcome<T>.Refused(located.Refusal!);
         var project = located.Value!;
 
+        // An enclosing shared run for this project and version already holds the store; its owner disposes it.
+        var plain = !retainDatabase && ownershipPatience is null && timeProvider is null;
+        if (plain && Active.Value is { } active &&
+            string.Equals(active.FullFwDataPath, project.FullFwDataPath, StringComparison.Ordinal) &&
+            active.WorkerVersion == ParseVersion(productVersion))
+        {
+            Tally.Value?.Shared();
+            return RunOperation(fwDataPath, () => act(active.Database, active.Project));
+        }
+
         var catalog = new ProjectDatabaseCatalog(MotifSchema.CurrentSchema, ParseVersion(productVersion));
         MotifDatabase database;
+        var openStarted = System.Diagnostics.Stopwatch.GetTimestamp();
         try
         {
             database = catalog.OpenOwned(project, ownershipPatience, timeProvider);
+            Tally.Value?.Opened(System.Diagnostics.Stopwatch.GetTimestamp() - openStarted);
         }
         catch (MotifStoreLockException exception)
         {
@@ -206,6 +256,8 @@ public static class ProjectStoreCommand
         }
 
         var transferred = false;
+        var enclosing = Active.Value;
+        if (share && plain) Active.Value = new ActiveStore(project.FullFwDataPath, ParseVersion(productVersion), database, project);
         try
         {
             var outcome = RunOperation(fwDataPath, () => act(database, project));
@@ -214,6 +266,7 @@ public static class ProjectStoreCommand
         }
         finally
         {
+            if (share && plain) Active.Value = enclosing;
             if (!transferred) database.Dispose();
         }
     }
