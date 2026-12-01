@@ -22,7 +22,20 @@ if ($Download -and $ArchivePath) { throw 'Choose -Download or -ArchivePath, not 
 if ($Download) {
     $ArchivePath = Join-Path $cacheRoot 'synthetic-samples.zip'
     [IO.Directory]::CreateDirectory($cacheRoot) | Out-Null
-    Invoke-WebRequest -Uri $lock.asset -OutFile $ArchivePath
+    # The release asset redirects to a signed URL that can expire; retry up to four times.
+    $delays = @(5, 15, 30)
+    for ($attempt = 1; $attempt -le 4; $attempt++) {
+        if (Test-Path -LiteralPath $ArchivePath) { Remove-Item -LiteralPath $ArchivePath -Force }
+        try {
+            Invoke-WebRequest -Uri $lock.asset -OutFile $ArchivePath
+            break
+        }
+        catch {
+            if ($attempt -eq 4) { throw }
+            Write-Warning "Synthetic sample download attempt $attempt of 4 failed: $($_.Exception.Message). Retrying in $($delays[$attempt - 1]) seconds."
+            Start-Sleep -Seconds $delays[$attempt - 1]
+        }
+    }
 }
 if ([string]::IsNullOrWhiteSpace($ArchivePath)) {
     throw "Synthetic sample inputs are not provisioned. Run ./evals/Get-SyntheticSamples.ps1 -Download, or pass the owner-approved archive with -ArchivePath."

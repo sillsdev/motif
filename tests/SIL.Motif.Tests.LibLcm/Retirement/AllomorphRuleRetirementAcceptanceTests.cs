@@ -1256,7 +1256,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
         new FwDataProjectLoader().Save(cache);
         return new BaselineToken(cache.LangProject.Guid.ToString("D"), BaselineSemanticDigest.Compute(cache),
             BaselineSemanticDigest.ProjectionVersion, DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'"),
-            BatchInvocationEvidence.DigestFile(cache.ProjectId.Path));
+            BatchInvocationEvidence.DigestSource(cache.ProjectId.Path));
     }
 
     private static string StripDigest(string digest) => digest.StartsWith("sha256:", StringComparison.Ordinal)

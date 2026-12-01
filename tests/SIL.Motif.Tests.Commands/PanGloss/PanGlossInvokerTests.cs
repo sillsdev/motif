@@ -1608,7 +1608,7 @@ public sealed class PanGlossInvokerTests : IDisposable
         Assert.NotEqual(source, evidence.SourcePath);
         Assert.Equal(Path.Combine(artifacts, "source" + extension), evidence.SourcePath);
         Assert.Equal(File.ReadAllBytes(source), File.ReadAllBytes(evidence.SourcePath));
-        Assert.Equal(BatchInvocationEvidence.DigestFile(source), evidence.SourceBytesSha256);
+        Assert.Equal(BatchInvocationEvidence.DigestSource(source), evidence.SourceBytesSha256);
         Assert.Equal(BatchInvocationEvidence.DigestFile(FakeParser.ExecutablePath), evidence.ExecutableBytesSha256);
         Assert.Equal(BatchInvocationEvidence.DigestFile(evidence.WordsPath), evidence.WordsSha256);
         Assert.Equal(BatchInvocationEvidence.DigestFile(evidence.TsvPath), evidence.TsvSha256);
@@ -1619,7 +1619,7 @@ public sealed class PanGlossInvokerTests : IDisposable
         Assert.Equal(3, evidence.Threads);
         Assert.False(evidence.CollectStatistics);
         File.WriteAllText(source, "changed after invocation");
-        Assert.Equal(evidence.SourceBytesSha256, BatchInvocationEvidence.DigestFile(evidence.SourcePath));
+        Assert.Equal(evidence.SourceBytesSha256, BatchInvocationEvidence.DigestSource(evidence.SourcePath));
     }
 
     [Fact]
@@ -1643,8 +1643,8 @@ public sealed class PanGlossInvokerTests : IDisposable
         var second = await Run("shared-second");
         using var secondLease = second.ArtifactLease;
         Assert.Equal(first.BatchEvidence!.SourcePath, second.BatchEvidence!.SourcePath);
-        Assert.Equal(BatchInvocationEvidence.DigestFile(source), first.BatchEvidence.SourceBytesSha256);
-        Assert.Single(Directory.GetFiles(shared, "*.fwdata"));
+        Assert.Equal(BatchInvocationEvidence.DigestSource(source), first.BatchEvidence.SourceBytesSha256);
+        Assert.Single(Directory.GetFiles(shared, "*.fwdata", SearchOption.AllDirectories));
         Assert.Equal(first.BatchEvidence.ImportedSnapshotPath, second.BatchEvidence.ImportedSnapshotPath);
         Assert.Equal(snapshot.SnapshotSha256, first.BatchEvidence.ImportedSnapshotSha256);
         Assert.Equal(Path.Combine(shared, snapshot.SnapshotSha256["sha256:".Length..] + ".json"),

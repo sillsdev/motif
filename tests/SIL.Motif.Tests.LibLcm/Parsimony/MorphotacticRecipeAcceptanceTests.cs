@@ -1117,7 +1117,7 @@ public sealed partial class MorphotacticRecipeAcceptanceTests(
 
     private static BaselineToken Token(LcmCache cache) => new(cache.LangProject.Guid.ToString("D"),
         BaselineSemanticDigest.Compute(cache), BaselineSemanticDigest.ProjectionVersion,
-        DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'"), BatchInvocationEvidence.DigestFile(cache.ProjectId.Path));
+        DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'"), BatchInvocationEvidence.DigestSource(cache.ProjectId.Path));
 
     private sealed record Morph(IMoForm Form, IMoMorphSynAnalysis Msa, ILexEntry Entry);
 

@@ -765,7 +765,7 @@ public sealed class GrammarCoverageStoreTests : IDisposable
         var scope = ScopeCodec.Write(new StoredScope.Trial("superset", selection.Words, [], null, limits));
         var source = Path.Combine(_root, assessmentId + ".fwdata");
         File.WriteAllText(source, "independent grammar bytes for " + assessmentId);
-        var grammar = BatchInvocationEvidence.DigestFile(source);
+        var grammar = BatchInvocationEvidence.DigestSource(source);
         var parserKeys = selection.Words.Concat(expectedGeneratedKeys ?? (selectionWords is null ? ["parsed"] : []));
         var inputHash = AssessmentMaterial.Digest(string.Join("\n", parserKeys) + "\n");
         var invocation = new BatchInvocationEvidence(assessmentId, source, grammar, "parser-hash",

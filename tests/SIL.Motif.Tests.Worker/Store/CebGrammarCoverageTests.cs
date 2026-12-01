@@ -53,7 +53,7 @@ public sealed class CebGrammarCoverageTests
         var project = new ProjectLocator(settings.Fwdata, settings.StoreProjectIdentity);
         var originalFiles = HashSource(settings.Paratext);
         var assessmentStoreDigest = BatchInvocationEvidence.DigestFile(settings.AssessmentStore);
-        Assert.Equal(settings.GrammarId, BatchInvocationEvidence.DigestFile(settings.Fwdata));
+        Assert.Equal(settings.GrammarId, BatchInvocationEvidence.DigestSource(settings.Fwdata));
         var root = Directory.CreateTempSubdirectory("motif-ceb-grammar-coverage-").FullName;
         try
         {
@@ -95,7 +95,7 @@ public sealed class CebGrammarCoverageTests
             Assert.Throws<KeyNotFoundException>(() => new AssessmentRepository(paired).Get(settings.AssessmentId));
 
             Assert.True(originalFiles.SequenceEqual(HashSource(settings.Paratext)), "The Paratext Source changed.");
-            Assert.Equal(settings.GrammarId, BatchInvocationEvidence.DigestFile(settings.Fwdata));
+            Assert.Equal(settings.GrammarId, BatchInvocationEvidence.DigestSource(settings.Fwdata));
             Assert.Equal(assessmentStoreDigest, BatchInvocationEvidence.DigestFile(settings.AssessmentStore));
             File.WriteAllText(settings.Metrics, JsonSerializer.Serialize(new
             {
@@ -116,7 +116,7 @@ public sealed class CebGrammarCoverageTests
         var settings = JsonSerializer.Deserialize<Settings>(File.ReadAllText(Environment.GetEnvironmentVariable(SettingsVariable)!))!;
         var sourceHashes = HashSource(settings.Paratext);
         var profileHash = WritingSystemProfileDigest.Read(settings.Fwdata);
-        Assert.Equal(settings.GrammarId, BatchInvocationEvidence.DigestFile(settings.Fwdata));
+        Assert.Equal(settings.GrammarId, BatchInvocationEvidence.DigestSource(settings.Fwdata));
         var root = Directory.CreateTempSubdirectory("motif-ceb-fresh-coverage-").FullName;
         try
         {
@@ -245,7 +245,7 @@ public sealed class CebGrammarCoverageTests
                 ? TimeReads(() => driver.ReadNoAnalysis(summary.Stamp.Id, cursor: cursor)) : null;
 
             Assert.True(sourceHashes.SequenceEqual(HashSource(settings.Paratext)), "The Paratext Source changed.");
-            Assert.Equal(settings.GrammarId, BatchInvocationEvidence.DigestFile(settings.Fwdata));
+            Assert.Equal(settings.GrammarId, BatchInvocationEvidence.DigestSource(settings.Fwdata));
             Assert.Equal(profileHash, WritingSystemProfileDigest.Read(settings.Fwdata));
             using var process = Process.GetCurrentProcess();
             var wal = new FileInfo(database.FullPath + "-wal");

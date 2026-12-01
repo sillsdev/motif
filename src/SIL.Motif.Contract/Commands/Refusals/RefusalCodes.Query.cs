@@ -39,6 +39,8 @@ public static partial class RefusalCodes
     public const string QueryReadingsNeedsProject = "query.readings-needs-project";
     /// <summary><c>only-via</c> or <c>--what-if-retire</c> named an id that no morph of the corpus parse and no entry, analysis or allomorph of the project carries, so it would silently match nothing.</summary>
     public const string QueryRetireIdUnknown = "query.retire-id-unknown";
+    /// <summary><c>--what-if-draft</c> named a Draft or Proposal the project's store does not hold, or the store could not be read.</summary>
+    public const string QueryDraftUnreadable = "query.what-if-draft-unreadable";
     /// <summary><c>realizes(M, possible)</c> or <c>generated</c> needs PanGloss to answer the effects or generate call and it could not.</summary>
     public const string QueryRealizesGrammarUnavailable = "query.realizes-grammar-unavailable";
     /// <summary><c>realizes(M, possible)</c> or <c>generated</c> asks PanGloss about one morpheme, so it needs the entry and analysis ids, not one id or a bare form.</summary>

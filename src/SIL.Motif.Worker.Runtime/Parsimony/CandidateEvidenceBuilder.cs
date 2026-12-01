@@ -433,7 +433,7 @@ public sealed class ParsimonyCandidateEvidenceBuilder
                     candidateEvidence = reconstructedEvidence;
                     _loader.Save(candidate);
                     candidatePath = Path.GetFullPath(candidate.ProjectId.Path);
-                    candidateSourceSha256 = "sha256:" + Hash(File.ReadAllBytes(candidatePath));
+                    candidateSourceSha256 = SIL.Motif.Host.PanGloss.BatchInvocationEvidence.DigestSource(candidatePath);
                 }
                 else
                 {
@@ -443,7 +443,7 @@ public sealed class ParsimonyCandidateEvidenceBuilder
                     {
                         AssessmentSourceArtifactStore.Verify(assessmentSource.SourcePath,
                             assessmentSource.SourceBytesSha256);
-                        File.Copy(assessmentSource.SourcePath, copiedSource);
+                        AssessmentSourceFolders.Copy(assessmentSource.SourcePath, copiedSource);
                         AssessmentSourceArtifactStore.Verify(copiedSource, assessmentSource.SourceBytesSha256);
                     }
                     using var assessedCandidate = _loader.LoadScratchCache(copiedSource);

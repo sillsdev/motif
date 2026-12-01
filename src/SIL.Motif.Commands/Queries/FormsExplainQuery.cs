@@ -132,7 +132,7 @@ public static class FormsExplainQuery
                     "Motif could not read its saved copy of the project: " + exception.Message);
             }
 
-            var grammarHash = BatchInvocationEvidence.DigestFile(grammarPath);
+            var grammarHash = BatchInvocationEvidence.DigestSource(grammarPath);
             using var pool = new WarmPanGlossPool(parserPath);
             var generator = new ResidentFormsGenerator(pool, grammarPath, grammarHash,
                 ParserExecutableIdentity.ReadVersion(parserPath));

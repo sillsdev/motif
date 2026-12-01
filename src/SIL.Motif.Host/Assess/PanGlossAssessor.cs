@@ -43,7 +43,7 @@ public sealed class PanGlossAssessor : IAssessor
     private readonly Func<string, IReadOnlyList<string>, LowercasePass> _lowercasePass;
 
     public PanGlossAssessor(IAssessorCachePathResolver paths, IPanGlossInvoker invoker)
-        : this(paths, invoker, BatchInvocationEvidence.DigestFile)
+        : this(paths, invoker, BatchInvocationEvidence.DigestSource)
     {
     }
 
@@ -99,7 +99,7 @@ public sealed class PanGlossAssessor : IAssessor
                 phonologySources[0], examples.Examples, examples.Limits), "assess:phonology-examples", cancellationToken)
                 .ConfigureAwait(false);
             return [new ProducedAssessment(AssessmentKind.PhonologyExamples,
-                _sourceDigest(phonologySources[0]), null, null, null, null, null,
+                BatchInvocationEvidence.DigestFile(phonologySources[0]), null, null, null, null, null,
                 new AssessmentRaw.PhonologyExamples(PhonologyAssessmentOutcome.From(outcome)))];
         }
         var wordsScope = scope as AssessmentScope.Words ?? throw new ArgumentOutOfRangeException(nameof(scope));
@@ -155,7 +155,8 @@ public sealed class PanGlossAssessor : IAssessor
             var shared = _paths.SharedArtifactDirectory;
             var expectedSource = shared is null
                 ? Path.Combine(Path.GetFullPath(directory), "source.fwdata")
-                : Path.Combine(Path.GetFullPath(shared), evidence.SourceBytesSha256.Replace("sha256:", "", StringComparison.Ordinal) + ".fwdata");
+                : Path.Combine(Path.GetFullPath(shared), evidence.SourceBytesSha256.Replace("sha256:", "", StringComparison.Ordinal),
+                    AssessmentSourceFolders.FwDataName);
             var comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
                 ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
             var actualSource = Path.GetFullPath(evidence.SourcePath);

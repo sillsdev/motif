@@ -496,7 +496,7 @@ internal static class RealizesParseIndexCache
     /// <summary>The file name for one grammar, word list and parser build.</summary>
     public static string KeyFor(string grammarPath, IEnumerable<string> words, string parserIdentity)
     {
-        var grammar = Bare(BatchInvocationEvidence.DigestFile(grammarPath));
+        var grammar = Bare(BatchInvocationEvidence.DigestSource(grammarPath));
         var corpus = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("\n", words.OrderBy(word => word, StringComparer.Ordinal)))));
         return $"{grammar[..16]}-{corpus[..16]}-{Bare(parserIdentity)[..16]}.{RealizesParseIndex.FileTag}.gz";
     }
