@@ -2495,7 +2495,7 @@ public static partial class ProposalCommands
                     IReadOnlyList<SIL.Motif.Scripture.SourceListEntry> sources;
                     try { sources = SIL.Motif.Scripture.SourceList.Read(cache); }
                     catch (SIL.Motif.Scripture.SourceListAmbiguousException) { sources = []; }
-                    // Foreground-only: mark the Source index pending, queue nothing; the caller builds it once the Apply lease is released.
+                    // Foreground-only: mark pending, queue nothing; the caller builds it after the lease is released.
                     if (noBackground) SIL.Motif.Worker.Sources.SourceIndexRefresh.MarkPending(database, sources);
                     else SIL.Motif.Worker.Sources.SourceIndexRefresh.Enqueue(database, sources);
                 });
