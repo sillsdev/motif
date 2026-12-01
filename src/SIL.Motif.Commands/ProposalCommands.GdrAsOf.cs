@@ -1,4 +1,10 @@
+using SIL.LCModel;
+using SIL.LCModel.Core.KernelInterfaces;
+using SIL.LCModel.Infrastructure;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Contract.Projects;
+using SIL.Motif.Host.Gdr;
+using SIL.Motif.Runner.Operations;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
@@ -35,4 +41,47 @@ public static partial class ProposalCommands
         return CommandOutcome<IReadOnlyList<OperationEnvelope>>.Refused(new Refusal("draft.not-found", FailureReason.NotFound,
             $"No Draft or Proposal is named '{draftOrProposal}'. Run 'motif proposals --include-set-aside' to see Proposals.", Fact(("draftName", draftOrProposal))));
     }
+
+    /// <summary>
+    /// The operation that adds the Guide section named <paramref name="id"/> by its <c>GDR-n</c> number or canonical id, or
+    /// null when <paramref name="operations"/> add no such section.
+    /// </summary>
+    internal static OperationEnvelope? FindStagedGdrSection(IReadOnlyList<OperationEnvelope> operations, string id)
+    {
+        var wanted = id.Trim().Normalize(System.Text.NormalizationForm.FormD);
+        var canonical = CanonicalId.TryParse(wanted, out var parsed) ? parsed : (CanonicalId?)null;
+        return operations.LastOrDefault(operation => operation.Kind == GdrSectionOperationKinds.Create &&
+            operation.EntityId is { } entity &&
+            (canonical is { } given ? entity.ToGuid() == given.ToGuid() :
+                operation.After is { } after && after.TryGetProperty("id", out var number) &&
+                string.Equals(number.GetString()?.Normalize(System.Text.NormalizationForm.FormD), wanted, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    /// <summary>
+    /// The section <paramref name="create"/> adds, read from a scratch project with every operation of the Draft applied except
+    /// the section's own title, abstract and Discussion edits: the section as its add alone makes it, which is what those edits
+    /// replace. Null when the scratch project does not hold it.
+    /// </summary>
+    internal static GdrShowResponse? ReadStagedGdrSection(ProjectLocator project, IReadOnlyList<OperationEnvelope> operations,
+        OperationEnvelope create, string projectName)
+    {
+        var entity = create.EntityId!.Value;
+        var kept = operations.Where(operation => !EditsSectionField(operation, entity)).ToArray();
+        return ProjectReadCache.ReadSaved(project, (_, cache) =>
+        {
+            var handler = cache.ServiceLocator.GetInstance<IActionHandler>();
+            using var unit = new NonUndoableUnitOfWorkHelper(handler);
+            unit.RollBack = false;
+            using var writes = DeferredWrites.Begin(cache);
+            ApplyToScratch(cache, kept);
+            var shown = GdrReader.Show(cache, entity.Value, projectName);
+            writes.Complete();
+            return shown;
+        });
+    }
+
+    private static bool EditsSectionField(OperationEnvelope operation, CanonicalId section) =>
+        operation.Target is { } target && target.ToGuid() == section.ToGuid() &&
+        operation.Kind is TextParagraphsOperationKinds.Set or TextRichStringOperationKinds.Set
+            or CmPossibilityNameOperationKinds.SetName or CmPossibilityNameOperationKinds.ClearName;
 }

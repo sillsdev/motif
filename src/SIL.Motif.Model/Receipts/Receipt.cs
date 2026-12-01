@@ -85,7 +85,10 @@ public sealed record Receipt(
 /// <param name="ReportId">The report the gate was read from.</param>
 /// <param name="ReportDigest">That report's digest.</param>
 /// <param name="Losses">Each waived word.</param>
-public sealed record TrialGateWaiver(string ReportId, string ReportDigest, IReadOnlyList<WaivedLoss> Losses);
+/// <param name="GoldDoubled">The gold words declared as allowed to gain a Reading, each as the word, a tab and the reason; null when none.</param>
+/// <param name="DeclaredSetsDigest">A digest of the report digest and every declared set the Apply used, so a lane can check them.</param>
+public sealed record TrialGateWaiver(string ReportId, string ReportDigest, IReadOnlyList<WaivedLoss> Losses,
+    IReadOnlyList<string>? GoldDoubled = null, string? DeclaredSetsDigest = null);
 
 /// <summary>One waived word: when it was declared, what was named and which Readings the Trial saw it lose.</summary>
 /// <param name="Word">The waived word.</param>
