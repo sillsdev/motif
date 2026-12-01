@@ -51,8 +51,8 @@ public static class SetDefaultVernacularWarning
             parts.Add($"{string.Join(", ", counts.Select(entry => $"{entry.Count} {entry.Label}"))} have no {tag} form");
         if (environments > 0)
             parts.Add($"about {environments} environments still hold old codes or text the {tag} phoneme codes cannot segment");
-        return [new(Kind, tag, $"{string.Join("; ", parts)}. The parser will read {tag} and fail on them. Run forms transduce, " +
-            "then rewrite the phoneme codes before set-default and the environments with compose-rewrite-environments after it, in the same Draft.")];
+        return [new(Kind, tag, $"{string.Join("; ", parts)}. The parser will read {tag} and fail on them. Order in one Draft: forms transduce, " +
+            "then compose-edit-phoneme for any phoneme code the converter got wrong, then compose-set-default-vernacular, and last compose-rewrite-environments.")];
     }
 
     // A form that has text in another writing system but none in this one.

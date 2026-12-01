@@ -56,7 +56,7 @@ public sealed class RewriteEnvironmentsTests(PristineProjectFixture pristine) : 
     public void AnUnsegmentableLiteralIsRefusedNamingTheEnvironmentAndSubstring()
     {
         var (cache, from, _, _, environment) = Project("/ க q _ #");
-        var refusal = Assert.Throws<InvalidOperationException>(() => RewriteEnvironmentsComposer.Build(cache, new(from, "ta-Latn")));
+        var refusal = Assert.ThrowsAny<InvalidOperationException>(() => RewriteEnvironmentsComposer.Build(cache, new(from, "ta-Latn")));
         Assert.Contains(RewriteEnvironmentsComposer.Refused, refusal.Message, StringComparison.Ordinal);
         Assert.Contains("'q'", refusal.Message, StringComparison.Ordinal);
         Assert.Contains(CanonicalId.FromGuid(environment.Guid).Value, refusal.Message, StringComparison.Ordinal);
@@ -67,7 +67,7 @@ public sealed class RewriteEnvironmentsTests(PristineProjectFixture pristine) : 
     public void AMatchedPhonemeWithNoCodeInTheTargetIsRefusedAndNoCodeIsInvented()
     {
         var (cache, from, _, pulli, environment) = Project("/ ் _ #");
-        var refusal = Assert.Throws<InvalidOperationException>(() => RewriteEnvironmentsComposer.Build(cache, new(from, "ta-Latn")));
+        var refusal = Assert.ThrowsAny<InvalidOperationException>(() => RewriteEnvironmentsComposer.Build(cache, new(from, "ta-Latn")));
         Assert.Contains("no code in 'ta-Latn'", refusal.Message, StringComparison.Ordinal);
         Assert.Contains("்", refusal.Message, StringComparison.Ordinal);
         Assert.Contains(CanonicalId.FromGuid(environment.Guid).Value, refusal.Message, StringComparison.Ordinal);
@@ -91,7 +91,7 @@ public sealed class RewriteEnvironmentsTests(PristineProjectFixture pristine) : 
     public void OptionalParenthesesAreRefusedNotGuessed()
     {
         var (cache, from, _, _, _) = Project("/ ( க ) _ #");
-        var refusal = Assert.Throws<InvalidOperationException>(() => RewriteEnvironmentsComposer.Build(cache, new(from, "ta-Latn")));
+        var refusal = Assert.ThrowsAny<InvalidOperationException>(() => RewriteEnvironmentsComposer.Build(cache, new(from, "ta-Latn")));
         Assert.Contains("optional parentheses", refusal.Message, StringComparison.Ordinal);
     }
 
@@ -158,6 +158,124 @@ public sealed class RewriteEnvironmentsTests(PristineProjectFixture pristine) : 
         Assert.Equal("/ K A _ #", environment.StringRepresentation.Text);
     }
 
+    [Fact]
+    public void DropDeletesThePulliFromBothShapes()
+    {
+        var (cache, from, _, _, environment) = Project("/ \u0B95 \u0BB3 \u0BCD _");
+        var other = AddEnvironment(cache, from, "/ [Cw] \u0BCD _ #");
+        var plan = RewriteEnvironmentsComposer.Plan(cache, new(from, "ta-Latn", ["\u0BCD"]));
+        Assert.All(plan.Environments, item => Assert.True(item.Outcome == "rewritten", item.Reason));
+        Assert.Equal(Nfd("/ k ḷ _"), Nfd(plan.Environments[0].New!));
+        Assert.Equal("/ [Cw] _ #", plan.Environments[1].New);
+        Assert.All(plan.Environments, item => Assert.Equal(1, item.Dropped));
+        Apply(cache, plan);
+        Assert.Equal(Nfd("/ k ḷ _"), environment.StringRepresentation.Text);
+        Assert.Equal("/ [Cw] _ #", other.StringRepresentation.Text);
+        var counts = RewriteEnvironmentsComposer.DropCounts(cache, new(from, "ta-Latn", ["\u0BCD"]));
+        Assert.Empty(counts);
+    }
+
+    [Fact]
+    public void DropCountsAreReportedPerEnvironmentBeforeApply()
+    {
+        var (cache, from, _, _, _) = Project("/ \u0B95 \u0BCD \u0BCD _");
+        var counts = RewriteEnvironmentsComposer.DropCounts(cache, new(from, "ta-Latn", ["\u0BCD"]));
+        var item = Assert.Single(counts);
+        Assert.Equal("dropped 2 code(s)", item.Name);
+    }
+
+    [Fact]
+    public void DropThatEmptiesAContextIsRefused()
+    {
+        var (cache, from, _, _, _) = Project("/ \u0BCD _ #");
+        var refusal = Assert.ThrowsAny<InvalidOperationException>(() => RewriteEnvironmentsComposer.Build(cache, new(from, "ta-Latn", ["\u0BCD"])));
+        Assert.Contains(RewriteEnvironmentsComposer.EmptyContext, refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ADropCodeThatIsNoPhonemesCodeIsRefused()
+    {
+        var (cache, from, _, _, _) = Project("/ \u0B95 _ #");
+        var refusal = Assert.Throws<InvalidOperationException>(() => RewriteEnvironmentsComposer.Plan(cache, new(from, "ta-Latn", ["q"])));
+        Assert.Contains(RewriteEnvironmentsComposer.UnknownDrop, refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("'q'", refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ARefusalOfManyEnvironmentsListsEveryOneInDetail()
+    {
+        var (cache, from, _, _, _) = Project("/ q _ #");
+        for (var number = 1; number < 25; number++) AddEnvironment(cache, from, $"/ q{number} _ #");
+        var refusal = Assert.IsType<EnvironmentRewriteRefusal>(Assert.ThrowsAny<InvalidOperationException>(
+            () => RewriteEnvironmentsComposer.Build(cache, new(from, "ta-Latn"))));
+        Assert.Equal("25", refusal.Facts["environmentCount"]);
+        var envelope = new SIL.Motif.Contract.Responses.FailureEnvelope(refusal.Reason, refusal.Message, refusal.Facts, refusal.Code);
+        using var document = System.Text.Json.JsonDocument.Parse(SIL.Motif.Contract.Responses.ProjectionJson.Serialize(envelope));
+        var listed = document.RootElement.GetProperty("detail").GetProperty("environments");
+        Assert.Equal(25, listed.GetArrayLength());
+        Assert.All(listed.EnumerateArray(), item =>
+        {
+            Assert.False(string.IsNullOrEmpty(item.GetProperty("id").GetString()));
+            Assert.StartsWith("/ q", item.GetProperty("text").GetString(), StringComparison.Ordinal);
+            Assert.False(string.IsNullOrEmpty(item.GetProperty("reason").GetString()));
+        });
+        Assert.True(refusal.Message.Length < 1500);
+    }
+
+    [Fact]
+    public void DropMatchesOnlyCodesOfTheOldWritingSystem()
+    {
+        // "a" is a ta-Latn code, so it is no code of the old script.
+        var (cache, from, _, _, _) = Project("/ \u0B85 _ #");
+        var refusal = Assert.Throws<InvalidOperationException>(() => RewriteEnvironmentsComposer.Plan(cache, new(from, "ta-Latn", ["a"])));
+        Assert.Contains(RewriteEnvironmentsComposer.UnknownDrop, refusal.Message, StringComparison.Ordinal);
+        // A ta-Latn code spelled "a" stays; only the old-script அ is dropped.
+        var (cache2, from2, _, _, _) = Project("/ \u0B95 a \u0B85 _ #");
+        var plan = RewriteEnvironmentsComposer.Plan(cache2, new(from2, "ta-Latn", ["\u0B85"]));
+        var item = Assert.Single(plan.Environments);
+        Assert.True(item.Outcome == "rewritten", item.Reason);
+        Assert.Equal("/ k a _ #", item.New);
+        Assert.Equal(1, item.Dropped);
+    }
+
+    [Fact]
+    public void ADetailKeyHoldingPlainTextIsWrittenAsAString()
+    {
+        var facts = new Dictionary<string, string> { ["environments"] = "not json", ["other"] = "x" };
+        var envelope = new SIL.Motif.Contract.Responses.FailureEnvelope(SIL.Motif.Contract.Responses.FailureReason.Refused, "m", facts, "c");
+        using var document = System.Text.Json.JsonDocument.Parse(SIL.Motif.Contract.Responses.ProjectionJson.Serialize(envelope));
+        Assert.Equal("not json", document.RootElement.GetProperty("detail").GetProperty("environments").GetString());
+    }
+
+    [Fact]
+    public void TheListedEnvironmentsAreCappedAndSaySo()
+    {
+        var (cache, from, _, _, _) = Project("/ q _ #");
+        for (var number = 1; number < EnvironmentRewriteRefusal.ListedLimit + 5; number++) AddEnvironment(cache, from, $"/ q{number} _ #");
+        var refusal = Assert.IsType<EnvironmentRewriteRefusal>(Assert.ThrowsAny<InvalidOperationException>(
+            () => RewriteEnvironmentsComposer.Build(cache, new(from, "ta-Latn"))));
+        Assert.Equal((EnvironmentRewriteRefusal.ListedLimit + 5).ToString(), refusal.Facts["environmentCount"]);
+        Assert.Equal("true", refusal.Facts["environmentsTruncated"]);
+        using var listed = System.Text.Json.JsonDocument.Parse(refusal.Facts["environments"]);
+        Assert.Equal(EnvironmentRewriteRefusal.ListedLimit, listed.RootElement.GetArrayLength());
+    }
+
+    // LibLCM stores strings decomposed, so the stored environment is NFD whatever form a literal is typed in.
+    private static string Nfd(string text) => text.Normalize(System.Text.NormalizationForm.FormD);
+
+    private static IPhEnvironment AddEnvironment(LcmCache cache, string from, string text)
+    {
+        var fromWs = cache.WritingSystemFactory.GetWsFromStr(from);
+        IPhEnvironment environment = null!;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            environment = cache.ServiceLocator.GetInstance<IPhEnvironmentFactory>().Create();
+            cache.LangProject.PhonologicalDataOA.EnvironmentsOS.Add(environment);
+            environment.StringRepresentation = TsStringUtils.MakeString(text, fromWs);
+        });
+        return environment;
+    }
+
     private static void Apply(LcmCache cache, RewriteEnvironmentsPlan plan)
     {
         var proposal = new Proposal(new Dictionary<string, string> { ["grammar"] = "1.0" }, CanonicalId.Mint(), null, plan.Operations);
@@ -196,10 +314,16 @@ public sealed class RewriteEnvironmentsTests(PristineProjectFixture pristine) : 
             var a = Make(set, "அ", "a");
             k = Make(set, Script, "k");
             pulli = Make(set, "்", null);
+            var l = Make(set, "ள", "ḷ");
             var vowels = services.GetInstance<IPhNCSegmentsFactory>().Create();
             data.NaturalClassesOS.Add(vowels);
             vowels.Abbreviation.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString("V", cache.DefaultAnalWs));
             vowels.SegmentsRC.Add(a);
+            var cw = services.GetInstance<IPhNCSegmentsFactory>().Create();
+            data.NaturalClassesOS.Add(cw);
+            cw.Abbreviation.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString("Cw", cache.DefaultAnalWs));
+            cw.SegmentsRC.Add(k);
+            cw.SegmentsRC.Add(l);
             environment = services.GetInstance<IPhEnvironmentFactory>().Create();
             data.EnvironmentsOS.Add(environment);
             environment.StringRepresentation = TsStringUtils.MakeString(text, fromWs);

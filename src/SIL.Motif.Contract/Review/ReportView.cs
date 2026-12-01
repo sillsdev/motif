@@ -512,6 +512,10 @@ public sealed record ReviewSummary(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public GainSummary? Gains { get; init; }
 
+    /// <summary>Each measured word's parser work before and after, for the words whose cost rose; absent from older reports.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ParseCostSummary? ParseCost { get; init; }
+
     /// <summary>The same-shape rule-attempt check over the variants the Proposal adds; absent from older reports.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public RuleAttemptSummary? RuleAttempts { get; init; }

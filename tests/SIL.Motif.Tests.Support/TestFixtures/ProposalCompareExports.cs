@@ -49,6 +49,11 @@ public static class ProposalCompareExports
 
     public static string ReadingId(int number) => Signature(number).Id;
 
+    // The contract map names exactly the groups the operation kinds use.
+    private static Dictionary<string, string> GroupsUsed(IReadOnlyList<object>? operations) => (operations ?? [])
+        .Select(item => JsonSerializer.SerializeToElement(item).GetProperty("kind").GetString()!.Split('/')[0])
+        .Distinct().ToDictionary(group => group, _ => "1.0");
+
     /// <summary>Publishes one completed Trial for a new Proposal and returns the Proposal ID.</summary>
     public static string AddTrial(MotifDatabase database, ProjectLocator project, IEnumerable<FormSpec> forms,
         string? proposalId = null, char baseline = 'a', int minute = 0, bool completed = true,
@@ -62,7 +67,7 @@ public static class ProposalCompareExports
         var key = ProjectWorkspaceKey.Compute(project);
         var proposalJson = JsonSerializer.Serialize(new
         {
-            contractVersions = operations is null ? new Dictionary<string, string>() : new Dictionary<string, string> { ["lexical"] = "1.0", ["lists"] = "1.0" },
+            contractVersions = GroupsUsed(operations),
             proposalId, operations = operations ?? (IReadOnlyList<object>)Array.Empty<object>(),
         });
         var input = new TrialJobInput(proposalJson, null) {

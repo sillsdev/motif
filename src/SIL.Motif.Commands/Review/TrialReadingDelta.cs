@@ -137,10 +137,15 @@ public static class TrialReadingDelta
             forms.Sum(form => form.Added.Sum(item => item.Count)), unmeasured.Count, forms.Sum(form => form.SenseChanged))
         { NewCompetingParse = Count(forms, ReadingDeltaClasses.NewCompetingParse) };
         var grouped = request.GroupBy is not null;
+        // One alias table names the created ids in every row kind, the manifests and the expectations alike.
+        var (aliases, aliasRefusal) = manifestDirectory is not null || expectations is not null
+            ? Aliases(database, receipt, request, options)
+            : (null, null);
+        if (aliasRefusal is not null) return aliasRefusal;
         var shown = classes.Distinct(StringComparer.Ordinal).Select(name =>
         {
             var members = forms.Where(form => form.Classes.Contains(name)).ToArray();
-            var rows = grouped ? [] : members.Skip(request.CursorOffset()).Take(request.Limit).Select(Row).ToArray();
+            var rows = grouped ? [] : members.Skip(request.CursorOffset()).Take(request.Limit).Select(form => Row(form, aliases)).ToArray();
             return new ReadingDeltaClass(name, members.Length, rows,
                 grouped ? null : ResultPaging.NextCursor(request.CursorOffset(), rows.Length, members.Length));
         }).ToArray();
@@ -169,8 +174,6 @@ public static class TrialReadingDelta
                 return CommandOutcome<ReadingDelta>.Refused(new Refusal(RefusalCodes.TrialDeltaIncomplete, FailureReason.Refused,
                     $"{unmeasured.Count} forms were not measured on both sides or have no complete Reading identity " +
                     "(" + string.Join(", ", limitations) + "), so a manifest would not enumerate the whole delta."));
-            var (aliases, aliasRefusal) = Aliases(database, receipt, request, options);
-            if (aliasRefusal is not null) return aliasRefusal;
             try { manifests = ManifestWriter.Write(manifestDirectory, forms, aliases, options.KeepCase); }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
                 ArgumentException or NotSupportedException)
@@ -198,8 +201,6 @@ public static class TrialReadingDelta
                 if (parsed.Error is not null) return Invalid(parsed.Error);
                 added = parsed.Rows;
             }
-            var (expectedAliases, expectedRefusal) = Aliases(database, receipt, request, options);
-            if (expectedRefusal is not null) return expectedRefusal;
             var folded = measuredWords.ToHashSet(TrialCoverage.Comparer(options.KeepCase));
             resolved = declaredSets;
             var declaredGaps = TrialCoverage.Gaps(declaredSets, folded, options.KeepCase);
@@ -210,12 +211,12 @@ public static class TrialReadingDelta
             judgedSets = judgedSiblings.Length == 0 ? declaredSets
                 : [.. declaredSets, new ResolvedGateSet(TrialCoverage.SiblingsSet, "reference", judgedSiblings)];
             var gate = new TrialExpectationCheck.GateContext(judgedSets, job.IntendedLosses, job.GoldDoubled);
-            var judged = TrialExpectationCheck.Evaluate(forms, counts, expectations, retired, added, expectedAliases, options.KeepCase,
+            var judged = TrialExpectationCheck.Evaluate(forms, counts, expectations, retired, added, aliases, options.KeepCase,
                 gaps, gate, problem, job.Sources);
             held = judged.Result;
             if (draftDirectory is not null)
             {
-                var drafted = Draft(draftDirectory, forms, expectedAliases, options, expectations, counts, gaps, gate, problem,
+                var drafted = Draft(draftDirectory, forms, aliases, options, expectations, counts, gaps, gate, problem,
                     job.Sources, judged);
                 if (drafted.Refusal is not null) return CommandOutcome<ReadingDelta>.Refused(drafted.Refusal);
                 if (drafted.Drafts is not null) held = held with { Drafts = drafted.Drafts };
@@ -472,13 +473,16 @@ public static class TrialReadingDelta
 
     private static long Count(IEnumerable<ReadingDeltaForm> forms, string name) => forms.Count(form => form.Classes.Contains(name));
 
-    private static ReadingDeltaWord Row(ReadingDeltaForm form) => new(form.Word, form.CaseKey, form.BeforeCount, form.AfterCount,
-        [.. form.Retired.Select(Reading)], [.. form.Added.Select(Reading)], form.SenseChanged,
-        [.. (form.SenseChanges ?? []).Select(item => new ReadingDeltaSenseChange(
-            Reading((item.Before, item.Count)), Reading((item.After, item.Count)), item.Count))]);
+    private static ReadingDeltaWord Row(ReadingDeltaForm form, IReadOnlyDictionary<string, string>? aliases) =>
+        new(form.Word, form.CaseKey, form.BeforeCount, form.AfterCount,
+            [.. form.Retired.Select(item => Reading(item, aliases))], [.. form.Added.Select(item => Reading(item, aliases))],
+            form.SenseChanged,
+            [.. (form.SenseChanges ?? []).Select(item => new ReadingDeltaSenseChange(
+                Reading((item.Before, item.Count), aliases), Reading((item.After, item.Count), aliases), item.Count))]);
 
-    private static ReadingDeltaReading Reading((ReadingSignature Signature, long Count) item) =>
-        new(item.Signature.Id, item.Count, ReadingManifestFormat.ToElement(item.Signature));
+    private static ReadingDeltaReading Reading((ReadingSignature Signature, long Count) item,
+        IReadOnlyDictionary<string, string>? aliases) =>
+        new(item.Signature.Id, item.Count, ReadingManifestFormat.ToElement(item.Signature, aliases));
 
     private static void Collect(JsonElement word, List<ReadingDeltaInput> inputs, HashSet<string> unmeasured,
         Dictionary<string, string> unsegmentable, SortedSet<string> limitations)
