@@ -24,9 +24,11 @@ Sources: Motif `docs/release-notes/0.2.0-beta002.md`, `pangloss-release.json`, c
 
 ## Motif: the demonstrated workflow
 
-The beta's six main pages are Overview, Texts, Try a Word, Timing, Warnings and Review changes. A person stages Approved, Disapproved or Unknown Opinions one analysis at a time, adds
-parser analyses, or removes a stored analysis. Review changes shows the pending effects; Apply is
-explicit and refuses while FieldWorks owns the project. Trial and Dry Run use a copy, not the live project.
+The beta's main pages were Overview, Texts, Try a Word, Timing, Warnings and Review changes; its AI
+Handoff page has since been removed (ADR 0038). A person stages Approved, Disapproved or Unknown
+Opinions one analysis at a time, adds parser analyses, or removes a stored analysis. Review changes
+shows the pending effects; Apply is explicit and refuses while FieldWorks owns the project. Trial and
+Dry Run use a copy, not the live project.
 
 The week added opening a `.fwbackup` into a separate restored folder, paged Text/Word list reads,
 shared word rows and cards, writing-system fonts and direction, editing shortcuts, Settings, a quieter
@@ -52,7 +54,7 @@ Source: Motif `docs/release-notes/0.2.0-beta002.md`; commits `e83791a74`, `a4c50
 ## AI assistance: connected tools
 
 There is no Advanced AI mode and no AI Handoff (ADR 0038); every assistant-eligible command is Released.
-Claude Desktop connects over local MCP and ChatGPT through the supervised tunnel (ADR 0009 D17/D18).
+Claude Desktop connects over local MCP, as Help's Connect an assistant page describes. ADR 0009 D17/D18 keep a supervised ChatGPT tunnel in source, but Motif documents no ChatGPT route (ADR 0038 D3).
 Diagnostics' Copy Trace is the remaining copy path. A connected assistant names a Known
 project per call; it cannot add projects or Apply. Tools come from the typed command catalog. It can
 draft supported semantic changes, Dry Run and Trial a Draft before Finalize, read a paged Difference,
