@@ -1172,7 +1172,7 @@ try
             {
                 return Usage(
                     "Usage: motif trial --project <fwdata> <proposalId> [--scope <name>] " +
-                    "[--words <file>|--all-words] [--touched] [--siblings --corpus-types <file> [--siblings-max <n>] [--siblings-pattern <regex>]|--no-siblings] [--no-base-sample] [--wait] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--json]", asJson);
+                    "[--words <file>|--all-words] [--touched|--no-touched] [--siblings --corpus-types <file> [--siblings-max <n>] [--siblings-pattern <regex>]|--no-siblings] [--no-base-sample] [--wait] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--json]", asJson);
             }
             IReadOnlyList<string>? trialWords = null;
             IReadOnlyList<string>? reviewSets = null;
@@ -1223,7 +1223,7 @@ try
             var trialWaitTimeout = JobCommands.DefaultWaitTimeout;
             if (flags.ContainsKey("wait") && ParseWaitTimeout(flags,
                 "Usage: motif trial --project <fwdata> <proposalId> [--scope <name>] " +
-                "[--words <file>|--all-words] [--touched] [--siblings --corpus-types <file> [--siblings-max <n>] [--siblings-pattern <regex>]|--no-siblings] [--no-base-sample] " +
+                "[--words <file>|--all-words] [--touched|--no-touched] [--siblings --corpus-types <file> [--siblings-max <n>] [--siblings-pattern <regex>]|--no-siblings] [--no-base-sample] " +
                 "--wait [--wait-terminal] [--wait-timeout-ms <ms>] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--verbose] [--json]", asJson, out trialWaitTimeout) is { } trialUsage)
                 return trialUsage;
             var siblingsRequest = TrialSiblingsCli.Read(flags, out var siblingsRefusal);
@@ -1241,12 +1241,16 @@ try
                         Words: trialWords, AllWords: flags.ContainsKey("all-words"),
                         NoBackground: flags.ContainsKey("no-background"),
                         NoBaseSample: flags.ContainsKey("no-base-sample"))
-                    { ReviewSetIds = reviewSets, ExpectedLosses = expectedLosses, ExpectedGoldDoubled = expectedGoldDoubled, Touched = flags.ContainsKey("touched"), Siblings = siblingsRequest },
+                    { ReviewSetIds = reviewSets, ExpectedLosses = expectedLosses, ExpectedGoldDoubled = expectedGoldDoubled, Touched = flags.ContainsKey("touched"), NoTouched = flags.ContainsKey("no-touched"), Siblings = siblingsRequest },
                     ResolveRoot(), null, BaselineMode.BestEffort, cancellationToken);
                 if (!queued.Succeeded)
                     return RenderCommand(CommandOutcome<JobEnqueuedResponse>.Refused(queued.Refusal!), successAsJson: false);
                 if (queued.Value!.Touched is { } touched)
                     error.WriteLine(touched.Describe());
+                if (queued.Value!.Touched is { } touchedSection && flags.ContainsKey("wait"))
+                    error.Write(CommandTextRenderer.RenderTouched(touchedSection.Report()));
+                if (queued.Value!.TouchedSkipped is { } touchedSkipped)
+                    error.WriteLine(touchedSkipped);
                 if (queued.Value!.Siblings is { } siblingsNote)
                     error.WriteLine(siblingsNote);
                 if (queued.Value!.BaselineWarning is { } reason)
@@ -4125,7 +4129,7 @@ static (Dictionary<string, string> Flags, List<string> Positionals, IReadOnlyLis
         if (token.StartsWith("--", StringComparison.Ordinal))
         {
             var name = token[2..];
-            if (name is "latest" or "wait-terminal" or "word-results" or "refresh-report" or "trace" or "md" or "apply" or "bulk" or "effects" or "no-background" or "no-base-sample" or "touched" or "siblings" or "no-siblings" or "verbose" or "replace" or "skip-refused" or "current" or "tokens" or "strict" or "fold-case" or "split-hyphens" or "thorough" or "no-wait" or "with-counts" or "no-run" or "build")
+            if (name is "latest" or "wait-terminal" or "word-results" or "refresh-report" or "trace" or "md" or "apply" or "bulk" or "effects" or "no-background" or "no-base-sample" or "touched" or "no-touched" or "siblings" or "no-siblings" or "verbose" or "replace" or "skip-refused" or "current" or "tokens" or "strict" or "fold-case" or "split-hyphens" or "thorough" or "no-wait" or "with-counts" or "no-run" or "build")
             {
                 flags[name] = "true";
                 continue;
