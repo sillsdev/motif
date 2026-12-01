@@ -427,6 +427,12 @@ function New-MotifMapRunDirectory {
             if (-not (Test-Path -LiteralPath $copy)) { Copy-Item -LiteralPath $item.FullName -Destination $copy }
             [void] (New-Item -ItemType SymbolicLink -Path $target -Target $copy)
         }
+        elseif (-not $item.PSIsContainer -and $item.Name -match '\.(runtimeconfig|deps)\.json$') {
+            # A product dll is linked to its copy under tests/, and the runtime looks for its config beside the real file.
+            $copy = Join-Path $testsOut $item.Name
+            if (-not (Test-Path -LiteralPath $copy)) { Copy-Item -LiteralPath $item.FullName -Destination $copy }
+            Copy-Item -LiteralPath $item.FullName -Destination $target
+        }
         elseif (-not $item.PSIsContainer -and ($item.Extension -in @('.json', '.exe') -or $item.Name -match '^(motif|SIL\.Motif\.\w+)$')) { Copy-Item -LiteralPath $item.FullName -Destination $target }
         else { [void] (New-Item -ItemType SymbolicLink -Path $target -Target $item.FullName) }
     }
