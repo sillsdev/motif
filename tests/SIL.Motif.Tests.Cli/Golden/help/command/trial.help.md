@@ -50,6 +50,8 @@ Siblings are measured like any word in the list, so `motif proposal trial delta 
 
 `--no-background` (MCP `no_background`) needs `--wait`. A Baseline recapture the Trial needs runs inline, and no Parsimony job is queued after the Trial completes, so nothing commits after the command returns.
 
+The report's `summary.parseCost` shows each word's parser work before and after, so a rule that makes one word costly is visible before the work limit stops the Trial. It lists the `--cost-top <n>` words whose work rose most (default 20) and every word past 50% of the work limit on the Trial side, each with its before and after work, its percentage of the limit on each side, and `atLimit` when the Trial stopped at the limit. Its totals (`sumBefore`, `sumAfter`, `wordsOver50Percent`, `wordsAtLimit`) cover every measured word. A Baseline word with no recorded work reads "before cost not recorded"; a report saved before this field existed has no `parseCost`. The saved report keeps the 200 largest increases, so `--cost-top` above 200 shows no more.
+
 Add `--verbose` with `--wait` to print the Trial's phase timings (where the time went, and whether the before-side parse was reused) to standard error after the report.
 
 The default wait is 120 seconds (`--wait-timeout-ms 120000`). When it expires the job keeps running, and the command exits with code 3 and the `job.wait-timeout` refusal, which is not a failed Trial: its `jobId` fact names the job, and `motif jobs wait <jobId> --project <fwdata> --wait-timeout-ms <ms>` resumes the wait.
