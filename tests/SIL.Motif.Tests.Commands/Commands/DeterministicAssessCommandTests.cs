@@ -568,6 +568,28 @@ public sealed class DeterministicAssessCommandTests : IDisposable
     }
 
     [Fact]
+    public void AChangedApprovalOnAServedWordDefeatsPartialReuse()
+    {
+        using var seeded = NewSeededScratch();
+        var word = SeededProject.AnalysedWordForm;
+        var (parser, root, limits) = PartialFixture("partial-approval", word, "ba");
+        AssessWords(seeded, parser, root, limits, word);
+        using (var cache = new FwDataProjectLoader().LoadScratchCache(seeded.FwDataPath))
+        {
+            var wordform = cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances()
+                .Single(item => item.Form.VernacularDefaultWritingSystem.Text == word);
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                cache.LangProject.DefaultUserAgent.SetEvaluation(wordform.HumanApprovedAnalyses.Single(), Opinions.noopinion));
+            new FwDataProjectLoader().Save(cache);
+        }
+
+        var second = AssessWords(seeded, parser, root, limits, word, "ba");
+
+        Assert.Equal(0, second.ParseReuse!.ReusedWords);
+        Assert.Equal(new[] { "ba", word }.Order(StringComparer.Ordinal), ParsedWordsOf(seeded, second));
+    }
+
+    [Fact]
     public void ALongerWordListUnderASmallerTimeLimitReusesNothing()
     {
         using var seeded = NewSeededScratch();

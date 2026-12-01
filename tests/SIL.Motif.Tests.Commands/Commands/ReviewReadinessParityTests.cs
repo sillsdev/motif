@@ -180,7 +180,7 @@ public sealed class ReviewReadinessParityTests : IDisposable
     private sealed record BeforeRun(AssessedWord[] Words, bool Bound = false, bool Stored = true);
 
     private static AssessedWord Row(string word, bool matched, bool timedOut = false) =>
-        timedOut ? CorrectnessFixture.Word(word, matched) with { Outcome = "timed-out", IsIncomplete = true }
+        timedOut ? CorrectnessFixture.Word(word, false) with { Outcome = "timed-out", IsIncomplete = true }
             : CorrectnessFixture.Word(word, matched);
 
     private static string RecordRun(TrialsTests.ProjectFixture fixture, TrialsTests.SavedProposal? proposal,
@@ -280,49 +280,28 @@ public sealed class ReviewReadinessParityTests : IDisposable
     }
 
     [Fact]
-    public void ATimedOutBeforeWordInAReusedRunStillReachesTheRegressionChecker()
+    public void ATimedOutBeforeWordInAReusedRunIsCoveredAndIsNotALostReading()
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var readiness = ReadinessOfTrial(fixture,
             [new BeforeRun([Row("cat", true)], Bound: true), new BeforeRun([Row("dog", true, timedOut: true)])],
-            [Row("cat", true), Row("dog", false)]);
-        Assert.False(readiness.IsReady);
-        Assert.Contains(readiness.Reasons, reason => reason.Contains("regression", StringComparison.Ordinal));
+            [Row("cat", true), Row("dog", true)]);
+        Assert.DoesNotContain(readiness.Reasons, reason => reason.Contains("regression", StringComparison.Ordinal));
         Assert.DoesNotContain(readiness.Reasons, reason => reason.Contains(CouldNotCover, StringComparison.Ordinal));
     }
 
     [Fact]
-    public void TheGateUsesTheTrialsOwnExactRunAndNotAnOlderRunWithTimeouts()
+    public void ACompleteBeforeRowBeatsAnOlderRunsTimedOutRowForTheSameWord()
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
-        var proposal = fixture.SaveProposal();
-        var token = CurrentToken(fixture);
-        var old = new BaselineToken(token.ProjectIdentity, "sha256:" + new string('b', 64), token.ProjectionVersion,
-            token.CapturedUtc, token.BundleDigest);
-        new AssessmentRepository(fixture.Database).PromoteToCurrent(
-            RecordRun(fixture, null, old, RegressionChecker.RequiredKind, null, [Row("cat", true)]));
-        var bindings = new BeforeAssessmentBindingRepository(fixture.Database);
-        string Run(string name, AssessedWord[] words)
-        {
-            var invocation = new BatchInvocationEvidence(name, "source", "sha256:source", "sha256:parser", "words",
-                "sha256:words", "tsv", "sha256:tsv", "stderr", "sha256:stderr", 1000, 200000, 1, false);
-            var correctness = RecordRun(fixture, null, old, RegressionChecker.RequiredKind, invocation, words);
-            var parse = RecordRun(fixture, null, old, AssessmentKinds.ParseTime, invocation, words);
-            bindings.Bind(correctness, token.SemanticIdentity);
-            bindings.Bind(parse, token.SemanticIdentity);
-            return parse;
-        }
-        // The older run holds the same list with timeouts; the Trial's own run is complete and matched.
-        Run("older-with-timeouts", [Row("cat", false, timedOut: true), Row("dog", false, timedOut: true)]);
-        var own = Run("trial-own", [Row("cat", true), Row("dog", true)]);
-        var measured = RecordRun(fixture, proposal, token, RegressionChecker.RequiredKind, null,
-            [Row("cat", false), Row("dog", true)]);
-        fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial", [measured], baselineAssessmentIds: [own]);
-        Bind(fixture, proposal.Id);
-
-        var readiness = ProposalReview.Read(fixture.Database, fixture.Project, proposal.Id.Value).Value!.Readiness!;
+        // The older run timed out on dog; the fresh run parsed it. Taking the older row would hide the lost reading.
+        var readiness = ReadinessOfTrial(fixture,
+            [new BeforeRun([Row("dog", true)]),
+             new BeforeRun([Row("cat", true), Row("dog", true, timedOut: true)], Bound: true)],
+            [Row("cat", true), Row("dog", false)]);
         Assert.False(readiness.IsReady);
         Assert.Contains(readiness.Reasons, reason => reason.Contains("regression", StringComparison.Ordinal));
+        Assert.DoesNotContain(readiness.Reasons, reason => reason.Contains(CouldNotCover, StringComparison.Ordinal));
     }
 
     private static CanonicalId ArrangeBefore(TrialsTests.ProjectFixture fixture, bool reuse)

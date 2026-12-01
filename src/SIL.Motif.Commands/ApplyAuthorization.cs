@@ -208,7 +208,7 @@ internal static class ApplyAuthorization
         {
             if (!trial.AssessmentIds.Values.Contains(candidate.AssessmentId, StringComparer.Ordinal)) continue;
             var job = jobs.Get(trial.JobId);
-            if (job is null) continue;
+            if (job is null) return (null, "a Trial that used the before run is no longer stored");
             var parts = new List<AssessmentRecord>();
             string? lost = null;
             var runs = 0;
@@ -220,11 +220,11 @@ internal static class ApplyAuthorization
                     !Assess.BeforeAssessmentReuse.MatchesBaseline(database, parse, candidate)) continue;
                 runs++;
                 var sibling = assessments.ListByInvocationAndKind(parse.Invocation.InvocationId, AssessmentKinds.Correctness)
-                    .FirstOrDefault();
+                    .FirstOrDefault(item => item.Selection.Sha256 == parse.Selection.Sha256);
                 if (sibling is null) { lost ??= "a before run the Trial used has no correctness measurement"; continue; }
                 parts.Add(assessments.Get(sibling.AssessmentId));
             }
-            if (runs == 0) continue;
+            if (runs == 0) { if (lost is not null) return (null, lost); continue; }
             if (runs == 1 && lost is null && parts.Count == 1 &&
                 parts[0].Selection.Sha256 == candidate.Selection.Sha256 &&
                 parts[0].Selection.Words.SequenceEqual(candidate.Selection.Words, StringComparer.Ordinal))
