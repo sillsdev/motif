@@ -33,6 +33,8 @@ public static class CliVerbCatalog
         new CliVerbDescriptor("Commands", "open", "open", new[] { "open <fwdata> [--json]" }),
         new CliVerbDescriptor("Project", "hand-analysis", "hand-analysis check",
             new[] { "hand-analysis check --project <project> --input <file.json> [--json]" }),
+        new CliVerbDescriptor("Project", "grammar", "grammar progress",
+            new[] { "grammar progress --project <fwdata> [--json]" }),
         new CliVerbDescriptor("Project", "progress", "progress",
             new[] { "progress --project <fwdata> [--texts <guid,guid> | --source <id>] [--detail summary|passages] [--limit <n>] [--cursor <cursor>] [--since-revision <revision>] [--json]" }),
         new CliVerbDescriptor("Project", "writing-systems", "writing-systems",

@@ -1,0 +1,44 @@
+# Show where a grammar stands
+
+`grammar progress` reads one row per progress measure of the project's grammar. It reads the stored corpus parse, the declared gold and negative word sets, the Apply and Trial records and the lexicon. It runs no parser and writes nothing, so it is the same on every run until the evidence changes. It is also the MCP tool `motif_grammar_progress`.
+
+```powershell
+motif grammar progress --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" --json
+```
+
+## What each row says
+
+Every row has an `id`, a `name`, a structured `value`, a one-line `definition`, a `source` (the store or query it reads) and an `asOf` (what was read, the grammar identity of the parse, the Baseline, when it was recorded and how many seconds old it is). The JSON carries the schema `motif.grammar-progress.v1`.
+
+`status` is one of three words:
+
+- `current`: the value describes the project as it stands.
+- `stale`: the project was saved after the Baseline the stored parse read, so the value is true of an older grammar. `reason` says how old. Capture a new Baseline and assess to refresh it.
+- `unavailable`: the source is missing or unreadable. There is no `value`, only a `reason` saying what to run or declare. A measure is never estimated.
+
+## The measures
+
+| id | measure | read from |
+|---|---|---|
+| 1 | Token coverage | the stored parse and the Selection's place counts |
+| 2 | Type coverage | the stored parse |
+| 3 | Coverage per band of 1, 2-4, 5-19, 20-99 and 100+ places | the stored parse and place counts |
+| 7a | Gold acceptance | the declared reference and regression sets, against the stored parse |
+| 7b | Approved readings matched, top 500 words | the stored parse and the project's approvals |
+| 8 | Negatives accepted | the declared negative sets, against the stored parse |
+| 9 | Doubled share, split into homographs and junk where approvals tell them apart | the stored parse and reading grades |
+| 10 | Structure debt: ad hoc prohibitions, duplicate analyses, alternates per entry, classless stems | the lexicon, through LibLCM |
+| 11a | Parser work, 95th percentile | the stored parse |
+| 11b | Words at the work cap | the stored parse |
+| 12 | Words gained per applied Proposal | always `unavailable`: the Trial and Apply records do not hold it |
+| 13 | Launch to applied, median of the last 10 | Apply records and Trial jobs |
+
+Coverage follows ADR 0019 section 8. The denominator is the words whose search completed; words that stopped at the work or time limit, were skipped, or were not measured are counted beside it and are in no share. A figure with words that stopped at a limit says `lowerBound`. Doubled words are those with two or more readings. A homograph is a doubled word with no rejected reading and two or more approved readings; junk has a rejected reading. When no approval separates them the value says so and gives one number.
+
+Measures 12 and 13 read only Proposals that were applied; an applied Proposal's Trial jobs are kept for the most recent few, so 13 counts those that still have one.
+
+## Related commands
+
+- [Assess words](cmd:assess) records the stored parse these measures read.
+- [Read the grammar overview](cmd:overview) shows the same parse by Text.
+- [Read progress](cmd:progress) counts approved places in Texts, which is a different thing.

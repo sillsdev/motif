@@ -1,0 +1,38 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using SIL.Motif.Contract.Responses;
+
+namespace SIL.Motif.Cli.Rendering;
+
+/// <summary>The text of <c>grammar progress</c>: one block per measure with its headline, status and source.</summary>
+internal static class GrammarProgressText
+{
+    internal static string Render(GrammarProgressResponse report)
+    {
+        var text = new StringBuilder();
+        text.Append(CultureInfo.InvariantCulture, $"Grammar progress of {report.Project} ({report.Schema})\n");
+        foreach (var measure in report.Measures)
+        {
+            text.Append(CultureInfo.InvariantCulture, $"\n{measure.Id}. {measure.Name} [{measure.Status}]");
+            if (measure.AsOf.AgeSeconds is { } age) text.Append(CultureInfo.InvariantCulture, $" as of {measure.AsOf.Subject}, {age / 3600.0:0.#} hours old");
+            text.Append('\n');
+            if (measure.Value is { } value) text.Append("  ").Append(Headline(value)).Append('\n');
+            if (measure.Reason is { } reason) text.Append("  ").Append(reason).Append('\n');
+            text.Append("  Definition: ").Append(measure.Definition).Append('\n');
+            text.Append("  Source: ").Append(measure.Source).Append('\n');
+        }
+        return text.ToString().TrimEnd('\n');
+    }
+
+    // The value's own statement when it has one, else its first few numbers.
+    private static string Headline(JsonElement value)
+    {
+        if (value.ValueKind == JsonValueKind.Object && value.TryGetProperty("statement", out var statement) && statement.GetString() is { } said)
+        {
+            var share = value.TryGetProperty("share", out var number) && number.ValueKind == JsonValueKind.Number ? $"{number.GetDouble():P1}: " : "";
+            return share + said;
+        }
+        return value.GetRawText();
+    }
+}
