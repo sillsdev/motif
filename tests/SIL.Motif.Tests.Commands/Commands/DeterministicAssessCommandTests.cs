@@ -111,7 +111,11 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         var first = ParseId(request, parser, limits);
         Assert.Equal(first, ParseId(request, parser, limits));
         var otherWords = new AssessRequest(seeded.FwDataPath, new SelectionRequest(false, [], ["balay", "ba"], false, null));
-        Assert.NotEqual(first, ParseId(otherWords, parser, limits));
+        var longerResult = AssessCommand.AssessWithLimits(otherWords, root, parser, null,
+            CancellationToken.None, limits, reuseBefore: true);
+        Assert.True(longerResult.Succeeded, longerResult.Refusal?.Code + ": " + longerResult.Refusal?.Message);
+        var longer = longerResult.Value!;
+        Assert.Equal(new ParseReuseReport(1, 1, null), longer.ParseReuse);
         Assert.NotEqual(first, ParseId(request, parser, limits with { PerWordLimit = TimeSpan.FromMilliseconds(500) }));
         Assert.NotEqual(first, ParseId(request, parser, limits with { PerWordParserWorkLimit = ParserWorkLimit.Unbounded }));
         var other = FakeParser.Copy(Path.Combine(_managedRootsParent, "key-parser-other"));
@@ -494,6 +498,163 @@ public sealed class DeterministicAssessCommandTests : IDisposable
             Assert.Equal(1, population["count"]!.GetValue<int>());
             Assert.Contains("pasted-words", population["source"]!.GetValue<string>());
         }
+    }
+
+    private (string Parser, string Root, TrialLimits Limits) PartialFixture(string name, params string[] words)
+    {
+        var parser = FakeParser.Copy(Path.Combine(_managedRootsParent, name));
+        FakeParser.BehaveBesideExecutable(parser, new { words = words.Select(word => new { word, outcome = "complete" }).ToArray() });
+        return (parser, NewManagedRoot(), new TrialLimits(TimeSpan.FromSeconds(1), ParserWorkLimit.Default));
+    }
+
+    private AssessCommandResponse AssessWords(SeededScratch seeded, string parser, string root, TrialLimits limits, params string[] words)
+    {
+        var result = AssessCommand.AssessWithLimits(
+            new AssessRequest(seeded.FwDataPath, new SelectionRequest(false, [], words, false, null)),
+            root, parser, null, CancellationToken.None, limits, reuseBefore: true);
+        Assert.True(result.Succeeded, JsonSerializer.Serialize(result.Refusal));
+        return result.Value!;
+    }
+
+    private static string[] ParsedWordsOf(SeededScratch seeded, AssessCommandResponse response, string kind = "ParseTime")
+    {
+        var repository = OpenRepository(seeded.FwDataPath);
+        return response.Measurements.Where(item => item.Kind == kind)
+            .SelectMany(item => repository.Get(item.AssessmentId).Words!.Select(word => word.Word)).Order().ToArray();
+    }
+
+    [Fact]
+    public void ALongerWordListParsesOnlyTheWordsNoEarlierRunHolds()
+    {
+        using var seeded = NewSeededScratch();
+        var (parser, root, limits) = PartialFixture("partial-grow", "balay", "ba", "tao");
+        var first = AssessWords(seeded, parser, root, limits, "balay", "ba");
+
+        var second = AssessWords(seeded, parser, root, limits, "ba", "balay", "tao");
+
+        Assert.False(second.ReusedEvidence);
+        Assert.Equal(new ParseReuseReport(2, 1, null), second.ParseReuse);
+        Assert.Equal(["tao"], ParsedWordsOf(seeded, second));
+        var firstParse = first.Measurements.Single(item => item.Kind == "ParseTime").AssessmentId;
+        Assert.Contains(firstParse, second.AssessmentIds);
+    }
+
+    [Fact]
+    public void AShorterWordListIsServedWhollyByAnEarlierRun()
+    {
+        using var seeded = NewSeededScratch();
+        var (parser, root, limits) = PartialFixture("partial-shrink", "balay", "ba");
+        var first = AssessWords(seeded, parser, root, limits, "balay", "ba");
+
+        var second = AssessWords(seeded, parser, root, limits, "ba");
+
+        Assert.True(second.ReusedEvidence);
+        Assert.Equal(new ParseReuseReport(1, 0, null), second.ParseReuse);
+        Assert.Equal(first.AssessmentIds.Order(), second.AssessmentIds.Order());
+    }
+
+    [Fact]
+    public void ADifferentParserServesNoWordsOfALongerList()
+    {
+        using var seeded = NewSeededScratch();
+        var (parser, root, limits) = PartialFixture("partial-parser", "balay", "ba");
+        AssessWords(seeded, parser, root, limits, "balay");
+        File.AppendAllText(parser, " ");
+
+        var second = AssessWords(seeded, parser, root, limits, "balay", "ba");
+
+        Assert.Equal(0, second.ParseReuse!.ReusedWords);
+        Assert.Equal(["ba", "balay"], ParsedWordsOf(seeded, second));
+    }
+
+    [Fact]
+    public void AChangedApprovalOnAServedWordDefeatsPartialReuse()
+    {
+        using var seeded = NewSeededScratch();
+        var word = SeededProject.AnalysedWordForm;
+        var (parser, root, limits) = PartialFixture("partial-approval", word, "ba");
+        AssessWords(seeded, parser, root, limits, word);
+        using (var cache = new FwDataProjectLoader().LoadScratchCache(seeded.FwDataPath))
+        {
+            var wordform = cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances()
+                .Single(item => item.Form.VernacularDefaultWritingSystem.Text == word);
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                cache.LangProject.DefaultUserAgent.SetEvaluation(wordform.HumanApprovedAnalyses.Single(), Opinions.noopinion));
+            new FwDataProjectLoader().Save(cache);
+        }
+
+        var second = AssessWords(seeded, parser, root, limits, word, "ba");
+
+        Assert.Equal(0, second.ParseReuse!.ReusedWords);
+        Assert.Equal(new[] { "ba", word }.Order(StringComparer.Ordinal), ParsedWordsOf(seeded, second));
+    }
+
+    [Fact]
+    public void ALongerWordListUnderASmallerTimeLimitReusesNothing()
+    {
+        using var seeded = NewSeededScratch();
+        var (parser, root, limits) = PartialFixture("partial-limit", "balay", "ba");
+        AssessWords(seeded, parser, root, limits with { PerWordLimit = TimeSpan.FromSeconds(3) }, "balay");
+
+        var second = AssessWords(seeded, parser, root, limits, "balay", "ba");
+
+        Assert.Equal(0, second.ParseReuse!.ReusedWords);
+        Assert.Contains("per-word time limit", second.ParseReuse.Refusal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnApplyBoundRunServesAnOverlappingListOnlyWhenItsGrammarIsTheCurrentOne(bool bound)
+    {
+        using var seeded = NewSeededScratch();
+        var (parser, root, limits) = PartialFixture("partial-apply", "balay", "ba", "tao");
+        var trial = AssessWords(seeded, parser, root, limits, "balay", "ba");
+        // The Trial's evidence was measured on the grammar the Apply saved, not on this Baseline's earlier digest.
+        var current = CurrentBaselineToken(seeded.FwDataPath);
+        var earlier = JsonSerializer.Serialize(new SIL.Motif.Contract.Baselines.BaselineToken(current.ProjectIdentity,
+            "sha256:" + new string('a', 64), current.ProjectionVersion, current.CapturedUtc, current.BundleDigest),
+            SIL.Motif.Contract.MotifJson.CreateOptions());
+        using (var database = OpenDatabase(seeded.FwDataPath))
+        {
+            using var connection = database.OpenConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = "UPDATE Assessments SET BaselineToken = $token";
+            command.Parameters.AddWithValue("$token", earlier);
+            command.ExecuteNonQuery();
+            if (bound)
+                new SIL.Motif.Worker.Store.BeforeAssessmentBindingRepository(database).BindAll(
+                    trial.AssessmentIds.ToArray(), current.SemanticIdentity);
+        }
+
+        var next = AssessWords(seeded, parser, root, limits, "balay", "ba", "tao");
+
+        Assert.Equal(bound ? new ParseReuseReport(2, 1, null) : new ParseReuseReport(0, 3, "no earlier before-evidence for this grammar"),
+            next.ParseReuse);
+        Assert.Equal(bound ? ["tao"] : ["ba", "balay", "tao"], ParsedWordsOf(seeded, next));
+    }
+
+    [Fact]
+    public void TheGateJoinKeepsAWholeRunForAShorterListAndCountsWordsNoRunHolds()
+    {
+        using var seeded = NewSeededScratch();
+        var (parser, root, limits) = PartialFixture("gate-join", "balay", "ba", "tao");
+        var wide = AssessWords(seeded, parser, root, limits, "balay", "ba");
+        var repository = OpenRepository(seeded.FwDataPath);
+        var before = repository.Get(wide.Measurements.Single(item => item.Kind == "Correctness").AssessmentId);
+        AssessmentRecord Candidate(params string[] words) => repository.Get(Assert.IsType<AssessCommandResponse>(
+            AssessCommand.AssessWithLimits(new AssessRequest(seeded.FwDataPath, new SelectionRequest(false, [], words, false, null)),
+                root, parser, null, CancellationToken.None, limits, reuseBefore: false).Value)
+            .Measurements.Single(item => item.Kind == "Correctness").AssessmentId);
+
+        var shorter = SIL.Motif.Commands.Assess.BeforeEvidenceMerge.MergeCorrectness([before], Candidate("ba"), out var none);
+        Assert.NotNull(shorter);
+        Assert.Equal(0, none);
+        Assert.Equal(["ba"], shorter!.Words!.Select(word => word.Word));
+
+        var longer = SIL.Motif.Commands.Assess.BeforeEvidenceMerge.MergeCorrectness([before], Candidate("balay", "ba", "tao"), out var missing);
+        Assert.NotNull(longer);
+        Assert.Equal(1, missing);
     }
 
     private (string Parser, AssessRequest Request, string Root) NetFixture(SeededScratch seeded, string name)

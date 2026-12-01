@@ -124,9 +124,9 @@ public static class ProposalDifferenceCommands
                     "The Trial recorded no ParseTime Assessment, so there are no parses to compare.");
             var after = assessments.GetSelected(afterId);
             var recorded = (input.BaselineAssessmentIds ?? []).Select(assessments.GetSelected).ToArray();
-            var before = recorded.FirstOrDefault(record =>
+            var before = BeforeEvidenceMerge.Merge(recorded.Where(record =>
                 record.Kind == AssessmentKinds.ParseTime && record.Assessor == after.Assessor &&
-                BeforeAssessmentReuse.MatchesBaseline(database, record, after));
+                BeforeAssessmentReuse.MatchesBaseline(database, record, after)).ToArray(), after);
             var noBefore = NoBeforeMessage(recorded, before, after);
             if (noBefore is not null)
                 return Refuse("difference.no-before", FailureReason.Refused, noBefore);
