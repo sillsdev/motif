@@ -86,7 +86,7 @@ inspect both stores before continuing. Reload alone is not proof of recovery aft
 
 ### D6. Writing-system authoring and extension stay within the normal workflow
 
-`compose-set-character-class` stages a Draft; Dry Run, Trial and Apply do the rest. The advanced AI Draft tool is
+`compose-set-character-class` stages a Draft; Dry Run, Trial and Apply do the rest. The assistant Draft tool is
 `motif_set_character_class`; it never Applies. Record intent/rationale as an operation and effects in the Applied
 Log, with no second writing-system store. `project word-forming` remains the direct HumanOnly setup command for
 adding word-forming characters, now using the same save path. Only a Proposal moves a character back to punctuation.

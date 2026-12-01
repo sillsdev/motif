@@ -1,6 +1,6 @@
 # Try a Word diagnostic JSON: guide for people and AI
 
-This page describes the producer diagnostic accepted by Motif, not the cost-free projection exported in a Handoff. Motif reads only `schema` `pangloss.trace-details` with `schemaVersion` 7. Older and unknown future schemas are refused; update Motif and PanGloss together. PanGloss produces this document only for an explicitly requested, single-word JSON trace:
+This page describes the producer diagnostic accepted by Motif, not a cost-free projection of it. Motif reads only `schema` `pangloss.trace-details` with `schemaVersion` 7. Older and unknown future schemas are refused; update Motif and PanGloss together. PanGloss produces this document only for an explicitly requested, single-word JSON trace:
 
 ```text
 pangloss parse grammar.json word --trace=word.trace.json --json --trace-details

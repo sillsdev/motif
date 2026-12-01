@@ -57,7 +57,7 @@ public sealed class RefusedWordsWalkthroughTests(PristineProjectFixture pristine
         {
             AvaloniaHeadlessFixture.RunUntilComplete(async () =>
             {
-                using var walkthrough = new WalkthroughWindow(root, projectPath, Path.Combine(root, "handoff"));
+                using var walkthrough = new WalkthroughWindow(root, projectPath);
                 SetupWalkthroughActions.SelectProject(walkthrough, projectPath);
                 SetupWalkthroughActions.CaptureBaselineAndWaitForSetup(walkthrough, 0, WalkthroughSteps.Remaining(deadline));
                 SetupWalkthroughActions.ClickSetupButton(walkthrough, SIL.Motif.App.MotifAppStrings.SetupNextTexts);
@@ -86,20 +86,6 @@ public sealed class RefusedWordsWalkthroughTests(PristineProjectFixture pristine
                     CancellationToken.None);
                 Assert.True(timing.Succeeded, timing.Refusal?.Message);
                 Assert.Equal(3, timing.Value!.Words.Count(word => word.Completion == TimingCompletion.Refused));
-
-                walkthrough.ShowPage(WorkspacePage.Settings);
-                walkthrough.Click("Write the AI Handoff folder");
-                var handoff = workspace.PageModel<SettingsPageModel>().Handoff.Handoff;
-                walkthrough.WaitUntil(() => handoff.State is RunState.Completed or RunState.Refused,
-                    WalkthroughSteps.Remaining(deadline), "the Handoff did not finish");
-                Assert.Equal(RunState.Completed, handoff.State);
-                using var records = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "handoff", "parse-results.json")));
-                Assert.Equal(3, records.RootElement.EnumerateArray().Count(word => word.GetProperty("outcome").GetString() == "refused"));
-                var accented = records.RootElement.EnumerateArray().Single(word => word.GetProperty("word").GetString() == "fenêtre");
-                Assert.Contains("phonemes", accented.GetProperty("refusal").GetProperty("reason").GetString());
-                using var chosenTexts = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "handoff", "texts.json")));
-                Assert.Empty(chosenTexts.RootElement.EnumerateArray());
-                Assert.Contains("empty array", handoff.PastedHeader);
 
                 var page = workspace.Context.WordTraceSession;
                 page.Trace.WordToTry = "chats";

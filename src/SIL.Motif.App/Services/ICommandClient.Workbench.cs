@@ -97,7 +97,7 @@ public partial interface ICommandClient
         SIL.Motif.Commands.Requests.WaitForJobRequest request,
         IProgress<SIL.Motif.Contract.Jobs.JobStatusResponse>? progress, CancellationToken cancellationToken);
 
-    /// <summary>Reads what Motif has done with a project: Baselines captured, Assessments run, Handoffs written.</summary>
+    /// <summary>Reads what Motif has done with a project: Baselines captured, Assessments run.</summary>
     Task<CommandOutcome<ProjectHistoryResponse>> GetProjectHistoryAsync(
         ProjectHistoryRequest request, CancellationToken cancellationToken);
 

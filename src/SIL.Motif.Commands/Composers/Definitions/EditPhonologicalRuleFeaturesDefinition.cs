@@ -26,7 +26,7 @@ internal sealed class EditPhonologicalRuleFeaturesDefinition : ComposerDefinitio
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_edit_phonological_rule_features");
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_edit_phonological_rule_features");
 
     /// <inheritdoc />
     public override EditPhonologicalRuleFeaturesIntent Parse(JsonElement authored) =>

@@ -48,7 +48,7 @@ public sealed class ProjectSwitchTests
         var selection = new SelectionViewModel(commands);
         var workspace = new WorkspaceShellViewModel(
             new ProjectViewModel(commands, projectPicker), new BaselineViewModel(commands), selection,
-            new AssessViewModel(commands, selection), new FakeFolderPicker(), new FakeDragSource(), commands);
+            new AssessViewModel(commands, selection), commands);
         return new WorkspaceParts(fake, projectPicker, workspace);
     }
 
@@ -445,11 +445,6 @@ public sealed class ProjectSwitchTests
     {
         var parts = NewWorkspace();
         await OpenProjectAsync(parts.Workspace, ProjectA);
-        var handoff = parts.Workspace.PageModel<SettingsPageModel>().Handoff.Handoff;
-        handoff.UseWords(["from-a"]);
-        handoff.CoverageText = "Covers A";
-        handoff.LatestAssessmentAt = DateTimeOffset.UtcNow;
-        handoff.WrittenAt = DateTimeOffset.UtcNow;
         var tryWord = parts.Workspace.Context.WordTraceSession;
         tryWord.Trace.WordToTry = "from-a";
         var texts = parts.Workspace.PageModel<TextsPageModel>();
@@ -462,10 +457,6 @@ public sealed class ProjectSwitchTests
 
         await OpenProjectAsync(parts.Workspace, ProjectB);
 
-        Assert.Null(handoff.ChosenWords);
-        Assert.Null(handoff.CoverageText);
-        Assert.Null(handoff.LatestAssessmentAt);
-        Assert.Null(handoff.WrittenAt);
         Assert.Equal(string.Empty, tryWord.Trace.WordToTry);
         Assert.Equal(string.Empty, texts.Words.SearchText);
         Assert.Null(texts.Words.StatusFilter);
@@ -662,17 +653,6 @@ public sealed class ProjectSwitchTests
             Task.FromResult<string?>(null);
     }
 
-    private sealed class FakeFolderPicker : IHandoffFolderPicker
-    {
-        public Task<string?> PickFolderAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<string?>(null);
-    }
 
-    private sealed class FakeDragSource : IFileDragSource
-    {
-        public Task<DragDropEffects> StartDragAsync(
-            PointerPressedEventArgs trigger, IReadOnlyList<string> filePaths, DragDropEffects allowedEffects) =>
-            Task.FromResult(DragDropEffects.None);
-    }
 
 }

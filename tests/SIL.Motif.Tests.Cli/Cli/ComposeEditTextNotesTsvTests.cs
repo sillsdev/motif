@@ -21,8 +21,8 @@ public sealed class ComposeEditTextNotesTsvTests : IDisposable
     {
         var tsv = Path.Combine(_root, "notes.tsv");
         await File.WriteAllTextAsync(tsv, "Tracking\t1\tx\n");
-        var start = CliProcess.CreateStartInfoWithAdvancedAiModePath(Path.Combine(_root, "worker"), null,
-            developerCommands: false, Path.Combine(_root, "advanced-ai-mode.json"),
+        var start = CliProcess.CreateStartInfo(Path.Combine(_root, "worker"), null,
+            developerCommands: false,
             "compose-edit-text-notes", "--project", Path.Combine(_root, "none.fwdata"), "--draft", "d",
             "--intent", "{}", "--notes-tsv", tsv, "--json");
         var run = await CliProcess.RunAsync(start);

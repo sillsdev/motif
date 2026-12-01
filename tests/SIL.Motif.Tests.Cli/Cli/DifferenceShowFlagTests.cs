@@ -2,7 +2,6 @@ using SIL.Motif.Cli;
 using SIL.Motif.Cli.Rendering;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
-using SIL.Motif.Commands.Preferences;
 using SIL.Motif.Worker;
 using Xunit;
 
@@ -40,12 +39,9 @@ public sealed class DifferenceShowFlagTests
         Directory.CreateDirectory(workerRoot);
         try
         {
-            var preferencePath = Path.Combine(workerRoot, "advanced-ai-mode.json");
-            new FileAdvancedAiModePreferenceStore(preferencePath).SetEnabled(true);
             var environment = new Dictionary<string, string?>(StringComparer.Ordinal)
             {
                 [RunnerOptions.RootVariable] = workerRoot,
-                [FileAdvancedAiModePreferenceStore.PathEnvironmentVariable] = preferencePath,
             };
             using var output = new StringWriter();
             using var error = new StringWriter();

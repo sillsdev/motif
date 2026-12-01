@@ -7,6 +7,6 @@
   "usage": [
     "Usage: motif phonology-examples save --project \u003Cfwdata\u003E --file \u003Cexamples.json\u003E [--json]"
   ],
-  "surface": "AdvancedAi",
+  "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/phonology-examples-save/"
 }

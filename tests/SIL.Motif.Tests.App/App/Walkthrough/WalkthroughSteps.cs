@@ -38,7 +38,6 @@ internal static class WalkthroughSteps
         walkthrough.SkipSetup();
         Assert.False(walkthrough.Workspace.Context.Setup?.IsOpen);
         Assert.False(walkthrough.Workspace.Context.Setup?.CanRunDefaultSelection);
-        Assert.False(walkthrough.Workspace.PageModel<SettingsPageModel>().Handoff.Handoff.RunCommand.CanExecute(null));
         walkthrough.WaitUntil(
             () => walkthrough.ProjectSwitchEnabled,
             TimeSpan.FromSeconds(10), "the Project menu did not re-enable after setup closed",

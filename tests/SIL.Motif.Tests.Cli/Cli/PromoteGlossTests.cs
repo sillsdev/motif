@@ -82,7 +82,6 @@ public sealed class PromoteGlossTests : IDisposable
         Assert.True(NewDraft(_fwDataPath, ProductVersion, "cited", null).Succeeded);
 
         var start = CliProcess.CreateStartInfo(_workerRoot, null, developerCommands: true);
-        CliProcess.EnableAdvancedAiMode(start, _workerRoot);
         start.Environment[CommandSurfacePolicy.AutonomousEnvironmentVariable] = "1";
         var result = CliInProcess.Run(start,
             "promote-gloss", "--project", _fwDataPath, "--draft", "cited", "--target", CanonicalId.Mint().Value,

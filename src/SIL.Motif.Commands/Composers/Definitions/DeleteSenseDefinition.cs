@@ -24,7 +24,7 @@ internal sealed class DeleteSenseDefinition : ComposerDefinition<DeleteSenseInte
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_delete_sense", AgentTool: false);
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_delete_sense", AgentTool: false);
 
     /// <inheritdoc />
     public override DeleteSenseIntent Parse(JsonElement authored) => DeleteSenseIntentParser.Parse(authored);

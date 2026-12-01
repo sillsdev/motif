@@ -27,7 +27,6 @@ public sealed class PostApplyBaselineRefreshTests(PristineProjectFixture pristin
         {
             var start = CliProcess.Start(options, arguments);
             start.Environment[CommandSurfacePolicy.DeveloperCommandsEnvironmentVariable] = "1";
-            CliProcess.EnableAdvancedAiMode(start, root);
             var result = arguments[0] is "dry-run" or "apply"
                 ? await CliProcess.RunAsync(start)
                 : SIL.Motif.Tests.TestFixtures.CliInProcess.Run(start, arguments);

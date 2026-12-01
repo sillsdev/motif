@@ -1,6 +1,6 @@
 # Settings
 
-Open **Settings** from the bottom of the left navigation rail, or choose **Tools → Options…**. Settings changes how Motif looks. It also holds the keyboard shortcut list, project parsing limits, grammar-check defaults, assistant access, problem reports and version information. **Help → Help Topics** opens guidance for the current page. Display choices are remembered for this user on this computer; a project's parsing limits are saved with that project's [Default Selection](term:default-selection).
+Open **Settings** from the bottom of the left navigation rail, or choose **Tools → Options…**. Settings changes how Motif looks. It also holds the keyboard shortcut list, project parsing limits, grammar-check defaults, problem reports and version information. **Help → Help Topics** opens guidance for the current page. Display choices are remembered for this user on this computer; a project's parsing limits are saved with that project's [Default Selection](term:default-selection).
 
 Settings opens as a page. **Back** returns to the page you were using; Escape does the same after handling any field edit. The section navigator is the page's side panel and collapses in a narrow window. Select **Settings** again to open it, then choose a section or collapse the side bar to use the page's full width. [The Motif window](guide:the-window) describes how the panels fold away and return.
 
@@ -36,17 +36,9 @@ Default Proposal Checks sets how thorough Motif's grammar check is when it runs 
 
 The choice is remembered for this user on this computer and applies to the next grammar check. Results already shown keep the choice they were checked with. The command line's [Check a grammar](cmd:grammar%20check) accepts `--stored-analyses` to override it for one run.
 
-## AI Handoff
-
-Turn on **Show Hand Off by Copying Files** in **Display** to show the AI Handoff controls in Settings. When you request a Handoff for selected words, Motif opens those controls with the words selected. Choose the write action yourself and read the data-sensitivity notice before you share the files. See [AI Handoff](guide:ai-handoff).
-
 ## Keyboard Shortcuts
 
 This section lists every shortcut. Type in the search box to narrow the list. [Keyboard shortcuts](guide:keyboard-shortcuts) shows the same table.
-
-## Assistant Access
-
-**Assistant Access** has one switch, **Let Assistants Use Motif's Tools**. It lets assistants such as Claude Desktop use Motif's tools through the MCP. See [Connect an assistant](guide:ai-assistants).
 
 ## Writing Systems
 

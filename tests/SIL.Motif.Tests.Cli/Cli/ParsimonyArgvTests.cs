@@ -2,7 +2,6 @@ using SIL.Motif.Commands.Baselines;
 using System.Diagnostics;
 using System.Text.Json;
 using SIL.Motif.Commands;
-using SIL.Motif.Commands.Preferences;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Commands;
@@ -24,7 +23,6 @@ public sealed class ParsimonyArgvTests : IDisposable
         Guid.NewGuid().ToString("N"));
     private readonly string _workerRoot;
     private readonly string _project;
-    private readonly string _preferencePath;
 
     public ParsimonyArgvTests(PristineProjectFixture pristine)
     {
@@ -32,7 +30,6 @@ public sealed class ParsimonyArgvTests : IDisposable
         Directory.CreateDirectory(_root);
         _workerRoot = Path.Combine(_root, "worker");
         _project = Path.Combine(_root, "sample.fwdata");
-        _preferencePath = Path.Combine(_root, "advanced-ai-mode.json");
         File.WriteAllText(_project, "<languageproject/>");
     }
 
@@ -46,11 +43,10 @@ public sealed class ParsimonyArgvTests : IDisposable
     [Fact]
     public async Task TheGrammarGroupCapturesItsOwnBaselineAndReportsItsMeasures()
     {
-        new FileAdvancedAiModePreferenceStore(_preferencePath).SetEnabled(true);
         var project = _pristine.CopyProjectFile();
         var parserPath = FactsParser();
 
-        var result = await CliProcess.RunAsync(StartWithParser(_preferencePath, parserPath,
+        var result = await CliProcess.RunAsync(StartWithParser(parserPath,
             "parsimony", "--project", project, "--group", "grammar", "--json"));
 
         Assert.True(result.ExitCode == 0, result.Error + result.Output);
@@ -65,11 +61,10 @@ public sealed class ParsimonyArgvTests : IDisposable
     [Fact]
     public async Task StatusForAProposalNoTrialHasRunReadsNotYetRunAndQueuesNothing()
     {
-        new FileAdvancedAiModePreferenceStore(_preferencePath).SetEnabled(true);
         var project = _pristine.CopyProjectFile();
         var proposal = CanonicalId.Mint("proposal/").Value;
 
-        var result = await CliProcess.RunAsync(StartWithParser(_preferencePath, FactsParser(),
+        var result = await CliProcess.RunAsync(StartWithParser(FactsParser(),
             "parsimony", "status", "--project", project, "--proposal", proposal, "--json"));
 
         Assert.True(result.ExitCode == 0, result.Error + result.Output);
@@ -84,24 +79,23 @@ public sealed class ParsimonyArgvTests : IDisposable
     [Fact]
     public async Task AllWithoutAParsimonySelectionRunsTheGrammarGroupAndSaysOnceHowToChooseTexts()
     {
-        new FileAdvancedAiModePreferenceStore(_preferencePath).SetEnabled(true);
         var project = _pristine.CopyProjectFile();
         var parserPath = FactsParser();
 
-        var result = await CliProcess.RunAsync(StartWithParser(_preferencePath, parserPath,
+        var result = await CliProcess.RunAsync(StartWithParser(parserPath,
             "parsimony", "--project", project, "--group", "all"));
 
         Assert.True(result.ExitCode == 0, result.Error + result.Output);
         Assert.Equal(1, result.Output.Split(ParsimonyCommands.TextGroupSkippedNote).Length - 1);
         Assert.Contains("selection set-parsimony", result.Output, StringComparison.Ordinal);
 
-        var text = await CliProcess.RunAsync(StartWithParser(_preferencePath, parserPath,
+        var text = await CliProcess.RunAsync(StartWithParser(parserPath,
             "parsimony", "--project", project, "--group", "text", "--json"));
         Assert.NotEqual(0, text.ExitCode);
         Assert.Contains("parsimony.parsimony-selection-not-configured", text.Output + text.Error,
             StringComparison.Ordinal);
 
-        var clash = await CliProcess.RunAsync(StartWithParser(_preferencePath, parserPath,
+        var clash = await CliProcess.RunAsync(StartWithParser(parserPath,
             "parsimony", "--project", project, "--group", "grammar", "--evidence-scope", "project-approved"));
         Assert.NotEqual(0, clash.ExitCode);
     }
@@ -109,13 +103,12 @@ public sealed class ParsimonyArgvTests : IDisposable
     [Fact]
     public async Task MeasureAllWaitStoresOneReportPerMeasureOnOneBundleAndReturnsThemAsJson()
     {
-        new FileAdvancedAiModePreferenceStore(_preferencePath).SetEnabled(true);
         var project = _pristine.CopyProjectFile();
         // Captured below the front end: the CLI verb also queues the Baseline prebuild, which these tests do not want.
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project), _workerRoot).Succeeded);
         var parserPath = FactsParser();
 
-        var result = await CliProcess.RunAsync(StartWithParser(_preferencePath, parserPath,
+        var result = await CliProcess.RunAsync(StartWithParser(parserPath,
             "parsimony", "--project", project, "--measure", "all", "--evidence-scope", "project-approved",
             "--wait", "--json"));
 
@@ -128,7 +121,7 @@ public sealed class ParsimonyArgvTests : IDisposable
         Assert.Equal(supported, set!.Reports.Select(report => Assert.Single(report.MeasureRuns).MeasureId));
         Assert.All(set.Reports, report => Assert.Equal(set.BundleId, report.Inputs.BundleId));
         Assert.Equal(new[] { "describe", "grammar-health" }, FakeParser.Invocations(parserPath));
-        var shown = await CliProcess.RunAsync(StartWithParser(_preferencePath, null,
+        var shown = await CliProcess.RunAsync(StartWithParser(null,
             "parsimony", "show", "--project", project, set.Reports[^1].ReportId, "--json"));
         Assert.Equal(0, shown.ExitCode);
     }
@@ -136,9 +129,8 @@ public sealed class ParsimonyArgvTests : IDisposable
     [Fact]
     public async Task MeasureAllIsRefusedForACandidateComparison()
     {
-        new FileAdvancedAiModePreferenceStore(_preferencePath).SetEnabled(true);
 
-        var result = await CliInProcess.RunAsync(StartWithParser(_preferencePath, null,
+        var result = await CliInProcess.RunAsync(StartWithParser(null,
             "parsimony", "--project", _project, "--dry-run", "job/none", "--measure", "all", "--json"));
 
         Assert.NotEqual(0, result.ExitCode);
@@ -148,12 +140,11 @@ public sealed class ParsimonyArgvTests : IDisposable
     [Fact]
     public async Task WaitStoresAndReturnsTheBaselineReportAsJson()
     {
-        new FileAdvancedAiModePreferenceStore(_preferencePath).SetEnabled(true);
         var project = _pristine.CopyProjectFile();
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project), _workerRoot).Succeeded);
 
         var parserPath = FactsParser();
-        var start = StartWithParser(_preferencePath, parserPath,
+        var start = StartWithParser(parserPath,
             "parsimony", "--project", project, "--measure", "P-adhoc-duplicate", "--evidence-scope",
             "project-approved", "--wait", "--json");
         var result = await CliProcess.RunAsync(start);
@@ -178,7 +169,7 @@ public sealed class ParsimonyArgvTests : IDisposable
         Assert.DoesNotContain(response.Findings,
             finding => finding.AttachesTo.Identity == "00000000-0000-0000-0000-000000000003");
 
-        var latest = await CliProcess.RunAsync(StartWithParser(_preferencePath, null,
+        var latest = await CliProcess.RunAsync(StartWithParser(null,
             "parsimony", "latest", "--project", project, "--json"));
         Assert.True(latest.ExitCode == 0, latest.Error + latest.Output);
         var named = JsonSerializer.Deserialize<ParsimonyLatestReportResponse>(latest.Output,
@@ -187,7 +178,7 @@ public sealed class ParsimonyArgvTests : IDisposable
         Assert.Equal(response.Inputs.BundleId, named.BundleId);
         Assert.Equal(new[] { "describe", "grammar-health" }, FakeParser.Invocations(parserPath));
 
-        var activeView = StartWithParser(_preferencePath, Path.Combine(_root, "parser-not-installed"),
+        var activeView = StartWithParser(Path.Combine(_root, "parser-not-installed"),
             "parsimony", "view", "parsimony-active-findings", "--project", project, "--bundle",
             response.Inputs.BundleId, "--report", response.ReportId, "--limit", "1", "--json");
         var viewResult = await CliProcess.RunAsync(activeView);
@@ -204,7 +195,7 @@ public sealed class ParsimonyArgvTests : IDisposable
         Assert.NotNull(view.NextCursor);
         Assert.Equal(new[] { "describe", "grammar-health" }, FakeParser.Invocations(parserPath));
 
-        var show = StartWithParser(_preferencePath, Path.Combine(_root, "parser-now-absent"),
+        var show = StartWithParser(Path.Combine(_root, "parser-now-absent"),
             "parsimony", "show", "--project", project, response.ReportId, "--json");
         var shown = await CliProcess.RunAsync(show);
 
@@ -219,7 +210,7 @@ public sealed class ParsimonyArgvTests : IDisposable
             stored.Findings.Select(finding => finding.FindingId));
         Assert.Equal(new[] { "describe", "grammar-health" }, FakeParser.Invocations(parserPath));
 
-        var parserCaseView = StartWithParser(_preferencePath, Path.Combine(_root, "parser-now-absent"),
+        var parserCaseView = StartWithParser(Path.Combine(_root, "parser-now-absent"),
             "parsimony", "view", "parser-cases", "--project", project, "--bundle",
             response.Inputs.BundleId, "--report", response.ReportId, "--json");
         var viewed = await CliProcess.RunAsync(parserCaseView);
@@ -238,8 +229,7 @@ public sealed class ParsimonyArgvTests : IDisposable
     [Fact]
     public async Task ParsimonyCommandReachesProjectValidationWhenAssistantToolsAreOff()
     {
-        new FileAdvancedAiModePreferenceStore(_preferencePath).SetEnabled(false);
-        var start = StartWithParser(_preferencePath, "missing-pangloss",
+        var start = StartWithParser("missing-pangloss",
             "parsimony", "--project", Path.Combine(_root, "missing.fwdata"), "--json");
 
         var result = await CliInProcess.RunAsync(start);
@@ -253,7 +243,6 @@ public sealed class ParsimonyArgvTests : IDisposable
     [Fact]
     public async Task ShowReadsTheStoredReportWhenNoParserIsAvailable()
     {
-        new FileAdvancedAiModePreferenceStore(_preferencePath).SetEnabled(true);
         var reportId = CanonicalId.Mint("report/").Value;
         var token = new BaselineToken("project", "sha256:" + new string('a', 64), "1",
             "2026-10-05T00:00:00Z", "sha256:" + new string('b', 64));
@@ -275,7 +264,7 @@ public sealed class ParsimonyArgvTests : IDisposable
         });
         Assert.True(saved.Succeeded);
 
-        var start = StartWithParser(_preferencePath, Path.Combine(_root, "parser-not-installed"),
+        var start = StartWithParser(Path.Combine(_root, "parser-not-installed"),
             "parsimony", "show", "--project", _project, reportId, "--json");
         var result = await CliInProcess.RunAsync(start);
 
@@ -327,17 +316,15 @@ public sealed class ParsimonyArgvTests : IDisposable
     [Fact]
     public async Task LatestRefusesWithNoReportYetOnAProjectWithoutOne()
     {
-        new FileAdvancedAiModePreferenceStore(_preferencePath).SetEnabled(true);
         var project = _pristine.CopyProjectFile();
 
-        var result = await CliInProcess.RunAsync(StartWithParser(_preferencePath, null,
+        var result = await CliInProcess.RunAsync(StartWithParser(null,
             "parsimony", "latest", "--project", project));
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains("No Parsimony Report yet.", result.Error + result.Output, StringComparison.Ordinal);
     }
 
-    private ProcessStartInfo StartWithParser(string preferencePath, string? parserPath, params string[] args) =>
-        CliProcess.CreateStartInfoWithAdvancedAiModePath(_workerRoot, parserPath, false,
-            preferencePath, args);
+    private ProcessStartInfo StartWithParser(string? parserPath, params string[] args) =>
+        CliProcess.CreateStartInfo(_workerRoot, parserPath, false, args);
 }

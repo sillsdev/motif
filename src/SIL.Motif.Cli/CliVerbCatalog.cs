@@ -505,7 +505,8 @@ public static class CliVerbCatalog
         new CliVerbDescriptor("Commands", "proposal trial", "proposal trial",
             new[] { "proposal trial --project <fwdata> <proposalId> [--job <id>|--report <id>] [--detail summary|failures|full] [--section <id>] [--flag <id>] [--cursor <c>] [--limit <n>] [--json]",
                 "proposal trial --project <fwdata> <proposalId> [--job <id>|--report <id>] --out <rows.jsonl> [--json]",
-                "proposal trial --project <fwdata> <proposalId> --latest [--json]" }),
+                "proposal trial --project <fwdata> <proposalId> --latest [--json]",
+                "proposal trial --project <fwdata> <proposalId> [--job <id>|--report <id>] --refresh-report [--expect-loss <file>] [--json]" }),
         new CliVerbDescriptor(
             "Project", "warnings", "warnings",
             new[] { "warnings --project <fwdata> [--proposal <id>] [--kind <code>] [--left-out] [--limit <1-200>] [--cursor <c>] [--json]" }),
@@ -638,13 +639,6 @@ public static class CliVerbCatalog
                 "holds text, kept unless --overwrite, or already equals the result) and fail (the converter gave nothing). --write stages the writes in the Draft; a person Applies.",
             }),
 
-        new CliVerbDescriptor(
-            "Handoff", "handoff", "handoff",
-            new[]
-            {
-                "handoff <project> --out <folder> --invocation <id> [--no-assess] [--json] OR " +
-                "motif handoff <project> --out <folder> --no-assess [--texts <id,…>] [--json]",
-            }),
 
         new CliVerbDescriptor(
             "Corpus", "add-corpus", "add-corpus",
@@ -667,7 +661,7 @@ public static class CliVerbCatalog
             "Corpus", "add-corpus-bundle", "add-corpus-bundle",
             new[]
             {
-                "add-corpus-bundle --project <fwdata> --bundle <path> [--json]   (the handoff a fetching tool writes)",
+                "add-corpus-bundle --project <fwdata> --bundle <path> [--json]   (the bundle a fetching tool writes)",
             }),
         new CliVerbDescriptor("Corpus", "corpus-paste", "corpus-paste",
             new[] { "corpus-paste --project <fwdata> --corpus <id> --doc <id> --title <title> --text <text> [--licence <text>] [--json]" }),

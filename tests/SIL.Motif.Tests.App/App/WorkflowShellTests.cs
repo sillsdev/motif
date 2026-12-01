@@ -29,7 +29,7 @@ namespace SIL.Motif.Tests.App;
 /// <summary>
 /// Pins the page shell as a headless platform can see it: one page's controls showing at a time, a sidebar
 /// entry that opens its page, the collapsed sidebar, the project menu, the freshness line, the one changes
-/// list, and the AI Handoff drag source that a keyboard can also reach. Also pins that no view names a Semi colour
+/// list. Also pins that no view names a Semi colour
 /// key: a view's colours come from Intent keys, which alias Semi roles in one place.
 /// </summary>
 [Collection(AvaloniaHeadlessCollection.Name)]
@@ -735,50 +735,6 @@ public sealed class WorkflowShellTests
         });
     }
 
-    [Fact]
-    public void PressingTheAllFilesButtonStartsADragOfEveryFileAndActivatingItFromTheKeyboardCopiesTheFolder()
-    {
-        string? clipboardText = null;
-        AvaloniaHeadlessFixture.RunUntilComplete(async () =>
-        {
-            var (workspace, window) = NewComposedWindow();
-            try
-            {
-                workspace.PageModel<SettingsPageModel>().Handoff.Handoff.Files.Add(new HandoffFileViewModel("handoff.md", @"C:\handoff\handoff.md"));
-                workspace.PageModel<SettingsPageModel>().Handoff.Handoff.Files.Add(new HandoffFileViewModel("grammar.json", @"C:\handoff\grammar.json"));
-                workspace.PageModel<SettingsPageModel>().Handoff.Handoff.OutputDirectory = @"C:\handoff";
-                workspace.PageModel<SettingsPageModel>().Handoff.Handoff.State = RunState.Completed;
-                SettingsTestAccess.Model(window).ShowHandoffByCopyingFiles = true;
-                workspace.CurrentPage = WorkspacePage.Settings;
-                window.Show();
-                window.UpdateLayout();
-
-                var button = window.GetVisualDescendants().OfType<Button>().Single(candidate =>
-                    AutomationProperties.GetAutomationId(candidate) == SIL.Motif.App.AutomationIds.DragAllHandoffFiles);
-                Assert.True(button.Focusable);
-                using var pointer = new Pointer(Pointer.GetNextFreeId(), PointerType.Mouse, isPrimary: true);
-                var press = new PointerPressedEventArgs(
-                    button, pointer, window, new Point(), 0, PointerPointProperties.None, KeyModifiers.None);
-                button.RaiseEvent(press);
-                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-
-                Assert.Equal([@"C:\handoff\handoff.md", @"C:\handoff\grammar.json"], DragSource.LastPaths);
-                Assert.True(press.Handled);
-
-                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                clipboardText = await window.Clipboard!.TryGetTextAsync();
-            }
-            finally
-            {
-                window.Close();
-            }
-        }, TimeSpan.FromSeconds(5));
-
-        Assert.Equal(@"C:\handoff", clipboardText);
-    }
-
-    private static readonly RecordingDragSource DragSource = new();
-
     private static Control Host(MainWindow window, string name) =>
         window.GetLogicalDescendants().OfType<Control>().SingleOrDefault(control => control.Name == name)
         ?? throw new InvalidOperationException($"No control named '{name}'.");
@@ -823,8 +779,7 @@ public sealed class WorkflowShellTests
             new BaselineViewModel(fake),
             selection,
             new AssessViewModel(fake, selection),
-            new NoFolderPicker(), DragSource,
-            fake, advancedAiModeEnabled: true);
+            fake);
     }
 
     private static (WorkspaceShellViewModel Workspace, MainWindow Window) NewComposedWindow() =>
@@ -839,8 +794,7 @@ public sealed class WorkflowShellTests
             new BaselineViewModel(fake),
             selection,
             new AssessViewModel(fake, selection),
-            new NoFolderPicker(), DragSource,
-            fake, clipboard: new AvaloniaClipboard(window), advancedAiModeEnabled: true);
+            fake, clipboard: new AvaloniaClipboard(window));
 
         window.Compose(workspace);
         workspace.Context.Diagnostics = true;
@@ -853,21 +807,5 @@ public sealed class WorkflowShellTests
             Task.FromResult<string?>(null);
     }
 
-    private sealed class NoFolderPicker : IHandoffFolderPicker
-    {
-        public Task<string?> PickFolderAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<string?>(null);
-    }
 
-    private sealed class RecordingDragSource : IFileDragSource
-    {
-        public IReadOnlyList<string>? LastPaths { get; private set; }
-
-        public Task<DragDropEffects> StartDragAsync(
-            PointerPressedEventArgs trigger, IReadOnlyList<string> filePaths, DragDropEffects allowedEffects)
-        {
-            LastPaths = filePaths;
-            return Task.FromResult(allowedEffects);
-        }
-    }
 }

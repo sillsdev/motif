@@ -238,7 +238,7 @@ public sealed class ToolSurfaceTests
         Assert.Equal(25, numeralEditors.Length);
         Assert.All(numeralEditors, command =>
         {
-            Assert.Equal(CommandSurface.AdvancedAi, command.Surface);
+            Assert.Equal(CommandSurface.Released, command.Surface);
             Assert.Equal(AgentClass.Draft, command.Agent);
             Assert.False(command.IsAgentTool);
             Assert.DoesNotContain(AgentTools.All, tool => tool.Requests.Contains(command.RequestType));
@@ -602,7 +602,7 @@ public sealed class ToolSurfaceTests
     {
         var tool = AgentTools.All.Single(tool => tool.Name == "motif_stats");
         var context = new ServerContext("unused.fwdata", "1.0", new SIL.Motif.Commands.NoRunnerLauncher(
-            new SIL.Motif.Commands.JobRunnerLaunchOptions("root", null)), new ActivityLog(), ToolProfile.Builtin, TextWriter.Null, advancedAiModeEnabled: true);
+            new SIL.Motif.Commands.JobRunnerLaunchOptions("root", null)), new ActivityLog(), ToolProfile.Builtin, TextWriter.Null);
         Assert.DoesNotContain(tool.InputSchema["required"]!.AsArray(), value => value!.GetValue<string>() == "assessmentId");
         var arguments = new JsonObject { ["output"] = "JsonRows",
             ["forwarded_arguments"] = new JsonArray("--json") };
@@ -731,7 +731,7 @@ public sealed class DetailedNaturalClassMemberToolTests(PristineProjectFixture p
         var defaultProfile = ToolProfile.Load("default");
         var context = new ServerContext(project.FwDataPath, "1.0",
             new NoRunnerLauncher(new JobRunnerLaunchOptions(managedRoot, null)), new ActivityLog(),
-            defaultProfile, TextWriter.Null, advancedAiModeEnabled: true);
+            defaultProfile, TextWriter.Null);
         var grammarTools = MotifMcpServer.Expose(defaultProfile);
         var fullTools = MotifMcpServer.Expose(ToolProfile.Load("full"));
         var grammar = await MotifMcpServer.CallAsync(context, grammarTools, "motif_grammar",
@@ -770,7 +770,7 @@ public sealed class DetailedNaturalClassMemberToolTests(PristineProjectFixture p
         var experimental = ToolProfile.Load("parsimony-experimental");
         var editContext = new ServerContext(project.FwDataPath, "1.0",
             new NoRunnerLauncher(new JobRunnerLaunchOptions(managedRoot, null)), new ActivityLog(),
-            experimental, TextWriter.Null, advancedAiModeEnabled: true);
+            experimental, TextWriter.Null);
         var experimentalTools = MotifMcpServer.Expose(experimental);
         var started = await MotifMcpServer.CallAsync(editContext, experimentalTools, "motif_start_proposal",
             Arguments(("project", project.FwDataPath), ("draft", "member-id-edit"), ("label", "Check a natural class member id"),

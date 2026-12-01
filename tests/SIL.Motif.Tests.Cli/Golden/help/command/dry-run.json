@@ -7,6 +7,6 @@
   "usage": [
     "Usage: motif dry-run --project \u003Cfwdata\u003E \u003CproposalId\u003E [--wait] [--json]"
   ],
-  "surface": "AdvancedAi",
+  "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/dry-run/"
 }

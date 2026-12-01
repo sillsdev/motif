@@ -81,7 +81,7 @@ public sealed class SidePanelRevealTests
     {
         AvaloniaHeadlessFixture.RunUntilComplete(async () =>
         {
-            var (workspace, window) = await PageScreenshots.OpenOverSampleData(parse: false, advancedAiModeEnabled: true);
+            var (workspace, window) = await PageScreenshots.OpenOverSampleData(parse: false);
             var settings = Settings(window);
             try
             {

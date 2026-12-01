@@ -579,7 +579,6 @@ internal enum TooltipScene
     Statistics,
     StatisticsObjects,
     Warnings,
-    Handoff,
     ReaderStaged,
     ListsStaged,
     WordCardWithoutOccurrence,
@@ -839,10 +838,6 @@ internal static class TooltipOwners
             control => control is HyperlinkButton && control.Classes.Contains("warningObjectLink")),
         new("diagnostics group rule code", "Views/Pages/DiagnosticsPage.axaml", "{Binding GroupCodeTip}", TooltipScene.Warnings,
             control => control is CopyableTextBlock && control.Classes.Contains("diagnosticGroupName")),
-        new("drag all files", "Views/HandoffPanel.axaml", "Drag into a chat. From the keyboard, press Enter to copy the folder path.",
-            TooltipScene.Handoff, control => control is Button { Name: "AllFilesButton" }),
-        new("question to copy", "Views/HandoffPanel.axaml", "Copy this question", TooltipScene.Handoff,
-            control => control is Button && control.Classes.Contains("handoffQuestion")),
     ];
 
     private static string? Name(Control control) => Avalonia.Automation.AutomationProperties.GetName(control);

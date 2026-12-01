@@ -204,7 +204,7 @@ public sealed class RecentProjectRowTests
     {
         var selection = new SelectionViewModel(fake);
         return new WorkspaceShellViewModel(new ProjectViewModel(fake, new ProjectPicker()), new BaselineViewModel(fake),
-            selection, new AssessViewModel(fake, selection), new FolderPicker(), new DragSource(), fake,
+            selection, new AssessViewModel(fake, selection), fake,
             uriLauncher: launcher);
     }
 
@@ -225,16 +225,5 @@ public sealed class RecentProjectRowTests
             Task.FromResult<string?>(null);
     }
 
-    private sealed class FolderPicker : IHandoffFolderPicker
-    {
-        public Task<string?> PickFolderAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<string?>(null);
-    }
 
-    private sealed class DragSource : IFileDragSource
-    {
-        public Task<DragDropEffects> StartDragAsync(
-            PointerPressedEventArgs trigger, IReadOnlyList<string> filePaths, DragDropEffects allowedEffects) =>
-            Task.FromResult(DragDropEffects.None);
-    }
 }

@@ -26,7 +26,7 @@ public sealed record CorpusDocumentAddedResponse(
     string? Licence);
 
 /// <summary>
-/// A whole handoff bundle ingested as a new Corpus. <see cref="DerivationRestrictions"/> and
+/// A whole corpus bundle ingested as a new Corpus. <see cref="DerivationRestrictions"/> and
 /// <see cref="AccuracyClaimsNote"/> are the same two prose lines <c>add-corpus-bundle</c> has always
 /// printed, computed once here from the bundle's recorded provenance.
 /// </summary>

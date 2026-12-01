@@ -64,19 +64,8 @@ public sealed class WindowFreshnessRuleTests
         fake.CurrentBaselineCompletesWith(new CurrentBaselineResponse(null, null, false));
         var selection = new SelectionViewModel(fake);
         return new WorkspaceContext(selection, new AssessViewModel(fake, selection), new ChangesViewModel(fake), fake,
-            new NoFolderPicker(), new NoDragSource(), new BaselineViewModel(fake));
+            new BaselineViewModel(fake));
     }
 
-    private sealed class NoFolderPicker : IHandoffFolderPicker
-    {
-        public Task<string?> PickFolderAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<string?>(null);
-    }
 
-    private sealed class NoDragSource : IFileDragSource
-    {
-        public Task<Avalonia.Input.DragDropEffects> StartDragAsync(Avalonia.Input.PointerPressedEventArgs trigger,
-            IReadOnlyList<string> filePaths, Avalonia.Input.DragDropEffects allowedEffects) =>
-            Task.FromResult(allowedEffects);
-    }
 }

@@ -192,7 +192,7 @@ internal sealed class SetOccurrenceApprovalDefinition : ComposerDefinition<SetOc
         Field.Flag("bulk"));
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_set_occurrence_approval");
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_set_occurrence_approval");
     /// <inheritdoc />
     public override ReplacementRule? Replaces { get; } = ReplacementRule.SameIdentity(authored =>
         authored.ValueKind == JsonValueKind.Object && authored.TryGetProperty("source", out var source) &&

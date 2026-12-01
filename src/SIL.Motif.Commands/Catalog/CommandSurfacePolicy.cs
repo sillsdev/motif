@@ -18,30 +18,25 @@ public sealed class CommandSurfacePolicy
     public const string AutonomousFlag = "--autonomous";
 
     /// <summary>Creates a policy with the supplied command opt-ins.</summary>
-    public CommandSurfacePolicy(
-        bool developerCommandsEnabled, bool advancedAiModeEnabled = false, bool autonomousEnabled = false)
+    public CommandSurfacePolicy(bool developerCommandsEnabled, bool autonomousEnabled = false)
     {
         DeveloperCommandsEnabled = developerCommandsEnabled;
-        AdvancedAiModeEnabled = advancedAiModeEnabled;
         AutonomousEnabled = autonomousEnabled;
     }
 
     /// <summary>Whether this policy exposes developer-only commands.</summary>
     public bool DeveloperCommandsEnabled { get; }
 
-    /// <summary>Whether Advanced AI mode commands are available.</summary>
-    public bool AdvancedAiModeEnabled { get; }
-
     /// <summary>Whether this policy exposes the Autonomous audience.</summary>
     public bool AutonomousEnabled { get; }
 
     /// <summary>
     /// Whether an AI agent may ever be offered something on <paramref name="surface"/> with <paramref name="agent"/>:
-    /// only the Advanced AI and Released surfaces, and never a human-only class. One definition serves commands
-    /// and typed composers alike.
+    /// only the Released surface, and never a human-only class. One definition serves commands and typed
+    /// composers alike.
     /// </summary>
     public static bool IsAgentEligible(CommandSurface surface, AgentClass agent) =>
-        surface is CommandSurface.AdvancedAi or CommandSurface.Released && agent != AgentClass.HumanOnly;
+        surface is CommandSurface.Released && agent != AgentClass.HumanOnly;
 
     /// <summary>Whether <paramref name="command"/> is available on this surface.</summary>
     public bool IsAvailable(CommandDescriptor command) =>
@@ -49,16 +44,14 @@ public sealed class CommandSurfacePolicy
         {
             CommandSurface.Released => true,
             CommandSurface.Developer => DeveloperCommandsEnabled,
-            CommandSurface.AdvancedAi => AdvancedAiModeEnabled,
             CommandSurface.Autonomous => AutonomousEnabled,
             _ => false,
         };
 
     /// <summary>Creates a policy from the already-read opt-in environment value.</summary>
     public static CommandSurfacePolicy FromEnvironment(
-        string? value, bool advancedAiModeEnabled = false, string? autonomousValue = null, bool autonomousFlag = false) =>
-        new(string.Equals(value, "1", StringComparison.Ordinal), advancedAiModeEnabled,
-            autonomousFlag || IsAutonomousValue(autonomousValue));
+        string? value, string? autonomousValue = null, bool autonomousFlag = false) =>
+        new(string.Equals(value, "1", StringComparison.Ordinal), autonomousFlag || IsAutonomousValue(autonomousValue));
 
     /// <summary>Whether an <c>MOTIF_AUTONOMOUS</c> value declares Autonomous: <c>1</c> or <c>true</c>.</summary>
     public static bool IsAutonomousValue(string? value) =>

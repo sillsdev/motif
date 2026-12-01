@@ -1,6 +1,6 @@
 {
   "name": "phonology",
-  "description": "Draft a sound system through semantic composers; Advanced AI mode integration required.",
+  "description": "Draft a sound system through semantic composers.",
   "tools": [
     {
       "tool": "motif_overview"

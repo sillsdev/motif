@@ -73,7 +73,7 @@ public sealed class WorkspaceRedesignContractTests
         var app = Path.Combine(root.FullName, "src", "SIL.Motif.App");
         string[] names =
         [
-            "OverviewPage", "TryAWordPage", "TimingPage", "WarningsPage", "ParsimonyPage", "AiHandoffPage",
+            "OverviewPage", "TryAWordPage", "TimingPage", "WarningsPage", "ParsimonyPage",
             "AssistantConnectionsPage", "OverviewInspector", "ReviewPanel", "ReviewInspector", "Inspector",
             "TryWordPanel", "TryWordAttemptInspector", "WarningsFilterPanel", "ProposalBarPanel", "ProposalViewSwitch",
             "CompareWordPresentationHost", "HeatCell", "OverviewShareBar", "TextsListsPanel",
@@ -84,7 +84,7 @@ public sealed class WorkspaceRedesignContractTests
             Assert.Empty(Directory.EnumerateFiles(Path.Combine(app, "Views"), name + ".cs", SearchOption.AllDirectories));
         }
         string[] models = ["OverviewPageModel", "TryWordPageModel", "TimingPageModel", "WarningsPageModel",
-            "ParsimonyPageModel", "AiHandoffPageModel", "AssistantConnectionsPageModel", "ReviewPageModel",
+            "ParsimonyPageModel", "AssistantConnectionsPageModel", "ReviewPageModel",
             "TextsListsViewModel", "OverviewSlowWord", "PageDelta", "ProposalPageNote", "ProposalViewScope"];
         foreach (var model in models)
             Assert.Empty(Directory.EnumerateFiles(Path.Combine(app, "ViewModels"), model + "*.cs"));

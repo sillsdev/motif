@@ -49,7 +49,7 @@ internal sealed class RetireAllomorphDefinition : ComposerDefinition<RetireAllom
         Field.Nested("display", RetirementShapes.Display));
 
     /// <inheritdoc />
-    public override ComposerExposure Exposure { get; } = new(CommandSurface.AdvancedAi, AgentClass.Draft,
+    public override ComposerExposure Exposure { get; } = new(CommandSurface.Released, AgentClass.Draft,
         InBatch: false, ToolName: "motif_retire_allomorph", HandWrittenTool: true);
 
     /// <inheritdoc />

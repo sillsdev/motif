@@ -94,7 +94,6 @@ public sealed class ProgressCapacityTests(PristineProjectFixture pristine, ITest
 
                 var start = CliProcess.CreateStartInfo(root, null, false,
                     "progress", "--project", path, "--detail", detail, "--json");
-                CliProcess.EnableAdvancedAiMode(start, root);
                 watch.Restart();
                 var cli = await CliProcess.RunAsync(start);
                 watch.Stop();

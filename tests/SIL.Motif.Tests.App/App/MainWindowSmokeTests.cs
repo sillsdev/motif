@@ -56,7 +56,7 @@ public sealed class MainWindowSmokeTests
     {
         AvaloniaHeadlessFixture.RunUntilComplete(async () =>
         {
-            var (workspace, window, _) = NewComposedWindow();
+            var (workspace, window) = NewComposedWindow();
             var finish = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var progress = workspace.Assess.Trace.ParseProgress;
             var running = progress.TrackAsync(() => finish.Task);
@@ -98,7 +98,7 @@ public sealed class MainWindowSmokeTests
         {
             var launcher = new RecordingParseLauncher();
             var clock = new SIL.Motif.Tests.TestFixtures.FixedClock(DateTimeOffset.UtcNow);
-            var (workspace, window, _) = NewComposedWindow(launcher: launcher, clock: clock);
+            var (workspace, window) = NewComposedWindow(launcher: launcher, clock: clock);
             var finish = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var progress = workspace.Assess.Trace.ParseProgress;
             var running = progress.TrackAsync(() => finish.Task);
@@ -147,7 +147,7 @@ public sealed class MainWindowSmokeTests
     {
         AvaloniaHeadlessFixture.RunUntilComplete(async () =>
         {
-            var (workspace, window, _) = NewComposedWindow();
+            var (workspace, window) = NewComposedWindow();
             workspace.Context.Diagnostics = true;
             workspace.CurrentPage = WorkspacePage.Diagnostics;
             try
@@ -203,7 +203,7 @@ public sealed class MainWindowSmokeTests
     {
         _avalonia.Invoke(() =>
         {
-            var (_, window, _) = NewComposedWindow();
+            var (_, window) = NewComposedWindow();
             try
             {
                 var topBar = Assert.IsType<Border>(window.FindInWindowOrWorkspace<Border>("TopBar"));
@@ -233,7 +233,7 @@ public sealed class MainWindowSmokeTests
     {
         AvaloniaHeadlessFixture.RunUntilComplete(async () =>
         {
-            var (workspace, window, _) = NewComposedWindow();
+            var (workspace, window) = NewComposedWindow();
             try
             {
                 await workspace.RefreshKnownProjectsAsync();
@@ -266,7 +266,7 @@ public sealed class MainWindowSmokeTests
     {
         _avalonia.Invoke(() =>
         {
-            var (workspace, window, _) = NewComposedWindow();
+            var (workspace, window) = NewComposedWindow();
             window.Width = 1280;
             try
             {
@@ -322,7 +322,7 @@ public sealed class MainWindowSmokeTests
     {
         _avalonia.Invoke(() =>
         {
-            var (workspace, window, _) = NewComposedWindow();
+            var (workspace, window) = NewComposedWindow();
             try
             {
                 window.Show();
@@ -350,7 +350,7 @@ public sealed class MainWindowSmokeTests
     {
         _avalonia.Invoke(() =>
         {
-            var (workspace, window, _) = NewComposedWindow();
+            var (workspace, window) = NewComposedWindow();
             try
             {
                 window.Show();
@@ -384,7 +384,7 @@ public sealed class MainWindowSmokeTests
     {
         _avalonia.Invoke(() =>
         {
-            var (workspace, window, _) = NewComposedWindow();
+            var (workspace, window) = NewComposedWindow();
             using var closer = window.CloseOnExit();
             workspace.Context.Diagnostics = true;
             window.EnsureAllPageViews();
@@ -403,8 +403,6 @@ public sealed class MainWindowSmokeTests
             Assert.Same(workspace.PageModel<TextsPageModel>().ResultsInText,
                 Assert.Single(window.GetLogicalDescendants().OfType<ResultsInTextPanel>()).InText);
             Assert.Same(workspace.PageModel<TextsPageModel>().Words, workspace.PageModel<WordsPageModel>().Words);
-            Assert.Contains(window.GetLogicalDescendants().OfType<HandoffPanel>(),
-                panel => ReferenceEquals(workspace.PageModel<SettingsPageModel>().Handoff.Handoff, panel.Handoff));
         });
     }
 
@@ -413,7 +411,7 @@ public sealed class MainWindowSmokeTests
     {
         _avalonia.Invoke(() =>
         {
-            var (_, window, _) = NewComposedWindow(PageScreenshots.FirstRunNotice());
+            var (_, window) = NewComposedWindow(PageScreenshots.FirstRunNotice());
             try
             {
                 window.Show();
@@ -436,7 +434,7 @@ public sealed class MainWindowSmokeTests
         _avalonia.Invoke(() =>
         {
             var notice = new TechDemoNoticeViewModel(new MemoryTechDemoNoticePreferences());
-            var (_, window, _) = NewComposedWindow(notice);
+            var (_, window) = NewComposedWindow(notice);
             try
             {
                 window.Show();
@@ -462,7 +460,7 @@ public sealed class MainWindowSmokeTests
         _avalonia.Invoke(() =>
         {
             var notice = new TechDemoNoticeViewModel(new MemoryTechDemoNoticePreferences());
-            var (_, window, _) = NewComposedWindow(notice);
+            var (_, window) = NewComposedWindow(notice);
             try
             {
                 window.Show();
@@ -495,7 +493,7 @@ public sealed class MainWindowSmokeTests
     {
         AvaloniaHeadlessFixture.RunUntilComplete(async () =>
         {
-            var (workspace, window, _) = NewComposedWindow();
+            var (workspace, window) = NewComposedWindow();
             try
             {
                 const string projectPath = @"C:\projects\aweti.fwdata";
@@ -593,7 +591,7 @@ public sealed class MainWindowSmokeTests
     {
         _avalonia.Invoke(() =>
         {
-            var (workspace, window, _) = NewComposedWindow();
+            var (workspace, window) = NewComposedWindow();
             try
             {
                 window.Width = 700;
@@ -622,7 +620,7 @@ public sealed class MainWindowSmokeTests
     {
         _avalonia.Invoke(() =>
         {
-            var (workspace, window, _) = NewComposedWindow();
+            var (workspace, window) = NewComposedWindow();
             try
             {
                 workspace.Context.Baseline = new SIL.Motif.App.ViewModels.WorkspaceBaseline(
@@ -665,7 +663,7 @@ public sealed class MainWindowSmokeTests
     {
         AvaloniaHeadlessFixture.RunUntilComplete(async () =>
         {
-            var (workspace, window, _) = NewComposedWindow();
+            var (workspace, window) = NewComposedWindow();
             try
             {
                 var fake = Assert.IsType<FakeCommandClient>(workspace.Context.Commands);
@@ -703,7 +701,7 @@ public sealed class MainWindowSmokeTests
     {
         _avalonia.Invoke(() =>
         {
-            var (workspace, window, _) = NewComposedWindow();
+            var (workspace, window) = NewComposedWindow();
             using var closer = window.CloseOnExit();
             workspace.Context.Diagnostics = true;
             window.Show();
@@ -731,7 +729,7 @@ public sealed class MainWindowSmokeTests
     {
         _avalonia.Invoke(() =>
         {
-            var (workspace, window, _) = NewComposedWindow();
+            var (workspace, window) = NewComposedWindow();
             try
             {
                 workspace.Context.Diagnostics = true;
@@ -779,7 +777,7 @@ public sealed class MainWindowSmokeTests
     {
         AvaloniaHeadlessFixture.RunUntilComplete(async () =>
         {
-            var (workspace, window, _) = NewComposedWindow();
+            var (workspace, window) = NewComposedWindow();
             var fake = (FakeCommandClient)workspace.Context.Commands;
             var card = new ProposalCard("p/one", "One", "proposed", ProposalGroup.WaitingForYou, false, [],
                 TrialStanding.NotTried, null, []);
@@ -835,7 +833,7 @@ public sealed class MainWindowSmokeTests
     {
         AvaloniaHeadlessFixture.RunUntilComplete(async () =>
         {
-            var (workspace, window, _) = NewComposedWindow();
+            var (workspace, window) = NewComposedWindow();
             var fake = (FakeCommandClient)workspace.Context.Commands;
             var warning = new GrammarWarning(
                 GrammarDiagnosticLevel.Warning, "Entry",
@@ -1012,14 +1010,12 @@ public sealed class MainWindowSmokeTests
     {
         _avalonia.Invoke(() =>
         {
-            var (workspace, window, _) = NewComposedWindow();
+            var (workspace, window) = NewComposedWindow();
             using var closer = window.CloseOnExit();
             ((IProgress<AssessmentProgress>)workspace.Assess).Report(
                 new AssessmentProgress(AssessmentStage.Parsing, 1, 2, "Parsing the Selection..."));
             workspace.Assess.Refusal = new Refusal(
                 "assess.parser-unavailable", FailureReason.Refused, "PanGloss is not built.");
-            workspace.PageModel<SettingsPageModel>().Handoff.Handoff.Refusal = new Refusal(
-                "handoff.cancelled", FailureReason.Cancelled, "The Handoff run was cancelled.");
 
             var application = Application.Current!;
             var exception = Record.Exception(() =>
@@ -1038,7 +1034,7 @@ public sealed class MainWindowSmokeTests
     {
         AvaloniaHeadlessFixture.RunUntilComplete(async () =>
         {
-            var (workspace, window, _) = NewComposedWindow();
+            var (workspace, window) = NewComposedWindow();
             try
             {
                 var fake = Assert.IsType<FakeCommandClient>(workspace.Context.Commands);
@@ -1185,7 +1181,7 @@ public sealed class MainWindowSmokeTests
     {
         AvaloniaHeadlessFixture.RunUntilComplete(async () =>
         {
-            var (workspace, window, _) = NewComposedWindow();
+            var (workspace, window) = NewComposedWindow();
             try
             {
                 var page = workspace.PageModel<TextsPageModel>();
@@ -1264,39 +1260,11 @@ public sealed class MainWindowSmokeTests
     }
 
     [Fact]
-    public void HandoffKeepsTheRequestedWordsInSettings()
-    {
-        AvaloniaHeadlessFixture.RunUntilComplete(async () =>
-        {
-            var (workspace, window, _) = NewComposedWindow();
-            ((FakeCommandClient)workspace.Context.Commands).CurrentBaselineCompletesWith(
-                new CurrentBaselineResponse(null, null, false));
-            try
-            {
-                await workspace.SetProjectAsync(@"C:\projects\one.fwdata", captureFreshProject: false);
-                window.Show();
-                workspace.Context.HandOff(["dogs", "cats"]);
-                PageScreenshots.Settle(window);
-                Assert.Equal(WorkspacePage.Settings, workspace.CurrentPage);
-                var handoff = workspace.PageModel<SettingsPageModel>().Handoff.Handoff;
-                Assert.Equal(["dogs", "cats"], handoff.ChosenWords);
-                Assert.Contains(window.GetLogicalDescendants().OfType<HandoffPanel>(), panel =>
-                    ReferenceEquals(panel.Handoff, handoff));
-            }
-            finally
-            {
-                window.Close();
-                await workspace.DisposeAsync();
-            }
-        }, TimeSpan.FromSeconds(30));
-    }
-
-    [Fact]
     public void ClickingAddWordsHeaderOpensThePastedWordsInput()
     {
         _avalonia.Invoke(() =>
         {
-            var (workspace, window, _) = NewComposedWindow();
+            var (workspace, window) = NewComposedWindow();
             try
             {
                 workspace.CurrentPage = WorkspacePage.Texts;
@@ -1330,7 +1298,7 @@ public sealed class MainWindowSmokeTests
     {
         _avalonia.Invoke(() =>
         {
-            var (workspace, window, _) = NewComposedWindow();
+            var (workspace, window) = NewComposedWindow();
             try
             {
                 workspace.CurrentPage = WorkspacePage.Texts;
@@ -1359,7 +1327,7 @@ public sealed class MainWindowSmokeTests
     {
         _avalonia.Invoke(() =>
         {
-            var (workspace, window, _) = NewComposedWindow();
+            var (workspace, window) = NewComposedWindow();
             try
             {
                 workspace.Context.OpenPage(WorkspacePage.Texts);
@@ -1391,71 +1359,11 @@ public sealed class MainWindowSmokeTests
     }
 
     [Fact]
-    public void CompletedHandoffShowsAccessibleFileTiles()
-    {
-        _avalonia.Invoke(() =>
-        {
-            var (workspace, window, dragSource) = NewComposedWindow();
-            try
-            {
-                var files = new[]
-                {
-                    new HandoffFileViewModel("handoff.md", @"C:\handoff\handoff.md"),
-                    new HandoffFileViewModel("grammar.json", @"C:\handoff\grammar.json"),
-                    new HandoffFileViewModel("parse-results.json", @"C:\handoff\parse-results.json"),
-                };
-                foreach (var file in files) workspace.PageModel<SettingsPageModel>().Handoff.Handoff.Files.Add(file);
-                workspace.PageModel<SettingsPageModel>().Handoff.Handoff.State = RunState.Completed;
-                SettingsTestAccess.Model(window).ShowHandoffByCopyingFiles = true;
-                workspace.CurrentPage = WorkspacePage.Settings;
-
-                window.Show();
-                window.ApplyTemplate();
-                window.UpdateLayout();
-
-                var panel = Assert.Single(window.GetLogicalDescendants().OfType<HandoffPanel>(),
-                    item => item.IsEffectivelyVisible);
-                var tiles = panel.GetLogicalDescendants().OfType<Border>()
-                    .Where(tile => AutomationProperties.GetName(tile)?.StartsWith("Drag ", StringComparison.Ordinal)
-                        == true)
-                    .ToList();
-                Assert.Equal(files.Length, tiles.Count);
-                foreach (var file in files)
-                    Assert.Contains(tiles, tile => AutomationProperties.GetName(tile) == file.DragAccessibleName);
-
-                Assert.Contains(panel.GetLogicalDescendants().OfType<Button>(), button =>
-                    AutomationProperties.GetAutomationId(button) == AutomationIds.DragAllHandoffFiles && button.Focusable);
-                var handoffNames = panel.GetLogicalDescendants()
-                    .OfType<Control>()
-                    .Select(control => AutomationProperties.GetName(control))
-                    .OfType<string>()
-                    .Where(name => name.Contains("Handoff", StringComparison.Ordinal));
-                Assert.All(handoffNames, name => Assert.True(name.Contains("AI Handoff", StringComparison.Ordinal), name));
-                Assert.Contains(window.GetLogicalDescendants().OfType<Button>(), button =>
-                    AutomationProperties.GetName(button) == "Write the AI Handoff folder");
-
-                var tile = tiles.Single(item =>
-                    AutomationProperties.GetName(item) == files[2].DragAccessibleName);
-                var tileText = tile.GetVisualDescendants().OfType<CopyableTextBlock>()
-                    .Single(text => text.Text == files[2].RelativePath);
-                RaiseLeftPointerPress(tileText, window);
-                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-
-                Assert.Equal([files[2].FullPath], dragSource.LastPaths);
-            }
-            finally
-            {
-                window.Close();
-            }
-        });
-    }
-
-    [Fact]
     public void CollectionNoticeAppearsInAnalyzeTexts()
     {
         AvaloniaHeadlessFixture.RunUntilComplete(async () =>
         {
-            var (workspace, window, _) = NewComposedWindow();
+            var (workspace, window) = NewComposedWindow();
             try
             {
                 var changes = workspace.Context.Changes;
@@ -1482,51 +1390,6 @@ public sealed class MainWindowSmokeTests
                 window.Close();
             }
         }, TimeSpan.FromSeconds(5));
-    }
-
-    [Fact]
-    public void CompletedHandoffShowsStarterPromptCopyButton()
-    {
-        string? clipboardText = null;
-        AvaloniaHeadlessFixture.RunUntilComplete(async () =>
-        {
-            var (workspace, window, _) = NewComposedWindow();
-            try
-            {
-                workspace.PageModel<SettingsPageModel>().Handoff.Handoff.Files.Add(new HandoffFileViewModel("handoff.md", @"C:\handoff\handoff.md"));
-                workspace.PageModel<SettingsPageModel>().Handoff.Handoff.PastedHeader = "pasted header text";
-                workspace.PageModel<SettingsPageModel>().Handoff.Handoff.State = RunState.Completed;
-                workspace.CurrentPage = WorkspacePage.Settings;
-
-                window.Show();
-                window.ApplyTemplate();
-                window.UpdateLayout();
-
-                var button = window.GetLogicalDescendants().OfType<Button>().Single(control =>
-                    AutomationProperties.GetName(control) == "Copy the starter prompt");
-                Assert.True(button.IsEffectivelyEnabled);
-                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                Avalonia.Input.Platform.IClipboard clipboard = window.Clipboard
-                    ?? throw new InvalidOperationException("The headless window has no clipboard.");
-                clipboardText = await clipboard.TryGetTextAsync();
-            }
-            finally
-            {
-                window.Close();
-            }
-        }, TimeSpan.FromSeconds(5));
-
-        Assert.Equal("pasted header text", clipboardText);
-    }
-
-    private static void RaiseLeftPointerPress(Control target, Window window)
-    {
-        using var pointer = new Pointer(Pointer.GetNextFreeId(), PointerType.Mouse, isPrimary: true);
-        var properties = new PointerPointProperties(
-            RawInputModifiers.LeftMouseButton,
-            PointerUpdateKind.LeftButtonPressed);
-        target.RaiseEvent(new PointerPressedEventArgs(
-            target, pointer, window, new Point(), 0, properties, KeyModifiers.None));
     }
 
     private static void ClickButton(Window window, Button button)
@@ -1592,7 +1455,7 @@ public sealed class MainWindowSmokeTests
     {
         _avalonia.Invoke(() =>
         {
-            var (workspace, window, _) = NewComposedWindow();
+            var (workspace, window) = NewComposedWindow();
             window.Width = window.MinWidth;
             window.Height = window.MinHeight;
             window.Show();
@@ -1627,24 +1490,22 @@ public sealed class MainWindowSmokeTests
         return control is ContentControl { Content: string text } ? text : null;
     }
 
-    private static (WorkspaceShellViewModel Workspace, MainWindow Window, FakeDragSource DragSource)
+    private static (WorkspaceShellViewModel Workspace, MainWindow Window)
         NewComposedWindow(TechDemoNoticeViewModel? techDemoNotice = null, IUriLauncher? launcher = null, TimeProvider? clock = null)
     {
         var fake = new FakeCommandClient();
         var selection = new SelectionViewModel(fake);
-        var dragSource = new FakeDragSource();
         var window = new MainWindow(false, launcher);
         var workspace = new WorkspaceShellViewModel(
             new ProjectViewModel(fake, new FakeProjectPicker()),
             new BaselineViewModel(fake),
             selection,
             new AssessViewModel(fake, selection, clock),
-            new FakeFolderPicker(), dragSource,
             fake, clipboard: new AvaloniaClipboard(window), techDemoNotice: techDemoNotice);
 
         window.Compose(workspace);
         workspace.Context.Diagnostics = true;
-        return (workspace, window, dragSource);
+        return (workspace, window);
     }
 
     private static OverviewResponse SampleOverview() => new(
@@ -1697,21 +1558,5 @@ public sealed class MainWindowSmokeTests
         public Task<bool> LaunchAsync(Uri uri, CancellationToken cancellationToken = default) => Task.FromResult(true);
     }
 
-    private sealed class FakeFolderPicker : IHandoffFolderPicker
-    {
-        public Task<string?> PickFolderAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<string?>(null);
-    }
 
-    private sealed class FakeDragSource : IFileDragSource
-    {
-        public IReadOnlyList<string>? LastPaths { get; private set; }
-
-        public Task<DragDropEffects> StartDragAsync(
-            PointerPressedEventArgs trigger, IReadOnlyList<string> filePaths, DragDropEffects allowedEffects)
-        {
-            LastPaths = filePaths;
-            return Task.FromResult(allowedEffects);
-        }
-    }
 }

@@ -46,7 +46,7 @@ internal sealed class AuthorAffixProcessDefinition : ComposerDefinition<AuthorAf
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_add_affix_process");
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_add_affix_process");
 
     /// <inheritdoc />
     public override AuthorAffixProcessIntent Parse(JsonElement authored) => AuthorAffixProcessIntentParser.Parse(authored);

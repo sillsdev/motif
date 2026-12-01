@@ -1,6 +1,5 @@
 using System.Text.Json;
 using SIL.Motif.Commands.Assess;
-using SIL.Motif.Commands.Handoff;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Tests.TestFixtures;
@@ -10,45 +9,6 @@ namespace SIL.Motif.Tests.Commands;
 
 public sealed class ParserRefusalRegressionTests
 {
-    [Fact]
-    public void HandoffKeepsRefusalReasonAndTheRecordedAnalysisCount()
-    {
-        var root = Path.Combine(Path.GetTempPath(), "refused-handoff-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(root);
-        try
-        {
-            var refusal = new ParserRefusal("test-refusal", "Recorded parser reason");
-            var refused = new ParseWordEvidence("pangloss.parse-analysis", 0, "chats", 0,
-                false, false, true, [], []) { Refusal = refusal };
-            var parsed = refused with { Word = "froid", InvalidShape = false, Refusal = null,
-                Analyses = [new ParseAnalysis([new ParseMorph("form", "noun", null, null)]),
-                    new ParseAnalysis([new ParseMorph("form", "adjective", null, null)])] };
-            HandoffWriter.WriteAssessmentJson(root,
-                [new("chats", "skipped", 0, "-", refused), new("froid", "analysed", 0, "|froid;|froid", parsed)]);
-            using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "parse-results.json")));
-            Assert.Equal("refused", document.RootElement[0].GetProperty("outcome").GetString());
-            Assert.Equal(refusal.Reason, document.RootElement[0].GetProperty("refusal").GetProperty("reason").GetString());
-            Assert.Equal(2, document.RootElement[1].GetProperty("analysisCount").GetInt32());
-        }
-        finally { Directory.Delete(root, recursive: true); }
-    }
-
-    [Fact]
-    public void HandoffUsesReadableUnicodeAndDoesNotPromiseTexts()
-    {
-        var root = Path.Combine(Path.GetTempPath(), "refused-handoff-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(root);
-        try
-        {
-            HandoffWriter.WriteAssessmentJson(root,
-                [new HandoffWriter.AssessedWordStatistics("fene\u0302tre", "skipped", 0, "-")]);
-            using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "parse-results.json")));
-            Assert.Equal("fenêtre", document.RootElement[0].GetProperty("word").GetString());
-            Assert.Contains("empty", HandoffWriter.BuildPastedHeader("French", "No Texts"));
-        }
-        finally { Directory.Delete(root, recursive: true); }
-    }
-
     [Fact]
     public void InvalidShapeIsRefusedWithItsReasonRatherThanNotParsed()
     {

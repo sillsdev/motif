@@ -7,6 +7,6 @@
   "usage": [
     "Usage: motif parsimony retract \u003CrecordId\u003E --project \u003Cfwdata\u003E --draft \u003Cname\u003E --expected-heads \u0027\u003CrevisionId and contentDigest JSON array\u003E\u0027 [--json]"
   ],
-  "surface": "AdvancedAi",
+  "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/parsimony-retract/"
 }

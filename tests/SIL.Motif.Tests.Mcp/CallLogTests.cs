@@ -126,7 +126,6 @@ public sealed class CallLogTests : IDisposable
     [InlineData(FailureReason.Refused, "proposal.stale", "refused")]
     [InlineData(FailureReason.Refused, "trial.anything", "refused")]
     [InlineData(FailureReason.Refused, "apply.drift", "refused")]
-    [InlineData(FailureReason.Refused, "command.advanced-ai-mode-required", "refused")]
     [InlineData(FailureReason.Refused, "tool.out-of-memory", "internal_error")]
     [InlineData(FailureReason.StoreInconsistent, "store.inconsistent", "internal_error")]
     [InlineData(FailureReason.Busy, "tool.failed", "internal_error")]
@@ -169,8 +168,7 @@ public sealed class CallLogTests : IDisposable
     {
         var context = new ServerContext(string.Empty, "1.0",
             new SIL.Motif.Commands.NoRunnerLauncher(new SIL.Motif.Commands.JobRunnerLaunchOptions("root", null)),
-            new ActivityLog(new CallLog(_directory, lane: "grammar")), ToolProfile.Builtin, TextWriter.Null,
-            advancedAiModeEnabled: true);
+            new ActivityLog(new CallLog(_directory, lane: "grammar")), ToolProfile.Builtin, TextWriter.Null);
         var tools = MotifMcpServer.Expose(ToolProfile.Builtin);
 
         var result = await MotifMcpServer.CallAsync(context, tools, "motif_no_such_tool",
@@ -190,7 +188,7 @@ public sealed class CallLogTests : IDisposable
         File.WriteAllText(blocked, "not a directory");
         var broken = new ServerContext(string.Empty, "1.0",
             new SIL.Motif.Commands.NoRunnerLauncher(new SIL.Motif.Commands.JobRunnerLaunchOptions("root", null)),
-            new ActivityLog(new CallLog(blocked)), ToolProfile.Builtin, TextWriter.Null, advancedAiModeEnabled: true);
+            new ActivityLog(new CallLog(blocked)), ToolProfile.Builtin, TextWriter.Null);
 
         var survived = await MotifMcpServer.CallAsync(broken, tools, "motif_no_such_tool", null, CancellationToken.None);
 

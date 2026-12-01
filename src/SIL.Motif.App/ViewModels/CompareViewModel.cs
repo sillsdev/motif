@@ -133,8 +133,6 @@ public sealed partial class CompareViewModel : ObservableObject
             if (word is not null) OpenWord?.Invoke(word.Word);
         });
         RerunCommand = new AsyncRelayCommand(RerunUnknownAsync, () => Rerun is not null && RerunWords.Count > 0);
-        HandOffCommand = new RelayCommand(() => HandOff?.Invoke(_listed.Select(word => word.Word).ToArray()),
-            () => HandOff is not null && Words.Count > 0);
         FocusFixFirstCommand = new RelayCommand<CompareFixFirstViewModel>(item =>
         {
             if (item is not null) FocusWord(item.Word);
@@ -222,9 +220,6 @@ public sealed partial class CompareViewModel : ObservableObject
     /// <summary>Runs words again with a longer limit and folds the answers into this Assessment; set by its owner.</summary>
     public Func<IReadOnlyList<string>, int, Task>? Rerun { get; set; }
 
-    /// <summary>Writes a Handoff of just these words; set by the workspace.</summary>
-    public Action<IReadOnlyList<string>>? HandOff { get; set; }
-
     /// <summary>Raised whenever the chosen cells change, so other views of the same words can follow them.</summary>
     public event EventHandler? ChosenCellsChanged;
 
@@ -235,7 +230,6 @@ public sealed partial class CompareViewModel : ObservableObject
     public IReadOnlySet<string>? ChosenWords { get; private set; }
 
     public IAsyncRelayCommand RerunCommand { get; }
-    public IRelayCommand HandOffCommand { get; }
 
     /// <summary>Seconds each word gets when run again; the project's own limit is what put it here.</summary>
     [ObservableProperty]
@@ -300,7 +294,7 @@ public sealed partial class CompareViewModel : ObservableObject
             .Select(word => word.Word).ToArray();
     }
 
-    // The words these cells list in the bar's view, so a list's hand-off sends the words the list shows.
+    // The words these cells list in the bar's view, so the words a list's actions use are the words the list shows.
     internal IReadOnlyList<AssessmentRowFacts> ListedInCells(IReadOnlyList<TextsListCell> cells) =>
         ListedByCells(cells.Select(cell => (cell.Row, cell.Column)).ToHashSet()).ToArray();
 
@@ -480,14 +474,6 @@ public sealed partial class CompareViewModel : ObservableObject
             return listed;
         }
     }
-
-    /// <summary>The AI Handoff button's words, naming how many listed words it sends.</summary>
-    public string HandOffLabel => Words.Count switch
-    {
-        0 => WindowCopy.AiHandoff,
-        1 => WindowCopy.AiHandoffForThisWord,
-        var count => WindowCopy.AiHandoffForWordCount(count),
-    };
 
     /// <summary>
     /// The morphemes at least two listed words use, matched by identity, most words first. It stays empty until a cell
@@ -813,13 +799,11 @@ public sealed partial class CompareViewModel : ObservableObject
         OnPropertyChanged(nameof(ListMeaning));
         OnPropertyChanged(nameof(ListMeaningMark));
         OnPropertyChanged(nameof(ListSummary));
-        OnPropertyChanged(nameof(HandOffLabel));
         OnPropertyChanged(nameof(CheckedWordCount));
         OnPropertyChanged(nameof(CheckedWordText));
         OnPropertyChanged(nameof(ProposeDisabledReason));
         OnPropertyChanged(nameof(ProposeTip));
         OnPropertyChanged(nameof(HasCheckedWords));
-        HandOffCommand.NotifyCanExecuteChanged();
         ProposeCommand.NotifyCanExecuteChanged();
         if (announce) ChosenCellsChanged?.Invoke(this, EventArgs.Empty);
     }

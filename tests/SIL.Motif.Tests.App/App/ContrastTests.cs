@@ -291,7 +291,7 @@ public sealed class ContrastTests(AvaloniaHeadlessFixture avalonia)
 
 
     // Each owner restyles the text inside it, and a tooltip's text is its owner's logical descendant.
-    public static TheoryData<string> TooltipOwners() => new() { "plain", "stagedStrip", "markChip", "ruleRow", "handoffQuestion" };
+    public static TheoryData<string> TooltipOwners() => new() { "plain", "stagedStrip", "markChip", "ruleRow" };
 
     [Theory]
     [MemberData(nameof(TooltipOwners))]
@@ -306,7 +306,6 @@ public sealed class ContrastTests(AvaloniaHeadlessFixture avalonia)
                     "stagedStrip" => new Border { Classes = { "stagedStrip" }, Child = new TextBlock { Text = "Staged" } },
                     "markChip" => new MarkChip { Mark = Mark.Of(MeaningTone.Problem), Text = "Built anyway", Compact = true },
                     "ruleRow" => new Button { Classes = { "ruleRow" }, Content = "lu" },
-                    "handoffQuestion" => new Button { Classes = { "handoffQuestion" }, Content = "Which words did not parse?" },
                     _ => new Button { Content = "Refresh" },
                 };
                 ToolTip.SetTip(control, "Still fits the project.");
@@ -411,7 +410,6 @@ public sealed class ContrastTests(AvaloniaHeadlessFixture avalonia)
     {
         { "Intent.Space.Compact", 4.0 },                       // DialogLabelFieldGap, Semi ExtraTight
         { "Intent.Space.Related", 6.0 },                       // DialogControlGap
-        { "Intent.Gap.BeforeGroup", new Thickness(0, 8, 0, 0) },   // DialogGroupSeparation
         { "Intent.Gap.BeforeRelated", new Thickness(0, 6, 0, 0) }, // DialogControlGapAbove, DialogLabelGroupGapAbove
         { "Intent.Gap.AfterRelated", new Thickness(0, 0, 6, 0) },  // DataTree.TrailingGap
         { "Intent.Inset.Chip", new Thickness(6, 2, 6, 2) },        // DataTree.OptionItemPadding

@@ -1,5 +1,4 @@
 using System.Text.Json;
-using SIL.Motif.Commands.Preferences;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker;
@@ -15,7 +14,6 @@ public sealed class ProjectInitializationArgvTests : IDisposable
         Path.GetTempPath(), "motif-project-initialization-cli-" + Guid.NewGuid().ToString("N"));
     private string Project => NewLangProjFixture.FwDataPath(_root);
     private string WorkerRoot => Path.Combine(_root, "worker");
-    private string PreferencePath => Path.Combine(_root, "advanced-ai-mode.json");
 
     public ProjectInitializationArgvTests()
     {
@@ -28,7 +26,6 @@ public sealed class ProjectInitializationArgvTests : IDisposable
     [Fact]
     public async Task InitializationStillRequiresConfirmationWhenAssistantToolsAreOff()
     {
-        new FileAdvancedAiModePreferenceStore(PreferencePath).SetEnabled(false);
         var before = File.ReadAllBytes(Project);
         var result = await Run("project", "initialize", "--project", Project,
             "--json");
@@ -41,7 +38,6 @@ public sealed class ProjectInitializationArgvTests : IDisposable
     [Fact]
     public async Task InitializationRequiresTheExactConfirmationAndReturnsItsTypedResult()
     {
-        new FileAdvancedAiModePreferenceStore(PreferencePath).SetEnabled(true);
         var before = File.ReadAllBytes(Project);
         var missingConfirmation = await Run("project", "initialize", "--project", Project, "--json");
 
@@ -64,9 +60,8 @@ public sealed class ProjectInitializationArgvTests : IDisposable
     }
 
     [Fact]
-    public async Task InitializationHelpNamesTheConfirmationAndItsAdvancedAiSurface()
+    public async Task InitializationHelpNamesTheConfirmation()
     {
-        new FileAdvancedAiModePreferenceStore(PreferencePath).SetEnabled(true);
         var result = await Run("help", "project initialize", "--full");
 
         Assert.Equal(0, result.ExitCode);
@@ -75,8 +70,8 @@ public sealed class ProjectInitializationArgvTests : IDisposable
     }
 
     private async Task<(int ExitCode, string Output, string Error)> Run(params string[] arguments) =>
-        await CliProcess.RunAsync(CliProcess.CreateStartInfoWithAdvancedAiModePath(
-            WorkerRoot, null, developerCommands: false, PreferencePath, arguments));
+        await CliProcess.RunAsync(CliProcess.CreateStartInfo(
+            WorkerRoot, null, developerCommands: false, arguments));
 
     public void Dispose()
     {

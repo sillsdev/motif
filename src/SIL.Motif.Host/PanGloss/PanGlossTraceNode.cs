@@ -5,7 +5,7 @@ namespace SIL.Motif.Host.PanGloss;
 /// <summary>
 /// One node of a PanGloss derivation trace, exactly as <c>pangloss parse --trace --json</c>
 /// wrote it (PanGloss's <c>trace_render::render_json</c>). Kept verbatim: deciding which branch mattered is
-/// the judgement a Handoff reader makes, not Motif.
+/// the judgement its reader makes, not Motif.
 /// </summary>
 /// <param name="Type">The trace node kind — a stratum, template, rule, lookup, or leaf outcome.</param>
 /// <param name="Source">The named rule, stratum, or template that produced this node, absent for the

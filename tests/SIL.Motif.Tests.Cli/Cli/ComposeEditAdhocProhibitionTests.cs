@@ -2,7 +2,6 @@ using System.Text.Json;
 using SIL.LCModel;
 using SIL.LCModel.Core.KernelInterfaces;
 using SIL.LCModel.Infrastructure;
-using SIL.Motif.Commands.Preferences;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Host.LcmUtils;
@@ -18,7 +17,6 @@ public sealed class ComposeEditAdhocProhibitionTests : IDisposable
     private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-edit-adhoc-" + Guid.NewGuid().ToString("N"));
     private readonly string _projectPath;
     private readonly string _workerRoot;
-    private readonly string _preferencePath;
     private readonly CanonicalId _target;
 
     public ComposeEditAdhocProhibitionTests(PristineProjectFixture pristine)
@@ -26,7 +24,6 @@ public sealed class ComposeEditAdhocProhibitionTests : IDisposable
         Directory.CreateDirectory(_root);
         _projectPath = pristine.CopyProjectFile();
         _workerRoot = Path.Combine(_root, "worker");
-        _preferencePath = Path.Combine(_root, "advanced-ai-mode.json");
 
         using var cache = new FwDataProjectLoader().LoadCache(_projectPath);
         var prohibition = cache.ServiceLocator.GetInstance<IMoAlloAdhocProhibFactory>().Create();
@@ -51,7 +48,6 @@ public sealed class ComposeEditAdhocProhibitionTests : IDisposable
     {
         Assert.True(ProposalCommands.New(new NewDraftRequest(_projectPath, ProductVersion, "disable-duplicate",
             "Disable one duplicate ad hoc prohibition")).Succeeded);
-        new FileAdvancedAiModePreferenceStore(_preferencePath).SetEnabled(true);
 
         var composed = await RunComposeAsync(expectedDisabled: false, disabled: true);
 
@@ -86,8 +82,8 @@ public sealed class ComposeEditAdhocProhibitionTests : IDisposable
             expectedDisabled,
             disabled,
         });
-        var start = CliProcess.CreateStartInfoWithAdvancedAiModePath(_workerRoot, null,
-            developerCommands: false, _preferencePath,
+        var start = CliProcess.CreateStartInfo(_workerRoot, null,
+            developerCommands: false,
             "compose-edit-adhoc-prohibition", "--project", _projectPath, "--draft", "disable-duplicate",
             "--intent", intent, "--json");
         return CliProcess.RunAsync(start);

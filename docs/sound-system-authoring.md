@@ -24,7 +24,7 @@ Semantic object snapshots include membership, text and feature values, allowing 
 
 ## Front ends and parser evidence
 
-The four catalog commands remain Developer-surface until the parallel Advanced AI mode surface exists; integration must change them to that surface. MCP registers only named Draft tools, with closed schemas, non-destructive annotations and `Next:` guidance. No Released command changes. A phonological authoring profile enables these tools while preserving the bounded default profile.
+The four catalog commands remain Developer-surface until integration moves them to the Released surface. MCP registers only named Draft tools, with closed schemas, non-destructive annotations and `Next:` guidance. No Released command changes. A phonological authoring profile enables these tools while preserving the bounded default profile.
 
 Parser evidence must prove restrictions, including a near-minimal negative, rather than merely prove saving. A real-parser fixture builds the sound-system constructs and lexeme forms through composers, attaches an authored environment to the suffix form, and checks accepted and refused words. The two root entries are seeded; the suffix entry and its unclassified analysis are fixture setup. Lexical entry/category/analysis creation and feature-definition creation belong to subsequent waves; a complete grammar cannot yet be built from an empty project through composers alone.
 

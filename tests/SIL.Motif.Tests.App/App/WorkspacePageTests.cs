@@ -38,7 +38,6 @@ public sealed class WorkspacePageTests
             new BaselineViewModel(fake),
             selection,
             new AssessViewModel(fake, selection),
-            new FakeFolderPicker(), new FakeDragSource(),
             fake);
         return (fake, projectPicker, workspace);
     }
@@ -909,18 +908,6 @@ public sealed class WorkspacePageTests
         Assert.Equal(ProjectFreshness.Current, workspace.Freshness);
     }
 
-    [Fact]
-    public void TheAiHandoffActionOffersARewriteOnlyOnceFilesExist()
-    {
-        var (_, _, workspace) = NewWorkspace();
-        Assert.Equal("Write the AI Handoff", workspace.PageModel<SettingsPageModel>().Handoff.HandoffActionText);
-
-        workspace.PageModel<SettingsPageModel>().Handoff.Handoff.Files.Add(new HandoffFileViewModel("handoff.md", @"C:\handoff\handoff.md"));
-        workspace.PageModel<SettingsPageModel>().Handoff.Handoff.State = RunState.Completed;
-
-        Assert.Equal("Write the AI Handoff again", workspace.PageModel<SettingsPageModel>().Handoff.HandoffActionText);
-    }
-
     private sealed class FakeProjectPicker : IProjectPicker
     {
         public string? PathToReturn { get; set; }
@@ -929,16 +916,5 @@ public sealed class WorkspacePageTests
             Task.FromResult(PathToReturn);
     }
 
-    private sealed class FakeFolderPicker : IHandoffFolderPicker
-    {
-        public Task<string?> PickFolderAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<string?>(@"C:\out");
-    }
 
-    private sealed class FakeDragSource : IFileDragSource
-    {
-        public Task<DragDropEffects> StartDragAsync(
-            PointerPressedEventArgs trigger, IReadOnlyList<string> filePaths, DragDropEffects allowedEffects) =>
-            Task.FromResult(allowedEffects);
-    }
 }

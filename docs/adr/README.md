@@ -38,6 +38,7 @@ Decisions in force are edited in place; new topics receive new numbers.
 - [ADR 0035](0035-the-record-text-format-covers-rich-text-notation-and-labels-and-typed-operations-cover-the-rest.md)
 - [ADR 0036](0036-motif-query-v2-is-one-json-ast-with-a-text-and-a-builder-view.md)
 - [ADR 0037](0037-fieldworks-already-has-the-answer.md)
+- [ADR 0038](0038-advanced-ai-mode-and-the-ai-handoff-are-retired.md)
 
 ## Historical crosswalk
 

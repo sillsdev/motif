@@ -35,7 +35,7 @@ docs/*.md.orig
 # PR preflight working summary; durable evidence belongs in the PR or docs.
 .review/
 
-# Python bytecode from running the Handoff reader in tests
+# Python bytecode from running Python tests
 __pycache__/
 *.pyc
 

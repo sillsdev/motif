@@ -464,6 +464,8 @@ public static class CommandTextRenderer
             sb.AppendLine($"  {projection.ResultNote}");
         }
 
+        if (projection.WaivedLosses is { Count: > 0 } waived)
+            sb.AppendLine($"  waived losses (declared expected): {string.Join(", ", waived)}");
         var summary = projection.EffectsSummary;
         sb.AppendLine($"  operations: {summary.OperationCount}");
         foreach (var (kind, count) in summary.OperationsByKind)

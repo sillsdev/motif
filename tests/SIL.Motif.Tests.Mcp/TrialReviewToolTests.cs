@@ -91,7 +91,7 @@ public sealed class TrialReviewToolTests
             var version = SIL.Motif.Host.MotifProductVersion.CurrentText;
             var runner = new CountingRunner(root);
             var context = new ServerContext(path, version, runner, new ActivityLog(), ToolProfile.Builtin,
-                TextWriter.Null, advancedAiModeEnabled: true);
+                TextWriter.Null);
             var proposal = CanonicalId.Mint("proposal/").Value;
             const string jobId = "job/resume";
             var expectedKind = tool == "motif_trial" ? "trial" : "dry-run";

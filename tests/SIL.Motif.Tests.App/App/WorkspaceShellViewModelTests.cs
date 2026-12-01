@@ -45,23 +45,19 @@ public sealed class WorkspaceShellViewModelTests
             new ProducedAssessmentReference("assessment/one", "ObjectTiming", "run")],
     };
 
-    private static (FakeCommandClient Fake, FakeProjectPicker ProjectPicker, FakeFolderPicker FolderPicker,
-        FakeDragSource DragSource, WorkspaceShellViewModel Workspace) NewWorkspace(TimeProvider? clock = null)
+    private static (FakeCommandClient Fake, FakeProjectPicker ProjectPicker, WorkspaceShellViewModel Workspace) NewWorkspace(TimeProvider? clock = null)
     {
         var fake = new FakeCommandClient();
         var projectPicker = new FakeProjectPicker();
-        var folderPicker = new FakeFolderPicker();
-        var dragSource = new FakeDragSource();
         var selection = new SelectionViewModel(fake);
         var workspace = new WorkspaceShellViewModel(
             new ProjectViewModel(fake, projectPicker),
             new BaselineViewModel(fake),
             selection,
             new AssessViewModel(fake, selection),
-            folderPicker, dragSource,
             fake, clock);
         workspace.Context.ViewIdentityReader = _ => Task.FromResult<string?>(null);
-        return (fake, projectPicker, folderPicker, dragSource, workspace);
+        return (fake, projectPicker, workspace);
     }
 
     private static async Task ChooseProjectAsync(
@@ -87,7 +83,7 @@ public sealed class WorkspaceShellViewModelTests
     [InlineData(true)]
     public async Task ProjectShutdownAwaitsTraceUnwindAndCancelsContextReads(bool switchProject)
     {
-        var (fake, picker, _, _, workspace) = NewWorkspace();
+        var (fake, picker, workspace) = NewWorkspace();
         await ChooseProjectAsync(fake, picker, workspace, ProjectPath);
         var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var unwind = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -143,7 +139,7 @@ public sealed class WorkspaceShellViewModelTests
     {
         var response = new TaskCompletionSource<IReadOnlyList<KnownProjectSummary>>(
             TaskCreationOptions.RunContinuationsAsynchronously);
-        var (client, _, _, _, workspace) = NewWorkspace();
+        var (client, _, workspace) = NewWorkspace();
         client.OnListKnownProjects(_ => response.Task);
         var refresh = workspace.RefreshKnownProjectsAsync();
         var disposal = workspace.DisposeAsync().AsTask();
@@ -173,7 +169,7 @@ public sealed class WorkspaceShellViewModelTests
             TaskCreationOptions.RunContinuationsAsynchronously);
         var firstReadStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var latest = new KnownProjectSummary(@"C:\projects\latest.fwdata", DateTimeOffset.UtcNow);
-        var (client, _, _, _, workspace) = NewWorkspace();
+        var (client, _, workspace) = NewWorkspace();
         var reads = 0;
         client.OnListKnownProjects(_ =>
         {
@@ -201,7 +197,7 @@ public sealed class WorkspaceShellViewModelTests
     [UiThreadFact]
     public async Task RerunningFromDiagnosticsKeepsDiagnosticsOpen()
     {
-        var (fake, projectPicker, _, _, workspace) = NewWorkspace();
+        var (fake, projectPicker, workspace) = NewWorkspace();
         workspace.Context.Diagnostics = true;
         await ChooseProjectAsync(fake, projectPicker, workspace, ProjectPath, NewToken());
         workspace.Context.OpenPage(WorkspacePage.Diagnostics);
@@ -215,7 +211,7 @@ public sealed class WorkspaceShellViewModelTests
     [UiThreadFact]
     public async Task SwitchingProjectsClearsTheOldProjectsDiagnosticRows()
     {
-        var (fake, projectPicker, _, _, workspace) = NewWorkspace();
+        var (fake, projectPicker, workspace) = NewWorkspace();
         await ChooseSettledProjectAsync(fake, projectPicker, workspace, @"C:\projects\one.fwdata", NewToken());
         workspace.Context.Diagnostics = true;
         fake.TimingCompletesWith(new TimingResponse("assessment-parse", "all", "rule", 1, null, null, [], [], [])
@@ -234,7 +230,7 @@ public sealed class WorkspaceShellViewModelTests
     [UiThreadFact]
     public async Task ChoosingAProjectLoadsBaselineAndTextStateAndPropagatesTheProjectToEveryChild()
     {
-        var (fake, projectPicker, _, _, workspace) = NewWorkspace();
+        var (fake, projectPicker, workspace) = NewWorkspace();
         fake.CurrentBaselineCompletesWith(new CurrentBaselineResponse(NewToken(), DateTimeOffset.UtcNow, false));
         fake.ListTextsCompletesWith(new TextInventoryResponse([new TextChoiceSummary(TextId, "Alpha")], HasBaseline: true));
         projectPicker.PathToReturn = ProjectPath;
@@ -244,7 +240,6 @@ public sealed class WorkspaceShellViewModelTests
         Assert.True(workspace.Baseline.HasBaseline);
         Assert.Single(workspace.Selection.Texts);
         Assert.Equal(ProjectPath, workspace.Assess.ProjectPath);
-        Assert.Equal(ProjectPath, workspace.PageModel<SettingsPageModel>().Handoff.Handoff.ProjectPath);
         var usage = Assert.Single(fake.UsageEntries);
         Assert.Equal("project browse", usage.Command);
         Assert.Equal(["fwDataPath:text"], usage.ArgumentShape);
@@ -253,7 +248,7 @@ public sealed class WorkspaceShellViewModelTests
     [UiThreadFact]
     public async Task ConfigureOpensSetupWithoutNavigatingAwayFromTheCurrentPage()
     {
-        var (fake, projectPicker, _, _, workspace) = NewWorkspace();
+        var (fake, projectPicker, workspace) = NewWorkspace();
         fake.DefaultSelectionResponseIs(SavedSelection(["one", "two"], 1250, 987));
         fake.ListTextsCompletesWith(new TextInventoryResponse(
             [new TextChoiceSummary(TextId, "Alpha", 10, 6)], HasBaseline: true));
@@ -285,7 +280,7 @@ public sealed class WorkspaceShellViewModelTests
     [UiThreadFact]
     public async Task AProjectWithoutADefaultSelectionOpensSetupOnItsFirstStep()
     {
-        var (fake, projectPicker, _, _, workspace) = NewWorkspace();
+        var (fake, projectPicker, workspace) = NewWorkspace();
         await ChooseProjectAsync(fake, projectPicker, workspace, ProjectPath, NewToken());
 
         var setup = workspace.Context.Setup;
@@ -297,7 +292,7 @@ public sealed class WorkspaceShellViewModelTests
     [UiThreadFact]
     public async Task SetupDoesNotRestartWhenBaselineArrivesDuringProjectLoading()
     {
-        var (fake, _, _, _, workspace) = NewWorkspace();
+        var (fake, _, workspace) = NewWorkspace();
         var setup = workspace.Context.Setup!;
         workspace.Context.ProjectPath = ProjectPath;
         workspace.Context.Baseline = new WorkspaceBaseline(true, "captured", "saved", "at", "not held", null);
@@ -328,7 +323,7 @@ public sealed class WorkspaceShellViewModelTests
     [UiThreadFact]
     public async Task SkippingFirstSetupDoesNotSaveADefaultSelection()
     {
-        var (fake, projectPicker, _, _, workspace) = NewWorkspace();
+        var (fake, projectPicker, workspace) = NewWorkspace();
         fake.ListTextsCompletesWith(new TextInventoryResponse([new TextChoiceSummary(TextId, "Alpha")], true));
         await ChooseProjectAsync(fake, projectPicker, workspace, ProjectPath, NewToken());
         workspace.Selection.Texts[0].IsChecked = true;
@@ -346,7 +341,7 @@ public sealed class WorkspaceShellViewModelTests
     [UiThreadFact]
     public async Task FirstRunSavesTheSelectionAndUsesItWithTheChosenParserWorkLimit()
     {
-        var (fake, projectPicker, _, _, workspace) = NewWorkspace();
+        var (fake, projectPicker, workspace) = NewWorkspace();
         fake.ListTextsCompletesWith(new TextInventoryResponse([new TextChoiceSummary(TextId, "Alpha")], true));
         await ChooseProjectAsync(fake, projectPicker, workspace, ProjectPath, NewToken());
         workspace.Selection.Texts[0].IsChecked = true;
@@ -382,7 +377,7 @@ public sealed class WorkspaceShellViewModelTests
     [UiThreadFact]
     public async Task FirstRunClosesSetupOnTheFirstProgressEvent()
     {
-        var (fake, projectPicker, _, _, workspace) = NewWorkspace();
+        var (fake, projectPicker, workspace) = NewWorkspace();
         fake.ListTextsCompletesWith(new TextInventoryResponse([new TextChoiceSummary(TextId, "Alpha")], true));
         await ChooseProjectAsync(fake, projectPicker, workspace, ProjectPath, NewToken());
         workspace.Selection.Texts[0].IsChecked = true;
@@ -410,7 +405,7 @@ public sealed class WorkspaceShellViewModelTests
     [UiThreadFact]
     public async Task FirstRunKeepsSetupOpenWhenAssessmentIsRefusedBeforeStarting()
     {
-        var (fake, projectPicker, _, _, workspace) = NewWorkspace();
+        var (fake, projectPicker, workspace) = NewWorkspace();
         fake.ListTextsCompletesWith(new TextInventoryResponse([new TextChoiceSummary(TextId, "Alpha")], true));
         await ChooseProjectAsync(fake, projectPicker, workspace, ProjectPath, NewToken());
         workspace.Selection.Texts[0].IsChecked = true;
@@ -431,7 +426,7 @@ public sealed class WorkspaceShellViewModelTests
     [UiThreadFact]
     public async Task FirstRunDoesNotReopenSetupWhenAnAssessmentFailsAfterItStarts()
     {
-        var (fake, projectPicker, _, _, workspace) = NewWorkspace();
+        var (fake, projectPicker, workspace) = NewWorkspace();
         fake.ListTextsCompletesWith(new TextInventoryResponse([new TextChoiceSummary(TextId, "Alpha")], true));
         await ChooseProjectAsync(fake, projectPicker, workspace, ProjectPath, NewToken());
         workspace.Selection.Texts[0].IsChecked = true;
@@ -462,7 +457,7 @@ public sealed class WorkspaceShellViewModelTests
     [UiThreadFact]
     public async Task ConfigureStaysOpenWhenAnotherAssessmentReportsProgress()
     {
-        var (fake, projectPicker, _, _, workspace) = NewWorkspace();
+        var (fake, projectPicker, workspace) = NewWorkspace();
         fake.ListTextsCompletesWith(new TextInventoryResponse([new TextChoiceSummary(TextId, "Alpha")], true));
         await ChooseProjectAsync(fake, projectPicker, workspace, ProjectPath, NewToken());
         workspace.Selection.Texts[0].IsChecked = true;
@@ -516,7 +511,7 @@ public sealed class WorkspaceShellViewModelTests
     [UiThreadFact]
     public async Task AParserWorkLimitWhoseTimeEstimateDoesNotFitTheStoredLimitCanFinishWithoutATimeLimit()
     {
-        var (fake, projectPicker, _, _, workspace) = NewWorkspace();
+        var (fake, projectPicker, workspace) = NewWorkspace();
         fake.ListTextsCompletesWith(new TextInventoryResponse([new TextChoiceSummary(TextId, "Alpha")], true));
         await ChooseProjectAsync(fake, projectPicker, workspace, ProjectPath, NewToken());
         workspace.Selection.Texts[0].IsChecked = true;
@@ -537,7 +532,7 @@ public sealed class WorkspaceShellViewModelTests
     [InlineData(20_000_000, "Motif stops a word after 20,000,000 parser steps.")]
     public void SetupLimitTextStatesParserWorkWithoutTime(int limit, string expected)
     {
-        var (_, _, _, _, workspace) = NewWorkspace();
+        var (_, _, workspace) = NewWorkspace();
         var setup = workspace.Context.Setup!;
         setup.ParserWorkLimitValue = limit;
 
@@ -549,7 +544,7 @@ public sealed class WorkspaceShellViewModelTests
     [Fact]
     public void SetupUnlimitedTextDoesNotMentionTime()
     {
-        var (_, _, _, _, workspace) = NewWorkspace();
+        var (_, _, workspace) = NewWorkspace();
         var setup = workspace.Context.Setup!;
         setup.IsParserWorkLimitUnbounded = true;
 
@@ -560,7 +555,7 @@ public sealed class WorkspaceShellViewModelTests
     [UiThreadFact]
     public async Task FirstRunCanUseNoParserWorkLimit()
     {
-        var (fake, projectPicker, _, _, workspace) = NewWorkspace();
+        var (fake, projectPicker, workspace) = NewWorkspace();
         fake.ListTextsCompletesWith(new TextInventoryResponse([new TextChoiceSummary(TextId, "Alpha")], true));
         await ChooseProjectAsync(fake, projectPicker, workspace, ProjectPath, NewToken());
         workspace.Selection.Texts[0].IsChecked = true;
@@ -580,7 +575,7 @@ public sealed class WorkspaceShellViewModelTests
     [UiThreadFact]
     public async Task FirstRunCannotStartBeforeTheLastSetupStep()
     {
-        var (fake, projectPicker, _, _, workspace) = NewWorkspace();
+        var (fake, projectPicker, workspace) = NewWorkspace();
         fake.ListTextsCompletesWith(new TextInventoryResponse([new TextChoiceSummary(TextId, "Alpha")], true));
         await ChooseProjectAsync(fake, projectPicker, workspace, ProjectPath, NewToken());
         workspace.Selection.Texts[0].IsChecked = true;
@@ -596,7 +591,7 @@ public sealed class WorkspaceShellViewModelTests
     [UiThreadFact]
     public async Task ChoosingAProjectWithoutABaselineCapturesItOnFirstOpen()
     {
-        var (fake, projectPicker, _, _, workspace) = NewWorkspace();
+        var (fake, projectPicker, workspace) = NewWorkspace();
         fake.CurrentBaselineCompletesWith(new CurrentBaselineResponse(null, null, false));
         var textReads = 0;
         fake.OnListTexts((_, _) => Task.FromResult(CommandOutcome<TextInventoryResponse>.Success(
@@ -625,7 +620,7 @@ public sealed class WorkspaceShellViewModelTests
     {
         using var culture = new CultureScope(System.Globalization.CultureInfo.GetCultureInfo("en-US"));
         var clock = new FixedClock(new DateTimeOffset(2026, 10, 2, 12, 0, 0, TimeSpan.Zero));
-        var (fake, projectPicker, _, _, workspace) = NewWorkspace(clock);
+        var (fake, projectPicker, workspace) = NewWorkspace(clock);
         fake.CurrentBaselineCompletesWith(new CurrentBaselineResponse(
             NewToken("2024-09-05T00:00:00Z"), DateTimeOffset.Parse("2024-09-05T00:00:00Z"), false));
         fake.ListTextsCompletesWith(new TextInventoryResponse([], HasBaseline: true));
@@ -639,7 +634,7 @@ public sealed class WorkspaceShellViewModelTests
     [UiThreadFact]
     public async Task SidebarShowsLoadingWhileAProjectOpens()
     {
-        var (fake, projectPicker, _, _, workspace) = NewWorkspace();
+        var (fake, projectPicker, workspace) = NewWorkspace();
         var currentBaseline = new TaskCompletionSource<CommandOutcome<CurrentBaselineResponse>>(
             TaskCreationOptions.RunContinuationsAsynchronously);
         var readStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -668,7 +663,7 @@ public sealed class WorkspaceShellViewModelTests
     [UiThreadFact]
     public async Task FreshnessRequestedAgainDuringAReadPublishesTheLaterResultBeforeItCompletes()
     {
-        var (fake, projectPicker, _, _, workspace) = NewWorkspace();
+        var (fake, projectPicker, workspace) = NewWorkspace();
         await ChooseProjectAsync(fake, projectPicker, workspace, ProjectPath);
         var staleRead = new TaskCompletionSource<CommandOutcome<CurrentBaselineResponse>>(
             TaskCreationOptions.RunContinuationsAsynchronously);
@@ -701,7 +696,7 @@ public sealed class WorkspaceShellViewModelTests
     [UiThreadFact]
     public async Task StoredSkipSuppressesFirstOpenButConfigureCanReopenSetup()
     {
-        var (fake, projectPicker, _, _, workspace) = NewWorkspace();
+        var (fake, projectPicker, workspace) = NewWorkspace();
         fake.DefaultSelectionResponseIs(JsonSerializer.Deserialize<DefaultSelectionResponse>("""
             {"Selection":null,"SetupSkipped":true}
             """)!);
@@ -719,7 +714,7 @@ public sealed class WorkspaceShellViewModelTests
     [UiThreadFact]
     public async Task FirstRunSetupOpensAfterTheRefreshLineStopsSayingItIsCapturing()
     {
-        var (fake, _, _, _, workspace) = NewWorkspace();
+        var (fake, _, workspace) = NewWorkspace();
         fake.CurrentBaselineCompletesWith(new CurrentBaselineResponse(null, null, false));
         fake.CaptureBaselineCompletesWith(new BaselineCaptureResponse(
             NewToken(), ProjectPath, DateTimeOffset.UtcNow, false, false));
@@ -742,7 +737,7 @@ public sealed class WorkspaceShellViewModelTests
     [UiThreadFact]
     public async Task ConfigureOpensSetupAfterTheFirstOpenCapturedItsBaseline()
     {
-        var (fake, projectPicker, _, _, workspace) = NewWorkspace();
+        var (fake, projectPicker, workspace) = NewWorkspace();
         Assert.False(workspace.ConfigureCommand.CanExecute(null));
         Assert.Equal("Texts, added words and limits", workspace.ConfigureDetailText);
         fake.CurrentBaselineCompletesWith(new CurrentBaselineResponse(null, null, false));
@@ -765,7 +760,7 @@ public sealed class WorkspaceShellViewModelTests
     [UiThreadFact]
     public async Task EachProjectWithoutAStoreIsCapturedOnItsFirstOpenOnly()
     {
-        var (fake, projectPicker, _, _, workspace) = NewWorkspace();
+        var (fake, projectPicker, workspace) = NewWorkspace();
         fake.CurrentBaselineCompletesWith(new CurrentBaselineResponse(NewToken(), DateTimeOffset.UtcNow, false));
         fake.ListTextsCompletesWith(new TextInventoryResponse([], HasBaseline: true));
         projectPicker.PathToReturn = ProjectPath;
@@ -800,7 +795,7 @@ public sealed class WorkspaceShellViewModelTests
     [UiThreadFact]
     public async Task ConfigureAfterFinishingSetupShowsTheSelectionJustSaved()
     {
-        var (fake, projectPicker, _, _, workspace) = NewWorkspace();
+        var (fake, projectPicker, workspace) = NewWorkspace();
         fake.ListTextsCompletesWith(new TextInventoryResponse([new TextChoiceSummary(TextId, "Alpha")], true));
         await ChooseProjectAsync(fake, projectPicker, workspace, ProjectPath, NewToken());
         var setup = workspace.Context.Setup!;
@@ -822,7 +817,7 @@ public sealed class WorkspaceShellViewModelTests
     [UiThreadFact]
     public async Task ConfigureAfterSkippingSetupInThisSessionReopensIt()
     {
-        var (fake, projectPicker, _, _, workspace) = NewWorkspace();
+        var (fake, projectPicker, workspace) = NewWorkspace();
         fake.ListTextsCompletesWith(new TextInventoryResponse([new TextChoiceSummary(TextId, "Alpha")], true));
         await ChooseProjectAsync(fake, projectPicker, workspace, ProjectPath, NewToken());
         await workspace.Context.Setup!.SkipCommand.ExecuteAsync(null);
@@ -839,7 +834,7 @@ public sealed class WorkspaceShellViewModelTests
     [UiThreadFact]
     public async Task ConfigureAfterARefreshOpensWithTheSavedSelection()
     {
-        var (fake, projectPicker, _, _, workspace) = NewWorkspace();
+        var (fake, projectPicker, workspace) = NewWorkspace();
         fake.DefaultSelectionResponseIs(SavedSelection(["one"], 1250, 987));
         fake.ListTextsCompletesWith(new TextInventoryResponse([new TextChoiceSummary(TextId, "Alpha")], true));
         await ChooseProjectAsync(fake, projectPicker, workspace, ProjectPath, NewToken());
@@ -857,7 +852,7 @@ public sealed class WorkspaceShellViewModelTests
     [UiThreadFact]
     public async Task ConfigureAfterReopeningTheProjectShowsTheStoredSelection()
     {
-        var (fake, projectPicker, _, _, workspace) = NewWorkspace();
+        var (fake, projectPicker, workspace) = NewWorkspace();
         fake.DefaultSelectionResponseIs(SavedSelection(["one"], 1250, 987));
         fake.ListTextsCompletesWith(new TextInventoryResponse([new TextChoiceSummary(TextId, "Alpha")], true));
         await ChooseProjectAsync(fake, projectPicker, workspace, ProjectPath, NewToken());
@@ -895,7 +890,7 @@ public sealed class WorkspaceShellViewModelTests
     public async Task RunningTheSavedSelectionSendsATimeLimitOnlyWhenTheSelectionChoseOne(
         SelectionTimeLimitMode mode, int? expectedLimitMs)
     {
-        var (fake, projectPicker, _, _, workspace) = NewWorkspace();
+        var (fake, projectPicker, workspace) = NewWorkspace();
         fake.DefaultSelectionResponseIs(new DefaultSelectionResponse(new NamedSelectionProjection("Default", [TextId], [],
             "created", "updated", new SelectionParsingLimits(new ParserWorkLimit(1234), mode, mode == SelectionTimeLimitMode.Explicit ? 450 : null),
             "revision")));
@@ -913,7 +908,7 @@ public sealed class WorkspaceShellViewModelTests
     [UiThreadFact]
     public async Task LaterRunsAfterSetupLeaveAnEstimatedTimeLimitToTheCommandsSafetyNet()
     {
-        var (fake, projectPicker, _, _, workspace) = NewWorkspace();
+        var (fake, projectPicker, workspace) = NewWorkspace();
         fake.DefaultSelectionResponseIs(new DefaultSelectionResponse(new NamedSelectionProjection("Default", [TextId], [],
             "created", "updated", new SelectionParsingLimits(new ParserWorkLimit(1234), SelectionTimeLimitMode.Estimated, null),
             "revision")));
@@ -934,7 +929,7 @@ public sealed class WorkspaceShellViewModelTests
     [UiThreadFact]
     public async Task LaterRunsUseLimitsSavedWithTheDefaultSelection()
     {
-        var (fake, projectPicker, _, _, workspace) = NewWorkspace();
+        var (fake, projectPicker, workspace) = NewWorkspace();
         fake.DefaultSelectionResponseIs(SavedSelection([], 450, 1234));
         fake.ListTextsCompletesWith(new TextInventoryResponse([new TextChoiceSummary(TextId, "Alpha")], true));
         fake.OnShowConfig((_, _) => Task.FromResult(CommandOutcome<ProjectConfigurationProjection>.Success(
@@ -956,7 +951,7 @@ public sealed class WorkspaceShellViewModelTests
     [UiThreadFact]
     public async Task RefreshingKeepsACheckedTextTheNewBaselineStillHoldsAndTheOtherSources()
     {
-        var (fake, projectPicker, _, _, workspace) = NewWorkspace();
+        var (fake, projectPicker, workspace) = NewWorkspace();
         var goneId = Guid.Parse("22222222-2222-2222-2222-222222222222");
         fake.CurrentBaselineCompletesWith(new CurrentBaselineResponse(NewToken(), DateTimeOffset.UtcNow, false));
         fake.ListTextsCompletesWith(new TextInventoryResponse(
@@ -978,9 +973,9 @@ public sealed class WorkspaceShellViewModelTests
     }
 
     [UiThreadFact]
-    public async Task ACompletedAssessmentFeedsCurrentEvidenceAndHandoff()
+    public async Task ACompletedAssessmentFeedsCurrentEvidence()
     {
-        var (fake, projectPicker, _, _, workspace) = NewWorkspace();
+        var (fake, projectPicker, workspace) = NewWorkspace();
         await ChooseProjectAsync(fake, projectPicker, workspace, ProjectPath, NewToken());
         workspace.Selection.AllWordforms = true;
         fake.AssessCompletesWith(NewAssessResponse("(summary)"));
@@ -990,7 +985,6 @@ public sealed class WorkspaceShellViewModelTests
         Assert.False(workspace.Context.NeedsAssessment);
         Assert.Equal("(summary)", workspace.Context.Evidence.Assessment!.Assessment.SummaryMarkdown);
         Assert.Equal("assessment/one", workspace.Context.Evidence.ObjectTimingAssessmentId);
-        Assert.Equal("invocation/one", workspace.PageModel<SettingsPageModel>().Handoff.Handoff.InvocationId);
         Assert.True(workspace.Context.HasEvidence);
         Assert.False(workspace.Context.HasNoEvidence);
     }
@@ -998,7 +992,7 @@ public sealed class WorkspaceShellViewModelTests
     [UiThreadFact]
     public async Task RefreshOffersParseAllWordsAndRunsTheSavedSelectionWithItsSavedLimits()
     {
-        var (fake, projectPicker, _, _, workspace) = NewWorkspace();
+        var (fake, projectPicker, workspace) = NewWorkspace();
         fake.DefaultSelectionCompletesWith(new NamedSelectionProjection(
             "Default", [], ["word"], string.Empty, string.Empty, 1500, new ParserWorkLimit(6600)));
         await ChooseProjectAsync(fake, projectPicker, workspace, ProjectPath, NewToken());
@@ -1032,7 +1026,7 @@ public sealed class WorkspaceShellViewModelTests
     [UiThreadFact]
     public async Task CancellingParseLeavesTheParseActionAvailable()
     {
-        var (fake, projectPicker, _, _, workspace) = NewWorkspace();
+        var (fake, projectPicker, workspace) = NewWorkspace();
         fake.DefaultSelectionCompletesWith(new NamedSelectionProjection(
             "Default", [], ["word"], string.Empty, string.Empty, 1000, ParserWorkLimit.Default));
         await ChooseProjectAsync(fake, projectPicker, workspace, ProjectPath, NewToken());
@@ -1070,7 +1064,7 @@ public sealed class WorkspaceShellViewModelTests
     [UiThreadFact]
     public async Task ARefusedParseLeavesTheParseActionAvailable()
     {
-        var (fake, projectPicker, _, _, workspace) = NewWorkspace();
+        var (fake, projectPicker, workspace) = NewWorkspace();
         fake.DefaultSelectionCompletesWith(new NamedSelectionProjection(
             "Default", [], ["word"], string.Empty, string.Empty, 1000, ParserWorkLimit.Default));
         await ChooseProjectAsync(fake, projectPicker, workspace, ProjectPath, NewToken());
@@ -1111,7 +1105,7 @@ public sealed class WorkspaceShellViewModelTests
     [UiThreadFact]
     public async Task RefreshDoesNotRunAnAssessmentAndLeavesTheNewBaselineUnmeasured()
     {
-        var (fake, projectPicker, _, _, workspace) = NewWorkspace();
+        var (fake, projectPicker, workspace) = NewWorkspace();
         await ChooseProjectAsync(fake, projectPicker, workspace, ProjectPath, NewToken());
         workspace.Selection.AllWordforms = true;
         fake.AssessCompletesWith(NewAssessResponse("before refresh"));
@@ -1130,7 +1124,7 @@ public sealed class WorkspaceShellViewModelTests
     [UiThreadFact]
     public async Task ParseDependentPagesShareThePromptAndKeepIndependentContentAvailable()
     {
-        var (fake, projectPicker, _, _, workspace) = NewWorkspace();
+        var (fake, projectPicker, workspace) = NewWorkspace();
         fake.DefaultSelectionCompletesWith(new NamedSelectionProjection(
             "Default", [TextId], [], string.Empty, string.Empty, 1000, ParserWorkLimit.Default));
         fake.ListTextsCompletesWith(new TextInventoryResponse([new TextChoiceSummary(TextId, "Alpha")], HasBaseline: true));
@@ -1156,7 +1150,7 @@ public sealed class WorkspaceShellViewModelTests
     [Fact]
     public async Task ChoosingAnotherProjectClearsThePreviousProjectsAssessmentAndDiagnosticState()
     {
-        var (fake, projectPicker, _, _, workspace) = NewWorkspace();
+        var (fake, projectPicker, workspace) = NewWorkspace();
         await ChooseProjectAsync(fake, projectPicker, workspace, ProjectPath, NewToken());
         workspace.Selection.AllWordforms = true;
         fake.AssessCompletesWith(NewAssessResponse("(summary)"));
@@ -1169,16 +1163,14 @@ public sealed class WorkspaceShellViewModelTests
         Assert.False(workspace.Context.HasEvidence);
         Assert.True(workspace.Context.HasNoEvidence);
         Assert.Empty(diagnostics.SpeedByRule.Rows);
-        Assert.Null(workspace.PageModel<SettingsPageModel>().Handoff.Handoff.InvocationId);
         Assert.Equal(RunState.Idle, workspace.Assess.State);
         Assert.Null(workspace.Assess.Result);
-        Assert.Empty(workspace.PageModel<SettingsPageModel>().Handoff.Handoff.Files);
     }
 
     [UiThreadFact]
-    public async Task TheFullAgreedWorkflowCompletesAndProducesDraggableHandoffFiles()
+    public async Task TheFullAgreedWorkflowCompletes()
     {
-        var (fake, projectPicker, folderPicker, dragSource, workspace) = NewWorkspace();
+        var (fake, projectPicker, workspace) = NewWorkspace();
         fake.DefaultSelectionCompletesWith(new NamedSelectionProjection(
             "Default", [TextId], [], string.Empty, string.Empty, 1000, ParserWorkLimit.Default));
         fake.CurrentBaselineCompletesWith(new CurrentBaselineResponse(NewToken(), DateTimeOffset.UtcNow, false));
@@ -1213,21 +1205,6 @@ public sealed class WorkspaceShellViewModelTests
         fake.AssessCompletesWith(NewAssessResponse("(rerun)"));
         await workspace.ParseAllWordsCommand.ExecuteAsync(null);
         Assert.False(workspace.Context.NeedsAssessment);
-
-        folderPicker.PathToReturn = @"C:\out";
-        fake.HandoffCompletesWith(new HandoffCommandResponse(
-            @"C:\out",
-            new BaselineCaptureResponse(NewToken(), ProjectPath, DateTimeOffset.UtcNow, false, false),
-            new SelectionProjection([], []), ["grammar.json"], ["assessment/two"])
-        {
-            InvocationId = "invocation/one",
-        });
-        await workspace.PageModel<SettingsPageModel>().Handoff.Handoff.RunCommand.ExecuteAsync(null);
-
-        Assert.Equal(RunState.Completed, workspace.PageModel<SettingsPageModel>().Handoff.Handoff.State);
-        var file = Assert.Single(workspace.PageModel<SettingsPageModel>().Handoff.Handoff.Files);
-        await workspace.PageModel<SettingsPageModel>().Handoff.Handoff.DragFileAsync(null!, file);
-        Assert.Equal([file.FullPath], dragSource.LastPaths);
     }
 
     private sealed class FakeProjectPicker : IProjectPicker
@@ -1238,25 +1215,7 @@ public sealed class WorkspaceShellViewModelTests
             Task.FromResult(PathToReturn);
     }
 
-    private sealed class FakeFolderPicker : IHandoffFolderPicker
-    {
-        public string? PathToReturn { get; set; } = @"C:\out";
 
-        public Task<string?> PickFolderAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(PathToReturn);
-    }
-
-    private sealed class FakeDragSource : IFileDragSource
-    {
-        public IReadOnlyList<string>? LastPaths { get; private set; }
-
-        public Task<DragDropEffects> StartDragAsync(
-            PointerPressedEventArgs trigger, IReadOnlyList<string> filePaths, DragDropEffects allowedEffects)
-        {
-            LastPaths = filePaths;
-            return Task.FromResult(allowedEffects);
-        }
-    }
 
     private const string IdentityA = "6f1c2d3e-0000-4000-8000-00000000abcd";
     private const string PathOne = @"C:\projects\one.fwdata";
@@ -1274,7 +1233,7 @@ public sealed class WorkspaceShellViewModelTests
     [UiThreadFact]
     public async Task TheViewKeyResolvesAfterTheOpenAndOnlyThenDoTheViewsRestore()
     {
-        var (fake, picker, _, _, workspace) = NewWorkspace();
+        var (fake, picker, workspace) = NewWorkspace();
         var store = SeedWarnings(KeyOf(IdentityA, PathOne));
         var identity = new TaskCompletionSource<string?>();
         workspace.Context.ViewMemory.UseStore(store);
@@ -1296,7 +1255,7 @@ public sealed class WorkspaceShellViewModelTests
     [UiThreadFact]
     public async Task AProjectSwitchBeforeTheIdentityResolvesNeverRestoresIntoTheNewProject()
     {
-        var (fake, picker, _, _, workspace) = NewWorkspace();
+        var (fake, picker, workspace) = NewWorkspace();
         var store = SeedWarnings(KeyOf(IdentityA, PathOne));
         var readers = new Dictionary<string, TaskCompletionSource<string?>>
         {
@@ -1324,7 +1283,7 @@ public sealed class WorkspaceShellViewModelTests
     [UiThreadFact]
     public async Task AFailedIdentityReadKeysTheProjectByItsPath()
     {
-        var (fake, picker, _, _, workspace) = NewWorkspace();
+        var (fake, picker, workspace) = NewWorkspace();
         var store = SeedWarnings(KeyOf(null, PathOne));
         workspace.Context.ViewMemory.UseStore(store);
         workspace.Context.ViewIdentityReader = _ => Task.FromException<string?>(new IOException("unreadable"));
@@ -1338,7 +1297,7 @@ public sealed class WorkspaceShellViewModelTests
     [UiThreadFact]
     public async Task AChangeMadeBeforeTheKeyResolvesIsHeldAndSavedUnderTheFinalKey()
     {
-        var (fake, picker, _, _, workspace) = NewWorkspace();
+        var (fake, picker, workspace) = NewWorkspace();
         var store = new CountingPreferencesStore(new MemoryUserPreferencesStore());
         var identity = new TaskCompletionSource<string?>();
         workspace.Context.ViewMemory.UseStore(store);
@@ -1379,7 +1338,7 @@ public sealed class WorkspaceShellViewModelTests
     [InlineData("Trace", "rule", "")]
     public async Task ViewFiltersFollowProjectsAndRestoreInFreshWorkspace(string view, string chosen, string fallback)
     {
-        var (fake, picker, _, _, workspace) = NewWorkspace();
+        var (fake, picker, workspace) = NewWorkspace();
         var store = new CountingPreferencesStore(new MemoryUserPreferencesStore());
         workspace.Context.ViewMemory.UseStore(store);
         workspace.Context.ViewIdentityReader = _ => Task.FromResult<string?>(null);
@@ -1392,7 +1351,7 @@ public sealed class WorkspaceShellViewModelTests
         await ChooseProjectAsync(fake, picker, workspace, PathOne);
         Assert.Equal(chosen, FilterOf(workspace, view));
 
-        var (fake2, picker2, _, _, fresh) = NewWorkspace();
+        var (fake2, picker2, fresh) = NewWorkspace();
         fresh.Context.ViewMemory.UseStore(store);
         fresh.Context.ViewIdentityReader = _ => Task.FromResult<string?>(null);
         await ChooseProjectAsync(fake2, picker2, fresh, PathOne);
@@ -1421,7 +1380,7 @@ public sealed class WorkspaceShellViewModelTests
     [InlineData("Warnings", "ReportOrder", "MostWords")]
     public async Task ViewSortsFollowProjectsSurviveLeavingAndRestoreInFreshWorkspace(string view, string chosen, string fallback)
     {
-        var (fake, picker, _, _, workspace) = NewWorkspace();
+        var (fake, picker, workspace) = NewWorkspace();
         var store = new CountingPreferencesStore(new MemoryUserPreferencesStore());
         workspace.Context.ViewMemory.UseStore(store);
         workspace.Context.ViewIdentityReader = _ => Task.FromResult<string?>(null);
@@ -1441,7 +1400,7 @@ public sealed class WorkspaceShellViewModelTests
         await ChooseProjectAsync(fake, picker, workspace, PathOne);
         Assert.Equal(chosen, SortOf(workspace, view));
 
-        var (fake2, picker2, _, _, fresh) = NewWorkspace();
+        var (fake2, picker2, fresh) = NewWorkspace();
         fresh.Context.ViewMemory.UseStore(store);
         fresh.Context.ViewIdentityReader = _ => Task.FromResult<string?>(null);
         await ChooseProjectAsync(fake2, picker2, fresh, PathOne);
@@ -1452,7 +1411,7 @@ public sealed class WorkspaceShellViewModelTests
     [UiThreadFact]
     public async Task ACompareSortChosenForYouWhenThereAreNoPlaceCountsIsNotRemembered()
     {
-        var (fake, picker, _, _, workspace) = NewWorkspace();
+        var (fake, picker, workspace) = NewWorkspace();
         var store = new CountingPreferencesStore(new MemoryUserPreferencesStore());
         workspace.Context.ViewMemory.UseStore(store);
         workspace.Context.ViewIdentityReader = _ => Task.FromResult<string?>(null);
@@ -1470,7 +1429,7 @@ public sealed class WorkspaceShellViewModelTests
     [UiThreadFact]
     public async Task AnUnknownSavedSortFallsBackToTheDefault()
     {
-        var (fake, picker, _, _, workspace) = NewWorkspace();
+        var (fake, picker, workspace) = NewWorkspace();
         var store = new CountingPreferencesStore(new MemoryUserPreferencesStore());
         store.SetViewState(KeyOf(null, PathOne), "Compare", new ViewState("Fastest", false, null));
         store.SetViewState(KeyOf(null, PathOne), "Warnings", new ViewState("Newest", false, null));
@@ -1489,7 +1448,7 @@ public sealed class WorkspaceShellViewModelTests
     [InlineData("AssessWords", "All")]
     public async Task UnknownSavedViewFilterFallsBack(string view, string fallback)
     {
-        var (fake, picker, _, _, workspace) = NewWorkspace();
+        var (fake, picker, workspace) = NewWorkspace();
         var store = new CountingPreferencesStore(new MemoryUserPreferencesStore());
         store.SetViewState(KeyOf(null, PathOne), view, new ViewState(null, false, "2"));
         workspace.Context.ViewMemory.UseStore(store);
@@ -1505,7 +1464,7 @@ public sealed class WorkspaceShellViewModelTests
     [InlineData("Trace", "rule")]
     public async Task ViewFilterChangedBeforeIdentityIsHeld(string view, string chosen)
     {
-        var (fake, picker, _, _, workspace) = NewWorkspace();
+        var (fake, picker, workspace) = NewWorkspace();
         var store = new CountingPreferencesStore(new MemoryUserPreferencesStore());
         store.SetViewState(KeyOf(IdentityA, PathOne), view, new ViewState(null, false, "older"));
         var identity = new TaskCompletionSource<string?>();
@@ -1524,7 +1483,7 @@ public sealed class WorkspaceShellViewModelTests
     [UiThreadFact]
     public async Task TextWordsFilterChangedBeforeIdentityIsHeld()
     {
-        var (fake, picker, _, _, workspace) = NewWorkspace();
+        var (fake, picker, workspace) = NewWorkspace();
         var store = new CountingPreferencesStore(new MemoryUserPreferencesStore());
         var identity = new TaskCompletionSource<string?>();
         workspace.Context.ViewMemory.UseStore(store);
@@ -1543,7 +1502,7 @@ public sealed class WorkspaceShellViewModelTests
     [UiThreadFact]
     public async Task AnOlderIdentityReadCannotResolveAReopenedPath()
     {
-        var (fake, picker, _, _, workspace) = NewWorkspace();
+        var (fake, picker, workspace) = NewWorkspace();
         var reads = new Queue<TaskCompletionSource<string?>>(new[] { new TaskCompletionSource<string?>(), new TaskCompletionSource<string?>() });
         var first = reads.Peek();
         workspace.Context.ViewIdentityReader = _ => reads.Dequeue().Task;
@@ -1560,7 +1519,7 @@ public sealed class WorkspaceShellViewModelTests
     [UiThreadFact]
     public async Task TraceOnlySavesTheRuleFilterInViewMemory()
     {
-        var (fake, picker, _, _, workspace) = NewWorkspace();
+        var (fake, picker, workspace) = NewWorkspace();
         var store = new CountingPreferencesStore(new MemoryUserPreferencesStore());
         workspace.Context.ViewMemory.UseStore(store);
         workspace.Context.ViewIdentityReader = _ => Task.FromResult<string?>(null);
@@ -1578,7 +1537,7 @@ public sealed class WorkspaceShellViewModelTests
         workspace.Assess.Trace.OutcomeFilter = TraceOutcomeFilter.Succeeded;
         Assert.Equal(writes + 1, store.Updates);
         Assert.Equal(new ViewState(null, false, "rule"), store.GetViewState(KeyOf(null, PathOne), "Trace"));
-        var (fake2, picker2, _, _, fresh) = NewWorkspace();
+        var (fake2, picker2, fresh) = NewWorkspace();
         fresh.Context.ViewMemory.UseStore(store);
         fresh.Context.ViewIdentityReader = _ => Task.FromResult<string?>(null);
         await ChooseProjectAsync(fake2, picker2, fresh, PathOne);

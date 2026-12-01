@@ -2224,14 +2224,6 @@ Never included unless you tick it in the preview: local details, which may conta
     <value>Cancel</value>
     <comment>Button in the Setup dialog: closes Setup without saving or skipping it, so Setup is offered again; Esc activates it. Unavailable while the Selection is being saved.</comment>
   </data>
-  <data name="MotifApp.AiHandoffHeading" xml:space="preserve">
-    <value>AI Handoff</value>
-    <comment>Heading of the AI Handoff page. AI Handoff is a feature name.</comment>
-  </data>
-  <data name="MotifApp.WriteTheAIHandoffFolderAccessibleName" xml:space="preserve">
-    <value>Write the AI Handoff folder</value>
-    <comment>Accessible name (read by screen readers) on the AI Handoff page.</comment>
-  </data>
   <data name="MotifApp.Judgment" xml:space="preserve">
     <value>Judgment</value>
     <comment>Column heading: the verdict the parsimony check reached.</comment>
@@ -2287,98 +2279,6 @@ Never included unless you tick it in the preview: local details, which may conta
   <data name="MotifApp.CompareParseAgainTip" xml:space="preserve">
     <value>Parse the stopped and unparsed words again</value>
     <comment>Tooltip on the Compare panel.</comment>
-  </data>
-  <data name="MotifApp.HandoffIntro" xml:space="preserve">
-    <value>Give a chat model the files it needs to help you read these results.</value>
-    <comment>Sentence shown on the AI Handoff panel. It is read as a complete message; keep it a complete sentence.</comment>
-  </data>
-  <data name="MotifApp.WhatGoesIn" xml:space="preserve">
-    <value>What Goes In</value>
-    <comment>Heading above the list of what the AI Handoff files contain.</comment>
-  </data>
-  <data name="MotifApp.GetAChatModelsHelp" xml:space="preserve">
-    <value>Get a Chat Model's Help</value>
-    <comment>Heading of the last AI Handoff step: ask the chat model for help with the results.</comment>
-  </data>
-  <data name="MotifApp.CopyTheStarterPrompt" xml:space="preserve">
-    <value>Copy the Starter Prompt</value>
-    <comment>Heading of a step in the AI Handoff: copy the starter prompt (the opening message for the chat).</comment>
-  </data>
-  <data name="MotifApp.HandoffStarterPromptDetail" xml:space="preserve">
-    <value>It tells the model what the files are and how to read them.</value>
-    <comment>Sentence shown on the AI Handoff panel. It is read as a complete message; keep it a complete sentence.</comment>
-  </data>
-  <data name="MotifApp.OpenAChat" xml:space="preserve">
-    <value>Open a Chat</value>
-    <comment>Heading of a step in the AI Handoff: open a chat with an AI model.</comment>
-  </data>
-  <data name="MotifApp.ClaudeChatGPTOrGemini" xml:space="preserve">
-    <value>Claude, ChatGPT or Gemini.</value>
-    <comment>Sentence fragment in the AI Handoff steps naming example chat models; product names stay as written.</comment>
-  </data>
-  <data name="MotifApp.AddTheFilesThenPaste" xml:space="preserve">
-    <value>Add the Files, Then Paste</value>
-    <comment>Heading of a step in the AI Handoff: add the generated files to the chat, then paste the starter prompt.</comment>
-  </data>
-  <data name="MotifApp.HandoffAddFilesDetail" xml:space="preserve">
-    <value>Drag the files into the chat, then paste the prompt.</value>
-    <comment>Step 3 detail on the AI Handoff panel.</comment>
-  </data>
-  <data name="MotifApp.HandoffTryAskingHeading" xml:space="preserve">
-    <value>Try Asking</value>
-    <comment>Heading above example questions a person can copy and ask the chat model in the AI Handoff.</comment>
-  </data>
-  <data name="MotifApp.HandoffTryAskingDetail" xml:space="preserve">
-    <value>Click a question to copy it.</value>
-    <comment>Instruction under the example questions in the AI Handoff.</comment>
-  </data>
-  <data name="MotifApp.HandOffEveryParsedWordInstead" xml:space="preserve">
-    <value>Hand Off Every Parsed Word Instead</value>
-    <comment>Button in the AI Handoff: hand off every parsed word instead of only the chosen ones.</comment>
-  </data>
-  <data name="MotifApp.CopyPath" xml:space="preserve">
-    <value>Copy Path</value>
-    <comment>Button in the AI Handoff: copy the folder path of the generated files.</comment>
-  </data>
-  <data name="MotifApp.CopyStarterPrompt" xml:space="preserve">
-    <value>Copy Starter Prompt</value>
-    <comment>Button in the AI Handoff: copy the starter prompt.</comment>
-  </data>
-  <data name="MotifApp.HandoffFolderTip" xml:space="preserve">
-    <value>Drag into a chat. From the keyboard, press Enter to copy the folder path.</value>
-    <comment>Tooltip on the AI Handoff panel.</comment>
-  </data>
-  <data name="MotifApp.CopyThisQuestionTip" xml:space="preserve">
-    <value>Copy this question</value>
-    <comment>Tooltip on the AI Handoff panel.</comment>
-  </data>
-  <data name="MotifApp.WordsChosenInCompareAccessibleName" xml:space="preserve">
-    <value>Words chosen in Compare</value>
-    <comment>Accessible name (read aloud by screen readers) of a region on the AI Handoff panel: "Words chosen in Compare". Not visible on screen.</comment>
-  </data>
-  <data name="MotifApp.TheAIHandoffIsOutOfDateAccessibleName" xml:space="preserve">
-    <value>The AI Handoff is out of date</value>
-    <comment>Accessible name (read aloud by screen readers) of a control on the AI Handoff panel: "The AI Handoff is out of date". Not visible on screen.</comment>
-  </data>
-  <data name="MotifApp.AIHandoffProgressAccessibleName" xml:space="preserve">
-    <value>AI Handoff progress</value>
-    <comment>Accessible name (read aloud by screen readers) of a control on the AI Handoff panel: "AI Handoff progress". Not visible on screen.</comment>
-  </data>
-  <data name="MotifApp.CancelTheRunningAIHandoffAccessibleName" xml:space="preserve">
-    <value>Cancel the running AI Handoff</value>
-    <comment>Accessible name (read aloud by screen readers) of a control on the AI Handoff panel: "Cancel the running AI Handoff". Not visible on screen.</comment>
-  </data>
-  <data name="MotifApp.WhatTheAIHandoffWillContainAccessibleName" xml:space="preserve">
-    <value>What the AI Handoff will contain</value>
-    <comment>Accessible name (read aloud by screen readers) of a control on the AI Handoff panel: "What the AI Handoff will contain". Not visible on screen.</comment>
-  </data>
-  <data name="MotifApp.AIHandoffFilesAccessibleName" xml:space="preserve">
-    <value>AI Handoff files</value>
-    <comment>Accessible name (read aloud by screen readers) of a list on the AI Handoff panel: "AI Handoff files". Not visible on screen.</comment>
-  </data>
-  <data name="MotifApp.CopyTheStarterPromptAccessibleName" xml:space="preserve">
-    <value>Copy the starter prompt</value>
-    <comment>Accessible name (read aloud by screen readers) of a control on the AI Handoff panel: "Copy the starter prompt". Not visible on screen.</comment>
   </data>
   <data name="MotifApp.DifferenceEmptyState" xml:space="preserve">
     <value>Nothing to compare yet. Once two runs can be compared, the words that moved between cells are listed here.</value>
@@ -2459,10 +2359,6 @@ Never included unless you tick it in the preview: local details, which may conta
   <data name="MotifApp.LearnMore" xml:space="preserve">
     <value>Learn More</value>
     <comment>Link that opens a Help page about a grammar finding.</comment>
-  </data>
-  <data name="MotifApp.AIHandoffForThisWarning" xml:space="preserve">
-    <value>AI Handoff for This Warning</value>
-    <comment>Label of a control on the grammar findings on the Warnings page. Names the action the person takes: "AI Handoff for This Warning".</comment>
   </data>
   <data name="MotifApp.ParseTheseWordsAgain" xml:space="preserve">
     <value>Parse These Words Again</value>
@@ -2915,110 +2811,6 @@ Never included unless you tick it in the preview: local details, which may conta
   <data name="MotifApp.ParsimonyDescribeFormat" xml:space="preserve">
     <value>{0} of {1} {2}</value>
     <comment>Counts what a finding covers; {0} is the part, {1} the whole and {2} the unit, such as 3 of 40 rules.</comment>
-  </data>
-  <data name="MotifApp.HandoffWriteAgain" xml:space="preserve">
-    <value>Write the AI Handoff again</value>
-    <comment>Label of the AI Handoff page action once files were written. AI Handoff is a feature name.</comment>
-  </data>
-  <data name="MotifApp.HandoffWrite" xml:space="preserve">
-    <value>Write the AI Handoff</value>
-    <comment>Label of the AI Handoff page action before any files were written. AI Handoff is a feature name.</comment>
-  </data>
-  <data name="MotifApp.HandoffNoParseResultsFormat" xml:space="preserve">
-    <value>No parse results yet: {0}</value>
-    <comment>Why the AI Handoff cannot be written yet; {0} is the reason or the next step.</comment>
-  </data>
-  <data name="MotifApp.HandoffParseAllWordsFirst" xml:space="preserve">
-    <value>Parse all words first.</value>
-    <comment>Next step when the AI Handoff has no parse results. Parse All Words names a command.</comment>
-  </data>
-  <data name="MotifApp.HandoffCoverageTextsPattern" xml:space="preserve">
-    <value>{0, plural, one {# text} other {# texts}}</value>
-    <comment>Plural pattern: how many texts the AI Handoff covers; # is the count.</comment>
-  </data>
-  <data name="MotifApp.HandoffCoveragePastedWordsPattern" xml:space="preserve">
-    <value>{0, plural, one {# pasted word} other {# pasted words}}</value>
-    <comment>Plural pattern: how many pasted words the AI Handoff covers; # is the count.</comment>
-  </data>
-  <data name="MotifApp.HandoffCoverageJoinFormat" xml:space="preserve">
-    <value>{0} and {1}</value>
-    <comment>Joins two kinds of source the AI Handoff covers, such as 2 texts and 1 pasted word.</comment>
-  </data>
-  <data name="MotifApp.HandoffCoverageOnFormat" xml:space="preserve">
-    <value>Covers the words parsed on {0}: {1}.</value>
-    <comment>Says which parse the AI Handoff covers; {0} is the date and time of the parse and {1} how many words.</comment>
-  </data>
-  <data name="MotifApp.HandoffCoverageOnFromFormat" xml:space="preserve">
-    <value>Covers the words parsed on {0}: {1} from {2}.</value>
-    <comment>Says which parse the AI Handoff covers; {0} is the date and time, {1} how many words and {2} where they came from, such as 2 texts.</comment>
-  </data>
-  <data name="MotifApp.HandoffCoverageLatestFormat" xml:space="preserve">
-    <value>Covers the latest parse: {0}.</value>
-    <comment>Says which parse the AI Handoff covers; {0} is how many words.</comment>
-  </data>
-  <data name="MotifApp.HandoffCoverageLatestFromFormat" xml:space="preserve">
-    <value>Covers the latest parse: {0} from {1}.</value>
-    <comment>Says which parse the AI Handoff covers; {0} is how many words and {1} where they came from, such as 2 texts.</comment>
-  </data>
-  <data name="MotifApp.HandoffDataSensitivity" xml:space="preserve">
-    <value>Writing an AI Handoff includes real grammar rules, lexicon entries, and sentences from this project. Dragging it into a chat model sends that data to whoever runs it (OpenAI, Anthropic, or another provider) — check the project's own data-sensitivity policy first.</value>
-    <comment>Warning beside the AI Handoff files: what leaves the machine when they are dragged into a chat model. Keep the product names.</comment>
-  </data>
-  <data name="MotifApp.HandoffLastWrittenFormat" xml:space="preserve">
-    <value>Last written {0}</value>
-    <comment>Under the AI Handoff files; {0} is when they were written.</comment>
-  </data>
-  <data name="MotifApp.HandoffNotWrittenYet" xml:space="preserve">
-    <value>Not written yet</value>
-    <comment>Under the AI Handoff files before any were written.</comment>
-  </data>
-  <data name="MotifApp.HandoffOutOfDateFormat" xml:space="preserve">
-    <value>The words were parsed again at {0}, after these files were written at {1}. Write the AI Handoff again to include the new results.</value>
-    <comment>Says the AI Handoff files are out of date; {0} is when the words were parsed again and {1} when the files were written.</comment>
-  </data>
-  <data name="MotifApp.HandoffKeepsTraceFormat" xml:space="preserve">
-    <value>Keeps the displayed trace for {0} and the Baseline captured with it.</value>
-    <comment>Says what a trace AI Handoff includes; {0} is the word traced.</comment>
-  </data>
-  <data name="MotifApp.HandoffWarningWordsPattern" xml:space="preserve">
-    <value>{0, plural, one {# word selected from this PanGloss finding.} other {# words selected from this PanGloss finding.}}</value>
-    <comment>Plural pattern: how many words an AI Handoff for a warning covers; # is the count.</comment>
-  </data>
-  <data name="MotifApp.HandoffWarningNoWords" xml:space="preserve">
-    <value>No words were selected from this PanGloss finding; its message and attribution limits will be included.</value>
-    <comment>Says an AI Handoff for a warning covers no words.</comment>
-  </data>
-  <data name="MotifApp.HandoffChosenWordsPattern" xml:space="preserve">
-    <value>{0, plural, one {Only the # word chosen on the Texts page, parsed again for these files.} other {Only the # words chosen on the Texts page, parsed again for these files.}}</value>
-    <comment>Plural pattern: how many words chosen on the Texts page an AI Handoff covers; # is the count. Texts is the name of a page.</comment>
-  </data>
-  <data name="MotifApp.HandoffFileHandoffMd" xml:space="preserve">
-    <value>What this AI Handoff is and how to read it.</value>
-    <comment>Purpose of handoff.md in the AI Handoff folder.</comment>
-  </data>
-  <data name="MotifApp.HandoffFileParseResults" xml:space="preserve">
-    <value>Every word the parser was asked about: whether it parsed, how long it took, and its result's signature.</value>
-    <comment>Purpose of parse-results.json in the AI Handoff folder.</comment>
-  </data>
-  <data name="MotifApp.HandoffFileTexts" xml:space="preserve">
-    <value>The chosen texts, word by word, with the analyses the project stores.</value>
-    <comment>Purpose of texts.json in the AI Handoff folder.</comment>
-  </data>
-  <data name="MotifApp.HandoffFileGrammar" xml:space="preserve">
-    <value>The grammar the parser used, as it read it.</value>
-    <comment>Purpose of grammar.json in the AI Handoff folder.</comment>
-  </data>
-  <data name="MotifApp.HandoffFileReader" xml:space="preserve">
-    <value>A reader the chat model can run over parse-results.json and texts.json.</value>
-    <comment>Purpose of read_results.py in the AI Handoff folder.</comment>
-  </data>
-  <data name="MotifApp.HandoffDragAccessibleNameFormat" xml:space="preserve">
-    <value>Drag {0}</value>
-    <comment>Accessible name of a file tile in the AI Handoff folder; {0} is the file path.</comment>
-  </data>
-  <data name="MotifApp.HandoffCopyPathAccessibleNameFormat" xml:space="preserve">
-    <value>Copy path for {0}</value>
-    <comment>Accessible name of the button that copies a file path; {0} is the file path.</comment>
   </data>
   <data name="MotifApp.StatsAdviceParserLimit" xml:space="preserve">
     <value>The parser reached a step or memory limit before finishing.</value>
@@ -3724,29 +3516,9 @@ Never included unless you tick it in the preview: local details, which may conta
     <value>Parsing… see the top row.</value>
     <comment>Prompt shown while an Assessment is running.</comment>
   </data>
-  <data name="MotifApp.WindowAiHandoffForThisList" xml:space="preserve">
-    <value>AI Handoff for This List</value>
-    <comment>Button that sends the selected word list to the AI Handoff. AI Handoff is a feature name.</comment>
-  </data>
-  <data name="MotifApp.WindowAiHandoffForTickedWordsAccessibleName" xml:space="preserve">
-    <value>AI Handoff for ticked words in this list</value>
-    <comment>Accessible name of the button that sends the ticked words of the selected list to the AI Handoff.</comment>
-  </data>
-  <data name="MotifApp.WindowAiHandoffForThisWord" xml:space="preserve">
-    <value>AI Handoff for This Word</value>
-    <comment>Button that sends one selected word to the AI Handoff.</comment>
-  </data>
-  <data name="MotifApp.WindowAiHandoff" xml:space="preserve">
-    <value>AI Handoff</value>
-    <comment>Button that sends words to the AI Handoff before any words are selected. AI Handoff is a feature name.</comment>
-  </data>
   <data name="MotifApp.WindowChooseAWordListFirst" xml:space="preserve">
     <value>Choose a word list first.</value>
     <comment>Reason a button is unavailable when no word list is chosen.</comment>
-  </data>
-  <data name="MotifApp.WindowNoWordsInListForHandoff" xml:space="preserve">
-    <value>No words in this list to send to AI Handoff.</value>
-    <comment>Reason the AI Handoff button is unavailable when the chosen list is empty.</comment>
   </data>
   <data name="MotifApp.WindowNoWordsInListToTick" xml:space="preserve">
     <value>This word list has no words to tick.</value>
@@ -3759,14 +3531,6 @@ Never included unless you tick it in the preview: local details, which may conta
   <data name="MotifApp.WindowFieldWorksSavedSince" xml:space="preserve">
     <value>FieldWorks saved since</value>
     <comment>Note beside a Try a Word result made against an older save of the FieldWorks project.</comment>
-  </data>
-  <data name="MotifApp.WindowDragAllAiHandoffFilesAccessibleName" xml:space="preserve">
-    <value>Drag all AI Handoff files</value>
-    <comment>Accessible name of the tile that drags every file of a finished AI Handoff.</comment>
-  </data>
-  <data name="MotifApp.WindowAiHandoffForWordsPattern" xml:space="preserve">
-    <value>{0, plural, one {AI Handoff for # Word} other {AI Handoff for # Words}}</value>
-    <comment>Plural pattern: button that sends a chosen number of words to the AI Handoff; # is the count.</comment>
   </data>
   <data name="MotifApp.ProgressSlowestFormat" xml:space="preserve">
     <value>Slowest so far: {0} · {1}</value>
@@ -4158,11 +3922,11 @@ Never included unless you tick it in the preview: local details, which may conta
   </data>
   <data name="MotifApp.RefusalTextStyleUnknown" xml:space="preserve">
     <value>This text uses a style the FieldWorks project does not have, so the change was not added. Choose another style, or add the style in FieldWorks first.</value>
-    <comment>Sentence the window shows when the command refuses with code C.TextStyleUnknown. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.TextStyleUnknown. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalTextFieldStale" xml:space="preserve">
     <value>This text was changed in FieldWorks since you began editing it, so nothing was applied. Edit it again from the current text.</value>
-    <comment>Sentence the window shows when the command refuses with code C.TextFieldStale. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.TextFieldStale. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalStoreDamaged" xml:space="preserve">
     <value>Motif's file for this project is damaged. Close every Motif window and keep a copy of the matching .motif.db file beside the project's .fwdata file for support. Remove only that Motif store if you can confirm it belongs to Motif, then reopen the project. Changes not applied yet are lost; your FieldWorks project is not touched. If you cannot confirm the file belongs to Motif, leave it in place and ask for help.</value>
@@ -4174,39 +3938,39 @@ Never included unless you tick it in the preview: local details, which may conta
   </data>
   <data name="MotifApp.RefusalApplyAppliedContentMismatch" xml:space="preserve">
     <value>Applying may have completed, but the project could not be verified. Check it before retrying.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ApplyAppliedContentMismatch. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ApplyAppliedContentMismatch. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalApplyChangeNoLongerFits" xml:space="preserve">
     <value>One or more changes no longer fit. Remove those changes first.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ApplyChangeNoLongerFits. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ApplyChangeNoLongerFits. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalApplyChangeUncertain" xml:space="preserve">
     <value>This change needs another check before it can be applied.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ApplyChangeUncertain. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ApplyChangeUncertain. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalApplyChangesChanged" xml:space="preserve">
     <value>The changes changed. Refresh them before applying.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ApplyChangesChanged. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ApplyChangesChanged. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalApplyDrift" xml:space="preserve">
     <value>Applying may have completed, but the project could not be verified. Check it before retrying.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ApplyDrift. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ApplyDrift. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalApplyDroppedGrammar" xml:space="preserve">
     <value>The check found grammar the parser left out. Fix what it names, in the changes or in FieldWorks, then try again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ApplyDroppedGrammar. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ApplyDroppedGrammar. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalApplyDryRunMissing" xml:space="preserve">
     <value>The check did not give enough evidence to apply these changes. Check them again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ApplyDryRunMissing. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ApplyDryRunMissing. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalProposalClosed" xml:space="preserve">
     <value>These changes were already applied or closed, so their notes cannot be edited.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ProposalClosed. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ProposalClosed. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalProposalNotFound" xml:space="preserve">
     <value>These changes could not be found. Refresh the list and try again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ProposalNotFound. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ProposalNotFound. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalProposalInvalidStatus" xml:space="preserve"><value>This Proposal changed status while you were looking, so it was left as it is. Refresh the list to see where it stands.</value><comment>Sentence the window shows when the command refuses with code C.ProposalInvalidStatus.</comment></data>
   <data name="MotifApp.RefusalProposalInvalidId" xml:space="preserve"><value>That Proposal's id is not one Motif can read, so nothing was changed.</value><comment>Sentence the window shows when the command refuses with code C.ProposalInvalidId.</comment></data>
@@ -4215,35 +3979,35 @@ Never included unless you tick it in the preview: local details, which may conta
   <data name="MotifApp.RefusalBaselineMissing" xml:space="preserve"><value>Motif has no saved copy of this project to read yet, so entry headwords and senses are not shown. Refresh to make one.</value><comment>Sentence the window shows when the command refuses with code C.BaselineMissing.</comment></data>
   <data name="MotifApp.RefusalProposalCommentInvalid" xml:space="preserve">
     <value>That comment could not be saved. It needs some text, and a name can be at most 100 characters.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ProposalCommentInvalid. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ProposalCommentInvalid. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalProposalPictureInvalid" xml:space="preserve">
     <value>That picture could not be added. It must be a WebP, PNG, JPEG, GIF or BMP picture that Motif can open; Motif scales it to at most {0} pixels on a side. A Proposal holds at most {1} pictures. Remove one to add another.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ProposalPictureInvalid. {0} is the longest side in pixels, {1} the most pictures. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ProposalPictureInvalid. {0} is the longest side in pixels, {1} the most pictures. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalProposalRationaleEmpty" xml:space="preserve">
     <value>These changes need an explanation of what they do before they can be finished.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ProposalRationaleEmpty. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ProposalRationaleEmpty. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalProposalRationaleFindings" xml:space="preserve">
     <value>The explanation of these changes has something a reader would see as wrong, such as a link to something not in the project. Fix it first.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ProposalRationaleFindings. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ProposalRationaleFindings. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalProposalRationaleStale" xml:space="preserve">
     <value>These changes were edited somewhere else while this was being saved, so nothing was saved. Try again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ProposalRationaleStale. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ProposalRationaleStale. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalProposalRationaleUnchecked" xml:space="preserve">
     <value>The explanation of these changes links to the project, and the Baseline could not be read to check it. Try again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ProposalRationaleUnchecked. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ProposalRationaleUnchecked. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalProposalUnreadable" xml:space="preserve">
     <value>Motif could not read these changes, so it did not use them. Nothing was changed or deleted.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ProposalUnreadable. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ProposalUnreadable. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalApplyPreconditionFailed" xml:space="preserve">
     <value>Something in the project changed since this was checked. Check it again before applying.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ApplyPreconditionFailed. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ApplyPreconditionFailed. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalApplyPendingChanges" xml:space="preserve">
     <value>Apply or discard your pending changes first.</value>
@@ -4251,43 +4015,43 @@ Never included unless you tick it in the preview: local details, which may conta
   </data>
   <data name="MotifApp.RefusalApplyNotReady" xml:space="preserve">
     <value>The check did not give enough evidence to apply these changes. Check them again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ApplyNotReady. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ApplyNotReady. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalApplyProjectInUse" xml:space="preserve">
     <value>FieldWorks has this project open. Close it before applying changes.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ApplyProjectInUse. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ApplyProjectInUse. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalApplyReconciliationNeeded" xml:space="preserve">
     <value>Applying may have completed, but its result could not be confirmed. Check the project before retrying.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ApplyReconciliationNeeded. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ApplyReconciliationNeeded. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalApplyNotSaved" xml:space="preserve">
     <value>The project file does not show the change yet, so nothing was recorded. It may still be saving; applying again is safe.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ApplyNotSaved. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ApplyNotSaved. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalOperationCascadingDelete" xml:space="preserve">
     <value>This change deletes something that owns other things, so it cannot be undone from here.</value>
-    <comment>Sentence the window shows when the command refuses with code C.OperationCascadingDelete. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.OperationCascadingDelete. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalOperationInvalidDependency" xml:space="preserve">
     <value>Other changes here need this one. Undo them together.</value>
-    <comment>Sentence the window shows when the command refuses with code C.OperationInvalidDependency. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.OperationInvalidDependency. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalApplyRegression" xml:space="preserve">
     <value>The check found worse results for words already measured. Review them before applying.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ApplyRegression. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ApplyRegression. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalApplyReopenFailed" xml:space="preserve">
     <value>The changes could not be applied or reopened. Inspect the FieldWorks project before trying again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ApplyReopenFailed. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ApplyReopenFailed. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalParseAlreadyRunningHere" xml:space="preserve">
     <value>A parse is already running in this Motif window. Its progress is shown above.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ParseAlreadyRunningHere. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ParseAlreadyRunningHere. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalParseAlreadyRunningElsewhere" xml:space="preserve">
     <value>A parse is already running for this project in another Motif window or process. Use that window to see its progress or cancel it.</value>
-    <comment>Sentence the window shows when the command refuses with code parse.already-running. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code parse.already-running. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalAssessUnavailable" xml:space="preserve">
     <value>The measurements are unavailable. Measure the words again.</value>
@@ -4307,43 +4071,43 @@ Never included unless you tick it in the preview: local details, which may conta
   </data>
   <data name="MotifApp.RefusalAssessBaselineChanged" xml:space="preserve">
     <value>The project was refreshed while words were being measured. Measure them again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.AssessBaselineChanged. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.AssessBaselineChanged. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalAssessInvalidLimit" xml:space="preserve">
     <value>Enter a per-word time limit greater than zero.</value>
-    <comment>Sentence the window shows when the command refuses with code C.AssessInvalidLimit. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.AssessInvalidLimit. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalAssessInvocationInconsistent" xml:space="preserve">
     <value>Motif could not record these measurements together. Measure the words again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.AssessInvocationInconsistent. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.AssessInvocationInconsistent. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalAssessMeasurementsIncomplete" xml:space="preserve">
     <value>Measuring did not finish. Measure the words again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.AssessMeasurementsIncomplete. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.AssessMeasurementsIncomplete. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalAssessUnsupportedKind" xml:space="preserve">
     <value>The PanGloss Motif found cannot take this measurement. Install the PanGloss that matches this Motif, then try again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.AssessUnsupportedKind. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.AssessUnsupportedKind. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalAssessWordsAmbiguous" xml:space="preserve">
     <value>Give the words to measure either in the list or in a file, not both.</value>
-    <comment>Sentence the window shows when the command refuses with code C.AssessWordsAmbiguous. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.AssessWordsAmbiguous. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalAssessWordsFileEmpty" xml:space="preserve">
     <value>The file of words to measure has no words in it. Choose a file with one word on each line.</value>
-    <comment>Sentence the window shows when the command refuses with code C.AssessWordsFileEmpty. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.AssessWordsFileEmpty. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalAssessWordsMultiWord" xml:space="preserve">
     <value>A line in the words to measure holds more than one word. Put each word on its own line with no spaces, then try again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.AssessWordsMultiWord. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.AssessWordsMultiWord. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalAssessWordsFileUnreadable" xml:space="preserve">
     <value>Motif could not read the file of words to measure. Check that it exists and can be opened, then try again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.AssessWordsFileUnreadable. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.AssessWordsFileUnreadable. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalAssessmentCancelled" xml:space="preserve">
     <value>Measuring was cancelled. Nothing was recorded.</value>
-    <comment>Sentence the window shows when the command refuses with code C.AssessmentCancelled. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.AssessmentCancelled. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalAssessmentExpired" xml:space="preserve">
     <value>That measurement is no longer available. Refresh and try again.</value>
@@ -4351,155 +4115,155 @@ Never included unless you tick it in the preview: local details, which may conta
   </data>
   <data name="MotifApp.RefusalBaselineBusy" xml:space="preserve">
     <value>Another Motif task is reading this project. Try again in a moment.</value>
-    <comment>Sentence the window shows when the command refuses with code C.BaselineBusy. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.BaselineBusy. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalBaselineCopyUnloadable" xml:space="preserve">
     <value>Motif could not read the saved copy of this project. Save it in FieldWorks, then refresh again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.BaselineCopyUnloadable. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.BaselineCopyUnloadable. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalBaselineOwnedRootViolation" xml:space="preserve">
     <value>Motif's working files for this project are not where they should be. Close Motif and open the project again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.BaselineOwnedRootViolation. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.BaselineOwnedRootViolation. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalBaselineSourceIncomplete" xml:space="preserve">
     <value>The project's files are incomplete. Save the project in FieldWorks, then refresh again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.BaselineSourceIncomplete. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.BaselineSourceIncomplete. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalBaselineTextWordsUnreadable" xml:space="preserve">
     <value>Motif could not read the project's texts. Save the project in FieldWorks, then refresh again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.BaselineTextWordsUnreadable. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.BaselineTextWordsUnreadable. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalChangeAnalysisIdentityRequired" xml:space="preserve">
     <value>Choose an analysis before adding this change.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ChangeAnalysisIdentityRequired. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ChangeAnalysisIdentityRequired. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalChangeAnalysisOwnerInvalid" xml:space="preserve">
     <value>Motif could not find the word that owns this analysis. Refresh and choose it again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ChangeAnalysisOwnerInvalid. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ChangeAnalysisOwnerInvalid. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalChangeAssessmentIncomplete" xml:space="preserve">
     <value>Parsing did not finish for every selected word. Parse all words again before accepting the new set.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ChangeAssessmentIncomplete. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ChangeAssessmentIncomplete. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalChangeAssessmentKind" xml:space="preserve">
     <value>Accept the new set needs every word parsed. Parse all words first.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ChangeAssessmentKind. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ChangeAssessmentKind. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalChangeAssessmentMissing" xml:space="preserve">
     <value>Those parse results are no longer stored. Parse all words again before adding the change.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ChangeAssessmentMissing. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ChangeAssessmentMissing. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalChangeAssessmentRequired" xml:space="preserve">
     <value>Parse all words before adding this change.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ChangeAssessmentRequired. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ChangeAssessmentRequired. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalChangeAssessmentStale" xml:space="preserve">
     <value>These parse results are from an older Baseline. Parse all words again first.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ChangeAssessmentStale. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ChangeAssessmentStale. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalChangeAssessmentWordMissing" xml:space="preserve">
     <value>The last parse did not include the selected word. Parse all words again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ChangeAssessmentWordMissing. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ChangeAssessmentWordMissing. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalChangeBaselineMissing" xml:space="preserve">
     <value>Capture a Baseline before collecting changes.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ChangeBaselineMissing. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ChangeBaselineMissing. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalChangeCannotCompose" xml:space="preserve">
     <value>This change could not be added. Refresh the changes and try again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ChangeCannotCompose. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ChangeCannotCompose. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalChangeInvalidIdentity" xml:space="preserve">
     <value>This change could not be added. Select the word again and retry.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ChangeInvalidIdentity. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ChangeInvalidIdentity. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalChangeNoEffect" xml:space="preserve">
     <value>This change would not alter the project.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ChangeNoEffect. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ChangeNoEffect. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalChangeNotFound" xml:space="preserve">
     <value>That change is no longer in the list. Refresh the changes and try again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ChangeNotFound. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ChangeNotFound. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalChangeOccurrenceUnavailable" xml:space="preserve">
     <value>The selected word occurrence is unavailable. Refresh and select it again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ChangeOccurrenceUnavailable. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ChangeOccurrenceUnavailable. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalChangeOccurrenceWordformMismatch" xml:space="preserve">
     <value>The selected occurrence belongs to a different word.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ChangeOccurrenceWordformMismatch. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ChangeOccurrenceWordformMismatch. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalChangeProjectSaving" xml:space="preserve">
     <value>FieldWorks is saving the project. Try again in a moment.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ChangeProjectSaving. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ChangeProjectSaving. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalChangeReadingMissing" xml:space="preserve">
     <value>That parser reading is no longer available. Parse all words again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ChangeReadingMissing. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ChangeReadingMissing. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalChangeReconfirmNotAllowed" xml:space="preserve">
     <value>This decision no longer fits the project and cannot be checked again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ChangeReconfirmNotAllowed. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ChangeReconfirmNotAllowed. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalChangeReconfirmUnneeded" xml:space="preserve">
     <value>This change does not need another check.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ChangeReconfirmUnneeded. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ChangeReconfirmUnneeded. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalChangeRefreshRequired" xml:space="preserve">
     <value>Refresh the project before checking the changes again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ChangeRefreshRequired. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ChangeRefreshRequired. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalChangeRevisionConflict" xml:space="preserve">
     <value>The changes changed elsewhere. Refresh them and try again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ChangeRevisionConflict. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ChangeRevisionConflict. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalChangeScopeInvalid" xml:space="preserve">
     <value>Choose one wordform, one Selection, or one Text.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ChangeScopeInvalid. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ChangeScopeInvalid. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalChangeSlotOccupied" xml:space="preserve">
     <value>Another pending change already addresses this word and analysis.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ChangeSlotOccupied. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ChangeSlotOccupied. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalChangeStoredAnalysisMissing" xml:space="preserve">
     <value>That analysis is no longer stored under this word. Refresh and choose another.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ChangeStoredAnalysisMissing. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ChangeStoredAnalysisMissing. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalChangeTextUnavailable" xml:space="preserve">
     <value>That Text is no longer in the current project view. Refresh and try again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ChangeTextUnavailable. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ChangeTextUnavailable. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalChangeWordformAmbiguous" xml:space="preserve">
     <value>The project has more than one word with this spelling. Choose one in FieldWorks.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ChangeWordformAmbiguous. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ChangeWordformAmbiguous. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalChangeWordformChanged" xml:space="preserve">
     <value>That word changed in the project. Refresh and try again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ChangeWordformChanged. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ChangeWordformChanged. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalChangeWordformMissing" xml:space="preserve">
     <value>That word isn't in the FieldWorks project, so it has no analyses to change.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ChangeWordformMissing. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ChangeWordformMissing. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalConfigInvalid" xml:space="preserve">
     <value>Motif's settings for this project could not be read. Open the setup again and save them.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ConfigInvalid. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ConfigInvalid. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalDraftRevisionConflict" xml:space="preserve">
     <value>The changes changed elsewhere. Refresh them and try again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.DraftRevisionConflict. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.DraftRevisionConflict. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalGrammarCheckCancelled" xml:space="preserve">
     <value>The grammar check was cancelled.</value>
-    <comment>Sentence the window shows when the command refuses with code C.GrammarCheckCancelled. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.GrammarCheckCancelled. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalGrammarCheckParserRefused" xml:space="preserve">
     <value>PanGloss could not check this grammar. The details say why.</value>
-    <comment>Sentence the window shows when the command refuses with code C.GrammarCheckParserRefused. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.GrammarCheckParserRefused. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalGrammarCheckTimedOut" xml:space="preserve">
     <value>The grammar check took too long and was stopped. Try again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.GrammarCheckTimedOut. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.GrammarCheckTimedOut. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalDifferenceCancelled" xml:space="preserve">
     <value>Making the Difference was cancelled. Nothing was saved.</value>
@@ -4549,381 +4313,349 @@ Never included unless you tick it in the preview: local details, which may conta
     <value>A decision saved in FieldWorks could not be read. Refresh the project, then make the Difference.</value>
     <comment>Sentence the window shows when the command refuses with code C.DifferenceUnexpectedOpinion. Proposal, Baseline, Text and FieldWorks are Motif terms and product names; try means a Trial.</comment>
   </data>
-  <data name="MotifApp.RefusalHandoffCancelled" xml:space="preserve">
-    <value>The AI Handoff was cancelled.</value>
-    <comment>Sentence the window shows when the command refuses with code C.HandoffCancelled. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
-  </data>
-  <data name="MotifApp.RefusalHandoffDestinationExists" xml:space="preserve">
-    <value>That folder already has files in it. Choose an empty folder.</value>
-    <comment>Sentence the window shows when the command refuses with code C.HandoffDestinationExists. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
-  </data>
-  <data name="MotifApp.RefusalHandoffInvocationMismatch" xml:space="preserve">
-    <value>Those measurements belong to another project. Measure this project's words, then try again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.HandoffInvocationMismatch. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
-  </data>
-  <data name="MotifApp.RefusalHandoffInvocationNotFound" xml:space="preserve">
-    <value>Those measurements are no longer stored. Measure the words again, then make the AI Handoff.</value>
-    <comment>Sentence the window shows when the command refuses with code C.HandoffInvocationNotFound. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
-  </data>
-  <data name="MotifApp.RefusalHandoffInvocationRequired" xml:space="preserve">
-    <value>Measure words before making an AI Handoff.</value>
-    <comment>Sentence the window shows when the command refuses with code C.HandoffInvocationRequired. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
-  </data>
-  <data name="MotifApp.RefusalHandoffSourceUnavailable" xml:space="preserve">
-    <value>The grammar those measurements used is no longer stored. Measure the words again, then make the AI Handoff.</value>
-    <comment>Sentence the window shows when the command refuses with code C.HandoffSourceUnavailable. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
-  </data>
-  <data name="MotifApp.RefusalHandoffStatisticsUnavailable" xml:space="preserve">
-    <value>The statistics for those measurements are no longer stored. Measure the words again, then make the AI Handoff.</value>
-    <comment>Sentence the window shows when the command refuses with code C.HandoffStatisticsUnavailable. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
-  </data>
-  <data name="MotifApp.RefusalHandoffTextNotFound" xml:space="preserve">
-    <value>A chosen text is not in the project as it was measured. Refresh, measure again, then try again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.HandoffTextNotFound. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
-  </data>
   <data name="MotifApp.RefusalJobParserUnavailable" xml:space="preserve">
     <value>The parser this check was queued for is gone or was replaced, so the check was stopped. Run it again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.JobParserUnavailable. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.JobParserUnavailable. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalJobWaitCancelled" xml:space="preserve">
     <value>The check was cancelled.</value>
-    <comment>Sentence the window shows when the command refuses with code C.JobWaitCancelled. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.JobWaitCancelled. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalJobWaitTimeout" xml:space="preserve">
     <value>The check took too long and was stopped. Your changes are unchanged; try applying again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.JobWaitTimeout. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.JobWaitTimeout. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalPreflightUnavailable" xml:space="preserve">
     <value>Motif could not check these changes against the project. Try again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.PreflightUnavailable. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.PreflightUnavailable. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalProjectBackupUnreadable" xml:space="preserve">
     <value>Motif cannot restore that file. Choose a .fwbackup file that FieldWorks made.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ProjectBackupUnreadable. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ProjectBackupUnreadable. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalProjectBusy" xml:space="preserve">
     <value>Motif is busy. Try again in a moment.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ProjectBusy. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ProjectBusy. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalProjectInUse" xml:space="preserve">
     <value>FieldWorks has this project open. Close it in FieldWorks, then try again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ProjectInUse. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ProjectInUse. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalProjectInvalid" xml:space="preserve">
     <value>Motif cannot open that file as a FieldWorks project. Choose the project's .fwdata file.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ProjectInvalid. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ProjectInvalid. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalProjectNotFound" xml:space="preserve">
     <value>Motif cannot find that project file. It may have been moved or deleted.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ProjectNotFound. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ProjectNotFound. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalProjectOperationIo" xml:space="preserve">
     <value>Motif could not read or write a file it needed. Check the disk, then try again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ProjectOperationIo. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ProjectOperationIo. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalProjectStartupBusy" xml:space="preserve">
     <value>Another Motif task is opening this project. Wait for it to finish, then try again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ProjectStartupBusy. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ProjectStartupBusy. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalProjectStoreIo" xml:space="preserve">
     <value>Motif could not read or write its file for this project. Check that the folder can be written to, then try again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ProjectStoreIo. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ProjectStoreIo. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalProjectUnloadable" xml:space="preserve">
     <value>Motif could not open this FieldWorks project. Open it in FieldWorks to check it, then try again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ProjectUnloadable. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ProjectUnloadable. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalProjectWaitCancelled" xml:space="preserve">
     <value>Waiting to use the project was cancelled.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ProjectWaitCancelled. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ProjectWaitCancelled. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalReviewAssessmentNotFound" xml:space="preserve">
     <value>Those measurements are no longer stored. Check the changes again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ReviewAssessmentNotFound. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ReviewAssessmentNotFound. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalReviewNumbersUnavailable" xml:space="preserve">
     <value>Motif could not work out the numbers for these changes. Check them again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ReviewNumbersUnavailable. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ReviewNumbersUnavailable. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalReviewWrongAssessmentKind" xml:space="preserve">
     <value>These numbers need a correctness check. Check the changes again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.ReviewWrongAssessmentKind. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ReviewWrongAssessmentKind. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalRuleAttemptsInvalid" xml:space="preserve">
     <value>The plan file or the project's Parsimony settings could not be read, so the same-shape check did not run. Nothing was changed.</value>
-    <comment>Sentence the window shows when the command refuses with code C.RuleAttemptsInvalid. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.RuleAttemptsInvalid. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalRuleAttemptsNoBaseline" xml:space="preserve">
     <value>This check needs a published Baseline to read the main entries' forms. Publish a Baseline, then check again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.RuleAttemptsNoBaseline. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.RuleAttemptsNoBaseline. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalRuleAttemptsPlanInvalid" xml:space="preserve">
     <value>The plan file must be a list of changes, so the same-shape check did not run. Nothing was changed.</value>
-    <comment>Sentence the window shows when the command refuses with code C.RuleAttemptsPlanInvalid. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.RuleAttemptsPlanInvalid. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalSelectionDefaultMissing" xml:space="preserve">
     <value>Motif does not know which words to measure yet. Choose texts or words in the setup first.</value>
-    <comment>Sentence the window shows when the command refuses with code C.SelectionDefaultMissing. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.SelectionDefaultMissing. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalSelectionEmpty" xml:space="preserve">
     <value>The chosen texts have no words to measure. Choose other texts or add words.</value>
-    <comment>Sentence the window shows when the command refuses with code C.SelectionEmpty. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.SelectionEmpty. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalSelectionInvalid" xml:space="preserve">
     <value>Choose at least one text or add a word before continuing.</value>
-    <comment>Sentence the window shows when the command refuses with code C.SelectionInvalid. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.SelectionInvalid. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalSelectionTextNotFound" xml:space="preserve">
     <value>A chosen text is no longer in the project. Choose the texts again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.SelectionTextNotFound. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.SelectionTextNotFound. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalSelectionReaderBusy" xml:space="preserve">
     <value>Motif is already reading these texts. Try again in a moment.</value>
-    <comment>Sentence the window shows when the command refuses with code RefusalCodes.SelectionReaderBusy. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code RefusalCodes.SelectionReaderBusy. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalSelectionReaderCancelled" xml:space="preserve">
     <value>Reading these texts was cancelled.</value>
-    <comment>Sentence the window shows when the command refuses with code RefusalCodes.SelectionReaderCancelled. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code RefusalCodes.SelectionReaderCancelled. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalSelectionReaderDisposed" xml:space="preserve">
     <value>This text view is no longer open. Reopen it and try again.</value>
-    <comment>Sentence the window shows when the command refuses with code RefusalCodes.SelectionReaderDisposed. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code RefusalCodes.SelectionReaderDisposed. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalSelectionReaderInvalid" xml:space="preserve">
     <value>Motif could not read this text view. Reopen it and try again.</value>
-    <comment>Sentence the window shows when the command refuses with code RefusalCodes.SelectionReaderInvalid. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code RefusalCodes.SelectionReaderInvalid. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalTrialScratchGone" xml:space="preserve">
     <value>The Trial's details were cleared. Run the Trial again to bring them back.</value>
-    <comment>Sentence the window shows when the command refuses with code trial.scratch-gone. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code trial.scratch-gone. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalTrialNone" xml:space="preserve">
     <value>These changes have not been tried yet. Try them first.</value>
-    <comment>Sentence the window shows when the command refuses with code trial.none. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code trial.none. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalSelectionReaderNoBaseline" xml:space="preserve">
     <value>Refresh this project before reading its saved texts.</value>
-    <comment>Sentence the window shows when the command refuses with code RefusalCodes.SelectionReaderNoBaseline. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code RefusalCodes.SelectionReaderNoBaseline. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalSelectionReaderRangeInvalid" xml:space="preserve">
     <value>Choose a valid range of words to read.</value>
-    <comment>Sentence the window shows when the command refuses with code RefusalCodes.SelectionReaderRangeInvalid. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code RefusalCodes.SelectionReaderRangeInvalid. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalSelectionReaderPresentationChanged" xml:space="preserve">
     <value>The text view changed while it was loading. Try again.</value>
-    <comment>Sentence the window shows when the command refuses with code RefusalCodes.SelectionReaderPresentationChanged. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code RefusalCodes.SelectionReaderPresentationChanged. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalSelectionReaderOwnershipLimit" xml:space="preserve">
     <value>Too much text is open at once. Close a card or choose a smaller range.</value>
-    <comment>Sentence the window shows when the command refuses with code RefusalCodes.SelectionReaderOwnershipLimit. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code RefusalCodes.SelectionReaderOwnershipLimit. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalSelectionReaderProjectPathRequired" xml:space="preserve">
     <value>Motif needs the saved project path to read current text state.</value>
-    <comment>Sentence the window shows when the command refuses with code RefusalCodes.SelectionReaderProjectPathRequired. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code RefusalCodes.SelectionReaderProjectPathRequired. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalTextsEvidenceChanged" xml:space="preserve">
     <value>The project's saved texts changed. Refresh and reopen them.</value>
-    <comment>Sentence the window shows when the command refuses with code C.TextsEvidenceChanged. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.TextsEvidenceChanged. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalStatsCancelled" xml:space="preserve">
     <value>Reading the statistics was cancelled.</value>
-    <comment>Sentence the window shows when the command refuses with code C.StatsCancelled. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.StatsCancelled. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalStatsInvalidEvidence" xml:space="preserve">
     <value>The stored statistics are damaged. Measure the words again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.StatsInvalidEvidence. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.StatsInvalidEvidence. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalStatsNoAssessment" xml:space="preserve">
     <value>No measurements with statistics are stored yet. Measure the words first.</value>
-    <comment>Sentence the window shows when the command refuses with code C.StatsNoAssessment. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.StatsNoAssessment. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalStatsNoCache" xml:space="preserve">
     <value>These measurements were stored without statistics. Measure the words again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.StatsNoCache. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.StatsNoCache. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalStatsNoEvidence" xml:space="preserve">
     <value>The grammar these measurements used is no longer stored. Measure the words again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.StatsNoEvidence. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.StatsNoEvidence. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalStatsParserRefused" xml:space="preserve">
     <value>PanGloss could not read these statistics. The details say why.</value>
-    <comment>Sentence the window shows when the command refuses with code C.StatsParserRefused. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.StatsParserRefused. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalStatsTimedOut" xml:space="preserve">
     <value>Reading the statistics took too long and was stopped. Try again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.StatsTimedOut. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.StatsTimedOut. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalStoreInconsistent" xml:space="preserve">
     <value>Motif's file for this project is damaged and cannot be used.</value>
-    <comment>Sentence the window shows when the command refuses with code C.StoreInconsistent. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.StoreInconsistent. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalStoreOtherProject" xml:space="preserve">
     <value>Motif's file beside this project belongs to another project, so this project was copied or moved. Do not delete it, because it may hold the only copy of that project's Proposals. While Motif is closed, move the project's .motif.db file aside to give this project its own. Those Proposals stay in that file and are not available here until it is put back beside the project it belongs to.</value>
-    <comment>Sentence the window shows when the command refuses with code C.StoreOtherProject. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.StoreOtherProject. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalStoreUnsupported" xml:space="preserve">
     <value>Motif's file for this project cannot be used by this version of Motif.</value>
-    <comment>Sentence the window shows when the command refuses with code C.StoreUnsupported. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.StoreUnsupported. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalTextsWordsCancelled" xml:space="preserve">
     <value>Reading the texts' words was cancelled.</value>
-    <comment>Sentence the window shows when the command refuses with code C.TextsWordsCancelled. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.TextsWordsCancelled. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalTimingInvalidOverride" xml:space="preserve">
     <value>A re-run does not belong to these measurements. Re-run the words again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.TimingInvalidOverride. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.TimingInvalidOverride. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalTimingNoAssessment" xml:space="preserve">
     <value>No timings are stored yet. Measure the words first.</value>
-    <comment>Sentence the window shows when the command refuses with code C.TimingNoAssessment. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.TimingNoAssessment. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalTimingNoBaseline" xml:space="preserve">
     <value>Refresh the project before looking at timings.</value>
-    <comment>Sentence the window shows when the command refuses with code C.TimingNoBaseline. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.TimingNoBaseline. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalTimingOverrideNotFound" xml:space="preserve">
     <value>A re-run is no longer stored. Re-run the words again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.TimingOverrideNotFound. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.TimingOverrideNotFound. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalTimingWordSetNotFound" xml:space="preserve">
     <value>That saved set of words no longer exists. Choose another.</value>
-    <comment>Sentence the window shows when the command refuses with code C.TimingWordSetNotFound. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.TimingWordSetNotFound. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalTimingWrongKind" xml:space="preserve">
     <value>Those measurements have no timings. Measure the words again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.TimingWrongKind. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.TimingWrongKind. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalTrialChangesChanged" xml:space="preserve">
     <value>The changes were updated while they were being checked. Check them again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.TrialChangesChanged. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.TrialChangesChanged. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalTrialMeasurementIncomplete" xml:space="preserve">
     <value>The check did not finish. Try it again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.TrialMeasurementIncomplete. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.TrialMeasurementIncomplete. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalNoProjectCode" xml:space="preserve">
     <value>Open a project first.</value>
-    <comment>Sentence the window shows when the command refuses with code NoProjectCode. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code NoProjectCode. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalRefreshFailedCode" xml:space="preserve">
     <value>The project could not be refreshed, so nothing was checked. Refresh the project, then try again.</value>
-    <comment>Sentence the window shows when the Refresh that runs before a Trial or Review check cannot finish. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the Refresh that runs before a Trial or Review check cannot finish. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalRefreshCancelledCode" xml:space="preserve">
     <value>Cancelled, so nothing was checked. The Refresh already started carries on until it finishes.</value>
-    <comment>Sentence the window shows when the person cancels a check while the Refresh before it is running. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the person cancels a check while the Refresh before it is running. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalRefreshUnavailableCode" xml:space="preserve">
     <value>The project cannot be refreshed while other work is running, so nothing was checked. Try again when it has finished.</value>
-    <comment>Sentence the window shows when the Refresh before a check cannot start because parsing or another Refresh holds the project. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the Refresh before a check cannot start because parsing or another Refresh holds the project. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalTrialNothingPending" xml:space="preserve">
     <value>There are no changes to check.</value>
-    <comment>Sentence the window shows when the command refuses with code C.TrialNothingPending. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.TrialNothingPending. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalTrialProposalGone" xml:space="preserve">
     <value>Those changes were removed or replaced just now, so they were not checked.</value>
-    <comment>Sentence the window shows when the command refuses with code C.TrialProposalGone. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.TrialProposalGone. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalTrialUpdateInProgress" xml:space="preserve">
     <value>Motif is installing an update. Try the check again in a moment.</value>
-    <comment>Sentence the window shows when the command refuses with code C.TrialUpdateInProgress. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.TrialUpdateInProgress. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalRejectionTraceRequestInvalid" xml:space="preserve">
     <value>That word or option cannot be traced. Check the word and the cap on paths, then try again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.RejectionTraceRequestInvalid. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.RejectionTraceRequestInvalid. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalRejectionTraceUnsupported" xml:space="preserve">
     <value>This trace is not available with the PanGloss Motif uses. Parsing can be traced; generation cannot yet.</value>
-    <comment>Sentence the window shows when the command refuses with code C.RejectionTraceUnsupported. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.RejectionTraceUnsupported. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalRejectionTraceCaptureRefused" xml:space="preserve">
     <value>PanGloss refused to capture the trace. Open the details to read its reason.</value>
-    <comment>Sentence the window shows when the command refuses with code C.RejectionTraceCaptureRefused. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.RejectionTraceCaptureRefused. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalRejectionTraceMalformed" xml:space="preserve">
     <value>PanGloss wrote a trace Motif cannot read. Update Motif and PanGloss together, then try again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.RejectionTraceMalformed. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.RejectionTraceMalformed. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalRejectionTraceCaptureLimit" xml:space="preserve">
     <value>The trace was too large or did not finish. Lower the number of paths and try again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.RejectionTraceCaptureLimit. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.RejectionTraceCaptureLimit. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalWhyNotRequestInvalid" xml:space="preserve">
     <value>That word cannot be explained. Check the word and the readings asked about, then try again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.WhyNotRequestInvalid. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.WhyNotRequestInvalid. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalWhyNotParserUnsupported" xml:space="preserve">
     <value>This explanation is not available with the PanGloss Motif uses. Update Motif and PanGloss together, then try again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.WhyNotParserUnsupported. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.WhyNotParserUnsupported. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalWhyNotInputRefused" xml:space="preserve">
     <value>PanGloss refused the question about this word. Open the details to read its reason.</value>
-    <comment>Sentence the window shows when the command refuses with code C.WhyNotInputRefused. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.WhyNotInputRefused. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalWhyNotMalformed" xml:space="preserve">
     <value>PanGloss wrote an explanation Motif cannot read. Update Motif and PanGloss together, then try again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.WhyNotMalformed. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.WhyNotMalformed. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalWhyNotUnfinished" xml:space="preserve">
     <value>The explanation did not finish in time. Try again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.WhyNotUnfinished. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.WhyNotUnfinished. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalWhyLostRequestInvalid" xml:space="preserve">
     <value>That word or Proposal cannot be compared. Check the word and the Proposal, then try again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.WhyLostRequestInvalid. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.WhyLostRequestInvalid. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalWhyLostIncomparable" xml:space="preserve">
     <value>The Baseline and the Trial copy cannot be compared. Update Motif and PanGloss together, then try again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.WhyLostIncomparable. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.WhyLostIncomparable. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalFormsExplainRequestInvalid" xml:space="preserve">
     <value>That root or word cannot be explained. Check what you named, then try again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.FormsExplainRequestInvalid. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.FormsExplainRequestInvalid. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalFormsExplainParserUnsupported" xml:space="preserve">
     <value>This explanation needs a newer PanGloss than the one Motif uses. Update Motif and PanGloss together, then try again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.FormsExplainParserUnsupported. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.FormsExplainParserUnsupported. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalFormsExplainMorphemeUnresolved" xml:space="preserve">
     <value>Motif could not find that morpheme in the project. Check the spelling or name its entry and analysis exactly.</value>
-    <comment>Sentence the window shows when the command refuses with code C.FormsExplainMorphemeUnresolved. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.FormsExplainMorphemeUnresolved. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalFormsExplainMorphemeAmbiguous" xml:space="preserve">
     <value>More than one entry or analysis matches that morpheme. Name the one you mean exactly.</value>
-    <comment>Sentence the window shows when the command refuses with code C.FormsExplainMorphemeAmbiguous. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.FormsExplainMorphemeAmbiguous. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalFormsExplainParserRefused" xml:space="preserve">
     <value>PanGloss refused the request to generate forms. Open the details to read its reason.</value>
-    <comment>Sentence the window shows when the command refuses with code C.FormsExplainParserRefused. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.FormsExplainParserRefused. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalFormsExplainMalformed" xml:space="preserve">
     <value>PanGloss's generation reply has a part Motif cannot read. This is a PanGloss reply-shape problem; report it to PanGloss with the field name the message gives.</value>
-    <comment>Sentence the window shows when the command refuses with code C.FormsExplainMalformed. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.FormsExplainMalformed. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalFormsExplainUnfinished" xml:space="preserve">
     <value>The explanation did not finish. Try again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.FormsExplainUnfinished. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.FormsExplainUnfinished. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalFormsExplainNoReading" xml:space="preserve">
     <value>PanGloss gave this word no analysis Motif could generate from. Try another word.</value>
-    <comment>Sentence the window shows when the command refuses with code C.FormsExplainNoReading. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.FormsExplainNoReading. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalWordTraceCancelled" xml:space="preserve">
     <value>Trying the word was cancelled.</value>
-    <comment>Sentence the window shows when the command refuses with code C.WordTraceCancelled. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.WordTraceCancelled. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalWordTraceMalformedDiagnostic" xml:space="preserve">
     <value>That file is not a diagnostic Motif can read. Choose a diagnostic Motif saved.</value>
-    <comment>Sentence the window shows when the command refuses with code C.WordTraceMalformedDiagnostic. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.WordTraceMalformedDiagnostic. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalWordTraceNoBaseline" xml:space="preserve">
     <value>Refresh the project before trying a word.</value>
-    <comment>Sentence the window shows when the command refuses with code C.WordTraceNoBaseline. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.WordTraceNoBaseline. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalWordTraceParserRefused" xml:space="preserve">
     <value>PanGloss could not try this word. The details say why.</value>
-    <comment>Sentence the window shows when the command refuses with code C.WordTraceParserRefused. Product names (PanGloss, FieldWorks, Motif, AI Handoff) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.WordTraceParserRefused. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalDetailsGrammarIssuesTitle" xml:space="preserve">
     <value>Details · grammar issues</value>
@@ -7048,18 +6780,6 @@ Never included unless you tick it in the preview: local details, which may conta
     <value>{0, plural, one {# is now unknown} other {# are now unknown}}</value>
     <comment>Plural pattern: how many moved words now have no known result; # is the count.</comment>
   </data>
-  <data name="MotifApp.HandoffStepOneMark" xml:space="preserve">
-    <value>1</value>
-    <comment>Step number shown beside the first step of the AI Handoff instructions.</comment>
-  </data>
-  <data name="MotifApp.HandoffStepTwoMark" xml:space="preserve">
-    <value>2</value>
-    <comment>Step number shown beside the second step of the AI Handoff instructions.</comment>
-  </data>
-  <data name="MotifApp.HandoffStepThreeMark" xml:space="preserve">
-    <value>3</value>
-    <comment>Step number shown beside the third step of the AI Handoff instructions.</comment>
-  </data>
   <data name="MotifApp.ChosenCellSeparatorMark" xml:space="preserve">
     <value>×</value>
     <comment>Separator glyph between a matrix cell's row label and its column label in the Compare panel; it is not a button and removes nothing.</comment>
@@ -7129,9 +6849,6 @@ Never included unless you tick it in the preview: local details, which may conta
   </data>
   <data name="MotifApp.TraceCategoryStatisticsNote" xml:space="preserve">
     <value>Category statistics summarize the parser's work across events.</value>
-  </data>
-  <data name="MotifApp.ShowHandoffByCopyingFiles" xml:space="preserve">
-    <value>Show Hand Off by Copying Files</value>
   </data>
   <data name="MotifApp.TechDemoVersionFormat" xml:space="preserve">
     <value>Tech demo · v{0}</value>
@@ -7957,10 +7674,6 @@ Never included unless you tick it in the preview: local details, which may conta
   <!-- round2-guide -->
   <data name="MotifApp.GuideListOldName" xml:space="preserve"><value>This project's list is still named Grammar Design Records, so the Grammar Guide is read-only until you rename the list to Grammar Guide in FieldWorks (Lists).</value><comment>Notice at the top of the Grammar Guide page when the project's possibility list still has its old name.</comment></data>
   <data name="MotifApp.GuideListAmbiguous" xml:space="preserve"><value>This project has more than one list named Grammar Guide or Grammar Design Records, so Motif cannot tell which one to read. Rename or remove all but one in FieldWorks.</value><comment>Shown in place of the Grammar Guide when the project has two lists that could be the Guide.</comment></data>
-  <!-- round3-assistant-access -->
-  <data name="MotifApp.AssistantAccessHeading" xml:space="preserve"><value>Assistant Access</value><comment>Settings group heading for the switch that lets assistants use Motif's tools through the MCP.</comment></data>
-  <data name="MotifApp.AssistantAccessExplanation" xml:space="preserve"><value>This lets assistants such as Claude Desktop use Motif's tools through the MCP.</value><comment>Sentence under the Assistant Access heading in Settings.</comment></data>
-  <data name="MotifApp.AssistantAccessSwitch" xml:space="preserve"><value>Let Assistants Use Motif's Tools</value><comment>Checkbox in Settings that turns Advanced AI mode on or off.</comment></data>
   <!-- import-record -->
   <data name="MotifApp.MenuOpenRecordFile" xml:space="preserve"><value>Open Recor_d File...</value><comment>File menu command: preview and stage an edited record file. The ellipsis means it asks for more input.</comment></data>
   <data name="MotifApp.ImportRecordWindowTitle" xml:space="preserve"><value>Open Record File</value><comment>Title of the window that previews an edited record file.</comment></data>
@@ -7990,14 +7703,14 @@ Never included unless you tick it in the preview: local details, which may conta
   <data name="MotifApp.ImportRecordRefusalsHeading" xml:space="preserve"><value>Not imported</value><comment>Heading of the list of changes the file asks for that cannot be imported.</comment></data>
   <data name="MotifApp.ImportRecordOperationsAccessibleName" xml:space="preserve"><value>Operations the file would make</value><comment>Accessible name of the operation list.</comment></data>
   <data name="MotifApp.ImportRecordRefusalsAccessibleName" xml:space="preserve"><value>Changes that cannot be imported</value><comment>Accessible name of the refusal list.</comment></data>
-  <data name="MotifApp.ImportRecordPageFormat" xml:space="preserve"><value>Page {0} of {1}</value><comment>Page position of the preview lists.</comment></data>
+  <data name="MotifApp.ImportRecordPageFormat" xml:space="preserve"><value>Page {0}</value><comment>Page position of the preview lists; the total is not known.</comment></data>
   <data name="MotifApp.ImportRecordPreviousAccessibleName" xml:space="preserve"><value>Previous page of the preview</value><comment>Accessible name of the previous page button.</comment></data>
   <data name="MotifApp.ImportRecordNextAccessibleName" xml:space="preserve"><value>Next page of the preview</value><comment>Accessible name of the next page button.</comment></data>
   <data name="MotifApp.ImportRecordRefusalPlanRefused" xml:space="preserve"><value>The file was made from an older state of this record. Export the record again and redo your edits.</value><comment>Sentence for a file whose base is not fresh.</comment></data>
   <data name="MotifApp.ImportRecordRefusalUnreadable" xml:space="preserve"><value>The file could not be read as a record file.</value><comment>Sentence for an unreadable file.</comment></data>
   <data name="MotifApp.ImportRecordRefusalNothing" xml:space="preserve"><value>The file makes no change that can be staged, so no Draft was made.</value><comment>Sentence for a file with no operations.</comment></data>
   <data name="MotifApp.ImportRecordRefusalNameTaken" xml:space="preserve"><value>A Draft with that name already exists. Choose another name.</value><comment>Sentence for a Draft name already used.</comment></data>
-  <data name="MotifApp.ImportRecordRefusalPage" xml:space="preserve"><value>That page does not exist.</value><comment>Sentence for a page number outside the preview.</comment></data>
+  <data name="MotifApp.ImportRecordRefusalPage" xml:space="preserve"><value>That page is no longer available.</value><comment>Sentence for a continuation the import did not accept.</comment></data>
   <data name="MotifApp.ImportRecordOpenMissing" xml:space="preserve"><value>The Draft was staged but is not in the Proposals list yet. Find it on the Proposals page.</value><comment>Status when the staged Draft is missing from the Proposals list.</comment></data>
   <data name="MotifApp.ImportRecordOpenRefusedFormat" xml:space="preserve"><value>The Draft was staged but its review could not be read: {0}</value><comment>Status when the staged Draft was found but could not be read; the argument is the reason.</comment></data>
 </root>

@@ -25,7 +25,7 @@ internal sealed class AddExceptionFeaturesDefinition : ComposerDefinition<AddExc
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_add_exception_features", AgentTool: false);
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_add_exception_features", AgentTool: false);
 
     /// <inheritdoc />
     public override AddExceptionFeaturesIntent Parse(JsonElement authored) => AddExceptionFeaturesIntentParser.Parse(authored);

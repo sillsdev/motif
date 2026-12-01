@@ -108,8 +108,6 @@ internal static class CommandContractCases
         new(typeof(CompareViewModel), nameof(CompareViewModel.FocusFixFirstCommand),
             typeof(CompareFixFirstViewModel), null, true,
             "CompareViewModelTests.FocusingAFixFirstWordMatchesTheExactForm"),
-        new(typeof(CompareViewModel), nameof(CompareViewModel.HandOffCommand), null, null, false,
-            "CompareActionsTests.HandingOffPassesTheListedWords"),
         new(typeof(CompareViewModel), nameof(CompareViewModel.OpenWordCommand),
             typeof(CompareWordViewModel), null, true,
             "CompareViewModelTests.OpeningAListedWordHandsItToTheWordsView"),
@@ -176,7 +174,7 @@ internal static class CommandContractCases
         var selection = new SelectionViewModel(client);
         var workspace = new WorkspaceShellViewModel(
             new ProjectViewModel(client, new ProjectPicker()), new BaselineViewModel(client), selection,
-            new AssessViewModel(client, selection), new FolderPicker(), new DragSource(), client);
+            new AssessViewModel(client, selection), client);
         return (client, workspace);
     }
 
@@ -229,16 +227,5 @@ internal static class CommandContractCases
             Task.FromResult<string?>(null);
     }
 
-    private sealed class FolderPicker : IHandoffFolderPicker
-    {
-        public Task<string?> PickFolderAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<string?>(null);
-    }
 
-    private sealed class DragSource : IFileDragSource
-    {
-        public Task<DragDropEffects> StartDragAsync(
-            PointerPressedEventArgs trigger, IReadOnlyList<string> filePaths, DragDropEffects allowedEffects) =>
-            Task.FromResult(DragDropEffects.None);
-    }
 }

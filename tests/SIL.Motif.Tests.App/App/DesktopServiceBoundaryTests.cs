@@ -13,7 +13,6 @@ public sealed class DesktopServiceBoundaryTests
     [Theory]
     [InlineData(typeof(ICommandClient))]
     [InlineData(typeof(IProjectPicker))]
-    [InlineData(typeof(IHandoffFolderPicker))]
     [InlineData(typeof(IClipboard))]
     [InlineData(typeof(IDiagnosticFilePicker))]
     [InlineData(typeof(IReportFilePicker))]
@@ -74,10 +73,6 @@ public sealed class DesktopServiceBoundaryTests
         return Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories)
             .Where(file => !file.Contains(obj, StringComparison.Ordinal));
     }
-
-    [Fact]
-    public void TheFolderPickerNamesTheAiHandoff() =>
-        Assert.Contains("AI Handoff", AvaloniaStoragePickers.FolderPickerTitle, StringComparison.Ordinal);
 
     [Fact]
     public async Task UnconfiguredCommandThrowsRatherThanReturningANullBehavior()

@@ -32,7 +32,7 @@ internal sealed class EditDerivationalAffixRestrictionDefinition : ComposerDefin
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_edit_derivational_affix_restriction");
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_edit_derivational_affix_restriction");
 
     /// <inheritdoc />
     public override EditDerivationalAffixRestrictionIntent Parse(JsonElement authored) =>

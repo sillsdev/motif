@@ -6,6 +6,7 @@ using SIL.Motif.Contract.Review;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Runtime.Review;
 using SIL.Motif.Contract.Requests;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 using System;
 using System.Collections.Generic;
@@ -32,6 +33,7 @@ using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Store;
+using SIL.Motif.Host.Store;
 using Xunit;
 
 namespace SIL.Motif.Tests.Cli;
@@ -135,10 +137,12 @@ public abstract class ApplyPromotionGatingFixtureBase
             "cancelled-latest" => JobStatus.Cancelled,
             _ => JobStatus.Completed,
         }, completion);
+        // "loss-signed" carries Reading signatures, as a real Trial does.
+        ParseAnalysis Reading() => new([new ParseMorph("11111111-1111-1111-1111-111111111111",
+            "33333333-3333-3333-3333-333333333333", null, null)]);
         ParseWordEvidence Before(string word) => new("pangloss.parse-analysis", 0, word, 0, false, false, false,
-            [new ParseAnalysis([new ParseMorph("11111111-1111-1111-1111-111111111111",
-                "33333333-3333-3333-3333-333333333333", null, null)])], []);
-        var loses = scenario is "loss" or "partial-expected" or "covered-loss";
+            [scenario == "loss-signed" ? new ReadingSignatureReader(null).Capture(Reading()) : Reading()], []);
+        var loses = scenario is "loss" or "loss-signed" or "partial-expected" or "covered-loss";
         TrialReviewEvidence.Save(database, new TrialReviewLedger(job.JobId, reference,
             words.Select(word => new TrialReviewObservation("case-" + word, word, "analysed", Before(word))).ToArray(),
             words.Select(word => new TrialReviewObservation("case-" + word, word,
@@ -150,6 +154,43 @@ public abstract class ApplyPromotionGatingFixtureBase
             File.AppendAllText(Path.ChangeExtension(_fwDataPath, ".motif.toml"), "\n[gain-gate]\nmode = \"hold\"\n");
         if (scenario == "changed-gold-list")
             File.AppendAllText(Path.Combine(Path.GetDirectoryName(_fwDataPath)!, "gold.jsonl"), "\n");
+        PinReportParser(database, reportId, scenario);
+    }
+
+    /// <summary>
+    /// Declares intended losses on the retained Trial evidence, as <c>proposal trial --refresh-report --expect-loss</c> does,
+    /// and pins the new report to the running parser as <see cref="RecordGate"/> does.
+    /// </summary>
+    protected void DeclareExpectedLossesAfterTheTrial(string proposalId, params string[] words)
+    {
+        using var database = ProjectMotifDatabase.Open(_fwDataPath);
+        var project = new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath));
+        var key = ProjectWorkspaceKey.Compute(project);
+        var produced = new TrialReviewCommands(database).ProduceAsync(
+            new ReviewProduceRequest(key, proposalId, null, null, words)).GetAwaiter().GetResult();
+        Assert.True(produced.Succeeded, produced.Refusal?.Message);
+        var report = Assert.IsType<AvailableTrialResult>(produced.Value).Report;
+        Assert.Equal(words.Order(StringComparer.Ordinal).ToArray(), report.Gate!.ExpectedLosses);
+        PinReportParser(database, new ReviewReportId(report.ReportId), "green");
+    }
+
+    // A launchable stand-in parser when none is installed, so the report's parser pin can be current.
+    protected IDisposable StandInParserWhenAbsent()
+    {
+        if (OperatingSystem.IsWindows() || PanGlossExecutable.TryLocate() is not null) return new NoScope();
+        var path = Path.Combine(Path.GetDirectoryName(_fwDataPath)!, "pangloss");
+        File.WriteAllText(path, "#!/bin/sh\nexit 0\n");
+        File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        return AmbientEnvironment.Push(new Dictionary<string, string?> { [PanGlossExecutable.PathVariable] = path });
+    }
+
+    private sealed class NoScope : IDisposable
+    {
+        public void Dispose() { }
+    }
+
+    private void PinReportParser(MotifDatabase database, ReviewReportId reportId, string scenario)
+    {
         {
             var report = new ReviewReportRepository(database).ReadManifest(reportId)!.Summary;
             var parser = ParserIdentity.ReadFreshKey(PanGlossExecutable.TryLocate());

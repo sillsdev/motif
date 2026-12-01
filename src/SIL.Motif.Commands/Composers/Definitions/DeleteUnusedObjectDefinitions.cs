@@ -24,7 +24,7 @@ internal sealed class DeleteExceptionFeatureDefinition : ComposerDefinition<Dele
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_delete_exception_feature", AgentTool: false);
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_delete_exception_feature", AgentTool: false);
 
     /// <inheritdoc />
     public override DeleteExceptionFeatureIntent Parse(JsonElement authored) => DeleteUnusedObjectsIntentParser.ParseExceptionFeature(authored);
@@ -53,7 +53,7 @@ internal sealed class DeleteEnvironmentDefinition : ComposerDefinition<DeleteEnv
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_delete_environment", AgentTool: false);
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_delete_environment", AgentTool: false);
 
     /// <inheritdoc />
     public override DeleteEnvironmentIntent Parse(JsonElement authored) => DeleteUnusedObjectsIntentParser.ParseEnvironment(authored);
@@ -82,7 +82,7 @@ internal sealed class DeleteNaturalClassDefinition : ComposerDefinition<DeleteNa
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_delete_natural_class", AgentTool: false);
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_delete_natural_class", AgentTool: false);
 
     /// <inheritdoc />
     public override DeleteNaturalClassIntent Parse(JsonElement authored) => DeleteUnusedObjectsIntentParser.ParseNaturalClass(authored);
@@ -111,7 +111,7 @@ internal sealed class DeleteInflectionClassDefinition : ComposerDefinition<Delet
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_delete_inflection_class", AgentTool: false);
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_delete_inflection_class", AgentTool: false);
 
     /// <inheritdoc />
     public override DeleteInflectionClassIntent Parse(JsonElement authored) => DeleteUnusedObjectsIntentParser.ParseInflectionClass(authored);
@@ -140,7 +140,7 @@ internal sealed class DeleteTextSegmentNoteDefinition : ComposerDefinition<Delet
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_delete_text_segment_note", AgentTool: false);
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_delete_text_segment_note", AgentTool: false);
 
     /// <inheritdoc />
     public override DeleteTextSegmentNoteIntent Parse(JsonElement authored) => DeleteUnusedObjectsIntentParser.ParseTextSegmentNote(authored);

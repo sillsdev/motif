@@ -29,10 +29,6 @@ public sealed class StatsEvidenceReplay : IDisposable
         return CreateCore(evidence, cachePath, cacheDigest, cancellationToken);
     }
 
-    /// <summary>Copies and verifies retained source for a Handoff whose Assessment skipped object timing.</summary>
-    public static StatsEvidenceReplay CreateSourceOnly(BatchInvocationEvidence evidence,
-        CancellationToken cancellationToken = default) => CreateCore(evidence, null, null, cancellationToken);
-
     private static StatsEvidenceReplay CreateCore(BatchInvocationEvidence evidence, string? cachePath,
         string? cacheDigest, CancellationToken cancellationToken)
     {
