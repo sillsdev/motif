@@ -1704,11 +1704,9 @@ public static class CommandTextRenderer
             foreach (var row in review.FirstBackReferences)
                 text.AppendLine($"  back-reference {row.Entry}: {row.Variants} variant(s), {row.ComplexForms} complex form(s)");
         }
-        foreach (var row in d.FirstRefused)
-            text.AppendLine($"  refused {row.Path}  {row.Code}: {row.Reason}");
         if (r.Files is { } rows)
             foreach (var row in rows) text.AppendLine(ProjectionJson.SerializeLine(row));
-        else text.AppendLine("  Rows: --rows lists the file rows, one JSON line each.");
+        else text.AppendLine("  Rows: --rows lists the file rows, one JSON line each; --refused-only lists the refused ones.");
         if (r.NextCursor is { } nextRows) text.AppendLine($"  More: --cursor {nextRows}");
         return text.ToString();
     }
@@ -1721,6 +1719,9 @@ public static class CommandTextRenderer
             ? $"Staged {r.OperationCount:N0} operation(s) from the {r.RecordKind} file in Draft {r.DraftName} ({r.ProposalId}); {r.RefusalCount:N0} change(s) refused and not staged. Nothing was applied."
             : $"Dry run of the {r.RecordKind} file: {r.ChangeCount:N0} change(s) lower to {r.OperationCount:N0} operation(s). Nothing was written.");
         text.AppendLine($"  record: {r.RecordId}; base: {r.BaseVerdict}; refused: {r.RefusalCount:N0}");
+        AppendImportTally(text, "changes by field", r.ChangesByField);
+        AppendImportTally(text, "operations by kind", r.OperationsByKind);
+        AppendImportTally(text, "refusals by code", r.RefusalsByCode);
         foreach (var change in r.Changes ?? [])
             text.AppendLine($"  change {(change.Status == "refused" ? "REFUSED " + change.RefusalCode + " " : "")}{change.Kind}  {change.Class}.{change.Field}{(change.WritingSystem is null ? "" : "[" + change.WritingSystem + "]")}: " +
                 $"{change.Old ?? "(none)"} -> {change.New ?? "(cleared)"}");
@@ -1729,8 +1730,18 @@ public static class CommandTextRenderer
         foreach (var refusal in r.Refusals)
             text.AppendLine($"  refused {refusal.Code}  {refusal.Class}.{refusal.Field}: {refusal.Reason}");
         if (r.NextCursor is { } next)
-            text.AppendLine($"  More: --cursor {next}");
+            text.AppendLine(r.Changes is null
+                ? $"  The changes, operations and refusals are listed by page: --cursor {next} (and --limit <n>)."
+                : $"  More: --cursor {next}");
         return text.ToString();
+    }
+
+    private static void AppendImportTally(StringBuilder text, string title, RecordImportTally? tally)
+    {
+        if (tally is null || tally.Items.Count == 0 && tally.Omitted == 0) return;
+        text.Append("  ").Append(title).Append(": ")
+            .Append(string.Join("; ", tally.Items.Select(item => $"{item.Name} {item.Count:N0}")))
+            .AppendLine(tally.Omitted > 0 ? $" (+{tally.Omitted:N0} more)" : "");
     }
 
     private static string RenderWritingSystems(WritingSystemsResponse response)

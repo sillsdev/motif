@@ -14,7 +14,6 @@
     "refused": 0,
     "ignored": 0,
     "manifest": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-    "firstRefused": [],
     "review": {
       "homographsRenumbered": 4,
       "backReferenced": 2,

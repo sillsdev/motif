@@ -92,7 +92,7 @@ public sealed class RecordImportPreviewTests(PristineProjectFixture pristine) : 
     {
         var (project, file, _) = Fixture(wrongList: true);
 
-        var outcome = RecordImportCommand.Run(new(project, file));
+        var outcome = RecordImportCommand.Run(new(project, file, null, null, Limit: 25));
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         var refusal = DoomedRefusal(outcome.Value!);
@@ -108,9 +108,9 @@ public sealed class RecordImportPreviewTests(PristineProjectFixture pristine) : 
     public void TheStageHoldsExactlyWhatTheDryRunPredictedAndRecordsTheRefusedCount()
     {
         var (project, file, _) = Fixture(wrongList: true);
-        var dry = RecordImportCommand.Run(new(project, file)).Value!;
+        var dry = RecordImportCommand.Run(new(project, file, null, null, Limit: 25)).Value!;
 
-        var staged = RecordImportCommand.Run(new(project, file, "import-partial"));
+        var staged = RecordImportCommand.Run(new(project, file, "import-partial", null, Limit: 25));
 
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         Assert.Equal(dry.OperationCount, staged.Value!.OperationCount);
@@ -127,7 +127,7 @@ public sealed class RecordImportPreviewTests(PristineProjectFixture pristine) : 
     {
         var (project, file, _) = Fixture();
 
-        var staged = RecordImportCommand.Run(new(project, file, "import-clean"));
+        var staged = RecordImportCommand.Run(new(project, file, "import-clean", null, Limit: 25));
 
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         Assert.Equal(0, staged.Value!.RefusalCount);
@@ -155,7 +155,7 @@ public sealed class RecordImportPreviewTests(PristineProjectFixture pristine) : 
     {
         var (project, file, _) = Fixture(reference: Guid.NewGuid().ToString("D"));
 
-        var outcome = RecordImportCommand.Run(new(project, file));
+        var outcome = RecordImportCommand.Run(new(project, file, null, null, Limit: 25));
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.Equal(RefusalCodes.RecordImportChangeRefused, DoomedRefusal(outcome.Value!).Code);
@@ -167,7 +167,7 @@ public sealed class RecordImportPreviewTests(PristineProjectFixture pristine) : 
     {
         var (project, file, _) = Fixture();
 
-        var response = RecordImportCommand.Run(new(project, file)).Value!;
+        var response = RecordImportCommand.Run(new(project, file, null, null, Limit: 25)).Value!;
 
         var change = Assert.Single(response.Changes!);
         Assert.Equal("LexSense", change.Class);
@@ -191,7 +191,7 @@ public sealed class RecordImportPreviewTests(PristineProjectFixture pristine) : 
             new FwDataProjectLoader().Save(cache);
         };
 
-        var outcome = RecordImportCommand.Run(new(project, file, "import-raced"));
+        var outcome = RecordImportCommand.Run(new(project, file, "import-raced", null, Limit: 25));
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(RefusalCodes.RecordImportChangedSincePreview, outcome.Refusal!.Code);
@@ -200,7 +200,7 @@ public sealed class RecordImportPreviewTests(PristineProjectFixture pristine) : 
 
         // The name is free, and the file made from the old state is now refused whole.
         RecordImportCommand.BeforeStage = null;
-        var again = RecordImportCommand.Run(new(project, file, "import-raced"));
+        var again = RecordImportCommand.Run(new(project, file, "import-raced", null, Limit: 25));
         Assert.Equal(RefusalCodes.RecordImportPlanRefused, again.Refusal!.Code);
         Assert.True(ProposalCommands.New(new(project, "0.1.0", "import-raced", "x")).Succeeded);
     }
@@ -210,8 +210,8 @@ public sealed class RecordImportPreviewTests(PristineProjectFixture pristine) : 
     {
         var (project, file, _) = Fixture(senses: 4, wrongLists: 3);
 
-        var dry = RecordImportCommand.Run(new(project, file)).Value!;
-        var staged = RecordImportCommand.Run(new(project, file, "import-three-wrong")).Value!;
+        var dry = RecordImportCommand.Run(new(project, file, null, null, Limit: 25)).Value!;
+        var staged = RecordImportCommand.Run(new(project, file, "import-three-wrong", null, Limit: 25)).Value!;
 
         Assert.Equal(3, dry.RefusalCount);
         Assert.All(dry.Changes!.Where(change => change.Field == "status"), change => Assert.Equal("refused", change.Status));
@@ -223,29 +223,55 @@ public sealed class RecordImportPreviewTests(PristineProjectFixture pristine) : 
     }
 
     [Fact]
-    public void ThePreviewListsFourChangesToAPageWithTheirFieldAndValuesAndThePagesCoverEveryChange()
+    public void TheFirstResponseIsCountsOnlyAndAPageListsWholeChangesWithTheirFieldAndValues()
     {
-        Assert.Equal(4, RecordImportPaging.PageSize);
+        Assert.Equal(25, RecordImportPaging.PageSize);
         var (project, file, _) = Fixture(senses: 8, editEvery: true);
 
-        var first = RecordImportCommand.Run(new(project, file)).Value!;
-        var second = RecordImportCommand.Run(new(project, file, null, first.NextCursor)).Value!;
+        var summary = RecordImportCommand.Run(new(project, file)).Value!;
+        Assert.Equal(8, summary.ChangeCount);
+        Assert.Null(summary.Changes);
+        Assert.Empty(summary.Operations);
+        Assert.Empty(summary.Refusals);
+        Assert.Equal([new RecordImportCount("gloss", 8)], summary.ChangesByField!.Items);
+        Assert.Equal(0, summary.ChangesByField.Omitted);
+        Assert.Equal(summary.OperationCount, summary.OperationsByKind!.Items.Sum(item => item.Count));
+        Assert.Equal(ResultPaging.Cursor(0), summary.NextCursor);
+        Assert.True(Encoding.UTF8.GetByteCount(ProjectionJson.Serialize(summary)) <= RecordImportPaging.SummaryBytes);
 
-        Assert.Equal(8, first.ChangeCount);
-        Assert.NotNull(first.NextCursor);
-        Assert.Null(second.NextCursor);
-        Assert.Equal(4, first.Changes!.Count);
-        Assert.Equal(4, second.Changes!.Count);
-        var shown = first.Changes.Concat(second.Changes).ToList();
-        Assert.Equal(8, shown.Select(change => change.Object).Distinct().Count());
-        Assert.All(shown, change =>
+        var page = RecordImportCommand.Run(new(project, file, null, summary.NextCursor)).Value!;
+        Assert.Null(page.NextCursor);
+        Assert.Null(page.ChangesByField);
+        Assert.Equal(8, page.Changes!.Count);
+        Assert.Equal(8, page.Changes.Select(change => change.Object).Distinct().Count());
+        Assert.All(page.Changes, change =>
         {
             Assert.Equal("gloss", change.Field);
             Assert.Equal("en", change.WritingSystem);
             Assert.StartsWith("zzgloss", change.Old, StringComparison.Ordinal);
             Assert.Equal("zzedited", change.New);
         });
-        Assert.True(Encoding.UTF8.GetByteCount(ProjectionJson.Serialize(first)) <= RecordImportPaging.SummaryBytes);
+
+        var limited = RecordImportCommand.Run(new(project, file, null, null, Limit: 3)).Value!;
+        Assert.Equal(3, limited.Changes!.Count);
+        Assert.Equal(ResultPaging.Cursor(3), limited.NextCursor);
+    }
+
+    [Fact]
+    public void AVeryLongDraftNameIsClippedInTheSummaryAndASingleChangeOver32KilobytesComesBackAloneAndWhole()
+    {
+        var (project, file, _) = Fixture(senses: 2);
+        var huge = new string('x', 40_000);
+        File.WriteAllText(file, File.ReadAllText(file).Replace("zzedited", huge, StringComparison.Ordinal));
+
+        var staged = RecordImportCommand.Run(new(project, file, new string('d', 3000)));
+        Assert.True(staged.Succeeded, staged.Refusal?.Message);
+        Assert.True(Encoding.UTF8.GetByteCount(ProjectionJson.Serialize(staged.Value)) <= RecordImportPaging.SummaryBytes);
+
+        var page = RecordImportCommand.Run(new(project, file, null, null, Limit: 25)).Value!;
+        Assert.Single(page.Changes!);
+        Assert.Equal(huge.Length, page.Changes![0].New!.Length);
+        Assert.True(Encoding.UTF8.GetByteCount(ProjectionJson.Serialize(page)) > RecordImportPaging.PageBytes);
     }
 
     [Fact]
@@ -263,7 +289,7 @@ public sealed class RecordImportPreviewTests(PristineProjectFixture pristine) : 
             new FwDataProjectLoader().Save(cache);
         };
 
-        var failed = RecordImportCommand.Run(new(project, file, "import-reuse"));
+        var failed = RecordImportCommand.Run(new(project, file, "import-reuse", null, Limit: 25));
 
         Assert.Equal(1, draftsWhileStaging);
         Assert.False(failed.Succeeded);
@@ -283,7 +309,7 @@ public sealed class RecordImportPreviewTests(PristineProjectFixture pristine) : 
         RecordImportCommand.BeforeStage = () =>
             Assert.True(ProposalCommands.DiscardNamedDraft(new(project, "0.1.0", "import-stuck", null)).Succeeded);
 
-        var failed = RecordImportCommand.Run(new(project, file, "import-stuck"));
+        var failed = RecordImportCommand.Run(new(project, file, "import-stuck", null, Limit: 25));
 
         Assert.False(failed.Succeeded);
         Assert.Equal("import-stuck", failed.Refusal!.Facts["draftNotDiscarded"]);
@@ -316,8 +342,8 @@ public sealed class RecordImportPreviewTests(PristineProjectFixture pristine) : 
         File.WriteAllText(marked, File.ReadAllText(file), new UTF8Encoding(true));
         Assert.Equal(0xEF, File.ReadAllBytes(marked)[0]);
 
-        var plain = RecordImportCommand.Run(new(project, file));
-        var withMark = RecordImportCommand.Run(new(project, marked));
+        var plain = RecordImportCommand.Run(new(project, file, null, null, Limit: 25));
+        var withMark = RecordImportCommand.Run(new(project, marked, null, null, Limit: 25));
 
         Assert.True(withMark.Succeeded, withMark.Refusal?.Message);
         Assert.Equal(plain.Value!.Operations.Select(item => item.OperationId), withMark.Value!.Operations.Select(item => item.OperationId));
@@ -328,39 +354,48 @@ public sealed class RecordImportPreviewTests(PristineProjectFixture pristine) : 
     {
         var (project, file, _) = Fixture();
 
-        var first = RecordImportCommand.Run(new(project, file, "import-first"));
-        var second = RecordImportCommand.Run(new(project, file, "import-second"));
-        var dry = RecordImportCommand.Run(new(project, file));
+        var first = RecordImportCommand.Run(new(project, file, "import-first", null, Limit: 25));
+        var second = RecordImportCommand.Run(new(project, file, "import-second", null, Limit: 25));
+        var dry = RecordImportCommand.Run(new(project, file, null, null, Limit: 25));
 
         Assert.True(first.Succeeded, first.Refusal?.Message);
         Assert.True(second.Succeeded, second.Refusal?.Message);
         Assert.Equal(first.Value!.Operations.Select(item => item.OperationId), second.Value!.Operations.Select(item => item.OperationId));
         Assert.Equal(first.Value.Operations.Select(item => item.OperationId), dry.Value!.Operations.Select(item => item.OperationId));
         Assert.Equal(2, DraftCount(project));
-        var taken = RecordImportCommand.Run(new(project, file, "import-first"));
+        var taken = RecordImportCommand.Run(new(project, file, "import-first", null, Limit: 25));
         Assert.Equal("draft.name-collision", taken.Refusal!.Code);
         Assert.Equal(2, DraftCount(project));
     }
 
     [Fact]
-    public void EveryPageStaysWithinTwoKilobytesWhenTheNamesAndValuesAreLongAndNotAscii()
+    public void ASummaryStaysWithinTwoKilobytesAndAPageWithin32KilobytesWithoutShorteningAValue()
     {
         var (project, file, _) = Fixture(senses: 12);
+        var longValue = new string('\u00e9', 4000);
         var text = File.ReadAllText(file);
-        File.WriteAllText(file, text.Replace("zzedited", new string('\u00e9', 400), StringComparison.Ordinal)
-            .Replace("zzgloss", new string('\u4e2d', 400), StringComparison.Ordinal));
+        File.WriteAllText(file, text.Replace("zzedited", longValue, StringComparison.Ordinal)
+            .Replace("zzgloss", new string('\u4e2d', 4000), StringComparison.Ordinal));
 
-        string? cursor = null;
+        var summary = RecordImportCommand.Run(new(project, file)).Value!;
+        Assert.True(Encoding.UTF8.GetByteCount(ProjectionJson.Serialize(summary)) <= RecordImportPaging.SummaryBytes);
+
+        var seen = new List<RecordImportChange>();
+        string? cursor = summary.NextCursor;
         var pages = 0;
         do
         {
             var response = RecordImportCommand.Run(new(project, file, null, cursor)).Value!;
-            Assert.True(Encoding.UTF8.GetByteCount(ProjectionJson.Serialize(response)) <= RecordImportPaging.SummaryBytes, "page " + pages);
+            Assert.True(Encoding.UTF8.GetByteCount(ProjectionJson.Serialize(response)) <= RecordImportPaging.PageBytes, "page " + pages);
+            Assert.NotEmpty(response.Changes!);
+            seen.AddRange(response.Changes!);
             cursor = response.NextCursor;
             pages++;
         }
         while (cursor is not null);
-        Assert.Equal(3, pages);
+        Assert.True(pages > 1);
+        Assert.Equal(12, seen.Count);
+        Assert.All(seen, change => Assert.True(change.New!.Length >= 4000 && !change.New.Contains('\u2026')));
     }
 
     [Fact]
@@ -368,7 +403,7 @@ public sealed class RecordImportPreviewTests(PristineProjectFixture pristine) : 
     {
         var (project, file, _) = Fixture(wrongList: true);
 
-        var response = RecordImportCommand.Run(new(project, file)).Value!;
+        var response = RecordImportCommand.Run(new(project, file, null, null, Limit: 25)).Value!;
 
         Assert.Equal(2, response.Changes!.Count);
         var doomed = Assert.Single(response.Changes, change => change.Field == "status");
@@ -433,9 +468,9 @@ public sealed class RecordImportPreviewTests(PristineProjectFixture pristine) : 
     {
         var (project, file, _) = Fixture(wrongList: true);
         var text = File.ReadAllText(file);
-        var dry = RecordImportCommand.Run(new(project, file)).Value!;
+        var dry = RecordImportCommand.Run(new(project, file, null, null, Limit: 25)).Value!;
 
-        var staged = RecordImportCommand.Run(new(project, file, "import-dependents"));
+        var staged = RecordImportCommand.Run(new(project, file, "import-dependents", null, Limit: 25));
 
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         Assert.Equal(dry.OperationCount, staged.Value!.OperationCount);

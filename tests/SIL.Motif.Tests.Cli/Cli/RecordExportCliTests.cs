@@ -82,7 +82,7 @@ public sealed class RecordExportCliTests : IDisposable
         Assert.Contains("zzgloss0", text, StringComparison.Ordinal);
         File.WriteAllText(file, text.Replace("zzgloss0", "zzedited", StringComparison.Ordinal));
 
-        var imported = Run("import", "--project", _project, "--file", file, "--json");
+        var imported = Run("import", "--project", _project, "--file", file, "--limit", "25", "--json");
 
         Assert.True(imported.ExitCode == 0, imported.Error + imported.Output);
         var plan = JsonNode.Parse(imported.Output)!;
@@ -112,7 +112,7 @@ public sealed class RecordExportCliTests : IDisposable
         Assert.True(node["unexportedCount"]!.GetValue<int>() > 0);
         Assert.True(File.Exists(file));
 
-        var imported = Run("import", "--project", _project, "--file", file, "--json");
+        var imported = Run("import", "--project", _project, "--file", file, "--limit", "25", "--json");
         Assert.True(imported.ExitCode == 0, imported.Error + imported.Output);
         var plan = JsonNode.Parse(imported.Output)!;
         Assert.Equal("dryRun", plan["mode"]!.GetValue<string>());
@@ -137,7 +137,7 @@ public sealed class RecordExportCliTests : IDisposable
         Assert.Contains("export again", exported.Output, StringComparison.Ordinal);
         foreach (var file in Directory.GetFiles(folder))
         {
-            var plan = JsonNode.Parse(Run("import", "--project", _project, "--file", file, "--json").Output)!;
+            var plan = JsonNode.Parse(Run("import", "--project", _project, "--file", file, "--limit", "25", "--json").Output)!;
             Assert.Equal(0, plan["changeCount"]!.GetValue<int>());
         }
     }

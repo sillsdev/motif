@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "record-import.schema.json",
-  "description": "Record-file and record-folder import request and response, shared by the CLI import --file and --dir --json and the MCP motif_import_record tool. Null members are omitted. The serialized summary stays within 2048 bytes; the lists page.",
+  "description": "Record-file and record-folder import request and response, shared by the CLI import --file and --dir --json and the MCP motif_import_record tool. Null members are omitted. The first response is a counts-only summary within 2048 bytes; a request with a cursor or limit gets a page of whole entries within 32768 bytes.",
   "oneOf": [
     {
       "$ref": "#/$defs/Request"
@@ -204,8 +204,7 @@
           "type": "string"
         },
         "reason": {
-          "type": "string",
-          "maxLength": 90
+          "type": "string"
         }
       }
     },
@@ -294,6 +293,18 @@
           "items": {
             "$ref": "#/$defs/FileRow"
           }
+        },
+        "changesByField": {
+          "description": "Summary only: changes per field path.",
+          "$ref": "#/$defs/Tally"
+        },
+        "operationsByKind": {
+          "description": "Summary only: operations per kind.",
+          "$ref": "#/$defs/Tally"
+        },
+        "refusalsByCode": {
+          "description": "Summary only: refusals per code.",
+          "$ref": "#/$defs/Tally"
         }
       },
       "allOf": [
@@ -401,8 +412,7 @@
         "unchanged",
         "refused",
         "ignored",
-        "manifest",
-        "firstRefused"
+        "manifest"
       ],
       "properties": {
         "files": {
@@ -432,13 +442,6 @@
         "manifest": {
           "type": "string",
           "pattern": "^[0-9a-f]{64}$"
-        },
-        "firstRefused": {
-          "type": "array",
-          "maxItems": 5,
-          "items": {
-            "$ref": "#/$defs/FileRow"
-          }
         },
         "source": {
           "type": "string"
@@ -528,6 +531,40 @@
               }
             }
           }
+        }
+      }
+    },
+    "Tally": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "items",
+        "omitted"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "count"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        "omitted": {
+          "type": "integer",
+          "minimum": 0
         }
       }
     }

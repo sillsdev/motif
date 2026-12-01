@@ -354,7 +354,7 @@ public sealed class RecordCreateEntryTests(PristineProjectFixture pristine) : ID
             File.WriteAllText(file, RecordFileWriter.Write(document, schema.Schema));
         }
 
-        var dry = RecordImportCommand.Run(new(seed.Project, file));
+        var dry = RecordImportCommand.Run(new(seed.Project, file, null, null, Limit: 25));
 
         Assert.True(dry.Succeeded, dry.Refusal?.Message);
         Assert.True(dry.Value!.RefusalCount == 0, string.Join("; ", dry.Value.Refusals?.Select(row => row.Code + " " + row.Field + " " + row.Reason) ?? []));

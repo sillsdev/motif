@@ -298,6 +298,18 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
     }
 
     [Fact]
+    public void AVeryLongDraftNameIsClippedSoTheFolderSummaryStaysWithinTwoKilobytes()
+    {
+        var seed = Seeded(1);
+        WriteFile(seed, seed.Entries[0], "create0.fw.md", asNew: true);
+
+        var outcome = RecordImportCommand.Run(Dry(seed, new string('d', 3000)));
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.True(ProjectionJson.ToUtf8Bytes(outcome.Value!).Length <= RecordImportPaging.SummaryBytes);
+    }
+
+    [Fact]
     public void TheSameFolderUnderASecondDraftNameRefusesEveryCreateAsGuidPending()
     {
         var seed = Seeded(1);
@@ -313,7 +325,6 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
         var mixed = RecordImportCommand.Run(Dry(seed, "third"));
         Assert.True(mixed.Succeeded, mixed.Refusal?.Message);
         Assert.Equal((1, 2), (mixed.Value!.Dir!.Created, mixed.Value.Dir.Refused));
-        Assert.All(mixed.Value.Dir.FirstRefused, row => Assert.Equal(RefusalCodes.RecordImportGuidPending, row.Code));
     }
 
     [Fact]
@@ -362,11 +373,10 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
         Assert.Equal(3, refused.Value!.Files!.Count);
         Assert.All(refused.Value.Files, row => Assert.Equal("refused", row.Status));
         Assert.Null(summary.Value!.NextCursor);
-        Assert.True(summary.Value.Dir!.FirstRefused.Count <= RecordImportPaging.SummaryRefusedRows);
     }
 
     [Fact]
-    public void TheSummaryStaysWithinTwoKilobytesWhateverManyLongNamedFilesAreRefused()
+    public void TheSummaryListsNoRowsAndStaysWithinTwoKilobytesWhateverManyLongNamedFilesAreRefused()
     {
         var seed = Seeded(1);
         for (var index = 0; index < 12; index++)
@@ -377,7 +387,32 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.Equal(12, outcome.Value!.Dir!.Refused);
         Assert.True(ProjectionJson.ToUtf8Bytes(outcome.Value).Length <= RecordImportPaging.SummaryBytes);
-        Assert.True(outcome.Value.Dir.FirstRefused.Count > 0);
+    }
+
+    [Fact]
+    public void ARowPageHoldsTwentyFiveRowsByDefaultAndFewerWhenItWouldPassTheByteCeiling()
+    {
+        var seed = Seeded(1);
+        for (var index = 0; index < 150; index++)
+            File.WriteAllText(Path.Combine(Folder, new string('n', 200) + index.ToString("D3") + ".fw.md"), "text of no record\n");
+
+        var byDefault = RecordImportCommand.Run(Dry(seed, rows: true)).Value!;
+        Assert.Equal(25, byDefault.Files!.Count);
+        Assert.Equal(ResultPaging.Cursor(25), byDefault.NextCursor);
+
+        var seen = new List<string>();
+        string? cursor = null;
+        do
+        {
+            var page = RecordImportCommand.Run(Dry(seed, cursor: cursor, rows: true) with { Limit = 200 }).Value!;
+            Assert.True(ProjectionJson.ToUtf8Bytes(page).Length <= RecordImportPaging.PageBytes);
+            Assert.NotEmpty(page.Files!);
+            Assert.All(page.Files!, row => Assert.Equal(203 + ".fw.md".Length, row.Path.Length));
+            seen.AddRange(page.Files!.Select(row => row.Path));
+            cursor = page.NextCursor;
+        }
+        while (cursor is not null);
+        Assert.Equal(150, seen.Distinct().Count());
     }
 
     [Fact]
