@@ -696,7 +696,9 @@ foreach ($outcome in $outcomes) {
     # A host that Blame aborted still prints a passing summary for the tests that ran, so the evidence is read too.
     $abortReasons = @(Get-MotifShardAbortReasons -ResultsDirectory $outcome.ResultsDirectory `
         -LogPaths @($outcome.Log, $outcome.ErrorLog) -ExitCode $outcome.ExitCode)
-    if ($abortReasons.Count -gt 0 -or $stale) { $incompleteCoverage.Add($outcome.Name) }
+    # A plain test failure exits non-zero but still leaves a full coverage report, so only other evidence of an abort counts.
+    $crashReasons = @($abortReasons | Where-Object { $_ -notmatch '^dotnet test exited with code' })
+    if ($crashReasons.Count -gt 0 -or $stale -or ($outcome.ExitCode -ne 0 -and $counters.failed -eq 0)) { $incompleteCoverage.Add($outcome.Name) }
     $ok = $outcome.ExitCode -eq 0 -and -not $stale -and $abortReasons.Count -eq 0
     # The tests that never ran cannot be counted, so an aborted shard counts as one failure at least.
     if ($abortReasons.Count -gt 0 -and $counters.failed -eq 0) { $counters.failed = 1; $totals.failed++; $totals.total++ }
