@@ -1,3 +1,5 @@
+using SIL.Motif.Contract.Baselines;
+using SIL.Motif.Host.Store;
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Host.Assess;
@@ -30,6 +32,25 @@ public static class ParseRunLimits
             ? TimeSpan.FromMilliseconds(explicitMs)
             : SafetyNetTime(limits.PerWordParserWorkLimit, rate);
         return new TrialLimits(time, limits.PerWordParserWorkLimit);
+    }
+
+    /// <summary>
+    /// The limits a parse run measures under: <see cref="Resolve"/> at the project's latest parse rate, and for an
+    /// estimated time limit the longer of that and the net an earlier measurement of this Baseline used (see
+    /// <see cref="Assess.BeforeAssessmentReuse.AdoptEarlierSafetyNet"/>). Assess and Trial both call this, so for one
+    /// Baseline, parser and work limit the time limit only grows and a later run lands on the earlier one's limit.
+    /// </summary>
+    /// <param name="database">The project's store, for its measured rate and earlier measurements.</param>
+    /// <param name="baseline">The Baseline the run measures, or null when there is none to match earlier measurements to.</param>
+    /// <param name="policy">The limit policy the run is held to.</param>
+    /// <param name="parserPath">The parser the run measures with; only a measurement by the same bytes is followed.</param>
+    internal static Assess.BeforeAssessmentReuse.AdoptedSafetyNet ForRun(MotifDatabase database, BaselineToken? baseline,
+        SelectionParsingLimits policy, string? parserPath)
+    {
+        var limits = Resolve(policy, ReadRate(new AssessmentRepository(database)));
+        return policy.TimeMode != SelectionTimeLimitMode.Explicit && baseline is not null
+            ? Assess.BeforeAssessmentReuse.AdoptEarlierSafetyNet(database, baseline, limits, parserPath)
+            : new Assess.BeforeAssessmentReuse.AdoptedSafetyNet(limits, null);
     }
 
     /// <summary>The estimated-mode safety net for a parser work limit, or null when the cap is unbounded or too large to size.</summary>

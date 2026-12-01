@@ -106,8 +106,13 @@ internal static class Program
         }
         if (args is ["--help"])
         {
-            Console.Error.WriteLine("usage: pangloss grammar-health <grammar> [--fst-strategy surface-enum|factored|auto]");
-            return 1;
+            Console.Out.WriteLine("usage: pangloss <command> [options]");
+            return 0;
+        }
+        if (args is ["fst-verify", "--help"])
+        {
+            Console.Out.WriteLine("usage: pangloss fst-verify <grammar> [--fst-strategy surface-enum|factored|auto]");
+            return 0;
         }
         if (args is ["--version"])
         {

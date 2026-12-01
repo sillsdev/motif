@@ -48,6 +48,8 @@ internal static class CorpusFormsText
             text.AppendLine(string.Format(CultureInfo.InvariantCulture,
                 "  approvedShareTokens {0} ({1} of {2} tokens: approved readings all produced, no extras); ignoring extras {3} ({4} tokens)",
                 Percent(totals.ApprovedShareTokens), totals.TokensAllKeptNoExtras, totals.Tokens, Percent(totals.ApprovedShareTokensIgnoringExtras), totals.TokensAllKept));
+            text.AppendLine(string.Format(CultureInfo.InvariantCulture,
+                "  approvedWordsWithExtras {0} ({1} tokens): approved readings all produced, plus an extra reading", totals.ApprovedWordsWithExtras, totals.ApprovedTokensWithExtras));
             if (totals.IncompleteWords > 0)
                 text.AppendLine(string.Format(CultureInfo.InvariantCulture,
                     "  {0} words ({1} tokens) were capped, timed out or failed: their readings are incomplete, so they are left out of the numerators and the shares are lower bounds",

@@ -1181,7 +1181,7 @@ try
             {
                 return Usage(
                     "Usage: motif trial --project <fwdata> <proposalId> [--scope <name>] " +
-                    "[--words <file>|--all-words] [--touched] [--siblings --corpus-types <file> [--siblings-max <n>] [--siblings-pattern <regex>]|--no-siblings] [--no-base-sample] [--wait] [--no-background] [--expect-loss <file>] [--json]", asJson);
+                    "[--words <file>|--all-words] [--touched] [--siblings --corpus-types <file> [--siblings-max <n>] [--siblings-pattern <regex>]|--no-siblings] [--no-base-sample] [--wait] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--json]", asJson);
             }
             IReadOnlyList<string>? trialWords = null;
             IReadOnlyList<string>? reviewSets = null;
@@ -1215,6 +1215,17 @@ try
                 }
                 expectedLosses = expectedList.Value!;
             }
+            IReadOnlyList<string>? expectedGoldDoubled = null;
+            if (flags.TryGetValue("expect-gold-doubled", out var goldDoubledPath))
+            {
+                if (!flags.ContainsKey("wait"))
+                    return Usage("--expect-gold-doubled needs --wait: the gate is read when the Trial completes.", asJson);
+                if (goldDoubledPath is "true" or "" || !File.Exists(goldDoubledPath))
+                    return Usage("--expect-gold-doubled names a file of word<TAB>reason lines that exists.", asJson);
+                expectedGoldDoubled = File.ReadAllLines(goldDoubledPath);
+                if (SIL.Motif.Contract.Review.CompetingParse.ParseWaivers(expectedGoldDoubled).Error is { } waiverProblem)
+                    return Usage(waiverProblem, asJson);
+            }
             if (flags.ContainsKey("no-background") && !flags.ContainsKey("wait"))
                 return Usage("--no-background needs --wait: the Trial is the foreground work, and the command " +
                     "returns only once it has ended.", asJson);
@@ -1222,7 +1233,7 @@ try
             if (flags.ContainsKey("wait") && ParseWaitTimeout(flags,
                 "Usage: motif trial --project <fwdata> <proposalId> [--scope <name>] " +
                 "[--words <file>|--all-words] [--touched] [--siblings --corpus-types <file> [--siblings-max <n>] [--siblings-pattern <regex>]|--no-siblings] [--no-base-sample] " +
-                "--wait [--wait-terminal] [--wait-timeout-ms <ms>] [--no-background] [--expect-loss <file>] [--verbose] [--json]", asJson, out trialWaitTimeout) is { } trialUsage)
+                "--wait [--wait-terminal] [--wait-timeout-ms <ms>] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--verbose] [--json]", asJson, out trialWaitTimeout) is { } trialUsage)
                 return trialUsage;
             var siblingsRequest = TrialSiblingsCli.Read(flags, out var siblingsRefusal);
             if (siblingsRefusal is not null)
@@ -1239,7 +1250,7 @@ try
                         Words: trialWords, AllWords: flags.ContainsKey("all-words"),
                         NoBackground: flags.ContainsKey("no-background"),
                         NoBaseSample: flags.ContainsKey("no-base-sample"))
-                    { ReviewSetIds = reviewSets, ExpectedLosses = expectedLosses, Touched = flags.ContainsKey("touched"), Siblings = siblingsRequest },
+                    { ReviewSetIds = reviewSets, ExpectedLosses = expectedLosses, ExpectedGoldDoubled = expectedGoldDoubled, Touched = flags.ContainsKey("touched"), Siblings = siblingsRequest },
                     ResolveRoot(), null, BaselineMode.BestEffort, cancellationToken);
                 if (!queued.Succeeded)
                     return RenderCommand(CommandOutcome<JobEnqueuedResponse>.Refused(queued.Refusal!), successAsJson: false);

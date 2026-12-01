@@ -126,6 +126,10 @@ public sealed record ReadingExpectationResult(string State, string? Reason, long
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public ReadingIntendedLosses? IntendedLosses { get; init; }
 
+    /// <summary>The gold words declared as allowed to gain a Reading, which of them a gold word used, and which waive nothing; null when none was declared. Unused words do not block.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ReadingIntendedLosses? GoldDoubled { get; init; }
+
     /// <summary>Draft manifests for review, present only when the read was asked to write them and they would pass.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public ReadingDraftManifests? Drafts { get; init; }

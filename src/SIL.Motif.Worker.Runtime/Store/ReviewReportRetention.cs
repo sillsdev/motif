@@ -9,6 +9,45 @@ internal static class ReviewReportRetention
 {
     internal const string ReleasedCode = "detail-released";
     internal const string SupersededCode = "detail-superseded";
+    internal const string StoreBudgetCode = "store-budget";
+    internal const string OverBudgetCode = "store-over-budget";
+
+    internal const int ProtectedRecentProposals = 3;
+
+    // Frees the oldest detail of other Proposals until the new report fits; returns the Proposals it touched.
+    internal static IReadOnlyCollection<string> EvictOthers(SqliteConnection connection, SqliteTransaction transaction,
+        string proposalId, long needed, long budget, long held, string droppedUtc)
+    {
+        var victims = new List<(string Id, string Proposal, long Bytes)>();
+        using (var command = connection.CreateCommand())
+        {
+            command.Transaction = transaction;
+            command.CommandText = """
+                WITH latest AS (
+                  SELECT ProposalId, MAX(CreatedUtc) AS Newest FROM ReviewReports WHERE ProposalId != $proposal GROUP BY ProposalId
+                  ORDER BY Newest DESC LIMIT $keep)
+                SELECT r.ReportId,r.ProposalId,r.DetailBytes FROM ReviewReports r
+                WHERE r.ProposalId != $proposal AND r.DetailAvailable=1
+                  AND NOT EXISTS (SELECT 1 FROM latest l WHERE l.ProposalId=r.ProposalId AND l.Newest=r.CreatedUtc)
+                ORDER BY r.CreatedUtc,r.ReportId;
+                """;
+            command.Parameters.AddWithValue("$keep", ProtectedRecentProposals - 1);
+            command.Parameters.AddWithValue("$proposal", proposalId);
+            using var reader = command.ExecuteReader();
+            while (reader.Read()) victims.Add((reader.GetString(0), reader.GetString(1), reader.GetInt64(2)));
+        }
+        var touched = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (id, proposal, bytes) in victims)
+        {
+            if (held + needed <= budget) break;
+            ReleaseReport(connection, transaction, id, StoreBudgetCode,
+                $"Report detail was released at {droppedUtc} because the review store needed the space for a newer Trial. Re-run the Trial to regenerate it.",
+                clearInputs: true);
+            held -= bytes;
+            touched.Add(proposal);
+        }
+        return touched;
+    }
 
     internal static void DropDetail(SqliteConnection connection, SqliteTransaction transaction, string proposalId, string droppedUtc) =>
         Release(connection, transaction, proposalId, ReleasedCode,
@@ -21,27 +60,40 @@ internal static class ReviewReportRetention
 
     private static bool Release(SqliteConnection connection, SqliteTransaction transaction, string proposalId, string code, string message)
     {
-        var reports = new List<(string Id, string Json, string Digest)>();
+        var reports = new List<string>();
         using (var command = connection.CreateCommand())
         {
             command.Transaction = transaction;
-            command.CommandText = "SELECT ReportId,SummaryJson,SummaryDigest FROM ReviewReports WHERE ProposalId=$proposal AND (DetailAvailable=1 OR InputReferencesJson != '[]');";
+            command.CommandText = "SELECT ReportId FROM ReviewReports WHERE ProposalId=$proposal AND (DetailAvailable=1 OR InputReferencesJson != '[]');";
             command.Parameters.AddWithValue("$proposal", proposalId);
             using var reader = command.ExecuteReader();
-            while (reader.Read()) reports.Add((reader.GetString(0), reader.GetString(1), reader.GetString(2)));
+            while (reader.Read()) reports.Add(reader.GetString(0));
         }
-        foreach (var (id, json, digest) in reports)
-        {
-            if (ReviewReportRepository.Hash(json) != digest) throw new InvalidDataException("Review summary digest does not match.");
-            var summary = JsonSerializer.Deserialize<ReportView>(json, ReviewJson.Options) ?? throw new InvalidDataException("Invalid review summary.");
-            summary = summary with { DetailAvailability = DetailAvailability.Unavailable, Page = null, Word = null, Trace = null,
-                Limitations = summary.Limitations.Concat([new Limitation(code, [], message, [])]).ToArray() };
-            var updated = JsonSerializer.Serialize(summary, ReviewJson.Options);
-            DeleteRows(connection, transaction, id);
-            ReviewReportRepository.Execute(connection, transaction, "UPDATE ReviewReports SET SummaryJson=$json,SummaryDigest=$hash,InputReferencesJson='[]',DetailAvailable=0,DetailBytes=0 WHERE ReportId=$id;",
-                ("$json", updated), ("$hash", ReviewReportRepository.Hash(updated)), ("$id", id));
-        }
+        foreach (var id in reports) ReleaseReport(connection, transaction, id, code, message, clearInputs: true);
         return reports.Count > 0;
+    }
+
+    private static void ReleaseReport(SqliteConnection connection, SqliteTransaction transaction, string id, string code, string message, bool clearInputs)
+    {
+        string json, digest;
+        using (var command = connection.CreateCommand())
+        {
+            command.Transaction = transaction;
+            command.CommandText = "SELECT SummaryJson,SummaryDigest FROM ReviewReports WHERE ReportId=$id;";
+            command.Parameters.AddWithValue("$id", id);
+            using var reader = command.ExecuteReader();
+            reader.Read();
+            (json, digest) = (reader.GetString(0), reader.GetString(1));
+        }
+        if (ReviewReportRepository.Hash(json) != digest) throw new InvalidDataException("Review summary digest does not match.");
+        var summary = JsonSerializer.Deserialize<ReportView>(json, ReviewJson.Options) ?? throw new InvalidDataException("Invalid review summary.");
+        summary = summary with { DetailAvailability = DetailAvailability.Unavailable, Page = null, Word = null, Trace = null,
+            Limitations = summary.Limitations.Concat([new Limitation(code, [], message, [])]).ToArray() };
+        var updated = JsonSerializer.Serialize(summary, ReviewJson.Options);
+        DeleteRows(connection, transaction, id);
+        ReviewReportRepository.Execute(connection, transaction,
+            $"UPDATE ReviewReports SET SummaryJson=$json,SummaryDigest=$hash,{(clearInputs ? "InputReferencesJson='[]'," : "")}DetailAvailable=0,DetailBytes=0 WHERE ReportId=$id;",
+            ("$json", updated), ("$hash", ReviewReportRepository.Hash(updated)), ("$id", id));
     }
 
     internal static void DeleteRows(SqliteConnection connection, SqliteTransaction transaction, string id)

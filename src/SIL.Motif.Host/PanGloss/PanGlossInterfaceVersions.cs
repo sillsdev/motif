@@ -6,7 +6,7 @@ namespace SIL.Motif.Host.PanGloss;
 public static class PanGlossInterfaceVersions
 {
     /// <summary>The PanGloss source tag that defines the formats Motif reads.</summary>
-    public const string SourceTag = "v0.35.7";
+    public const string SourceTag = "v0.35.8";
     /// <summary>The version of the object returned by <c>pangloss --describe</c>.</summary>
     public const int DescribeSchemaVersion = 1;
     /// <summary>The version of reports returned by <c>pangloss grammar-health</c>.</summary>
@@ -48,7 +48,7 @@ public static class PanGlossInterfaceVersions
     /// <summary>The version of structured parser compile errors.</summary>
     public const int CompileErrorSchemaVersion = 1;
     /// <summary>The grammar facts schema version reported by <c>pangloss --describe</c>.</summary>
-    public const int FactsSchemaVersion = 9;
+    public const int FactsSchemaVersion = 10;
     /// <summary>The grammar facts context version reported by <c>pangloss --describe</c>.</summary>
     public const int FactsContextVersion = 1;
     /// <summary>The stats manifest version reported by <c>pangloss --describe</c>.</summary>
