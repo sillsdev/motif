@@ -174,6 +174,7 @@ public sealed class RefusalDefaultReasonTests
         ["inflection.unknown-category"] = "reason not determinable statically: InflectionReferenceRefusal carries Refused for each code",
         ["inflection.unknown-feature"] = "reason not determinable statically: InflectionReferenceRefusal carries Refused for each code",
         ["inflection.unknown-feature-value"] = "reason not determinable statically: InflectionReferenceRefusal carries Refused for each code",
+        ["inflection.unknown-stem-name"] = "reason not determinable statically: InflectionReferenceRefusal carries Refused for each code",
         ["window.check"] = "reason not determinable statically: a window-only code, which carries no FailureReason",
         ["window.diagnostic-not-written"] = "reason not determinable statically: a window-only code, which carries no FailureReason",
         ["assess.unavailable"] = "reason not determinable statically: a Worker records this code on an interrupted review, not a refusal",
