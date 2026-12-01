@@ -45,5 +45,4 @@ require it (`HCLoader.cs` lines 1043-1050). That is "include only", not exclusio
 - A default class changes which stems match every class-restricted allomorph of that part of speech; read the Dry Run delta.
 - Black (lines 1228-1232): in an entry with any class restriction and some allomorphs constrained by environments, tag every
   allomorph with the classes it goes on, or the untagged ones are wrongly constrained.
-- Moving a class keeps its stems and its affix restrictions; a restriction to the old top-level class now also admits
-  nothing outside it, so re-restrict affixes to P where the whole group is meant.
+- Moving a class keeps its stems and its affix restrictions. An affix restricted to a class that moved under P is then restricted to a subclass only; re-restrict it to P where the whole group is meant.

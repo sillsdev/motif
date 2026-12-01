@@ -66,8 +66,9 @@ public sealed record MoInflClassMovePayload(CanonicalId FromOwner, bool FromIsCa
 }
 
 /// <summary>
-/// Moves an inflection class by changing its owner, as LibLCM allows and the FieldWorks list editor does when a class
-/// is dragged under another: the class keeps its identity, name, stems and affixes, and its own subclasses move with it.
+/// Moves an inflection class by changing its owner, as LibLCM allows. FieldWorks has no command that moves a class (its Inflection Class
+/// editor only inserts a subclass, Parts/MorphologyParts.xml MoInflClass-Detail-SubClasses), but the result, a class owned by
+/// a class, is the shape that insert makes: the class keeps its identity, name, stems and affixes, and its own subclasses move with it.
 /// A class cannot move under itself or one of its own subclasses, nor to another part of speech.
 /// </summary>
 internal sealed class MoInflClassMoveHandler : ICompoundOperationHandler

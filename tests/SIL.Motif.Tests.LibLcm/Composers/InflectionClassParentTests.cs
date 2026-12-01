@@ -81,7 +81,9 @@ public sealed class InflectionClassParentTests(PristineProjectFixture pristine)
             Get<IPartOfSpeech>(cache, noun).Name.set_String(cache.DefaultAnalWs, "Noun"));
         var cls = AddInflectionClass(cache, noun, "P");
         var existing = cache.ServiceLocator.GetInstance<IMoStemMsaRepository>().AllInstances()
-            .Count(stem => stem.InflectionClassRA is null && stem.PartOfSpeechRA?.Guid == noun.ToGuid());
+            .Where(stem => stem.InflectionClassRA is null && stem.Owner is ILexEntry && stem.PartOfSpeechRA is { } pos &&
+                LexicalFormAuthoring.InCategoryOrAncestor(Get<IPartOfSpeech>(cache, noun), pos))
+            .Select(stem => stem.Owner.Guid).Distinct().Count();
         AddStem(cache, "mama", noun, cls);
         AddStem(cache, "tata", noun);
         AddStem(cache, "kiki", noun);
@@ -99,6 +101,32 @@ public sealed class InflectionClassParentTests(PristineProjectFixture pristine)
         // Clearing it brings the warning back.
         ApplyOps(cache, EditPartOfSpeechInflectionClassDefaultComposer.Build(cache, new(noun, cls, null)));
         Assert.Single(Warnings(ScratchDryRun.Of(cache, Proposal(restrict))));
+    }
+
+    [Fact]
+    public void ADefaultOutsideTheRestrictedClassesStillWarnsAndNamesIt()
+    {
+        using var cache = pristine.NewScratch();
+        var noun = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
+        SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            Get<IPartOfSpeech>(cache, noun).Name.set_String(cache.DefaultAnalWs, "Noun"));
+        var parent = AddInflectionClass(cache, noun, "P");
+        var x = AddInflectionClass(cache, noun, "X");
+        var child = AddInflectionClass(cache, noun, "A");
+        ApplyOps(cache, EditInflectionClassParentComposer.Build(cache, new(child, parent)));
+        AddStem(cache, "tata", noun);
+        var (_, _, form) = AddInflectionalPrefix(cache, "ni", noun);
+        var restrict = EditAffixInflectionClassesComposer.Build(cache, new(form, [], [parent]));
+
+        // A default under P (here a subclass) is within the restriction: no warning.
+        ApplyOps(cache, EditPartOfSpeechInflectionClassDefaultComposer.Build(cache, new(noun, null, child)));
+        Assert.Empty(Warnings(ScratchDryRun.Of(cache, Proposal(restrict))));
+
+        // A default that is the top-level X is outside P: the Tamil trap.
+        ApplyOps(cache, EditPartOfSpeechInflectionClassDefaultComposer.Build(cache, new(noun, child, x)));
+        var warning = Assert.Single(Warnings(ScratchDryRun.Of(cache, Proposal(restrict))));
+        Assert.Contains("default class X of Noun is outside P", warning, StringComparison.Ordinal);
+        Assert.Contains("unclassed stems cannot take ni", warning, StringComparison.Ordinal);
     }
 
     [Fact]
