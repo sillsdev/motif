@@ -44,8 +44,8 @@ public sealed record ListDispositionsRequest(
 /// <param name="Replace">End a different disposition that already stands and put the row's in its place. Without it such a row is refused.</param>
 /// <param name="DryRun">Report what would change and write nothing.</param>
 /// <param name="SkipRefused">Write the rows that are accepted even when others are refused. Without it any refused row means nothing is written.</param>
-/// <param name="Detail">Return a result for every row, not only the counts and refusals.</param>
+/// <param name="AllRows">Return a result for every row, not only the counts and refusals.</param>
 /// <param name="RecordedBy">The person or agent recording them; defaults to the signed-in user.</param>
 public sealed record DisposeFromFileRequest(
     string FwDataPath, string ProductVersion, string FilePath, string? InputFormat = null, bool Replace = false,
-    bool DryRun = false, bool SkipRefused = false, bool Detail = false, string? RecordedBy = null);
+    bool DryRun = false, bool SkipRefused = false, bool AllRows = false, string? RecordedBy = null);

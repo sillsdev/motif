@@ -30,7 +30,7 @@ A word type that already stands as the row asks is left alone, and evidence it d
 
 ## Lanes and agents
 
-An agent can call this on the command line and as the MCP tool `motif_wordform_dispose_from_file`, with the same fields: `file_path` (a path the server reads, not inline rows), `input_format`, `replace`, `dry_run`, `skip_refused`, `detail` and `recorded_by`. Every row still needs evidence. `--by <name>` (`recorded_by`) records the lane or agent that made the call, and the recorder is recorded in each row's history. Run `--dry-run` first.
+An agent can call this on the command line and as the MCP tool `motif_wordform_dispose_from_file`, with the same fields: `file_path` (a path the server reads, not inline rows), `input_format`, `replace`, `dry_run`, `skip_refused`, `all_rows` and `recorded_by`. Every row still needs evidence. `--by <name>` (`recorded_by`) records the lane or agent that made the call, and the recorder is recorded in each row's history. Run `--dry-run` first.
 
 ## Related commands
 

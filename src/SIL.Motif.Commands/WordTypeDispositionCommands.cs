@@ -133,7 +133,7 @@ public static class WordTypeDispositionCommands
             results.Add(new(entry.Row, entry.Form, entry.Key, entry.Category, entry.Intended, row.Status));
         }
         refusals.Sort((a, b) => a.Row.CompareTo(b.Row));
-        if (request.Detail)
+        if (request.AllRows)
         {
             foreach (var parsed in parseRefusals)
                 results.Add(new(parsed.Row, parsed.Form, WordTypeKey.Of(parsed.Form), "", null, "refused"));
@@ -141,7 +141,7 @@ public static class WordTypeDispositionCommands
         }
         var truncated = file.Rows.Count(row => row.Truncated);
         return new(file.Format, file.Rows.Count, added, replaced, unchanged, extended, refusals.Count, file.Skipped,
-            truncated, request.DryRun, outcome.Written, refusals, request.Detail ? results : []);
+            truncated, request.DryRun, outcome.Written, refusals, request.AllRows ? results : []);
     }
 
     private static (WordTypeDispositionRepository.Entry? Entry, string? Why) CheckRow(RawDispositionRow row)
