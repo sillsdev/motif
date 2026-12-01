@@ -25,11 +25,17 @@ public static class ReadingDeltaClasses
     /// <summary>A known non-word that parsed before the change and no longer parses.</summary>
     public const string Rejected = "stopped-negative";
 
+    /// <summary>
+    /// Has a retired and an added Reading that differ only in sense resolution. Such a pair is one change, neither a loss
+    /// nor a gain: it is in no retired or added list or manifest, and the gate asks no approval for it.
+    /// </summary>
+    public const string SenseChanged = "sense-changed";
+
     /// <summary>The classes a read shows by default.</summary>
-    public static readonly IReadOnlyList<string> Default = [Lost, Gained, Changed, Doubled, NewCompetingParse];
+    public static readonly IReadOnlyList<string> Default = [Lost, Gained, Changed, Doubled, NewCompetingParse, SenseChanged];
 
     /// <summary>Every class a read can show.</summary>
-    public static readonly IReadOnlyList<string> All = [Lost, Gained, Changed, Doubled, NewCompetingParse, Rejected];
+    public static readonly IReadOnlyList<string> All = [Lost, Gained, Changed, Doubled, NewCompetingParse, SenseChanged, Rejected];
 }
 
 /// <summary>One Reading by signature with the number of copies the parser emitted or stopped emitting.</summary>
@@ -43,11 +49,19 @@ public sealed record ReadingDeltaReading(string Id, long Count, JsonElement Sign
 /// <param name="CaseKey">The Trial case the spelling belongs to, as report and regression rows name it.</param>
 /// <param name="BeforeCount">The lexicon-backed Reading copies before the change.</param>
 /// <param name="AfterCount">The lexicon-backed Reading copies after it.</param>
-/// <param name="Retired">The Readings before minus after.</param>
-/// <param name="Added">The Readings after minus before.</param>
-/// <param name="SenseChanged">How many retired Readings pair with an added one that differs only in sense resolution; each pair is one change.</param>
+/// <param name="Retired">The Readings before minus after, leaving out those that pair into a sense change.</param>
+/// <param name="Added">The Readings after minus before, leaving out those that pair into a sense change.</param>
+/// <param name="SenseChanged">How many Reading copies changed only in sense resolution; each is one change, in neither list above.</param>
+/// <param name="SenseChanges">Those changes, so a reviewer sees what each sense became.</param>
 public sealed record ReadingDeltaWord(string Word, string CaseKey, long BeforeCount, long AfterCount,
-    IReadOnlyList<ReadingDeltaReading> Retired, IReadOnlyList<ReadingDeltaReading> Added, long SenseChanged);
+    IReadOnlyList<ReadingDeltaReading> Retired, IReadOnlyList<ReadingDeltaReading> Added, long SenseChanged,
+    IReadOnlyList<ReadingDeltaSenseChange> SenseChanges);
+
+/// <summary>A Reading that kept its entry, MSA and allomorph and changed only in sense resolution.</summary>
+/// <param name="Before">The Reading the Baseline parsed.</param>
+/// <param name="After">The Reading the Trial copy parses.</param>
+/// <param name="Count">The copies that changed this way.</param>
+public sealed record ReadingDeltaSenseChange(ReadingDeltaReading Before, ReadingDeltaReading After, long Count);
 
 /// <summary>The ways a Trial's Reading changes can be grouped by cause.</summary>
 public static class ReadingDeltaGroupings
@@ -109,17 +123,17 @@ public sealed record ReadingDeltaClass(string Class, long Total, IReadOnlyList<R
 /// <param name="Changed">Forms of the changed class.</param>
 /// <param name="Doubled">Forms of the doubled class.</param>
 /// <param name="RejectedNegatives">Known non-words that stopped parsing, an improvement that needs no manifest row.</param>
-/// <param name="RetiredReadings">Reading copies retired across every measured form.</param>
-/// <param name="AddedReadings">Reading copies added across every measured form.</param>
+/// <param name="RetiredReadings">Reading copies retired across every measured form, not counting those of a sense change.</param>
+/// <param name="AddedReadings">Reading copies added across every measured form, not counting those of a sense change.</param>
 /// <param name="Unmeasured">Forms left out because a side did not finish or a Reading has no complete identity.</param>
-/// <param name="SenseChanged">Retired and added Reading pairs that share entry, MSA and allomorph and differ only in sense resolution,
-/// as when a form that resolved to one sense now has several candidates. Each pair is one change, not a loss and a gain; the
-/// Readings stay in the retired and added counts and the manifests.</param>
+/// <param name="SenseChanged">Reading pairs that share entry, MSA and allomorph and differ only in sense resolution,
+/// as when a form that resolved to one sense now has several candidates. Each pair is one change, not a loss and a gain,
+/// and is counted in neither the retired and added counts nor the manifests.</param>
 public sealed record ReadingDeltaCounts(long Measured, long ParsedBefore, long Lost, long Gained, long Changed,
     long Doubled, long RejectedNegatives, long RetiredReadings, long AddedReadings, long Unmeasured, long SenseChanged)
 {
-    /// <summary>The Reading changes with each sense-resolution pair counted once.</summary>
-    public long ReadingChanges => RetiredReadings + AddedReadings - SenseChanged;
+    /// <summary>The Reading changes: retired, added and sense-resolution pairs, each counted once.</summary>
+    public long ReadingChanges => RetiredReadings + AddedReadings + SenseChanged;
 
     /// <summary>Approved (gold) words of the new-competing-parse class.</summary>
     public long NewCompetingParse { get; init; }
@@ -189,13 +203,18 @@ public sealed record ReadingDeltaInput(string Word, string CaseKey, bool Negativ
 /// <param name="CaseKey">The Trial case.</param>
 /// <param name="BeforeCount">Reading copies before.</param>
 /// <param name="AfterCount">Reading copies after.</param>
-/// <param name="Retired">Signature and copies before minus after, ordered as a manifest orders its rows.</param>
-/// <param name="Added">Signature and copies after minus before, ordered as a manifest orders its rows.</param>
+/// <param name="Retired">Signature and copies before minus after, ordered as a manifest orders its rows; sense changes are not here.</param>
+/// <param name="Added">Signature and copies after minus before, ordered as a manifest orders its rows; sense changes are not here.</param>
 /// <param name="Classes">The classes the form belongs to.</param>
-/// <param name="SenseChanged">Retired and added copies that pair as one sense-resolution change.</param>
+/// <param name="SenseChanges">Readings that differ before and after only in sense resolution, with their copies.</param>
 public sealed record ReadingDeltaForm(string Word, string CaseKey, long BeforeCount, long AfterCount,
     IReadOnlyList<(ReadingSignature Signature, long Count)> Retired, IReadOnlyList<(ReadingSignature Signature, long Count)> Added,
-    IReadOnlySet<string> Classes, long SenseChanged = 0);
+    IReadOnlySet<string> Classes,
+    IReadOnlyList<(ReadingSignature Before, ReadingSignature After, long Count)>? SenseChanges = null)
+{
+    /// <summary>The Reading copies that changed only in sense resolution.</summary>
+    public long SenseChanged => SenseChanges?.Sum(item => item.Count) ?? 0;
+}
 
 /// <summary>Computes the Reading delta of measured forms; the one definition of lost, gained, changed and doubled.</summary>
 public static class ReadingDeltaBuilder
@@ -218,15 +237,18 @@ public static class ReadingDeltaBuilder
             var after = Tally(form.After);
             var retired = Minus(before, after);
             var added = Minus(after, before);
+            var senseChanges = PairSenseChanges(retired, added);
             var beforeCount = before.Values.Sum(item => item.Count);
             var afterCount = after.Values.Sum(item => item.Count);
             var classes = new HashSet<string>(StringComparer.Ordinal);
             if (beforeCount > 0 && afterCount == 0) classes.Add(form.Negative ? ReadingDeltaClasses.Rejected : ReadingDeltaClasses.Lost);
             if (beforeCount == 0 && afterCount > 0) classes.Add(ReadingDeltaClasses.Gained);
-            if (beforeCount > 0 && afterCount > 0 && !before.Keys.Any(after.ContainsKey)) classes.Add(ReadingDeltaClasses.Changed);
+            if (beforeCount > 0 && afterCount > 0 && senseChanges.Count == 0 &&
+                !before.Keys.Any(after.ContainsKey)) classes.Add(ReadingDeltaClasses.Changed);
             if (beforeCount > 0 && retired.Count == 0 && afterCount > beforeCount) classes.Add(ReadingDeltaClasses.Doubled);
+            if (senseChanges.Count > 0) classes.Add(ReadingDeltaClasses.SenseChanged);
             result.Add(new ReadingDeltaForm(form.Word, form.CaseKey, beforeCount, afterCount, Ordered(retired), Ordered(added), classes,
-                SenseChangePairs(retired, added)));
+                senseChanges));
         }
         return result;
     }
@@ -247,26 +269,36 @@ public static class ReadingDeltaBuilder
             : form)];
     }
 
-    // Pairs by equal sense-free identity, one copy to one.
-    private static long SenseChangePairs(Dictionary<string, (ReadingSignature Signature, long Count)> retired,
+    // Pairs retired and added copies of equal sense-free identity one to one, removing them from both.
+    private static List<(ReadingSignature Before, ReadingSignature After, long Count)> PairSenseChanges(
+        Dictionary<string, (ReadingSignature Signature, long Count)> retired,
         Dictionary<string, (ReadingSignature Signature, long Count)> added)
     {
-        var open = added.Values.Select(item => (item.Signature.SenseFree().Id, Count: item.Count)).ToList();
-        long pairs = 0;
-        foreach (var item in retired.Values.OrderBy(item => item.Signature.Id, StringComparer.Ordinal))
+        var pairs = new List<(ReadingSignature, ReadingSignature, long)>();
+        foreach (var old in retired.Values.OrderBy(item => item.Signature.Id, StringComparer.Ordinal).ToArray())
         {
-            var left = item.Count;
-            var key = item.Signature.SenseFree().Id;
-            for (var index = 0; index < open.Count && left > 0; index++)
+            var left = old.Count;
+            var key = old.Signature.SenseFree().Id;
+            foreach (var candidate in added.Values.Where(item => item.Signature.SenseFree().Id == key)
+                .OrderBy(item => item.Signature.Id, StringComparer.Ordinal).ToArray())
             {
-                if (open[index].Id != key) continue;
-                var take = Math.Min(left, open[index].Count);
+                if (left == 0) break;
+                var take = Math.Min(left, candidate.Count);
                 left -= take;
-                pairs += take;
-                open[index] = (key, open[index].Count - take);
+                pairs.Add((old.Signature, candidate.Signature, take));
+                Take(added, candidate.Signature.Id, take);
             }
+            Take(retired, old.Signature.Id, old.Count - left);
         }
         return pairs;
+    }
+
+    private static void Take(Dictionary<string, (ReadingSignature Signature, long Count)> readings, string id, long count)
+    {
+        if (count == 0) return;
+        var remaining = readings[id].Count - count;
+        if (remaining > 0) readings[id] = (readings[id].Signature, remaining);
+        else readings.Remove(id);
     }
 
     private static Dictionary<string, (ReadingSignature Signature, long Count)> Tally(IEnumerable<ReadingCopy> readings)

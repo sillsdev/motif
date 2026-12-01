@@ -14,11 +14,12 @@ internal static class ReadingDeltaText
             $"Reading delta of Trial {delta.JobId}: {counts.Measured} forms measured, {counts.ParsedBefore} parsed before."));
         text.AppendLine(string.Create(CultureInfo.InvariantCulture,
             $"Lost {counts.Lost}, gained {counts.Gained}, changed {counts.Changed}, doubled {counts.Doubled}; " +
-            $"{counts.RetiredReadings} Readings retired, {counts.AddedReadings} added; {counts.Unmeasured} unmeasured."));
+            $"{counts.RetiredReadings} Readings retired, {counts.AddedReadings} added, {counts.SenseChanged} changed in sense only; " +
+            $"{counts.Unmeasured} unmeasured."));
         if (counts.SenseChanged > 0)
             text.AppendLine(string.Create(CultureInfo.InvariantCulture,
-                $"{counts.SenseChanged} retired and added Reading pairs differ only in sense resolution (a sense became ambiguous or resolved); " +
-                $"each is one change, so {counts.ReadingChanges} Reading changes."));
+                $"{counts.SenseChanged} Readings differ only in sense resolution (a sense became ambiguous or resolved); " +
+                $"each is one sense change, neither retired nor added, and needs no manifest row ({counts.ReadingChanges} Reading changes in all)."));
         if (counts.RejectedNegatives > 0)
             text.AppendLine(string.Create(CultureInfo.InvariantCulture, $"{counts.RejectedNegatives} known non-words stopped parsing."));
         foreach (var group in delta.Classes)
@@ -29,7 +30,7 @@ internal static class ReadingDeltaText
                 text.AppendLine(string.Create(CultureInfo.InvariantCulture,
                     $"  {row.Word} ({row.CaseKey}): {row.BeforeCount} before, {row.AfterCount} after, " +
                     $"{row.Retired.Sum(item => item.Count)} retired, {row.Added.Sum(item => item.Count)} added" +
-                    $"{(row.SenseChanged > 0 ? $", {row.SenseChanged} of them one sense change" : "")}"));
+                    $"{(row.SenseChanged > 0 ? $", {row.SenseChanged} sense changes" : "")}"));
             if (group.NextCursor is { } next)
                 text.AppendLine(string.Create(CultureInfo.InvariantCulture, $"  more; use --cursor {next}."));
         }

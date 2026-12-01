@@ -62,7 +62,7 @@ public sealed partial class TrialReadingDeltaTests
         [new ReadingFeatureValue(ReadingFeatureRole.Inflection, [Id(7)], [Id(9), Id(8)])])]);
 
     [Fact]
-    public void AFormWhoseSenseBecameAmbiguousCountsAsOneChangeNotALossAndAGain()
+    public void AFormWhoseSenseBecameAmbiguousIsOneSenseChangeInNeitherRetiredNorAdded()
     {
         using var fixture = new ReviewAcceptanceFixture();
         var become = new ProposalCompareExports.FormSpec("become", [], []) { BeforeSignatures = [Sig(1)], AfterSignatures = [AmbiguousSig(1)] };
@@ -72,14 +72,61 @@ public sealed partial class TrialReadingDeltaTests
 
         Assert.NotEqual(Sig(1).Id, AmbiguousSig(1).Id);
         Assert.Equal(Sig(1).SenseFree(), AmbiguousSig(1).SenseFree());
-        Assert.Equal(4, delta.Counts.RetiredReadings + delta.Counts.AddedReadings);
+        Assert.Equal(1, delta.Counts.RetiredReadings);
+        Assert.Equal(1, delta.Counts.AddedReadings);
         Assert.Equal(1, delta.Counts.SenseChanged);
         Assert.Equal(3, delta.Counts.ReadingChanges);
-        var row = delta.Classes.Single(item => item.Class == "changed").Rows.Single(item => item.Word == "become");
+        var row = delta.Classes.Single(item => item.Class == "sense-changed").Rows.Single();
+        Assert.Equal("become", row.Word);
         Assert.Equal(1, row.SenseChanged);
-        Assert.Equal(Sig(1).Id, row.Retired.Single().Id);
-        Assert.Equal(AmbiguousSig(1).Id, row.Added.Single().Id);
-        Assert.Equal(0, delta.Classes.Single(item => item.Class == "changed").Rows.Single(item => item.Word == "other").SenseChanged);
+        Assert.Empty(row.Retired);
+        Assert.Empty(row.Added);
+        var change = row.SenseChanges.Single();
+        Assert.Equal(Sig(1).Id, change.Before.Id);
+        Assert.Equal(AmbiguousSig(1).Id, change.After.Id);
+        Assert.Equal(["other"], delta.Classes.Single(item => item.Class == "changed").Rows.Select(item => item.Word));
+    }
+
+    [Fact]
+    public void ThirteenSenseChangesPassTheGateWithNoManifestAndAMorphChangeOnTheSameWordStillNeedsOne()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        var forms = Enumerable.Range(1, 13).Select(number => new ProposalCompareExports.FormSpec("w" + number, [], [])
+            { BeforeSignatures = [Sig(number)], AfterSignatures = [AmbiguousSig(number)] }).ToArray();
+        var proposal = Publish(fixture.Project, forms);
+
+        var green = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), new TrialExpectations([], [])).Value!;
+
+        Assert.Equal(13, green.Counts.SenseChanged);
+        Assert.Equal(0, green.Counts.RetiredReadings + green.Counts.AddedReadings);
+        Assert.Equal(13, green.Classes.Single(item => item.Class == "sense-changed").Total);
+        Assert.Equal(0, green.Classes.Single(item => item.Class == "changed").Total);
+        Assert.True(green.Expectations!.State == ReadingExpectationStates.Green, green.Expectations.Reason);
+
+        var mixed = new ProposalCompareExports.FormSpec("mixed", [], []) { BeforeSignatures = [Sig(1)], AfterSignatures = [AmbiguousSig(1), Sig(2)] };
+        using var other = new ReviewAcceptanceFixture();
+        var real = Publish(other.Project, mixed);
+        var delta = TrialReadingDelta.Check(new ReadTrialDeltaRequest(other.Project, ProposalId: real), new TrialExpectations([], [])).Value!;
+
+        Assert.Equal(1, delta.Counts.SenseChanged);
+        Assert.Equal(0, delta.Counts.RetiredReadings);
+        Assert.Equal(1, delta.Counts.AddedReadings);
+        Assert.NotEqual(ReadingExpectationStates.Green, delta.Expectations!.State);
+        var row = delta.Classes.Single(item => item.Class == "sense-changed").Rows.Single();
+        Assert.Equal(Sig(2).Id, row.Added.Single().Id);
+    }
+
+    [Fact]
+    public void AMorphChangeOnAWordIsStillRetiredPlusAdded()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        var proposal = Publish(fixture.Project, Form("morph", [1], [2]));
+
+        var delta = TrialReadingDelta.Read(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal)).Value!;
+
+        Assert.Equal(0, delta.Counts.SenseChanged);
+        Assert.Equal((1, 1), (delta.Counts.RetiredReadings, delta.Counts.AddedReadings));
+        Assert.Equal(["morph"], delta.Classes.Single(item => item.Class == "changed").Rows.Select(row => row.Word));
     }
 
     private static ReadingSignature SenseSig(int number, int sense) => new([new ReadingMorpheme(Id(number), Id(sense), [],
@@ -99,11 +146,11 @@ public sealed partial class TrialReadingDeltaTests
 
         var delta = TrialReadingDelta.Read(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal)).Value!;
 
-        Assert.Equal(3, delta.Counts.RetiredReadings);
-        Assert.Equal(2, delta.Counts.AddedReadings);
+        Assert.Equal(1, delta.Counts.RetiredReadings);
+        Assert.Equal(0, delta.Counts.AddedReadings);
         Assert.Equal(2, delta.Counts.SenseChanged);
         Assert.Equal(3, delta.Counts.ReadingChanges);
-        Assert.Equal(2, delta.Classes.Single(item => item.Class == "changed").Rows.Single().SenseChanged);
+        Assert.Equal(2, delta.Classes.Single(item => item.Class == "sense-changed").Rows.Single().SenseChanged);
     }
 
     [Fact]
