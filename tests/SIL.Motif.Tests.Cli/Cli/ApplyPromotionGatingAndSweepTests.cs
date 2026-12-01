@@ -13,6 +13,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using SIL.Motif.Commands;
+using SIL.Motif.Contract.Commands;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract;
@@ -87,8 +88,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [InlineData("parser-changed")]
     [InlineData("parser-missing")]
     [InlineData("pending-latest")]
-    [InlineData("working-set")]
-    public void AutonomousApplyRequiresTheNewestTrialsCurrentGreenGate(string scenario)
+    public void AutonomousApplyRequiresTheGateTrialsCurrentGreenGate(string scenario)
     {
         WriteGateConfiguration();
         var proposalId = FinalizeAndTrial("autonomous-gate", "gate protected gloss");
@@ -106,25 +106,48 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         Assert.Contains("Trial", result.Refusal.Message, StringComparison.Ordinal);
         Assert.Contains("--expect-loss", result.Refusal.Message, StringComparison.Ordinal);
         Assert.Equal("proposed", GetRecord(proposalId).Status);
-        if (scenario == "working-set")
-        {
-            // The newer word-list Trial does not displace the gate Trial: the refusal reads the gate Trial, not it.
-            Assert.DoesNotContain("working-set", result.Refusal.Message, StringComparison.Ordinal);
-            using var database = ProjectMotifDatabase.Open(_fwDataPath);
-            var project = new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath));
-            var wordList = Trials.SelectJob(database, ProjectWorkspaceKey.Compute(project), proposalId)!;
-            Assert.NotEqual(wordList.JobId, result.Refusal.Facts["jobId"]);
-            Assert.Equal(Trials.SelectGateJob(database, ProjectWorkspaceKey.Compute(project), proposalId)!.JobId,
-                result.Refusal.Facts["jobId"]);
-            // The word-list Trial is not the stated reason: the gate Trial is judged and is not superseded.
-            Assert.Contains("The newest gating Trial " + result.Refusal.Facts["jobId"], result.Refusal.Message, StringComparison.Ordinal);
-            Assert.DoesNotContain("newer gating Trial", result.Refusal.Message, StringComparison.Ordinal);
-        }
         if (scenario is "failed-latest" or "cancelled-latest" or "pending-latest")
         {
             var latest = TrialReviewReads.ReadStored(_fwDataPath, new ReviewReadRequest("project", proposalId, Latest: true));
             Assert.Equal(result.Refusal.Facts["jobId"], Assert.IsType<TrialJobResult>(latest.Value).JobId);
         }
+    }
+
+    [Fact]
+    public void ANewerWordListTrialLeavesTheGateVerdictUnchanged()
+    {
+        WriteGateConfiguration();
+        var proposalId = FinalizeAndTrial("word-list-after-gate", "gate protected gloss");
+        RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
+        RecordGate(proposalId, "green");
+        var greenJob = GateJobId(proposalId);
+        var before = GateCheck(proposalId);
+
+        RecordGate(proposalId, "working-set");
+
+        var after = GateCheck(proposalId);
+        Assert.Equal(greenJob, GateJobId(proposalId));
+        Assert.Equal(before?.Message, after?.Message);
+        if (after is not null)
+        {
+            Assert.Equal(greenJob, after.Facts["jobId"]);
+            Assert.DoesNotContain("working-set", after.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("newer gating Trial", after.Message, StringComparison.Ordinal);
+        }
+    }
+
+    private string GateJobId(string proposalId)
+    {
+        using var database = ProjectMotifDatabase.Open(_fwDataPath);
+        var project = new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath));
+        return Trials.SelectGateJob(database, ProjectWorkspaceKey.Compute(project), proposalId)!.JobId;
+    }
+
+    private Refusal? GateCheck(string proposalId)
+    {
+        using var database = ProjectMotifDatabase.Open(_fwDataPath);
+        var project = new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath));
+        return AutonomousTrialGate.Check(database, project, new ProposalRepository(database).Get(CanonicalId.Parse(proposalId)));
     }
 
     [Fact]
