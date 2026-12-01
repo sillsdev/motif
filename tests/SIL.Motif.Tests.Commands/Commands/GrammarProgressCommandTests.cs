@@ -25,8 +25,7 @@ public sealed class GrammarProgressCommandTests : IDisposable
 
     private static readonly StructureDebt Debt = new(3, 1, 40, 5, 4, 12, 7, 4, 0.3, 2);
 
-    // a: 150 places, one reading. b: 25, two approved readings. c: 6, two readings one rejected. d: 3 and e: 1 no parse.
-    // f: 1 stopped at the work limit. g: 1 place, not measured.
+    // Words a to g carry 150, 25, 6, 3, 1, 1 and 1 places; g is never measured.
     private OverviewMeasuresFixture Fixture(DateTimeOffset projectSave)
     {
         var fixture = new OverviewMeasuresFixture(_root, new Dictionary<string, int>
