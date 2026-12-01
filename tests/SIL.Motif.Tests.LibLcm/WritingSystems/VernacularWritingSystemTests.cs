@@ -259,7 +259,7 @@ public sealed class VernacularWritingSystemTests(PristineProjectFixture pristine
         new FwDataProjectLoader().Save(live);
         var ldml = Directory.EnumerateFiles(Path.Combine(Path.GetDirectoryName(project)!, "WritingSystemStore"), "*.ldml")
             .Select(File.ReadAllText).ToArray();
-        Assert.Contains(ldml, text => text.Contains("\u01B6"));
+        Assert.Contains(ldml, text => text.Contains("\\u01B6", StringComparison.Ordinal));
         var main = MainCharacters(live);
         Assert.NotEmpty(main);
         return (project, BaselineSemanticDigest.Compute(live), main);
@@ -290,8 +290,8 @@ public sealed class VernacularWritingSystemTests(PristineProjectFixture pristine
         foreach (var file in Directory.EnumerateFiles(store, "*.ldml")) File.Copy(file, Path.Combine(otherStore, Path.GetFileName(file)), true);
         Assert.Equal(BatchInvocationEvidence.DigestSource(project), BatchInvocationEvidence.DigestSource(other));
 
-        var edited = Directory.EnumerateFiles(otherStore, "*.ldml").Order().First();
-        File.WriteAllText(edited, File.ReadAllText(edited).Replace("\u01B6", "\u01B7"));
+        var edited = Directory.EnumerateFiles(otherStore, "*.ldml").Order().First(file => File.ReadAllText(file).Contains("\\u01B6", StringComparison.Ordinal));
+        File.WriteAllText(edited, File.ReadAllText(edited).Replace("\\u01B6", "\\u01B7", StringComparison.Ordinal));
 
         Assert.Equal(BatchInvocationEvidence.DigestFile(project), BatchInvocationEvidence.DigestFile(other));
         Assert.NotEqual(BatchInvocationEvidence.DigestSource(project), BatchInvocationEvidence.DigestSource(other));
