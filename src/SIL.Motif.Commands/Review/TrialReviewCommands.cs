@@ -166,6 +166,8 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
         catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
         { return Refused(RefusalCodes.DifferenceNoBefore, FailureReason.Refused,
             "Exact retained evidence is unavailable; rerun the Trial. " + exception.Message); }
+        catch (SIL.Motif.Worker.Runtime.Review.TrialGoldDoubledWaiversUnreadableException exception)
+        { return Refused(RefusalCodes.TrialGoldDoubledWaiversUnreadable, FailureReason.InvalidArgument, exception.Message); }
         catch (Exception exception) when (exception is InvalidDataException or InvalidOperationException or KeyNotFoundException)
         { return Refused(RefusalCodes.DifferenceUnreadable, FailureReason.StoreInconsistent, exception.Message); }
     }

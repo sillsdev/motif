@@ -41,10 +41,10 @@ public sealed class HumanAgreementDifferenceClassifierTests
     }
 
     [Fact]
-    public void ApprovedWordThatParsedNothingAndNowGivesItsApprovedReadingPlusAnExtraIsCompeting()
+    public void ApprovedWordThatParsedNothingAndNowGivesItsApprovedReadingPlusAnExtraIsGainedNotCompeting()
     {
         var facts = Compare(Evidence(), Evidence(A(), B()), [Decision(IdA, ReadingGrade.Approved, FormA)]);
-        Assert.Contains(facts.Buckets, item => item.Bucket == ProposalDifferenceBucket.NewCompetingParse);
+        Assert.DoesNotContain(facts.Buckets, item => item.Bucket == ProposalDifferenceBucket.NewCompetingParse);
         Assert.Contains(facts.Buckets, item => item.Bucket == ProposalDifferenceBucket.ImprovedApprovedMatch);
     }
 
