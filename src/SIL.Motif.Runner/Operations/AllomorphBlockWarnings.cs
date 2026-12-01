@@ -11,84 +11,136 @@ namespace SIL.Motif.Runner.Operations;
 /// drops an allomorph when an earlier one that does not free-fluctuate with it has no environment or one that holds.
 /// Neighbours with identical environments free-fluctuate. So an alternate with an environment blocks the unconditioned
 /// lexeme form wherever it holds; the fix is an alternate carrying the lexeme form's text and the same environment.
-/// This reads the project's allomorphs, not a parse; a Trial counts the words that lose their parse.
+/// Affix forms get one Hermit Crab allomorph per environment, and an earlier allomorph with inflection classes blocks only
+/// words of those classes. Overlap between different environment texts is not detected. This reads the project's allomorphs, not a parse; a Trial counts the words that lose their parse.
 /// </summary>
 internal static class AllomorphBlockWarnings
 {
+    /// <summary>A Hermit Crab allomorph: a stem form, or one environment of an affix form.</summary>
+    private sealed record Hc(IMoForm Form, HashSet<string> Environments, HashSet<Guid> Classes, bool Bound, bool EnvFeatures)
+    {
+        internal bool ConstraintsEqual(Hc other) => Environments.SetEquals(other.Environments) && Classes.SetEquals(other.Classes)
+            && Bound == other.Bound && EnvFeatures == other.EnvFeatures;
+    }
+
     internal static void Append(LcmCache cache, IReadOnlyList<OperationEnvelope> operations, List<ExpectedEffect> effects)
     {
         var touched = TouchedForms(cache, operations);
         if (touched.Count == 0) return;
-        var reported = new HashSet<(Guid, Guid)>();
         foreach (var entry in touched.Values.Select(form => form.Owner).OfType<ILexEntry>().DistinctBy(entry => entry.Guid))
         {
-            var forms = Ordered(entry);
-            for (var blocker = 0; blocker < forms.Count; blocker++)
+            if (Model(entry) is not { } allomorphs) continue;
+            var reported = new Dictionary<(Guid, Guid), (Hc Blocker, Hc Blocked, SortedSet<string> Context)>();
+            for (var blocked = 0; blocked < allomorphs.Count; blocked++)
             {
-                var blockerEnvironments = Environments(forms[blocker]);
-                if (blockerEnvironments.Count == 0) continue;
-                for (var blocked = blocker + 1; blocked < forms.Count; blocked++)
+                var blockers = new List<int>();
+                for (var blocker = 0; blocker < blocked; blocker++)
+                    if (Blocks(allomorphs, blocker, blocked)) blockers.Add(blocker);
+                // An earlier form with no environment blocks everything after it, so it is the cause; the rest are not.
+                if (blockers.FirstOrDefault(i => allomorphs[i].Environments.Count == 0, -1) is var bare and >= 0) blockers = [bare];
+                foreach (var blocker in blockers)
                 {
-                    if (!touched.ContainsKey(forms[blocker].Guid) && !touched.ContainsKey(forms[blocked].Guid)) continue;
-                    if (FreeFluctuates(forms, blocker, blocked)) continue;
-                    var blockedEnvironments = Environments(forms[blocked]);
-                    var shared = blockerEnvironments.Where(blockedEnvironments.Contains).ToArray();
-                    if (blockedEnvironments.Count != 0 && shared.Length == 0) continue;
-                    if (Covered(forms, blocker, blocked, blockerEnvironments)) continue;
-                    if (!reported.Add((forms[blocker].Guid, forms[blocked].Guid))) continue;
-                    IEnumerable<string> context = blockedEnvironments.Count == 0 ? blockerEnvironments : shared;
-                    var warning = Warning(entry, forms[blocker], forms[blocked], context, blockedEnvironments.Count == 0);
-                    effects.Add(new(CanonicalId.FromGuid(entry.Guid), "dryRunWarning", new Dictionary<string, string>(),
-                        new Dictionary<string, string> { ["warning"] = warning },
-                        System.Text.Json.JsonSerializer.SerializeToElement(new { warning })));
+                    var (a, b) = (allomorphs[blocker], allomorphs[blocked]);
+                    if (!touched.ContainsKey(a.Form.Guid) && !touched.ContainsKey(b.Form.Guid)) continue;
+                    var key = (a.Form.Guid, b.Form.Guid);
+                    if (!reported.TryGetValue(key, out var found)) reported[key] = found = (a, b, []);
+                    foreach (var item in b.Environments.Count == 0 || a.Environments.Count == 0 ? a.Environments : a.Environments.Intersect(b.Environments))
+                        found.Context.Add(item);
                 }
+            }
+            foreach (var (blocker, blocked, context) in reported.Values)
+            {
+                var warning = Warning(cache, entry, blocker, blocked, context);
+                effects.Add(new(CanonicalId.FromGuid(entry.Guid), "dryRunWarning", new Dictionary<string, string>(),
+                    new Dictionary<string, string> { ["warning"] = warning },
+                    System.Text.Json.JsonSerializer.SerializeToElement(new { warning })));
             }
         }
     }
 
-    /// <summary>The entry's allomorphs in the order the Hermit Crab loader adds them: alternates, then the lexeme form.</summary>
-    internal static IReadOnlyList<IMoForm> Ordered(ILexEntry entry) =>
-        entry.AlternateFormsOS.Concat(entry.LexemeFormOA is { } lexeme ? [lexeme] : []).ToArray();
-
-    internal static string Warning(ILexEntry entry, IMoForm blocker, IMoForm blocked, IEnumerable<string> context, bool unconditioned)
+    /// <summary>The entry's allomorphs in load order, without abstract or empty forms.</summary>
+    private static List<Hc>? Model(ILexEntry entry)
     {
-        var environment = string.Join(" or ", context.Select(item => $"'{item}'"));
-        var blockedKind = unconditioned ? "unconditioned form" : "form with a less specific environment";
-        return $"Entry '{entry.HeadWord?.Text}': the alternate form '{Text(blocker)}' is listed before the {blockedKind} " +
-            $"'{Text(blocked)}' and has the environment {environment}, so Hermit Crab blocks '{Text(blocked)}' wherever " +
-            $"{environment} holds, and words that need '{Text(blocked)}' there lose their parse. Give '{Text(blocked)}' " +
-            $"its own alternate form with the same environment (allomorphs with identical environments do not block each " +
-            "other), or move the environment to a form listed after it.";
+        var forms = entry.AlternateFormsOS.Concat(entry.LexemeFormOA is { } lexeme ? [lexeme] : [])
+            .Where(form => !form.IsAbstract && !string.IsNullOrEmpty(form.Form.VernacularDefaultWritingSystem.Text)).ToArray();
+        if (forms.Any(form => form.MorphTypeRA?.Guid == MoMorphTypeTags.kguidMorphCircumfix)) return null;
+        var affix = entry.LexemeFormOA is IMoAffixAllomorph or IMoAffixProcess;
+        var classesApply = entry.MorphoSyntaxAnalysesOC.OfType<IMoInflAffMsa>().Any();
+        var result = new List<Hc>();
+        foreach (var form in forms)
+        {
+            var environments = form switch
+            {
+                IMoAffixAllomorph a => a.PhoneEnvRC.Concat(a.PositionRS).Select(Name).Distinct().ToArray(),
+                IMoStemAllomorph s => s.PhoneEnvRC.Select(Name).Distinct().ToArray(),
+                _ => null,
+            };
+            if (environments is null) continue;
+            var classes = classesApply && form is IMoAffixAllomorph withClasses
+                ? withClasses.InflectionClassesRC.Select(item => item.Guid).ToHashSet() : [];
+            var bound = !affix && form.MorphTypeRA?.Guid is { } type &&
+                (type == MoMorphTypeTags.kguidMorphBoundRoot || type == MoMorphTypeTags.kguidMorphBoundStem);
+            var envFeatures = form is IMoAffixAllomorph { MsEnvFeaturesOA: { } features } && !features.IsEmpty;
+            if (!affix) result.Add(new(form, environments.ToHashSet(), classes, bound, envFeatures));
+            else if (environments.Length == 0) result.Add(new(form, [], classes, bound, envFeatures));
+            else foreach (var environment in environments) result.Add(new(form, [environment], classes, bound, envFeatures));
+        }
+        return result;
     }
 
-    // The fix: another form with the blocked text carries the blocker's environments.
-    private static bool Covered(IReadOnlyList<IMoForm> forms, int blocker, int blocked, HashSet<string> environments) =>
-        forms.Where((form, index) => index != blocked && index != blocker && Text(form) == Text(forms[blocked]))
-            .Any(form => Environments(form).SetEquals(environments));
+    private static bool Blocks(IReadOnlyList<Hc> all, int first, int later)
+    {
+        var (a, b) = (all[first], all[later]);
+        if (a.Form == b.Form || Text(a.Form) == Text(b.Form)) return false;
+        if (a.Classes.Count > 0 && b.Classes.Count > 0 && !a.Classes.Overlaps(b.Classes)) return false;
+        if (a.Environments.Count > 0 && b.Environments.Count > 0 && !a.Environments.Overlaps(b.Environments)) return false;
+        if (FreeFluctuates(all, first, later)) return false;
+        return a.Environments.Count == 0 || !Covered(all, first, later);
+    }
 
-    private static bool FreeFluctuates(IReadOnlyList<IMoForm> forms, int from, int to)
+    // The fix: another form with the blocked text and the blocker's constraints, next to the blocker.
+    private static bool Covered(IReadOnlyList<Hc> all, int blocker, int blocked)
+    {
+        var (a, b) = (all[blocker], all[blocked]);
+        for (var k = 0; k < all.Count; k++)
+            if (k != blocker && all[k].Form != a.Form && all[k].Form != b.Form && Text(all[k].Form) == Text(b.Form) &&
+                all[k].Environments.SetEquals(a.Environments) &&
+                FreeFluctuates(all, Math.Min(k, blocker), Math.Max(k, blocker))) return true;
+        return false;
+    }
+
+    private static bool FreeFluctuates(IReadOnlyList<Hc> all, int from, int to)
     {
         for (var i = from; i < to; i++)
-            if (!Environments(forms[i]).SetEquals(Environments(forms[i + 1]))) return false;
+            if (!all[i].ConstraintsEqual(all[i + 1])) return false;
         return true;
+    }
+
+    private static string Warning(LcmCache cache, ILexEntry entry, Hc blocker, Hc blocked, IEnumerable<string> context)
+    {
+        var (first, later) = (Text(blocker.Form), Text(blocked.Form));
+        var scope = blocker.Classes.Count == 0 ? "" : " for words of inflection class " + string.Join(" or ", blocker.Classes
+            .Select(guid => cache.ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(guid) is IMoInflClass item
+                ? $"'{item.Name.BestAnalysisAlternative.Text}'" : guid.ToString("D")));
+        var bound = blocker.Bound ? " (a bound root blocks only words that also carry an affix)" : "";
+        var head = $"Entry '{entry.HeadWord?.Text}': the form '{first}' is listed before '{later}'";
+        if (blocker.Environments.Count == 0)
+            return $"{head} and has no environment, so Hermit Crab blocks '{later}' and every form after it{scope}{bound}, and words " +
+                $"that need them lose their parse. List '{first}' after the conditioned forms (allomorph order), or give it the " +
+                "same environment as the form that follows it.";
+        var environment = string.Join(" or ", context.Select(item => $"'{item}'"));
+        var what = blocked.Environments.Count == 0 ? "unconditioned form" : "form";
+        return $"{head} and has the environment {environment}, so Hermit Crab blocks the {what} '{later}' wherever " +
+            $"{environment} holds{scope}{bound}, and words that need '{later}' there lose their parse. Give '{later}' its own " +
+            "alternate form with the same environment and inflection classes, next to it (allomorphs with identical constraints do not block each other).";
     }
 
     private static string Text(IMoForm form) => form.Form.VernacularDefaultWritingSystem.Text is { Length: > 0 } text
         ? text : CanonicalId.FromGuid(form.Guid).Value;
 
-    private static HashSet<string> Environments(IMoForm form)
-    {
-        var environments = form switch
-        {
-            IMoStemAllomorph stem => stem.PhoneEnvRC.ToArray(),
-            IMoAffixAllomorph affix => affix.PhoneEnvRC.ToArray(),
-            _ => [],
-        };
-        return environments.Select(Name).ToHashSet(StringComparer.Ordinal);
-    }
-
     private static string Name(IPhEnvironment environment) =>
-        environment.StringRepresentation?.Text is { Length: > 0 } text ? text : CanonicalId.FromGuid(environment.Guid).Value;
+        string.Join(' ', (environment.StringRepresentation?.Text ?? CanonicalId.FromGuid(environment.Guid).Value)
+            .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
     private static Dictionary<Guid, IMoForm> TouchedForms(LcmCache cache, IReadOnlyList<OperationEnvelope> operations)
     {
