@@ -83,6 +83,10 @@ public sealed record TrialJobInput(
     [JsonPropertyName("expectedLosses")]
     public IReadOnlyList<string>? ExpectedLosses { get; init; }
 
+    /// <summary>The gold words the author allows to gain a Reading, each as the word, a tab and the reason, frozen when this Trial was queued.</summary>
+    [JsonPropertyName("expectedGoldDoubled"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? ExpectedGoldDoubled { get; init; }
+
     /// <summary>The frozen revision of the measured Proposal or Draft, for durable export.</summary>
     [JsonPropertyName("exportRevision"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ExportRevision { get; init; }

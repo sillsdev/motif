@@ -48,7 +48,7 @@ public sealed class ProposalCompareBenchmarkTests(Xunit.Abstractions.ITestOutput
             var a = AddTrial(database, project, specs);
             var b = AddTrial(database, project, specs.Select(spec => spec with { After = [1] }));
             var loader = new ProposalCompareReads.ApprovedLoader((_, _, _) =>
-                CommandOutcome<ProposalCompareReads.ApprovedBasis>.Success(new("stamp", ApprovedReadingSet.From([], 0))));
+                CommandOutcome<ProposalCompareReads.ApprovedBasis>.Success(new("stamp", ApprovedReadingSet.From([]))));
             CommandOutcome<SIL.Motif.Contract.Responses.ProposalComparison> Compare(int? page, string? snapshot) =>
                 ProposalCompareReads.Read(new(path, [a, b], null,
                     page is { } number ? SIL.Motif.Contract.Responses.ResultPaging.Cursor((number - 1) * 100) : null, snapshot, null), loader);

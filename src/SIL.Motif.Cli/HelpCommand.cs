@@ -417,6 +417,9 @@ public static class HelpCommand
 
     private static IReadOnlyList<string> UsageLines(string commandName)
     {
+        // A composer staged by another CLI command shows that command's usage: there is one CLI route.
+        if (SIL.Motif.Commands.ProposalCommands.ComposerDescriptors.SingleOrDefault(composer => composer.Verb == commandName)?.CliRoute is { } route)
+            return UsageLines(route);
         var exact = CliVerbCatalog.All.Where(verb => verb.CommandName == commandName).ToArray();
         var source = exact.Where(verb => verb.UsageLines.Count > 0).ToArray();
         if (source.Length == 0)

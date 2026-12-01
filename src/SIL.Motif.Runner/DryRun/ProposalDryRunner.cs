@@ -120,6 +120,7 @@ public static class ProposalDryRunner
             SenselessVariantWarnings.Append(cache, proposal.Operations, effects);
             NonFinalTemplateWarnings.Append(cache, proposal.Operations, effects);
             AlphaRuleExpansionWarnings.Append(cache, proposal.Operations, effects);
+            AllomorphBlockWarnings.Append(cache, proposal.Operations, effects);
             ProhibitionMsaCleanup.ValidateSlots(proposal, effects);
         }
 

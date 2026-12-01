@@ -1,0 +1,8 @@
+{
+  "kind": "guide",
+  "code": "guide-query-blocks",
+  "slug": "guide-query-blocks",
+  "title": "Query blocks in the Grammar Guide",
+  "description": "A Grammar Guide section can carry a live query over a corpus. The window shows the answer as a table beside the text that explains it. The query only reads.",
+  "url": "https://motif-docs.pages.dev/guide/guide-query-blocks/"
+}

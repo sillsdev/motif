@@ -41,8 +41,8 @@ public sealed class ProposalCompareReadTests(Xunit.Abstractions.ITestOutputHelpe
         ProposalCompareReads.Read(new(project.FullFwDataPath, ids,
             at, cursor ?? (page is { } number ? ResultPaging.Cursor((number - 1) * CompareRowPage.Size) : null), snapshot, jobs), approved ?? Approvals([]));
 
-    private static ProposalCompareReads.ApprovedLoader Approvals(ApprovedAnalysisFact[] facts, string stamp = "stamp-1",
-        int skipped = 0) => (_, _, _) => CommandOutcome<ProposalCompareReads.ApprovedBasis>.Success(new(stamp, ApprovedReadingSet.From(facts, skipped)));
+    private static ProposalCompareReads.ApprovedLoader Approvals(ApprovedAnalysisFact[] facts, string stamp = "stamp-1") =>
+        (_, _, _) => CommandOutcome<ProposalCompareReads.ApprovedBasis>.Success(new(stamp, ApprovedReadingSet.From(facts)));
 
     private static int fact;
 
@@ -292,14 +292,12 @@ public sealed class ProposalCompareReadTests(Xunit.Abstractions.ITestOutputHelpe
             var b = AddTrial(database, project, [F("f1", [1], []), F("f2", [1001], [3001]), F("f3", [4], [4]),
                 F("f4", [5], [5]), F("f5", [6], [])]);
             var loader = Approvals([Approved(1, "f1"), Approved(1001, "f2"), Approved(3, "f3"), Approved(5, "f4"),
-                Approved(6, "f5")], skipped: 2);
+                Approved(6, "f5")]);
 
             var summary = Compare(project, [a, b], page: 1, approved: loader).Value!;
 
             Assert.Equal([2, 1], [summary.Columns[0].ApprovedKept, summary.Columns[0].ApprovedLost]);
             Assert.Equal([2, 2], [summary.Columns[1].ApprovedKept, summary.Columns[1].ApprovedLost]);
-            Assert.Equal(2, summary.ApprovedSkippedOtherAgents);
-            Assert.Contains(summary.Limitations, item => item.Code == "approved-other-agents" && item.Count == 2);
             Assert.False(summary.Complete);
 
             var rows = summary.Page!.Rows;
@@ -395,6 +393,24 @@ public sealed class ProposalCompareReadTests(Xunit.Abstractions.ITestOutputHelpe
                 new Refusal(RefusalCodes.HandAnalysisSnapshotExpired, FailureReason.Refused, "gone"));
 
             Assert.Equal("hand-analysis.snapshot-expired", Compare(project, [a, b], approved: expired).Refusal?.Code);
+        });
+    }
+
+    [Fact]
+    public void ABaselineReplacedBetweenPagesRefusesLaterPagesAsChangedNotExpired()
+    {
+        InStore((database, project) =>
+        {
+            var a = AddTrial(database, project, [F("f1", [1], [1])]);
+            var b = AddTrial(database, project, [F("f1", [1], [])]);
+            var first = Compare(project, [a, b], approved: Approvals([])).Value!;
+            ProposalCompareReads.ApprovedLoader replaced = (_, _, _) => CommandOutcome<ProposalCompareReads.ApprovedBasis>.Refused(
+                new Refusal(RefusalCodes.HandAnalysisSnapshotExpired, FailureReason.Refused, "gone"));
+
+            var later = Compare(project, [a, b], page: 1, snapshot: first.Snapshot, approved: replaced);
+
+            Assert.Equal("proposal.compare-snapshot-changed", later.Refusal?.Code);
+            Assert.Equal("hand-analysis.snapshot-expired", Compare(project, [a, b], approved: replaced).Refusal?.Code);
         });
     }
 

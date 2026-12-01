@@ -143,7 +143,10 @@ public static class ProposalCompareReads
         var semantic = Semantic(database, columns[0].Receipt);
         var loaded = loadApproved(database, project, semantic);
         if (!loaded.Succeeded)
-            return CommandOutcome<ProposalComparison>.Refused(loaded.Refusal!);
+            return requestedSnapshot is not null && loaded.Refusal!.Code == RefusalCodes.HandAnalysisSnapshotExpired
+                ? Refuse(RefusalCodes.ProposalCompareSnapshotChanged, FailureReason.Refused,
+                    "A newer Trial or a changed set of approved analyses has replaced what this comparison was read from. Read the summary again.")
+                : CommandOutcome<ProposalComparison>.Refused(loaded.Refusal!);
         var approved = loaded.Value!;
         var snapshot = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(
             string.Join('\n', columns.Select(column => column.Receipt.JobId).Append(approved.StampId)))))[..12];
@@ -158,7 +161,7 @@ public static class ProposalCompareReads
         if (freshness.Superseded > 0) limitations.Add(new(CompareLimitation.TrialSuperseded, freshness.Superseded));
         var rows = join.Rows;
         var summary = new ProposalComparison(1, ProposalComparison.TrialBeforeAfter, snapshot, join.Columns, join.FormsCompared,
-            join.Diverging, rows.Count, limitations.Count == 0, limitations, approved.Set.SkippedOtherHumanAgentApprovals,
+            join.Diverging, rows.Count, limitations.Count == 0, limitations,
             approved.Set.Analyses.Length, join.Uncounted);
         if (paged)
         {
@@ -309,8 +312,6 @@ public static class ProposalCompareReads
         var incomplete = columns.Where((column, index) =>
             !column.Receipt.ComparisonComplete || summaryColumns[index].Incomplete > 0).Count();
         if (incomplete > 0) limitations.Add(new(CompareLimitation.IncompleteTrial, incomplete));
-        if (approved.SkippedOtherHumanAgentApprovals > 0)
-            limitations.Add(new(CompareLimitation.ApprovedOtherAgents, columns.Count));
         if (uncounted > 0) limitations.Add(new(CompareLimitation.ApprovedUncounted, columns.Count));
         if (ParserVersions(database, columns) is { } parser) limitations.Add(parser);
         return new Join(summaryColumns, forms.Count, diverging, rows, limitations, uncounted);

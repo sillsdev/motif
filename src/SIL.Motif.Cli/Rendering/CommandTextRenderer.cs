@@ -156,6 +156,7 @@ public static class CommandTextRenderer
             WhyNotResponse r => WhyNotRenderer.Render(r),
             WhyLostResponse r => WhyLostRenderer.Render(r),
             FormsExplainResponse r => FormsExplainMarkdown.Render(r),
+            FormsTransduceResponse r => RenderFormsTransduce(r),
             GenerateBatchResponse r => GenerateBatchMarkdown.Render(r),
             FormsQueryResponse r => RenderFormsQuery(r),
             GrammarReadResponse r => GrammarReadTextRenderer.Render(r),
@@ -742,8 +743,6 @@ public static class CommandTextRenderer
                 $"{column.Unchanged:N0} unchanged, {column.NotMeasured:N0} not measured, {column.Incomplete:N0} incomplete; " +
                 $"approved: {column.ApprovedKept:N0} kept, {column.ApprovedLost:N0} lost\n");
         }
-        if (comparison.ApprovedSkippedOtherAgents > 0)
-            text.Append($"{comparison.ApprovedSkippedOtherAgents:N0} analyses approved only by another human agent are not counted as approved.\n");
         text.Append($"Approved analyses: {comparison.ApprovedTotal:N0}; {comparison.ApprovedUncounted:N0} counted in no column.\n");
         text.Append(comparison.Complete ? "Comparison complete" :
             "Comparison incomplete: " + string.Join(", ", comparison.Limitations.Select(RenderLimitation)));
@@ -778,10 +777,14 @@ public static class CommandTextRenderer
         return receipt.Page is null ? summary : summary + "\n" + ProjectionJson.Serialize(receipt.Page);
     }
 
+    private static string PopulationLine(WordPopulation population) =>
+        $"{population.Name}, {population.Count:N0} word(s); source: {population.Source}";
+
     private static string RenderTrial(TrialRecord trial)
     {
         var text = new StringBuilder();
         text.AppendLine($"Trial {trial.JobId}: {trial.Status} ({trial.Freshness})");
+        if (trial.Population is { } population) text.AppendLine("Population: " + PopulationLine(population));
         if ((trial.Work?.PerWordParserWorkLimit ?? trial.Limits?.PerWordParserWorkLimit) is { } workLimit)
             text.AppendLine("Parser work limit: " + (workLimit.Work is { } limit
                 ? limit.ToString("N0", CultureInfo.CurrentCulture) + " per word." : "none."));
@@ -1153,6 +1156,20 @@ public static class CommandTextRenderer
         builder.AppendLine(cursor);
     }
 
+    private static string RenderFormsTransduce(FormsTransduceResponse r)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine(r.Written
+            ? $"Staged {r.Filled} writes of '{r.To}' from '{r.From}' with {r.Converter} in Draft '{r.Draft}'; Finish it, Dry Run, Trial and Apply."
+            : $"Dry run: {r.Filled} forms of '{r.To}' would be filled from '{r.From}' with {r.Converter}; nothing was written (add --write --draft <name>).");
+        sb.AppendLine($"  filled {r.Filled}, skipped {r.Skipped}, failed {r.Failed}");
+        foreach (var kind in r.ByKind)
+            sb.AppendLine($"  {kind.Kind}: filled {kind.Filled}, skipped {kind.Skipped}, failed {kind.Failed}");
+        foreach (var example in r.Examples)
+            sb.AppendLine($"  {example.Kind} ({example.Outcome}): {example.Source} -> {example.Result}");
+        return sb.ToString();
+    }
+
     private static string RenderProjectWordForming(ProjectWordFormingResponse r)
     {
         var sb = new StringBuilder();
@@ -1460,6 +1477,9 @@ public static class CommandTextRenderer
             new JsonSerializerOptions(JsonSerializerDefaults.Web))!));
         text.AppendLine(WordsGivenLine(page["inputWords"]?.GetValue<int>() ?? 0, page["lowercaseWords"]?.GetValue<int>() ?? 0));
         text.AppendLine("Assessment: " + page["assessment"] + "  (" + page["showing"] + ")");
+        if (page["perWordParserWorkLimit"] is { } workLimit)
+            text.AppendLine(LimitsLine(page["perWordTimeLimitMs"]?.GetValue<long>(),
+                workLimit.Deserialize<SIL.Motif.Contract.Assess.ParserWorkLimit>()!.ToArgument()));
         foreach (var word in page["words"]!.AsArray())
             text.AppendLine($"  {word!["word"]}: {word["outcome"]}" +
                 (word["reading"] is { } reading ? " (" + reading + ")" : string.Empty) +
@@ -1469,6 +1489,10 @@ public static class CommandTextRenderer
             text.AppendLine($"More: motif assess <project> --summary --cursor {next}");
         return new CommandResult(0, text.ToString());
     }
+
+    private static string LimitsLine(long? timeLimitMs, string workLimit) =>
+        $"  Per-word limits: parser work {workLimit}, time " +
+        (timeLimitMs is { } ms ? ms.ToString("N0", CultureInfo.CurrentCulture) + " ms" : "none");
 
     private static string WordsGivenLine(int given, int lowercase) =>
         $"  {given:N0} words given, {lowercase:N0} lowercase forms added";
@@ -1485,10 +1509,12 @@ public static class CommandTextRenderer
         text.AppendLine("  Last save: " + response.Baseline.SourceLastWriteUtc.ToString("O") +
             "  (as of FieldWorks' last save)");
         text.AppendLine("  Selection: " + response.Selection.Words.Count + " word(s)");
+        if (response.Population is { } population) text.AppendLine("  Population: " + PopulationLine(population));
         if (AssessSummary.Scope(response) is { } scope) text.AppendLine("  Scope: " + scope);
         foreach (var entry in response.Selection.Provenance)
             text.AppendLine("    " + entry.Source + ": " + entry.Count);
         text.AppendLine("  Assessments: " + string.Join(", ", response.AssessmentIds));
+        text.AppendLine(LimitsLine(response.PerWordTimeLimitMs, response.PerWordParserWorkLimit.ToArgument()));
         text.AppendLine(CountsLine(response.Counts));
         text.AppendLine(WordsGivenLine(response.InputWords, response.LowercaseWords));
         text.AppendLine();

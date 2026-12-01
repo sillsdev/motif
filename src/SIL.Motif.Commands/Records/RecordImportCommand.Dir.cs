@@ -36,14 +36,26 @@ public static partial class RecordImportCommand
     private const string UnchangedStatus = "unchanged";
     private const string RefusedStatus = "refused";
 
-    /// <summary>Tests lower the caps to try them at the limit and one over without making thousands of files.</summary>
-    internal static (int Files, int Operations)? CapsOverride { get; set; }
+    /// <summary>Tests lower the caps to try them at the limit and one over without making thousands of files, for their own async flow only.</summary>
+    internal static (int Files, int Operations)? CapsOverride
+    {
+        get => _capsOverride.Value;
+        set => _capsOverride.Value = value;
+    }
+
+    private static readonly AsyncLocal<(int Files, int Operations)?> _capsOverride = new();
 
     private static int MaxFiles => CapsOverride?.Files ?? RecordImportPaging.MaxFiles;
     private static int MaxOperations => CapsOverride?.Operations ?? RecordImportPaging.MaxOperations;
 
     /// <summary>Tests replace the file reader to make a file unreadable.</summary>
-    internal static Func<string, string>? FileReaderOverride { get; set; }
+    internal static Func<string, string>? FileReaderOverride
+    {
+        get => _fileReaderOverride.Value;
+        set => _fileReaderOverride.Value = value;
+    }
+
+    private static readonly AsyncLocal<Func<string, string>?> _fileReaderOverride = new();
 
     /// <summary>One file of the folder as it was read.</summary>
     private sealed record DirInput(string Path, string FullPath, string? Text, string? Sha, string? ReadError);
@@ -347,27 +359,33 @@ public static partial class RecordImportCommand
         var digest = new StringBuilder();
         var operations = 0;
 
-        // What each file creates is read first, so a reference in any file can name it.
+        // Each file is read once, in order; what it creates is known to every file read after it.
         var classes = new Dictionary<Guid, string>();
         var creators = new Dictionary<Guid, string>();
         var owned = new Dictionary<string, IReadOnlyDictionary<Guid, string>>(StringComparer.Ordinal);
-        foreach (var input in inputs.Where(item => item.Text is not null))
+        var parsed = new Parsed?[inputs.Count];
+        var growing = new RecordBatch(classes, new Dictionary<Guid, string>());
+        for (var index = 0; index < inputs.Count; index++)
         {
-            if (KindName(input.Text!) is not { } kind || schemas.For(kind) is not { } tools) continue;
-            var made = tools.Importer.NewObjects(input.Text!);
+            var input = inputs[index];
+            if (input.Text is null || KindName(input.Text) is not { } kind || schemas.For(kind) is not { } tools) continue;
+            tools.Importer.Batch = growing;
+            var read = ReadFile(tools.Importer, input.Text, guessOwn: true);
+            var made = tools.Importer.NewObjects(read);
+            parsed[index] = new Parsed(read, !read.MissedBatch && read.Holds(made));
             owned[input.Path] = made;
             foreach (var (guid, cls) in made)
                 if (classes.TryAdd(guid, cls)) creators[guid] = input.Path;
         }
 
         var batch = new RecordBatch(classes, new Dictionary<Guid, string>());
-        var planned = PlanFiles(cache, inputs, schemas, batch, classes);
+        var planned = PlanFiles(cache, inputs, schemas, batch, classes, parsed);
         var removed = planned.SelectMany((item, index) => (item?.Plan.Removed ?? []).Select(guid => (guid, inputs[index].Path)))
             .GroupBy(item => item.guid).ToDictionary(group => group.Key, group => group.First().Path);
         if (removed.Count > 0)
         {
             batch = new RecordBatch(classes, removed);
-            planned = PlanFiles(cache, inputs, schemas, batch, classes);
+            planned = PlanFiles(cache, inputs, schemas, batch, classes, parsed);
         }
 
         for (var index = 0; index < inputs.Count; index++)
@@ -434,8 +452,18 @@ public static partial class RecordImportCommand
     }
 
     private static Planned?[] PlanFiles(LcmCache cache, IReadOnlyList<DirInput> inputs, SchemaSet schemas, RecordBatch batch,
-        IReadOnlyDictionary<Guid, string> classes) =>
-        inputs.Select(input => input.Text is null ? null : Plan(cache, input.Text, validate: false, schemas, batch.For(input.Path), classes)).ToArray();
+        IReadOnlyDictionary<Guid, string> classes, Parsed?[] parsed) =>
+        inputs.Select((input, index) =>
+        {
+            if (input.Text is null) return null;
+            var forFile = batch.For(input.Path);
+            if (parsed[index] is { Complete: false } stale && KindName(input.Text) is { } kind && schemas.For(kind) is { } tools)
+            {
+                tools.Importer.Batch = forFile;
+                parsed[index] = new Parsed(ReadFile(tools.Importer, input.Text), true);
+            }
+            return Plan(cache, input.Text, validate: false, schemas, forFile, classes, parsed[index]);
+        }).ToArray();
 
     /// <summary>Each other file that names an object this file creates.</summary>
     private static IEnumerable<DirFile> DependentsOf(DirFile creator, IReadOnlyList<DirFile> files, IReadOnlyDictionary<Guid, string> creators) =>

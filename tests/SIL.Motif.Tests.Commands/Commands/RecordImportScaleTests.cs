@@ -173,8 +173,9 @@ public sealed partial class RecordImportScaleTests(PristineProjectFixture pristi
         Log($"RECORD_SCALE stage ms={stage.ElapsedMilliseconds} operations={staged.Value!.OperationCount} hostPeakWorkingBytes={process.PeakWorkingSet64} allocatedBytes={GC.GetTotalAllocatedBytes(precise: true) - stageAllocated}");
         using var database = ProjectMotifDatabase.Open(project);
         var draftJson = new ProposalRepository(database).GetDraft("scale").ProposalJson!;
+        File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "record-import-scale-draft.json"), draftJson);
         var proposalJson = ProposalCommands.BuildProposalJson(ProposalCommands.DeserializeDraft(draftJson));
-        Log($"RECORD_SCALE draftBytes={Encoding.UTF8.GetByteCount(draftJson)} proposalBytes={Encoding.UTF8.GetByteCount(proposalJson)}");
+        Log($"RECORD_SCALE draftSha256={Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(draftJson)))} draftBytes={Encoding.UTF8.GetByteCount(draftJson)} proposalBytes={Encoding.UTF8.GetByteCount(proposalJson)}");
         Assert.Equal(preview.Value.OperationCount, staged.Value.OperationCount);
     }
 }

@@ -78,13 +78,9 @@ public sealed class FwHandAnalysisSnapshot : IHandAnalysisSnapshot, IApprovedRea
         var items = ordered.Skip(start).Take(page.Limit).ToArray();
         var more = start + items.Length < ordered.Length;
         var next = more ? WriteCursor(queryKey, items[^1].AnalysisId) : null;
-        var limitations = point.Set.SkippedOtherHumanAgentApprovals > 0
-            ? ImmutableArray.Create(new ReadLimitation("approval-other-human-agent", point.Set.SkippedSample,
-                $"{point.Set.SkippedOtherHumanAgentApprovals} analyses approved only by another human agent are not counted as approved."))
-            : ImmutableArray<ReadLimitation>.Empty;
         var facts = items.Select(fact => (WordFact)ToReading(fact)).ToImmutableArray();
         return ValueTask.FromResult(CommandOutcome<Page<WordFact>>.Success(
-            new Page<WordFact>(Stamp, facts, ordered.Length, next, true, limitations)));
+            new Page<WordFact>(Stamp, facts, ordered.Length, next, true, ImmutableArray<ReadLimitation>.Empty)));
     }
 
     public ValueTask<CommandOutcome<OccurrencePage>> OccurrencesAsync(OccurrenceQuery query, PageRequest page, CancellationToken ct) =>

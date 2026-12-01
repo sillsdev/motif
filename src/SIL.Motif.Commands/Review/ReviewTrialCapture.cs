@@ -111,7 +111,7 @@ internal static class ReviewTrialCapture
                     var digest = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(selectionBytes));
                     sets.Add(new(set.Id, set.Name, set.Role, digest, members));
                 }
-                var limits = request.Limits ?? JobCommands.ResolveTrialLimits(database, project, request.Scope);
+                var limits = request.Limits ?? JobCommands.ResolveTrialLimits(database, project, request.Scope, null)?.Limits;
                 var scope = configuration.Scopes.FirstOrDefault(item => item.Name ==
                     (request.Scope ?? AssessmentScopeConfiguration.DefaultName)) ?? configuration.Scopes[0];
                 var ordinary = ordinaryWords ?? (request.AllWords

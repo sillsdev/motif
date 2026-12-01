@@ -333,7 +333,7 @@ public sealed class TrialReviewArgvTests
         Func<string, (TrialReviewObservation[] Before, TrialReviewObservation[] After)> observe, string[] words,
         ReviewAssertion[]? assertions = null, string[]? expectedLosses = null, bool declaredGate = false,
         GainGatePolicy? gainGate = null, string[]? blockOn = null, bool addsObject = false, bool recordImport = false, bool publishExport = true,
-        IReadOnlySet<string>? nonExplicit = null)
+        IReadOnlySet<string>? nonExplicit = null, string[]? expectedGoldDoubled = null)
     {
         var root = Path.Combine(Path.GetTempPath(), "motif-cli-review-job-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -366,6 +366,7 @@ public sealed class TrialReviewArgvTests
             var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference);
             var inputNode = JsonSerializer.SerializeToNode(input, MotifJson.CreateOptions())!.AsObject();
             inputNode["expectedLosses"] = JsonSerializer.SerializeToNode(expectedLosses);
+            if (expectedGoldDoubled is not null) inputNode["expectedGoldDoubled"] = JsonSerializer.SerializeToNode(expectedGoldDoubled);
             new JobRepository(database).RecordInterrupted(job, key, "trial", inputNode.ToJsonString(),
                 "{}", "2026-01-01T00:00:00Z", JobStatus.Failed);
             var (before, after) = observe("");
@@ -438,7 +439,7 @@ public sealed class TrialReviewArgvTests
     [InlineData(true, false)]
     [InlineData(false, true)]
     [InlineData(true, true)]
-    public void StoredLossNamesSurviveDetailBudgetAndKeepTheTrialsExpectedLosses(bool expected, bool incomplete)
+    public void StoredLossNamesSurviveALargeReportAndKeepTheTrialsExpectedLosses(bool expected, bool incomplete)
     {
         var words = Enumerable.Range(0, 5100).Select(index => "word-" + index.ToString("D4")).ToArray();
         var lost = words.Take(7).ToArray();
@@ -452,7 +453,7 @@ public sealed class TrialReviewArgvTests
             var read = TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job);
             Assert.True(read.Succeeded, read.Refusal?.Message);
             var waited = Assert.IsType<AvailableTrialResult>(read.Value);
-            Assert.Equal(DetailAvailability.Unavailable, waited.Report.DetailAvailability);
+            Assert.Equal(DetailAvailability.Available, waited.Report.DetailAvailability);
             Assert.Equal(7, waited.Gate!.LostWords);
             Assert.Equal(expected ? incomplete ? TrialGateState.Unmeasured : TrialGateState.Green : TrialGateState.Loss, waited.Gate.State);
             Assert.Equal(lost, expected ? waited.Gate.ExpectedLosses : waited.Gate.UnexpectedLosses);
@@ -957,7 +958,7 @@ public sealed class TrialReviewArgvTests
             var result = Assert.IsType<AvailableTrialResult>(read.Value);
             var held = attested && !reviewed;
             Assert.Equal(held ? TrialGateState.Unmeasured : TrialGateState.Green, result.Gate!.State);
-            if (count == 5100) Assert.Equal(DetailAvailability.Unavailable, result.Report.DetailAvailability);
+            if (count == 5100) Assert.Equal(DetailAvailability.Available, result.Report.DetailAvailability);
             var saved = TrialReviewReads.ReadStored(seed.Project, new ReviewReadRequest("", seed.Proposal));
             var available = Assert.IsType<AvailableTrialResult>(saved.Value);
             using var json = JsonDocument.Parse(JsonSerializer.Serialize(available, ReviewJson.Options));
@@ -972,6 +973,118 @@ public sealed class TrialReviewArgvTests
             }
         }
         finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    [Fact]
+    public void AWaivedHeldWordLeavesHeldWordsAndTheGateGreenAndIsListedWithItsReason()
+    {
+        const string word = "word";
+        var first = AnalysedAs(word, Form, signed: true);
+        var second = AnalysedAs(word, OtherForm, signed: true).Analyses[0];
+        ReviewAssertion[] approval = [Approved(Form)];
+        TrialReviewObservation Observe(ParseWordEvidence evidence) => new("case-" + word, word, "analysed", evidence);
+        foreach (var waiver in new[] { null, new[] { word + "\tthe new suffix doubles it on purpose" } })
+        {
+            var seed = SeedTrial(_ => ([Observe(first)], [Observe(first with { Analyses = [first.Analyses[0], second] })]), [word],
+                approval, expectedGoldDoubled: waiver);
+            try
+            {
+                var read = TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job);
+                Assert.True(read.Succeeded, read.Refusal?.Message);
+                var result = Assert.IsType<AvailableTrialResult>(read.Value);
+                var report = result.Report;
+                if (waiver is null)
+                {
+                    Assert.Equal(TrialGateState.Unmeasured, result.Gate!.State);
+                    Assert.Equal([word], report.HeldWords);
+                    Assert.Null(report.HeldWaivedWords);
+                }
+                else
+                {
+                    Assert.Equal(TrialGateState.Green, result.Gate!.State);
+                    Assert.Empty(report.HeldWords!);
+                    Assert.Equal(waiver, report.HeldWaivedWords);
+                    Assert.Contains("the new suffix", SIL.Motif.Cli.Rendering.TrialReviewTextRenderer.Render(result));
+                }
+            }
+            finally { Directory.Delete(seed.Root, recursive: true); }
+        }
+    }
+
+    [Fact]
+    public void AGoldWordWithNoApprovalThatDoublesIsHeldAtTheTrialAsAtTheDelta()
+    {
+        const string word = "word";
+        var first = AnalysedAs(word, Form, signed: true);
+        var second = AnalysedAs(word, OtherForm, signed: true).Analyses[0];
+        var seed = SeedTrial(_ => ([new("case-" + word, word, "analysed", first)],
+            [new("case-" + word, word, "analysed", first with { Analyses = [first.Analyses[0], second] })]), [word], declaredGate: true);
+        try
+        {
+            var read = TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job);
+            Assert.True(read.Succeeded, read.Refusal?.Message);
+            Assert.Equal([word], Assert.IsType<AvailableTrialResult>(read.Value).Report.HeldWords);
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    [Fact]
+    public void AnUnreadableQueuedGoldDoubledWaiverRefusesThePublishedReport()
+    {
+        const string word = "word";
+        var seed = SeedTrial(_ => ([new("case-" + word, word, "analysed", Analysed(word))],
+            [new("case-" + word, word, "analysed", Analysed(word))]), [word], expectedGoldDoubled: [word]);
+        try
+        {
+            var read = TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job);
+            Assert.False(read.Succeeded);
+            Assert.Equal(SIL.Motif.Contract.Commands.RefusalCodes.TrialGoldDoubledWaiversUnreadable, read.Refusal?.Code);
+            Assert.Equal(SIL.Motif.Contract.Responses.FailureReason.InvalidArgument, read.Refusal?.Reason);
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    [Fact]
+    public void AGoldWordThatGainsItsFirstParseIsNotHeld()
+    {
+        const string word = "word";
+        var first = AnalysedAs(word, Form, signed: true);
+        var second = AnalysedAs(word, OtherForm, signed: true).Analyses[0];
+        var seed = SeedTrial(_ => ([new("case-" + word, word, "no-analysis", NoAnalysis(word))],
+            [new("case-" + word, word, "analysed", first with { Analyses = [first.Analyses[0], second] })]), [word], [Approved(Form)]);
+        try
+        {
+            var read = TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job);
+            Assert.True(read.Succeeded, read.Refusal?.Message);
+            Assert.Empty(Assert.IsType<AvailableTrialResult>(read.Value).Report.HeldWords!);
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    [Fact]
+    public void ExpectGoldDoubledNeedsWaitAndEveryLineNeedsAReason()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "motif-gold-doubled-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var file = Path.Combine(dir, "doubled.txt");
+            File.WriteAllText(file, "word\n");
+            foreach (var (args, expected) in new[]
+                     {
+                         (new[] { "trial", "--project", "absent.fwdata", "proposal", "--expect-gold-doubled", file }, "--expect-gold-doubled needs --wait"),
+                         (new[] { "trial", "--project", "absent.fwdata", "proposal", "--wait", "--expect-gold-doubled", file }, "reason is required"),
+                     })
+            {
+                using var output = new StringWriter();
+                using var error = new StringWriter();
+                var exitCode = SIL.Motif.Cli.Program.Run(args, output, error, new Dictionary<string, string?>(StringComparer.Ordinal),
+                    static (_, _) => { });
+                Assert.Equal(1, exitCode);
+                Assert.Contains(expected, error.ToString() + output.ToString());
+            }
+        }
+        finally { Directory.Delete(dir, recursive: true); }
     }
 
     [Theory]
@@ -1020,7 +1133,7 @@ public sealed class TrialReviewArgvTests
     [InlineData("capped", "work-limit")]
     [InlineData("memory-capped", "memory-limit")]
     [InlineData("skipped", null)]
-    public void AttributedStopsWithoutMorphologySurviveTheDetailBudget(string outcome, string? reason)
+    public void AttributedStopsWithoutMorphologySurviveALargeReport(string outcome, string? reason)
     {
         var words = Enumerable.Range(0, 5100).Select(index => "word-" + index.ToString("D4")).ToArray();
         var seed = SeedTrial(_ => (
@@ -1033,7 +1146,7 @@ public sealed class TrialReviewArgvTests
             var read = TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job);
             Assert.True(read.Succeeded, read.Refusal?.Message);
             var result = Assert.IsType<AvailableTrialResult>(read.Value);
-            Assert.Equal(DetailAvailability.Unavailable, result.Report.DetailAvailability);
+            Assert.Equal(DetailAvailability.Available, result.Report.DetailAvailability);
             var stopped = Assert.Single(result.Report.StoppedWords!);
             Assert.Equal(words[1], stopped.Word);
             Assert.Equal(outcome, stopped.Outcome);

@@ -104,7 +104,8 @@ public static class TrialBaselines
         var selection = ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, _) =>
             new NamedSelectionRepository(database).GetDefault() is null
                 ? CommandOutcome<SelectionPresent>.Refused(new Refusal("selection.default-missing", FailureReason.Refused,
-                    "No default Selection is saved for this project. Save one with `motif selection set-default` first."))
+                    WordPopulation.NoDefaultSelectionMessage(
+                        "`--all-words` for the wordform inventory, or `--words <file>`")))
                 : CommandOutcome<SelectionPresent>.Success(new SelectionPresent()));
         return selection.Refusal;
     }

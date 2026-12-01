@@ -69,7 +69,6 @@ public sealed class ProposalCompareArgvTests
         Assert.Equal("trial-before-after", json.RootElement.GetProperty("basis").GetString());
         Assert.Equal(2, json.RootElement.GetProperty("columns").GetArrayLength());
         Assert.False(json.RootElement.TryGetProperty("page", out _));
-        Assert.Equal(0, json.RootElement.GetProperty("approvedSkippedOtherAgents").GetInt32());
         Assert.Equal(2, json.RootElement.GetProperty("approvedTotal").GetInt32());
         Assert.Equal(2, json.RootElement.GetProperty("approvedUncounted").GetInt32());
         Assert.False(json.RootElement.GetProperty("complete").GetBoolean());

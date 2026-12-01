@@ -97,7 +97,7 @@ public sealed class WritingSystemInventoryTests : IDisposable
             string.Join(", ", mutators.Select(m => m.Name)) +
             ". Writing systems are edited in FieldWorks (ADR 0003's state/change boundary).");
 
-        Assert.Contains("FieldWorks", WritingSystemInventory.EditingIsAFieldWorksJob);
+        Assert.Contains("FieldWorks", WritingSystemInventory.WritingSystemEditingScope);
     }
 
     private static string DigestOf(IEnumerable<string> ids)

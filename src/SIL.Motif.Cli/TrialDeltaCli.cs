@@ -12,7 +12,7 @@ internal static class TrialDeltaCli
 {
     private static readonly string[] Allowed =
         ["project", "json", "autonomous", "proposal", "job", "classes", "group-by", "write-manifests", "alias-created", "keep-case", "limit", "cursor",
-         "expect-retired", "expect-added", "max-doubled", "max-doubled-frac", "write-receipt"];
+         "expect-retired", "expect-added", "max-doubled", "max-doubled-frac", "expect-gold-doubled", "write-receipt"];
 
     /// <summary>The result, or null with <paramref name="usage"/> set when the flags do not form a request.</summary>
     internal static CommandResult? Run(IReadOnlyDictionary<string, string> flags, bool asJson, out string? usage)
@@ -68,9 +68,10 @@ internal static class TrialDeltaCli
     private static TrialExpectations? Expectations(IReadOnlyDictionary<string, string> flags, out Refusal? refusal)
     {
         refusal = null;
-        if (!new[] { "expect-retired", "expect-added", "max-doubled", "max-doubled-frac" }.Any(flags.ContainsKey)) return null;
+        if (!new[] { "expect-retired", "expect-added", "max-doubled", "max-doubled-frac", "expect-gold-doubled" }.Any(flags.ContainsKey)) return null;
         var retired = Rows(flags, "expect-retired", ref refusal);
         var added = refusal is null ? Rows(flags, "expect-added", ref refusal) : null;
+        var goldDoubled = refusal is null ? Rows(flags, "expect-gold-doubled", ref refusal) : null;
         long? maxDoubled = null;
         double? fraction = null;
         if (refusal is null && flags.TryGetValue("max-doubled", out var count))
@@ -83,7 +84,7 @@ internal static class TrialDeltaCli
             if (double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var parsed)) fraction = parsed;
             else refusal = new Refusal(RefusalCodes.TrialDeltaRequestInvalid, FailureReason.InvalidArgument, "--max-doubled-frac must be between 0 and 1.");
         }
-        return refusal is null ? new TrialExpectations(retired, added, maxDoubled, fraction) : null;
+        return refusal is null ? new TrialExpectations(retired, added, maxDoubled, fraction, goldDoubled) : null;
     }
 
     private static IReadOnlyList<string>? Rows(IReadOnlyDictionary<string, string> flags, string flag, ref Refusal? refusal)

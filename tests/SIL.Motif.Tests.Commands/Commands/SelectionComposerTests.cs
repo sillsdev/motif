@@ -89,6 +89,61 @@ public sealed class SelectionComposerTests : IDisposable
     }
 
     [Fact]
+    public void AllWordformsMeasuresTheInventoryEvenWhenTextsUseFewerWordforms()
+    {
+        SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            var factory = _cache.ServiceLocator.GetInstance<IWfiWordformFactory>();
+            foreach (var form in new[] { "unusedone", "unusedtwo", "unusedthree" })
+                factory.Create(SIL.LCModel.Core.Text.TsStringUtils.MakeString(form, _cache.DefaultVernWs));
+        });
+        var inventory = WordQueryResolver.Resolve(WordQueryResolver.AllWordformsQueryText, _cache);
+
+        var fromTexts = SelectionComposer.Compose(_cache, NoSources with { TextIds = [_text.TextId] }, NewRepository());
+        var all = SelectionComposer.Compose(_cache, NoSources with { AllWordforms = true }, NewRepository());
+
+        Assert.True(fromTexts.Succeeded && all.Succeeded);
+        Assert.True(fromTexts.Value!.Selection.Words.Count < all.Value!.Selection.Words.Count);
+        Assert.Equal(inventory.Count, all.Value.Selection.Words.Count);
+        var population = WordPopulation.ForAssess(null, all.Value.Selection.Words.Count, all.Value.Projection.Provenance);
+        Assert.Equal(new WordPopulation("all wordforms", inventory.Count, population.Source), population);
+        Assert.Contains("wordform inventory", population.Source);
+    }
+
+    [Fact]
+    public void ForTrialReportsNoCountUntilTheTrialHasMeasuredItsWords()
+    {
+        var queued = WordPopulation.ForTrial(TrialWordScope.AllWords, false, WordPopulation.MeasuredUnion(false, [["a", "b"]]));
+        Assert.Null(queued.Count);
+        Assert.Equal("pending", queued.State);
+        Assert.Equal("all wordforms", queued.Name);
+
+        var done = WordPopulation.ForTrial(TrialWordScope.ChosenWords, false, WordPopulation.MeasuredUnion(true, [["a", "b"]]));
+        Assert.Equal(2, done.Count);
+        Assert.Equal("measured", done.State);
+        Assert.Equal("Trial sample", done.Name);
+        Assert.Equal("working set", WordPopulation.ForTrial(TrialWordScope.ChosenWords, true, 3).Name);
+        Assert.Equal("default Selection", WordPopulation.ForTrial(TrialWordScope.DefaultSelection, false, 3).Name);
+    }
+
+    [Fact]
+    public void ForTrialCountsThePartitionUnionOnceNotTheirSum()
+    {
+        IReadOnlyList<string>[] partitions = [["a", "b", "c"], ["c", "d"], ["a"]];
+
+        Assert.Equal(4, WordPopulation.MeasuredUnion(true, partitions));
+        Assert.Null(WordPopulation.MeasuredUnion(true, []));
+    }
+
+    [Fact]
+    public void SelectionCreateDeduplicatesSoTheComposedCountIsDistinct()
+    {
+        var selection = Selection.Create("x", ["b", "a", "b", "a"]);
+
+        Assert.Equal(["a", "b"], selection.Words);
+    }
+
+    [Fact]
     public void TextsSourceContributesOnlyTheChosenTextsWordforms()
     {
         var outcome = SelectionComposer.Compose(
