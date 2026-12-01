@@ -180,6 +180,26 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     }
 
     [Fact]
+    public void TheReportsDeclaredSetsDigestEqualsTheReceiptsForTheSameTrial()
+    {
+        WriteGateConfiguration();
+        var proposalId = FinalizeAndTrial("declared-parity", "declared parity gloss");
+        using var parser = StandInParserWhenAbsent();
+        RecordGate(proposalId, "green");
+        var receipt = JsonSerializer.Deserialize<TrialReceipt>(File.ReadAllText(WriteReceipt(proposalId, "parity.receipt.json")),
+            MotifJson.CreateOptions())!;
+        using var database = ProjectMotifDatabase.Open(_fwDataPath);
+        var key = ProjectWorkspaceKey.Compute(new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath)));
+        var read = new TrialReviewCommands(database).Read(new ReviewReadRequest(key, proposalId));
+        var report = Assert.IsType<AvailableTrialResult>(read.Value).Report;
+
+        var reported = report.DeclaredGate!.DeclaredSets;
+        Assert.Equal(2, Assert.Single(reported.Sets).Count);
+        Assert.Equal(receipt.DeclaredSets!.Digest, reported.Digest);
+        Assert.Equal(receipt.DeclaredSets!.Sets, reported.Sets);
+    }
+
+    [Fact]
     public void LossesDeclaredAfterTheTrialExcuseOnlyTheNamedWords_AndAnUndeclaredLossStillRefuses()
     {
         WriteGateConfiguration();

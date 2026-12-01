@@ -27,7 +27,8 @@ public sealed record TrialGateSet(
 public sealed record TrialGateDeclaration(
     [property: JsonRequired] string PolicyDigest,
     [property: JsonRequired] string ScopeDigest,
-    [property: JsonRequired] IReadOnlyList<TrialGateSet> WordSets) : IJsonOnDeserialized, IJsonOnSerializing
+    [property: JsonRequired] IReadOnlyList<TrialGateSet> WordSets,
+    [property: JsonRequired] DeclaredWordSets DeclaredSets) : IJsonOnDeserialized, IJsonOnSerializing
 {
     void IJsonOnDeserialized.OnDeserialized() => Validate();
     void IJsonOnSerializing.OnSerializing() => Validate();
@@ -35,7 +36,7 @@ public sealed record TrialGateDeclaration(
     private void Validate()
     {
         if (string.IsNullOrWhiteSpace(PolicyDigest) || string.IsNullOrWhiteSpace(ScopeDigest) ||
-            WordSets is null || WordSets.Count == 0 || WordSets.Any(item => item is null) ||
+            DeclaredSets is null || WordSets is null || WordSets.Count == 0 || WordSets.Any(item => item is null) ||
             WordSets.Select(item => item.Id).Distinct(StringComparer.Ordinal).Count() != WordSets.Count)
             throw new JsonException("Invalid TrialGateDeclaration.");
     }

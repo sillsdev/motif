@@ -173,6 +173,20 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
             return Refused(RefusalCodes.ApplyTrialGate, FailureReason.Refused,
                 "The Trial " + job.JobId + " is a working-set Trial that measured only a chosen word list, so losses declared on it " +
                 "could not authorize Apply. Name the full-sample Trial with --job <id>.");
+        if (request.ExpectedDeclaredSets is { } expectedText)
+        {
+            var expectedSets = DeclaredWordSets.NormalizeDigest(expectedText);
+            if (expectedSets is null)
+                return Invalid("expect-declared-sets takes a SHA-256 digest: 64 hex digits, with or without the sha256: prefix.");
+            var (gated, unreadable) = TrialCoverage.FrozenDeclaredSets(_database, job);
+            if (unreadable is not null)
+                return Refused(RefusalCodes.TrialDeclaredSetsMismatch, FailureReason.Refused,
+                    "The Trial " + job.JobId + "'s frozen declared word sets cannot be read (" + unreadable + "), so they cannot be checked.");
+            if (gated?.Digest != expectedSets)
+                return Refused(RefusalCodes.TrialDeclaredSetsMismatch, FailureReason.Refused,
+                    "The Trial " + job.JobId + " gated " + (gated is null ? "no declared word sets" : "declared sets " + gated.Summary()) +
+                    ", not " + expectedSets + ". Regenerate the lane's word sets or run a Trial on them.");
+        }
         try
         {
             var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(job.JobId, request.ExpectedLosses), ct).ConfigureAwait(false);

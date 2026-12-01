@@ -1655,7 +1655,8 @@ public sealed class TrialJobHandlerTests : IDisposable
             words.Select(word => new ReviewPlannedCase(word, word, word, null, null,
                 word == rejected ? [new("controls", "control-case", "regression", 1, null, null, [])] : [], [])).ToArray())
         {
-            DeclaredGate = new("gate-policy", "gate-scope", [new("controls", "source", "membership", "expectation")]),
+            DeclaredGate = new("gate-policy", "gate-scope", [new("controls", "source", "membership", "expectation")],
+                DeclaredWordSets.Of([DeclaredWordSet.Of("controls", "control", [rejected])])),
         };
         var sourceSha256 = BatchInvocationEvidence.DigestFile(source);
         var sidecarDigest = ProgressSourceIdentity.CaptureSidecars(source)!.Digest;

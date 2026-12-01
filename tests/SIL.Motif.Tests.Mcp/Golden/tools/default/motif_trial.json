@@ -59,6 +59,10 @@
         },
         "description": "Words expected to stop at the parser work limit, frozen when the Trial is queued. Each is always measured; one that stops at the limit is reported as expected-capped and does not fail the gate, one that parses within it is reported as declared-capped-but-parsed, and any other word that stops at the limit still fails. A resumed Trial cannot change them."
       },
+      "expect_declared_sets": {
+        "type": "string",
+        "description": "With action refresh-report: the declared-sets digest the Trial must have gated (the digest in its report\u0027s declaredGate.declaredSets and the receipt); a different one is refused with trial.declared-sets-mismatch and nothing is produced."
+      },
       "touched": {
         "type": "boolean",
         "description": "True makes finding the words the edited objects touch required; a Trial with words adds them (100, or 500 when asked) unless no_touched. Not with job."

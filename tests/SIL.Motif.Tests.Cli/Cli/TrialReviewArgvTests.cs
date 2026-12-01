@@ -377,7 +377,8 @@ public sealed class TrialReviewArgvTests
             {
                 GainGate = gainGate, ParsimonyBlockOn = blockOn, RecordImport = recordImport,
                 DeclaredGate = declaredGate ? new TrialGateDeclaration("policy", "scope",
-                    [new TrialGateSet("gold", "source", "members", "expectations")]) : null,
+                    [new TrialGateSet("gold", "source", "members", "expectations")],
+                    DeclaredWordSets.Of([DeclaredWordSet.Of("gold", "gold", ["word"])])) : null,
             };
             var digest = "sha256:" + new string('a', 64);
             var baseline = new BaselineToken(key, digest, "v1", "2026-01-01T00:00:00Z", digest);
@@ -1114,6 +1115,100 @@ public sealed class TrialReviewArgvTests
     }
 
     [Fact]
+    public void TheReportNamesEachDeclaredSetByKindCountAndShaAndOneOverallDigest()
+    {
+        var result = ReadCapped(_ => ([Case("analysed", Analysed("word"))], [Case("analysed", Analysed("word"))]), null, declaredGate: true);
+        var declared = result.Report.DeclaredGate!.DeclaredSets;
+        var set = Assert.Single(declared.Sets);
+        Assert.Equal(("gold", "gold", 1L), (set.Id, set.Kind, set.Count));
+        Assert.Equal(DeclaredWordSet.Of("x", "gold", ["word"]).Sha256, set.Sha256);
+        Assert.Equal(DeclaredWordSets.Of(declared.Sets).Digest, declared.Digest);
+        Assert.Contains("Declared sets: " + declared.Digest, SIL.Motif.Cli.Rendering.TrialReviewTextRenderer.Render(result), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ARefreshNamingADifferentDeclaredSetsDigestIsRefusedAndOneNamingTheTrialsDigestIsNot()
+    {
+        var seed = SeedTrial(_ => ([Case("analysed", Analysed("word"))], [Case("analysed", Analysed("word"))]), ["word"], declaredGate: true);
+        try
+        {
+            string Refresh(string digest, out int exit)
+            {
+                using var output = new StringWriter();
+                using var error = new StringWriter();
+                exit = SIL.Motif.Cli.Program.Run(["proposal", "trial", "--project", seed.Project, seed.Proposal, "--job", seed.Job,
+                    "--refresh-report", "--expect-declared-sets", digest, "--json"], output, error,
+                    new Dictionary<string, string?>(), (_, _) => { });
+                return error + output.ToString();
+            }
+            var wrong = Refresh("SHA256:" + new string('A', 64), out var wrongExit);
+            Assert.NotEqual(0, wrongExit);
+            Assert.Contains("trial.declared-sets-mismatch", wrong, StringComparison.Ordinal);
+            Refresh("not-a-digest", out var malformedExit);
+            Assert.NotEqual(0, malformedExit);
+            var bare = DeclaredWordSets.Of([DeclaredWordSet.Of("gold", "gold", ["word"])]).Digest["sha256:".Length..].ToUpperInvariant();
+            var right = Refresh(bare, out var rightExit);
+            Assert.True(rightExit == 0 || !right.Contains("trial.declared-sets-mismatch", StringComparison.Ordinal), right);
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    [Fact]
+    public void TheFrozenDeclaredSetsMatchTheLiveResolvedSetsAcrossSpellingsDuplicatesAnEmptySetAndSeveralSets()
+    {
+        ReviewSetBinding Binding(string id, string role) => new(id, id, role, "members", "expectations", "source", []);
+        ReviewPlannedCase Case(string key, string word, string set, string role) => new(key, key, word, "ws", null,
+            [new ReviewMembership(set, key, role, 1, null, null, [])], []);
+        var configuration = new SIL.Motif.Host.Config.ProjectConfiguration(
+            [new SIL.Motif.Host.Config.AssessmentScopeConfiguration("default", "all wordforms", "pangloss", [], TimeSpan.FromSeconds(1))], false, true,
+            reviewWordSets:
+            [
+                new("gold", "Gold", "regression", null, "gold.jsonl"), new("neg", "Neg", "negative", null, "neg.jsonl"),
+                new("ctl", "Ctl", "control", null, "ctl.jsonl"),
+            ], gateWordSets: ["gold", "neg", "ctl"]);
+        var inputs = new FrozenReviewInputs("project", "proposal/p", "scope", "evidence", null,
+            [Binding("gold", "regression"), Binding("neg", "negative"), Binding("ctl", "control")], [],
+            [Case("c1", "\u00C1", "gold", "regression"), Case("c2", "A\u0301", "gold", "regression"),
+             Case("c3", "b", "gold", "regression"), Case("c4", "b", "gold", "regression"), Case("c5", "x", "neg", "negative")]);
+
+        var frozen = DeclaredTrialGatePolicy.Capture(configuration, inputs)!.DeclaredSets;
+        var live = TrialCoverage.DeclaredSetsOf([new ResolvedGateSet("gold", "regression", ["b", "\u00C1"]),
+            new ResolvedGateSet("neg", "negative", ["x"]), new ResolvedGateSet("ctl", "control", [])]);
+
+        Assert.Equal(live.Digest, frozen.Digest);
+        Assert.Equal(live.Sets, frozen.Sets);
+        Assert.Equal([0L, 2L, 1L], frozen.Sets.Select(set => set.Count).ToArray());
+    }
+
+    [Theory]
+    [InlineData("SHA256:ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789", true)]
+    [InlineData("abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789", true)]
+    [InlineData("sha256:xyz", false)]
+    [InlineData("", false)]
+    public void ADeclaredSetsDigestIsAcceptedBareOrPrefixedInAnyCase(string text, bool valid)
+    {
+        var normal = DeclaredWordSets.NormalizeDigest(text);
+        if (valid) Assert.Equal("sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789", normal);
+        else Assert.Null(normal);
+    }
+
+    [Fact]
+    public void ATrialReceiptCarriesTheDeclaredSetsInItsDigest()
+    {
+        TrialReceipt Build(string word) => TrialReceiptFile.Build("proposal/p", "intent", "baseline", "job/j", new TrialExpectations([], []),
+            new ReadingDeltaCounts(1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0), "gate", [], [], [], [],
+            DeclaredWordSets.Of([DeclaredWordSet.Of("gold", "gold", [word])]));
+        var one = Build("a");
+        Assert.Equal(1, Assert.Single(one.DeclaredSets!.Sets).Count);
+        Assert.NotEqual(one.ReceiptDigest, Build("b").ReceiptDigest);
+        Assert.Equal(DeclaredWordSet.Of("gold", "gold", ["\u00C1", "a", "b"]).Sha256,
+            DeclaredWordSet.Of("gold", "gold", ["b", "A\u0301", "a", "\u00C1"]).Sha256);
+        var nfd = System.Text.Encoding.UTF8.GetBytes("A\u0301\n");
+        Assert.Equal("sha256:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(nfd)),
+            DeclaredWordSet.Of("gold", "gold", ["\u00C1"]).Sha256);
+    }
+
+    [Fact]
     public void TheDeclaredSetsEchoAndDigestCarryExpectedCappedWords()
     {
         var without = new SIL.Motif.Model.Receipts.TrialGateWaiver("report/1", "sha256:abc", []);
@@ -1130,7 +1225,7 @@ public sealed class TrialReviewArgvTests
     public void ATrialReceiptCarriesTheDeclaredCappedWordsInItsDigest()
     {
         TrialReceipt Build(string[] capped) => TrialReceiptFile.Build("proposal/p", "intent", "baseline", "job/j", new TrialExpectations([], []),
-            new ReadingDeltaCounts(1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0), "gate", [], [], [], capped);
+            new ReadingDeltaCounts(1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0), "gate", [], [], [], capped, DeclaredWordSets.Of([]));
         var plain = Build([]);
         var declared = Build(["word"]);
         Assert.Equal(["word"], declared.ExpectedCapped);
