@@ -111,7 +111,7 @@ public static class GroupQueryCommand
         return CommandOutcome<GroupResponse>.Success(response);
     }
 
-    private static List<CorpusWord> ReadCorpus(LcmCache cache, out List<string> notes)
+    internal static List<CorpusWord> ReadCorpus(LcmCache cache, out List<string> notes)
     {
         var counts = new Dictionary<Guid, int>();
         var forms = new Dictionary<Guid, (string Form, string State)>();

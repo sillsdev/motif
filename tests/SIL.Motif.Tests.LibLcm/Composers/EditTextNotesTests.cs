@@ -201,11 +201,88 @@ public sealed class EditTextNotesTests : IDisposable
         Assert.Contains("line 3", error.Message);
     }
 
+    private static Func<CanonicalId> CountingMint()
+    {
+        var next = 0;
+        return () => CanonicalId.FromGuid(new Guid(++next, 0, 0, [0, 0, 0, 0, 0, 0, 0, 1]));
+    }
+
+    private string[] AfterJson(object note, Func<CanonicalId> mint) =>
+        EditTextNotesComposer.Build(_cache, Intent(new { edits = new[] { new { text = "Tracking", segment = 2, note } } }), mint)
+            .Select(o => o.After!.Value.GetRawText()).ToArray();
+
+    [Fact]
+    public void NfcStoredTextNameAndWordMatchNfcInputOnceItIsNormalized()
+    {
+        var vern = _cache.DefaultVernWs;
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            var text = _cache.ServiceLocator.GetInstance<ITextFactory>().Create();
+            text.Name.set_String(_cache.DefaultAnalWs, "Caf\u00e9");
+            text.ContentsOA = _cache.ServiceLocator.GetInstance<IStTextFactory>().Create();
+            var para = _cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
+            text.ContentsOA.ParagraphsOS.Add(para);
+            para.Contents = TsStringUtils.MakeString("na\u00efve word.", vern);
+            ParagraphParser.ParseParagraph(para);
+        });
+        var operations = EditTextNotesComposer.Build(_cache, Intent(new
+        {
+            edits = new[] { new { text = "Caf\u00e9", word = "na\u00efve", note = "x" } },
+        }));
+        Assert.Single(operations);
+    }
+
+    [Fact]
+    public void AnNfcNoteIsStoredNfdAndReportedAndDigestsAsItsNfdForm()
+    {
+        const string nfc = "caf\u00e9 note";
+        var nfd = nfc.Normalize(System.Text.NormalizationForm.FormD);
+        Assert.NotEqual(nfc, nfd);
+        var intent = Intent(new { edits = new[] { new { text = "Tracking", segment = 2, note = nfc } } });
+        Assert.Equal(1, intent.NormalizedEdits);
+        Assert.Equal(nfd, intent.Edits[0].Note);
+        Assert.Equal(AfterJson(nfd, CountingMint()), AfterJson(nfc, CountingMint()));
+        var operations = EditTextNotesComposer.Build(_cache, intent);
+        var proposal = Proposal(operations);
+        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "tester");
+        Assert.Equal([nfd], NoteTexts(Segments[1]));
+    }
+
+    [Fact]
+    public void AnAlreadyNfdNoteIsUntouchedAndNothingIsReported()
+    {
+        var nfd = "cafe\u0301 note";
+        var intent = Intent(new { edits = new[] { new { text = "Tracking", segment = 2, note = nfd } } });
+        Assert.Equal(0, intent.NormalizedEdits);
+        Assert.Equal(nfd, intent.Edits[0].Note);
+    }
+
+    [Fact]
+    public void NormalizationCountsOnlyTheEditsThatChanged()
+    {
+        var intent = EditTextNotesIntentParser.Parse(EditTextNotesIntentParser.FromTsv("Tracking\t1\tcaf\u00e9\nTracking\t2\tplain\n"));
+        Assert.Equal(1, intent.NormalizedEdits);
+        Assert.Equal(2, intent.Edits.Count);
+    }
+
+    [Fact]
+    public void AnEdgeSpaceNoteIsRefusedNamingTheEndAndTheRow()
+    {
+        var json = Assert.Throws<ContractParseException>(() =>
+            Intent(new { edits = new[] { new { text = "Tracking", segment = 1, note = "fine" }, new { text = "Tracking", segment = 2, note = "x " } } }));
+        Assert.Contains("edit 2", json.Message);
+        Assert.Contains("'note' has a space at the end", json.Message);
+        var tsv = Assert.Throws<ContractParseException>(() =>
+            EditTextNotesIntentParser.FromTsv("Tracking\t1\tok\nTracking\t2\t lead\n"));
+        Assert.Contains("line 2", tsv.Message);
+        Assert.Contains("Note has a space at the start", tsv.Message);
+    }
+
     [Fact]
     public void EveryBadTsvRowAndShapeErrorIsReportedTogether()
     {
         var spaced = Assert.Throws<ContractParseException>(() =>
-            EditTextNotesIntentParser.FromTsv("Tracking\t1\tgood\nTracking\t2\ttrailing \nTracking\t3\t\u00e9\nbad\n"));
+            EditTextNotesIntentParser.FromTsv("Tracking\t1\tgood\nTracking\t2\ttrailing \nTracking\t3\t leading\nbad\n"));
         Assert.DoesNotContain("line 1", spaced.Message);
         Assert.Contains("line 2", spaced.Message);
         Assert.Contains("line 3", spaced.Message);

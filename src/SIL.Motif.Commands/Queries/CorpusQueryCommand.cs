@@ -201,16 +201,20 @@ public static class CorpusQueryCommand
         RealizesRun? realizes = null;
         if (RealizesLowering.Has(where))
         {
+            // The project is streamed at most once however many ids ask, and only when one no parse carries does.
+            var allomorphCatalog = new Lazy<MorphCatalog?>(() => catalog ?? (read ?? new CatalogRead()).Load(request.ProjectPath, request.GrammarPath, out _, false));
             var context = new RealizesContext(corpus, string.IsNullOrWhiteSpace(request.GrammarPath) ? null : request.GrammarPath,
                 string.IsNullOrWhiteSpace(request.ProjectPath) ? null : request.ProjectPath, request.FoldCase,
                 () => indexBuilder ?? RealizesQuery.BatchBuilder(parserPath), cacheRoot ?? RealizesParseIndexCache.DefaultRoot,
                 notice ?? (_ => { }),
                 string.IsNullOrWhiteSpace(request.GrammarPath) && realizesGrammar is null ? null
-                    : () => realizesGrammar ?? new ResidentRealizesGrammar(request.GrammarPath!, parserPath), request.Thorough, catalog is null ? null : catalog.MsasOf, request.NoWait);
+                    : () => realizesGrammar ?? new ResidentRealizesGrammar(request.GrammarPath!, parserPath), request.Thorough, catalog is null ? null : catalog.MsasOf, request.NoWait,
+                IsAllomorph: id => allomorphCatalog.Value?.HasAllomorph(id) == true);
             try { realizes = RealizesQuery.Prepare(where!, context, cancellationToken, listed); }
             catch (QueryRefusalException refused) { return CommandOutcome<CorpusFormsResponse>.Refused(refused.Refusal); }
         }
         ParsedReadings? readings = null;
+        var unparsedRetire = new List<string>();
         ReadingsReport? readingsReport = null;
         ReadingsReport? baselineReport = null;
         BaselineCells? baseline = null;
@@ -307,10 +311,17 @@ public static class CorpusQueryCommand
                     {
                         "entry" => catalogUsed!.HasEntry(target.Id),
                         "msa" => readings.Mentions(target.Id) || catalogUsed?.Of(target.Id) is not null,
-                        "form" => readings.Mentions(target.Id),
-                        _ => readings.Mentions(target.Id),
+                        "form" => readings.Mentions(target.Id) || catalogUsed?.HasAllomorph(target.Id) == true,
+                        _ => readings.Mentions(target.Id) || catalogUsed?.HasAllomorph(target.Id) == true || catalogUsed?.Of(target.Id) is not null,
                     };
                     if (!known) throw ReadingsIdRefusals.Unknown(target, catalogUsed is not null);
+                }
+                foreach (var target in retire)
+                {
+                    var carried = target.Kind == "entry"
+                        ? (catalogUsed!.MsasOf(target.Id) ?? []).Any(readings.Mentions)
+                        : readings.Mentions(target.Id);
+                    if (!carried) unparsedRetire.Add(target.ToString());
                 }
             }
             catch (QueryRefusalException refused) { return CommandOutcome<CorpusFormsResponse>.Refused(refused.Refusal); }
@@ -375,7 +386,10 @@ public static class CorpusQueryCommand
             IReadOnlyList<MorphemeGroup>? byMorph = null;
             if (request.ByMorph && realizes is not null) byMorph = ByMorphemes(realizes, matchedRows);
             if (readings is not null && retire.Count > 0)
+            {
                 whatIf = Retirement.Estimate(readings, [.. matchedRows.Select(row => (row.Form, row.Tokens))], retire, readingsReport!.Complete, limit);
+                if (unparsedRetire.Count > 0) whatIf = whatIf with { Note = whatIf.Note + "; " + ReadingSetRetire.UnparsedNote(unparsedRetire) };
+            }
             StructuralWhatIfReport? draftReport = null;
             if (readings is not null && wantsDraft && draftCatalog is not null)
             {

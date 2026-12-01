@@ -205,6 +205,18 @@ public sealed class TrialRetirementEvidenceTests
     }
 
     [Fact]
+    public void AnUnmeasuredDeclaredWordStaysListedWithItsReasonAndAMeasuredOneIsComplete()
+    {
+        var a = Reading(FormA);
+        var attestation = Gather(["cat", "ghost"], Case("cat", Evidence("cat", a), Evidence("cat"))).Attestation("sha256:r")!;
+        Assert.False(attestation.Complete);
+        Assert.StartsWith("ghost\tnot-measured", Assert.Single(attestation.UnresolvedWords!), StringComparison.Ordinal);
+        var whole = Gather(["cat"], Case("cat", Evidence("cat", a), Evidence("cat"))).Attestation("sha256:r")!;
+        Assert.True(whole.Complete);
+        Assert.Null(whole.UnresolvedWords);
+    }
+
+    [Fact]
     public void AReadingWithoutACapturedSignatureLeavesTheAttestationIncomplete()
     {
         var bare = new ParseAnalysis([new ParseMorph(FormA, Msa, null, null)]);
