@@ -424,6 +424,26 @@ public sealed class RecordBatchImportTests(PristineProjectFixture pristine) : ID
     }
 
     [Fact]
+    public void AFileWhoseGuessedOwnObjectIsAnEntryOrWhoseLinkNamesNoObjectIsReadAgainAndStillPlansAsTheFullBatchDoes()
+    {
+        var seed = Seeded();
+        var own = Guid.NewGuid();
+        Write(seed, "a-self.fw.md", seed.Main, edit: document => Sense(document)["definition"] = LinkTo(own), root: own);
+        Write(seed, "b-nowhere.fw.md", seed.Main, edit: document => Sense(document)["definition"] = LinkTo(Guid.NewGuid()));
+        Write(seed, "c-free.fw.md", seed.Main);
+        var reads = new int[1];
+        RecordImportCommand.FileReads.Value = reads;
+
+        var rows = Rows(seed);
+        RecordImportCommand.FileReads.Value = null;
+
+        // a-self and b-nowhere are each read twice.
+        Assert.Equal(5, reads[0]);
+        Assert.All(rows.Values, row => Assert.Equal("created", row.Status));
+        RoundTrips(seed, ("a-self.fw.md", own));
+    }
+
+    [Fact]
     public void TwoNewEntriesWhoseDefinitionsLinkToEachOtherApplyAndReadBackAsTheFilesWithTheEntryTool()
     {
         var seed = Seeded();
