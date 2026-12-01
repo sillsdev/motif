@@ -83,7 +83,7 @@ internal static class Program
                 new("--work-cap", true), new("--trace-rejections", true), new("--trace-max-paths", true)], RunParse),
         new("serve", [],
             [new("--project", true), new("--work-cap", true), new("--word-timeout-ms", true),
-                new("--guess", false)], RunServe),
+                new("--guess", true)], RunServe),
         new("grammar-health", ["grammar"],
             [new("--out", true), new("--fw-project", true), new("--stored-analyses", true), new("--fst", false),
                 new("--snapshot-out", true), new("--facts-out", true), new("--facts-context", true),
