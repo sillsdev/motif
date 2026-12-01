@@ -7,7 +7,9 @@ namespace SIL.Motif.Commands.Review;
 /// <param name="Sets">One verdict per declared gold, negative or control set.</param>
 /// <param name="Losses">The intended losses and what they waived, or null when none was declared.</param>
 /// <param name="Draftable">Whether every blocking finding is one a reviewed manifest would mend.</param>
-internal sealed record TrialGateVerdictResult(IReadOnlyList<ReadingGateSet> Sets, ReadingIntendedLosses? Losses, bool Draftable)
+/// <param name="GoldDoubled">The gold words declared as allowed to gain a Reading, with which waived one, or null when none was declared.</param>
+internal sealed record TrialGateVerdictResult(IReadOnlyList<ReadingGateSet> Sets, ReadingIntendedLosses? Losses, bool Draftable,
+    ReadingIntendedLosses? GoldDoubled = null)
 {
     /// <summary>Whether any declared set failed.</summary>
     internal bool Failed => Sets.Any(set => set.State == GateSetStates.Failed);
@@ -53,7 +55,8 @@ internal static class TrialGateVerdict
     };
 
     internal static TrialGateVerdictResult Judge(IReadOnlyList<ReadingDeltaForm> forms, IEnumerable<ResolvedGateSet> sets,
-        IReadOnlyCollection<string> declaredLosses, bool retiredDeclared, bool keepCase)
+        IReadOnlyCollection<string> declaredLosses, bool retiredDeclared, bool keepCase,
+        IReadOnlyCollection<string>? goldDoubled = null)
     {
         // Every kind folds case exactly as coverage does, so a word coverage counted as measured is judged here.
         var comparer = TrialCoverage.Comparer(keepCase);
@@ -66,6 +69,8 @@ internal static class TrialGateVerdict
         }
         var declared = declaredLosses.Select(word => word.Normalize(NormalizationForm.FormC)).ToHashSet(comparer);
         var waived = new HashSet<string>(comparer);
+        var competingFlagged = new HashSet<string>(comparer);
+        var competingWaived = (goldDoubled ?? []).Select(word => word.Normalize(NormalizationForm.FormC)).ToHashSet(comparer);
         var verdicts = new List<ReadingGateSet>();
         var draftable = true;
         var flagged = new HashSet<string>(comparer);
@@ -103,6 +108,12 @@ internal static class TrialGateVerdict
                         }
                         else if (!retiredDeclared && before && after && changed) { Add("changed", true, word); flagged.Add(key); }
                         else if (!retiredDeclared && before && after && form.Retired.Count > 0) { Add("partial-loss", true, word); flagged.Add(key); }
+                        if (form.Classes.Contains(ReadingDeltaClasses.NewCompetingParse))
+                        {
+                            competingFlagged.Add(key);
+                            if (competingWaived.Contains(key)) Add(CompetingParse.Name + "-waived", false, word);
+                            else { Add(CompetingParse.Name, true, word); draftable = false; }
+                        }
                         break;
                     case "negative":
                         if (form.Classes.Contains(ReadingDeltaClasses.Rejected)) Add("newly-rejected", false, word);
@@ -136,7 +147,10 @@ internal static class TrialGateVerdict
                 .Where(word => waived.Contains(word)).Order(StringComparer.Ordinal)],
             [.. declaredLosses.Select(word => word.Normalize(NormalizationForm.FormC)).Distinct(StringComparer.Ordinal)
                 .Where(word => !waived.Contains(word)).Order(StringComparer.Ordinal)]);
-        return new TrialGateVerdictResult(verdicts, losses, draftable);
+        var doubledDeclared = competingWaived.Order(StringComparer.Ordinal).ToArray();
+        var doubled = doubledDeclared.Length == 0 ? null : new ReadingIntendedLosses(doubledDeclared,
+            [.. doubledDeclared.Where(competingFlagged.Contains)], [.. doubledDeclared.Where(word => !competingFlagged.Contains(word))]);
+        return new TrialGateVerdictResult(verdicts, losses, draftable, doubled);
     }
 
     /// <summary>Why the gate failed, naming each failed set and finding with its first words.</summary>
@@ -146,6 +160,8 @@ internal static class TrialGateVerdict
         var text = string.Join("; ", failed
             .Select(set => $"{set.Id} ({KindOf(set.Role) ?? set.Role}): " + string.Join(", ", set.Findings.Where(item => item.Blocks)
                 .Select(item => $"{item.Kind} {item.Count} [{string.Join(", ", item.Words.Take(5))}{(item.Count > 5 ? ", ..." : "")}]"))));
+        if (failed.Any(set => set.Findings.Any(item => item.Blocks && item.Kind == CompetingParse.Name)))
+            text += " (a gold word gained an unapproved reading: fix the rule, or declare it with --expect-gold-doubled word<TAB>reason)";
         return failed.Any(set => set.Findings.Any(item => item.Blocks && item.Kind is "partial-loss" or "changed"))
             ? text + " (review them, then pass --expect-retired; --write-manifests drafts it)"
             : text;

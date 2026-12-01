@@ -31,6 +31,23 @@ public sealed class ReadingDeltaBuilderTests
         Assert.Equal(["doubled"], forms[2].Classes);
     }
 
+    [Theory]
+    [InlineData(new[] { 1, 2 }, new[] { 1, 2, 3 }, true)]
+    [InlineData(new[] { 1 }, new[] { 2 }, false)]
+    [InlineData(new[] { 1, 2 }, new[] { 1, 3, 4 }, false)]
+    [InlineData(new int[0], new[] { 1, 2 }, false)]
+    [InlineData(new int[0], new[] { 1 }, false)]
+    public void ACompetingParseKeepsEveryReadingAndGainsOneAfterParsingBefore(int[] before, int[] after, bool expected)
+    {
+        var form = Assert.Single(ReadingDeltaBuilder.Compute([Word("w", before, after)]));
+
+        Assert.Equal(expected, CompetingParse.Gains(form));
+        var marked = Assert.Single(ReadingDeltaBuilder.MarkCompetingParses([form], ["w"], StringComparer.Ordinal));
+        Assert.Equal(expected, marked.Classes.Contains(ReadingDeltaClasses.NewCompetingParse));
+        var sibling = Assert.Single(ReadingDeltaBuilder.MarkCompetingParses([form], ["other"], StringComparer.Ordinal));
+        Assert.DoesNotContain(ReadingDeltaClasses.NewCompetingParse, sibling.Classes);
+    }
+
     [Fact]
     public void ANonWordThatStopsParsingIsRejectedAndNeverLost()
     {
