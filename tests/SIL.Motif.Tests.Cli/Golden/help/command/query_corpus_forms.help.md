@@ -63,7 +63,7 @@ A lane question usually has a command here already, so no script is needed. The 
 
 ## Waiting for another query's parse index
 
-Two queries that need the same parse index build it once. The second waits and prints, every 30 seconds, who holds the build (pid, command, project, start time, how long it has run), how many word types it has parsed of the total and when it last reported, and your place in the queue. A holder that died is taken over. A live holder that has reported no progress for 15 minutes is refused with `query.parse-index-busy`, naming it. `--no-wait` refuses at once with the same refusal, so a script can pick another job instead of waiting.
+Two queries that need the same parse index build it once. The second waits and prints, every 30 seconds, who holds the build (pid, command, project, start time, how long it has run), how many word types it has parsed of the total and when it last reported, and your place in the queue. A holder that died is taken over. The holder republishes its progress every second while it works. `--no-wait` refuses at once with `query.parse-index-busy`, naming the holder, so a script can pick another job instead of waiting.
 
 ## Readings, causes and retirement
 
