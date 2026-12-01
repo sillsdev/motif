@@ -72,13 +72,15 @@ public sealed class PanGlossScreenRowsTests
     }
 
     [Theory]
-    [InlineData("""{"index":0,"wordform":"kaonan","outcome":"maybe"}""", "line 1", "outcome")]
-    [InlineData("""{"index":0,"wordform":"kaonan","outcome":"undecided"}""", "line 1", "no reason")]
-    [InlineData("""{"index":0,"wordform":"other","outcome":"yes"}""", "line 1", "echoes")]
-    [InlineData("""{"index":9,"wordform":"kaonan","outcome":"yes"}""", "line 1", "outside")]
-    [InlineData("""{"index":0,"wordform":"kaonan"}""", "line 1", "outcome")]
+    [InlineData("""{"schema":"pangloss.screen-row","schemaVersion":1,"index":0,"wordform":"kaonan","outcome":"maybe"}""", "line 1", "outcome")]
+    [InlineData("""{"schema":"pangloss.screen-row","schemaVersion":1,"index":0,"wordform":"kaonan","outcome":"undecided"}""", "line 1", "no reason")]
+    [InlineData("""{"schema":"pangloss.screen-row","schemaVersion":1,"index":0,"wordform":"other","outcome":"yes"}""", "line 1", "echoes")]
+    [InlineData("""{"schema":"pangloss.screen-row","schemaVersion":1,"index":9,"wordform":"kaonan","outcome":"yes"}""", "line 1", "outside")]
+    [InlineData("""{"schema":"pangloss.screen-row","schemaVersion":1,"index":0,"wordform":"kaonan"}""", "line 1", "outcome")]
     [InlineData("""{"schema":"pangloss.parse-analysis","schemaVersion":1,"index":0,"wordform":"kaonan","outcome":"yes"}""", "line 1", "schema")]
     [InlineData("""{"schema":"pangloss.screen-row","schemaVersion":2,"index":0,"wordform":"kaonan","outcome":"yes"}""", "line 1", "version")]
+    [InlineData("""{"schemaVersion":1,"index":0,"wordform":"kaonan","outcome":"yes"}""", "line 1", "schema is missing")]
+    [InlineData("""{"schema":"pangloss.screen-row","index":0,"wordform":"kaonan","outcome":"yes"}""", "line 1", "schemaVersion is missing")]
     [InlineData("""{"index":0,""", "line 1", "")]
     public void AMalformedRowIsRefusedWithItsLineNumber(string line, string where, string why)
     {

@@ -62,9 +62,9 @@ public static class PanGlossScreenRows
     private static ScreenRow ReadRow(JsonElement row, IReadOnlyList<string> words)
     {
         if (row.ValueKind != JsonValueKind.Object) throw new ScreenRowException("a row is not an object");
-        if (row.TryGetProperty("schema", out var schema) && schema.GetString() != SchemaId)
-            throw new ScreenRowException($"its schema is not {SchemaId}");
-        if (row.TryGetProperty("schemaVersion", out var version) && (version.ValueKind != JsonValueKind.Number || version.GetInt32() != SchemaVersion))
+        if (Need(row, "schema").GetString() != SchemaId) throw new ScreenRowException($"its schema is not {SchemaId}");
+        var version = Need(row, "schemaVersion");
+        if (version.ValueKind != JsonValueKind.Number || version.GetInt32() != SchemaVersion)
             throw new ScreenRowException($"its schema version is not {SchemaVersion}");
         var index = Need(row, "index").GetInt32();
         if (index < 0 || index >= words.Count) throw new ScreenRowException($"index {index} is outside the {words.Count} words sent");

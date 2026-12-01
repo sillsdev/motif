@@ -181,4 +181,19 @@ public sealed class CorpusScreenTests(PristineProjectFixture pristine) : IDispos
         Assert.Equal("interim: full parse", row.Backend);
         Assert.Equal("parse-input-digest", row.GrammarKind);
     }
+
+    [Fact]
+    public void AStoreThatCannotBeWrittenGivesANoteAndStillTheScreen()
+    {
+        var project = GroupCorpusFixture.Create(pristine);
+        Assert.True(Screen(project, new RecordedBuilder()).Succeeded);
+        var store = Directory.GetFiles(Path.GetDirectoryName(project)!, "*.motif.db", SearchOption.AllDirectories).Single();
+        File.WriteAllText(store, "this is not a database");
+
+        var outcome = Screen(project, new RecordedBuilder());
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.Contains(outcome.Value!.Summary.Notes, note => note.StartsWith("The summary was not stored", StringComparison.Ordinal));
+        Assert.Equal(2, outcome.Value.Summary.Types.MayParse);
+    }
 }

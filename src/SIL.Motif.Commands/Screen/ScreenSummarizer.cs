@@ -33,6 +33,13 @@ public static class ScreenSummarizer
         IReadOnlyList<ScreenRow> rows, IReadOnlyList<ScreenWord> corpus)
     {
         if (rows.Count != corpus.Count) throw new ArgumentException("A screen has one row for each word of the corpus.", nameof(rows));
+        var seen = new bool[corpus.Count];
+        foreach (var row in rows)
+        {
+            if (row.Index < 0 || row.Index >= corpus.Count || seen[row.Index])
+                throw new ArgumentException($"A screen has one row at each index of the corpus; index {row.Index} is out of range or repeated.", nameof(rows));
+            seen[row.Index] = true;
+        }
         var bands = BandLabels.ToDictionary(label => label, _ => new long[6], StringComparer.Ordinal);
         var reasons = new SortedDictionary<string, long[]>(StringComparer.Ordinal);
         var all = new long[6];

@@ -21,6 +21,9 @@ public sealed record StoredCorpusScreen(string GrammarKind, string GrammarDigest
 /// </summary>
 public sealed class CorpusScreenSummaryRepository(MotifDatabase database)
 {
+    /// <summary>The most screens one store keeps; a write past it removes the oldest.</summary>
+    public const int Capacity = 200;
+
     private readonly MotifDatabase _database = database ?? throw new ArgumentNullException(nameof(database));
 
     /// <summary>Writes the screen, replacing a screen with the same identity.</summary>
@@ -28,7 +31,9 @@ public sealed class CorpusScreenSummaryRepository(MotifDatabase database)
     {
         ArgumentNullException.ThrowIfNull(screen);
         using var connection = _database.OpenConnection();
+        using var transaction = connection.BeginTransaction();
         using var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText = """
             INSERT INTO CorpusScreenSummaries
                 (GrammarKind, GrammarDigest, CorpusDigest, Backend, ParserIdentity, BaselineDigest, TakenUtc, SummaryJson)
@@ -45,6 +50,15 @@ public sealed class CorpusScreenSummaryRepository(MotifDatabase database)
         command.Parameters.AddWithValue("$taken", screen.TakenUtc);
         command.Parameters.AddWithValue("$json", screen.SummaryJson);
         command.ExecuteNonQuery();
+        using var evict = connection.CreateCommand();
+        evict.Transaction = transaction;
+        evict.CommandText = """
+            DELETE FROM CorpusScreenSummaries WHERE SummaryId NOT IN
+                (SELECT SummaryId FROM CorpusScreenSummaries ORDER BY TakenUtc DESC, SummaryId DESC LIMIT $capacity);
+            """;
+        evict.Parameters.AddWithValue("$capacity", Capacity);
+        evict.ExecuteNonQuery();
+        transaction.Commit();
     }
 
     /// <summary>The stored screens, newest first, at most <paramref name="limit"/>; a seek on the time index.</summary>

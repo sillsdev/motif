@@ -109,4 +109,16 @@ public sealed class ScreenMappingTests
     [Fact]
     public void ARowSetOfAnotherLengthThanTheCorpusIsRefusedAsAProgrammingError() =>
         Assert.Throws<ArgumentException>(() => ScreenSummarizer.Count([], [new ScreenWord("a", 1)]));
+
+    private static readonly ScreenWord[] TwoWords = [new("a", 1), new("b", 1)];
+
+    [Fact]
+    public void ARepeatedRowIndexIsRefusedFromAnyBackend() =>
+        Assert.Throws<ArgumentException>(() => ScreenSummarizer.Count(
+            [new(0, "a", ScreenOutcomes.Yes, null, []), new(0, "a", ScreenOutcomes.No, null, [])], TwoWords));
+
+    [Fact]
+    public void ARowIndexOutsideTheCorpusIsRefusedFromAnyBackend() =>
+        Assert.Throws<ArgumentException>(() => ScreenSummarizer.Count(
+            [new(0, "a", ScreenOutcomes.Yes, null, []), new(5, "b", ScreenOutcomes.No, null, [])], TwoWords));
 }
