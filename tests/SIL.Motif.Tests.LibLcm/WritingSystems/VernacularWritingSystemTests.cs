@@ -165,7 +165,7 @@ public sealed class VernacularWritingSystemTests(PristineProjectFixture pristine
         var before = BaselineSemanticDigest.Compute(cache);
         Assert.Equal(before, BaselineSemanticDigest.Compute(cache));
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-            cache.LangProject.Description.SetAnalysisDefaultWritingSystem("an unrelated project description"));
+            cache.LangProject.DateCreated = cache.LangProject.DateCreated.AddDays(-1));
         Assert.Equal(before, BaselineSemanticDigest.Compute(cache));
     }
 
