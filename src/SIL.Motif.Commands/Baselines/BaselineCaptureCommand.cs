@@ -155,8 +155,8 @@ public static class BaselineCaptureCommand
                         "baseline.busy", FailureReason.Busy, ex.Message, facts));
                 }
 
-                // Foreground-only: mark the Source index pending, queue nothing.
-                if (request.NoBackground) SIL.Motif.Worker.Sources.SourceIndexRefresh.MarkPending(database, sources);
+                // Foreground-only: build the Source index now, queue nothing.
+                if (request.NoBackground) SIL.Motif.Worker.Sources.SourceIndexRefresh.BuildInForeground(database, sources);
                 else SIL.Motif.Worker.Sources.SourceIndexRefresh.Enqueue(database, sources);
                 var registrationFailure = RecordKnownProject(managedRoot, project);
 

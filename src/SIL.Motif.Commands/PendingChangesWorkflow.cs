@@ -126,13 +126,19 @@ public static class PendingChangesWorkflow
         // Let the project loader report a missing project without leaving a sidecar lease behind.
         if (!File.Exists(target.ProjectPath))
             return ApplyLeased(target, cancellationToken, dryRunTimeout, runnerLauncher);
-        using var lease = ProjectApplyLease.TryAcquire(target.ProjectPath);
-        if (lease is null)
+        CommandOutcome<ApplyPendingResult> outcome;
+        using (var lease = ProjectApplyLease.TryAcquire(target.ProjectPath))
         {
-            return CommandOutcome<ApplyPendingResult>.Refused(ProjectApplyLease.Busy(target.ProjectPath));
+            if (lease is null)
+            {
+                return CommandOutcome<ApplyPendingResult>.Refused(ProjectApplyLease.Busy(target.ProjectPath));
+            }
+            HoldLeaseForTest(target.ProjectPath);
+            outcome = ApplyLeased(target, cancellationToken, dryRunTimeout, runnerLauncher);
         }
-        HoldLeaseForTest(target.ProjectPath);
-        return ApplyLeased(target, cancellationToken, dryRunTimeout, runnerLauncher);
+        if (outcome.Succeeded && target.NoBackground)
+            ProposalCommands.BuildSourceIndexInForeground(target.ProjectPath, MotifProductVersion.CurrentText);
+        return outcome;
     }
 
     // Lets a test kill an Apply while it holds the lease, to show a dead process leaves no lock behind.

@@ -1752,10 +1752,34 @@ public static partial class ProposalCommands
         if (ApplyAttributionCheck.Refusal(request.Attribution, request.Force) is { } refusal)
             return CommandOutcome<ApplyProjection>.Refused(refusal);
         if (!File.Exists(request.FwDataPath)) return ApplyWithinLease(request);
-        using var lease = ProjectApplyLease.TryAcquire(request.FwDataPath);
-        return lease is null
-            ? CommandOutcome<ApplyProjection>.Refused(ProjectApplyLease.Busy(request.FwDataPath))
-            : ApplyWithinLease(request);
+        CommandOutcome<ApplyProjection> outcome;
+        using (var lease = ProjectApplyLease.TryAcquire(request.FwDataPath))
+        {
+            if (lease is null) return CommandOutcome<ApplyProjection>.Refused(ProjectApplyLease.Busy(request.FwDataPath));
+            outcome = ApplyWithinLease(request);
+        }
+        if (outcome.Succeeded && request.NoBackground) BuildSourceIndexInForeground(request.FwDataPath, request.ProductVersion);
+        return outcome;
+    }
+
+    /// <summary>
+    /// Finishes the Source index a foreground-only Apply left pending, after the Apply lease is released because the build
+    /// reads the project beside it. A failed build leaves the index pending-foreground and never fails the Apply.
+    /// </summary>
+    internal static void BuildSourceIndexInForeground(string fwDataPath, string productVersion)
+    {
+        try
+        {
+            ProjectStoreCommand.Run(fwDataPath, productVersion, (database, _) =>
+            {
+                SIL.Motif.Worker.Sources.SourceIndexRefresh.BuildInForeground(database);
+                return CommandOutcome<string>.Success("");
+            });
+        }
+        catch (Exception exception)
+        {
+            ProjectDiagnosticLog.Append(fwDataPath, "Apply completed, but its Source index could not be built in the foreground.", exception);
+        }
     }
 
     internal static CommandOutcome<ApplyProjection> ApplyWithinLease(ApplyRequest request) =>
@@ -2471,7 +2495,7 @@ public static partial class ProposalCommands
                     IReadOnlyList<SIL.Motif.Scripture.SourceListEntry> sources;
                     try { sources = SIL.Motif.Scripture.SourceList.Read(cache); }
                     catch (SIL.Motif.Scripture.SourceListAmbiguousException) { sources = []; }
-                    // Foreground-only: mark the Source index pending, queue nothing.
+                    // Foreground-only: mark the Source index pending, queue nothing; the caller builds it once the Apply lease is released.
                     if (noBackground) SIL.Motif.Worker.Sources.SourceIndexRefresh.MarkPending(database, sources);
                     else SIL.Motif.Worker.Sources.SourceIndexRefresh.Enqueue(database, sources);
                 });
