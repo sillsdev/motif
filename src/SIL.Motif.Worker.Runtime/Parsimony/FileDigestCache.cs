@@ -13,7 +13,14 @@ internal sealed class FileDigestCache
     private readonly Func<string, string> _hash;
     private readonly Func<string, string> _sourceHash;
     private readonly ConcurrentDictionary<(string Path, long Length, long WriteTicks), string> _known = new();
-    private readonly ConcurrentDictionary<string, string> _knownSources = new();
+    private readonly Dictionary<string, string> _knownSources = new();
+    private readonly Queue<string> _sourceOrder = new();
+    private readonly object _sourceGate = new();
+
+    /// <summary>The most project-source digests remembered; the oldest is forgotten first.</summary>
+    internal const int SourceCapacity = 64;
+
+    internal int RememberedSources { get { lock (_sourceGate) return _knownSources.Count; } }
 
     /// <summary>Creates a cache that digests with <see cref="BatchInvocationEvidence.DigestFile"/> unless told otherwise.</summary>
     /// <param name="hash">The streamed hasher, returning a <c>sha256:</c> digest; tests substitute a counting one.</param>
@@ -60,9 +67,17 @@ internal sealed class FileDigestCache
                 key.Append('|').Append(ldml.Name).Append(':').Append(ldml.Length).Append(':').Append(ldml.LastWriteTimeUtc.Ticks);
             }
         var cacheKey = key.ToString();
-        if (_knownSources.TryGetValue(cacheKey, out var known)) return known;
+        lock (_sourceGate)
+            if (_knownSources.TryGetValue(cacheKey, out var known)) return known;
         var digest = _sourceHash(info.FullName);
-        _knownSources[cacheKey] = digest;
+        lock (_sourceGate)
+        {
+            if (_knownSources.TryAdd(cacheKey, digest))
+            {
+                _sourceOrder.Enqueue(cacheKey);
+                while (_knownSources.Count > SourceCapacity) _knownSources.Remove(_sourceOrder.Dequeue());
+            }
+        }
         return digest;
     }
 }
