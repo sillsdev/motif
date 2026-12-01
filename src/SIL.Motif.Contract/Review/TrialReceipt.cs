@@ -23,13 +23,14 @@ namespace SIL.Motif.Contract.Review;
 /// <param name="WaivedLosses">The intended losses that waived a gold word.</param>
 /// <param name="WaivedGoldDoubled">The gold words that gained a Reading and were waived, each as the word, a tab and the reason.</param>
 /// <param name="ExpectedCapped">The words the Trial declared as expected to stop at the parser work limit; empty when none.</param>
+/// <param name="DeclaredSets">Each declared gate set's kind, word count and sha256, and one digest over them, so a lane can check it gated the same words.</param>
 /// <param name="ReceiptDigest">A digest of every other member, so an edited receipt is refused.</param>
 public sealed record TrialReceipt(int SchemaVersion, string ProposalId, string IntentDigest, string BaselineSemanticDigest,
     string TrialJobId, string GateCodeDigest, string ExpectationsDigest, string State, long Measured, long Doubled,
-    string GateSetsDigest, IReadOnlyList<TrialReceiptSet> Sets, IReadOnlyList<string> WaivedLosses, IReadOnlyList<string> WaivedGoldDoubled, IReadOnlyList<string> ExpectedCapped, string ReceiptDigest)
+    string GateSetsDigest, IReadOnlyList<TrialReceiptSet> Sets, IReadOnlyList<string> WaivedLosses, IReadOnlyList<string> WaivedGoldDoubled, IReadOnlyList<string> ExpectedCapped, DeclaredWordSets DeclaredSets, string ReceiptDigest)
 {
     /// <summary>The current version of this shape.</summary>
-    public const int Version = 4;
+    public const int Version = 5;
 }
 
 /// <summary>One declared gate set a receipt vouches for.</summary>

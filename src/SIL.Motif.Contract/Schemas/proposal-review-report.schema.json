@@ -279,14 +279,35 @@
       "required": ["id", "sourceDigest", "membershipDigest", "expectationDigest"],
       "additionalProperties": false
     },
+    "DeclaredWordSet": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "kind": { "type": "string", "minLength": 1 },
+        "count": { "type": "integer", "minimum": 0 },
+        "sha256": { "type": "string", "minLength": 1 }
+      },
+      "required": ["id", "kind", "count", "sha256"],
+      "additionalProperties": false
+    },
+    "DeclaredWordSets": {
+      "type": "object",
+      "properties": {
+        "digest": { "type": "string", "minLength": 1 },
+        "sets": { "type": "array", "items": { "$ref": "#/$defs/DeclaredWordSet" } }
+      },
+      "required": ["digest", "sets"],
+      "additionalProperties": false
+    },
     "TrialGateDeclaration": {
       "type": "object",
       "properties": {
         "policyDigest": { "type": "string", "minLength": 1 },
         "scopeDigest": { "type": "string", "minLength": 1 },
-        "wordSets": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/TrialGateSet" } }
+        "wordSets": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/TrialGateSet" } },
+        "declaredSets": { "$ref": "#/$defs/DeclaredWordSets" }
       },
-      "required": ["policyDigest", "scopeDigest", "wordSets"],
+      "required": ["policyDigest", "scopeDigest", "wordSets", "declaredSets"],
       "additionalProperties": false
     },
     "TrialRegressions": {

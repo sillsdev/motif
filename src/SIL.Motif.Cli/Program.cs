@@ -2267,6 +2267,13 @@ try
                 declaredLosses = File.ReadAllLines(declaredLossPath).Where(line => !string.IsNullOrWhiteSpace(line)).ToArray();
                 if (declaredLosses.Count == 0) return Usage("--expect-loss names a file with at least one word.", asJson);
             }
+            string? expectedDeclaredSets = null;
+            if (flags.TryGetValue("expect-declared-sets", out var declaredSetsFlag))
+            {
+                if (!refresh || declaredSetsFlag == "true" || declaredSetsFlag.Length == 0)
+                    return Usage("--expect-declared-sets <digest> checks the declared word sets a Trial gated and needs --refresh-report.", asJson);
+                expectedDeclaredSets = declaredSetsFlag;
+            }
             if (refresh && (reviewRequest.Latest || reviewRequest.Section is not null || reviewRequest.Set is not null || reviewRequest.Outcome is not null ||
                 reviewRequest.Flag is not null || reviewRequest.Filter is not null || reviewRequest.Word is not null || reviewRequest.Case is not null ||
                 reviewRequest.Trace || reviewRequest.Side is not null || reviewRequest.Cursor is not null || reviewRequest.Limit is not null ||
@@ -2279,7 +2286,7 @@ try
                 var commands = new TrialReviewCommands(database, JobRunnerLaunchOptions.ResolveParserPath());
                 var key = ProjectWorkspaceKey.Compute(project);
                 return refresh ? commands.ProduceAsync(new ReviewProduceRequest(key, positionals[1], reviewRequest.JobId,
-                        reviewRequest.ReportId, declaredLosses)).GetAwaiter().GetResult() : commands.Read(reviewRequest with { ProjectKey = key });
+                        reviewRequest.ReportId, declaredLosses, expectedDeclaredSets)).GetAwaiter().GetResult() : commands.Read(reviewRequest with { ProjectKey = key });
             });
             result = RenderCommand(reviewRead);
             break;

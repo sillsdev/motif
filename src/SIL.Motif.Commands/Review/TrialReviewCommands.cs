@@ -173,6 +173,10 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
             return Refused(RefusalCodes.ApplyTrialGate, FailureReason.Refused,
                 "The Trial " + job.JobId + " is a working-set Trial that measured only a chosen word list, so losses declared on it " +
                 "could not authorize Apply. Name the full-sample Trial with --job <id>.");
+        if (request.ExpectedDeclaredSets is { } expectedSets && DeclaredSetsOf(job) is var gated && gated?.Digest != expectedSets)
+            return Refused(RefusalCodes.TrialDeclaredSetsMismatch, FailureReason.Refused,
+                "The Trial " + job.JobId + " gated declared sets " + (gated?.Summary() ?? "that it did not record") +
+                ", not " + expectedSets + ". Regenerate the lane's word sets or run a Trial on them.");
         try
         {
             var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(job.JobId, request.ExpectedLosses), ct).ConfigureAwait(false);
@@ -185,6 +189,17 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
         { return Refused(RefusalCodes.TrialGoldDoubledWaiversUnreadable, FailureReason.InvalidArgument, exception.Message); }
         catch (Exception exception) when (exception is InvalidDataException or InvalidOperationException or KeyNotFoundException)
         { return Refused(RefusalCodes.DifferenceUnreadable, FailureReason.StoreInconsistent, exception.Message); }
+    }
+
+    private DeclaredWordSets? DeclaredSetsOf(JobRecord job)
+    {
+        try
+        {
+            return TrialJobInput.Parse(job.InputJson).ReviewInputs is { } reference
+                ? ReviewInputArtifacts.Read(_database, reference).Inputs.DeclaredGate?.DeclaredSets : null;
+        }
+        catch (Exception exception) when (exception is JsonException or InvalidDataException or KeyNotFoundException or IOException)
+        { return null; }
     }
 
     /// <summary>Reads one indexed page within the exact saved report.</summary>

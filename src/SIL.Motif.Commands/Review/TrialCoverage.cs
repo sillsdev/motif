@@ -119,6 +119,10 @@ internal static class TrialCoverage
         return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString()))).ToLowerInvariant();
     }
 
+    /// <summary>The declared gate sets as a lane can recompute them: kind, count and sha256 of each, and one digest.</summary>
+    internal static DeclaredWordSets DeclaredSetsOf(IEnumerable<ResolvedGateSet> sets) => DeclaredWordSets.Of(
+        sets.Select(set => DeclaredWordSet.Of(set.Id, TrialGateVerdict.KindOf(set.Role) ?? set.Role, set.Words)));
+
     /// <summary>The reason a Trial that left declared words unmeasured cannot be held to the expectations.</summary>
     internal static string Reason(IReadOnlyList<ReadingCoverageGap> gaps) =>
         $"The Trial's word list omits {gaps.Sum(gap => gap.Missing)} words the expectations speak for (" +

@@ -377,7 +377,8 @@ public sealed class TrialReviewArgvTests
             {
                 GainGate = gainGate, ParsimonyBlockOn = blockOn, RecordImport = recordImport,
                 DeclaredGate = declaredGate ? new TrialGateDeclaration("policy", "scope",
-                    [new TrialGateSet("gold", "source", "members", "expectations")]) : null,
+                    [new TrialGateSet("gold", "source", "members", "expectations")],
+                    DeclaredWordSets.Of([DeclaredWordSet.Of("gold", "gold", ["word"])])) : null,
             };
             var digest = "sha256:" + new string('a', 64);
             var baseline = new BaselineToken(key, digest, "v1", "2026-01-01T00:00:00Z", digest);
@@ -1114,6 +1115,55 @@ public sealed class TrialReviewArgvTests
     }
 
     [Fact]
+    public void TheReportNamesEachDeclaredSetByKindCountAndShaAndOneOverallDigest()
+    {
+        var result = ReadCapped(_ => ([Case("analysed", Analysed("word"))], [Case("analysed", Analysed("word"))]), null, declaredGate: true);
+        var declared = result.Report.DeclaredGate!.DeclaredSets;
+        var set = Assert.Single(declared.Sets);
+        Assert.Equal(("gold", "gold", 1L), (set.Id, set.Kind, set.Count));
+        Assert.Equal(DeclaredWordSet.Of("x", "gold", ["word"]).Sha256, set.Sha256);
+        Assert.Equal(DeclaredWordSets.Of(declared.Sets).Digest, declared.Digest);
+        Assert.Contains("Declared sets: " + declared.Digest, SIL.Motif.Cli.Rendering.TrialReviewTextRenderer.Render(result), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ARefreshNamingADifferentDeclaredSetsDigestIsRefusedAndOneNamingTheTrialsDigestIsNot()
+    {
+        var seed = SeedTrial(_ => ([Case("analysed", Analysed("word"))], [Case("analysed", Analysed("word"))]), ["word"], declaredGate: true);
+        try
+        {
+            string Refresh(string digest, out int exit)
+            {
+                using var output = new StringWriter();
+                using var error = new StringWriter();
+                exit = SIL.Motif.Cli.Program.Run(["proposal", "trial", "--project", seed.Project, seed.Proposal, "--job", seed.Job,
+                    "--refresh-report", "--expect-declared-sets", digest, "--json"], output, error,
+                    new Dictionary<string, string?>(), (_, _) => { });
+                return error + output.ToString();
+            }
+            var wrong = Refresh("sha256:not-the-trial's", out var wrongExit);
+            Assert.NotEqual(0, wrongExit);
+            Assert.Contains("trial.declared-sets-mismatch", wrong, StringComparison.Ordinal);
+            var right = Refresh(DeclaredWordSets.Of([DeclaredWordSet.Of("gold", "gold", ["word"])]).Digest, out var rightExit);
+            Assert.True(rightExit == 0 || !right.Contains("trial.declared-sets-mismatch", StringComparison.Ordinal), right);
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    [Fact]
+    public void ATrialReceiptCarriesTheDeclaredSetsInItsDigest()
+    {
+        TrialReceipt Build(string word) => TrialReceiptFile.Build("proposal/p", "intent", "baseline", "job/j", new TrialExpectations([], []),
+            new ReadingDeltaCounts(1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0), "gate", [], [], [], [],
+            DeclaredWordSets.Of([DeclaredWordSet.Of("gold", "gold", [word])]));
+        var one = Build("a");
+        Assert.Equal(1, Assert.Single(one.DeclaredSets.Sets).Count);
+        Assert.NotEqual(one.ReceiptDigest, Build("b").ReceiptDigest);
+        Assert.Equal(DeclaredWordSet.Of("gold", "gold", ["b", "a", "A\u0301", "\u00C1"]).Sha256,
+            DeclaredWordSet.Of("gold", "gold", ["\u00C1", "a", "b"]).Sha256);
+    }
+
+    [Fact]
     public void TheDeclaredSetsEchoAndDigestCarryExpectedCappedWords()
     {
         var without = new SIL.Motif.Model.Receipts.TrialGateWaiver("report/1", "sha256:abc", []);
@@ -1130,7 +1180,7 @@ public sealed class TrialReviewArgvTests
     public void ATrialReceiptCarriesTheDeclaredCappedWordsInItsDigest()
     {
         TrialReceipt Build(string[] capped) => TrialReceiptFile.Build("proposal/p", "intent", "baseline", "job/j", new TrialExpectations([], []),
-            new ReadingDeltaCounts(1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0), "gate", [], [], [], capped);
+            new ReadingDeltaCounts(1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0), "gate", [], [], [], capped, DeclaredWordSets.Of([]));
         var plain = Build([]);
         var declared = Build(["word"]);
         Assert.Equal(["word"], declared.ExpectedCapped);

@@ -114,10 +114,10 @@ internal static class AutonomousTrialGate
     {
         waived = null;
         var key = ProjectWorkspaceKey.Compute(project);
-        string? jobId = null;
+        string? jobId = null, declaredSets = null;
         Refusal Refuse(string reason) => new(RefusalCodes.ApplyTrialGate, FailureReason.Refused,
             "Autonomous Apply requires the newest gating Trial of this Proposal revision and project state to have a green gate. " +
-            reason + " Run a fresh Trial with --wait, review its named losses and stopped words. If every loss is intended, declare " +
+            reason + (declaredSets is null ? "" : " The Trial gated declared sets " + declaredSets + ".") + " Run a fresh Trial with --wait, review its named losses and stopped words. If every loss is intended, declare " +
             "them with 'proposal trial --refresh-report --expect-loss <file>', which rebuilds the gate from the retained evidence " +
             "without a new parse and excuses only the words named.",
             new Dictionary<string, string> { ["proposalId"] = proposal.ProposalId.Value, ["jobId"] = jobId ?? "" });
@@ -151,6 +151,7 @@ internal static class AutonomousTrialGate
                 var read = new TrialReviewCommands(database).Read(new ReviewReadRequest(key, proposal.ProposalId.Value, JobId: job.JobId));
                 if (!read.Succeeded || read.Value is not AvailableTrialResult { Gate: { } gate } available)
                     return Refuse("The newest Trial has no retained gate verdict; older evidence cannot authorize this Apply.");
+                declaredSets = available.Report.DeclaredGate?.DeclaredSets.Summary();
                 if (available.Report.Pins.IntentDigest != proposal.IntentDigest ||
                     available.Report.Freshness.Relation != FreshnessRelation.Current)
                     return Refuse(NotCurrentReason(job, available.Report.Pins.IntentDigest != proposal.IntentDigest,
