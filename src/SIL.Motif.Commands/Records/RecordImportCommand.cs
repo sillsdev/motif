@@ -106,7 +106,7 @@ public static partial class RecordImportCommand
 
         var created = ProposalCommands.New(new(request.ProjectPath, MotifProductVersion.CurrentText, request.DraftName, "Record import"));
         if (!created.Succeeded) return CommandOutcome<RecordImportResponse>.Refused(created.Refusal!);
-        BeforeStage?.Invoke();
+        BeforeStage.Value?.Invoke();
         // The stage plans the file again against the project it reads and stages only if that is what was previewed.
         var staged = ProposalCommands.StageRecordImport(request.ProjectPath, request.DraftName,
             found.Plan.Export?.Base ?? "", cache =>
@@ -168,7 +168,7 @@ public static partial class RecordImportCommand
     }
 
     /// <summary>A test sets a one-element array here to count the record files its own call read; per call, so parallel collections do not mix counts.</summary>
-    internal static readonly AsyncLocal<int[]?> FileReads = new();
+    internal static readonly TestHook<int[]> FileReads = new();
 
     private static RecordFileRead ReadFile(ProjectRecordImporter importer, string text, bool guessOwn = false)
     {
@@ -249,18 +249,12 @@ public static partial class RecordImportCommand
         "The file plans a new record of a kind whose creation is not yet lowered to operations, so nothing was staged. Use the dry run to check the file.";
 
     /// <summary>Tests replace the pending scan to make the store unreadable, for their own async flow only.</summary>
-    internal static Func<string, Guid, CommandOutcome<PendingScan>>? PendingScanOverride
-    {
-        get => _pendingScanOverride.Value;
-        set => _pendingScanOverride.Value = value;
-    }
-
-    private static readonly AsyncLocal<Func<string, Guid, CommandOutcome<PendingScan>>?> _pendingScanOverride = new();
+    internal static readonly TestHook<Func<string, Guid, CommandOutcome<PendingScan>>> PendingScanOverride = new();
 
     /// <summary>The first open Draft or Proposal that names the entity id.</summary>
     private static CommandOutcome<PendingScan> ScanPending(string projectPath, Guid guid)
     {
-        if (PendingScanOverride is { } replaced) return replaced(projectPath, guid);
+        if (PendingScanOverride.Value is { } replaced) return replaced(projectPath, guid);
         var id = CanonicalId.FromGuid(guid).Value;
         return ProjectStoreCommand.ReadExisting(projectPath, CommandOutcome<PendingScan>.Success(new(null)), (database, _) =>
         {

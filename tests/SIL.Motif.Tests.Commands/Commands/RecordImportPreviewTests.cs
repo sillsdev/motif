@@ -22,7 +22,6 @@ public sealed class RecordImportPreviewTests(PristineProjectFixture pristine) : 
 
     public void Dispose()
     {
-        RecordImportCommand.BeforeStage = null;
         try { Directory.Delete(_folder, recursive: true); }
         catch (IOException) { }
     }
@@ -182,14 +181,14 @@ public sealed class RecordImportPreviewTests(PristineProjectFixture pristine) : 
     public void ProjectChangedBetweenThePreviewAndTheStageIsRefusedAndLeavesNoDraft()
     {
         var (project, file, entry) = Fixture();
-        RecordImportCommand.BeforeStage = () =>
+        using var racing = RecordImportCommand.BeforeStage.Set(() =>
         {
             using var cache = new FwDataProjectLoader().LoadScratchCache(project);
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(entry).SensesOS[1].Gloss
                     .set_String(cache.DefaultAnalWs, "changedlater"));
             new FwDataProjectLoader().Save(cache);
-        };
+        });
 
         var outcome = RecordImportCommand.Run(new(project, file, "import-raced", null, Limit: 25));
 
@@ -199,7 +198,7 @@ public sealed class RecordImportPreviewTests(PristineProjectFixture pristine) : 
         Assert.Equal(0, DraftCount(project));
 
         // The name is free, and the file made from the old state is now refused whole.
-        RecordImportCommand.BeforeStage = null;
+        racing.Dispose();
         var again = RecordImportCommand.Run(new(project, file, "import-raced", null, Limit: 25));
         Assert.Equal(RefusalCodes.RecordImportPlanRefused, again.Refusal!.Code);
         Assert.True(ProposalCommands.New(new(project, "0.1.0", "import-raced", "x")).Succeeded);
@@ -279,7 +278,7 @@ public sealed class RecordImportPreviewTests(PristineProjectFixture pristine) : 
     {
         var (project, file, entry) = Fixture();
         var draftsWhileStaging = -1;
-        RecordImportCommand.BeforeStage = () =>
+        using var racing = RecordImportCommand.BeforeStage.Set(() =>
         {
             draftsWhileStaging = DraftCount(project);
             using var cache = new FwDataProjectLoader().LoadScratchCache(project);
@@ -287,7 +286,7 @@ public sealed class RecordImportPreviewTests(PristineProjectFixture pristine) : 
                 cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(entry).SensesOS[1].Gloss
                     .set_String(cache.DefaultAnalWs, "changedlater"));
             new FwDataProjectLoader().Save(cache);
-        };
+        });
 
         var failed = RecordImportCommand.Run(new(project, file, "import-reuse", null, Limit: 25));
 
@@ -295,7 +294,7 @@ public sealed class RecordImportPreviewTests(PristineProjectFixture pristine) : 
         Assert.False(failed.Succeeded);
         Assert.DoesNotContain("draftNotDiscarded", failed.Refusal!.Facts.Keys);
         Assert.Equal(0, DraftCount(project));
-        RecordImportCommand.BeforeStage = null;
+        racing.Dispose();
         var made = ProposalCommands.New(new(project, "0.1.0", "import-reuse", "x"));
         Assert.True(made.Succeeded, made.Refusal?.Message);
         Assert.Equal(1, DraftCount(project));
@@ -306,8 +305,8 @@ public sealed class RecordImportPreviewTests(PristineProjectFixture pristine) : 
     {
         var (project, file, _) = Fixture();
         // The Draft is gone by the time the stage reads it, so the stage fails and the discard has nothing to remove.
-        RecordImportCommand.BeforeStage = () =>
-            Assert.True(ProposalCommands.DiscardNamedDraft(new(project, "0.1.0", "import-stuck", null)).Succeeded);
+        using var discarding = RecordImportCommand.BeforeStage.Set(() =>
+            Assert.True(ProposalCommands.DiscardNamedDraft(new(project, "0.1.0", "import-stuck", null)).Succeeded));
 
         var failed = RecordImportCommand.Run(new(project, file, "import-stuck", null, Limit: 25));
 

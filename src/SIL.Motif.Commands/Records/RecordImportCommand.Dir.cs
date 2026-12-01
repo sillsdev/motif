@@ -37,25 +37,16 @@ public static partial class RecordImportCommand
     private const string RefusedStatus = "refused";
 
     /// <summary>Tests lower the caps to try them at the limit and one over without making thousands of files, for their own async flow only.</summary>
-    internal static (int Files, int Operations)? CapsOverride
-    {
-        get => _capsOverride.Value;
-        set => _capsOverride.Value = value;
-    }
+    internal static readonly TestHook<ImportCaps> CapsOverride = new();
 
-    private static readonly AsyncLocal<(int Files, int Operations)?> _capsOverride = new();
+    /// <summary>The file and operation caps a test puts in place of the shipped ones.</summary>
+    internal sealed record ImportCaps(int Files, int Operations);
 
-    private static int MaxFiles => CapsOverride?.Files ?? RecordImportPaging.MaxFiles;
-    private static int MaxOperations => CapsOverride?.Operations ?? RecordImportPaging.MaxOperations;
+    private static int MaxFiles => CapsOverride.Value?.Files ?? RecordImportPaging.MaxFiles;
+    private static int MaxOperations => CapsOverride.Value?.Operations ?? RecordImportPaging.MaxOperations;
 
     /// <summary>Tests replace the file reader to make a file unreadable.</summary>
-    internal static Func<string, string>? FileReaderOverride
-    {
-        get => _fileReaderOverride.Value;
-        set => _fileReaderOverride.Value = value;
-    }
-
-    private static readonly AsyncLocal<Func<string, string>?> _fileReaderOverride = new();
+    internal static readonly TestHook<Func<string, string>> FileReaderOverride = new();
 
     /// <summary>One file of the folder as it was read.</summary>
     private sealed record DirInput(string Path, string FullPath, string? Text, string? Sha, string? ReadError);
@@ -241,7 +232,7 @@ public static partial class RecordImportCommand
 
         var created = ProposalCommands.New(new(request.ProjectPath, MotifProductVersion.CurrentText, draftName, "Record import"));
         if (!created.Succeeded) return CommandOutcome<RecordImportResponse>.Refused(created.Refusal!);
-        BeforeStage?.Invoke();
+        BeforeStage.Value?.Invoke();
         var written = found.Files.Where(file => file.Status is CreatedStatus or UpdatedStatus).ToList();
         var lexicon = written.Count > 0 && written.All(file => file.Kind == RecordImportProvenance.LexiconKind);
         var summary = ManifestJson(request, found);
@@ -316,7 +307,7 @@ public static partial class RecordImportCommand
     }
 
     /// <summary>A test sets a one-element array here to count the stages of its own call that planned the folder again to compare its digest; an unchanged project does not. Per call, so parallel collections do not mix counts.</summary>
-    internal static readonly AsyncLocal<int[]?> DigestReplans = new();
+    internal static readonly TestHook<int[]> DigestReplans = new();
 
     /// <summary>A hash of the saved project files a plan reads: data, writing systems, shared settings.</summary>
     private static string FingerprintOf(LcmCache cache)
@@ -721,7 +712,7 @@ public static partial class RecordImportCommand
     {
         try
         {
-            var text = FileReaderOverride is { } replaced ? replaced(full) : File.ReadAllText(full);
+            var text = FileReaderOverride.Value is { } replaced ? replaced(full) : File.ReadAllText(full);
             return new(relative, full, text, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant(), null);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException
@@ -739,7 +730,7 @@ public static partial class RecordImportCommand
     private static CommandOutcome<Dictionary<Guid, string>> ScanPendingMany(string projectPath, IReadOnlyList<Guid> guids)
     {
         var found = new Dictionary<Guid, string>();
-        if (PendingScanOverride is { } replaced)
+        if (PendingScanOverride.Value is { } replaced)
         {
             foreach (var guid in guids)
             {
