@@ -28,9 +28,11 @@ public sealed record ReviewSectionItem(string Section, ReviewRow Row, string? Se
 public sealed record StoredReviewReport(ReportView Summary, bool DetailAvailable, IReadOnlyList<string> InputReferences);
 
 /// <summary>Publishes immutable review summaries and complete detail indexes in one transaction.</summary>
-public sealed partial class ReviewReportRepository(MotifDatabase database)
+public sealed partial class ReviewReportRepository(MotifDatabase database, long detailBudget = ReviewReportRepository.DefaultDetailBudget)
 {
-    private const long Budget = 100_000_000;
+    /// <summary>Review detail bytes held before older detail of a proposal is released (never the newest report): 100 MB.</summary>
+    public const long DefaultDetailBudget = 100_000_000;
+    private readonly long _budget = detailBudget;
     private readonly MotifDatabase _database = database ?? throw new ArgumentNullException(nameof(database));
 
     internal (string? ReportId, string? ReportDigest) FindTrialReportBinding(string jobId, string projectKey, string proposalId)
@@ -72,15 +74,11 @@ public sealed partial class ReviewReportRepository(MotifDatabase database)
         var superseded = false;
         try
         {
-            var remaining = Budget - Math.Min(Budget, DetailBytesHeld(connection, transaction));
-            if (!released && publication.EstimatedDetailBytes > remaining &&
+            if (!released && publication.EstimatedDetailBytes > _budget - Math.Min(_budget, DetailBytesHeld(connection, transaction)) &&
                 ReviewReportRetention.Supersede(connection, transaction, publication.ProposalId,
                     DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture)))
-            {
                 superseded = true;
-                remaining = Budget - Math.Min(Budget, DetailBytesHeld(connection, transaction));
-            }
-            var available = !released && publication.EstimatedDetailBytes <= remaining;
+            var available = !released;
             var summary = publication.Summary with { ReportId = reportId.Value, ReportDigest = publication.ManifestDigest };
             var summaryJson = JsonSerializer.Serialize(summary, ReviewJson.Options);
             Execute(connection, transaction, "INSERT INTO ReviewReports (ReportId,ProjectKey,ProposalId,TrialJobId,ManifestDigest,SummaryJson,SummaryDigest,InputReferencesJson,DetailAvailable,DetailBytes,CreatedUtc) VALUES ($id,$project,$proposal,$job,$manifest,$summary,$hash,$refs,$available,0,$created);",
@@ -108,7 +106,7 @@ public sealed partial class ReviewReportRepository(MotifDatabase database)
                             item.Changed ?? (item.NewNoParse || item.NewApprovedLoss || item.NewlyAcceptedNegative ||
                                 item.ReadingLosses.Count > 0 ? true : null) }, ReviewJson.Options);
                     detailBytes = checked(detailBytes + Cost(item.CaseKey, item.WordKey, item.Word, item.WritingSystemId, facts));
-                    if (detailBytes > publication.EstimatedDetailBytes || detailBytes > remaining) { available = false; break; }
+                    if (detailBytes > publication.EstimatedDetailBytes) { available = false; break; }
                     Execute(connection, transaction, "INSERT INTO ReviewReportCases VALUES ($id,$case,$wordkey,$word,$ws,$wordSort,$wsSort,$facts);",
                         ("$id", reportId.Value), ("$case", item.CaseKey), ("$wordkey", item.WordKey),
                         ("$word", item.Word), ("$ws", item.WritingSystemId),
@@ -120,7 +118,7 @@ public sealed partial class ReviewReportRepository(MotifDatabase database)
                         cancellationToken.ThrowIfCancellationRequested();
                         var json = JsonSerializer.Serialize(membership, ReviewJson.Options);
                         detailBytes = checked(detailBytes + Cost(json));
-                        if (detailBytes > publication.EstimatedDetailBytes || detailBytes > remaining) { available = false; break; }
+                        if (detailBytes > publication.EstimatedDetailBytes) { available = false; break; }
                         Execute(connection, transaction, "INSERT INTO ReviewReportMemberships VALUES ($id,$case,$ordinal,$set,$role,$cell,$variant,$facts);",
                             ("$id", reportId.Value), ("$case", item.CaseKey), ("$ordinal", ordinal++),
                             ("$set", membership.SetId), ("$role", membership.Role), ("$cell", membership.CellId),
@@ -133,7 +131,7 @@ public sealed partial class ReviewReportRepository(MotifDatabase database)
                         cancellationToken.ThrowIfCancellationRequested();
                         var json = JsonSerializer.Serialize(reading, ReviewJson.Options);
                         detailBytes = checked(detailBytes + Cost(json));
-                        if (detailBytes > publication.EstimatedDetailBytes || detailBytes > remaining) { available = false; break; }
+                        if (detailBytes > publication.EstimatedDetailBytes) { available = false; break; }
                         Execute(connection, transaction, "INSERT INTO ReviewReportEvents VALUES ($id,$case,$ordinal,$facts);",
                             ("$id", reportId.Value), ("$case", item.CaseKey), ("$ordinal", ordinal++), ("$facts", json));
                     }
@@ -146,7 +144,7 @@ public sealed partial class ReviewReportRepository(MotifDatabase database)
                         var side = row is ReadingRow observed ? observed.Side : (Side?)null;
                         var json = JsonSerializer.Serialize(new { kind, digest, id, side }, ReviewJson.Options);
                         detailBytes = checked(detailBytes + Cost(json));
-                        if (detailBytes > publication.EstimatedDetailBytes || detailBytes > remaining) return false;
+                        if (detailBytes > publication.EstimatedDetailBytes) return false;
                         Execute(connection, transaction, "INSERT INTO ReviewReportEvents VALUES ($id,$case,$ordinal,$facts);",
                             ("$id", reportId.Value), ("$case", item.CaseKey), ("$ordinal", ordinal++), ("$facts", json));
                         return true;
@@ -181,7 +179,7 @@ public sealed partial class ReviewReportRepository(MotifDatabase database)
                         throw new ArgumentException("Unknown or duplicate retained review section.", nameof(publication));
                     var key = ReviewReportPages.SectionKey(section);
                     detailBytes = checked(detailBytes + Cost(key));
-                    if (detailBytes > publication.EstimatedDetailBytes || detailBytes > remaining) { available = false; break; }
+                    if (detailBytes > publication.EstimatedDetailBytes) { available = false; break; }
                     Execute(connection, transaction, "INSERT INTO ReviewReportEvents VALUES ($id,$case,-1,$facts);",
                         ("$id", reportId.Value), ("$case", key), ("$facts", "{}"));
                 }
@@ -196,7 +194,7 @@ public sealed partial class ReviewReportRepository(MotifDatabase database)
                             Sets = item.Row is WordRow word ? word.SetIds : [],
                             WorkPercent = item.Row is WordRow workWord ? workWord.Work.PercentChange : null }, ReviewJson.Options);
                         detailBytes = checked(detailBytes + Cost(json));
-                        if (detailBytes > publication.EstimatedDetailBytes || detailBytes > remaining) { available = false; break; }
+                        if (detailBytes > publication.EstimatedDetailBytes) { available = false; break; }
                         Execute(connection, transaction, "INSERT INTO ReviewReportEvents VALUES ($id,$case,$ordinal,$facts);",
                             ("$id", reportId.Value), ("$case", ReviewReportPages.SectionKey(item.Section)),
                             ("$ordinal", ordinal), ("$facts", json));
@@ -229,7 +227,7 @@ public sealed partial class ReviewReportRepository(MotifDatabase database)
                 summary = summary with { DetailAvailability = DetailAvailability.Unavailable, Page = null, Word = null, Trace = null,
                     Limitations = summary.Limitations.Concat([new Limitation(released ? ReviewReportRetention.ReleasedCode : "store-budget", [],
                         released ? "Report detail was released after the Proposal decision." :
-                            "Complete report detail did not fit the review budget when this Trial finished.", [])]).ToArray() };
+                            "Complete report detail exceeded its size estimate when this Trial finished.", [])]).ToArray() };
                 summaryJson = JsonSerializer.Serialize(summary, ReviewJson.Options);
                 Execute(connection, transaction, "UPDATE ReviewReports SET SummaryJson=$summary,SummaryDigest=$hash,DetailAvailable=0,DetailBytes=0 WHERE ReportId=$id;",
                     ("$summary", summaryJson), ("$hash", Hash(summaryJson)), ("$id", reportId.Value));

@@ -242,23 +242,20 @@ public sealed class ReviewReportRepositoryTests : IDisposable
     }
 
     [Fact]
-    public async Task BudgetRefusalDoesNotAdvertiseCompleteDetail()
+    public async Task NewestTrialStaysExportableWhenStoreIsOverBudget()
     {
-        var enumerated = false;
-        async IAsyncEnumerable<ReviewSectionItem> Rows()
-        {
-            enumerated = true;
-            await Task.Yield();
-            yield break;
-        }
-        var id = await _repository.PublishAsync(Publication("budget") with { EstimatedDetailBytes = 200_000_000,
-            AvailableSections = ["parser-work"], SectionItems = Rows() }, Cases(Case("a")), CancellationToken.None);
-        Assert.False(enumerated);
-        var result = _repository.ReadManifest(id)!;
-        Assert.False(result.DetailAvailable);
-        Assert.Equal(DetailAvailability.Unavailable, result.Summary.DetailAvailability);
-        Assert.Contains(result.Summary.Limitations, item => item.Code == "store-budget");
-        Assert.Null(result.Summary.Page);
+        var small = new ReviewReportRepository(_database, detailBudget: 1_000);
+        var first = await small.PublishAsync(Publication("first") with { EstimatedDetailBytes = 200_000 },
+            Cases(Case("a")), CancellationToken.None);
+        var second = await small.PublishAsync(Publication("second") with { EstimatedDetailBytes = 200_000 },
+            Cases(Case("a")), CancellationToken.None);
+        var old = small.ReadManifest(first)!;
+        Assert.False(old.DetailAvailable);
+        Assert.Contains(old.Summary.Limitations, item => item.Code == ReviewReportRetention.SupersededCode);
+        var newest = small.ReadManifest(second)!;
+        Assert.True(newest.DetailAvailable);
+        Assert.Equal(DetailAvailability.Available, newest.Summary.DetailAvailability);
+        Assert.DoesNotContain(newest.Summary.Limitations, item => item.Code == "store-budget");
     }
 
     [Fact]

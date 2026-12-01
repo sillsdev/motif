@@ -414,7 +414,7 @@ public sealed class TrialReviewArgvTests
     [InlineData(true, false)]
     [InlineData(false, true)]
     [InlineData(true, true)]
-    public void StoredLossNamesSurviveDetailBudgetAndKeepTheTrialsExpectedLosses(bool expected, bool incomplete)
+    public void StoredLossNamesSurviveALargeReportAndKeepTheTrialsExpectedLosses(bool expected, bool incomplete)
     {
         var words = Enumerable.Range(0, 5100).Select(index => "word-" + index.ToString("D4")).ToArray();
         var lost = words.Take(7).ToArray();
@@ -428,7 +428,7 @@ public sealed class TrialReviewArgvTests
             var read = TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job);
             Assert.True(read.Succeeded, read.Refusal?.Message);
             var waited = Assert.IsType<AvailableTrialResult>(read.Value);
-            Assert.Equal(DetailAvailability.Unavailable, waited.Report.DetailAvailability);
+            Assert.Equal(DetailAvailability.Available, waited.Report.DetailAvailability);
             Assert.Equal(7, waited.Gate!.LostWords);
             Assert.Equal(expected ? incomplete ? TrialGateState.Unmeasured : TrialGateState.Green : TrialGateState.Loss, waited.Gate.State);
             Assert.Equal(lost, expected ? waited.Gate.ExpectedLosses : waited.Gate.UnexpectedLosses);
@@ -933,7 +933,7 @@ public sealed class TrialReviewArgvTests
             var result = Assert.IsType<AvailableTrialResult>(read.Value);
             var held = attested && !reviewed;
             Assert.Equal(held ? TrialGateState.Unmeasured : TrialGateState.Green, result.Gate!.State);
-            if (count == 5100) Assert.Equal(DetailAvailability.Unavailable, result.Report.DetailAvailability);
+            if (count == 5100) Assert.Equal(DetailAvailability.Available, result.Report.DetailAvailability);
             var saved = TrialReviewReads.ReadStored(seed.Project, new ReviewReadRequest("", seed.Proposal));
             var available = Assert.IsType<AvailableTrialResult>(saved.Value);
             using var json = JsonDocument.Parse(JsonSerializer.Serialize(available, ReviewJson.Options));
@@ -996,7 +996,7 @@ public sealed class TrialReviewArgvTests
     [InlineData("capped", "work-limit")]
     [InlineData("memory-capped", "memory-limit")]
     [InlineData("skipped", null)]
-    public void AttributedStopsWithoutMorphologySurviveTheDetailBudget(string outcome, string? reason)
+    public void AttributedStopsWithoutMorphologySurviveALargeReport(string outcome, string? reason)
     {
         var words = Enumerable.Range(0, 5100).Select(index => "word-" + index.ToString("D4")).ToArray();
         var seed = SeedTrial(_ => (
@@ -1009,7 +1009,7 @@ public sealed class TrialReviewArgvTests
             var read = TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job);
             Assert.True(read.Succeeded, read.Refusal?.Message);
             var result = Assert.IsType<AvailableTrialResult>(read.Value);
-            Assert.Equal(DetailAvailability.Unavailable, result.Report.DetailAvailability);
+            Assert.Equal(DetailAvailability.Available, result.Report.DetailAvailability);
             var stopped = Assert.Single(result.Report.StoppedWords!);
             Assert.Equal(words[1], stopped.Word);
             Assert.Equal(outcome, stopped.Outcome);
