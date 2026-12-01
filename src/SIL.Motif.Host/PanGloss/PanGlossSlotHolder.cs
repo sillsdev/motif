@@ -1,0 +1,146 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text.Json;
+
+namespace SIL.Motif.Host.PanGloss;
+
+/// <summary>
+/// The one small record naming the process that holds the machine-wide PanGloss slots, kept beside the slot locks
+/// so a waiter can say who it is waiting for. The slots stay the truth; the record is only a label.
+/// </summary>
+/// <remarks>
+/// A crashed holder leaves its record behind. A record is stale, and ignored, when its pid is dead or when
+/// that pid's process started at a different time (the pid was reused).
+/// </remarks>
+internal sealed record PanGlossSlotHolder(
+    int Pid, DateTime ProcessStartUtc, string SourceSha, string Purpose, string ProjectPath, DateTime TakenUtc)
+{
+    /// <summary>The largest record read back; a bigger file is not one of ours.</summary>
+    internal const int MaxRecordBytes = 4096;
+
+    private const int MaxFieldLength = 260;
+    private static readonly TimeSpan StartTolerance = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// The record file for a slot set: beside the first slot's lock file on Unix, and in the machine-wide
+    /// ProgramData folder on Windows, where the slots are global and a per-user TEMP would hide the record.
+    /// </summary>
+    internal static string PathFor(IReadOnlyList<string> slotNames)
+    {
+        var lockPath = WorkerLockPaths.GetLockPath(slotNames[0], machineWide: true);
+        if (!OperatingSystem.IsWindows() ||
+            !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(WorkerLockPaths.TestLockNamespaceVariable)))
+            return lockPath + ".holder";
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+            "SIL", "Motif", Path.GetFileName(lockPath) + ".holder");
+    }
+
+    /// <summary>Records the current process as the holder. Nothing here may fail the work that holds the slots.</summary>
+    internal static void Record(string path, string purpose, string projectPath)
+    {
+        try
+        {
+            if (Path.GetDirectoryName(path) is { Length: > 0 } directory) Directory.CreateDirectory(directory);
+            ForCurrentProcess(purpose, projectPath, DateTime.UtcNow).Write(path);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
+            or System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            Trace.TraceWarning("PanGloss slot holder record not written: {0}", exception.Message);
+        }
+    }
+
+    /// <summary>Describes the current process as a holder for <paramref name="purpose"/>.</summary>
+    internal static PanGlossSlotHolder ForCurrentProcess(string purpose, string projectPath, DateTime nowUtc)
+    {
+        using var self = Process.GetCurrentProcess();
+        return new PanGlossSlotHolder(Environment.ProcessId, self.StartTime.ToUniversalTime(),
+            MotifProductVersion.BuildSourceSha ?? MotifProductVersion.CurrentText, purpose, projectPath, nowUtc);
+    }
+
+    /// <summary>Writes the record, replacing any earlier one. A failure to write never blocks the work.</summary>
+    internal void Write(string path)
+    {
+        try
+        {
+            var bounded = this with
+            {
+                SourceSha = Cap(SourceSha), Purpose = Cap(Purpose), ProjectPath = Cap(ProjectPath),
+            };
+            var temporary = path + "." + Environment.ProcessId + ".tmp";
+            File.WriteAllText(temporary, JsonSerializer.Serialize(bounded));
+            File.Move(temporary, path, overwrite: true);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Trace.TraceWarning("PanGloss slot holder record not written: {0}", exception.Message);
+        }
+    }
+
+    /// <summary>Deletes the record only if this process wrote it, so a successor's record survives.</summary>
+    internal static void Delete(string path, int pid)
+    {
+        try
+        {
+            if (Read(path, includeStale: true) is { } held && held.Pid != pid) return;
+            File.Delete(path);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Trace.TraceWarning("PanGloss slot holder record not deleted: {0}", exception.Message);
+        }
+    }
+
+    /// <summary>The live holder's record, or null when there is none, it is unreadable or it is stale.</summary>
+    internal static PanGlossSlotHolder? Read(string path, bool includeStale = false,
+        Func<int, DateTime?>? processStart = null)
+    {
+        try
+        {
+            var info = new FileInfo(path);
+            if (!info.Exists || info.Length > MaxRecordBytes) return null;
+            var record = JsonSerializer.Deserialize<PanGlossSlotHolder>(File.ReadAllText(path));
+            if (record is null || record.SourceSha is null || record.Purpose is null || record.ProjectPath is null)
+                return null;
+            return includeStale || !record.IsStale(processStart) ? record : null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Whether the recorded process is gone, or is a different process that reused its pid.</summary>
+    /// <param name="processStart">Where a process started, or null if it is not running; defaults to the real process table.</param>
+    internal bool IsStale(Func<int, DateTime?>? processStart = null)
+    {
+        var started = (processStart ?? ReadProcessStart)(Pid);
+        return started is null || (started.Value - ProcessStartUtc).Duration() > StartTolerance;
+    }
+
+    /// <summary>One line naming the holder, for a waiter's notice or refusal.</summary>
+    internal string Describe(DateTime nowUtc)
+    {
+        var held = nowUtc - TakenUtc;
+        var seconds = Math.Max(0, (long)held.TotalSeconds);
+        return string.Create(CultureInfo.InvariantCulture,
+            $"pid {Pid}, {Purpose}, project {ProjectPath}, motif {SourceSha}, held {seconds} s");
+    }
+
+    private static string Cap(string value) =>
+        value.Length <= MaxFieldLength ? value : value[..MaxFieldLength];
+
+    private static DateTime? ReadProcessStart(int pid)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(pid);
+            return process.HasExited ? null : process.StartTime.ToUniversalTime();
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException
+            or System.ComponentModel.Win32Exception or NotSupportedException)
+        {
+            return null;
+        }
+    }
+}

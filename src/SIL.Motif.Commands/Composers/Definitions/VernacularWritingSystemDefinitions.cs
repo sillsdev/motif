@@ -159,7 +159,8 @@ internal sealed class RewriteEnvironmentsDefinition : ComposerDefinition<Rewrite
     /// <inheritdoc />
     public override IntentShape Shape { get; } = IntentShape.Of(
         Field.Text("from", required: true),
-        Field.Text("to", required: true));
+        Field.Text("to", required: true),
+        Field.Ids("drop", IdRole.Opaque));
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
@@ -171,4 +172,8 @@ internal sealed class RewriteEnvironmentsDefinition : ComposerDefinition<Rewrite
     /// <inheritdoc />
     public override IReadOnlyList<OperationEnvelope> Lower(ComposeContext context, RewriteEnvironmentsIntent intent) =>
         RewriteEnvironmentsComposer.Build(context.Cache, intent);
+
+    /// <inheritdoc />
+    public override IReadOnlyList<ComposedRelatedObject>? RelatedObjects(LcmCache cache, RewriteEnvironmentsIntent intent) =>
+        intent.Drop is { Count: > 0 } && RewriteEnvironmentsComposer.DropCounts(cache, intent) is { Count: > 0 } counts ? counts : null;
 }
