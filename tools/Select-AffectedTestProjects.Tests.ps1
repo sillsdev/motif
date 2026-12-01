@@ -5,12 +5,12 @@ function Assert-True([bool] $Condition, [string] $Message) { if (-not $Condition
 
 # A small repository: Tests.A reaches Mid then Low, Tests.B reaches Other, none reaches Lonely.
 $root = Join-Path ([IO.Path]::GetTempPath()) ("MotifAffected-" + [guid]::NewGuid().ToString('N'))
-function New-Project([string] $Path, [string[]] $Reference = @(), [bool] $Test = $false) {
+function New-Project([string] $Path, [string[]] $Reference = @(), [bool] $Test = $false, [string] $Items = '') {
     $directory = Join-Path $root (Split-Path -Parent $Path)
     New-Item -ItemType Directory -Path $directory -Force | Out-Null
     $references = ($Reference | ForEach-Object { "<ProjectReference Include=""$_"" />" }) -join ''
     $flag = if ($Test) { '<IsTestProject>true</IsTestProject>' } else { '' }
-    Set-Content -LiteralPath (Join-Path $root $Path) "<Project><PropertyGroup>$flag</PropertyGroup><ItemGroup>$references</ItemGroup></Project>"
+    Set-Content -LiteralPath (Join-Path $root $Path) "<Project><PropertyGroup>$flag</PropertyGroup><ItemGroup>$references$Items</ItemGroup></Project>"
 }
 try {
     New-Project 'src/Low/Low.csproj'
@@ -19,8 +19,13 @@ try {
     New-Project 'src/Lonely/Lonely.csproj'
     New-Project 'tests/Tests.Support/Tests.Support.csproj'
     New-Project 'tests/Tests.A/Tests.A.csproj' @('..\..\src\Mid\Mid.csproj', '..\Tests.Support\Tests.Support.csproj') $true
+    $links = '<Compile Include="..\Tests.B\Fixtures\*.cs" Link="B\%(Filename)%(Extension)" />' +
+        '<EmbeddedResource Include="..\Tests.B\Fixtures\Why\*.json" LogicalName="Why.%(Filename)%(Extension)" />' +
+        '<None Include="$(MSBuildThisFileDirectory)..\..\src\Lonely\vectors.json" />' +
+        '<Content Include="$(NuGetPackageRoot)/pkg/file.dll" />' + '<Compile Include="Own\*.cs" />'
     New-Project 'tests/Tests.B/Tests.B.csproj' @('..\..\src\Other\Other.csproj') $true
-    Set-Content -LiteralPath (Join-Path $root 'Motif.sln') 'tests\Tests.A\Tests.A.csproj tests\Tests.B\Tests.B.csproj'
+    New-Project 'tests/Tests.C/Tests.C.csproj' @() $true $links
+    Set-Content -LiteralPath (Join-Path $root 'Motif.sln') 'tests\Tests.A\Tests.A.csproj tests\Tests.B\Tests.B.csproj tests\Tests.C\Tests.C.csproj'
 
     function Select-For([string[]] $Files) { & (Join-Path $PSScriptRoot 'Select-AffectedTestProjects.ps1') -RepoRoot $root -ChangedFile $Files 6>$null }
 
@@ -34,6 +39,18 @@ try {
     Assert-True (-not $d.All -and $d.Projects.Count -eq 0) 'A project no test references selects nothing.'
     $d = Select-For @('docs/readme-notes.md', 'src/Other/B.cs')
     Assert-True (($d.Projects -join ',') -ceq 'Tests.B') 'Prose must be ignored beside code.'
+
+    # Linked files select the linking project: a compiled glob, an embedded glob, a data file.
+    $d = Select-For @('tests/Tests.B/Fixtures/Helper.cs')
+    Assert-True (($d.Projects -join ',') -ceq 'Tests.B,Tests.C') "A linked Compile glob must select its consumer, got: $($d.Projects -join ',')"
+    $d = Select-For @('tests/Tests.B/Fixtures/Why/one.json')
+    Assert-True (($d.Projects -join ',') -ceq 'Tests.B,Tests.C') 'A linked EmbeddedResource glob must select its consumer.'
+    $d = Select-For @('src/Lonely/vectors.json')
+    Assert-True (($d.Projects -join ',') -ceq 'Tests.C') 'A linked None file must select its consumer.'
+    Assert-True (($d = Select-For @('tests/Tests.C/Own/x.cs')).Projects -join ',' -ceq 'Tests.C') 'A file inside the project is not a link.'
+    Set-Content -LiteralPath (Join-Path $root 'tests/Tests.C/Tests.C.csproj') '<Project><PropertyGroup><IsTestProject>true</IsTestProject></PropertyGroup><ItemGroup><Compile Include="$(Mystery)\x.cs" /></ItemGroup></Project>'
+    Assert-True ((Select-For @('src/Other/B.cs')).All) 'An Include that cannot be resolved must run everything.'
+    Set-Content -LiteralPath (Join-Path $root 'tests/Tests.C/Tests.C.csproj') '<Project><PropertyGroup><IsTestProject>true</IsTestProject></PropertyGroup></Project>'
 
     foreach ($all in 'tests/Tests.Support/Helper.cs', 'tests/Directory.Build.props', 'Directory.Build.props', 'build.ps1', 'tools/x.ps1',
         '.github/workflows/ci.yml', 'global.json', 'docs/adr/0001-x.md', 'profiles/data.json', 'src/Mid/Directory.Build.props', 'src/NoProject/loose.cs') {

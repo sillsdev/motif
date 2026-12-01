@@ -44,6 +44,7 @@ function Select-Affected {
     $prefix = $Root.TrimEnd('/', '\') + [IO.Path]::DirectorySeparatorChar
 
     # Every project in the repository, with its direct references.
+    $links = [System.Collections.Generic.List[object]]::new()
     $references = @{}
     $folders = @{}
     foreach ($file in Get-ChildItem -LiteralPath $Root -Filter '*.csproj' -File -Recurse |
@@ -55,6 +56,22 @@ function Select-Affected {
         }
         $references[$path] = @($targets)
         $folders[$file.DirectoryName + [IO.Path]::DirectorySeparatorChar] = $path
+        # Files linked in from outside the project folder (top-level items; items inside targets are build output).
+        $own = $file.DirectoryName + [IO.Path]::DirectorySeparatorChar
+        $itemNames = 'Compile', 'None', 'EmbeddedResource', 'Content', 'AdditionalFiles'
+        foreach ($node in $document.SelectNodes("/Project/ItemGroup/*[@Include]") | Where-Object { $itemNames -contains $_.LocalName }) {
+            foreach ($include in ([string] $node.Include) -split ';' | Where-Object { $_ }) {
+                $text = $include.Replace('$(MSBuildThisFileDirectory)', $own).Replace('\', '/')
+                # Package files live outside the repository.
+                if ($text.StartsWith('$(NuGetPackageRoot)') -or $text.StartsWith('$(Pkg')) { continue }
+                if ($text.Contains('$(') -or $text.Contains('@(')) { throw "cannot resolve the item Include '$include' in $path" }
+                $resolved = [IO.Path]::GetFullPath($(if ([IO.Path]::IsPathRooted($text)) { $text } else { Join-Path $own $text })).Replace('\', '/')
+                if ($resolved.StartsWith($own.Replace('\', '/'), [StringComparison]::Ordinal) -or
+                    -not $resolved.StartsWith($prefix.Replace('\', '/'), [StringComparison]::Ordinal)) { continue }
+                $pattern = '^' + ([regex]::Escape($resolved.Substring($prefix.Length)) -replace '\\\*\\\*', '.*' -replace '\\\*', '[^/]*' -replace '\\\?', '[^/]') + '$'
+                $links.Add([pscustomobject]@{ Consumer = $path; Pattern = $pattern })
+            }
+        }
     }
 
     # The test projects test.ps1 runs: IsTestProject under tests/ and listed in Motif.sln.
@@ -97,6 +114,7 @@ function Select-Affected {
         }
         if ($relative -match '(^|/)(Directory\.[^/]+|global\.json|nuget\.config)$') { return & $everything "$relative changes the build" }
         [void] $changedProjects.Add($owner)
+        foreach ($link in $links) { if ($relative -match $link.Pattern) { [void] $changedProjects.Add($link.Consumer) } }
     }
 
     # Reverse closure: the test projects that reach a changed project through references.
