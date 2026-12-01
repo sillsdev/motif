@@ -28,6 +28,10 @@ A word type that already stands as the row asks is left alone, and evidence it d
 
 `--dry-run` reports the counts a real run would give and writes nothing. The text output gives the counts of added, replaced, unchanged and refused rows and the first refusals. `--json` gives the response as one object. `--format json` prints one JSON object per row, then a last object with the counts. The exit code is non-zero when rows were refused and nothing was written.
 
+## Lanes and agents
+
+An agent can call this on the command line and as the MCP tool `motif_wordform_dispose_from_file`, with the same fields: `file_path` (a path the server reads, not inline rows), `input_format`, `replace`, `dry_run`, `skip_refused`, `all_rows` and `recorded_by`. Every row still needs evidence. `--by <name>` (`recorded_by`) records the lane or agent that made the call, and the recorder is recorded in each row's history. Run `--dry-run` first.
+
 ## Related commands
 
 - [Give word types a disposition](cmd:wordform%20dispose) records a few forms given on the command line.
