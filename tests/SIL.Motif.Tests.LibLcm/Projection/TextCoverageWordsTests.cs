@@ -151,6 +151,8 @@ public sealed class TextCoverageWordsTests(PristineProjectFixture pristine)
         var script = services.WritingSystems.VernacularWritingSystems.First(ws => ws.Handle != cache.DefaultVernWs);
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
+            services.WritingSystems.DefaultVernacularWritingSystem.Script = new SIL.WritingSystems.ScriptSubtag("Latn");
+            script.Script = new SIL.WritingSystems.ScriptSubtag("Taml");
             Wordform(cache, "first", vernacular: true).Form.set_String(script.Handle, "\u0BA4\u0BAE\u0BBF\u0BB4\u0BCD");
             Wordform(cache, "second", vernacular: true).Form.set_String(script.Handle, "\u0BA4\u0BAE\u0BBF\u0BB4\u0BCD");
         });
