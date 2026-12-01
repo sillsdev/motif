@@ -14,20 +14,57 @@ namespace SIL.Motif.Worker.Store;
 /// <param name="BytesKept">The bytes the three families hold afterwards.</param>
 /// <param name="UnreadableStores">Live stores whose references could not be read, which blocks the removal of unowned entries.</param>
 /// <param name="Failures">Entries that could not be removed, with the reason.</param>
+/// <param name="OverBudget">
+/// The families (<c>assessment-sources</c>, <c>assessment-runs</c>, <c>baselines</c>) or <c>total</c> still over their
+/// budget after the sweep because what is left is referenced, in use, recent or one of the newest few.
+/// </param>
 /// <param name="Kept">
 /// The entries kept, counted by reason: <c>referenced</c> by a live store, <c>unaccounted</c> while a store or Known
 /// project could not be read, <c>recent</c> (younger than the minimum age), <c>withinBudget</c>, <c>inUse</c> while
-/// a parse reads the shared sources, or <c>failed</c>.
+/// a parse reads the shared sources, <c>newest</c> (one of the newest few of its family, kept whatever the budget), or
+/// <c>failed</c>.
 /// </param>
 public sealed record UserDataSweepResult(int RunsRemoved, int SourcesRemoved, int BaselinesRemoved,
     int ProjectsForgotten, long BytesRemoved, long BytesKept, int UnreadableStores, IReadOnlyList<string> Failures,
-    IReadOnlyDictionary<string, int>? Kept = null);
+    IReadOnlyDictionary<string, int>? Kept = null, IReadOnlyList<string>? OverBudget = null);
 
 /// <summary>Tunes <see cref="UserDataSweep"/>; the defaults are what the worker uses.</summary>
 public sealed record UserDataSweepOptions
 {
     /// <summary>The bytes the run, source and Baseline families may hold together: 5 GB.</summary>
     public long BudgetBytes { get; init; } = 5L * 1024 * 1024 * 1024;
+
+    /// <summary>The bytes the retained Assessment source copies may hold: 3 GB.</summary>
+    public long SourcesBudgetBytes { get; init; } = 3L * 1024 * 1024 * 1024;
+
+    /// <summary>The bytes the Assessment run directories may hold: 1 GB.</summary>
+    public long RunsBudgetBytes { get; init; } = 1L * 1024 * 1024 * 1024;
+
+    /// <summary>
+    /// How many of the most recently used entries of each family the budget never removes, referenced or not.
+    /// </summary>
+    public int KeepNewest { get; init; } = 3;
+
+    /// <summary>
+    /// The options a runner uses: the defaults, with <c>MOTIF_ASSESSMENT_SOURCES_MAX_BYTES</c>,
+    /// <c>MOTIF_ASSESSMENT_RUNS_MAX_BYTES</c> and <c>MOTIF_ASSESSMENT_KEEP_NEWEST</c> overriding a budget or the
+    /// floor when set to a non-negative integer.
+    /// </summary>
+    public static UserDataSweepOptions FromEnvironment(Func<string, string?>? read = null)
+    {
+        read ??= Environment.GetEnvironmentVariable;
+        var defaults = new UserDataSweepOptions();
+        return defaults with
+        {
+            SourcesBudgetBytes = Read("MOTIF_ASSESSMENT_SOURCES_MAX_BYTES", defaults.SourcesBudgetBytes),
+            RunsBudgetBytes = Read("MOTIF_ASSESSMENT_RUNS_MAX_BYTES", defaults.RunsBudgetBytes),
+            KeepNewest = (int)Math.Min(int.MaxValue, Read("MOTIF_ASSESSMENT_KEEP_NEWEST", defaults.KeepNewest)),
+        };
+
+        long Read(string name, long fallback) =>
+            long.TryParse(read(name), System.Globalization.NumberStyles.None, CultureInfo.InvariantCulture, out var value)
+                ? value : fallback;
+    }
 
     /// <summary>The age below which an unreferenced run is left alone, because a writer may not have recorded it yet.</summary>
     public TimeSpan MinimumAge { get; init; } = TimeSpan.FromDays(7);
@@ -105,7 +142,8 @@ public sealed class UserDataSweep
             using var machine = MachineDatabase.Open(root);
             return new UserDataSweep(root, new KnownProjectRegistry(machine), options: new UserDataSweepOptions
             {
-                BudgetBytes = 0, BudgetMinimumAge = minimumAge,
+                BudgetBytes = 0, SourcesBudgetBytes = 0, RunsBudgetBytes = 0, KeepNewest = 0,
+                BudgetMinimumAge = minimumAge,
             }, alsoLive: [storePath]).Sweep(cancellationToken);
         }
         catch (OperationCanceledException)
@@ -220,6 +258,14 @@ public sealed class UserDataSweep
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
         var remaining = entries.Sum(entry => entry.Bytes);
         var ordered = removable.OrderBy(entry => entry.LastWriteUtc).ToList();
+        var familyBytes = entries.GroupBy(entry => entry.Family).ToDictionary(group => group.Key, group => group.Sum(e => e.Bytes));
+        // The newest few of each family, by last use, are never traded for space.
+        var newest = new HashSet<Entry>();
+        foreach (var group in entries.GroupBy(entry => entry.Family))
+            foreach (var entry in group.OrderByDescending(entry => entry.LastWriteUtc).Take(_options.KeepNewest))
+                newest.Add(entry);
+        bool NeedsRoom(Entry entry) => remaining > _options.BudgetBytes ||
+            familyBytes.GetValueOrDefault(entry.Family) > FamilyBudget(entry.Family);
         var removedSet = new HashSet<Entry>();
         // One exclusive source lease covers every source removal, so the stores are reread once, not per source.
         WorkerMutexOwner? sourceLease = null;
@@ -234,7 +280,8 @@ public sealed class UserDataSweep
             foreach (var entry in ordered.Where(entry => !removedSet.Contains(entry) &&
                          now - entry.LastWriteUtc >= _options.BudgetMinimumAge))
             {
-                if (remaining <= _options.BudgetBytes) break;
+                if (!NeedsRoom(entry)) continue;
+                if (newest.Contains(entry)) { keptBy[entry] = "newest"; continue; }
                 Remove(entry);
             }
         }
@@ -247,12 +294,20 @@ public sealed class UserDataSweep
         foreach (var entry in entries.Where(entry => !removedSet.Contains(entry)))
         {
             var reason = keptBy[entry];
+            if (reason == "withinBudget" && newest.Contains(entry)) reason = "newest";
             if (reason == "withinBudget" && now - entry.LastWriteUtc < _options.BudgetMinimumAge) reason = "recent";
             kept[reason] = kept.GetValueOrDefault(reason) + 1;
         }
         return new UserDataSweepResult(counts.GetValueOrDefault("assessment-runs"),
             counts.GetValueOrDefault("assessment-sources"), counts.GetValueOrDefault("baselines"), forgotten,
-            removedBytes, remaining, unreadable, failures, kept);
+            removedBytes, remaining, unreadable, failures, kept, OverBudgetFamilies());
+
+        List<string> OverBudgetFamilies()
+        {
+            var over = Families.Where(family => familyBytes.GetValueOrDefault(family) > FamilyBudget(family)).ToList();
+            if (remaining > _options.BudgetBytes) over.Add("total");
+            return over;
+        }
 
         void Remove(Entry entry)
         {
@@ -281,6 +336,7 @@ public sealed class UserDataSweep
                     if (File.Exists(sidecar)) File.Delete(sidecar);
                 removedBytes += entry.Bytes;
                 remaining -= entry.Bytes;
+                familyBytes[entry.Family] -= entry.Bytes;
                 counts[entry.Family] = counts.GetValueOrDefault(entry.Family) + 1;
                 removedSet.Add(entry);
             }
@@ -324,6 +380,13 @@ public sealed class UserDataSweep
             sourceTokens = currentTokens;
         }
     }
+
+    private long FamilyBudget(string family) => family switch
+    {
+        "assessment-sources" => _options.SourcesBudgetBytes,
+        "assessment-runs" => _options.RunsBudgetBytes,
+        _ => long.MaxValue,
+    };
 
     private string MissingMarker(string workspaceKey) => Path.Combine(_root, "missing-projects",
         string.Concat(workspaceKey.Select(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' ? c : '_')));

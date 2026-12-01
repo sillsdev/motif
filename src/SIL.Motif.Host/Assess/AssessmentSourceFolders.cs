@@ -40,6 +40,7 @@ public static class AssessmentSourceFolders
         if (Directory.Exists(folder))
         {
             Verify(destination, digest);
+            Touch(folder);
             return destination;
         }
 
@@ -59,6 +60,16 @@ public static class AssessmentSourceFolders
         {
             if (Directory.Exists(temporary)) Directory.Delete(temporary, recursive: true);
         }
+    }
+
+    /// <summary>
+    /// Records a use: the folder's last-write time is its last-use time, which the worker's retention reads to
+    /// evict the least recently used copy first. A folder that cannot be touched keeps its older time.
+    /// </summary>
+    public static void Touch(string folder)
+    {
+        try { Directory.SetLastWriteTimeUtc(folder, DateTime.UtcNow); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
     }
 
     /// <summary>Throws unless the folder holding <paramref name="fwDataPath"/> still has the recorded identity.</summary>

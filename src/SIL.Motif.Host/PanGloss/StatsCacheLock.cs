@@ -17,15 +17,18 @@ public static class StatsCacheLock
     public static WorkerMutexOwner AcquireForFile(string path, CancellationToken cancellationToken = default)
     {
         var directory = new DirectoryInfo(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        DirectoryInfo? used = null;
         for (var current = directory; current.Parent is not null; current = current.Parent)
             if (string.Equals(current.Parent.Name, "assessment-runs", StringComparison.OrdinalIgnoreCase))
             {
                 directory = current;
+                used = current;
                 break;
             }
             else if (string.Equals(current.Parent.Name, "assessment-sources", StringComparison.OrdinalIgnoreCase))
             {
                 directory = current.Parent;
+                used = current;
                 break;
             }
         var owner = string.Equals(directory.Name, "assessment-sources", StringComparison.OrdinalIgnoreCase)
@@ -37,6 +40,8 @@ public static class StatsCacheLock
                 cancellationToken.ThrowIfCancellationRequested();
                 cancellationToken.WaitHandle.WaitOne(RetryInterval);
             }
+            // A read is a use: retention evicts the least recently used entry first.
+            if (used is not null) Assess.AssessmentSourceFolders.Touch(used.FullName);
             return owner;
         }
         catch
