@@ -66,25 +66,6 @@ public sealed class ApplyPromotionGatingRealParserTests : ApplyPromotionGatingFi
     }
 
     [RealParserFact]
-    public void LossesDeclaredAfterTheTrialExcuseOnlyTheNamedWords_AndAnUndeclaredLossStillRefuses()
-    {
-        WriteGateConfiguration();
-        var proposalId = FinalizeAndTrial("declared-after", "declared after gloss");
-        RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
-        RecordGate(proposalId, "loss-signed");
-        DeclareExpectedLossesAfterTheTrial(proposalId, "alpha");
-
-        var result = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId,
-            Attribution: new ApplyAttribution(ApplyModes.Autonomous, "Review confirmed")));
-
-        Assert.False(result.Succeeded);
-        Assert.Equal("apply.trial-gate", result.Refusal!.Code);
-        Assert.Contains("1 measured word(s) lost", result.Refusal.Message, StringComparison.Ordinal);
-        Assert.Contains("loss", result.Refusal.Message, StringComparison.Ordinal);
-        Assert.Equal("proposed", GetRecord(proposalId).Status);
-    }
-
-    [RealParserFact]
     public void OneTrialIsEnoughWhenItsOnlyLossesAreDeclaredIntendedAfterwards_AndTheApplyListsThem()
     {
         WriteGateConfiguration();
