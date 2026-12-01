@@ -18,7 +18,7 @@ internal sealed class StripVariantSensesDefinition : ComposerDefinition<StripVar
             Field.Id("entry", IdRole.Target, required: true),
             Field.Id("component", IdRole.Reference)), required: true, many: true));
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_strip_variant_senses");
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_strip_variant_senses");
     public override StripVariantSensesIntent Parse(JsonElement authored) => StripVariantSensesIntentParser.Parse(authored);
     public override IReadOnlyList<OperationEnvelope> Lower(ComposeContext context, StripVariantSensesIntent intent) =>
         StripVariantSensesComposer.Build(context.Cache, intent, context.MintId);

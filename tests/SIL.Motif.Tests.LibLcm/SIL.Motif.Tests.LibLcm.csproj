@@ -28,7 +28,6 @@
   <ItemGroup>
     <Compile Include="..\..\tools\GrammarDataHygiene\grammar-data-hygiene.cs" Link="GrammarDataHygiene\grammar-data-hygiene.cs" />
     <None Include="Parser\Fixtures\*" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="Texts\Fixtures\*" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\evals\test-grammars.lock.json" Link="test-grammars.lock.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

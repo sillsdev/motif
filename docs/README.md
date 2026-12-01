@@ -8,7 +8,7 @@ Start with [Motif's Help](../src/SIL.Motif.Help/Content/en/guide/what-is-motif.m
 
 ## Consultants and agents
 
-The [plugin](../plugin/) guides connected assistants. The [agent guide](../src/SIL.Motif.Help/Content/en/guide/agents/start-here.md) covers [output and exit codes](../src/SIL.Motif.Help/Content/en/guide/agents/output-and-exit-codes.md) and [jobs](../src/SIL.Motif.Help/Content/en/guide/agents/work-with-jobs.md). The [CLI API](cli-api.md) and the [call log](call-log.md), which records every CLI and MCP call, describe the command surface. [Handoff formats](handoff/) describe what a Handoff writes.
+The [plugin](../plugin/) guides connected assistants. The [agent guide](../src/SIL.Motif.Help/Content/en/guide/agents/start-here.md) covers [output and exit codes](../src/SIL.Motif.Help/Content/en/guide/agents/output-and-exit-codes.md) and [jobs](../src/SIL.Motif.Help/Content/en/guide/agents/work-with-jobs.md). The [CLI API](cli-api.md) and the [call log](call-log.md), which records every CLI and MCP call, describe the command surface. The [format documents](handoff/) describe the trace and grammar-health files.
 
 ## Developers
 

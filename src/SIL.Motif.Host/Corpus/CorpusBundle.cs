@@ -10,7 +10,7 @@ namespace SIL.Motif.Host.Corpus;
 public sealed record BundleEntry(DocumentSource Source, DocumentMetadata Metadata);
 
 /// <summary>
-/// The handoff format: what an external fetching tool writes, and Motif reads.
+/// The bundle format: what an external fetching tool writes, and Motif reads.
 /// </summary>
 /// <remarks>
 /// <para>

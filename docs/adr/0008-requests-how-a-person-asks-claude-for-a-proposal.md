@@ -31,8 +31,7 @@ in the sidebar badge.
 Every MCP result, success or refusal, appends one line when a Request is open and adds `openRequestsCount`
 to structured content. Server instructions tell the assistant to list Requests before drafting. The
 **Work on Open Requests** MCP prompt starts work; Proposal creation accepts an optional Request link
-(`request_id` on the separate `motif_start_proposal` rendering). Handoff adds `requests.json` and an
-orientation line in `handoff.md`. The shared agent API of
+(`request_id` on the separate `motif_start_proposal` rendering). The shared agent API of
 [ADR 0009](0009-assistants-reach-motif-through-one-agent-api.md) retains these capabilities under its
 catalog renderings; a transport change does not change Request meaning.
 

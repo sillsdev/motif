@@ -36,7 +36,7 @@ public sealed class WhyThisAnalysisTests
             Fake.CurrentBaselineCompletesWith(new CurrentBaselineResponse(Token, DateTimeOffset.UtcNow, false));
             var selection = new SelectionViewModel(Fake);
             Context = new WorkspaceContext(selection, new AssessViewModel(Fake, selection), new ChangesViewModel(Fake), Fake,
-                new NoFolderPicker(), new NoDragSource(), new BaselineViewModel(Fake), clipboard: Clipboard,
+                new BaselineViewModel(Fake), clipboard: Clipboard,
                 uriLauncher: Launcher, tryWordSessions: Fake.TryWordSessionsFake);
             Context.Diagnostics = diagnostics;
         }
@@ -53,17 +53,7 @@ public sealed class WhyThisAnalysisTests
     internal static readonly BaselineToken Token = new(
         "project-1", "sha256:" + new string('a', 64), "1", "2026-09-05T11:02:00Z", "sha256:" + new string('b', 64));
 
-    private sealed class NoFolderPicker : IHandoffFolderPicker
-    {
-        public Task<string?> PickFolderAsync(CancellationToken cancellationToken = default) => Task.FromResult<string?>(null);
-    }
 
-    private sealed class NoDragSource : IFileDragSource
-    {
-        public Task<Avalonia.Input.DragDropEffects> StartDragAsync(
-            Avalonia.Input.PointerPressedEventArgs trigger, IReadOnlyList<string> filePaths,
-            Avalonia.Input.DragDropEffects allowedEffects) => Task.FromResult(Avalonia.Input.DragDropEffects.None);
-    }
 
     internal sealed class RecordingClipboard : IClipboard
     {

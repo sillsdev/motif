@@ -85,7 +85,7 @@ class BoundaryTests(unittest.TestCase):
             self.assertNotIn("OPENAI_API_KEY", result)
             self.assertNotIn("MOTIF_TEST_GRAMMARS", result)
             self.assertNotIn("SSH_AUTH_SOCK", result)
-            self.assertEqual("/session/state/choice.json", result["MOTIF_ADVANCED_AI_MODE_PATH"])
+            self.assertNotIn("MOTIF_ADVANCED_AI_MODE_PATH", result)
 
     def test_mounts_are_explicit_and_namespaces_private(self):
         with tempfile.TemporaryDirectory() as root:

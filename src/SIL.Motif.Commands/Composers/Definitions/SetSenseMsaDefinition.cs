@@ -24,7 +24,7 @@ internal sealed class SetSenseMsaDefinition : ComposerDefinition<SetSenseMsaInte
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_set_sense_msa");
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_set_sense_msa");
 
     /// <inheritdoc />
     public override SetSenseMsaIntent Parse(JsonElement authored) => SetSenseMsaIntentParser.Parse(authored);

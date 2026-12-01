@@ -226,7 +226,7 @@ public sealed partial class AssessViewModel : CommandRunViewModel<AssessCommandR
         return _commandClient.BeginUsageAction("assess", [.. shapes]);
     }
 
-    /// <summary>When the last Assessment finished, so an older Handoff can say it is out of date.</summary>
+    /// <summary>When the last Assessment finished.</summary>
     [ObservableProperty]
     private DateTimeOffset? _completedAt;
 

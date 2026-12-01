@@ -25,7 +25,7 @@ internal sealed class AddPhonologicalFeatureValueDefinition : ComposerDefinition
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_add_phonological_feature_value");
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_add_phonological_feature_value");
 
     /// <inheritdoc />
     public override AddPhonologicalFeatureValueIntent Parse(JsonElement authored) => AddPhonologicalFeatureValueIntentParser.Parse(authored);

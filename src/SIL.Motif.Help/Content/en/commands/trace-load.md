@@ -13,4 +13,3 @@ Add `--json` to get the typed response, including its shared `reading` and recor
 ## Related commands
 
 - [Trace a word](cmd:trace) runs PanGloss against a project's current Baseline.
-- [Prepare an AI Handoff](cmd:handoff) includes a selected word's trace with its summary.

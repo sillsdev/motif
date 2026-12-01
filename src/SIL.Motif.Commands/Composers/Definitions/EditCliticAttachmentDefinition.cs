@@ -16,7 +16,7 @@ internal sealed class EditCliticAttachmentDefinition : ComposerDefinition<EditCl
         Field.Ids("expectedCategories", required: true),
         Field.Ids("categories", required: true));
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_edit_clitic_attachment");
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_edit_clitic_attachment");
     public override EditCliticAttachmentIntent Parse(JsonElement authored) => EditCliticAttachmentIntentParser.Parse(authored);
     public override IReadOnlyList<OperationEnvelope> Lower(ComposeContext context, EditCliticAttachmentIntent intent) =>
         EditCliticAttachmentComposer.Build(context.Cache, intent);

@@ -11,7 +11,7 @@ public sealed class ActivityEffectivenessTests
     private static ServerContext Context(ActivityLog log) => new(
         Path.Combine(Path.GetTempPath(), "no-such-motif-project.fwdata"), "1.0",
         new SIL.Motif.Commands.NoRunnerLauncher(new SIL.Motif.Commands.JobRunnerLaunchOptions("root", null)),
-        log, ToolProfile.Builtin, TextWriter.Null, advancedAiModeEnabled: true);
+        log, ToolProfile.Builtin, TextWriter.Null);
 
     private static Dictionary<string, JsonElement> Args(params (string Name, object Value)[] arguments) =>
         arguments.ToDictionary(pair => pair.Name, pair => JsonSerializer.SerializeToElement(pair.Value));

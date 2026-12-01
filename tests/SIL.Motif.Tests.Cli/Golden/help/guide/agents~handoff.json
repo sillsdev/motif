@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "agents/handoff",
-  "slug": "agents/handoff",
-  "title": "Reading a Handoff",
-  "description": "Start with handoff.md for the included files and reading examples; use the separate pastedHeader text for the prepared chat prompt.",
-  "url": "https://motif-docs.pages.dev/guide/agents/handoff/"
-}

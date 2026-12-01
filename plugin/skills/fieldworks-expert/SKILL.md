@@ -41,5 +41,5 @@ An unavailable URL leaves that detail unresolved, not permission to invent a men
 Do not answer why parsing is wrong, missing, ambiguous or slow here: load
 `motif:fieldworks-parsing-expert`. Do not answer whether an analysis serves a linguistic need here:
 load `motif:linguistic-consultant`. When changing a project, load `motif:motif-workflow`; it owns
-Motif tool use. If that skill or its tools are unavailable, explain that Advanced AI mode supplies
-the connection and leave the requested change pending. This skill performs lookup only.
+Motif tool use. If that skill or its tools are unavailable, explain that the Motif MCP connection supplies
+the tools and leave the requested change pending. This skill performs lookup only.

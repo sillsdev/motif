@@ -7,6 +7,6 @@
   "usage": [
     "Usage: motif parsimony dispose --project \u003Cfwdata\u003E --report \u003CreportId\u003E --finding \u003CfindingId\u003E --disposition keep|fix|ask|defer --record-type \u003CportableId\u003E --draft \u003Cname\u003E [--reason \u003Ctext\u003E] [--question \u003Ctext\u003E] [--json]"
   ],
-  "surface": "AdvancedAi",
+  "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/parsimony-dispose/"
 }

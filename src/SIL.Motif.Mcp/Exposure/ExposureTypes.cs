@@ -2,8 +2,8 @@ using SIL.Motif.Commands.Catalog;
 
 namespace SIL.Motif.Mcp.Exposure;
 
-/// <summary>What the person has switched on, and which tool profile the server was started with.</summary>
-/// <param name="Surfaces">The command surfaces the person opted into, which includes Advanced AI mode.</param>
+/// <summary>What the process has switched on, and which tool profile the server was started with.</summary>
+/// <param name="Surfaces">The command surfaces the process has switched on (Developer and Autonomous).</param>
 /// <param name="Profile">The tool profile that selects, renames and describes the tools.</param>
 internal sealed record ExposureSettings(CommandSurfacePolicy Surfaces, ToolProfile Profile);
 

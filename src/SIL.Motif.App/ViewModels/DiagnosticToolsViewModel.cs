@@ -10,7 +10,7 @@ namespace SIL.Motif.App.ViewModels;
 public sealed record OpenedDiagnostic(TraceWordViewModel Trace, WindowRefusal? Refusal);
 
 /// <summary>
-/// The diagnostic tools beside one trace: copy its JSON or the instructions for a chat model, save its JSON,
+/// The diagnostic tools beside one trace: copy its JSON, save its JSON,
 /// or open a saved diagnostic. A failure shows as <see cref="Error"/> beside the trace; a diagnostic opened
 /// here is announced through <see cref="DiagnosticOpened"/> for the view to present in a window of its own.
 /// </summary>
@@ -20,16 +20,6 @@ public sealed record OpenedDiagnostic(TraceWordViewModel Trace, WindowRefusal? R
 /// </remarks>
 public sealed partial class DiagnosticToolsViewModel : ObservableObject
 {
-    /// <summary>Where a chat model reads how a saved diagnostic is laid out.</summary>
-    public const string FormatGuide =
-        "https://github.com/sillsdev/motif/blob/main/docs/handoff/trace-diagnostic-format.md";
-
-    /// <summary>The evidence-handling instructions copied beside a trace.</summary>
-    public const string ChatInstructions =
-        "Interpret this saved Motif diagnostic as recorded evidence. Read analyses before attempts, keep parser order, " +
-        "treat incomplete search as incomplete even with a success, do not infer trace completion from a clean exit, " +
-        "and label category counts aggregate rather than step timing. Format guide: " + FormatGuide;
-
     private readonly IClipboard _clipboard;
     private readonly IDiagnosticFilePicker _files;
 
@@ -83,9 +73,6 @@ public sealed partial class DiagnosticToolsViewModel : ObservableObject
     /// <summary>Copies the trace's full diagnostic JSON.</summary>
     public Task CopyJsonAsync() => CopyAsync(Trace.DiagnosticJson, "Motif could not copy the diagnostic.");
 
-    /// <summary>Copies instructions, a summary, and the original trace diagnostic for a chat.</summary>
-    public Task CopyInstructionsAsync() => CopyAsync(BuildChatText(), "Motif could not copy the instructions.");
-
     /// <summary>Asks where to save the trace's diagnostic JSON and writes it there; a cancelled dialog writes nothing.</summary>
     public async Task SaveAsync()
     {
@@ -122,21 +109,6 @@ public sealed partial class DiagnosticToolsViewModel : ObservableObject
         {
             Error = NotWritten(failure, exception);
         }
-    }
-
-    private string BuildChatText()
-    {
-        var summary = string.IsNullOrWhiteSpace(Trace.SummaryText) ? "Not recorded." : Trace.SummaryText;
-        var completion = Trace.Result?.SearchCompletion switch
-        {
-            TraceSearchCompletion.InvalidShape => "not run (invalid shape recorded)",
-            TraceSearchCompletion.Incomplete =>
-                $"incomplete{(string.IsNullOrWhiteSpace(Trace.Result.StopReason) ? "; reason not recorded" : "; " + Trace.Result.StopReason)}",
-            TraceSearchCompletion.Complete => "complete",
-            _ => "not recorded",
-        };
-        var diagnostic = string.IsNullOrWhiteSpace(Trace.DiagnosticJson) ? "Not recorded." : Trace.DiagnosticJson;
-        return $"{ChatInstructions}\n\nSummary:\n{summary}\nSearch completion: {completion}.\n\nTrace diagnostic JSON:\n{diagnostic}";
     }
 
     private static WindowRefusal NotWritten(string sentence, Exception exception) =>

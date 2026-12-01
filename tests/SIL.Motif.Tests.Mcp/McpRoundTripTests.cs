@@ -28,7 +28,6 @@ using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Mcp;
-using SIL.Motif.Commands.Preferences;
 using SIL.Motif.Projection.HumanJudgments;
 using SIL.Motif.Runner.Operations;
 using SIL.Motif.Runner.Retirement;
@@ -193,7 +192,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         var key = ProjectWorkspaceKey.Compute(new ProjectLocator(Path.GetFullPath(project.FwDataPath),
             Path.GetFileNameWithoutExtension(project.FwDataPath)));
         await using var session = await Session.StartAsync(project.FwDataPath,
-            new McpLaunchOptions(Profile: "full", AdvancedAiModeEnabled: true), openStore: false);
+            new McpLaunchOptions(Profile: "full"), openStore: false);
 
         await Assert.ThrowsAnyAsync<Exception>(() => session.Client.ReadResourceAsync($"motif://projects/{key}/trial-reports/none").AsTask());
         var store = Path.ChangeExtension(project.FwDataPath, ".motif.db");
@@ -1502,60 +1501,16 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     }
 
     [Fact]
-    public async Task TheBuiltCliInitializesWithValidMcpFramingWhenModeIsOffAndExplainsTheEmptyToolList()
-    {
-        using var project = new WalkthroughProject(pristine);
-        var preferencePath = Path.Combine(project.ManagedRoot, "advanced-ai-mode.json");
-        new FileAdvancedAiModePreferenceStore(preferencePath).SetEnabled(false);
-        var transport = new StdioClientTransport(new StdioClientTransportOptions
-        {
-            EnvironmentVariables = new Dictionary<string, string?>
-            {
-                [FileAdvancedAiModePreferenceStore.PathEnvironmentVariable] = preferencePath,
-                [RunnerOptions.RootVariable] = project.ManagedRoot,
-            },
-            Name = "motif process regression with Advanced AI off",
-            Command = BuildOutput.Cli,
-            Arguments = ["mcp"],
-            WorkingDirectory = project.ManagedRoot,
-        });
-        await using var client = await McpClient.CreateAsync(transport);
-
-        Assert.Empty(await client.ListToolsAsync());
-        var prompts = await client.ListPromptsAsync();
-        var setupPrompt = Assert.Single(prompts);
-        Assert.Equal("motif_advanced_ai_setup", setupPrompt.Name);
-        Assert.Empty(setupPrompt.ProtocolPrompt.Arguments ?? []);
-        var setup = await client.GetPromptAsync(setupPrompt.Name);
-        Assert.Equal(setupPrompt.Description, setup.Description);
-        var setupText = Assert.IsType<TextContentBlock>(Assert.Single(setup.Messages).Content).Text;
-        Assert.Contains("motif settings advanced-ai on", setupText, StringComparison.Ordinal);
-        Assert.Contains(FileAdvancedAiModePreferenceStore.PathEnvironmentVariable, setupText, StringComparison.Ordinal);
-        Assert.Contains("restart the Motif MCP server and reconnect the assistant", setupText,
-            StringComparison.Ordinal);
-        Assert.Contains("does not read or change any project or setting", setupText, StringComparison.Ordinal);
-        Assert.Equal(FileAdvancedAiModePreferenceStore.DisabledServerInstructions, client.ServerInstructions);
-        var refused = await client.CallToolAsync("motif_grammar", new Dictionary<string, object?>());
-        Assert.True(refused.IsError);
-        Assert.Equal("advanced-ai.disabled", refused.StructuredContent!.Value.GetProperty("code").GetString());
-        Assert.Contains(FileAdvancedAiModePreferenceStore.PathEnvironmentVariable,
-            ((TextContentBlock)refused.Content[0]).Text, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public async Task TheBuiltCliListsToolsAndServesAReadOverStdio()
     {
         using var project = new WalkthroughProject(pristine);
         Assert.True(BaselineCaptureCommand.Capture(
             new BaselineCaptureRequest(project.FwDataPath), project.ManagedRoot).Succeeded);
-        var preferencePath = Path.Combine(project.ManagedRoot, "advanced-ai-mode.json");
-        new FileAdvancedAiModePreferenceStore(preferencePath).SetEnabled(true);
         var serverErrors = new System.Collections.Concurrent.ConcurrentQueue<string>();
         var transport = new StdioClientTransport(new StdioClientTransportOptions
         {
             EnvironmentVariables = new Dictionary<string, string?>
             {
-                [FileAdvancedAiModePreferenceStore.PathEnvironmentVariable] = preferencePath,
                 [RunnerOptions.RootVariable] = project.ManagedRoot,
             },
             Name = "motif process regression",
@@ -1570,8 +1525,6 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         Assert.NotEmpty(tools);
         Assert.Contains(tools, tool => tool.Name == "motif_grammar");
         Assert.Equal("Work on Open Requests", Assert.Single(await client.ListPromptsAsync()).Title);
-        Assert.DoesNotContain("Advanced AI mode is OFF", client.ServerInstructions ?? string.Empty,
-            StringComparison.Ordinal);
 
         var result = await client.CallToolAsync("motif_grammar", new Dictionary<string, object?> { ["project"] = project.FwDataPath });
         Assert.True(result.IsError != true, string.Join(Environment.NewLine, serverErrors));
@@ -2116,9 +2069,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
             if (openStore) Assert.True(ProposalCommands.Open(new OpenRequest(project)).Succeeded);
             KnownProjectTestSetup.AssignUniqueTag(RunnerOptions.ResolveRoot(), project,
                 Path.GetFileNameWithoutExtension(project));
-            var advancedAiMode = FileAdvancedAiModePreferenceStore.ForInstallation();
-            advancedAiMode.SetEnabled(true);
-            options = options with { AdvancedAiModeEnabled = advancedAiMode.IsEnabled, ParserPath = FakeParser.ExecutablePath };
+            options = options with { ParserPath = FakeParser.ExecutablePath };
 
             var toServer = new Pipe();
             var fromServer = new Pipe();

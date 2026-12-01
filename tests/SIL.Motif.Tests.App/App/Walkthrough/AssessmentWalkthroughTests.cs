@@ -69,7 +69,6 @@ public sealed class AssessmentWalkthroughTests(PristineProjectFixture pristine)
 
             var assessmentDeadline = WalkthroughSteps.DeadlineIn(180);
             WalkthroughSteps.RunAssessmentOverPastedWords(walkthrough, assessmentDeadline);
-            Assert.True(walkthrough.Find<Button>("Write the AI Handoff folder").IsEffectivelyEnabled);
 
             var result = walkthrough.Workspace.Assess.Result;
             Assert.NotNull(result);
@@ -113,7 +112,6 @@ public sealed class AssessmentWalkthroughTests(PristineProjectFixture pristine)
             var setupInvocation = invocations.Single(invocation => invocation.InvocationId != result.InvocationId);
             Assert.Equal(["motifanalysed", "motifunanalysed"],
                 setupInvocation.Selection.ResolvedWords.Order(StringComparer.Ordinal));
-            Assert.Equal(result.InvocationId, walkthrough.Workspace.PageModel<SettingsPageModel>().Handoff.Handoff.InvocationId);
             Assert.Equal(project.SourceSha256, WalkthroughStoreAssertions.Sha256(project.FwDataPath));
 
             return Task.CompletedTask;

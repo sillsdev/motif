@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.Globalization;
-using SIL.Motif.Commands.Handoff;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Commands;
@@ -24,8 +23,6 @@ internal sealed class GrammarCheckSession : IProjectStateParticipant
         Grammar = new GrammarViewModel(context.Commands, context.Clock, CheckAsync);
         Grammar.Warnings.UseViewMemory(context.ViewMemory);
         Grammar.Warnings.ConfigureActions(
-            row => context.HandOffWarning(WordsFor(row), new WarningHandoffScope(
-                row.Message, row.GroupCode, row.AttributionState, row.IsPartialReach)),
             row => context.Assess.RerunAsync(WordsFor(row), 30_000),
             new WordRowRoutes { OpenInText = context.OpenWord });
         Grammar.PropertyChanged += OnGrammarChanged;

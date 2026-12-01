@@ -1,6 +1,5 @@
 using System.Text.Json;
 using SIL.Motif.Commands;
-using SIL.Motif.Commands.Handoff;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
@@ -97,50 +96,5 @@ public sealed class RequestCommandsTests(PristineProjectFixture pristine)
         var open = RequestCommands.List(new ListRequestsRequest(path, "1.0", "open"));
         Assert.Equal([again.Value.Request.RequestId], open.Value!.Requests.Select(item => item.RequestId));
         Assert.Equal(1, open.Value.OpenCount);
-    }
-
-    [Fact]
-    public void HandoffReadsEveryPageOfOpenRequests()
-    {
-        var path = NewProject();
-        using var database = ProjectMotifDatabase.Open(path);
-        var repository = new RequestRepository(database);
-        for (var i = 0; i < 205; i++) repository.Create("word", $"word{i}", $"word{i}", null);
-        var requests = HandoffCommand.ReadOpenRequests(repository);
-        Assert.Equal(205, requests.Length);
-        Assert.Equal(205, requests.Select(request => request.RequestId).Distinct().Count());
-        var dir = Path.Combine(Path.GetTempPath(), "motif-requests-handoff-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(dir);
-        try
-        {
-            HandoffWriter.WriteRequestsJson(dir, requests);
-            using var json = JsonDocument.Parse(File.ReadAllText(Path.Combine(dir, "requests.json")));
-            Assert.Equal(205, json.RootElement.GetArrayLength());
-        }
-        finally { Directory.Delete(dir, recursive: true); }
-    }
-
-    [Fact]
-    public void HandoffWritesOpenRequestsOneRecordPerLineWithQuotedNotesAndNamesThemInTheGuide()
-    {
-        var dir = Path.Combine(Path.GetTempPath(), "motif-requests-handoff-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(dir);
-        try
-        {
-            HandoffWriter.WriteRequestsJson(dir, [
-                new RequestItem("request/a", "word", "kita", "kita", "Check ”stem”.", "open", "2026-01-01T00:00:00Z", null, null),
-                new RequestItem("request/b", "matrix-cell", "1/2", "Row, Column", null, "open", "2026-01-02T00:00:00Z", null, null)]);
-
-            var lines = File.ReadAllLines(Path.Combine(dir, "requests.json")).Where(line => line.Trim().StartsWith('{')).ToArray();
-            Assert.Equal(2, lines.Length);
-            using var first = JsonDocument.Parse(lines[0].TrimEnd(','));
-            Assert.Equal("request/a", first.RootElement.GetProperty("requestId").GetString());
-            Assert.Equal("The linguist wrote: “Check \\”stem\\”.”", first.RootElement.GetProperty("note").GetString());
-            var markdown = HandoffWriter.BuildHandoffMarkdown(true, "example-key", "mirusi", hasRequests: true);
-            Assert.Contains("`requests.json`", markdown, StringComparison.Ordinal);
-            Assert.Contains("Start there", markdown, StringComparison.Ordinal);
-            Assert.True(markdown.Split('\n').Length <= 100);
-        }
-        finally { Directory.Delete(dir, recursive: true); }
     }
 }

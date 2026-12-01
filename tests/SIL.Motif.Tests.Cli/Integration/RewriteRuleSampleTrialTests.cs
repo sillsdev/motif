@@ -140,8 +140,8 @@ public sealed class RewriteRuleSampleTrialTests(ITestOutputHelper output)
 
             var trialWaitMs = Wait.Scaled(TimeSpan.FromMinutes(3)).TotalMilliseconds
                 .ToString("0", CultureInfo.InvariantCulture);
-            var trialStart = CliProcess.CreateStartInfoWithAdvancedAiModePath(workerRoot,
-                PanGlossExecutable.TryLocate(), true, Path.Combine(root, "advanced-ai-mode.json"),
+            var trialStart = CliProcess.CreateStartInfo(workerRoot,
+                PanGlossExecutable.TryLocate(), true,
                 "trial", "--pending", "--project", projectPath, "--words", string.Join(',', words),
                 "--wait", "--wait-timeout-ms", trialWaitMs, "--before-correctness", beforeCorrectnessId, "--json");
             trialStart.Environment[ProcessRunnerLauncher.ExecutableVariable] = BuildOutput.Worker;

@@ -13,10 +13,10 @@ const execFileAsync = promisify(execFile);
 const repositoryRoot = fileURLToPath(new URL('../../', import.meta.url));
 const guideSections = [
 	['what-is-motif', 'install', 'open-a-project', 'first-run-setup', 'reading-the-overview', 'building-a-grammar'],
-	['the-window', 'progress', 'overview', 'proposals', 'compare-proposals', 'ask-claude', 'grammar-guide', 'sources', 'diagnostics', 'texts', 'passage', 'words', 'keyboard-shortcuts', 'settings', 'why-this-analysis', 'timing', 'warnings', 'review-changes', 'ai-handoff'],
+	['the-window', 'progress', 'overview', 'proposals', 'compare-proposals', 'ask-claude', 'grammar-guide', 'sources', 'diagnostics', 'texts', 'passage', 'words', 'keyboard-shortcuts', 'settings', 'why-this-analysis', 'timing', 'warnings', 'review-changes'],
 	['refresh-numbers', 'change-an-analysis', 'replace-a-pending-change', 'apply-to-fieldworks', 'review-a-proposal', 'when-a-change-no-longer-fits', 'switch-projects', 'cancel-a-long-run', 'query-a-corpus', 'guide-query-blocks', 'trial-siblings', 'back-up-and-upgrade-the-store', 'when-something-goes-wrong'],
 	['baseline', 'assessment', 'pangloss', 'text-coverage', 'default-selection', 'drift', 'pending-changes', 'writing-systems', 'corpus', 'call-log'],
-	['agents/start-here', 'agents/output-and-exit-codes', 'agents/measure-a-grammar', 'agents/work-with-jobs', 'agents/handoff'],
+	['agents/start-here', 'agents/output-and-exit-codes', 'agents/measure-a-grammar', 'agents/work-with-jobs'],
 	['encoding/workflow', 'encoding/ask-the-linguist', 'encoding/suffix-prefix-slots', 'encoding/conditioned-allomorphs', 'encoding/feature-conditioned-slots', 'encoding/nasal-assimilation', 'encoding/no-inflection', 'encoding/archiphonemes', 'encoding/feature-rules', 'encoding/phonological-rules'],
 	['ai-assistants', 'parsimony-findings', ...JSON.parse(readFileSync(
 		new URL('../../src/SIL.Motif.Help/Content/en/guide/parsimony/parsimony-recipes.json', import.meta.url), 'utf8'))
@@ -505,7 +505,6 @@ test('sync resolves Help links and publishes every authored Guide page from the 
 		['command', 'assess'],
 		['term', 'proposal'],
 		['guide', 'overview'],
-		['guide', 'agents/handoff'],
 		['guide', 'agents/start-here'],
 		['guide', 'learn/index'],
 		['guide', 'learn/stems-and-the-lexicon'],
@@ -555,7 +554,7 @@ test('sync resolves Help links and publishes every authored Guide page from the 
 	assert.ok(guideIndex.includes(`[${pangloss.title}](/guide/pangloss/)`));
 	const featureCards = JSON.parse(await readFile(path.join(site, 'src', 'data', 'guide-features.json'), 'utf8'));
 	assert.deepEqual(featureCards.map(({ title, description }) => ({ title, description })),
-		['overview', 'texts', 'why-this-analysis', 'timing', 'warnings', 'review-changes', 'ai-handoff'].map((code) => {
+		['overview', 'texts', 'why-this-analysis', 'timing', 'warnings', 'review-changes'].map((code) => {
 			const entry = entries.get(`guide:${code}`);
 			assert.ok(entry, `The CLI export must include Guide ${code}.`);
 			return { title: entry.title, description: entry.description };

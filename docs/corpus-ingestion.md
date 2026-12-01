@@ -20,7 +20,7 @@ fetches and cleans; Motif ingests and records.** An external fetcher supplies fi
 that aligned — not the articles. For bulk monolingual text to build n-grams from, the Wikipedia dumps are the
 right source and OPUS is not.
 
-## The handoff: a corpus bundle
+## The corpus bundle
 
 The fetching tool writes one small JSON file beside the text it produced. Motif reads it.
 
@@ -95,7 +95,7 @@ dated claim that the corpus is clean and in scope. Without it, Motif will comput
 corpus and will refuse to compute accuracy figures, saying so explicitly rather than footnoting a number.
 
 **`source`** — a path or a URL. Relative paths resolve **against the bundle file's own directory**, so the
-handoff folder can be copied between machines unedited.
+bundle folder can be copied between machines unedited.
 
 **`attributes`** — anything the fetching tool knows that Motif has no field for. Kept verbatim, so a fact
 discovered at fetch time is not lost merely because Motif had not modelled it yet.

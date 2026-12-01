@@ -34,7 +34,7 @@ public sealed class StatisticsViewModelTests
     }
 
     [Fact]
-    public void TheSixGroupsAreExactlyHandoffWritersOwnList()
+    public void TheStatisticsGroupsAreTheSixTheStatsCommandOffers()
     {
         var statistics = new StatisticsViewModel(new FakeCommandClient());
 

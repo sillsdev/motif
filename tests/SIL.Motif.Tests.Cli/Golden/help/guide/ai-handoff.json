@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "ai-handoff",
-  "slug": "ai-handoff",
-  "title": "AI Handoff",
-  "description": "AI Handoff writes a folder you can share with a chat model. It includes project context for the words you parsed and a starter question. Settings shows what it plans to write and a data-sensitivity notice before you start; the folder can include real grammar rules, lexicon entries, and sentences from the selected Texts.",
-  "url": "https://motif-docs.pages.dev/guide/ai-handoff/"
-}

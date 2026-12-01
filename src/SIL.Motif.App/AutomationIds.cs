@@ -55,8 +55,6 @@ public static class AutomationIds
     public const string ProjectMenu = "motif-project-menu";
     public const string HelpButton = "motif-help-button";
     public const string SettingsButton = "motif-settings-button";
-    /// <summary>The setting that makes the file Handoff section available.</summary>
-    public const string SettingsShowHandoff = "motif-settings-show-handoff";
     /// <summary>The button that leaves Settings.</summary>
     public const string SettingsClose = "motif-settings-close";
     public const string SelectNewProject = "motif-select-new-project";
@@ -79,14 +77,9 @@ public static class AutomationIds
     public const string ParseReportProblem = "motif-parse-report-problem";
     public const string ParseAllWordsProgress = "motif-parse-all-words-progress";
     public const string CancelAssessment = "motif-cancel-assessment";
-    public const string WriteHandoff = "motif-write-handoff";
-    public const string CancelHandoff = "motif-cancel-handoff";
-    public const string HandoffProgress = "motif-handoff-progress";
-    public const string HandoffFiles = "motif-handoff-files";
     public const string FreshnessLabel = "motif-freshness-label";
     public const string FreshnessDetail = "motif-freshness-detail";
     public const string ParsePromptText = "motif-parse-prompt-text";
-    public const string DragAllHandoffFiles = "motif-drag-all-handoff-files";
     public const string Pages = "motif-pages";
     public const string ProposalsSetAside = "motif-proposals-set-aside";
     /// <summary>The button that confirms deleting the selected Proposal.</summary>

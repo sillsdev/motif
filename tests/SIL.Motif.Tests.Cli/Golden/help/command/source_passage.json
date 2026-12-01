@@ -7,6 +7,6 @@
   "usage": [
     "Usage: motif source passage --project \u003Cfwdata\u003E --source \u003Cid\u003E --ref \u003Cchapter\u003E [--limit 100] [--cursor \u003Copaque\u003E] [--json]"
   ],
-  "surface": "AdvancedAi",
+  "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/source-passage/"
 }

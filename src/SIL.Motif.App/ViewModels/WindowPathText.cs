@@ -4,8 +4,7 @@ namespace SIL.Motif.App.ViewModels;
 
 /// <summary>
 /// Cuts every folder out of text the window shows, leaving the file names a person recognises; the problem report
-/// keeps the full text. A folder the person chose as an output location, such as the handoff destination, is shown
-/// on purpose.
+/// keeps the full text. A folder the person chose as an output location is shown on purpose.
 /// </summary>
 internal static class WindowPathText
 {

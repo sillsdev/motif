@@ -12,6 +12,19 @@ The Grammar Design Records list is now the Grammar Guide, and its commands are r
 - Record ids stay `GDR-n`, and the Motif store keeps its existing hypothesis columns; nothing is migrated.
 - `MOTIF_DEVELOPER_COMMANDS=1` no longer opens the Autonomous commands, which now refuse with `command.autonomous-required`. Set `MOTIF_AUTONOMOUS=1` or pass the global `--autonomous` flag instead; there is no alias. Moved commands: `discard-draft`, `discard-empty-drafts`, `reopen`, `duplicate`, `split`, `defer`, `reject`, `supersede`, `promote-gloss`, `preflight`, `add-delete-lexeme-form`, `project create`, `guide list` and `guide check`. They are never MCP tools. The same switch also makes `apply` an Autonomous-mode Apply, which needs a green Gate and `--message`; `motif help autonomous` explains it.
 
+## Removed: Advanced AI mode and the AI Handoff
+
+There is no Advanced AI mode and no AI Handoff. They are removed with no aliases ([ADR 0038](../adr/0038-advanced-ai-mode-and-the-ai-handoff-are-retired.md)). Update scripts, agent prompts and notes.
+
+- CLI verbs: `motif settings advanced-ai [on|off]` and `motif handoff` are unknown commands. `MOTIF_ADVANCED_AI_MODE_PATH` and the `advanced-ai-mode.json` preference file are no longer read.
+- MCP: the `motif_advanced_ai_setup` prompt is gone. An assistant-eligible command is a tool whenever the launch profile selects it; no setting hides it.
+- Settings: the **Assistant Access** group and **Let Assistants Use Motif's Tools**, and the **Show Hand Off by Copying Files** choice, are gone. A saved value for either is ignored.
+- Window: the AI Handoff panel and its Copy path, starter prompt and question copy buttons, and dragging its files, are gone. Copy for a chat model on a Try a Word diagnostic is gone too; Copy Trace and Copy diagnostic JSON stay.
+- Refusal codes `command.advanced-ai-mode-required`, `advanced-ai.disabled`, and `handoff.cancelled`, `handoff.destination-exists`, `handoff.invocation-mismatch`, `handoff.invocation-not-found`, `handoff.invocation-required`, `handoff.parser-unavailable`, `handoff.source-unavailable`, `handoff.statistics-unavailable`, `handoff.text-not-found`, `handoff.trace-baseline-unavailable` and `handoff.trace-unavailable` no longer occur.
+- Docs: `docs/handoff/assessment-format.md` and `flextext-json-format.md` are deleted. `docs/handoff/trace-diagnostic-format.md` and `grammar-health-format.md` stay at their URLs.
+- Unchanged: Apply stays a person's act and is never an MCP tool. The Autonomous surface still needs `MOTIF_AUTONOMOUS=1` or `--autonomous`, and an autonomous Apply still needs a green Gate and `--message`, never `--force`. View > Diagnostics is still the only window mode.
+- To connect an assistant, add `motif mcp` to its MCP configuration and restart it. See Connect an assistant in Help.
+
 ## Corpus queries
 
 - `motif query corpus forms` searches a word list, weights file or folder of text, with no Trial or parse. With `--grammar` it parses the corpus once into a cached parse index and answers questions about readings. It finds morphs and morph sequences (`morph()`, `seq()`), groups and counts forms (`--group-by cause|parse.state|readings|shape`, `--sum tokens`, `--count-by morph-seq`), draws seeded samples and writes word files (`--sample`, `--seed`, `--write-words`), estimates what retiring a morph would lose (`--what-if-retire`), finds paradigm gaps (`--twin`), compares two grammars word by word (`--baseline-grammar`) and compares approved readings with the grammar's (`--approved`). See [corpus queries](../corpus-queries.md).

@@ -11,14 +11,14 @@ namespace SIL.Motif.Tests.Mcp;
 public sealed class ExposurePolicyTests
 {
     [Fact]
-    public void GdrShowIsAReleasedReadGdrEditAndAddStageInAdvancedAiAndTheOtherGdrCommandsAreAutonomousOnly()
+    public void GdrShowIsAReleasedReadGdrEditAndAddStageInTheReleasedSetAndTheOtherGdrCommandsAreAutonomousOnly()
     {
         var commands = CommandCatalog.All.Where(command => command.Name.StartsWith("guide ", StringComparison.Ordinal)).ToArray();
         Assert.Equal(["guide add", "guide check", "guide decide", "guide edit", "guide list", "guide move", "guide refresh-tables", "guide show"], commands.Select(command => command.Name).Order(StringComparer.Ordinal));
         string[] agentTools = ["guide show", "guide edit", "guide add", "guide move", "guide refresh-tables"];
         foreach (var command in commands)
         {
-            Assert.Equal(command.Name == "guide show" ? CommandSurface.Released : agentTools.Contains(command.Name) ? CommandSurface.AdvancedAi : CommandSurface.Autonomous, command.Surface);
+            Assert.Equal(agentTools.Contains(command.Name) ? CommandSurface.Released : CommandSurface.Autonomous, command.Surface);
             Assert.Equal(agentTools.Contains(command.Name), command.IsAgentTool);
         }
         var routes = AgentTools.All.SelectMany(tool => tool.Routes).Where(route => route.Command.StartsWith("guide ", StringComparison.Ordinal));
@@ -26,7 +26,6 @@ public sealed class ExposurePolicyTests
         foreach (var profile in new[] { ToolProfile.Load("full"), ToolProfile.Load("phonology") })
         {
             Assert.True(PolicyFor(profile).Exposes("guide show"));
-            Assert.False(PolicyFor(profile, advancedAi: false).Exposes("guide show"));
             Assert.False(PolicyFor(profile).Exposes("guide list"));
             Assert.False(PolicyFor(profile).Exposes("guide check"));
             Assert.False(PolicyFor(profile).Exposes("guide decide"));
@@ -43,7 +42,7 @@ public sealed class ExposurePolicyTests
         foreach (var profile in new[] { ToolProfile.Builtin, ToolProfile.Load("phonology") })
         {
             var policy = ExposurePolicy.Create(
-                new ExposureSettings(new CommandSurfacePolicy(true, true, autonomousEnabled: true), profile), AgentTools.All);
+                new ExposureSettings(new CommandSurfacePolicy(true, autonomousEnabled: true), profile), AgentTools.All);
             foreach (var name in autonomous)
             {
                 Assert.False(policy.Exposes(name), name);
@@ -52,8 +51,8 @@ public sealed class ExposurePolicyTests
         }
     }
 
-    private static ExposurePolicy PolicyFor(ToolProfile profile, bool advancedAi = true) =>
-        ExposurePolicy.Create(new ExposureSettings(new CommandSurfacePolicy(false, advancedAi), profile), AgentTools.All);
+    private static ExposurePolicy PolicyFor(ToolProfile profile) =>
+        ExposurePolicy.Create(new ExposureSettings(new CommandSurfacePolicy(false), profile), AgentTools.All);
 
     public static TheoryData<string> ShippedProfiles()
     {
@@ -135,19 +134,6 @@ public sealed class ExposurePolicyTests
             .ToList();
 
         Assert.Empty(hits);
-    }
-
-    [Theory]
-    [MemberData(nameof(ShippedProfiles))]
-    public void AdvancedAiOffExposesNoTools(string name)
-    {
-        var policy = PolicyFor(Profile(name), advancedAi: false);
-
-        Assert.Empty(policy.Tools);
-        Assert.Empty(policy.RouteTable);
-        Assert.False(policy.Exposes("overview"));
-        Assert.Equal(SIL.Motif.Commands.Preferences.FileAdvancedAiModePreferenceStore.DisabledServerInstructions,
-            policy.Instructions);
     }
 
     [Fact]

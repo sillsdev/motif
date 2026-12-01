@@ -31,7 +31,6 @@ public sealed class LayoutInvariantSystemTests(ITestOutputHelper output)
             {
                 var (workspace, window) = await PageScreenshots.OpenOverSampleData(parse: false,
                     capturedWords: new TextWordsResponse([], [], true),
-                    advancedAiModeEnabled: true,
                     configure: (client, _) =>
                     {
                         client.StoredGrammarCheckIs(new GrammarCheckResponse([], true));
@@ -74,7 +73,6 @@ public sealed class LayoutInvariantSystemTests(ITestOutputHelper output)
                     var setup = Stopwatch.StartNew();
                     var (workspace, window) = await PageScreenshots.OpenOverSampleData(parse: populated,
                         capturedWords: populated ? null : new TextWordsResponse([], [], true),
-                        advancedAiModeEnabled: true,
                         configure: (client, _) =>
                         {
                             fake = client;

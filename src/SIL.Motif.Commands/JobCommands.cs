@@ -44,7 +44,7 @@ namespace SIL.Motif.Commands;
 /// <remarks>
 /// Both open the paired database directly, like every other verb. Enqueueing returns as soon as the row
 /// is committed rather than waiting for the work, because the runner that will do it is a different
-/// process and may not even be started yet — the row is the whole handoff.
+/// process and may not even be started yet — the row is the whole message.
 /// </remarks>
 public static class JobCommands
 {

@@ -269,19 +269,8 @@ public sealed class ReviewPageModelTests
         fake.CurrentBaselineCompletesWith(new CurrentBaselineResponse(null, null, false));
         var selection = new SelectionViewModel(fake);
         return new WorkspaceContext(selection, new AssessViewModel(fake, selection),
-            new ChangesViewModel(fake), fake, new FolderPicker(), new DragSource(), new BaselineViewModel(fake));
+            new ChangesViewModel(fake), fake, new BaselineViewModel(fake));
     }
 
-    private sealed class FolderPicker : IHandoffFolderPicker
-    {
-        public Task<string?> PickFolderAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<string?>(null);
-    }
 
-    private sealed class DragSource : IFileDragSource
-    {
-        public Task<DragDropEffects> StartDragAsync(
-            Avalonia.Input.PointerPressedEventArgs trigger, IReadOnlyList<string> filePaths,
-            DragDropEffects allowedEffects) => Task.FromResult(allowedEffects);
-    }
 }

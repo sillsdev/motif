@@ -3,7 +3,6 @@ using SIL.Motif.App.ViewModels;
 using SIL.Motif.App.Views;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Catalog;
-using SIL.Motif.Commands.Preferences;
 using SIL.Motif.Host.Preferences;
 
 namespace SIL.Motif.App.Composition;
@@ -13,12 +12,10 @@ namespace SIL.Motif.App.Composition;
 /// <param name="ParserPath">The parser the window's commands run, or <see langword="null"/> for none.</param>
 /// <param name="RunnerLauncher">Starts the job runner, for the same root and parser.</param>
 /// <param name="TimeProvider">
-/// The clock every part of the window reads: when an Assessment completed, when a Handoff was written, how long a
+/// The clock every part of the window reads: when an Assessment completed, how long a
 /// grammar check has run, and what the freshness sentence calls today.
 /// </param>
 /// <param name="ProjectPicker">Chooses a project, or <see langword="null"/> for the native dialog.</param>
-/// <param name="HandoffFolderPicker">Chooses a Handoff folder, or <see langword="null"/> for the native dialog.</param>
-/// <param name="FileDragSource">Drags Handoff files out, or <see langword="null"/> for the native drag.</param>
 /// <param name="Clipboard">Takes what a person copies, or <see langword="null"/> for the window's own clipboard.</param>
 /// <param name="DiagnosticDialogs">
 /// Gives each window that opens and saves diagnostic JSON its dialogs, or <see langword="null"/> for the native
@@ -33,7 +30,6 @@ namespace SIL.Motif.App.Composition;
 /// so a composed test window never writes the person's settings.
 /// </param>
 /// <param name="UserPreferencesStore">Caller-owned App preferences; when supplied, session close never disposes them.</param>
-/// <param name="AdvancedAiModePreferences">Where the user's Advanced AI mode choice is read and saved.</param>
 /// <param name="DefaultProposalChecks">Where the user's Default proposal checks are read and saved.</param>
 /// <param name="LegacyCleanup">Removes the retired assistant key from the credential store on the first start after upgrade.</param>
 public sealed record MotifAppOptions(
@@ -42,14 +38,11 @@ public sealed record MotifAppOptions(
     IJobRunnerLauncher RunnerLauncher,
     TimeProvider TimeProvider,
     IProjectPicker? ProjectPicker = null,
-    IHandoffFolderPicker? HandoffFolderPicker = null,
-    IFileDragSource? FileDragSource = null,
     IClipboard? Clipboard = null,
     IDiagnosticWindowDialogs? DiagnosticDialogs = null,
     CrashWindowServices? CrashWindow = null,
     bool RememberBounds = false,
     IUserPreferencesStore? UserPreferencesStore = null,
-    IAdvancedAiModePreferenceStore? AdvancedAiModePreferences = null,
     IDefaultProposalChecksStore? DefaultProposalChecks = null,
     ITryWordSessions? TryWordSessions = null,
     LegacyAssistantCleanup? LegacyCleanup = null)
@@ -59,7 +52,7 @@ public sealed record MotifAppOptions(
 
     /// <summary>The command surface the window may show independently of the MCP tools preference.</summary>
     public CommandSurfacePolicy SurfacePolicy =>
-        new(developerCommandsEnabled: false, advancedAiModeEnabled: true);
+        new(developerCommandsEnabled: false);
 
     /// <summary>
     /// The installed window's inputs: the root, parser and runner the command line would use
@@ -70,7 +63,6 @@ public sealed record MotifAppOptions(
         var commands = CommandClientOptions.ForInstallation();
         return new MotifAppOptions(commands.ManagedRoot, commands.ParserPath, commands.RunnerLauncher,
             TimeProvider.System, RememberBounds: true,
-            AdvancedAiModePreferences: FileAdvancedAiModePreferenceStore.ForInstallation(),
             DefaultProposalChecks: FileDefaultProposalChecksStore.ForInstallation(),
             TryWordSessions: new TryWordSessionsAdapter(),
             LegacyCleanup: LegacyAssistantCleanup.ForInstallation())
@@ -87,7 +79,7 @@ public static class MotifAppComposition
     /// <summary>Creates the window and workspace that the App installs into its desktop lifetime.</summary>
     /// <param name="options">The inputs a test may replace; everything else is the product's own.</param>
     /// <param name="startGate">
-    /// Holds the real command client's Assessment or Handoff before it starts, so a test can observe the
+    /// Holds the real command client's Assessment before it starts, so a test can observe the
     /// window mid-run. It can delay a command but not replace the client, which is always the
     /// <see cref="CommandClient"/> built from <paramref name="options"/>.
     /// </param>
@@ -119,16 +111,12 @@ public static class MotifAppComposition
             new BaselineViewModel(commandClient, options.TimeProvider),
             selection,
             assess,
-            options.HandoffFolderPicker ?? nativePickers,
-            options.FileDragSource ?? nativePickers,
             commandClient,
             options.TimeProvider,
             options.Clipboard ?? new AvaloniaClipboard(window),
             diagnosticDialogs.For(window),
             diagnosticDialogs,
             techDemoNotice,
-            advancedAiModeEnabled: surfacePolicy.AdvancedAiModeEnabled,
-            advancedAiModePreferences: options.AdvancedAiModePreferences,
             defaultProposalChecks: options.DefaultProposalChecks,
             uriLauncher: new AvaloniaLauncher(window),
             tryWordSessions: options.TryWordSessions,

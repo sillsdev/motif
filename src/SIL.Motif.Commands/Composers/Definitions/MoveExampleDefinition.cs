@@ -26,7 +26,7 @@ internal sealed class MoveExampleDefinition : ComposerDefinition<MoveExampleInte
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_move_example", AgentTool: false);
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_move_example", AgentTool: false);
 
     /// <inheritdoc />
     public override MoveExampleIntent Parse(JsonElement authored) => MoveExampleIntentParser.Parse(authored);

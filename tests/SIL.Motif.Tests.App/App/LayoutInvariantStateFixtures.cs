@@ -21,11 +21,6 @@ internal static class LayoutInvariantStateFixtures
                 return proposals.ProjectOpenedAsync(workspace.Context.ProjectPath!, CancellationToken.None);
             }, () => proposals.IsLoading, () => proposals.ShownRefusal is not null);
 
-        settings.ShowHandoffByCopyingFiles = true;
-        var handoff = workspace.PageModel<SettingsPageModel>().Handoff.Handoff;
-        await Pending<HandoffCommandResponse>(WorkspacePage.Settings, task => fake.OnHandoff((_, _, _) => task),
-            () => handoff.RunCommand.ExecuteAsync(null), () => handoff.IsActive, () => handoff.ShownRefusal is not null);
-
         workspace.CurrentPage = WorkspacePage.Proposals;
         fake.PendingLoadHandler = (_, _) => Task.FromResult(CommandOutcome<PendingChangesSnapshot>.Refused(refusal));
         await workspace.Context.Changes.ReloadAsync();

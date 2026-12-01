@@ -2,11 +2,11 @@
   "kind": "command",
   "code": "parsimony --rule-attempts",
   "slug": "parsimony-rule-attempts",
-  "title": "Check a batch for same-shape additions",
+  "title": "Check a batch for repeats",
   "description": "Reads a compose-batch intents file and reports groups of five or more variants that share one shape and have no recorded rule try. It reads the current Baseline only and runs no parse.",
   "usage": [
     "Usage: motif parsimony --project \u003Cfwdata\u003E --rule-attempts --plan \u003Cintents.json\u003E [--json]"
   ],
-  "surface": "AdvancedAi",
+  "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/parsimony-rule-attempts/"
 }

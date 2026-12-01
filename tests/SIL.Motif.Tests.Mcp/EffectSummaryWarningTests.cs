@@ -34,7 +34,7 @@ public sealed class EffectSummaryWarningTests
         value.Remove("operations");
         var context = new ServerContext("unused.fwdata", "1.0", new NoRunnerLauncher(
             new JobRunnerLaunchOptions("root", null)), new ActivityLog(), ToolProfile.Builtin,
-            TextWriter.Null, advancedAiModeEnabled: true);
+            TextWriter.Null);
         var tool = new AgentTool("motif_dry_run", "", AgentClass.Read,
             new JsonObject { ["type"] = "object", ["properties"] = new JsonObject() }, true, true,
             true, false, (_, _, _) => Task.FromResult(ToolOutcome.Ok(value))) { NeedsProject = false };

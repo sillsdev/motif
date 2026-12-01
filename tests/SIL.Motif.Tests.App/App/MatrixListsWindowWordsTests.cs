@@ -221,7 +221,7 @@ public sealed partial class MatrixListsWindowWordsTests(AvaloniaHeadlessFixture 
             {
                 compare.Toggle(cell, additive: false);
                 shown.AddRange([compare.SelectionText, compare.ListHeading, compare.ListSummary, compare.ListExplanation,
-                    compare.HandOffLabel, cell.AccessibleName, cell.PlacesText, cell.Explanation ?? string.Empty]);
+                    cell.AccessibleName, cell.PlacesText, cell.Explanation ?? string.Empty]);
             }
             shown.AddRange(compare.FixFirstRows.SelectMany(row => new[] { row.Category, row.Explanation }));
             compare.ClearSelectionCommand.Execute(null);

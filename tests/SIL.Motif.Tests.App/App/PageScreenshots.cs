@@ -139,7 +139,7 @@ public sealed class PageScreenshots
             var launcher = new Launcher();
             var workspace = new WorkspaceShellViewModel(
                 new ProjectViewModel(fake, new Picker()), new BaselineViewModel(fake), selection,
-                new AssessViewModel(fake, selection), new Folder(), new Drag(), fake,
+                new AssessViewModel(fake, selection), fake,
                 techDemoNotice: FirstRunNotice(), uriLauncher: launcher);
             var window = new MainWindow(rememberBounds: false, uriLauncher: launcher,
                 preferencesStore: new MemoryUserPreferencesStore());
@@ -206,7 +206,7 @@ public sealed class PageScreenshots
             var selection = new SelectionViewModel(fake);
             var workspace = new WorkspaceShellViewModel(
                 new ProjectViewModel(fake, new Picker()), new BaselineViewModel(fake), selection,
-                new AssessViewModel(fake, selection), new Folder(), new Drag(), fake);
+                new AssessViewModel(fake, selection), fake);
             var preferences = new MemoryUserPreferencesStore();
             preferences.Update(current => current with { ZoomPercent = 150 });
             var window = new MainWindow(rememberBounds: false, uriLauncher: null, preferencesStore: preferences);
@@ -765,7 +765,7 @@ public sealed class PageScreenshots
     internal static async Task<(WorkspaceShellViewModel Workspace, MainWindow Window)> OpenOverSampleData(
         bool parse = true, Action<FakeCommandClient, AssessCommandResponse>? configure = null, bool leaveSetupOpen = false,
         string? settingsFilePath = null, TextWordsResponse? capturedWords = null,
-        AssessCommandResponse? capturedAssessment = null, bool advancedAiModeEnabled = false, IUserPreferencesStore? preferencesStore = null,
+        AssessCommandResponse? capturedAssessment = null, IUserPreferencesStore? preferencesStore = null,
         bool renderForCapture = true, Action<string, double>? recordSetup = null, bool composeWindow = true,
         bool activateTextsPage = true, Action<MainWindow>? configureWindow = null, bool seedReaderToken = true,
         bool windowFirst = false)
@@ -775,7 +775,7 @@ public sealed class PageScreenshots
         if (composeWindow && !windowFirst)
         {
             var populated = await OpenSampleCore(parse, configure, leaveSetupOpen, capturedWords, capturedAssessment,
-                advancedAiModeEnabled, recordSetup, composeWindow: false, activateTextsPage,
+                recordSetup, composeWindow: false, activateTextsPage,
                 seedReaderToken, attachShell: null, settle: null);
             IUserPreferencesStore store = preferencesStore ?? (settingsFilePath is null
                 ? new MemoryUserPreferencesStore()
@@ -790,7 +790,7 @@ public sealed class PageScreenshots
             return (populated.Workspace, late);
         }
         sample = await OpenSampleCore(parse, configure, leaveSetupOpen, capturedWords, capturedAssessment,
-            advancedAiModeEnabled, recordSetup, composeWindow, activateTextsPage, seedReaderToken,
+            recordSetup, composeWindow, activateTextsPage, seedReaderToken,
             attachShell: workspace =>
             {
                 IUserPreferencesStore preferences = preferencesStore ?? (settingsFilePath is null
@@ -819,7 +819,7 @@ public sealed class PageScreenshots
     /// </summary>
     internal static async Task<SampleWorkspace> OpenSampleCore(
         bool parse, Action<FakeCommandClient, AssessCommandResponse>? configure, bool leaveSetupOpen,
-        TextWordsResponse? capturedWords, AssessCommandResponse? capturedAssessment, bool advancedAiModeEnabled,
+        TextWordsResponse? capturedWords, AssessCommandResponse? capturedAssessment,
         Action<string, double>? recordSetup, bool composeWindow, bool activateTextsPage, bool seedReaderToken,
         Action<WorkspaceShellViewModel>? attachShell, Action? settle)
     {
@@ -845,14 +845,6 @@ public sealed class PageScreenshots
         fake.CheckGrammarCompletesWith(new GrammarCheckResponse(GrammarFindings(), HasBaseline: true));
         fake.AssessCompletesWith(capturedAssessment ?? Assessment());
         fake.StatsCompletesWith(new StatsCommandResponse("assessment/one", ProjectPath, "cache", null, StatisticsRows(capturedAssessment)));
-        fake.HandoffCompletesWith(new HandoffCommandResponse(@"C:\Users\linguist\Documents\Motif Handoffs\Sample 2 Oct 6:47 PM",
-            Capture(), new SelectionProjection([], []),
-            HandoffFileExpectations.Assessed.Select(file => file.RelativePath).ToArray(), ["assessment/one"])
-        {
-            InvocationId = "assessment/one",
-            HandoffMarkdown = SampleHandoffMarkdown,
-        });
-
         // Try a Word traces through the page's own path: a result set directly is wiped when a word is chosen.
         fake.TraceWordCompletesWith(WordTraceQuery.LoadDiagnostic(TraceFixture()).Value! with
         {
@@ -905,8 +897,7 @@ public sealed class PageScreenshots
         var workspace = new WorkspaceShellViewModel(
             new ProjectViewModel(fake, new Picker()), new BaselineViewModel(fake),
             selection, new AssessViewModel(fake, selection),
-            new Folder(), new Drag(),
-            fake, clock, techDemoNotice: FirstRunNotice(), advancedAiModeEnabled: advancedAiModeEnabled);
+            fake, clock, techDemoNotice: FirstRunNotice());
         var sample = new SampleWorkspace(workspace, fake, readerFixture, storeWork);
         attachShell?.Invoke(workspace);
 
@@ -949,10 +940,7 @@ public sealed class PageScreenshots
             await SeedSampleReaderTokenAsync(workspace);
             Record("reader-and-token");
         }
-        await workspace.PageModel<SettingsPageModel>().Handoff.Handoff.RunCommand.ExecuteAsync(null);
-        Record("handoff");
         clock.Advance(TimeSpan.FromDays(1).Add(TimeSpan.FromMinutes(35)));
-        workspace.PageModel<SettingsPageModel>().Handoff.Handoff.LatestAssessmentAt = clock.GetLocalNow();
         return sample;
     }
 
@@ -977,14 +965,6 @@ public sealed class PageScreenshots
         Assert.NotNull(token);
         reader.SelectToken(token);
     }
-
-    private const string SampleHandoffMarkdown =
-        "# AI Handoff: Sample\n\n" +
-        "These files describe how the grammar of **Sample** parsed 9 words from 2 texts.\n\n" +
-        "- `parse-results.json`: every word, whether it parsed, and how long it took.\n" +
-        "- `texts.json`: the chosen texts with the analyses the project stores.\n" +
-        "- `grammar.json`: the grammar the parser used.\n\n" +
-        "Start with *hawajafika*, approved in FieldWorks as ha-wa-ja-fik-a but not parsed.\n";
 
     private static IReadOnlyList<GrammarWarning> GrammarFindings() => SeededGrammarFindings.All();
 
@@ -1416,11 +1396,6 @@ public sealed class PageScreenshots
         public Task<string?> PickProjectFileAsync(CancellationToken cancellationToken = default) => Task.FromResult<string?>(ProjectPath);
     }
 
-    private sealed class Folder : IHandoffFolderPicker
-    {
-        public Task<string?> PickFolderAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<string?>(@"C:\Users\linguist\Documents\Motif Handoffs");
-    }
 
     /// <summary>The tech demo notice as a first run shows it, live, so a capture never draws it disabled.</summary>
     internal static TechDemoNoticeViewModel FirstRunNotice() => new(new NoticeNotYetSeen());
@@ -1443,10 +1418,4 @@ public sealed class PageScreenshots
         }
     }
 
-    private sealed class Drag : IFileDragSource
-    {
-        public Task<DragDropEffects> StartDragAsync(
-            PointerPressedEventArgs trigger, IReadOnlyList<string> filePaths, DragDropEffects allowedEffects) =>
-            Task.FromResult(allowedEffects);
-    }
 }

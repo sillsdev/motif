@@ -638,13 +638,6 @@ public static class CliVerbCatalog
                 "holds text, kept unless --overwrite, or already equals the result) and fail (the converter gave nothing). --write stages the writes in the Draft; a person Applies.",
             }),
 
-        new CliVerbDescriptor(
-            "Handoff", "handoff", "handoff",
-            new[]
-            {
-                "handoff <project> --out <folder> --invocation <id> [--no-assess] [--json] OR " +
-                "motif handoff <project> --out <folder> --no-assess [--texts <id,…>] [--json]",
-            }),
 
         new CliVerbDescriptor(
             "Corpus", "add-corpus", "add-corpus",
@@ -667,7 +660,7 @@ public static class CliVerbCatalog
             "Corpus", "add-corpus-bundle", "add-corpus-bundle",
             new[]
             {
-                "add-corpus-bundle --project <fwdata> --bundle <path> [--json]   (the handoff a fetching tool writes)",
+                "add-corpus-bundle --project <fwdata> --bundle <path> [--json]   (the bundle a fetching tool writes)",
             }),
         new CliVerbDescriptor("Corpus", "corpus-paste", "corpus-paste",
             new[] { "corpus-paste --project <fwdata> --corpus <id> --doc <id> --title <title> --text <text> [--licence <text>] [--json]" }),

@@ -28,7 +28,6 @@ using SIL.Motif.App.Services;
 using SIL.Motif.App.Views;
 using SIL.Motif.App.Walkthroughs;
 using SIL.Motif.Commands;
-using SIL.Motif.Commands.Preferences;
 using SIL.Motif.Commands.Store;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Host;
@@ -220,16 +219,6 @@ public sealed class FirstRunSetupParseWalkthroughReplayTests(
 }
 
 [Collection(LcmCacheTestCollection.Name)]
-[AuthoredWalkthroughId("handoff-cancel-retry")]
-public sealed class HandoffCancelRetryWalkthroughReplayTests(
-    PristineProjectFixture pristine, ITestOutputHelper output)
-{
-    [Fact]
-    public Task ReplaysAuthoredWalkthrough() =>
-        WalkthroughReplayTestRunner.RunAsync(GetType(), pristine, output);
-}
-
-[Collection(LcmCacheTestCollection.Name)]
 [AuthoredWalkthroughId("open-project-overview")]
 public sealed class OpenProjectOverviewWalkthroughReplayTests(
     PristineProjectFixture pristine, ITestOutputHelper output)
@@ -373,9 +362,8 @@ internal static class WalkthroughReplayTestRunner
                         Application.Current.RequestedThemeVariant = ThemeVariant.Light;
                     WalkthroughFonts.Register();
                     using var walkthrough = new WalkthroughWindow(
-                        project.ManagedRoot, project.FwDataPath, Path.Combine(project.ManagedRoot, "handoff-output"),
-                        parserPath: parserPath, timeProvider: clock,
-                        advancedAiModePreferences: WalkthroughFixtureSeeder.AdvancedAiModeFor(script, project));
+                        project.ManagedRoot, project.FwDataPath,
+                        parserPath: parserPath, timeProvider: clock);
                     if (script.Id == "right-to-left-text")
                         walkthrough.Workspace.Context.TextStyles.SetFallbackFamilies(
                             ["fonts:MotifWalkthrough#DejaVu Sans"]);
@@ -977,12 +965,6 @@ internal static class WalkthroughReplay
                     WalkthroughSteps.Remaining(deadline), "the changed word did not appear as no longer fitting");
                 Assert.Contains(window.Workspace.Context.Changes.Items, change => change.IsNoLongerFits);
                 break;
-            case "handoff-cancel-retry":
-                var handoff = window.Workspace.PageModel<SettingsPageModel>().Handoff.Handoff;
-                window.WaitUntil(() => handoff.State == RunState.Completed && handoff.Files.Count > 0,
-                    WalkthroughSteps.Remaining(deadline), "the retried AI Handoff did not finish");
-                Assert.Equal(1, FakeParser.Invocations(parserPath).Count(command => command == "import"));
-                break;
         }
     }
 }
@@ -1009,7 +991,6 @@ internal static class WalkthroughFixtureSeeder
             ["right-to-left-text"] = SeedOverviewReadyAsync,
             ["try-word-ready"] = SeedTryWordReadyAsync,
             ["apply-refresh-ready"] = SeedApplyRefreshReadyAsync,
-            ["handoff-cancel-ready"] = SeedHandoffCancelReadyAsync,
             ["no-longer-fits-ready"] = SeedNoLongerFitsReadyAsync,
             ["proposal-review-ready"] = SeedProposalReviewReadyAsync,
             ["warnings-ready"] = SeedWarningsReadyAsync,
@@ -1189,15 +1170,6 @@ internal static class WalkthroughFixtureSeeder
             });
     }
 
-    // The Parsimony walkthrough is the one script that shows Advanced AI mode on; its fixture stores the Report.
-    internal static IAdvancedAiModePreferenceStore? AdvancedAiModeFor(WalkthroughScript script, WalkthroughProjectContext project)
-    {
-        if (script.Fixture != "parsimony-report-ready") return null;
-        var store = new FileAdvancedAiModePreferenceStore(Path.Combine(project.ManagedRoot, "advanced-ai-mode.json"));
-        store.SetEnabled(true);
-        return store;
-    }
-
     private static async Task<WalkthroughFixturePreparation> SeedWarningsReadyAsync(
         WalkthroughProjectContext project, FixedClock clock, string parserPath)
     {
@@ -1286,10 +1258,6 @@ internal static class WalkthroughFixtureSeeder
     private static async Task<WalkthroughFixturePreparation> SeedOverviewParsedReadyAsync(
         WalkthroughProjectContext project, FixedClock clock, string parserPath) =>
         await SeedParsedProjectAsync(project, clock, parserPath, "saved-parse");
-
-    private static async Task<WalkthroughFixturePreparation> SeedHandoffCancelReadyAsync(
-        WalkthroughProjectContext project, FixedClock clock, string parserPath) =>
-        await SeedParsedProjectAsync(project, clock, parserPath, "handoff-ready");
 
     private static async Task<WalkthroughFixturePreparation> SeedParsedProjectAsync(
         WalkthroughProjectContext project, FixedClock clock, string parserPath, string signature)

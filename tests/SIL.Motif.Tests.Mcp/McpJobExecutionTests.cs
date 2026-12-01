@@ -4,7 +4,6 @@ using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Baselines;
-using SIL.Motif.Commands.Preferences;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host.Parser;
@@ -109,8 +108,6 @@ public sealed class McpJobExecutionTests(PristineProjectFixture pristine)
         public static async Task<McpProcessSession> StartAsync(string root, string? workerExecutable,
             string? ownerNamespace = null)
         {
-            var preferencePath = Path.Combine(root, "advanced-ai-mode.json");
-            new FileAdvancedAiModePreferenceStore(preferencePath).SetEnabled(true);
             var start = new ProcessStartInfo(BuildOutput.Cli)
             {
                 UseShellExecute = false,
@@ -126,7 +123,6 @@ public sealed class McpJobExecutionTests(PristineProjectFixture pristine)
             start.Environment[RunnerOptions.IdleVariable] = "1";
             start.Environment[RunnerOptions.LeaseVariable] = "1";
             start.Environment[PanGlossExecutable.PathVariable] = FakeParser.ExecutablePath;
-            start.Environment[FileAdvancedAiModePreferenceStore.PathEnvironmentVariable] = preferencePath;
             start.Environment.Remove(ProcessRunnerLauncher.SuppressVariable);
             start.Environment.Remove(ProcessRunnerLauncher.ExecutableVariable);
             if (workerExecutable is not null)

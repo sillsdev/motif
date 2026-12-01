@@ -21,8 +21,8 @@ public sealed class ComposeSetEntryAttributionFileTests : IDisposable
     {
         var file = Path.Combine(_root, "entries.txt");
         if (list is not null) await File.WriteAllTextAsync(file, list);
-        var start = CliProcess.CreateStartInfoWithAdvancedAiModePath(Path.Combine(_root, "worker"), null,
-            developerCommands: false, Path.Combine(_root, "advanced-ai-mode.json"),
+        var start = CliProcess.CreateStartInfo(Path.Combine(_root, "worker"), null,
+            developerCommands: false,
             ["compose-set-entry-attribution", "--project", Path.Combine(_root, "none.fwdata"), "--draft", "d", .. arguments.Select(
                 argument => argument == "<file>" ? file : argument)]);
         var run = await CliProcess.RunAsync(start);

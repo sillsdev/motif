@@ -279,6 +279,8 @@ _Avoid_: Matrix, parser score
 Retired terms: **Stage of use**, **Grow** and **Polish** are replaced by work through Sources, approving analyses,
 the Grammar Guide, Claude and Proposals. **Matrix** is removed; Progress describes work on the texts
 ([ADR 0001](docs/adr/0001-people-work-through-five-things-diagnostics-are-behind-a-switch.md)).
+**Advanced AI mode** and **AI Handoff** are removed: assistant-eligible commands are always available over MCP,
+and an assistant reads Motif through its tools ([ADR 0038](docs/adr/0038-advanced-ai-mode-and-the-ai-handoff-are-retired.md)).
 
 **Purpose is not a product term.** Scripture, academic and general audience are design lenses for personas only;
 they are never shown in the window or stored.
@@ -884,16 +886,11 @@ Motif's internals; a separate FieldWorks still only ever runs a `motif` verb and
 wire protocol.
 _Avoid_: wire protocol, worker protocol, endpoint, RPC
 
-**Advanced AI mode**:
-An installation-wide choice that lets AI assistants use Motif's MCP tools on a person's projects. An assistant
-may read, draft, Dry Run, Trial and Finalize, but never Apply: Apply is always a person's act.
-_Avoid_: AI mode, agent mode, MCP mode
-
 **MCP server**:
 The `motif mcp` process through which an AI assistant reaches Motif's typed commands as tools. It is the
 Motif API presented as Model Context Protocol tools, not a second API: every tool is a catalogued command,
-each tool names its project by Known project name or recorded path, and the server shows no tools and
-refuses every call while Advanced AI mode is off. It is how Consultant mode
+each tool names its project by Known project name or recorded path, and the server offers only
+assistant-eligible commands (Apply is never one). It is how Consultant mode
 works; Autonomous mode uses the CLI instead.
 _Avoid_: agent server, AI endpoint, Motif service
 
@@ -1023,18 +1020,9 @@ Candidate alone keeps its FieldWorks analysis meaning.
 _Avoid_: exclusive language label, confirmed language, Candidate (alone)
 
 **Corpus bundle**:
-The handoff an outside tool writes when it has fetched text for Motif: a small file describing one Corpus and
+The file an outside tool writes when it has fetched text for Motif: a small file describing one Corpus and
 naming its Documents, with each one's origin and licence. It names files; it does not contain them.
 _Avoid_: import, package, archive, manifest
-
-**Handoff**:
-The folder Motif writes for a person to give to a chat model, plus the separate block of text they paste
-ahead of their question. It contains the grammar in PanGloss's JSON, every chosen Text in `texts.json`,
-one helper script, and a short orientation; it adds `parse-results.json` for an Assessment and may add a
-trace diagnostic. The longer format and parser explanations are linked online. Outbound, where a Corpus
-bundle is inbound. Motif sends nothing anywhere; the person drags the files. Also *AI handoff* where the
-audience needs the qualifier.
-_Avoid_: export, bundle, package, dump, advice folder
 
 **Licence capabilities**:
 What a licence permits — redistribute, derive, use commercially — as distinct from what it is called. Three

@@ -23,7 +23,7 @@ public sealed class CaptureBaselineNoBackgroundToolTests(PristineProjectFixture 
         KnownProjectTestSetup.AssignUniqueTag(RunnerOptions.ResolveRoot(), path, "nobg");
         var context = new ServerContext(path, "1.0", new NoRunnerLauncher(
             new JobRunnerLaunchOptions(RunnerOptions.ResolveRoot(), null)), new ActivityLog(), ToolProfile.Load("full"),
-            TextWriter.Null, advancedAiModeEnabled: true);
+            TextWriter.Null);
         var tools = MotifMcpServer.Expose(ToolProfile.Load("full"));
 
         var foreground = await MotifMcpServer.CallAsync(context, tools, "motif_capture_baseline",

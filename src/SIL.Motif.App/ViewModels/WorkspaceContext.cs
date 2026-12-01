@@ -4,8 +4,6 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SIL.Motif.App.Services;
 using SIL.Motif.App.Views;
-using SIL.Motif.Commands.Handoff;
-using SIL.Motif.Commands.Preferences;
 using SIL.Motif.Host.Preferences;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.SelectionReading;
@@ -105,13 +103,10 @@ public sealed record InspectorDetail(string Label, string Value)
 /// </remarks>
 public sealed partial class WorkspaceContext : ObservableObject, IProjectStateParticipant
 {
-    private HandoffSessionViewModel? _handoffSession;
     private ProposalApplyViewModel? _proposalApply;
     private PendingChangesMeasurement? _pendingMeasurement;
     private WordTraceSessionViewModel? _wordTraceSession;
     private readonly GrammarCheckSession _grammarCheck;
-
-    internal HandoffSessionViewModel HandoffSession => _handoffSession ??= new HandoffSessionViewModel(this);
 
     /// <summary>The window's Apply and reconciliation state.</summary>
     public ProposalApplyViewModel ProposalApply => _proposalApply ??= new ProposalApplyViewModel(this);
@@ -122,8 +117,6 @@ public sealed partial class WorkspaceContext : ObservableObject, IProjectStatePa
     /// <summary>The project-scoped trace and its stored word context.</summary>
     public WordTraceSessionViewModel WordTraceSession => _wordTraceSession ??= new WordTraceSessionViewModel(this);
 
-    internal void DisposeHandoffSession() => _handoffSession?.Dispose();
-
     internal TextWordsViewModel GetOrCreateTextWords()
     {
         if (Assess.TextWords is { } existing) return existing;
@@ -131,7 +124,6 @@ public sealed partial class WorkspaceContext : ObservableObject, IProjectStatePa
         {
             Memory = ViewMemory,
             OpenWord = OpenWord,
-            HandOff = HandOff,
             WordRowRoutes = Assess.Words.Routes,
         };
         Assess.TextWords = words;
@@ -142,10 +134,9 @@ public sealed partial class WorkspaceContext : ObservableObject, IProjectStatePa
     private Func<OccurrenceAnchor, TextOccurrenceLocation?>? _occurrenceLocationProvider;
 
     public WorkspaceContext(
-        SelectionViewModel selection, AssessViewModel assess, ChangesViewModel changes, ICommandClient commands, IHandoffFolderPicker folderPicker,
-        IFileDragSource dragSource, BaselineViewModel baseline, TimeProvider? clock = null, IClipboard? clipboard = null,
+        SelectionViewModel selection, AssessViewModel assess, ChangesViewModel changes, ICommandClient commands,
+        BaselineViewModel baseline, TimeProvider? clock = null, IClipboard? clipboard = null,
         IDiagnosticFilePicker? diagnosticFiles = null, IDiagnosticWindowDialogs? diagnosticDialogs = null,
-        IAdvancedAiModePreferenceStore? advancedAiModePreferences = null,
         IUriLauncher? uriLauncher = null,
         IDefaultProposalChecksStore? defaultProposalChecks = null, ITryWordSessions? tryWordSessions = null,
         IPictureIntake? pictureIntake = null)
@@ -154,8 +145,6 @@ public sealed partial class WorkspaceContext : ObservableObject, IProjectStatePa
         ArgumentNullException.ThrowIfNull(assess);
         ArgumentNullException.ThrowIfNull(changes);
         ArgumentNullException.ThrowIfNull(commands);
-        ArgumentNullException.ThrowIfNull(folderPicker);
-        ArgumentNullException.ThrowIfNull(dragSource);
         ArgumentNullException.ThrowIfNull(baseline);
         Selection = selection;
         Assess = assess;
@@ -176,8 +165,6 @@ public sealed partial class WorkspaceContext : ObservableObject, IProjectStatePa
             if (e.PropertyName == nameof(TrialRunViewModel.States)) OnPropertyChanged(nameof(ProposalStanding));
         };
         EvidenceLens = new EvidenceLens(Evidence, null, MarkupView.Today);
-        FolderPicker = folderPicker;
-        DragSource = dragSource;
         Clipboard = clipboard ?? NoDesktopServices.Instance;
         DiagnosticFiles = diagnosticFiles ?? NoDesktopServices.Instance;
         DiagnosticDialogs = diagnosticDialogs ?? NoDesktopServices.Instance;
@@ -185,7 +172,6 @@ public sealed partial class WorkspaceContext : ObservableObject, IProjectStatePa
         TextStyles = new TextStyles();
         Health = new HealthStripViewModel(this);
         Assess.Trace.SetTextStyles(TextStyles);
-        AdvancedAiModePreferences = advancedAiModePreferences;
         DefaultProposalChecks = defaultProposalChecks ?? new MemoryDefaultProposalChecksStore();
         UriLauncher = uriLauncher;
         PictureIntake = pictureIntake;
@@ -261,17 +247,8 @@ public sealed partial class WorkspaceContext : ObservableObject, IProjectStatePa
     /// <summary>Whether the shared prompt should offer an action while no Assessment is running.</summary>
     public bool ShowParsePromptAction => !Assess.IsActive;
 
-    /// <summary>Where a page asks a person to choose a folder.</summary>
-    public IHandoffFolderPicker FolderPicker { get; }
-
-    /// <summary>How a page lets a person drag files out of the window.</summary>
-    public IFileDragSource DragSource { get; }
-
     /// <summary>Where a page puts text a person copies; one composed without it fails each copy.</summary>
     public IClipboard Clipboard { get; }
-
-    /// <summary>The saved choice that determines whether AI assistants receive project tools.</summary>
-    public IAdvancedAiModePreferenceStore? AdvancedAiModePreferences { get; }
 
     /// <summary>The saved per-user choices behind the checks a grammar gets without being asked.</summary>
     public IDefaultProposalChecksStore DefaultProposalChecks { get; }
@@ -943,9 +920,6 @@ public sealed partial class WorkspaceContext : ObservableObject, IProjectStatePa
             _ = PublishToPagesAsync(CancellationToken.None);
     }
 
-    /// <summary>Whether Advanced AI mode is on for this window, which the Parsimony page needs to exist at all.</summary>
-    public bool AdvancedAiModeEnabled { get; init; }
-
     /// <summary>Whether <paramref name="page"/> is shown and can be opened in this window.</summary>
     public bool CanOpenPage(WorkspacePage page) =>
         PageEntries.FirstOrDefault(entry => entry.Page == page) is { } entry && (!entry.IsDiagnostic || Diagnostics);
@@ -1041,16 +1015,6 @@ public sealed partial class WorkspaceContext : ObservableObject, IProjectStatePa
 
     /// <summary>Opens a recorded Diagnostics tab when it is enabled.</summary>
     public void OpenDiagnostics(DiagnosticsTab tab) => Open(new OpenDiagnosticsRequest(tab));
-
-    /// <summary>Opens the AI Handoff page with <paramref name="words"/> as the words it will write.</summary>
-    public void HandOff(IReadOnlyList<string> words) => Open(new HandOffRequest(words));
-
-    public void HandOff(IReadOnlyList<string> words, WordTraceResponse? selectedTrace) =>
-        Open(new HandOffRequest(words, selectedTrace));
-
-    /// <summary>Opens the AI Handoff page with warning context for the chosen words.</summary>
-    public void HandOffWarning(IReadOnlyList<string> words, WarningHandoffScope warningScope) =>
-        Open(new HandOffRequest(words, WarningScope: warningScope));
 
     private void OnAssessPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {

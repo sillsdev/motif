@@ -21,7 +21,7 @@ internal sealed class SetEntryDoNotParseDefinition : ComposerDefinition<SetEntry
         Field.Flag("doNotParse", required: true));
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_set_entry_do_not_parse");
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_set_entry_do_not_parse");
     /// <inheritdoc />
     public override SetEntryDoNotParseIntent Parse(JsonElement authored) => SetEntryDoNotParseIntentParser.Parse(authored);
     /// <inheritdoc />

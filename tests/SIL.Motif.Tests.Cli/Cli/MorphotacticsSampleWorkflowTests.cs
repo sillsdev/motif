@@ -7,7 +7,6 @@ using SIL.LCModel.Core.KernelInterfaces;
 using SIL.LCModel.DomainServices;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Catalog;
-using SIL.Motif.Commands.Preferences;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Assess;
@@ -48,8 +47,6 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
         var projectPath = Path.Combine(projectRoot, "mbugwe.fwdata");
         File.Copy(Path.Combine(samples, "mbugwe.fwdata"), projectPath);
         var wordsPath = Path.Combine(root, "trial-words.txt");
-        var preferencePath = Path.Combine(workerRoot, "advanced-ai-mode.json");
-        new FileAdvancedAiModePreferenceStore(preferencePath).SetEnabled(true);
         var runner = new SIL.Motif.Commands.JobRunnerLaunchOptions(workerRoot, parser)
         {
             WorkerExecutable = BuildOutput.Worker,
@@ -63,11 +60,9 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
                 SelectEditsAndWords(projectPath);
             File.WriteAllLines(wordsPath, words);
 
-            var baseline = await RunAsync(runner, preferencePath,
-                "baseline", "capture", "--project", projectPath, "--json");
+            var baseline = await RunAsync(runner, "baseline", "capture", "--project", projectPath, "--json");
             Assert.True(baseline.ExitCode == 0, baseline.Error + Environment.NewLine + baseline.Output);
-            var before = await RunAsync(runner, preferencePath,
-                "assess", projectPath, "--words", wordsPath, "--json");
+            var before = await RunAsync(runner, "assess", projectPath, "--words", wordsPath, "--json");
             Assert.True(before.ExitCode == 0, before.Error + Environment.NewLine + before.Output);
             var beforeResponse = ProjectionJson.Deserialize<AssessCommandResponse>(before.Output)!;
             var beforeId = beforeResponse.Measurements.Single(item => item.Kind == "ParseTime").AssessmentId;
@@ -85,7 +80,7 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
                 expectedOptional,
                 optional = !expectedOptional,
             });
-            var slotEdit = await RunAsync(runner, preferencePath, "compose-edit-affix-slot", "--project", projectPath,
+            var slotEdit = await RunAsync(runner, "compose-edit-affix-slot", "--project", projectPath,
                 "--draft", "morphotactics-sample", "--intent", slotIntent);
             Assert.True(slotEdit.ExitCode == 0, slotEdit.Error + Environment.NewLine + slotEdit.Output);
 
@@ -97,7 +92,7 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
                 expectedSuffixSlots = expectedSuffix,
                 suffixSlots = suffix,
             });
-            var templateEdit = await RunAsync(runner, preferencePath, "compose-edit-affix-template", "--project",
+            var templateEdit = await RunAsync(runner, "compose-edit-affix-template", "--project",
                 projectPath, "--draft", "morphotactics-sample", "--intent", templateIntent);
             Assert.True(templateEdit.ExitCode == 0, templateEdit.Error + Environment.NewLine + templateEdit.Output);
 
@@ -106,15 +101,15 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
             Assert.True(finalizedDraft.Succeeded, finalizedDraft.Refusal?.Message);
             var proposalId = finalizedDraft.Value!.ProposalId;
 
-            var dryRun = await RunAsync(runner, preferencePath, "dry-run", "--project", projectPath,
+            var dryRun = await RunAsync(runner, "dry-run", "--project", projectPath,
                 proposalId, "--wait", "--json");
             Assert.True(dryRun.ExitCode == 0, dryRun.Error + Environment.NewLine + dryRun.Output);
 
-            var trial = await RunAsync(runner, preferencePath, "trial", "--project", projectPath, proposalId,
+            var trial = await RunAsync(runner, "trial", "--project", projectPath, proposalId,
                 "--words", wordsPath, "--wait", "--wait-timeout-ms", "55000", "--json");
             Assert.True(trial.ExitCode == 0, trial.Error + Environment.NewLine + trial.Output);
             // A waited Trial prints its review summary, so the job's own status is read back.
-            var shown = await RunAsync(runner, preferencePath, "jobs", "show", JobProgress.LatestJobId(projectPath, JobCommands.TrialKind)!,
+            var shown = await RunAsync(runner, "jobs", "show", JobProgress.LatestJobId(projectPath, JobCommands.TrialKind)!,
                 "--project", projectPath, "--json");
             Assert.True(shown.ExitCode == 0, shown.Error + Environment.NewLine + shown.Output);
             var trialStatus = ProjectionJson.Deserialize<JobStatusResponse>(shown.Output)!;
@@ -138,7 +133,7 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
                     output.WriteLine($"{change.Word}: -[{string.Join("; ", change.Before)}] +[{string.Join("; ", change.After)}]");
             }
 
-            var applied = await RunAsync(runner, preferencePath, "apply", proposalId, "--project", projectPath,
+            var applied = await RunAsync(runner, "apply", proposalId, "--project", projectPath,
                 "--force", "--json");
             Assert.True(applied.ExitCode == 0, applied.Error + Environment.NewLine + applied.Output);
             using var reopened = new FwDataProjectLoader().LoadCache(projectPath);
@@ -177,8 +172,6 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
         var projectPath = Path.Combine(projectRoot, "mbugwe.fwdata");
         File.Copy(sourceProject, projectPath);
         var wordsPath = Path.Combine(root, "trial-words.txt");
-        var preferencePath = Path.Combine(workerRoot, "advanced-ai-mode.json");
-        new FileAdvancedAiModePreferenceStore(preferencePath).SetEnabled(true);
         var runner = new SIL.Motif.Commands.JobRunnerLaunchOptions(workerRoot, parser)
         {
             WorkerExecutable = BuildOutput.Worker,
@@ -212,11 +205,9 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
             Assert.NotEmpty(words);
             File.WriteAllLines(wordsPath, words);
 
-            var baseline = await RunAsync(runner, preferencePath,
-                "baseline", "capture", "--project", projectPath, "--json");
+            var baseline = await RunAsync(runner, "baseline", "capture", "--project", projectPath, "--json");
             Assert.True(baseline.ExitCode == 0, baseline.Error + Environment.NewLine + baseline.Output);
-            var before = await RunAsync(runner, preferencePath,
-                "assess", projectPath, "--words", wordsPath, "--json");
+            var before = await RunAsync(runner, "assess", projectPath, "--words", wordsPath, "--json");
             Assert.True(before.ExitCode == 0, before.Error + Environment.NewLine + before.Output);
             var beforeResponse = ProjectionJson.Deserialize<AssessCommandResponse>(before.Output)!;
             var beforeId = beforeResponse.Measurements.Single(item => item.Kind == "ParseTime").AssessmentId;
@@ -233,7 +224,7 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
                 optional = false,
                 assignments = new[] { msaId.Value },
             });
-            var composed = await RunAsync(runner, preferencePath, "compose-author-affix-slot",
+            var composed = await RunAsync(runner, "compose-author-affix-slot",
                 "--project", projectPath, "--draft", draft, "--intent", intent);
             Assert.True(composed.ExitCode == 0, composed.Error + Environment.NewLine + composed.Output);
             Assert.Contains("Draft now has 4 operation(s).", composed.Output, StringComparison.Ordinal);
@@ -249,15 +240,15 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
             Assert.True(proposal.Succeeded, proposal.Refusal?.Message);
             var slotId = CanonicalId.Parse(proposal.Value!.Operations
                 .Single(operation => operation.EntityId is not null).EntityId!);
-            var dryRun = await RunAsync(runner, preferencePath, "dry-run", "--project", projectPath,
+            var dryRun = await RunAsync(runner, "dry-run", "--project", projectPath,
                 proposalId, "--wait", "--json");
             Assert.True(dryRun.ExitCode == 0, dryRun.Error + Environment.NewLine + dryRun.Output);
 
-            var trial = await RunAsync(runner, preferencePath, "trial", "--project", projectPath,
+            var trial = await RunAsync(runner, "trial", "--project", projectPath,
                 proposalId, "--words", wordsPath, "--wait", "--wait-timeout-ms", "180000", "--json");
             Assert.True(trial.ExitCode == 0, trial.Error + Environment.NewLine + trial.Output);
             // A waited Trial prints its review summary, so the job's own status is read back.
-            var shown = await RunAsync(runner, preferencePath, "jobs", "show", JobProgress.LatestJobId(projectPath, JobCommands.TrialKind)!,
+            var shown = await RunAsync(runner, "jobs", "show", JobProgress.LatestJobId(projectPath, JobCommands.TrialKind)!,
                 "--project", projectPath, "--json");
             Assert.True(shown.ExitCode == 0, shown.Error + Environment.NewLine + shown.Output);
             var trialStatus = ProjectionJson.Deserialize<JobStatusResponse>(shown.Output)!;
@@ -278,7 +269,7 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
                     output.WriteLine($"{change.Word}: -[{string.Join("; ", change.Before)}] +[{string.Join("; ", change.After)}]");
             }
 
-            var applied = await RunAsync(runner, preferencePath, "apply", proposalId,
+            var applied = await RunAsync(runner, "apply", proposalId,
                 "--project", projectPath, "--force", "--json");
             Assert.True(applied.ExitCode == 0, applied.Error + Environment.NewLine + applied.Output);
             using var reopened = new FwDataProjectLoader().LoadCache(projectPath);
@@ -320,8 +311,6 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
         var projectPath = Path.Combine(projectRoot, "mbugwe.fwdata");
         File.Copy(sourceProject, projectPath);
         var wordsPath = Path.Combine(root, "trial-words.txt");
-        var preferencePath = Path.Combine(workerRoot, "advanced-ai-mode.json");
-        new FileAdvancedAiModePreferenceStore(preferencePath).SetEnabled(true);
         var runner = new SIL.Motif.Commands.JobRunnerLaunchOptions(workerRoot, parser)
         {
             WorkerExecutable = BuildOutput.Worker,
@@ -365,11 +354,9 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
                 .Distinct(StringComparer.Ordinal).Take(16).ToArray();
             Assert.NotEmpty(words);
             File.WriteAllLines(wordsPath, words);
-            var baseline = await RunAsync(runner, preferencePath,
-                "baseline", "capture", "--project", projectPath, "--json");
+            var baseline = await RunAsync(runner, "baseline", "capture", "--project", projectPath, "--json");
             Assert.True(baseline.ExitCode == 0, baseline.Error + Environment.NewLine + baseline.Output);
-            var before = await RunAsync(runner, preferencePath,
-                "assess", projectPath, "--words", wordsPath, "--json");
+            var before = await RunAsync(runner, "assess", projectPath, "--words", wordsPath, "--json");
             Assert.True(before.ExitCode == 0, before.Error + Environment.NewLine + before.Output);
             var beforeResponse = ProjectionJson.Deserialize<AssessCommandResponse>(before.Output)!;
             var beforeId = beforeResponse.Measurements.Single(item => item.Kind == "ParseTime").AssessmentId;
@@ -391,7 +378,7 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
                 suffixSlots = suffixSlots.Select(id => id.Value).ToArray(),
                 final,
             });
-            var composed = await RunAsync(runner, preferencePath, "compose-author-affix-template",
+            var composed = await RunAsync(runner, "compose-author-affix-template",
                 "--project", projectPath, "--draft", draft, "--intent", intent);
             Assert.True(composed.ExitCode == 0, composed.Error + Environment.NewLine + composed.Output);
 
@@ -404,14 +391,14 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
                 .Single(operation => operation.Kind == PartOfSpeechAffixTemplatesOperationKinds.Create)
                 .EntityId ?? throw new InvalidOperationException("The template create has no entity id."));
 
-            var dryRun = await RunAsync(runner, preferencePath, "dry-run", "--project", projectPath,
+            var dryRun = await RunAsync(runner, "dry-run", "--project", projectPath,
                 proposalId, "--wait", "--json");
             Assert.True(dryRun.ExitCode == 0, dryRun.Error + Environment.NewLine + dryRun.Output);
-            var trial = await RunAsync(runner, preferencePath, "trial", "--project", projectPath,
+            var trial = await RunAsync(runner, "trial", "--project", projectPath,
                 proposalId, "--words", wordsPath, "--wait", "--wait-timeout-ms", "180000", "--json");
             Assert.True(trial.ExitCode == 0, trial.Error + Environment.NewLine + trial.Output);
             // A waited Trial prints its review summary, so the job's own status is read back.
-            var shown = await RunAsync(runner, preferencePath, "jobs", "show", JobProgress.LatestJobId(projectPath, JobCommands.TrialKind)!,
+            var shown = await RunAsync(runner, "jobs", "show", JobProgress.LatestJobId(projectPath, JobCommands.TrialKind)!,
                 "--project", projectPath, "--json");
             Assert.True(shown.ExitCode == 0, shown.Error + Environment.NewLine + shown.Output);
             var trialStatus = ProjectionJson.Deserialize<JobStatusResponse>(shown.Output)!;
@@ -432,7 +419,7 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
                     output.WriteLine($"{change.Word}: -[{string.Join("; ", change.Before)}] +[{string.Join("; ", change.After)}]");
             }
 
-            var applied = await RunAsync(runner, preferencePath, "apply", proposalId,
+            var applied = await RunAsync(runner, "apply", proposalId,
                 "--project", projectPath, "--force", "--json");
             Assert.True(applied.ExitCode == 0, applied.Error + Environment.NewLine + applied.Output);
             using var reopened = new FwDataProjectLoader().LoadCache(projectPath);
@@ -556,10 +543,9 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
     private static Guid ParseId(string id) => CanonicalId.Parse(id).ToGuid();
 
     private static Task<(int ExitCode, string Output, string Error)> RunAsync(
-        SIL.Motif.Commands.JobRunnerLaunchOptions runner, string preferencePath, params string[] arguments)
+        SIL.Motif.Commands.JobRunnerLaunchOptions runner, params string[] arguments)
     {
         var start = CliProcess.Start(runner, arguments);
-        start.Environment[FileAdvancedAiModePreferenceStore.PathEnvironmentVariable] = preferencePath;
         start.Environment[CommandSurfacePolicy.DeveloperCommandsEnvironmentVariable] = "1";
         return CliProcess.RunAsync(start);
     }

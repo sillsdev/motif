@@ -29,7 +29,6 @@ internal static class InteractiveControlSweep
                 [AutomationIds.SelectAllTexts, AutomationIds.ClearTexts, AutomationIds.ReaderReadMenu],
             ["completed Word list with opinion counts"] = [AutomationIds.RefreshProject],
             ["word card with a reading"] = [AutomationIds.ReaderReadMenu],
-            ["completed Handoff"] = [AutomationIds.WriteHandoff],
             ["newer store refused"] = [AutomationIds.ProjectMenu],
             ["ready to assess pasted words"] = [AutomationIds.ReaderReadMenu],
             ["parse progress with stopped words"] = [AutomationIds.ParseProgressDetails, AutomationIds.ParseStoppedWords, AutomationIds.CancelAssessment],
@@ -274,7 +273,6 @@ internal static class InteractiveControlSweep
             InteractiveControlFamily.Container,
         UserControl panel when AutomationProperties.GetAutomationId(panel) == AutomationIds.Sources =>
             InteractiveControlFamily.Container,
-        Border { Classes: var classes } when classes.Contains("handoffFile") => InteractiveControlFamily.FocusableSurface,
         TextBlock text when !string.IsNullOrWhiteSpace(AutomationProperties.GetName(text)) ||
             !string.IsNullOrWhiteSpace(AutomationProperties.GetAutomationId(text)) => InteractiveControlFamily.StaticText,
         ItemsControl collection when !string.IsNullOrWhiteSpace(AutomationProperties.GetName(collection)) ||

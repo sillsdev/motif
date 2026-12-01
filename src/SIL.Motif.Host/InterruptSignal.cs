@@ -12,7 +12,7 @@ namespace SIL.Motif.Host;
 /// interrupt sent to the CLI or the runner is dropped, the parser keeps running, and the process holds the machine's
 /// parser capacity until something kills it. Motif's commands promise that an interrupt cancels them cleanly, so
 /// the process restores the default disposition before it subscribes; .NET then installs its own handler as usual
-/// (pinned by `InterruptingHandoffStartedWithInterruptIgnoredStillStopsTheParser`).
+/// (pinned by `InterruptingStatsStartedWithInterruptIgnoredStillStopsTheParser`).
 /// </para>
 /// <para>
 /// Only an ignored SIGINT is changed: a handler the runtime has already installed is left alone. On Windows this

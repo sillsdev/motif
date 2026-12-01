@@ -14,7 +14,6 @@ using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Commands.Assess;
-using SIL.Motif.Commands.Handoff;
 using SIL.Motif.Host.Preferences;
 using SIL.Motif.Commands.Store;
 using SIL.Motif.Host.Assess;

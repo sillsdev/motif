@@ -6,7 +6,6 @@
 
 Use it when an author no longer wants an open Proposal to go forward. Motif finalizes a Draft before withdrawing it, so its content remains available if someone reopens it. This command does not withdraw your own pending changes; take those out in **Proposals**, under **Your Changes Not Applied Yet**, instead.
 
-Assistants need Advanced AI mode to use the MCP tool. Turn it on in **Settings** under **Assistant Access**, or run `motif settings advanced-ai on`. In a sandbox, set `MOTIF_ADVANCED_AI_MODE_PATH` to a writable preference file.
 
 ## Example
 

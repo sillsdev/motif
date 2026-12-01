@@ -7,6 +7,6 @@
   "usage": [
     "Usage: motif label --project \u003Cfwdata\u003E --draft \u003Cname\u003E \u003Ctext\u003E [--json]"
   ],
-  "surface": "AdvancedAi",
+  "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/label/"
 }

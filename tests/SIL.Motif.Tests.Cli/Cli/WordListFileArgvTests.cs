@@ -42,7 +42,6 @@ public sealed class WordListFileArgvTests : IDisposable
             : ["trial", "--project", project, "proposal/unused", "--words", words, "--json"];
 
         var start = CliProcess.CreateStartInfo(Path.Combine(_root, "worker"), parser, false, arguments);
-        CliProcess.EnableAdvancedAiMode(start, Path.Combine(_root, "preferences"));
         var result = await CliProcess.RunAsync(start);
 
         Assert.True(result.ExitCode == 1, $"Exit {result.ExitCode}: {result.Error}{result.Output}");

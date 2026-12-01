@@ -59,7 +59,6 @@ public sealed partial class TextWordsViewModel
         OnPropertyChanged(nameof(ProjectWords));
         ApplySummaryFilter();
         RaiseCheckedWords();
-        HandOffCheckedWordsCommand.NotifyCanExecuteChanged();
     }
 
     private static AssessWordRowViewModel? ShownAssessmentOf(SelectionWordSummary? summary,

@@ -42,7 +42,6 @@ public sealed class ProjectHistoryViewModelTests
     [UiThreadTheory]
     [InlineData(ProjectHistoryKind.Baseline, "Refresh")]
     [InlineData(ProjectHistoryKind.Assessment, "Parse all words")]
-    [InlineData(ProjectHistoryKind.Handoff, "AI Handoff")]
     public async Task EachEntryIsTitledInTheWindowsWords(ProjectHistoryKind kind, string title)
     {
         var fake = new FakeCommandClient();
@@ -98,7 +97,7 @@ public sealed class ProjectHistoryViewModelTests
     {
         var fake = new FakeCommandClient();
         fake.ProjectHistoryIs(new ProjectHistoryResponse(
-            [new ProjectHistoryEntry(DateTimeOffset.UtcNow, ProjectHistoryKind.Handoff, "Handoff written")]));
+            [new ProjectHistoryEntry(DateTimeOffset.UtcNow, ProjectHistoryKind.Assessment, "9 words parsed")]));
         var history = new ProjectHistoryViewModel(fake);
         await history.SetProjectAsync(ProjectPath);
         Assert.True(history.HasEntries);

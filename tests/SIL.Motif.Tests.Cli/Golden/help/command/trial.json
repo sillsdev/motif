@@ -7,6 +7,6 @@
   "usage": [
     "Usage: motif trial --project \u003Cfwdata\u003E \u003CproposalId\u003E [--scope \u003Cname\u003E] [--words \u003Cfile\u003E|--all-words] [--touched] [--siblings --corpus-types \u003Cfile\u003E [--siblings-max \u003Cn\u003E] [--siblings-pattern \u003Cregex\u003E]|--no-siblings] [--no-base-sample] [--review-set \u003Cids\u003E|none] [--wait [--wait-terminal] [--wait-timeout-ms \u003Cms\u003E] [--no-background] [--expect-loss \u003Cfile\u003E] [--expect-gold-doubled \u003Cfile\u003E] [--verbose]] [--json]"
   ],
-  "surface": "AdvancedAi",
+  "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/trial/"
 }
