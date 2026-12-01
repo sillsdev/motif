@@ -267,7 +267,7 @@ public static class GuideClaimCheck
 
     private static readonly Regex PatternRegex = new("""form\s*~\s*(?:"(?<double>(?:[^"\\]|\\.)*)"|'(?<single>[^']*)')""", RegexOptions.CultureInvariant);
 
-    // A negated probe is refused as incomplete before it can be refused for the absent morph, so which refusal comes back tells whether the parse is whole.
+    // A negated probe is refused as incomplete first, so the refusal that returns tells whether the parse is whole.
     private static bool ListedParseComplete(CorpusFormsRequest request, TimeSpan timeout, string? parserPath, bool buildIndex, Seams? seams, string expect)
     {
         var probe = Run(request with { Where = $"not ({expect})", Approved = null, Sum = null, Limit = FormLimit }, timeout, parserPath, buildIndex, seams, "the listed forms", out var failure);
