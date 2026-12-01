@@ -212,6 +212,27 @@ public sealed class EditTextNotesTests : IDisposable
             .Select(o => o.After!.Value.GetRawText()).ToArray();
 
     [Fact]
+    public void NfcStoredTextNameAndWordMatchNfcInputOnceItIsNormalized()
+    {
+        var vern = _cache.DefaultVernWs;
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            var text = _cache.ServiceLocator.GetInstance<ITextFactory>().Create();
+            text.Name.set_String(_cache.DefaultAnalWs, "Caf\u00e9");
+            text.ContentsOA = _cache.ServiceLocator.GetInstance<IStTextFactory>().Create();
+            var para = _cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
+            text.ContentsOA.ParagraphsOS.Add(para);
+            para.Contents = TsStringUtils.MakeString("na\u00efve word.", vern);
+            ParagraphParser.ParseParagraph(para);
+        });
+        var operations = EditTextNotesComposer.Build(_cache, Intent(new
+        {
+            edits = new[] { new { text = "Caf\u00e9", word = "na\u00efve", note = "x" } },
+        }));
+        Assert.Single(operations);
+    }
+
+    [Fact]
     public void AnNfcNoteIsStoredNfdAndReportedAndDigestsAsItsNfdForm()
     {
         const string nfc = "caf\u00e9 note";
