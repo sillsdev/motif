@@ -865,6 +865,7 @@ public sealed partial class TrialReadingDeltaTests
             new("pata", [], []) { BeforeSignatures = [], AfterSignatures = [added] },
             new("kata", [], []) { BeforeSignatures = [resolved], AfterSignatures = [ambiguous] },
         ], operations: operations));
+        Change(project, (database, located) => ProposalCompareExports.RecordCurrentBaseline(database, located));
         return proposal;
     }
 
