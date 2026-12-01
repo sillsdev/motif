@@ -36,6 +36,10 @@ Apply does not report before/after project hashes. Its save check verifies the a
 
 The summary shows at most ten warnings, each limited to 240 characters, with total and omitted counts. Complete warnings remain in the effects list. Effects files expire after seven days; a per-project 64 MiB budget may remove files older than one day sooner.
 
+## Guide-only and Notes-only Proposals
+
+Autonomous Apply needs no green Trial gate for a Proposal whose every operation edits a Grammar Guide section (`guide add`, `guide edit`, `guide decide`, `guide move`, `guide refresh-tables`) or the Note of a Text segment (`compose-edit-text-notes`): none reaches the grammar, the lexicon or a parse, so no word can be lost. Apply then needs no Trial, no declared `[gate]` and no receipt, and still needs `--message`. One other operation, even a Guide section's abbreviation, puts the whole Proposal under the gate. The saved Proposal's operations decide this; no flag does.
+
 ## Foreground-only
 
 `--no-background` applies without queuing the Source index refresh and without waking the job runner. The Source index reads as pending until a later `baseline capture` or Apply without the switch refreshes it. A runner start does not.
