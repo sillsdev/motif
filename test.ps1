@@ -369,7 +369,7 @@ Import-Module (Join-Path $repoRoot 'tools/MotifShardVerdict.psm1') -Force
 $availableProcessors = [Environment]::ProcessorCount
 # 0.6 of the processors, one per 2 GB, at most twelve; see the help text. MOTIF_TEST_PROCESSES overrides.
 $projectConcurrency = Get-MotifTestProcessConcurrency -ProcessorCount $availableProcessors
-# Coverlet instruments the shared product directory in place, so only one instrumented process may run at a time.
+# Coverlet instruments the product directory in place: one instrumented process at a time.
 if ($Coverage -and -not $BuildMap) {
     $projectConcurrency = 1
     Write-Host '-Coverage: one test process at a time, no shards, so coverlet instruments the product assemblies once.'
