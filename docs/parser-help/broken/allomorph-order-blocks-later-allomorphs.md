@@ -25,4 +25,6 @@ wherever its environment holds, and words that needed the lexeme form lose their
 
 Give the blocked text its own alternate with the same environment, listed so the two are neighbours. Motif's Dry Run warns when
 a Proposal creates this shape. It compares environment text after normalising whitespace, so overlap between different
-environments is not detected.
+environments is not detected. It also ignores the input pattern of an affix process, so a reduplication or infix alternate that
+never applies is still treated as a blocker. A bare alternate for some inflection classes before a form for more classes is the
+per-class form and is not reported.

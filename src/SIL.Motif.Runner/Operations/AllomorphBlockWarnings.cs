@@ -1,4 +1,5 @@
 using SIL.LCModel;
+using SIL.LCModel.Core.Phonology;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Model.Effects;
@@ -12,7 +13,7 @@ namespace SIL.Motif.Runner.Operations;
 /// Neighbours with identical environments free-fluctuate. So an alternate with an environment blocks the unconditioned
 /// lexeme form wherever it holds; the fix is an alternate carrying the lexeme form's text and the same environment.
 /// Affix forms get one Hermit Crab allomorph per environment, and an earlier allomorph with inflection classes blocks only
-/// words of those classes. Overlap between different environment texts is not detected. This reads the project's allomorphs, not a parse; a Trial counts the words that lose their parse.
+/// words of those classes. Overlap between different environment texts, and the left-hand side of an affix process, are not considered. This reads the project's allomorphs, not a parse; a Trial counts the words that lose their parse.
 /// </summary>
 internal static class AllomorphBlockWarnings
 {
@@ -27,9 +28,13 @@ internal static class AllomorphBlockWarnings
     {
         var touched = TouchedForms(cache, operations);
         if (touched.Count == 0) return;
+        var phonology = cache.LangProject.PhonologicalDataOA;
+        var recognizer = phonology is null ? null : new PhonEnvRecognizer(
+            phonology.AllPhonemes().Select(phoneme => phoneme.Replace("\u25cc", string.Empty)).ToArray(),
+            phonology.AllNaturalClassAbbrs().ToArray());
         foreach (var entry in touched.Values.Select(form => form.Owner).OfType<ILexEntry>().DistinctBy(entry => entry.Guid))
         {
-            if (Model(entry) is not { } allomorphs) continue;
+            if (Model(entry, recognizer) is not { } allomorphs) continue;
             var reported = new Dictionary<(Guid, Guid), (Hc Blocker, Hc Blocked, SortedSet<string> Context)>();
             for (var blocked = 0; blocked < allomorphs.Count; blocked++)
             {
@@ -59,7 +64,7 @@ internal static class AllomorphBlockWarnings
     }
 
     /// <summary>The entry's allomorphs in load order, without abstract or empty forms.</summary>
-    private static List<Hc>? Model(ILexEntry entry)
+    private static List<Hc>? Model(ILexEntry entry, PhonEnvRecognizer? recognizer)
     {
         var forms = entry.AlternateFormsOS.Concat(entry.LexemeFormOA is { } lexeme ? [lexeme] : [])
             .Where(form => !form.IsAbstract && !string.IsNullOrEmpty(form.Form.VernacularDefaultWritingSystem.Text)).ToArray();
@@ -69,24 +74,34 @@ internal static class AllomorphBlockWarnings
         var result = new List<Hc>();
         foreach (var form in forms)
         {
-            var environments = form switch
+            var declared = form switch
             {
-                IMoAffixAllomorph a => a.PhoneEnvRC.Concat(a.PositionRS).Select(Name).Distinct().ToArray(),
-                IMoStemAllomorph s => s.PhoneEnvRC.Select(Name).Distinct().ToArray(),
+                IMoAffixAllomorph a => a.PhoneEnvRC.Concat(a.PositionRS).ToArray(),
+                IMoStemAllomorph s => s.PhoneEnvRC.ToArray(),
                 _ => null,
             };
-            if (environments is null) continue;
+            if (declared is null) continue;
+            // An unreadable environment is dropped by the loader.
+            var readable = declared.Where(item => recognizer is null || recognizer.Recognize(item.StringRepresentation?.Text ?? "")).ToArray();
+            var environments = readable.Select(Name).Distinct().ToArray();
+            var unconditioned = readable.Length < declared.Length || declared.Length == 0;
             var classes = classesApply && form is IMoAffixAllomorph withClasses
-                ? withClasses.InflectionClassesRC.Select(item => item.Guid).ToHashSet() : [];
+                ? withClasses.InflectionClassesRC.SelectMany(WithSubclasses).ToHashSet() : [];
             var bound = !affix && form.MorphTypeRA?.Guid is { } type &&
                 (type == MoMorphTypeTags.kguidMorphBoundRoot || type == MoMorphTypeTags.kguidMorphBoundStem);
             var envFeatures = form is IMoAffixAllomorph { MsEnvFeaturesOA: { } features } && !features.IsEmpty;
             if (!affix) result.Add(new(form, environments.ToHashSet(), classes, bound, envFeatures));
-            else if (environments.Length == 0) result.Add(new(form, [], classes, bound, envFeatures));
-            else foreach (var environment in environments) result.Add(new(form, [environment], classes, bound, envFeatures));
+            else
+            {
+                foreach (var environment in environments) result.Add(new(form, [environment], classes, bound, envFeatures));
+                if (unconditioned) result.Add(new(form, [], classes, bound, envFeatures));
+            }
         }
         return result;
     }
+
+    private static IEnumerable<Guid> WithSubclasses(IMoInflClass item) =>
+        item.SubclassesOC.SelectMany(WithSubclasses).Prepend(item.Guid);
 
     private static bool Blocks(IReadOnlyList<Hc> all, int first, int later)
     {
@@ -94,6 +109,9 @@ internal static class AllomorphBlockWarnings
         if (a.Form == b.Form || Text(a.Form) == Text(b.Form)) return false;
         if (a.Classes.Count > 0 && b.Classes.Count > 0 && !a.Classes.Overlaps(b.Classes)) return false;
         if (a.Environments.Count > 0 && b.Environments.Count > 0 && !a.Environments.Overlaps(b.Environments)) return false;
+        // A bare form for fewer classes is the per-class form.
+        if (a.Environments.Count == 0 && a.Classes.Count > 0 && (b.Classes.Count == 0 || (b.Classes.IsSupersetOf(a.Classes) &&
+                b.Classes.Count > a.Classes.Count))) return false;
         if (FreeFluctuates(all, first, later)) return false;
         return a.Environments.Count == 0 || !Covered(all, first, later);
     }
@@ -128,7 +146,7 @@ internal static class AllomorphBlockWarnings
             return $"{head} and has no environment, so Hermit Crab blocks '{later}' and every form after it{scope}{bound}, and words " +
                 $"that need them lose their parse. List '{first}' after the conditioned forms (allomorph order), or give it the " +
                 "same environment as the form that follows it.";
-        var environment = string.Join(" or ", context.Select(item => $"'{item}'"));
+        var environment = string.Join(" or ", context.Select(item => $"'{Original(entry, item)}'"));
         var what = blocked.Environments.Count == 0 ? "unconditioned form" : "form";
         return $"{head} and has the environment {environment}, so Hermit Crab blocks the {what} '{later}' wherever " +
             $"{environment} holds{scope}{bound}, and words that need '{later}' there lose their parse. Give '{later}' its own " +
@@ -138,9 +156,16 @@ internal static class AllomorphBlockWarnings
     private static string Text(IMoForm form) => form.Form.VernacularDefaultWritingSystem.Text is { Length: > 0 } text
         ? text : CanonicalId.FromGuid(form.Guid).Value;
 
+    private static string Original(ILexEntry entry, string key) => entry.AlternateFormsOS.Concat(entry.LexemeFormOA is { } lexeme ? [lexeme] : [])
+        .SelectMany(form => form switch
+        {
+            IMoAffixAllomorph a => a.PhoneEnvRC.Concat(a.PositionRS),
+            IMoStemAllomorph s => s.PhoneEnvRC,
+            _ => [],
+        }).FirstOrDefault(item => Name(item) == key)?.StringRepresentation?.Text ?? key;
+
     private static string Name(IPhEnvironment environment) =>
-        string.Join(' ', (environment.StringRepresentation?.Text ?? CanonicalId.FromGuid(environment.Guid).Value)
-            .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        string.Concat((environment.StringRepresentation?.Text ?? CanonicalId.FromGuid(environment.Guid).Value).Where(c => !char.IsWhiteSpace(c)));
 
     private static Dictionary<Guid, IMoForm> TouchedForms(LcmCache cache, IReadOnlyList<OperationEnvelope> operations)
     {

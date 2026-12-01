@@ -27,9 +27,27 @@ public sealed class AllomorphBlockWarningTests : IDisposable
         _entry = _cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId);
         NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor,
             () => _entry.LexemeFormOA!.Form.set_String(_cache.DefaultVernWs, "wapo"));
+        foreach (var phoneme in new[] { "w", "p", "o", "m", "n", "u" }) AddPhoneme(phoneme);
         var (affix, _, _) = AffixTestSupport.AddInflectionalPrefix(_cache, "a", CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId));
         _affix = _cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(affix.ToGuid());
     }
+
+    private void AddPhoneme(string representation) =>
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            var set = _cache.LangProject.PhonologicalDataOA.PhonemeSetsOS.FirstOrDefault();
+            if (set is null)
+            {
+                set = _cache.ServiceLocator.GetInstance<IPhPhonemeSetFactory>().Create();
+                _cache.LangProject.PhonologicalDataOA.PhonemeSetsOS.Add(set);
+            }
+            var phone = _cache.ServiceLocator.GetInstance<IPhPhonemeFactory>().Create();
+            set.PhonemesOC.Add(phone);
+            phone.CodesOS.Clear();
+            var code = _cache.ServiceLocator.GetInstance<IPhCodeFactory>().Create();
+            phone.CodesOS.Add(code);
+            code.Representation.set_String(_cache.DefaultVernWs, representation);
+        });
 
     public void Dispose()
     {
@@ -231,6 +249,73 @@ public sealed class AllomorphBlockWarningTests : IDisposable
         });
 
         Assert.Contains(AffixWarnings(fix, two), warning => warning.Contains("blocks the form 'a'", StringComparison.Ordinal));
+    }
+
+    private IReadOnlyList<string> ClassWarnings(IMoAffixAllomorph touched, IMoInflClass inflClass) =>
+        ScratchDryRun.Of(_cache, new Proposal(new Dictionary<string, string> { ["grammar"] = "1.0" }, CanonicalId.Mint(), null,
+                [new OperationEnvelope(CanonicalId.Mint(), MoAffixFormInflectionClassesOperationKinds.AddRefInflectionClasses,
+                    target: CanonicalId.FromGuid(touched.Guid),
+                    after: JsonSerializer.SerializeToElement(new { member = CanonicalId.FromGuid(inflClass.Guid).Value }))])).ExpectedEffects
+            .Where(effect => effect.Field == "dryRunWarning").Select(effect => effect.After["warning"]).ToArray();
+
+    [Fact]
+    public void ABareAffixAlternateForOneClassBeforeADefaultFormDoesNotWarn()
+    {
+        var alternate = AddAffixAlternate("e");
+
+        Assert.Empty(ClassWarnings(alternate, AddInflectionClass("class 1")));
+    }
+
+    [Fact]
+    public void ABareAffixAlternateWithNoClassRestrictionStillWarns()
+    {
+        AddAffixAlternate("e");
+        var lexemeForm = Assert.IsAssignableFrom<IMoAffixAllomorph>(_affix.LexemeFormOA);
+
+        var warning = Assert.Single(ClassWarnings(lexemeForm, AddInflectionClass("class 1")));
+
+        Assert.Contains("'e' is listed before 'a' and has no environment", warning, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ASubclassOfARestrictedClassFluctuatesWithItsParentClassForm()
+    {
+        var parent = AddInflectionClass("parent");
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            var sub = _cache.ServiceLocator.GetInstance<IMoInflClassFactory>().Create();
+            parent.SubclassesOC.Add(sub);
+            sub.Name.set_String(_cache.DefaultAnalWs, "sub");
+        });
+        var environment = AddEnvironment("/ w _ po #");
+        var first = AddAffixAlternate("e", parent);
+        var second = AddAffixAlternate("a", parent, parent.SubclassesOC.Single());
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            first.PhoneEnvRC.Add(environment);
+            second.PhoneEnvRC.Add(environment);
+        });
+
+        Assert.DoesNotContain(AffixWarnings(first, environment), warning => warning.Contains("blocks the form 'a'", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void EnvironmentsThatDifferOnlyInSpacingAreTheSameEnvironment()
+    {
+        var first = AddAlternate("wepo");
+        var second = AddAlternate("wapo");
+        Link(second, AddEnvironment("/_#"));
+
+        Assert.Empty(Warnings(first, AddEnvironment("/ _ #")));
+    }
+
+    [Fact]
+    public void AnEnvironmentTheParserCannotReadIsDroppedAsTheLoaderDropsIt()
+    {
+        var alternate = AddAlternate("wepo");
+
+        // Dropped by the loader, the alternate is unconditioned like the lexeme form, so the two free-fluctuate.
+        Assert.Empty(Warnings(alternate, AddEnvironment("/ x+ _ #")));
     }
 
     private IMoInflClass AddInflectionClass(string name)
