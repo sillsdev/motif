@@ -245,8 +245,7 @@ public sealed class MachinePanGlossQueue : IDisposable
                     var lease = new MachineSlotLease(owners, acquired, jobId,
                         released => _slotOwnership.TryRemove(released, out _));
                     foreach (var index in acquired) _slotOwnership[index] = jobId;
-                    PanGlossSlotHolder.ForCurrentProcess(scope?.Purpose ?? jobId, scope?.ProjectPath ?? "", DateTime.UtcNow)
-                        .Write(_holderPath);
+                    PanGlossSlotHolder.Record(_holderPath, scope?.Purpose ?? jobId, scope?.ProjectPath ?? "");
                     transferred = true;
                     if (waitReported)
                     {
@@ -262,13 +261,13 @@ public sealed class MachinePanGlossQueue : IDisposable
                     NotifyAdmissionWait(onAdmissionWait, waiting: true);
                     SlotWaitStarted?.Invoke(jobId);
                 }
-                if (waited.Elapsed >= nextHolderCheck && (waited.Elapsed >= NoticeDelay || scope?.Timeout is not null))
+                if (scope?.DeadlineTimestamp is { } deadline && System.Diagnostics.Stopwatch.GetTimestamp() >= deadline)
+                    throw new PanGlossSlotsBusyException(PanGlossSlotsBusyException.MessageFor(
+                        waited.Elapsed, PanGlossSlotHolder.Read(_holderPath), DateTime.UtcNow));
+                if (waited.Elapsed >= nextHolderCheck && waited.Elapsed >= NoticeDelay)
                 {
                     nextHolderCheck = waited.Elapsed + TimeSpan.FromMilliseconds(500);
                     var holder = PanGlossSlotHolder.Read(_holderPath);
-                    if (scope?.Timeout is { } limit && waited.Elapsed >= limit)
-                        throw new PanGlossSlotsBusyException(
-                            PanGlossSlotsBusyException.MessageFor(waited.Elapsed, holder, DateTime.UtcNow));
                     if (reporter.Observe(waited.Elapsed, holder, DateTime.UtcNow) is { } notice)
                         NotifyNotice(notice);
                 }

@@ -143,6 +143,9 @@ public sealed class PanGlossSlotHolderTests : IDisposable
 
             release.SetResult();
             Assert.Equal(1, await held.WaitAsync(TimeSpan.FromSeconds(10)));
+            // The record goes in the admitted job's cleanup, a moment after its work returns.
+            var deadline = DateTime.UtcNow.AddSeconds(10);
+            while (File.Exists(recordPath) && DateTime.UtcNow < deadline) await Task.Delay(20);
             Assert.False(File.Exists(recordPath));
         }
         finally

@@ -21,9 +21,34 @@ internal sealed record PanGlossSlotHolder(
     private const int MaxFieldLength = 260;
     private static readonly TimeSpan StartTolerance = TimeSpan.FromSeconds(2);
 
-    /// <summary>The record file for a slot set: beside the first slot's lock file.</summary>
-    internal static string PathFor(IReadOnlyList<string> slotNames) =>
-        WorkerLockPaths.GetLockPath(slotNames[0], machineWide: true) + ".holder";
+    /// <summary>
+    /// The record file for a slot set: beside the first slot's lock file on Unix, and in the machine-wide
+    /// ProgramData folder on Windows, where the slots are global and a per-user TEMP would hide the record.
+    /// </summary>
+    internal static string PathFor(IReadOnlyList<string> slotNames)
+    {
+        var lockPath = WorkerLockPaths.GetLockPath(slotNames[0], machineWide: true);
+        if (!OperatingSystem.IsWindows() ||
+            !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(WorkerLockPaths.TestLockNamespaceVariable)))
+            return lockPath + ".holder";
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+            "SIL", "Motif", Path.GetFileName(lockPath) + ".holder");
+    }
+
+    /// <summary>Records the current process as the holder. Nothing here may fail the work that holds the slots.</summary>
+    internal static void Record(string path, string purpose, string projectPath)
+    {
+        try
+        {
+            if (Path.GetDirectoryName(path) is { Length: > 0 } directory) Directory.CreateDirectory(directory);
+            ForCurrentProcess(purpose, projectPath, DateTime.UtcNow).Write(path);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
+            or System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            Trace.TraceWarning("PanGloss slot holder record not written: {0}", exception.Message);
+        }
+    }
 
     /// <summary>Describes the current process as a holder for <paramref name="purpose"/>.</summary>
     internal static PanGlossSlotHolder ForCurrentProcess(string purpose, string projectPath, DateTime nowUtc)
