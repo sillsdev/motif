@@ -40,6 +40,7 @@ public static class AssessmentSourceFolders
         if (Directory.Exists(folder))
         {
             Verify(destination, digest);
+            Touch(folder);
             return destination;
         }
 
@@ -58,6 +59,49 @@ public static class AssessmentSourceFolders
         finally
         {
             if (Directory.Exists(temporary)) Directory.Delete(temporary, recursive: true);
+        }
+    }
+
+    private static readonly object TouchGate = new();
+    private static readonly HashSet<string> TouchFailed = new(StringComparer.Ordinal);
+    private static readonly HashSet<string> TouchLogged = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Records a use: the folder's last-write time is its last-use time, which the worker's retention reads to
+    /// evict the least recently used copy first. A folder that cannot be touched is logged once and listed for
+    /// <see cref="TakeTouchFailures"/>, so the next sweep treats it as recent. <paramref name="setTime"/> is a test seam.
+    /// </summary>
+    public static bool Touch(string folder, Action<string, DateTime>? setTime = null)
+    {
+        try
+        {
+            (setTime ?? Directory.SetLastWriteTimeUtc)(folder, DateTime.UtcNow);
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            var full = Path.GetFullPath(folder);
+            bool first;
+            lock (TouchGate)
+            {
+                TouchFailed.Add(full);
+                if (TouchLogged.Count > 1000) TouchLogged.Clear();
+                first = TouchLogged.Add(full);
+            }
+            if (first)
+                Console.Error.WriteLine("warning: could not record a use of retained source '" + full + "': " + exception.Message);
+            return false;
+        }
+    }
+
+    /// <summary>The folders whose last use could not be recorded since the last call; a retention sweep keeps them as recent.</summary>
+    public static IReadOnlyCollection<string> TakeTouchFailures()
+    {
+        lock (TouchGate)
+        {
+            var taken = TouchFailed.ToArray();
+            TouchFailed.Clear();
+            return taken;
         }
     }
 
