@@ -148,7 +148,10 @@ public sealed class ReleaseSurfaceTests : IDisposable
 
         Assert.Equal(1, result.ExitCode);
         // A flag form such as `trial --wait` prints as `trial --project <fwdata> ... --wait`, so each word must appear.
-        foreach (var name in releasedNames)
+        var routes = SIL.Motif.Commands.ProposalCommands.ComposerDescriptors
+            .Where(composer => composer.CliRoute is not null)
+            .ToDictionary(composer => composer.Verb, composer => composer.CliRoute!);
+        foreach (var name in releasedNames.Select(name => routes.GetValueOrDefault(name, name)))
             foreach (var word in name.Split(' '))
                 Assert.Contains(word, result.Error, StringComparison.Ordinal);
         foreach (var name in developerNames)
