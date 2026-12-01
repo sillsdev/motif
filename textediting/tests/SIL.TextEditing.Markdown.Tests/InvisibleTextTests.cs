@@ -72,6 +72,34 @@ namespace SIL.TextEditing.Markdown.Tests
             RoundTrip(paragraph, markdown + "\n");
         }
 
+        [Theory]
+        [InlineData(0x206A)]
+        [InlineData(0x206F)]
+        [InlineData(0xFFF9)]
+        [InlineData(0xFFFB)]
+        [InlineData(0x17B4)]
+        [InlineData(0x17B5)]
+        [InlineData(0x115F)]
+        [InlineData(0x1160)]
+        [InlineData(0x3164)]
+        [InlineData(0xFFA0)]
+        public void TheWiderInvisibleSetIsWrittenAsReferences(int codePoint)
+        {
+            string c = ((char)codePoint).ToString();
+            Check(B.Plain("a" + c + "b"), "a&#x" + codePoint.ToString("X") + ";b\n");
+        }
+
+        [Fact]
+        public void AnAttributeValueWritesInvisiblesAndNbspAsReferencesAndRoundTrips()
+        {
+            var paragraph = B.P("Normal", B.Styled("en", "x", "a\u200Db\u00A0c\u2060\u17B4"));
+            string markdown = MarkdownConverter.ToMarkdown(B.Doc(paragraph), Hosts.Project());
+            Assert.Contains("custom-style=\"a&#x200D;b&#xA0;c&#x2060;&#x17B4;\"", markdown);
+            Assert.DoesNotContain("\u200D", markdown, StringComparison.Ordinal);
+            Assert.DoesNotContain("\u00A0", markdown, StringComparison.Ordinal);
+            RoundTrip(paragraph, markdown);
+        }
+
         static void Check(Paragraph paragraph, string expected)
         {
             string markdown = MarkdownConverter.ToMarkdown(B.Doc(paragraph), Hosts.Project());

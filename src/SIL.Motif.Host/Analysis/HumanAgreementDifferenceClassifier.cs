@@ -1,4 +1,5 @@
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Contract.Review;
 
 namespace SIL.Motif.Host.Analysis;
 
@@ -49,9 +50,9 @@ public static class HumanAgreementDifferenceClassifier
             if (beforeComplete && afterComplete && lostApproved.Length > 0)
                 Add(ProposalDifferenceBucket.Regression, lostApproved);
 
-            if (beforeComplete && afterComplete && before.ApprovedState == HumanAgreementApprovalState.ApprovedUnique &&
-                after.ApprovedState == HumanAgreementApprovalState.ApprovedWithAlternatives && gained.Count > 0)
-                Add(ProposalDifferenceBucket.NewCompetingParse, before.MatchedApprovedAnalysisIds);
+            if (beforeComplete && afterComplete && after.MatchedApprovedMorphologyCount > 0 && CompetingParse.Gains(
+                    before.UnmatchedProducedIdentities.Count, after.UnmatchedProducedIdentities.Count))
+                Add(ProposalDifferenceBucket.NewCompetingParse, after.MatchedApprovedAnalysisIds);
 
             if (SpellingComplete(before) && before.ProducedIdentityCount == 0 &&
                 before.SpellingAcceptance == HumanAgreementSpellingAcceptance.RejectedMisspelling &&

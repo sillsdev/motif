@@ -130,6 +130,11 @@ public sealed class ApprovedReadingsQueryTests : IDisposable
         Assert.Equal(11763d / 16130, totals.ApprovedShareTokens!.Value, 9);
         Assert.Equal(15959d / 16130, totals.ApprovedShareTokensIgnoringExtras!.Value, 9);
 
+        var withExtras = report.Words.Where(word => word.AllApprovedKept == true && word.Extra.Count > 0).ToArray();
+        Assert.Equal((withExtras.Length, withExtras.Sum(word => word.Tokens)), (totals.ApprovedWordsWithExtras, totals.ApprovedTokensWithExtras));
+        Assert.Contains(withExtras, word => word.Word == "என்று");
+        Assert.DoesNotContain(withExtras, word => word.Missing.Count > 0);
+
         var plural = report.Words.Single(word => word.Word == "அவர்கள்");
         Assert.Equal(["அவர்/he.HON + கள்/PL"], plural.Kept);
         Assert.True(plural.AllApprovedKept == true && plural.NoExtras == true);

@@ -15,8 +15,6 @@ internal sealed class TrialGateEvidence
     internal void Add(ReviewCaseDelta item)
     {
         if (item.Before.Completion == Completion.Complete && item.After.Completion == Completion.Complete &&
-            (item.Memberships.Any(member => member.Role == "sampled-tokens") ||
-             item.Assertions.Any(assertion => assertion.Eligible && assertion.Approved && !assertion.WholeWordNegative)) &&
             item.Readings is { } readings)
             AddSecondReadingEvidence(item, readings);
         if (item.NewNoParse) _noParse.Add(item.Word);
@@ -34,33 +32,41 @@ internal sealed class TrialGateEvidence
 
     private void AddSecondReadingEvidence(ReviewCaseDelta item, IReadOnlyList<ReadingRow> readings)
     {
-        var before = readings.Where(reading => reading.Side == Side.Before).ToArray();
-        var after = readings.Where(reading => reading.Side == Side.After).ToArray();
-        if (before.Length == 0 || after.Length < 2) return;
-
-        var exactBaseline = before.FirstOrDefault(HasExactIdentity);
-        var baseline = exactBaseline ?? before[0];
-        if (before.Any(reading => HasExactIdentity(reading)
-                ? reading.IdentityDigest != baseline.IdentityDigest
-                : !SameMorphology(baseline, reading)))
-            return;
-
-        var exactAfter = after.Where(HasExactIdentity).DistinctBy(reading => reading.IdentityDigest).ToArray();
-        var unsignedAfter = after.Where(reading => !HasExactIdentity(reading)).ToArray();
-        // Same ordered morphology as a signed observation: a duplicate.
-        var novelUnsigned = unsignedAfter.Where(reading => !exactAfter.Any(exact => SameMorphology(exact, reading))).ToArray();
-        var possibleUnsignedSecond = novelUnsigned.Length > 0 &&
-            (exactAfter.Length > 0 || novelUnsigned.Skip(1).Any(reading => !SameMorphology(novelUnsigned[0], reading)));
-        if (exactAfter.Length < 2 && !possibleUnsignedSecond) return;
-
         var approved = item.Assertions.Where(assertion => assertion.Eligible && assertion.Approved && !assertion.WholeWordNegative)
             .Select(assertion => assertion.Id).ToHashSet(StringComparer.Ordinal);
+        if (approved.Count == 0) return;
         bool Unapproved(ReadingRow reading) => !reading.ExpectationIds.Any(approved.Contains);
-        var newUnapprovedExact = exactAfter.Any(reading => reading.IdentityDigest != exactBaseline?.IdentityDigest && Unapproved(reading));
-        if (newUnapprovedExact && exactAfter.Length > 1 && before.All(HasExactIdentity))
+        var before = readings.Where(reading => reading.Side == Side.Before).ToArray();
+        var after = readings.Where(reading => reading.Side == Side.After).ToArray();
+
+        var exactBefore = before.Where(HasExactIdentity).DistinctBy(reading => reading.IdentityDigest).ToArray();
+        var exactAfter = after.Where(HasExactIdentity).DistinctBy(reading => reading.IdentityDigest).ToArray();
+        // Same ordered morphology as a signed observation: a duplicate.
+        var novelUnsignedBefore = DistinctMorphology(before.Where(reading => !HasExactIdentity(reading) &&
+            !exactBefore.Any(exact => SameMorphology(exact, reading))));
+        var novelUnsignedAfter = DistinctMorphology(after.Where(reading => !HasExactIdentity(reading) &&
+            !exactAfter.Any(exact => SameMorphology(exact, reading))));
+        var unapprovedBefore = exactBefore.Count(Unapproved);
+        var unapprovedAfter = exactAfter.Count(Unapproved);
+        // An unsigned Reading may or may not be a new identity, so it widens the count it sits in.
+        var mostBefore = unapprovedBefore + novelUnsignedBefore.Count(Unapproved);
+        var mostAfter = unapprovedAfter + novelUnsignedAfter.Count(Unapproved);
+        var morePossible = exactAfter.Length + novelUnsignedAfter.Length > exactBefore.Length + novelUnsignedBefore.Length;
+        // Doubled: parsed before and keeps every Reading.
+        var keepsAll = before.Length > 0 && novelUnsignedBefore.Length == 0 &&
+            exactBefore.All(old => exactAfter.Any(now => now.IdentityDigest == old.IdentityDigest));
+        if (keepsAll && CompetingParse.Gains(mostBefore, unapprovedAfter) && exactAfter.Length > exactBefore.Length)
             _held.Add(item.Word);
-        else if (newUnapprovedExact || novelUnsigned.Any(Unapproved))
+        else if (before.Length > 0 && morePossible && CompetingParse.Gains(unapprovedBefore, mostAfter))
             HoldIdentityUnavailable = true;
+    }
+
+    private static ReadingRow[] DistinctMorphology(IEnumerable<ReadingRow> readings)
+    {
+        var result = new List<ReadingRow>();
+        foreach (var reading in readings)
+            if (!result.Any(kept => SameMorphology(kept, reading))) result.Add(reading);
+        return [.. result];
     }
 
     private static bool HasExactIdentity(ReadingRow reading) => reading.IdentityState == IdentityState.Exact;

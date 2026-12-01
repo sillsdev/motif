@@ -275,6 +275,7 @@ public static class JobCommands
                 {
                     CliPhases = CliPhases(request),
                     ExpectedLosses = request.ExpectedLosses?.ToArray(),
+                    ExpectedGoldDoubled = request.ExpectedGoldDoubled?.ToArray(),
                     NoBackground = request.NoBackground,
                     Sample = request.NoBaseSample ? TrialSampleKind.WorkingSet : TrialSampleKind.Stratified,
                     SampleWords = request.NoBaseSample ? words!.Length : null,

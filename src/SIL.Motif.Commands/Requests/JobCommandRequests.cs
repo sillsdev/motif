@@ -30,6 +30,9 @@ public sealed record EnqueueTrialRequest(
     /// <summary>Words the author declares as intended losses before this Trial is queued.</summary>
     public IReadOnlyList<string>? ExpectedLosses { get; init; }
 
+    /// <summary>Gold words the author allows to gain a Reading, each as the word, a tab and the reason.</summary>
+    public IReadOnlyList<string>? ExpectedGoldDoubled { get; init; }
+
     /// <summary>
     /// Adds to <see cref="Words"/> every attested word whose Baseline analysis uses an object the Proposal edits;
     /// needs <see cref="Words"/>.

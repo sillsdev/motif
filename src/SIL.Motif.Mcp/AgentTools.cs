@@ -936,7 +936,7 @@ internal static class AgentTools
                     ["Timeout"] = "wait_seconds", ["WaitForTerminal"] = "wait_terminal",
                     ["Scope"] = null, ["AllWords"] = null,
                     ["ExpectedDraftRevision"] = null, ["Limits"] = null, ["BaselineAssessmentIds"] = null,
-                    ["ReviewSetIds"] = null, ["ExpectedLosses"] = "expect_loss", ["NoBackground"] = "no_background",
+                    ["ReviewSetIds"] = null, ["ExpectedLosses"] = "expect_loss", ["ExpectedGoldDoubled"] = null, ["NoBackground"] = "no_background",
                     ["NoBaseSample"] = "no_base_sample", ["Touched"] = "touched", ["Siblings"] = null,
                     ["ProjectKey"] = null, ["EffectiveDetail"] = null, ["EffectiveSide"] = null,
                 } },

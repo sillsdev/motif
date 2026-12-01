@@ -94,6 +94,13 @@ public sealed class BeforeAssessmentBindingRepository(MotifDatabase database)
         return command.ExecuteScalar() as string;
     }
 
+    /// <summary>Whether a before record stands for the same grammar as the Baseline: identical, same semantics or bound to it.</summary>
+    public bool MatchesBaseline(AssessmentRecord before, BaselineToken after)
+    {
+        var first = JsonSerializer.Deserialize<BaselineToken>(before.BaselineToken, SIL.Motif.Contract.MotifJson.CreateOptions());
+        return after.HasSameSemanticIdentity(first) || Contains(before.AssessmentId, after.SemanticIdentity);
+    }
+
     /// <summary>Checks whether a specific Assessment is bound to this semantic project state.</summary>
     public bool Contains(string assessmentId, BaselineSemanticIdentity identity)
     {

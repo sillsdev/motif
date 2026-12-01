@@ -309,7 +309,7 @@ public sealed class TrialReviewArgvTests
         Func<string, (TrialReviewObservation[] Before, TrialReviewObservation[] After)> observe, string[] words,
         ReviewAssertion[]? assertions = null, string[]? expectedLosses = null, bool declaredGate = false,
         GainGatePolicy? gainGate = null, string[]? blockOn = null, bool addsObject = false, bool recordImport = false, bool publishExport = true,
-        IReadOnlySet<string>? nonExplicit = null)
+        IReadOnlySet<string>? nonExplicit = null, string[]? expectedGoldDoubled = null)
     {
         var root = Path.Combine(Path.GetTempPath(), "motif-cli-review-job-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -342,6 +342,7 @@ public sealed class TrialReviewArgvTests
             var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference);
             var inputNode = JsonSerializer.SerializeToNode(input, MotifJson.CreateOptions())!.AsObject();
             inputNode["expectedLosses"] = JsonSerializer.SerializeToNode(expectedLosses);
+            if (expectedGoldDoubled is not null) inputNode["expectedGoldDoubled"] = JsonSerializer.SerializeToNode(expectedGoldDoubled);
             new JobRepository(database).RecordInterrupted(job, key, "trial", inputNode.ToJsonString(),
                 "{}", "2026-01-01T00:00:00Z", JobStatus.Failed);
             var (before, after) = observe("");
@@ -948,6 +949,85 @@ public sealed class TrialReviewArgvTests
             }
         }
         finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    [Fact]
+    public void AWaivedHeldWordLeavesHeldWordsAndTheGateGreenAndIsListedWithItsReason()
+    {
+        const string word = "word";
+        var first = AnalysedAs(word, Form, signed: true);
+        var second = AnalysedAs(word, OtherForm, signed: true).Analyses[0];
+        ReviewAssertion[] approval = [Approved(Form)];
+        TrialReviewObservation Observe(ParseWordEvidence evidence) => new("case-" + word, word, "analysed", evidence);
+        foreach (var waiver in new[] { null, new[] { word + "\tthe new suffix doubles it on purpose" } })
+        {
+            var seed = SeedTrial(_ => ([Observe(first)], [Observe(first with { Analyses = [first.Analyses[0], second] })]), [word],
+                approval, expectedGoldDoubled: waiver);
+            try
+            {
+                var read = TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job);
+                Assert.True(read.Succeeded, read.Refusal?.Message);
+                var result = Assert.IsType<AvailableTrialResult>(read.Value);
+                var report = result.Report;
+                if (waiver is null)
+                {
+                    Assert.Equal(TrialGateState.Unmeasured, result.Gate!.State);
+                    Assert.Equal([word], report.HeldWords);
+                    Assert.Null(report.HeldWaivedWords);
+                }
+                else
+                {
+                    Assert.Equal(TrialGateState.Green, result.Gate!.State);
+                    Assert.Empty(report.HeldWords!);
+                    Assert.Equal(waiver, report.HeldWaivedWords);
+                    Assert.Contains("the new suffix", SIL.Motif.Cli.Rendering.TrialReviewTextRenderer.Render(result));
+                }
+            }
+            finally { Directory.Delete(seed.Root, recursive: true); }
+        }
+    }
+
+    [Fact]
+    public void AGoldWordThatGainsItsFirstParseIsNotHeld()
+    {
+        const string word = "word";
+        var first = AnalysedAs(word, Form, signed: true);
+        var second = AnalysedAs(word, OtherForm, signed: true).Analyses[0];
+        var seed = SeedTrial(_ => ([new("case-" + word, word, "no-analysis", NoAnalysis(word))],
+            [new("case-" + word, word, "analysed", first with { Analyses = [first.Analyses[0], second] })]), [word], [Approved(Form)]);
+        try
+        {
+            var read = TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job);
+            Assert.True(read.Succeeded, read.Refusal?.Message);
+            Assert.Empty(Assert.IsType<AvailableTrialResult>(read.Value).Report.HeldWords!);
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    [Fact]
+    public void ExpectGoldDoubledNeedsWaitAndEveryLineNeedsAReason()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "motif-gold-doubled-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var file = Path.Combine(dir, "doubled.txt");
+            File.WriteAllText(file, "word\n");
+            foreach (var (args, expected) in new[]
+                     {
+                         (new[] { "trial", "--project", "absent.fwdata", "proposal", "--expect-gold-doubled", file }, "--expect-gold-doubled needs --wait"),
+                         (new[] { "trial", "--project", "absent.fwdata", "proposal", "--wait", "--expect-gold-doubled", file }, "reason is required"),
+                     })
+            {
+                using var output = new StringWriter();
+                using var error = new StringWriter();
+                var exitCode = SIL.Motif.Cli.Program.Run(args, output, error, new Dictionary<string, string?>(StringComparer.Ordinal),
+                    static (_, _) => { });
+                Assert.Equal(1, exitCode);
+                Assert.Contains(expected, error.ToString() + output.ToString());
+            }
+        }
+        finally { Directory.Delete(dir, recursive: true); }
     }
 
     [Theory]

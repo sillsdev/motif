@@ -55,7 +55,7 @@ public static class TrialGateEvaluation
                 lostCount, matched, [], stopped);
         if (result.Report.HeldWords is { Count: > 0 } held)
             return new TrialGate(TrialGateState.Unmeasured,
-                held.Count + " attested word(s) have a new second reading held for review.", lostCount, matched, [], stopped);
+                held.Count + " attested word(s) have a new competing reading held for review (declare a deliberate one with --expect-gold-doubled).", lostCount, matched, [], stopped);
         if (result.Report.Limitations.FirstOrDefault(limitation => limitation.Code == HoldIdentityUnavailable) is { } unmeasuredHold)
             return new TrialGate(TrialGateState.Unmeasured, unmeasuredHold.Text, lostCount, matched, [], stopped);
         return new TrialGate(TrialGateState.Green, null, lostCount, matched, [], []);

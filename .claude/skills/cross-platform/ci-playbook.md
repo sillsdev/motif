@@ -21,9 +21,8 @@ The mechanics behind the diagnosis steps in [`SKILL.md`](SKILL.md). The reposito
 
 A push to `mac-debug/**` or `linux-debug/**` runs only the tests listed in `.github/mac-debug.txt` or
 `.github/linux-debug.txt` (one `<test project> | <filter>` per line; an empty filter runs the whole
-project). Use them to test a fix or collect evidence in minutes instead of a full suite. A push to any
-branch also starts the full CI; cancel that run (`gh run cancel <run>`) when you only want the targeted one,
-so it doesn't hold macOS runners.
+project). Use them to test a fix or collect evidence in minutes instead of a full suite. A pull request starts the full CI, including macOS; cancel that run (`gh run cancel <run>`) when you only want
+the targeted one, so it doesn't hold macOS runners. The merge queue runs Linux only.
 
 ## GitHub limits
 

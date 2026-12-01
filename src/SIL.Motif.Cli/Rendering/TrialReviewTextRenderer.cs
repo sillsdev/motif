@@ -61,6 +61,8 @@ public static class TrialReviewTextRenderer
         }
         if (report.HeldWords is { Count: > 0 } held)
             text.AppendLine("New second readings held for review: " + string.Join(", ", held));
+        if (report.HeldWaivedWords is { Count: > 0 } waivedHeld)
+            text.AppendLine("New second readings waived by --expect-gold-doubled: " + string.Join(", ", waivedHeld.Select(row => row.Replace('\t', ' '))));
         foreach (var stopped in report.StoppedWords ?? [])
             text.AppendLine(stopped.Word + " (" + stopped.Side.ToString().ToLowerInvariant() + "): " +
                 string.Join(", ", stopped.Reasons) + "; " + string.Join("; ", stopped.Details));
