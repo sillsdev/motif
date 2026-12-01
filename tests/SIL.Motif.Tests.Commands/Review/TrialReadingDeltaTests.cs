@@ -849,6 +849,82 @@ public sealed partial class TrialReadingDeltaTests
         Assert.StartsWith("{\"word\": \"Kata\"", added);
     }
 
+    // A Proposal that adds sense 504 to entry 1: "pata" gains it, "kata" has its sense become ambiguous with it.
+    private static string ProposalCreatingASense(string project)
+    {
+        var added = new ReadingSignature([Morph(1, 504, 2, 3)]);
+        var resolved = new ReadingSignature([Morph(1, 21, 2, 3)]);
+        var ambiguous = new ReadingSignature([Morph(1, 0, 2, 3, candidates: [21, 504])]);
+        var operations = new[] { ("lexical/lexEntry/createSenses", 504) }.Select(item => (object)new
+        {
+            operationId = CanonicalId.Mint("operation/").Value, kind = item.Item1, entityId = G(item.Item2), after = new { },
+        }).ToArray();
+        var proposal = "";
+        Change(project, (database, located) => proposal = ProposalCompareExports.AddTrial(database, located,
+        [
+            new("pata", [], []) { BeforeSignatures = [], AfterSignatures = [added] },
+            new("kata", [], []) { BeforeSignatures = [resolved], AfterSignatures = [ambiguous] },
+        ], operations: operations));
+        Change(project, (database, located) => ProposalCompareExports.RecordCurrentBaseline(database, located));
+        return proposal;
+    }
+
+    private static string SenseChangeText(ReadingDelta delta) => System.Text.Json.JsonSerializer.Serialize(
+        delta.Classes.Single(item => item.Class == "sense-changed").Rows.Single().SenseChanges);
+
+    [Fact]
+    public void ACreatedSenseIsTheSameCreatedLabelInSenseChangesAndInAddedRows()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        var proposal = ProposalCreatingASense(fixture.Project);
+        var directory = Path.Combine(fixture.Root, "manifests");
+
+        var written = TrialReadingDelta.ReadAndWrite(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal,
+            Classes: ["sense-changed", "gained"]), directory);
+
+        Assert.True(written.Succeeded, written.Refusal?.Message);
+        var senseChanges = SenseChangeText(written.Value!);
+        Assert.Contains("created:0", senseChanges);
+        Assert.DoesNotContain(G(504), senseChanges);
+        var addedRow = System.Text.Json.JsonSerializer.Serialize(
+            written.Value!.Classes.Single(item => item.Class == "gained").Rows.Single().Added);
+        Assert.Contains("created:0", addedRow);
+        Assert.DoesNotContain(G(504), addedRow);
+        Assert.Contains("created:0", File.ReadAllText(Path.Combine(directory, "expect-added.jsonl")));
+    }
+
+    [Fact]
+    public void TheManifestsWrittenFromACreatedSenseDeltaReadGreenOnARerun()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        var proposal = ProposalCreatingASense(fixture.Project);
+        var directory = Path.Combine(fixture.Root, "manifests");
+        Assert.True(TrialReadingDelta.ReadAndWrite(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), directory).Succeeded);
+
+        var rerun = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal,
+            Classes: ["sense-changed"]), Declared(directory));
+
+        Assert.True(rerun.Succeeded, rerun.Refusal?.Message);
+        Assert.Equal(ReadingExpectationStates.Green, rerun.Value!.Expectations!.State);
+        Assert.Contains("created:0", SenseChangeText(rerun.Value));
+    }
+
+    [Fact]
+    public void WithoutAliasCreatedTheSenseChangesKeepTheRealIds()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        var proposal = ProposalCreatingASense(fixture.Project);
+
+        var raw = TrialReadingDelta.ReadAndWrite(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal,
+            Classes: ["sense-changed"]), Path.Combine(fixture.Root, "raw"), new ManifestOptions(AliasCreated: false));
+        var plain = TrialReadingDelta.Read(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal, Classes: ["sense-changed"]));
+
+        Assert.True(raw.Succeeded, raw.Refusal?.Message);
+        Assert.Contains(G(504), SenseChangeText(raw.Value!));
+        Assert.DoesNotContain("created:", SenseChangeText(raw.Value!));
+        Assert.Equal(SenseChangeText(raw.Value!), SenseChangeText(plain.Value!));
+    }
+
     private static TrialExpectations Declared(string directory) =>
         new(Rows(directory, "expect-retired.jsonl"), Rows(directory, "expect-added.jsonl"));
 
