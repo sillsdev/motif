@@ -17,7 +17,7 @@ How a word is screened by the interim backend:
 - A finished parse with no reading is **cannot parse**.
 - A parse that stopped at the work limit (`capped`) or the word timeout (`timed-out`), a word the grammar's characters cannot segment (`unsegmentable`) and a word the batch did not answer (`failed`) are **undecided**, with that status as the reason. Undecided words are never counted as parsed or as unparsed, so each figure is a lower bound.
 
-The grammar identity is the SHA-256 of the project file until the parse-input digest of #788 is on main. The corpus is the word types of the project's Texts with their token counts; indexed corpora are not read yet.
+The grammar identity is the parse-input digest: the SHA-256 of the project file and its writing-system (LDML) files, so a change to an exemplar character is a different grammar. The corpus is the word types of the project's Texts with their token counts; indexed corpora are not read yet.
 
 A screen is not a parse figure. It stands beside the real parser's results (the parse state of Texts, Assessment and Trial results), is never added to them, and is never called coverage.
 
