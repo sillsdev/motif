@@ -1,5 +1,4 @@
 using SIL.Motif.Commands.Queries;
-using SIL.Motif.Commands.Handoff;
 using System.Diagnostics;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
@@ -125,10 +124,10 @@ public sealed class ParseLeaseAdmissionRealClientTests(PristineProjectFixture pr
     }
 
     [Fact]
-    public async Task AHandoffAutomaticTraceKeepsAdmissionAcrossProcesses()
+    public async Task AnAssessmentKeepsAdmissionAcrossProcesses()
     {
         using var project = await GrammarClientProject.OpenAsync(pristine);
-        var heartbeat = Path.Combine(project.ManagedRoot, "handoff-trace-heartbeat");
+        var heartbeat = Path.Combine(project.ManagedRoot, "assess-heartbeat");
         project.Behave(new
         {
             subcommands = new Dictionary<string, object>
@@ -136,13 +135,12 @@ public sealed class ParseLeaseAdmissionRealClientTests(PristineProjectFixture pr
                 ["parse"] = new { heartbeatPath = heartbeat },
             },
         });
-        var words = Path.Combine(project.ManagedRoot, "handoff-words.txt");
-        var destination = Path.Combine(project.ManagedRoot, "held-handoff");
+        var words = Path.Combine(project.ManagedRoot, "assess-words.txt");
         File.WriteAllText(words, SeededProject.AnalysedWordForm + "\n");
         using var cancellation = new CancellationTokenSource();
-        var handoff = project.Client.HandoffAsync(new HandoffRequest(
-                project.FwDataPath, destination,
-                new SelectionRequest(false, [], [SeededProject.AnalysedWordForm], false, null), true),
+        var held = project.Client.AssessAsync(new AssessRequest(
+                project.FwDataPath,
+                new SelectionRequest(false, [], [SeededProject.AnalysedWordForm], false, null)),
             new Progress<AssessmentProgress>(), cancellation.Token);
         try
         {
@@ -163,9 +161,8 @@ public sealed class ParseLeaseAdmissionRealClientTests(PristineProjectFixture pr
         finally
         {
             cancellation.Cancel();
-            var cancelled = await handoff.WaitAsync(TimeSpan.FromSeconds(20));
-            Assert.Equal("handoff.cancelled", cancelled.Refusal?.Code);
-            Assert.False(Directory.Exists(destination));
+            var cancelled = await held.WaitAsync(TimeSpan.FromSeconds(20));
+            Assert.Equal("assessment.cancelled", cancelled.Refusal?.Code);
         }
         project.Behave(new { });
         var retry = await project.Client.AssessAsync(AssessRequest(project.FwDataPath),

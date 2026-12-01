@@ -24,7 +24,7 @@ internal sealed class RemoveAlternateFormDefinition : ComposerDefinition<RemoveA
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_remove_alternate_form", AgentTool: false);
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_remove_alternate_form", AgentTool: false);
 
     /// <inheritdoc />
     public override RemoveAlternateFormIntent Parse(JsonElement authored) => RemoveAlternateFormIntentParser.Parse(authored);

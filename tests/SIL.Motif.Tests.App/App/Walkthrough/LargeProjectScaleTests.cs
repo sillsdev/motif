@@ -8,7 +8,6 @@ using SIL.Motif.App.ViewModels;
 using SIL.Motif.App.Views;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Baselines;
-using SIL.Motif.Commands.Handoff;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
@@ -203,17 +202,6 @@ public sealed class LargeProjectScaleTests(ITestOutputHelper output)
                 PageScreenshots.Settle(window.Window);
             });
             Capture(window, "warnings");
-            await measurements.MeasureAsync("Write AI Handoff", 30, async () =>
-            {
-                var destination = Path.Combine(project.ManagedRoot, "handoff");
-                var handoff = await client.HandoffAsync(new HandoffRequest(project.FwDataPath, destination,
-                    new SelectionRequest(false, project.TextIds, [], false, null), true, assessed.InvocationId),
-                    new Progress<AssessmentProgress>(), CancellationToken.None);
-                Assert.True(handoff.Succeeded, handoff.Refusal?.Message);
-                Assert.Contains("texts.json", handoff.Value!.Files);
-                Assert.Contains("parse-results.json", handoff.Value.Files);
-                Assert.All(handoff.Value.Files, file => Assert.True(File.Exists(Path.Combine(destination, file)), file));
-            });
             await measurements.MeasureAsync("Open Proposals with pending changes", 15, () =>
             {
                 window.ShowPage(WorkspacePage.Proposals);

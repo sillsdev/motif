@@ -7,5 +7,3 @@ Claude works outside Motif's window. In Claude Desktop, name a word or warning t
 Ask a focused question about the word, the recorded evidence and examples that should still fail. Treat the answer as a hypothesis and check it against what speakers say and use. Edit rule definitions in FieldWorks; Motif shows names and available **Open in FieldWorks** links.
 
 Review a returned Proposal on **Proposals**. A Request never Applies it. You review the evidence and choose whether to Apply.
-
-For a file-based exchange, turn on **Show Hand Off by Copying Files** in Settings. Read the data-sensitivity notice, choose the write action, then review the files before sharing them. Motif does not upload them for you. See [AI Handoff](guide:ai-handoff).

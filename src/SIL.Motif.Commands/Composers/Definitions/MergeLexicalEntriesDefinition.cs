@@ -15,7 +15,7 @@ internal sealed class MergeLexicalEntriesDefinition : ComposerDefinition<MergeLe
         Field.Id("entry", IdRole.Target, required: true),
         Field.Id("into", IdRole.Reference, required: true));
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_merge_lexical_entries");
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_merge_lexical_entries");
     public override MergeLexicalEntriesIntent Parse(JsonElement authored) => MergeLexicalEntriesIntentParser.Parse(authored);
     public override IReadOnlyList<OperationEnvelope> Lower(ComposeContext context, MergeLexicalEntriesIntent intent) =>
         MergeLexicalEntriesComposer.Build(context.Cache, intent);

@@ -33,7 +33,7 @@ public sealed class FindComposerToolTests
     public async Task ACallRanksComposersAndRefusesAGoalWithASubject()
     {
         var context = new ServerContext("", "1.0", new NoRunnerLauncher(new JobRunnerLaunchOptions("root", null)),
-            new ActivityLog(), ToolProfile.Builtin, TextWriter.Null, advancedAiModeEnabled: true);
+            new ActivityLog(), ToolProfile.Builtin, TextWriter.Null);
 
         var found = await Tool.Run(context, Args(("goal", "add a missing consonant to the sound inventory")), CancellationToken.None);
         Assert.Null(found.Refusal);
@@ -49,7 +49,7 @@ public sealed class FindComposerToolTests
         {
             var log = new ActivityLog();
             var context = new ServerContext("", "1.0", new NoRunnerLauncher(new JobRunnerLaunchOptions("root", null)),
-                log, ToolProfile.Builtin, TextWriter.Null, advancedAiModeEnabled: true);
+                log, ToolProfile.Builtin, TextWriter.Null);
             var tools = MotifMcpServer.Expose(new ToolProfile("find", null, null, "concise",
                 [new ToolSelection(Tool.Name, null, null, null)]));
 

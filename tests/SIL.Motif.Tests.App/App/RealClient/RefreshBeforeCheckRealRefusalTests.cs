@@ -224,7 +224,7 @@ public sealed class RefreshBeforeCheckRealRefusalTests(PristineProjectFixture pr
             var selection = new SelectionViewModel(client);
             Workspace = new WorkspaceShellViewModel(new ProjectViewModel(client, new NoProjectPicker()),
                 new BaselineViewModel(client), selection, new AssessViewModel(client, selection),
-                new NoFolderPicker(), new NoDragSource(), client);
+                client);
             Workspace.Baseline.Refreshed += (_, _) => Refreshes++;
         }
 
@@ -249,15 +249,5 @@ public sealed class RefreshBeforeCheckRealRefusalTests(PristineProjectFixture pr
             Task.FromResult<string?>(null);
     }
 
-    private sealed class NoFolderPicker : IHandoffFolderPicker
-    {
-        public Task<string?> PickFolderAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<string?>(null);
-    }
 
-    private sealed class NoDragSource : IFileDragSource
-    {
-        public Task<DragDropEffects> StartDragAsync(PointerPressedEventArgs trigger,
-            IReadOnlyList<string> filePaths, DragDropEffects allowedEffects) => Task.FromResult(allowedEffects);
-    }
 }

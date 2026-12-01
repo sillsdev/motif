@@ -33,7 +33,7 @@ internal sealed class AddExampleDefinition : ComposerDefinition<AddExampleIntent
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_add_example", AgentTool: false);
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_add_example", AgentTool: false);
 
     /// <inheritdoc />
     public override AddExampleIntent Parse(JsonElement authored) => AddExampleIntentParser.Parse(authored);

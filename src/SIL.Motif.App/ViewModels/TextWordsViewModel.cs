@@ -106,7 +106,6 @@ public sealed partial class TextWordsViewModel : ObservableObject
         _selectionReads.PropertyChanged += OnReaderPropertyChanged;
         _selectionReads.Replacing += ReleaseSummaryRows;
         _selection.PropertyChanged += OnSelectionPropertyChanged;
-        HandOffCheckedWordsCommand = new RelayCommand(HandOffCheckedWords, CanHandOffCheckedWords);
         OpenWordCommand = new RelayCommand<string>(word =>
         {
             if (!string.IsNullOrWhiteSpace(word)) OpenWord?.Invoke(word);
@@ -177,33 +176,7 @@ public sealed partial class TextWordsViewModel : ObservableObject
     /// <summary>Opens a word's detail in the Analyze text reader.</summary>
     public IRelayCommand<string> OpenWordCommand { get; }
 
-    public IRelayCommand HandOffCheckedWordsCommand { get; }
-
-    private Action<IReadOnlyList<string>>? _handOff;
-
-    /// <summary>The workspace action that opens AI Handoff on these words.</summary>
-    public Action<IReadOnlyList<string>>? HandOff
-    {
-        get => _handOff;
-        set
-        {
-            if (_handOff == value) return;
-            _handOff = value;
-            OnPropertyChanged();
-            HandOffCheckedWordsCommand.NotifyCanExecuteChanged();
-        }
-    }
-
     public int CheckedWordCount => _checkedKeys.Count;
-
-    public string HandOffCheckedWordsLabel => CheckedWordCount switch
-    {
-        0 => WindowCopy.AiHandoff,
-        1 => WindowCopy.AiHandoffForThisWord,
-        var count => WindowCopy.AiHandoffForWordCount(count),
-    };
-
-    public string HandOffCheckedWordsHelpText => CheckedWordCount == 0 ? WindowCopy.TickWordsFirst : string.Empty;
 
     /// <summary>The navigation action used when someone opens a word from the list.</summary>
     public Action<string>? OpenWord { get; set; }
@@ -441,7 +414,6 @@ public sealed partial class TextWordsViewModel : ObservableObject
         OnPropertyChanged(nameof(DisplayRows));
         OnPropertyChanged(nameof(ProjectWords));
         RaiseCheckedWords();
-        HandOffCheckedWordsCommand.NotifyCanExecuteChanged();
         RaiseCounts();
     }
 
@@ -494,17 +466,10 @@ public sealed partial class TextWordsViewModel : ObservableObject
         OnPropertyChanged(nameof(SeveralFilterCount));
     }
 
-    private bool CanHandOffCheckedWords() => HandOff is not null && CheckedWordCount > 0;
-
     private void RaiseCheckedWords()
     {
         OnPropertyChanged(nameof(CheckedWordCount));
-        OnPropertyChanged(nameof(HandOffCheckedWordsLabel));
-        OnPropertyChanged(nameof(HandOffCheckedWordsHelpText));
     }
-
-    private void HandOffCheckedWords() =>
-        HandOff?.Invoke(_checkedKeys.Select(key => key.Form).Distinct().ToArray());
 
     private void OnWordRowPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -515,7 +480,6 @@ public sealed partial class TextWordsViewModel : ObservableObject
             else _checkedKeys.Remove(summary.Key);
         }
         RaiseCheckedWords();
-        HandOffCheckedWordsCommand.NotifyCanExecuteChanged();
     }
 
     private void OnSelectionPropertyChanged(object? sender, PropertyChangedEventArgs e)

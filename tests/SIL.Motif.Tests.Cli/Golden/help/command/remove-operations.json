@@ -7,6 +7,6 @@
   "usage": [
     "Usage: motif remove-operations --project \u003Cfwdata\u003E --draft \u003Cname\u003E \u003CoperationId\u003E [\u003CoperationId\u003E...] [--force] [--json]"
   ],
-  "surface": "AdvancedAi",
+  "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/remove-operations/"
 }

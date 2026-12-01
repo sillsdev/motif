@@ -37,15 +37,25 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
         "This report's detail alone exceeds the review budget, so it is kept and the store is over budget.", []);
     private readonly MotifDatabase _database = database ?? throw new ArgumentNullException(nameof(database));
 
+    /// <summary>
+    /// The SQL expression that orders a Proposal's reports by when each last became the one Apply judges: the republication
+    /// time when there is one, else the creation time. <paramref name="alias"/> is the table alias, or empty.
+    /// </summary>
+    public static string JudgedAtSql(string alias = "")
+    {
+        var prefix = alias.Length == 0 ? "" : alias + ".";
+        return $"COALESCE(json_extract({prefix}SummaryJson, '$.judgedUtc'), {prefix}CreatedUtc)";
+    }
+
     internal (string? ReportId, string? ReportDigest) FindTrialReportBinding(string jobId, string projectKey, string proposalId)
     {
         using var connection = _database.OpenConnection();
         using var transaction = connection.BeginTransaction(deferred: true);
         using var command = Command(connection, transaction,
-            """
+            $"""
             SELECT ReportId, ManifestDigest FROM ReviewReports
             WHERE TrialJobId=$job AND ProjectKey=$project AND ProposalId=$proposal
-            ORDER BY CreatedUtc DESC, ReportId DESC LIMIT 1;
+            ORDER BY {JudgedAtSql()} DESC, ReportId DESC LIMIT 1;
             """, ("$job", jobId), ("$project", projectKey), ("$proposal", proposalId));
         using var row = command.ExecuteReader();
         return row.Read() ? (row.GetString(0), row.GetString(1)) : (null, null);
@@ -64,7 +74,19 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
             "SELECT ReportId FROM ReviewReports WHERE ProjectKey=$project AND ManifestDigest=$digest;",
             ("$project", publication.ProjectKey), ("$digest", publication.ManifestDigest)))
         {
-            if (existing.ExecuteScalar() is string id) return new ReviewReportId(id);
+            if (existing.ExecuteScalar() is string id)
+            {
+                // Producing again makes it the one Apply judges; JudgedUtc records that.
+                using var stored = Command(connection, transaction, "SELECT SummaryJson FROM ReviewReports WHERE ReportId=$id;", ("$id", id));
+                var summary = JsonSerializer.Deserialize<ReportView>((string)stored.ExecuteScalar()!, ReviewJson.Options)!;
+                var restamped = JsonSerializer.Serialize(summary with
+                { JudgedUtc = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture) }, ReviewJson.Options);
+                using var restamp = Command(connection, transaction, "UPDATE ReviewReports SET SummaryJson=$json,SummaryDigest=$hash WHERE ReportId=$id;",
+                    ("$json", restamped), ("$hash", Hash(restamped)), ("$id", id));
+                restamp.ExecuteNonQuery();
+                transaction.Commit();
+                return new ReviewReportId(id);
+            }
         }
         string status;
         using (var proposal = Command(connection, transaction, "SELECT Status FROM Proposals WHERE ProposalId=$id;",
@@ -133,7 +155,6 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
                             ("$set", membership.SetId), ("$role", membership.Role), ("$cell", membership.CellId),
                             ("$variant", membership.VariantId), ("$facts", json));
                     }
-                    if (!available) break;
                     ordinal = 0;
                     foreach (var reading in item.ReadingLosses)
                     {
@@ -143,8 +164,7 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
                         Execute(connection, transaction, "INSERT INTO ReviewReportEvents VALUES ($id,$case,$ordinal,$facts);",
                             ("$id", reportId.Value), ("$case", item.CaseKey), ("$ordinal", ordinal++), ("$facts", json));
                     }
-                    if (!available) break;
-                    bool AddArtifact(string kind, ReviewRow row)
+                    void AddArtifact(string kind, ReviewRow row)
                     {
                         cancellationToken.ThrowIfCancellationRequested();
                         var digest = ReviewRowArtifacts.Write(_database, reportId, row);
@@ -154,7 +174,6 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
                         detailBytes = checked(detailBytes + Cost(json));
                         Execute(connection, transaction, "INSERT INTO ReviewReportEvents VALUES ($id,$case,$ordinal,$facts);",
                             ("$id", reportId.Value), ("$case", item.CaseKey), ("$ordinal", ordinal++), ("$facts", json));
-                        return true;
                     }
                     foreach (var assertion in item.Assertions)
                     {
@@ -164,17 +183,14 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
                             string.IsNullOrEmpty(assertion.ReadingIdentity) ? null : assertion.ReadingIdentity, assertion.SourceRefs,
                             ExpectationState(assertion, item.Before), ExpectationState(assertion, item.After))
                         { Context = assertion.Context };
-                        if (!AddArtifact("expectation", row)) { available = false; break; }
+                        AddArtifact("expectation", row);
                     }
-                    if (!available) break;
                     if (item.Sources is not null)
                         foreach (var source in item.Sources)
-                            if (!AddArtifact("source", source)) { available = false; break; }
-                    if (!available) break;
+                            AddArtifact("source", source);
                     if (item.Readings is not null)
                         foreach (var reading in item.Readings)
-                            if (!AddArtifact("reading", reading)) { available = false; break; }
-                    if (!available) break;
+                            AddArtifact("reading", reading);
                 }
             }
             if (available)

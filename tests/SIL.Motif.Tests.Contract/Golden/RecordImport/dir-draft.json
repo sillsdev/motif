@@ -16,7 +16,6 @@
     "refused": 0,
     "ignored": 0,
     "manifest": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
-    "firstRefused": [],
     "source": "synthetic",
     "revision": "r1",
     "licence": "CC0"

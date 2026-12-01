@@ -207,7 +207,7 @@ public sealed class RecordCreateNotebookTests(PristineProjectFixture pristine) :
             File.WriteAllText(file, RecordFileWriter.Write(document, schema.Schema));
         }
 
-        var dry = RecordImportCommand.Run(new(seed.Project, file));
+        var dry = RecordImportCommand.Run(new(seed.Project, file, null, null, Limit: 25));
 
         Assert.True(dry.Succeeded, dry.Refusal?.Message);
         Assert.NotEqual("new", dry.Value!.BaseVerdict);

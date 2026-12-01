@@ -5,6 +5,7 @@ using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Projects;
+using SIL.Motif.Worker.Store;
 
 namespace SIL.Motif.Commands.Review;
 
@@ -117,6 +118,14 @@ public static class TrialReportRowsExport
                             catch (Exception exception) when (exception is InvalidDataException or System.Text.Json.JsonException)
                             {
                                 receipt = null;
+                            }
+                            catch (ReviewDetailUnavailableException exception)
+                            {
+                                var facts = new Dictionary<string, string> { ["reason"] = exception.Reason };
+                                if (exception.SummaryUri is not null) facts["summaryUri"] = exception.SummaryUri;
+                                pageRefusal = new Refusal(RefusalCodes.ReviewDetailUnavailable, FailureReason.Refused,
+                                    (exception.Explanation ?? "Report detail is no longer retained.") + " Rerun the Trial to get it back.", facts);
+                                break;
                             }
                             if (receipt is not null && interceptWitnessPage is not null) receipt = interceptWitnessPage(receipt);
                             if (receipt?.Page is not { } items)

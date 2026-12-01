@@ -72,7 +72,7 @@ public sealed class TrialDeltaArgvTests
         Assert.Equal(1, counts.GetProperty("senseChanged").GetInt32());
         Assert.Equal(1, counts.GetProperty("readingChanges").GetInt32());
         var row = json.RootElement.GetProperty("classes").EnumerateArray()
-            .Single(item => item.GetProperty("class").GetString() == "changed").GetProperty("rows").EnumerateArray().Single();
+            .Single(item => item.GetProperty("class").GetString() == "sense-changed").GetProperty("rows").EnumerateArray().Single();
         Assert.Equal(1, row.GetProperty("senseChanged").GetInt32());
     }
 

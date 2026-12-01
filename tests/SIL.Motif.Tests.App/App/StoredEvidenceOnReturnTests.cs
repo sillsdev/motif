@@ -127,7 +127,7 @@ public sealed class StoredEvidenceOnReturnTests
         var selection = new SelectionViewModel(fake);
         var workspace = new WorkspaceShellViewModel(
             new ProjectViewModel(fake, new ProjectPicker()), new BaselineViewModel(fake), selection,
-            new AssessViewModel(fake, selection), new FolderPicker(), new DragSource(), fake);
+            new AssessViewModel(fake, selection), fake);
         return (fake, workspace);
     }
 
@@ -137,16 +137,5 @@ public sealed class StoredEvidenceOnReturnTests
             Task.FromResult<string?>(null);
     }
 
-    private sealed class FolderPicker : IHandoffFolderPicker
-    {
-        public Task<string?> PickFolderAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<string?>(null);
-    }
 
-    private sealed class DragSource : IFileDragSource
-    {
-        public Task<DragDropEffects> StartDragAsync(
-            PointerPressedEventArgs trigger, IReadOnlyList<string> filePaths, DragDropEffects allowedEffects) =>
-            Task.FromResult(allowedEffects);
-    }
 }

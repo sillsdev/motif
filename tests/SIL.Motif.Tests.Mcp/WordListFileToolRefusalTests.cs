@@ -47,7 +47,7 @@ public sealed class WordListFileToolRefusalTests : IDisposable
             new KnownProjectRegistry(machine).Record(ProjectWorkspaceKey.Compute(
                 new ProjectLocator(project, "project")), project, DateTimeOffset.UtcNow);
         var context = new ServerContext(project, "1.0", runner, new ActivityLog(), ToolProfile.Load("full"),
-            TextWriter.Null, advancedAiModeEnabled: true);
+            TextWriter.Null);
         var arguments = new Dictionary<string, JsonElement>
         {
             ["project"] = JsonSerializer.SerializeToElement(project),

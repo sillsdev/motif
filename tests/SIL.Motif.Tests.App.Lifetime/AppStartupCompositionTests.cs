@@ -309,21 +309,18 @@ public sealed class AppStartupCompositionTests(PristineProjectFixture pristine) 
         var parser = FakeParser.CopyRecordingInvocations(Path.Combine(NewRoot(), "parser"));
         var completedAt = new DateTime(2026, 3, 4, 10, 30, 0, DateTimeKind.Local);
         var picker = new RecordingProjectPicker(project.FwDataPath);
-        var handoffParent = NewRoot();
         var options = new MotifAppOptions(
             project.ManagedRoot,
             parser,
             IsolatedRunner.Process(project.ManagedRoot, parser),
             new FixedClock(new DateTimeOffset(completedAt), TimeZoneInfo.Local),
-            picker,
-            new ChosenFolderPicker(Path.Combine(handoffParent, "handoff")),
-            new NoOpDragSource());
+            picker);
 
         var stage = "project open and Baseline";
         // The runner may still be using the parser copy, so it is deleted only after the runner exits.
         try
         {
-            host.Run("open, assess, write a Handoff, and check the pending change", JourneyLimit, async () =>
+            host.Run("open, assess, and check the pending change", JourneyLimit, async () =>
             {
                 var culture = CultureInfo.CurrentCulture;
                 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
@@ -344,25 +341,6 @@ public sealed class AppStartupCompositionTests(PristineProjectFixture pristine) 
                     await workspace.Assess.RunCommand.ExecuteAsync(null);
                     Assert.True(workspace.Assess.State == RunState.Completed, "The Assessment did not complete: " +
                         workspace.Assess.Refusal?.Code + " " + workspace.Assess.Refusal?.Message);
-                    stage = "Handoff";
-                    // Handoff is hidden behind a Settings choice, so the test makes that choice as a person would.
-                    Click(session.Window, session.Window.GetVisualDescendants().OfType<Button>()
-                        .Single(button => button.Name == "SettingsButton"));
-                    await Wait.UntilAsync(() => session.Workspace.CurrentPage == WorkspacePage.Settings, "Settings did not open");
-                    session.Window.UpdateLayout();
-                    session.Window.GetVisualDescendants().OfType<CheckBox>()
-                        .Single(box => box.Name == "ShowHandoffByCopyingFiles").IsChecked = true;
-                    var handoff = workspace.PageModel<SettingsPageModel>().Handoff.Handoff;
-                    await handoff.RunCommand.ExecuteAsync(null);
-                    Assert.True(handoff.State == RunState.Completed, "The Handoff was not written: " +
-                        handoff.Refusal?.Code + " " + handoff.Refusal?.Message);
-                    Assert.Equal("Last written 10:30", await UntilFound(session.Window,
-                        () => "written is '" + handoff.WrittenAtText + "'",
-                        text => text.StartsWith("Last written", StringComparison.Ordinal)));
-                    Assert.StartsWith("Covers the words parsed on Wed 4 Mar, 10:30: ", await UntilFound(session.Window,
-                        () => "coverage is '" + handoff.CoverageText + "'",
-                        text => text.StartsWith("Covers the words parsed on", StringComparison.Ordinal)));
-
                     var windowRuns = FakeParser.Invocations(parser).Count(command => command == "batch");
                     Assert.True(windowRuns > 0, "The window's runs did not reach the substituted parser.");
 
@@ -429,9 +407,7 @@ public sealed class AppStartupCompositionTests(PristineProjectFixture pristine) 
             parser,
             new NoRunnerLauncher(new JobRunnerLaunchOptions(project.ManagedRoot, parser)),
             new FixedClock(new DateTimeOffset(2026, 3, 4, 10, 30, 0, TimeSpan.Zero)),
-            picker,
-            new CancelFolderPicker(),
-            new NoOpDragSource());
+            picker);
         var stage = "project open and stored Assessment";
         host.Run("open, Refresh, and parse all words with visible progress", JourneyLimit, async () =>
         {
@@ -660,9 +636,7 @@ public sealed class AppStartupCompositionTests(PristineProjectFixture pristine) 
             parser,
             new NoRunnerLauncher(new JobRunnerLaunchOptions(managedRoot, parser)),
             new FixedClock(new DateTimeOffset(2026, 3, 4, 10, 30, 0, TimeSpan.Zero)),
-            picker,
-            new CancelFolderPicker(),
-            new NoOpDragSource());
+            picker);
     }
 
     private sealed class RecordingClipboard : IClipboard
@@ -705,24 +679,8 @@ public sealed class AppStartupCompositionTests(PristineProjectFixture pristine) 
         }
     }
 
-    private sealed class ChosenFolderPicker(string folder) : IHandoffFolderPicker
-    {
-        public Task<string?> PickFolderAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<string?>(folder);
-    }
 
-    private sealed class CancelFolderPicker : IHandoffFolderPicker
-    {
-        public Task<string?> PickFolderAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<string?>(null);
-    }
 
-    private sealed class NoOpDragSource : IFileDragSource
-    {
-        public Task<DragDropEffects> StartDragAsync(
-            PointerPressedEventArgs trigger, IReadOnlyList<string> filePaths, DragDropEffects allowedEffects) =>
-            Task.FromResult(DragDropEffects.None);
-    }
 }
 
 /// <summary>Runs the error-window test last because closing its real window ends the Avalonia dispatcher.</summary>

@@ -77,7 +77,7 @@ The walk goes through the pages of the current window:
 2. **Texts and Words:** read a Passage and a word card in Texts, then find the word in the Words list.
 3. **Diagnostics** (switched on for the run): open the Diagnostics page and inspect a word's recorded trace.
 4. **Proposals:** stage a change, open its Proposal, Apply it to a copy, and read it after reload.
-5. **Settings:** write the file Handoff.
+5. **Settings:** change a display choice and read it back.
 
 Windows also checks Apply refusal while another process holds the project. Replay uses real bundled PanGloss on
 the run's disposable sample. Where an App-test Walkthrough relies on a scripted fake parser and cannot reach

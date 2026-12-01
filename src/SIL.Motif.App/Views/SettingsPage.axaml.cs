@@ -51,8 +51,6 @@ public sealed partial class SettingsPage : UserControl, IWorkspacePaneProvider
             {
                 _pageModel.PropertyChanged += OnSettingsModelChanged;
                 DataContext = _pageModel.Settings;
-                if (_pageModel.HandoffRequestVersion > 0)
-                    Dispatcher.UIThread.Post(() => this.FindControl<Control>("SettingsHandoffHost")?.BringIntoView());
             }
             ObserveSettings();
             ScrollToSelectedGroup();
@@ -83,11 +81,6 @@ public sealed partial class SettingsPage : UserControl, IWorkspacePaneProvider
         DataContext = model.Settings;
     }
 
-    internal void ConfigureHandoff(HandoffSessionViewModel session)
-    {
-        this.FindControl<ContentControl>("SettingsHandoffHost")!.Content = new HandoffSection(session);
-    }
-
     /// <summary>The section navigator supplied to the workspace side panel.</summary>
     public SettingsNavigation Navigation { get; } = new();
 
@@ -98,8 +91,6 @@ public sealed partial class SettingsPage : UserControl, IWorkspacePaneProvider
     {
         if (e.PropertyName == nameof(SettingsPageModel.Settings) && sender is SettingsPageModel model)
             DataContext = model.Settings;
-        if (e.PropertyName == nameof(SettingsPageModel.HandoffRequestVersion))
-            Dispatcher.UIThread.Post(() => this.FindControl<Control>("SettingsHandoffHost")?.BringIntoView());
     }
 
     private void OnPageDataContextChanged(object? sender, EventArgs e)
@@ -135,7 +126,6 @@ public sealed partial class SettingsPage : UserControl, IWorkspacePaneProvider
                 SettingsGroup.ProposalChecks => "SettingsProposalChecksSection",
                 SettingsGroup.WritingSystems => "SettingsWritingSystemsSection",
                 SettingsGroup.HelpAndReports => "SettingsHelpAndReportsSection",
-                SettingsGroup.AssistantAccess => "SettingsAssistantAccessSection",
                 SettingsGroup.About => "SettingsAboutSection",
                 _ => "SettingsDisplaySection",
             };

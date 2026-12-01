@@ -7,6 +7,6 @@
   "usage": [
     "Usage: motif compose --draft \u003Cname\u003E --project \u003Cfwdata\u003E --steps \u0027\u003Cjson array\u003E\u0027 [--remove \u003Cid\u003E[,\u003Cid\u003E...]] [--json]"
   ],
-  "surface": "AdvancedAi",
+  "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/compose/"
 }

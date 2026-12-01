@@ -19,7 +19,7 @@ public sealed class DiagnosticsPlumbingTests
         var selection = new SelectionViewModel(fake);
         return new WorkspaceShellViewModel(
             new ProjectViewModel(fake, new NoPicker()), new BaselineViewModel(fake), selection,
-            new AssessViewModel(fake, selection), new NoPicker(), new NoPicker(), fake, pageEntries: PageRegistry.Entries);
+            new AssessViewModel(fake, selection), fake, pageEntries: PageRegistry.Entries);
     }
 
     [Fact]
@@ -186,16 +186,9 @@ public sealed class DiagnosticsPlumbingTests
         }, TimeSpan.FromSeconds(30));
     }
 
-    private sealed class NoPicker : IProjectPicker, IHandoffFolderPicker, IFileDragSource
+    private sealed class NoPicker : IProjectPicker
     {
-        Task<string?> IProjectPicker.PickProjectFileAsync(CancellationToken cancellationToken) =>
+        public Task<string?> PickProjectFileAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<string?>(null);
-
-        Task<string?> IHandoffFolderPicker.PickFolderAsync(CancellationToken cancellationToken) =>
-            Task.FromResult<string?>(null);
-
-        Task<DragDropEffects> IFileDragSource.StartDragAsync(
-            PointerPressedEventArgs trigger, IReadOnlyList<string> filePaths, DragDropEffects allowedEffects) =>
-            Task.FromResult(DragDropEffects.None);
     }
 }

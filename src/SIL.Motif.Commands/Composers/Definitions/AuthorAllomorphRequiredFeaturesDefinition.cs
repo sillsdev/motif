@@ -23,7 +23,7 @@ internal sealed class AuthorAllomorphRequiredFeaturesDefinition : ComposerDefini
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_add_allomorph_required_features");
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_add_allomorph_required_features");
 
     /// <inheritdoc />
     public override AuthorAllomorphRequiredFeaturesIntent Parse(JsonElement authored) => AuthorAllomorphRequiredFeaturesIntentParser.Parse(authored);

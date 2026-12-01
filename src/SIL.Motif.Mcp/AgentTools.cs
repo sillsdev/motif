@@ -276,8 +276,8 @@ internal static class AgentTools
             Schema.Object([("file", Schema.String("Path of the edited record file, exported from this project. Give this or dir."), false),
                 ("dir", Schema.String("A folder of *.fw.md record files, imported as one Proposal. Give this or file."), false),
                 ("draft", Schema.String("A new Draft name to stage the operations in. Leave it out for a dry run that writes nothing."), false),
-                ("cursor", Schema.String("The nextCursor of the previous page of changes, operations and refusals. For dir, it lists the file rows from that page."), false),
-                ("limit", Schema.Integer("How many of each list to return (default 3), or with dir and rows or cursor, how many file rows (default 200). Maximum 200.", 1, 200), false),
+                ("cursor", Schema.String("The nextCursor of the previous response. The first response is a counts-only summary whose nextCursor starts the first page of changes, operations and refusals. For dir, it lists the file rows from that page."), false),
+                ("limit", Schema.Integer("Asks for a page instead of the summary: how many changes, operations and refusals to return (default 25), or with dir and rows or cursor, how many file rows (default 25). Maximum 200; a page holds fewer when it would pass 32 KB.", 1, 200), false),
                 ("rows", Schema.Boolean("With dir: list the file rows, the first page, instead of only the summary."), false),
                 ("refused_only", Schema.Boolean("With dir and rows or cursor: list only the refused files."), false),
                 ("source", Schema.String("With dir: where the records came from, kept with the Proposal."), false),
@@ -1039,7 +1039,7 @@ internal static class AgentTools
             (c, a, ct) => Task.FromResult(ToolOutcome.From(JobCommands.Show(
                 new ShowJobRequest(c.ProjectPath, a.Required("job"), c.ProductVersion))))) { Requests = [typeof(ShowJobRequest)] },
 
-        // Hand off
+        // Finalize
         new("motif_finalize_proposal",
             string.Empty,
             AgentClass.Draft,

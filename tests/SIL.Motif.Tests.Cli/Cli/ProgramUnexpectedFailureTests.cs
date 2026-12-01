@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using SIL.Motif.Cli;
 using SIL.Motif.Commands;
-using SIL.Motif.Commands.Preferences;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Responses;
@@ -128,12 +127,9 @@ public sealed class ProgramUnexpectedFailureTests(PristineProjectFixture pristin
     {
         var workerRoot = Path.Combine(Path.GetTempPath(), "motif-cli-unexpected-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(workerRoot);
-        var preferencePath = Path.Combine(workerRoot, "advanced-ai-mode.json");
-        new FileAdvancedAiModePreferenceStore(preferencePath).SetEnabled(true);
         var environment = new Dictionary<string, string?>(StringComparer.Ordinal)
         {
             [RunnerOptions.RootVariable] = workerRoot,
-            [FileAdvancedAiModePreferenceStore.PathEnvironmentVariable] = preferencePath,
         };
         using var output = new StringWriter();
         using var error = new StringWriter();

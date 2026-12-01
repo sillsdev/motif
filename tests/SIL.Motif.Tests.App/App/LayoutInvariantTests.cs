@@ -69,8 +69,7 @@ public sealed class LayoutInvariantTests(ITestOutputHelper output)
             var zoom = (int)Math.Round(WindowZoomPolicy.Transform.ScaleX * 100);
             app.RequestedThemeVariant = ThemeVariant.Light;
             var setup = System.Diagnostics.Stopwatch.StartNew();
-            var (workspace, window) = await PageScreenshots.OpenOverSampleData(advancedAiModeEnabled: true,
-                renderForCapture: false, recordSetup: run.Setup,
+            var (workspace, window) = await PageScreenshots.OpenOverSampleData(renderForCapture: false, recordSetup: run.Setup,
                 capturedWords: data.Words, capturedAssessment: data.Assessment,
                 configure: (fake, _) => data.Configure(fake));
             try

@@ -93,8 +93,12 @@ public sealed record ReviewReadRequest(
     public Side? EffectiveSide => Trace && Side is null ? global::SIL.Motif.Contract.Review.Side.After : Side;
 }
 
-/// <summary>An explicit production of a report from a Trial's retained evidence.</summary>
-public sealed record ReviewProduceRequest(string ProjectKey, string ProposalId, string? JobId, string? ReportId)
+/// <summary>
+/// An explicit production of a report from a Trial's retained evidence. <paramref name="ExpectedLosses"/> names words the
+/// author now declares as intended losses; the new report's gate excuses only those words, with no new parse.
+/// </summary>
+public sealed record ReviewProduceRequest(string ProjectKey, string ProposalId, string? JobId, string? ReportId,
+    IReadOnlyList<string>? ExpectedLosses = null)
 {
     /// <summary>Returns a selection problem before production starts.</summary>
     public string? Validate() => string.IsNullOrWhiteSpace(ProjectKey) || string.IsNullOrWhiteSpace(ProposalId)

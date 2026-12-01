@@ -37,7 +37,7 @@ internal sealed class EditEnvironmentDefinition : ComposerDefinition<EditEnviron
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_edit_environment", AgentTool: false);
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_edit_environment", AgentTool: false);
 
     /// <inheritdoc />
     public override EditEnvironmentIntent Parse(JsonElement authored) => EditEnvironmentIntentParser.Parse(authored);

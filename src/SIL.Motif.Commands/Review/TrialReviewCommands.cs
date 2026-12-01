@@ -163,9 +163,13 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
         if (job is null) return CommandOutcome<TrialReviewResult>.Success(NoTrial(request.ProposalId));
         if (!JobStateMachine.IsTerminal(job.Status))
             return CommandOutcome<TrialReviewResult>.Success(new PendingTrialResult(request.ProposalId, job.JobId, job.Status.ToString(), null, []));
+        if (request.ExpectedLosses is { Count: > 0 } && TrialSampleKind.IsWorkingSet(TrialJobInput.Parse(job.InputJson).Sample))
+            return Refused(RefusalCodes.ApplyTrialGate, FailureReason.Refused,
+                "The Trial " + job.JobId + " is a working-set Trial that measured only a chosen word list, so losses declared on it " +
+                "could not authorize Apply. Name the full-sample Trial with --job <id>.");
         try
         {
-            var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(job.JobId), ct).ConfigureAwait(false);
+            var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(job.JobId, request.ExpectedLosses), ct).ConfigureAwait(false);
             return Read(new ReviewReadRequest(request.ProjectKey, request.ProposalId, ReportId: id.Value));
         }
         catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
@@ -370,10 +374,10 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
     {
         using var connection = _database.OpenConnection();
         using var command = connection.CreateCommand();
-        command.CommandText = """
+        command.CommandText = $"""
             SELECT ReportId, ManifestDigest FROM ReviewReports
             WHERE ProjectKey=$project AND ProposalId=$proposal AND TrialJobId=$job
-            ORDER BY CreatedUtc DESC, ReportId DESC LIMIT 1;
+            ORDER BY {ReviewReportRepository.JudgedAtSql()} DESC, ReportId DESC LIMIT 1;
             """;
         command.Parameters.AddWithValue("$project", project);
         command.Parameters.AddWithValue("$proposal", proposal);

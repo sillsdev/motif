@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using SIL.Motif.Commands.Preferences;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
@@ -26,8 +25,6 @@ public sealed class TrialUpdateGateArgvTests
         using var update = MotifUpdateGate.TryAcquireForUpdate("SIL.Motif.UpdateActivity.Test." + gateNamespace);
         Assert.NotNull(update);
 
-        var preferencePath = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".advanced-ai-mode.json");
-        new FileAdvancedAiModePreferenceStore(preferencePath).SetEnabled(true);
         var start = new ProcessStartInfo(BuildOutput.Cli)
         {
             UseShellExecute = false,
@@ -38,7 +35,6 @@ public sealed class TrialUpdateGateArgvTests
             start.ArgumentList.Add(argument);
         start.Environment[MotifUpdateGate.TestNamespaceVariable] = gateNamespace;
         start.Environment["MOTIF_DEVELOPER_COMMANDS"] = "1";
-        start.Environment[FileAdvancedAiModePreferenceStore.PathEnvironmentVariable] = preferencePath;
         using var process = Process.Start(start)!;
         var output = process.StandardOutput.ReadToEndAsync();
         var error = process.StandardError.ReadToEndAsync();

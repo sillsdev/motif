@@ -9,7 +9,6 @@ using System.Text.Json.Nodes;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Commands.Baselines;
-using SIL.Motif.Commands.Preferences;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract;
@@ -72,9 +71,9 @@ public sealed class ProposalWorkflowTests : IDisposable
     }
 
     [Fact]
-    public void AdvancedAiCliCompletesDraftAuthoringAndEvaluationWithoutDeveloperOptIn()
+    public void CliCompletesDraftAuthoringAndEvaluationWithoutDeveloperOptIn()
     {
-        const string draft = "advanced-ai-cli-draft";
+        const string draft = "cli-draft";
         var intentsPath = Path.Combine(_workerRoot, "intents.json");
         File.WriteAllText(intentsPath, JsonSerializer.Serialize(new
         {
@@ -88,11 +87,8 @@ public sealed class ProposalWorkflowTests : IDisposable
             },
         }));
 
-        var preferencePath = Path.Combine(_workerRoot, "advanced-ai-mode.json");
-        new FileAdvancedAiModePreferenceStore(preferencePath).SetEnabled(true);
         var environment = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
         {
-            [FileAdvancedAiModePreferenceStore.PathEnvironmentVariable] = preferencePath,
             [RunnerOptions.RootVariable] = _workerRoot,
         };
         Assert.False(environment.ContainsKey(CommandSurfacePolicy.DeveloperCommandsEnvironmentVariable));
@@ -206,7 +202,6 @@ public sealed class ProposalWorkflowTests : IDisposable
             using var error = new StringWriter();
             var environment = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
             {
-                [FileAdvancedAiModePreferenceStore.PathEnvironmentVariable] = Path.Combine(_workerRoot, "advanced-ai.json"),
                 [RunnerOptions.RootVariable] = _workerRoot,
             };
             var exitCode = global::SIL.Motif.Cli.Program.Run(arguments, output, error, environment,
@@ -495,7 +490,6 @@ public sealed class ProposalWorkflowTests : IDisposable
             "--ws", NewLangProjFixture.AnalysisTag, "--text", "cited gloss", "--cite-source", "Grammar 2026",
             "--cite-locator", "§ 4", "--json");
         var deleteStart = CliProcess.CreateStartInfo(_workerRoot, null, developerCommands: true);
-        CliProcess.EnableAdvancedAiMode(deleteStart, _workerRoot);
         deleteStart.Environment["MOTIF_AUTONOMOUS"] = "1";
         var delete = CliInProcess.Run(deleteStart, "add-delete-lexeme-form", "--project",
             _fwDataPath, "--draft", deleteDraft, "--target", CanonicalId.FromGuid(_seed.FirstEntryId).Value,
@@ -823,7 +817,6 @@ public sealed class ProposalWorkflowTests : IDisposable
         using var error = new StringWriter();
         var environment = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
         {
-            [FileAdvancedAiModePreferenceStore.PathEnvironmentVariable] = Path.Combine(_workerRoot, "advanced-ai.json"),
             [RunnerOptions.RootVariable] = _workerRoot,
         };
         if (autonomousEnv is not null) environment[ApplyModes.EnvironmentVariable] = autonomousEnv;

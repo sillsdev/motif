@@ -19,12 +19,22 @@ public sealed record RecordImportOperation(string OperationId, string Kind, stri
 public sealed record RecordImportChange(string Kind, string? Class, string Field, string? Object, string? WritingSystem,
     string? Old, string? New, string Status = "staged", string? RefusalCode = null);
 
+/// <summary>One count in a summary: how many changes name a field, operations are of a kind, or refusals carry a code.</summary>
+/// <param name="Name">The field path, operation kind or refusal code.</param>
+/// <param name="Count">How many.</param>
+public sealed record RecordImportCount(string Name, int Count);
+
+/// <summary>The most frequent counts of one kind, as many as fit the summary, and how many more names there were.</summary>
+/// <param name="Items">The counts, largest first, then by name.</param>
+/// <param name="Omitted">How many further names the summary left out to stay within its size; 0 when it lists them all.</param>
+public sealed record RecordImportTally(IReadOnlyList<RecordImportCount> Items, int Omitted = 0);
+
 /// <summary>One change the import will not make, named by a registered refusal code.</summary>
 /// <param name="Code">A <c>record-import.*</c> refusal code.</param>
 /// <param name="Class">The record schema's object type the change is about.</param>
 /// <param name="Field">The field path of the change, empty for the object itself.</param>
 /// <param name="Object">The canonical id of the object, when known.</param>
-/// <param name="Reason">What stopped the change, shortened to <see cref="Requests.RecordImportPaging.TextLength"/>.</param>
+/// <param name="Reason">What stopped the change, in whole.</param>
 public sealed record RecordImportRefusal(string Code, string? Class, string Field, string? Object, string Reason);
 
 /// <summary>One file of a folder import.</summary>
@@ -73,13 +83,12 @@ public sealed record RecordImportReview(int HomographsRenumbered, int BackRefere
 /// <param name="Refused">Files refused whole, with their code in the row.</param>
 /// <param name="Ignored">Entries that are not <c>*.fw.md</c> files, or are links, and so were not read.</param>
 /// <param name="Manifest">The sha256 of the per-file manifest (path, text digest, record, status), so a stage can tell the folder changed.</param>
-/// <param name="FirstRefused">The first refused rows, at most <see cref="Requests.RecordImportPaging.SummaryRefusedRows"/>.</param>
 /// <param name="Source">The source the options named.</param>
 /// <param name="Revision">The revision the options named.</param>
 /// <param name="Licence">The licence the options named.</param>
 /// <param name="Review">The renumbered and back-referenced existing entries; null when the folder creates no entry.</param>
 public sealed record RecordImportDirSummary(int Files, int Created, int Updated, int Unchanged, int Refused, int Ignored,
-    string Manifest, IReadOnlyList<RecordImportFileRow> FirstRefused, string? Source = null, string? Revision = null,
+    string Manifest, string? Source = null, string? Revision = null,
     string? Licence = null, RecordImportReview? Review = null);
 
 /// <summary>
@@ -94,15 +103,18 @@ public sealed record RecordImportDirSummary(int Files, int Created, int Updated,
 /// <param name="ChangeCount">The changes the file makes.</param>
 /// <param name="OperationCount">The operations those changes lowered to.</param>
 /// <param name="RefusalCount">The changes the import declines: the importer's, the lowering's, and those a scratch copy of the project refused when the operations were tried on it. A staged Draft holds none of them.</param>
-/// <param name="Operations">This page of the operations, in the order to apply them.</param>
-/// <param name="Refusals">This page of the refusals.</param>
+/// <param name="Operations">This page of the operations, in the order to apply them; empty in the summary.</param>
+/// <param name="Refusals">This page of the refusals; empty in the summary.</param>
 /// <param name="DraftName">The Draft the operations were staged in; null for a dry run.</param>
 /// <param name="ProposalId">The Draft's canonical id; null for a dry run.</param>
-/// <param name="Changes">This page of the changes the file makes, with the field and the old and new value of each.</param>
+/// <param name="Changes">This page of the changes the file makes, with the record, field and whole old and new value of each; null in the summary.</param>
 /// <param name="Dir">For a folder import, the counts and the first refused files; the fields above then hold totals and <c>baseVerdict</c> is <c>not-checked</c>.</param>
 /// <param name="Files">For a folder import asked for by page, that page of file rows.</param>
 /// <param name="ReportRows">For a folder import given a report path, every file row, for the host to write to that file; never serialized.</param>
-/// <param name="NextCursor">The cursor for the next page of the longest list (or of the file rows), or null at the end.</param>
+/// <param name="NextCursor">The cursor for the next page of the longest list (or of the file rows), or null at the end. The summary's is the cursor of the first page.</param>
+/// <param name="ChangesByField">In the summary, how many changes name each field; null on a page.</param>
+/// <param name="OperationsByKind">In the summary, how many operations are of each kind; null on a page.</param>
+/// <param name="RefusalsByCode">In the summary, how many refusals carry each code; null on a page.</param>
 public sealed record RecordImportResponse(
     string Mode,
     string? RecordKind,
@@ -119,4 +131,7 @@ public sealed record RecordImportResponse(
     RecordImportDirSummary? Dir = null,
     IReadOnlyList<RecordImportFileRow>? Files = null,
     [property: System.Text.Json.Serialization.JsonIgnore] IReadOnlyList<RecordImportFileRow>? ReportRows = null,
-    string? NextCursor = null);
+    string? NextCursor = null,
+    RecordImportTally? ChangesByField = null,
+    RecordImportTally? OperationsByKind = null,
+    RecordImportTally? RefusalsByCode = null);

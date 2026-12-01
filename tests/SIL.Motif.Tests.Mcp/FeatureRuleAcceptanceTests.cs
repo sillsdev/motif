@@ -5,7 +5,6 @@ using System.Text.Json.Nodes;
 using SIL.LCModel;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
-using SIL.Motif.Commands.Preferences;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Host.LcmUtils;
@@ -59,15 +58,12 @@ public sealed class FeatureRuleAcceptanceTests(PristineProjectFixture pristine)
             ["output"] = JsonSerializer.SerializeToNode(new[] { new { change = Array.Empty<object>(),
                 variables = new[] { new { variable = "alpha", feature = feature.Value, polarity = "-" } } } }),
         };
-        var preferencePath = Path.Combine(Path.GetDirectoryName(path)!, "advanced-ai.json");
-        new FileAdvancedAiModePreferenceStore(preferencePath).SetEnabled(true);
         var start = new ProcessStartInfo(BuildOutput.Cli);
-        start.Environment[FileAdvancedAiModePreferenceStore.PathEnvironmentVariable] = preferencePath;
         var cli = CliInProcess.Run(start, "compose-author-phonological-rule", "--project", path,
             "--draft", "cli-alpha", "--intent", intent.ToJsonString(), "--json");
         Assert.True(cli.ExitCode == 0, cli.Error + cli.Output);
         var context = new ServerContext(path, "1.0", new NoRunnerLauncher(new JobRunnerLaunchOptions(RunnerOptions.ResolveRoot(), null)),
-            new ActivityLog(), ToolProfile.Builtin, TextWriter.Null, advancedAiModeEnabled: true);
+            new ActivityLog(), ToolProfile.Builtin, TextWriter.Null);
         var tools = MotifMcpServer.Expose(ToolProfile.Builtin);
         var arguments = intent.DeepClone().AsObject();
         arguments["draft"] = "mcp-alpha";

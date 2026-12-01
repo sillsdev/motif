@@ -45,10 +45,11 @@ internal sealed class RealizesRun(QueryExpr? lowered, IReadOnlyList<RealizesResu
 /// <param name="Notice">Hears that the one-off index build is starting; the command line writes it to standard error.</param>
 /// <param name="Grammar">Makes the resident grammar the <c>possible</c> and <c>generated</c> tiers ask; a test replays recordings here.</param>
 /// <param name="Thorough">Whether the planner takes three test roots per environment instead of two.</param>
+/// <param name="NoWait">Refuse at once, naming the holder, when another query is building the index.</param>
 /// <param name="EntryMsas">The analyses of an entry id, when the caller already holds the project catalog; null reads them from the project.</param>
 internal sealed record RealizesContext(CorpusWordList Corpus, string? GrammarPath, string? ProjectPath, bool FoldCase,
     Func<IRealizesIndexBuilder> IndexBuilder, string CacheRoot, Action<string> Notice,
-    Func<IRealizesGrammar>? Grammar = null, bool Thorough = false, Func<string, IReadOnlyList<string>?>? EntryMsas = null);
+    Func<IRealizesGrammar>? Grammar = null, bool Thorough = false, Func<string, IReadOnlyList<string>?>? EntryMsas = null, bool NoWait = false);
 
 /// <summary>
 /// Resolves each <c>realizes</c> predicate of a query and compiles its variant set to a corpus search. The tier sources are the
@@ -131,7 +132,8 @@ internal static class RealizesQuery
                     {
                         index ??= RealizesParseIndexCache.GetOrBuild(context.CacheRoot, context.GrammarPath, [.. corpus.Select(word => word.Form)],
                             context.IndexBuilder(), context.Notice, cancellationToken, context.ProjectPath,
-                            RealizesParseIndexCache.IsScratch(context.GrammarPath));
+                            RealizesParseIndexCache.IsScratch(context.GrammarPath),
+                            waiting: context.NoWait ? BuildWaiting.Default with { NoWait = true } : null);
                     }
                     catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed(failed.Message); }
                     var (variants, parse) = RealizesCorpusSource.Collect(index.Value.Index, (index.Value.Built, index.Value.Seconds),

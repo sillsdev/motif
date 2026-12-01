@@ -275,7 +275,7 @@ a branch's sole requirement broadens it to every stem. Other unhandled referrers
 
 `FeatureRemovalReadingProof` is the same Trial-row comparison with no retired-form mapping. Its scope is all Trial
 words, since a removed exclusion can affect any. Store it in TrialRecord.ReadingIdentity and print counts,
-differences and incomplete words from `motif trial`. This is CLI/AdvancedAi Draft authoring with no agent tool,
+differences and incomplete words from `motif trial`. This is CLI Draft authoring with no agent tool,
 as is tag by query; neither Applies. Replacing a feature is not a hidden option: author the new tags/rule sets first.
 
 ## Consequences

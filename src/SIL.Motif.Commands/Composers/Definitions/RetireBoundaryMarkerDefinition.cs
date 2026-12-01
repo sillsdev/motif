@@ -23,7 +23,7 @@ internal sealed class RetireBoundaryMarkerDefinition : ComposerDefinition<Retire
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_retire_boundary_marker", AgentTool: false);
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_retire_boundary_marker", AgentTool: false);
 
     /// <inheritdoc />
     public override RetireBoundaryMarkerIntent Parse(JsonElement authored) => RetireBoundaryMarkerIntentParser.Parse(authored);

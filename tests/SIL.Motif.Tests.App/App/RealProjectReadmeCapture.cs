@@ -47,8 +47,7 @@ public sealed class RealProjectReadmeCapture(ITestOutputHelper output)
         var scratch = Path.Combine(Path.GetTempPath(), "SIL.Motif.RealScreens", Guid.NewGuid().ToString("N"));
         var projectDirectory = Path.Combine(scratch, "projects", name);
         var managedRoot = Path.Combine(scratch, "managed");
-        var handoffFolder = Path.Combine(scratch, "handoff");
-        foreach (var directory in new[] { projectDirectory, managedRoot, handoffFolder }) Directory.CreateDirectory(directory);
+        foreach (var directory in new[] { projectDirectory, managedRoot }) Directory.CreateDirectory(directory);
         var fwDataPath = Path.Combine(projectDirectory, name + ".fwdata");
         File.Copy(original, fwDataPath);
         foreach (var shared in new[] { "WritingSystemStore", "SharedSettings" })
@@ -61,7 +60,7 @@ public sealed class RealProjectReadmeCapture(ITestOutputHelper output)
         {
             AvaloniaHeadlessFixture.RunUntilComplete(async () =>
             {
-                using var walkthrough = new WalkthroughWindow(managedRoot, fwDataPath, handoffFolder);
+                using var walkthrough = new WalkthroughWindow(managedRoot, fwDataPath);
                 Application.Current!.RequestedThemeVariant = ThemeVariant.Light;
                 walkthrough.Window.Width = 1600;
                 walkthrough.Window.Height = 1000;

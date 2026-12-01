@@ -6,7 +6,7 @@ using SIL.Motif.Commands.Queries;
 namespace SIL.Motif.App.ViewModels;
 
 /// <summary>
-/// Shows what Motif has done with a project — Baselines captured, words parsed, AI Handoffs written —
+/// Shows what Motif has done with a project — Baselines captured, words parsed —
 /// loaded when a project is chosen and again after every successful Baseline refresh.
 /// </summary>
 public sealed partial class ProjectHistoryViewModel : ObservableObject
@@ -74,7 +74,7 @@ public sealed partial class ProjectHistoryViewModel : ObservableObject
 
 /// <summary>One event in a project's history as the window shows it, titled in the window's words.</summary>
 /// <param name="At">When it happened.</param>
-/// <param name="Title">What happened: Refresh, Parse all words, or an AI Handoff.</param>
+/// <param name="Title">What happened: Refresh or Parse all words.</param>
 /// <param name="Summary">The event's one-line summary, as the store wrote it.</param>
 public sealed record ProjectHistoryRow(DateTimeOffset At, string Title, string Summary)
 {
@@ -82,7 +82,6 @@ public sealed record ProjectHistoryRow(DateTimeOffset At, string Title, string S
     public static ProjectHistoryRow From(ProjectHistoryEntry entry, TimeProvider? clock = null) => (entry.Kind switch
     {
         ProjectHistoryKind.Assessment => new ProjectHistoryRow(entry.At, "Parse all words", entry.Summary),
-        ProjectHistoryKind.Handoff => new ProjectHistoryRow(entry.At, "AI Handoff", entry.Summary),
         ProjectHistoryKind.Baseline => new ProjectHistoryRow(entry.At, "Refresh", BaselineSummary(entry.Summary)),
         _ => new ProjectHistoryRow(entry.At, entry.Kind.ToString(), entry.Summary),
     }) with { AtText = WindowTimeText.FormatWithDate(entry.At, clock ?? TimeProvider.System) };

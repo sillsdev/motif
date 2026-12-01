@@ -473,7 +473,9 @@ public static class TrialReadingDelta
     private static long Count(IEnumerable<ReadingDeltaForm> forms, string name) => forms.Count(form => form.Classes.Contains(name));
 
     private static ReadingDeltaWord Row(ReadingDeltaForm form) => new(form.Word, form.CaseKey, form.BeforeCount, form.AfterCount,
-        [.. form.Retired.Select(Reading)], [.. form.Added.Select(Reading)], form.SenseChanged);
+        [.. form.Retired.Select(Reading)], [.. form.Added.Select(Reading)], form.SenseChanged,
+        [.. (form.SenseChanges ?? []).Select(item => new ReadingDeltaSenseChange(
+            Reading((item.Before, item.Count)), Reading((item.After, item.Count)), item.Count))]);
 
     private static ReadingDeltaReading Reading((ReadingSignature Signature, long Count) item) =>
         new(item.Signature.Id, item.Count, ReadingManifestFormat.ToElement(item.Signature));

@@ -26,7 +26,7 @@ public sealed class GeneratedJobToolTests(PristineProjectFixture pristine)
         Assert.True(saved.Succeeded, saved.Refusal?.Message);
         var runner = new RecordingRunner(root);
         var context = new ServerContext(project, "1.0", runner, new ActivityLog(null),
-            ToolProfile.Builtin, TextWriter.Null, advancedAiModeEnabled: true);
+            ToolProfile.Builtin, TextWriter.Null);
         var tool = AgentTools.All.Single(tool => tool.Name == "motif_phonology_examples_check");
         var arguments = new JsonObject { ["revision_id"] = saved.Value!.ExampleSet.Revision.RevisionId };
 

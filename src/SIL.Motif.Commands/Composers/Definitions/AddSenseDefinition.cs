@@ -27,7 +27,7 @@ internal sealed class AddSenseDefinition : ComposerDefinition<AddSenseIntent>
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_add_sense");
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_add_sense");
 
     /// <inheritdoc />
     public override AddSenseIntent Parse(JsonElement authored) => AddSenseIntentParser.Parse(authored);

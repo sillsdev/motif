@@ -10,7 +10,7 @@ public sealed class QueueBlockerTests
         new(id, "key-" + project, "/projects/" + project + ".fwdata", kind, status, 1, "2026-11-20T10:00:00Z", 1.0);
 
     [Fact]
-    public void AJobBehindAnotherProjectsJobNamesItAndTheRunner()
+    public void AJobBehindAnotherProjectsJobsNamesItsOwnerAndSaysItOnlyWaitsForASlot()
     {
         var queue = new[]
         {
@@ -23,14 +23,43 @@ public sealed class QueueBlockerTests
         var text = blocker.Describe();
 
         Assert.Equal(2, blocker.Ahead);
-        Assert.Contains("2 jobs are ahead of it", text, StringComparison.Ordinal);
+        Assert.Equal(0, blocker.AheadInProject);
+        Assert.Null(blocker.First);
+        Assert.DoesNotContain("in this project's queue", text, StringComparison.Ordinal);
+        Assert.Contains("2 jobs of other projects are also ahead", text, StringComparison.Ordinal);
+        Assert.Contains("only while every slot is taken", text, StringComparison.Ordinal);
         Assert.Contains("first: job-live source-index (running) on '/projects/live.fwdata'", text, StringComparison.Ordinal);
         Assert.Contains("The runner is pid 4242", text, StringComparison.Ordinal);
         var facts = new Dictionary<string, string>();
         blocker.AddFacts(facts);
-        Assert.Equal("job-live", facts["blockingJobId"]);
+        Assert.Equal("job-live", facts["otherProjectJobId"]);
+        Assert.Equal("/projects/live.fwdata", facts["otherProjectPath"]);
         Assert.Equal("2", facts["queueAhead"]);
+        Assert.Equal("0", facts["queueAheadInProject"]);
         Assert.Equal("4242", facts["runnerPid"]);
+        Assert.False(facts.ContainsKey("blockingJobId"));
+    }
+
+    [Fact]
+    public void AJobBehindItsOwnProjectsJobNamesThatJobAndItsProject()
+    {
+        var queue = new[]
+        {
+            Entry("job-trial", "trial", "scratch", JobStatus.Running),
+            Entry("job-live", "source-index", "live", JobStatus.Running),
+            Entry("job-dry", "dry-run", "scratch"),
+        };
+
+        var blocker = QueueBlocker.For(queue, "job-dry", 7);
+        var text = blocker.Describe();
+
+        Assert.Equal(1, blocker.AheadInProject);
+        Assert.Contains("1 job is ahead of it in this project's queue", text, StringComparison.Ordinal);
+        Assert.Contains("first: job-trial trial (running) on '/projects/scratch.fwdata'", text, StringComparison.Ordinal);
+        var facts = new Dictionary<string, string>();
+        blocker.AddFacts(facts);
+        Assert.Equal("job-trial", facts["blockingJobId"]);
+        Assert.Equal("/projects/scratch.fwdata", facts["blockingProjectPath"]);
     }
 
     [Fact]

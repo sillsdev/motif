@@ -23,7 +23,7 @@ internal sealed class MergeBoundaryMarkersDefinition : ComposerDefinition<MergeB
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_merge_boundary_markers", AgentTool: false);
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_merge_boundary_markers", AgentTool: false);
 
     /// <inheritdoc />
     public override MergeBoundaryMarkersIntent Parse(JsonElement authored) => MergeBoundaryMarkersIntentParser.Parse(authored);
