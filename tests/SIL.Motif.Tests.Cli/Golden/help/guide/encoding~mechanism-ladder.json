@@ -1,0 +1,8 @@
+{
+  "kind": "guide",
+  "code": "encoding/mechanism-ladder",
+  "slug": "encoding/mechanism-ladder",
+  "title": "The mechanism ladder: which tool to try first",
+  "description": "When a grammar parses wrong, pick the tightest mechanism FieldWorks gives you that explains the facts, and climb only when the lower one cannot. This page lists the mechanisms in that order, each with the lines of Black\u0027s own text that support it. Line numbers refer to docs/parser-help/workflow/sources/black-flex-conceptual-intro-fulltext.txt, H. Andrew Black, A Conceptual Introduction to Morphological Parsing for FieldWorks Language Explorer.",
+  "url": "https://motif-docs.pages.dev/guide/encoding/mechanism-ladder/"
+}

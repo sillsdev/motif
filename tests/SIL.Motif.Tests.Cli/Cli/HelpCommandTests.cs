@@ -186,6 +186,20 @@ public sealed class HelpCommandTests
             guide.Output, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("mechanism-ladder")]
+    [InlineData("stem-names")]
+    public void HelpListsAndShowsTheLadderAndStemNameGuides(string topic)
+    {
+        Assert.Contains("guide:encoding/" + topic, Run("help").Output, StringComparison.Ordinal);
+
+        var guide = Run("help", "guide:encoding/" + topic, "--full");
+        Assert.Equal(0, guide.ExitCode);
+        Assert.Contains(
+            HelpCatalog.Load().GetHelpPage(HelpEntryKind.Guide, "encoding/" + topic)!.Split('\n')[0].TrimEnd('\r'),
+            guide.Output, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void HelpDiscoversAutonomousAndDeveloperCommandsWhenBothAreOff()
     {
