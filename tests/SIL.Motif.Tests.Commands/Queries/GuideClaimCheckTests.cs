@@ -110,9 +110,11 @@ public sealed class GuideClaimCheckTests : IDisposable
                 Oracle("cats", "cat/thing + s/PL"), Oracle("gas", "gas/thing"), Oracle("bus", "bus/thing")) + "\n");
         var builder = new Recorded(recording ?? Recording);
         var cache = Path.Combine(_folder, "cache");
-        var seams = new GuideClaimCheck.Seams((request, token) =>
+        var seams = new GuideClaimCheck.Seams(Catalog: Catalog(), Forms: (request, token) =>
         {
             var outcome = CorpusQueryCommand.Forms(request, null, token, builder, cache, catalog: Catalog());
+            if (incompleteSmallParse && request.Limit == 500 && request.Where?.StartsWith("not (", StringComparison.Ordinal) == true && outcome.Refusal is not null)
+                return CommandOutcome<CorpusFormsResponse>.Refused(MorphSeqRefusals.NegationIncomplete(new ReadingsReport(false, 1, 1, 0, 0, 0, 0, "project", null)).Refusal);
             return incompleteSmallParse && request.Limit == 500 && outcome.Value is { ReadingsInfo: { } info } response
                 ? CommandOutcome<CorpusFormsResponse>.Success(response with { ReadingsInfo = info with { Complete = false } }) : outcome;
         });
@@ -190,6 +192,26 @@ public sealed class GuideClaimCheckTests : IDisposable
     }
 
     [Fact]
+    public void AMisspeltMorphRefusesTheClaimWhileAGrammarMorphNoWordCarriesMeansNoneFit()
+    {
+        var (typoRuns, typoFindings) = Check(Source("morph(PLL)"));
+        Assert.Equal(GdrQueryBlockStatus.Refused, Assert.Single(typoRuns).Status);
+        Assert.Contains(typoFindings, f => f.Code == GdrSyncCodes.ClaimNotRun && f.Message.Contains("matches no morph", StringComparison.Ordinal));
+        Assert.DoesNotContain(typoFindings, f => f.Code == GdrSyncCodes.ClaimDoesNotFit);
+
+        var (runs, _) = Check(Source("morph(DIM)"), words: "cats\t9\ngas\t4\n");
+        Assert.Equal(GdrQueryBlockStatus.Ok, Assert.Single(runs).Status);
+    }
+
+    [Fact]
+    public void ExamplesOverAnIncompleteParseWhenTheMorphIsAbsentAreUnverifiableNotMismatches()
+    {
+        var (_, findings) = Check(Source("morph(DIM)", examples: ["gas"]), incompleteSmallParse: true);
+        Assert.DoesNotContain(findings, f => f.Code == GdrSyncCodes.ClaimExampleMismatch);
+        Assert.Contains(findings, f => f.Code == GdrSyncCodes.ClaimNotRun && f.Message.Contains("incomplete", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void TwoClaimsInOneSectionTestOnlyTheirOwnWordsAndNoteItOnce()
     {
         var one = Source("morph(PL)", never: ["bat"], exceptions: ["gas", "bus"]);
@@ -256,7 +278,7 @@ public sealed class GuideClaimCheckTests : IDisposable
         File.WriteAllText(Path.Combine(_folder, "words.tsv"), $"{noun1}\t9\n{noun2}\t5\n{verb}\t4\n");
         File.WriteAllText(Path.Combine(_folder, "grammar.json"), "grammar");
         var builder = new Recorded(recording);
-        var seams = new GuideClaimCheck.Seams((request, token) => CorpusQueryCommand.Forms(request, null, token, builder, Path.Combine(_folder, "cache"), catalog: Catalog()));
+        var seams = new GuideClaimCheck.Seams(Catalog: Catalog(), Forms: (request, token) => CorpusQueryCommand.Forms(request, null, token, builder, Path.Combine(_folder, "cache"), catalog: Catalog()));
 
         var (runs, findings) = GuideClaimCheck.Check([Source("morph(PL)", support: 2, wordsLine: tamilLine)], Path.Combine(_folder, "p.fwdata"), true,
             TimeSpan.FromSeconds(60), null, Path.Combine(_folder, "approved.jsonl"), false, seams);

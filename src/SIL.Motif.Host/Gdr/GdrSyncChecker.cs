@@ -98,16 +98,17 @@ public static class GdrSyncChecker
                 .SelectMany(section => section.Paragraphs).SelectMany(paragraph => paragraph.Words).Distinct(StringComparer.Ordinal)];
             var examples = WordsUnder("examples");
             var exceptions = WordsUnder("exceptions");
-            foreach (var section in sections)
+            var parsed = sections.Where(section => section.Texts.Any(text => text.Contains("```", StringComparison.Ordinal)))
+                .Select(section => (Section: section, Blocks: GuideQueryBlocks.Parse(string.Join("\n", section.Texts)))).ToList();
+            var inRecord = parsed.Sum(item => item.Blocks.Claims.Count);
+            foreach (var (section, blocks) in parsed)
             {
-                if (!section.Texts.Any(text => text.Contains("```", StringComparison.Ordinal))) continue;
-                var blocks = GuideQueryBlocks.Parse(string.Join("\n", section.Texts));
                 var place = section.Title.Length == 0 ? null : section.Title;
-                var shared = blocks.Claims.Count == 1;
+                var shared = inRecord == 1;
                 foreach (var claim in blocks.Claims)
                     sources.Add(new GdrClaimSource(section.Gdr, place, claim, blocks.Queries.FirstOrDefault(query => query.Id == claim.Words),
                         [.. blocks.Diagnostics.Where(d => d.Span == claim.Span)], shared ? examples : [], shared ? exceptions : [],
-                        shared ? 0 : blocks.Claims.Count));
+                        shared ? 0 : inRecord));
             }
         }
         return sources;

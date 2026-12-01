@@ -36,7 +36,7 @@ public static class GuideClaimCheck
         Check(sources, projectPath, run, timeout, parserPath, approvedPath, buildIndex, null);
 
     /// <summary>The evaluator of a corpus-forms request; tests stand in a recorded parse for it.</summary>
-    internal sealed record Seams(Func<CorpusFormsRequest, CancellationToken, CommandOutcome<CorpusFormsResponse>> Forms);
+    internal sealed record Seams(Func<CorpusFormsRequest, CancellationToken, CommandOutcome<CorpusFormsResponse>> Forms, MorphCatalog? Catalog = null);
 
     /// <summary>As the public overload; <paramref name="seams"/> stand in for the evaluator in tests.</summary>
     internal static (IReadOnlyList<GdrClaimRun> Runs, IReadOnlyList<GdrSyncFinding> Findings) Check(
@@ -46,7 +46,7 @@ public static class GuideClaimCheck
         ArgumentNullException.ThrowIfNull(projectPath);
         var runs = new List<GdrClaimRun>();
         var findings = new List<GdrSyncFinding>();
-        var noted = new HashSet<(string, string?)>();
+        var noted = new HashSet<string>();
         foreach (var source in sources)
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -64,7 +64,7 @@ public static class GuideClaimCheck
                 new(code, $"{place}, claim {(claim.Id.Length == 0 ? "(no id)" : claim.Id)}: {message}", source.Gdr, source.Section, null,
                     count ?? subjects?.Count ?? 1, [.. (subjects ?? [claim.Id]).Take(Listed)]);
 
-            if (source.SharedAmong > 1 && noted.Add((source.Gdr, source.Section)))
+            if (source.SharedAmong > 1 && noted.Add(source.Gdr))
                 findings.Add(Finding(GdrSyncCodes.ClaimNotRun, $"Examples not tested: {source.SharedAmong} claims; list words in each claim."));
             if (source.Diagnostics.Count > 0)
             {
@@ -146,6 +146,7 @@ public static class GuideClaimCheck
         var fitting = Run(request with { Where = $"({wordsWhere}) and ({claim.Expect})", Approved = null }, timeout, parserPath, buildIndex, seams, claim.Words + " + expect", out var fitFailure);
         var noneFit = fitting is null && fitFailure!.Code == RefusalCodes.QuerySeqItemUnknown && Positive(claim.Expect);
         if (fitting is null && !noneFit) return Failed(fitFailure!.Status, fitFailure.Code, fitFailure.Message);
+        if (noneFit && Typo(claim.Expect, request, projectPath, seams) is { } typo) return Failed(GdrQueryBlockStatus.Refused, typo.Code, typo.Message);
 
         var fits = (fitting?.Rows ?? []).Select(row => Nfc(row.Form)).ToHashSet(StringComparer.Ordinal);
         var settled = (all.Approved?.Words ?? []).GroupBy(word => Nfc(word.Word), StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
@@ -191,7 +192,9 @@ public static class GuideClaimCheck
                 if (tried is null && triedFailure!.Code != RefusalCodes.QuerySeqItemUnknown) return Failed(triedFailure.Status, triedFailure.Code, triedFailure.Message);
                 // A positive predicate over a morph no listed form has means none fits; under not or or that cannot be told.
                 if (tried is null && !Positive(claim.Expect)) unverifiable = "the Examples, Exceptions and never forms could not be tested: a morph the expect names is absent from their readings.";
-                else if (tried is not null && (tried.ReadingsInfo?.Complete == false || tried.Rows.Count < tried.Matched)) unverifiable = "the Examples, Exceptions and never forms could not be tested: their parse is incomplete.";
+                else if (tried is null && !ListedParseComplete(request with { CorpusPath = listFile }, timeout, parserPath, buildIndex, seams, claim.Expect))
+                    unverifiable = "the Examples, Exceptions and never forms could not be tested: their parse is incomplete.";
+                else if (tried is not null && !ParseComplete(tried)) unverifiable = "the Examples, Exceptions and never forms could not be tested: their parse is incomplete.";
                 else
                 {
                     var triedFit = (tried?.Rows ?? []).Select(row => Nfc(row.Form)).ToHashSet(StringComparer.Ordinal);
@@ -263,6 +266,29 @@ public static class GuideClaimCheck
     }
 
     private static readonly Regex PatternRegex = new("""form\s*~\s*(?:"(?<double>(?:[^"\\]|\\.)*)"|'(?<single>[^']*)')""", RegexOptions.CultureInvariant);
+
+    // A negated probe is refused as incomplete before it can be refused for the absent morph, so which refusal comes back tells whether the parse is whole.
+    private static bool ListedParseComplete(CorpusFormsRequest request, TimeSpan timeout, string? parserPath, bool buildIndex, Seams? seams, string expect)
+    {
+        var probe = Run(request with { Where = $"not ({expect})", Approved = null, Sum = null, Limit = FormLimit }, timeout, parserPath, buildIndex, seams, "the listed forms", out var failure);
+        return probe is null ? failure?.Code == RefusalCodes.QuerySeqItemUnknown : ParseComplete(probe);
+    }
+
+    private static bool ParseComplete(CorpusFormsResponse? response) =>
+        response is not null && response.ReadingsInfo?.Complete != false && response.Rows.Count >= response.Matched;
+
+    private static Failure? Typo(string expect, CorpusFormsRequest request, string projectPath, Seams? seams)
+    {
+        if (!QueryExprText.TryParse(expect, out var expr, out _)) return null;
+        var catalog = seams?.Catalog ?? MorphCatalog.Load(request.ProjectPath ?? projectPath, request.GrammarPath, out _);
+        if (catalog is null) return null;
+        foreach (var item in MorphSeqSupport.ItemsOf(expr).Where(item => item.Kind == "class" && !catalog.Names(item)))
+        {
+            var refusal = MorphSeqRefusals.ItemUnknown(item, true).Refusal;
+            return new Failure(GdrQueryBlockStatus.Refused, refusal.Code, refusal.Message);
+        }
+        return null;
+    }
 
     private static bool Positive(string expect) => !NegatingWord.IsMatch(expect);
 
