@@ -65,7 +65,7 @@ No Motif release writes a trace into parse-results.json yet -- the batch pass th
 word's outcome and timing ships before the traced pass does. The routines in the TRACES section
 below are written against the shape ADR 0009 describes for when tracing lands: a traced word's
 record carries the derivation tree PanGloss's own `pangloss parse <grammar> <word> --trace
---trace-format=json` produced, verbatim, plus a short derived summary built from that same tree.
+--json` produced, verbatim, plus a short derived summary built from that same tree.
 They have not been exercised against a real trace, because none exists yet to exercise them
 against; `trace_of` and `has_trace` simply return nothing for a record that carries none, which is
 every record today. The tree-walking routines (`walk_trace`, `trace_failures`,

@@ -30,9 +30,6 @@ public abstract record PanGlossRequest
     /// <summary>Whether a nonzero exit that wrote <paramref name="standardOutput"/> still produced a usable result.</summary>
     internal virtual bool AcceptsNonzeroExit(string standardOutput) => false;
 
-    /// <summary>The same question for a request that must look at what it wrote into <paramref name="scratch"/>.</summary>
-    internal virtual bool AcceptsNonzeroExit(string standardOutput, string scratch) => AcceptsNonzeroExit(standardOutput);
-
     /// <summary>Throws for a request a caller has built wrongly; this is programmer error, not an outcome.</summary>
     internal abstract void Validate();
 
@@ -58,6 +55,7 @@ public abstract record PanGlossRequest
             startInfo.ArgumentList.Add(Subcommand);
             startInfo.ArgumentList.Add(GrammarPath);
             startInfo.ArgumentList.Add(Path.Combine(scratch, "request.json"));
+            startInfo.ArgumentList.Add("--out");
             startInfo.ArgumentList.Add(Path.Combine(scratch, "result.json"));
         }
 
@@ -144,6 +142,7 @@ public abstract record PanGlossRequest
             startInfo.ArgumentList.Add("batch");
             startInfo.ArgumentList.Add(ImportedSnapshot?.Path ?? ProjectFilePath);
             startInfo.ArgumentList.Add(Path.Combine(scratch, "words.txt"));
+            startInfo.ArgumentList.Add("--out");
             startInfo.ArgumentList.Add(Path.Combine(scratch, "out.tsv"));
             if (PerWordLimit is { } timeLimit)
             {
@@ -250,15 +249,14 @@ public abstract record PanGlossRequest
     }
 
     /// <summary>
-    /// <c>pangloss parse &lt;grammar&gt; &lt;word&gt; --trace --trace-format json --trace-details</c>: one word,
+    /// <c>pangloss parse &lt;grammar&gt; &lt;word&gt; --trace --json --trace-details</c>: one word,
     /// traced and unmerged, written as one JSON document holding the tree, the search state and the effort by
     /// kind of grammar object. The only subcommand that can trace at all — <c>batch</c> carries no
     /// <c>--trace</c> flag, and tracing runs unmerged deliberately, so this must stay a single-word request
     /// rather than growing a word list. Needs PanGloss 0.3.3 or later.
     /// </summary>
-    /// <remarks>PanGloss signals a search stopped at its parser work limit, derived search-work cap, or time limit with a nonzero exit after writing its
-    /// output, as an ordinary trace does from 0.5.2. A nonzero exit is accepted only when standard output holds a
-    /// well-formed document reporting that stop, so the word shows as stopped; any other nonzero exit is refused.
+    /// <remarks>PanGloss 0.36 exits 0 for a parse that stopped at its work cap, timed out or had an invalid shape,
+    /// and reports the stop in the document; any nonzero exit is a refusal.
     /// </remarks>
     public sealed record Trace(string GrammarPath, string Word) : PanGlossRequest
     {
@@ -267,10 +265,6 @@ public abstract record PanGlossRequest
         public ParserWorkLimit? ParserWorkLimit { get; init; }
 
         public override string Subcommand => "parse";
-
-        internal override bool AcceptsNonzeroExit(string standardOutput) =>
-            PanGlossTraceOutput.TryRead(standardOutput, out var document, out _) &&
-            document!.Details is { Capped: true } or { TimedOut: true };
 
         internal override void Validate()
         {
@@ -287,8 +281,7 @@ public abstract record PanGlossRequest
             startInfo.ArgumentList.Add(GrammarPath);
             startInfo.ArgumentList.Add(Word);
             startInfo.ArgumentList.Add("--trace");
-            startInfo.ArgumentList.Add("--trace-format");
-            startInfo.ArgumentList.Add("json");
+            startInfo.ArgumentList.Add("--json");
             startInfo.ArgumentList.Add("--trace-details");
             if (ParserWorkLimit is null) return;
             startInfo.ArgumentList.Add("--work-cap");
@@ -306,7 +299,7 @@ public abstract record PanGlossRequest
     /// <summary>
     /// <c>pangloss parse &lt;grammar&gt; &lt;word&gt; --trace-rejections &lt;file&gt; --trace-max-paths &lt;n&gt;</c>: one
     /// word parsed by the same engine that answers an ordinary parse, with PanGloss's bounded rejection witnesses written
-    /// as <c>pangloss.diagnostic.v1</c> JSON lines. Motif never runs a second tracing parser; this is the only source of
+    /// as <c>pangloss.diagnostic</c> JSON lines. Motif never runs a second tracing parser; this is the only source of
     /// first-rejection evidence. Needs the pinned PanGloss, which advertises <c>interfaces.diagnostic</c>.
     /// </summary>
     /// <param name="GrammarPath">The grammar, or saved project, PanGloss parses against.</param>
@@ -327,41 +320,6 @@ public abstract record PanGlossRequest
         public ParserWorkLimit? WorkLimit { get; init; }
 
         public override string Subcommand => "parse";
-
-        /// <summary>The stop reasons that make PanGloss exit 1 after it writes the trace.</summary>
-        private static readonly string[] AcceptedStopReasons = ["work_limit", "timed_out", "invalid_shape"];
-
-        /// <summary>
-        /// PanGloss exits 1 for a parse that stopped at the work limit, timed out or hit an invalid shape, yet writes a
-        /// trace that names the stop. Only such a trace is read; a compile or load failure, or a missing trace, keeps the
-        /// typed refusal.
-        /// </summary>
-        internal override bool AcceptsNonzeroExit(string standardOutput, string scratch) =>
-            RecordsAcceptedStop(Path.Combine(scratch, ArtifactName));
-
-        internal static bool RecordsAcceptedStop(string tracePath)
-        {
-            try
-            {
-                var info = new FileInfo(tracePath);
-                if (!info.Exists || info.Length > MaxCaptureBytes + 4096 + 3072) return false;
-                foreach (var line in File.ReadLines(tracePath))
-                {
-                    if (!line.Contains("\"word_end\"", StringComparison.Ordinal)) continue;
-                    using var json = JsonDocument.Parse(line);
-                    if (!json.RootElement.TryGetProperty("search", out var search) ||
-                        !search.TryGetProperty("stopReasons", out var reasons) || reasons.ValueKind != JsonValueKind.Array)
-                        continue;
-                    if (reasons.EnumerateArray().Any(r => r.ValueKind == JsonValueKind.String &&
-                        AcceptedStopReasons.Contains(r.GetString(), StringComparer.Ordinal))) return true;
-                }
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
-            {
-                return false;
-            }
-            return false;
-        }
 
         internal override void Validate()
         {
@@ -414,7 +372,7 @@ public abstract record PanGlossRequest
     /// <summary>
     /// <c>pangloss why-not &lt;grammar&gt; &lt;word&gt; --expect-json &lt;file&gt; --json</c>: whether the word parses along
     /// each expected morph sequence and, where it does not, the first failing constraint as a
-    /// <c>pangloss.whynot.v1</c> report on standard output. A choice named by guid alone is written as a
+    /// <c>pangloss.whynot</c> report on standard output. A choice named by guid alone is written as a
     /// <c>guid</c>-only JSON choice, so id and guid candidates share one call. Needs a PanGloss whose <c>--describe</c> declares
     /// <c>interfaces.whyNot</c>.
     /// </summary>
@@ -657,6 +615,7 @@ public abstract record PanGlossRequest
         {
             startInfo.ArgumentList.Add("import");
             startInfo.ArgumentList.Add(FwDataPath);
+            startInfo.ArgumentList.Add("--out");
             startInfo.ArgumentList.Add(GrammarJsonPath);
         }
 

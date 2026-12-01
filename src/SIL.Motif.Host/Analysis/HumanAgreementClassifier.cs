@@ -11,7 +11,7 @@ namespace SIL.Motif.Host.Analysis;
 /// <summary>Compiles captured human decisions for comparison with parser morphology.</summary>
 public static class HumanAgreementClassifier
 {
-    private const string ParseSchema = "fieldworks-parse-analysis/v1";
+    private const string ParseSchema = SIL.Motif.Host.Parser.ParseMorphEvidence.Schema;
 
     /// <summary>Creates an immutable snapshot of captured decisions.</summary>
     public static CompiledHumanDecisions Compile(
@@ -240,7 +240,7 @@ public static class HumanAgreementClassifier
 
         var limitations = new HashSet<HumanAgreementLimitation>();
         if (invalidExpectedMorphology) limitations.Add(HumanAgreementLimitation.InvalidExpectedMorphology);
-        if (evidence.Schema != ParseSchema || evidence.ElapsedMs < 0 || evidence.Attempts is < 0 ||
+        if (evidence.Schema != ParseSchema || evidence.SchemaVersion != SIL.Motif.Host.Parser.ParseMorphEvidence.SchemaVersion || evidence.ElapsedMs < 0 || evidence.Attempts is < 0 ||
             evidence.Analyses is null || evidence.Unavailable is null)
         {
             limitations.Add(HumanAgreementLimitation.MalformedEvidence);

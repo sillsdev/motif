@@ -135,8 +135,8 @@ public sealed class ParsimonyJobHandler
             var tokenJson = EvidenceBundlePipeline.TokenJson(baseline.Token);
             var contextJson = JsonSerializer.Serialize(new
             {
-                format = "pangloss-facts-context",
-                version = 1,
+                schema = PanGlossInterfaceVersions.FactsContextSchemaId,
+                schemaVersion = PanGlossInterfaceVersions.FactsContextVersion,
                 baselineToken = baseline.Token,
                 inputKind = "baseline",
                 dryRunDigest = (string?)null,

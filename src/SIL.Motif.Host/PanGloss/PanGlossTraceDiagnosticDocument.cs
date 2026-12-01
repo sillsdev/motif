@@ -78,7 +78,8 @@ public sealed record PanGlossTraceAttempt(
 }
 
 public sealed record PanGlossTraceDiagnosticDocument(
-    string SchemaVersion,
+    string Schema,
+    int SchemaVersion,
     string Word,
     string Signature,
     PanGlossTraceNode? Root,
@@ -87,7 +88,8 @@ public sealed record PanGlossTraceDiagnosticDocument(
     IReadOnlyList<PanGlossTraceAttempt> Attempts,
     string RawJson)
 {
-    public bool IsV5 => string.Equals(SchemaVersion, PanGlossTraceDiagnosticReader.SchemaV5, StringComparison.Ordinal);
+    /// <summary>The schema id and version as one display string, such as <c>pangloss.trace-details 7</c>.</summary>
+    public string Format => $"{Schema} {SchemaVersion}";
 }
 
 public sealed class PanGlossTraceDiagnosticFormatException : FormatException
@@ -98,7 +100,8 @@ public sealed class PanGlossTraceDiagnosticFormatException : FormatException
 
 public static class PanGlossTraceDiagnosticReader
 {
-    public const string SchemaV5 = PanGlossInterfaceVersions.TraceDetailsSchemaId;
+    public const string SchemaId = PanGlossInterfaceVersions.TraceDetailsSchemaId;
+    public const int SchemaVersion = PanGlossInterfaceVersions.TraceDetailsSchemaVersion;
 
     public static PanGlossTraceDiagnosticDocument Read(string json)
     {
@@ -132,10 +135,12 @@ public static class PanGlossTraceDiagnosticReader
         if (envelope.ValueKind != JsonValueKind.Object)
             throw new PanGlossTraceDiagnosticFormatException("The diagnostic document must be a JSON object.");
 
-        var schema = RequiredString(envelope, "schemaVersion");
-        if (schema != SchemaV5)
+        var schema = RequiredString(envelope, "schema");
+        var schemaVersion = RequiredInt(envelope, "schemaVersion");
+        if (schema != SchemaId || schemaVersion != SchemaVersion)
             throw new PanGlossTraceDiagnosticFormatException(
-                $"Unsupported diagnostic schema '{schema}'. Motif requires {SchemaV5}. Update PanGloss and Motif together.");
+                $"Unsupported diagnostic schema '{schema}' version {schemaVersion}. " +
+                $"Motif requires {SchemaId} version {SchemaVersion}. Update PanGloss and Motif together.");
 
         var search = RequiredObject(envelope, "search");
         var result = RequiredObject(envelope, "result");
@@ -160,6 +165,7 @@ public static class PanGlossTraceDiagnosticReader
         var attempts = root is null ? [] : ReadAttempts(root);
         return new PanGlossTraceDiagnosticDocument(
             schema,
+            schemaVersion,
             RequiredString(envelope, "word"),
             RequiredString(result, "signature"),
             root,
@@ -455,6 +461,11 @@ public static class PanGlossTraceDiagnosticReader
 
     private static JsonElement RequiredObject(JsonElement owner, string name) => Required(owner, name, JsonValueKind.Object);
     private static string RequiredString(JsonElement owner, string name) => Required(owner, name, JsonValueKind.String).GetString()!;
+    private static int RequiredInt(JsonElement owner, string name) =>
+        Required(owner, name, JsonValueKind.Number).TryGetInt32(out var number)
+            ? number
+            : throw new PanGlossTraceDiagnosticFormatException($"\"{name}\" must be a JSON integer.");
+
     private static long RequiredLong(JsonElement owner, string name) => Required(owner, name, JsonValueKind.Number).GetInt64();
 
     private static bool RequiredBool(JsonElement owner, string name) =>

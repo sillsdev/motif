@@ -15,7 +15,9 @@ internal static class PhonologyExamplesReader
         Unique(document.RootElement);
         var result = document.RootElement.Deserialize<Response>(PhonologyWire.Options)
             ?? throw new JsonException("Response is null.");
-        Require(result.Version == 2, "Unsupported response version.");
+        Require(result.Schema == PanGlossInterfaceVersions.PhonologyExamplesSchemaId &&
+            result.SchemaVersion == PanGlossInterfaceVersions.PhonologyExamplesSchemaVersion,
+            "Unsupported response schema.");
         Hash(result.GrammarSha256); Hash(result.RequestSha256); Hash(result.RequestFileSha256);
         Require(result.GrammarSha256 == inputs.GrammarSha256 && result.RequestFileSha256 == inputs.RequestFileSha256,
             "Grammar or request-file binding differs from staged bytes.");
@@ -161,7 +163,7 @@ internal static class PhonologyExamplesReader
             foreach (var item in element.EnumerateArray()) Unique(item);
     }
 
-    private sealed record Response(int Version, string GrammarSha256, Dependency[] GrammarDependencies,
+    private sealed record Response(string Schema, int SchemaVersion, string GrammarSha256, Dependency[] GrammarDependencies,
         string RequestSha256, string RequestFileSha256, string Build, Limits Limits, ulong MeasuredEntryCount,
         Row[] Rows, Counts Counts, CompletionCounts CompletionCounts);
     private sealed record Dependency(string Path, string Sha256);

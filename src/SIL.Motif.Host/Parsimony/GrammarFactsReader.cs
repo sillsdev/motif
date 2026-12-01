@@ -137,8 +137,13 @@ internal static class GrammarFactsReader
     {
         if (response.ValueKind != JsonValueKind.Object)
             throw new InvalidDataException("The facts response is not a JSON object.");
+        if (RequiredString(response, "schema") != PanGloss.PanGlossInterfaceVersions.FactsResultSchemaId ||
+            RequiredInt32(response, "schemaVersion") != PanGloss.PanGlossInterfaceVersions.FactsResultSchemaVersion)
+            throw new InvalidDataException(
+                $"The facts response is not {PanGloss.PanGlossInterfaceVersions.FactsResultSchemaId} version " +
+                $"{PanGloss.PanGlossInterfaceVersions.FactsResultSchemaVersion}. " + UnsupportedPanGlossGuidance);
         var applicationId = RequiredInt32(response, "applicationId");
-        var schemaVersion = RequiredInt32(response, "schemaVersion");
+        var schemaVersion = RequiredInt32(response, "factsSchemaVersion");
         var format = RequiredString(response, "format");
         if (applicationId != ApplicationId || format != Format)
             throw new InvalidDataException("The facts response has an unsupported format or application id.");

@@ -33,6 +33,9 @@ public sealed record ParseWordEvidence(
     string Schema, int Index, string Word, int ElapsedMs, bool Capped, bool TimedOut, bool InvalidShape,
     IReadOnlyList<ParseAnalysis> Analyses, IReadOnlyList<string> Unavailable)
 {
+    /// <summary>The <c>schemaVersion</c> of the <c>pangloss.parse-analysis</c> row this evidence was read from.</summary>
+    public int SchemaVersion { get; init; } = 1;
+
     public ParserRefusal? Refusal { get; init; }
     /// <summary>The analysis attempts attributed to this word by batch statistics.</summary>
     public int? Attempts { get; init; }

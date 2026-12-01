@@ -9,7 +9,10 @@ namespace SIL.Motif.Host.Parser;
 /// <summary>Validates the closed FieldWorks morphology batch contract before it becomes evidence.</summary>
 public static class ParseMorphEvidence
 {
-    public const string Schema = "fieldworks-parse-analysis/v1";
+    public const string Schema = PanGloss.PanGlossInterfaceVersions.ParseAnalysisSchemaId;
+
+    /// <summary>The <c>schemaVersion</c> every <c>pangloss.parse-analysis</c> row must carry.</summary>
+    public const int SchemaVersion = PanGloss.PanGlossInterfaceVersions.ParseAnalysisSchemaVersion;
     /// <summary>Preserves the canonical Reading facts when Motif stores captured morphology.</summary>
     public static JsonSerializerOptions StoredJsonOptions { get; } = new()
     {
@@ -38,13 +41,21 @@ public static class ParseMorphEvidence
         try
         {
             var rows = jsonl.Split('\n').Where(line => !string.IsNullOrWhiteSpace(line))
-                .Select(line => JsonSerializer.Deserialize<ParseWordEvidence>(line, JsonOptions)
-                    ?? throw new JsonException("Null case.")).ToArray();
+                .Select(line =>
+                {
+                    using (var raw = JsonDocument.Parse(line))
+                        if (raw.RootElement.ValueKind != JsonValueKind.Object ||
+                            !raw.RootElement.TryGetProperty("schemaVersion", out var version) ||
+                            version.ValueKind != JsonValueKind.Number)
+                            throw new JsonException("A batch case has no integer schemaVersion.");
+                    return JsonSerializer.Deserialize<ParseWordEvidence>(line, JsonOptions)
+                        ?? throw new JsonException("Null case.");
+                }).ToArray();
             if (rows.Length != words.Count) throw new JsonException("Missing or extra batch cases.");
             for (var index = 0; index < rows.Length; index++)
             {
                 var row = rows[index];
-                if (row.Schema != Schema || row.Index != index || row.Word != words[index] || row.ElapsedMs < 0)
+                if (row.Schema != Schema || row.SchemaVersion != SchemaVersion || row.Index != index || row.Word != words[index] || row.ElapsedMs < 0)
                     throw new JsonException("Unknown schema or mismatched batch case.");
                 if (row.InvalidShape && (row.Capped || row.TimedOut || row.Analyses.Count != 0 || row.Unavailable.Count != 0))
                     throw new JsonException("An invalid shape cannot contain search findings or limits.");

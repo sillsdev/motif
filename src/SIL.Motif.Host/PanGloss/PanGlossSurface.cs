@@ -13,7 +13,7 @@ internal sealed record PanGlossSurfaceCheck(
 
 internal sealed record PanGlossCapabilities(
     ImmutableDictionary<string, PanGlossCommandCapabilities> Commands,
-    bool FactsContractSupported, int? ServeProtocol = null, int? BatchTsv = null,
+    bool FactsContractSupported, int? ServeSchemaVersion = null, int? BatchTsv = null,
     PanGlossWhyNotCapability? WhyNot = null, PanGlossServeGenerateCapability? ServeGenerate = null,
     PanGlossServeMatchCapability? ServeMatch = null, PanGlossServeInventoryCapability? ServeInventory = null,
     ImmutableArray<string>? DiagnosticRejectReasons = null,
@@ -100,7 +100,7 @@ internal sealed record PanGlossCapabilities(
         if (command.Hidden) return $"the description hides '{commandName}'.";
 
         if (request is PanGlossRequest.PhonologyExamples &&
-            !command.Positionals.SequenceEqual(new[] { "grammar", "request.json", "out.json?" }))
+            !command.Positionals.SequenceEqual(new[] { "grammar", "request.json" }))
             return "the phonology-examples description does not declare the version-one request/result surface.";
         var positionalCount = 0;
         for (var index = 1; index < startInfo.ArgumentList.Count; index++)
@@ -228,10 +228,13 @@ internal static class PanGlossSurface
     {
         if (root.ValueKind != JsonValueKind.Object)
             return InvalidDescription("the description is not a JSON object.", out detail);
-        if (!root.TryGetProperty("schema_version", out var version) ||
+        if (!root.TryGetProperty("schema", out var schemaId) || schemaId.ValueKind != JsonValueKind.String ||
+            schemaId.GetString() != PanGlossInterfaceVersions.DescribeSchemaId ||
+            !root.TryGetProperty("schemaVersion", out var version) || version.ValueKind != JsonValueKind.Number ||
             version.GetInt32() != PanGlossInterfaceVersions.DescribeSchemaVersion)
             return InvalidDescription(
-                $"the description does not declare schema version {PanGlossInterfaceVersions.DescribeSchemaVersion}.", out detail);
+                $"the description does not declare schema {PanGlossInterfaceVersions.DescribeSchemaId} " +
+                $"version {PanGlossInterfaceVersions.DescribeSchemaVersion}.", out detail);
         if (!root.TryGetProperty("binary", out var binary) || binary.GetString() != "pangloss")
             return InvalidDescription("the description does not identify pangloss.", out detail);
         if (!root.TryGetProperty("commands", out var commands) || commands.ValueKind != JsonValueKind.Array)
@@ -281,16 +284,21 @@ internal static class PanGlossSurface
         }
 
         detail = null;
-        int? serveProtocol = root.TryGetProperty("interfaces", out var interfaces) &&
-            interfaces.ValueKind == JsonValueKind.Object && interfaces.TryGetProperty("serveProtocol", out var serveElement) &&
-            serveElement.ValueKind == JsonValueKind.Number && serveElement.TryGetInt32(out var served) ? served : null;
-        int? batchTsv = root.TryGetProperty("interfaces", out interfaces) &&
-            interfaces.ValueKind == JsonValueKind.Object && interfaces.TryGetProperty("batchTsv", out var batchElement) &&
-            batchElement.ValueKind == JsonValueKind.Number && batchElement.TryGetInt32(out var batchVersion) ? batchVersion : null;
-        return new PanGlossCapabilities(byName.ToImmutable(), HasFactsIdentity(root), serveProtocol, batchTsv,
+        var serveSchemaVersion = ReadInterfaceVersion(root, "serve", PanGlossInterfaceVersions.ServeSchemaId);
+        var batchTsv = ReadInterfaceVersion(root, "batchTsv", PanGlossInterfaceVersions.BatchTsvSchemaId);
+        return new PanGlossCapabilities(byName.ToImmutable(), HasFactsIdentity(root), serveSchemaVersion, batchTsv,
             ReadWhyNot(root), ReadServeGenerate(root), ReadServeMatch(root), ReadServeInventory(root),
             ReadDiagnosticRejectReasons(root), ReadServeEffects(root));
     }
+
+    /// <summary>The version declared at <c>interfaces.&lt;name&gt;</c>, else null.</summary>
+    private static int? ReadInterfaceVersion(JsonElement root, string name, string schemaId) =>
+        root.TryGetProperty("interfaces", out var interfaces) && interfaces.ValueKind == JsonValueKind.Object &&
+        interfaces.TryGetProperty(name, out var declared) && declared.ValueKind == JsonValueKind.Object &&
+        declared.TryGetProperty("schema", out var schema) && schema.ValueKind == JsonValueKind.String &&
+        schema.GetString() == schemaId &&
+        declared.TryGetProperty("schemaVersion", out var version) && version.ValueKind == JsonValueKind.Number &&
+        version.TryGetInt32(out var number) ? number : null;
 
     /// <summary>The rejection reasons <c>interfaces.diagnostic.eventTuples</c> lists; null when none.</summary>
     private static ImmutableArray<string>? ReadDiagnosticRejectReasons(JsonElement root)
@@ -402,17 +410,17 @@ internal static class PanGlossSurface
             schemaVersion.ValueKind != JsonValueKind.Number ||
             !facts.TryGetProperty("applicationId", out var applicationId) ||
             applicationId.ValueKind != JsonValueKind.Number ||
-            !facts.TryGetProperty("contextFormat", out var contextFormat) ||
-            contextFormat.ValueKind != JsonValueKind.String ||
-            !facts.TryGetProperty("contextVersion", out var contextVersion) ||
+            !facts.TryGetProperty("contextSchema", out var contextSchema) ||
+            contextSchema.ValueKind != JsonValueKind.String ||
+            !facts.TryGetProperty("contextSchemaVersion", out var contextVersion) ||
             contextVersion.ValueKind != JsonValueKind.Number)
             return false;
 
         return format.GetString() == GrammarFactsReader.Format &&
             schemaVersion.TryGetInt32(out var schema) && schema == GrammarFactsReader.SchemaVersion &&
             applicationId.TryGetInt64(out var appId) && appId == GrammarFactsReader.ApplicationId &&
-            contextFormat.GetString() == "pangloss-facts-context" &&
-            contextVersion.TryGetInt32(out var context) && context == 1;
+            contextSchema.GetString() == PanGlossInterfaceVersions.FactsContextSchemaId &&
+            contextVersion.TryGetInt32(out var context) && context == PanGlossInterfaceVersions.FactsContextVersion;
     }
 
     private static PanGlossCapabilities? InvalidDescription(string message, out string? detail)

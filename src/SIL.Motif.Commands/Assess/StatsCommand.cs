@@ -65,12 +65,12 @@ public static class StatsCommand
         ArgumentNullException.ThrowIfNull(invoker);
         ArgumentNullException.ThrowIfNull(request.ForwardedArguments);
 
-        if (request.Output == StatsOutputKind.JsonRows && ContainsFormatFlag(request.ForwardedArguments))
+        if (request.Output == StatsOutputKind.JsonRows && NamesOutputFormat(request.ForwardedArguments))
         {
             return CommandOutcome<StatsCommandResponse>.Refused(new Refusal(
                 "stats.format-conflict", FailureReason.InvalidArgument,
-                "The forwarded arguments already name --format; --json requests PanGloss's JSONL rows " +
-                "itself and cannot override the caller's own choice.",
+                "The forwarded arguments already name --json or the removed --format; --json output requests " +
+                "PanGloss's JSONL rows itself and cannot override the caller's own choice.",
                 Fact(("projectPath", request.ProjectPath))));
         }
 
@@ -149,7 +149,7 @@ public static class StatsCommand
             }
 
             var forwarded = request.Output == StatsOutputKind.JsonRows
-                ? AppendFormatJsonl(request.ForwardedArguments)
+                ? AppendJson(request.ForwardedArguments)
                 : request.ForwardedArguments;
 
             if (assessment.Invocation is null)
@@ -185,13 +185,13 @@ public static class StatsCommand
         });
     }
 
-    // PanGloss owns --format's meaning; Motif checks only for its presence, to refuse rather than override.
-    private static bool ContainsFormatFlag(IReadOnlyList<string> forwardedArguments) =>
+    // A forwarded output flag would repeat the --json Motif adds.
+    private static bool NamesOutputFormat(IReadOnlyList<string> forwardedArguments) =>
         forwardedArguments.Any(argument =>
-            argument == "--format" || argument.StartsWith("--format=", StringComparison.Ordinal));
+            argument is "--json" or "--format" || argument.StartsWith("--format=", StringComparison.Ordinal));
 
-    private static IReadOnlyList<string> AppendFormatJsonl(IReadOnlyList<string> forwarded) =>
-        [.. forwarded, "--format", "jsonl"];
+    private static IReadOnlyList<string> AppendJson(IReadOnlyList<string> forwarded) =>
+        [.. forwarded, "--json"];
 
     // One place turns the invocation's outcome into this command's refusal vocabulary.
     private static Refusal ParserRefusal(PanGlossOutcome outcome, string projectPath) => outcome switch
