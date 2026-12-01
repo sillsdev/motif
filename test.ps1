@@ -39,8 +39,8 @@
 
   .PARAMETER Quarantined
   Run only the quarantined tests, at every level. A known flake is tagged [Trait("Quarantine", "#NNN")] (NNN is its
-  issue) and is excluded from every other run, so it cannot fail the merge gate; CI reads it in the non-required
-  quarantined-tests job. Without -Project, only the test projects that hold a quarantined test run. Remove the
+  issue) and is excluded from every other run, so it cannot fail the merge gate; CI reads it in the non-failing
+  quarantined step of each pull request's build-and-test job. Without -Project, only the test projects that hold a quarantined test run. Remove the
   trait in the PR that fixes the flake.
 
   .PARAMETER System
