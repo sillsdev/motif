@@ -313,7 +313,6 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
         var mixed = RecordImportCommand.Run(Dry(seed, "third"));
         Assert.True(mixed.Succeeded, mixed.Refusal?.Message);
         Assert.Equal((1, 2), (mixed.Value!.Dir!.Created, mixed.Value.Dir.Refused));
-        Assert.Empty(mixed.Value.Dir.FirstRefused);
     }
 
     [Fact]
@@ -362,7 +361,6 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
         Assert.Equal(3, refused.Value!.Files!.Count);
         Assert.All(refused.Value.Files, row => Assert.Equal("refused", row.Status));
         Assert.Null(summary.Value!.NextCursor);
-        Assert.Empty(summary.Value.Dir!.FirstRefused);
     }
 
     [Fact]
@@ -377,7 +375,6 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.Equal(12, outcome.Value!.Dir!.Refused);
         Assert.True(ProjectionJson.ToUtf8Bytes(outcome.Value).Length <= RecordImportPaging.SummaryBytes);
-        Assert.Empty(outcome.Value.Dir.FirstRefused);
     }
 
     [Fact]

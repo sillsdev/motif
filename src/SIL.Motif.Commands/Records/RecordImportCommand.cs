@@ -137,8 +137,8 @@ public static partial class RecordImportCommand
     /// <summary>A folder's summary lists no rows; a row page holds fewer rows, not shorter ones, to fit.</summary>
     private static CommandOutcome<RecordImportResponse> SplitDirResponse(CommandOutcome<RecordImportResponse> outcome, RecordImportRequest request)
     {
-        if (!outcome.Succeeded || outcome.Value!.Dir is not { } dir) return outcome;
-        var response = outcome.Value with { Dir = dir with { FirstRefused = [] } };
+        if (!outcome.Succeeded || outcome.Value!.Dir is null) return outcome;
+        var response = outcome.Value;
         if (response.Files is { } rows)
         {
             var start = request.CursorOffset();

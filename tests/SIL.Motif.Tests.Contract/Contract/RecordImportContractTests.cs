@@ -71,8 +71,7 @@ public sealed class RecordImportContractTests
         Assert.Equal(25, RecordImportPaging.PageSize);
         Assert.Equal(32768, RecordImportPaging.PageBytes);
         var response = ReadGolden("dir-dry-run");
-        var rows = response["dir"]!["firstRefused"]!.AsArray();
-        rows.Add(JsonNode.Parse("""{"path":"a.fw.md","status":"refused","baseVerdict":"stale","changes":0,"operations":0,"refused":0}"""));
+        response["dir"]!["firstRefused"] = new JsonArray();
         Assert.False(Schema.Evaluate(JsonSerializer.SerializeToElement(response)).IsValid);
 
         response = ReadGolden("dir-draft");

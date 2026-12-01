@@ -83,13 +83,12 @@ public sealed record RecordImportReview(int HomographsRenumbered, int BackRefere
 /// <param name="Refused">Files refused whole, with their code in the row.</param>
 /// <param name="Ignored">Entries that are not <c>*.fw.md</c> files, or are links, and so were not read.</param>
 /// <param name="Manifest">The sha256 of the per-file manifest (path, text digest, record, status), so a stage can tell the folder changed.</param>
-/// <param name="FirstRefused">Always empty: the summary lists no rows; ask for them by page with rows.</param>
 /// <param name="Source">The source the options named.</param>
 /// <param name="Revision">The revision the options named.</param>
 /// <param name="Licence">The licence the options named.</param>
 /// <param name="Review">The renumbered and back-referenced existing entries; null when the folder creates no entry.</param>
 public sealed record RecordImportDirSummary(int Files, int Created, int Updated, int Unchanged, int Refused, int Ignored,
-    string Manifest, IReadOnlyList<RecordImportFileRow> FirstRefused, string? Source = null, string? Revision = null,
+    string Manifest, string? Source = null, string? Revision = null,
     string? Licence = null, RecordImportReview? Review = null);
 
 /// <summary>

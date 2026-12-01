@@ -13,7 +13,6 @@
     "unchanged": 1,
     "refused": 1,
     "ignored": 3,
-    "manifest": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-    "firstRefused": []
+    "manifest": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
   }
 }

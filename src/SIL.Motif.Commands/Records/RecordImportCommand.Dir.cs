@@ -783,32 +783,28 @@ public static partial class RecordImportCommand
         var nextCursor = listRows ? ResultPaging.NextCursor(start, Math.Min(size, Math.Max(0, rowCount - start)), rowCount) : null;
         var counted = plan.Staged.Sum(file => file.Operations);
         var refusals = plan.Count(RefusedStatus) + plan.RefusedChanges;
-        var firstRefused = plan.Files.Where(file => file.Status == RefusedStatus).Take(RecordImportPaging.SummaryRefusedRows).ToList();
         var manifest = Manifest(plan);
-        RecordImportResponse Build(IReadOnlyList<RecordImportFileRow> shown, int length, IReadOnlyList<RecordImportFileRow>? rows,
-            RecordImportReview? review) =>
+        RecordImportResponse Build(IReadOnlyList<RecordImportFileRow>? rows, RecordImportReview? review) =>
             new(mode, null, null, "not-checked", plan.Staged.Sum(file => file.Changes), counted, refusals, [], [],
                 draftName, proposalId, null,
                 new RecordImportDirSummary(plan.Files.Count, plan.Count(CreatedStatus), plan.Count(UpdatedStatus),
-                    plan.Count(UnchangedStatus), plan.Count(RefusedStatus), ignored, manifest, shown, request.Source, request.Revision,
+                    plan.Count(UnchangedStatus), plan.Count(RefusedStatus), ignored, manifest, request.Source, request.Revision,
                     request.Licence, review), rows, null, nextCursor);
         if (listRows)
         {
             var source = refusedOnly ? plan.Files.Where(file => file.Status == RefusedStatus) : plan.Files;
             var rows = source.Skip(start).Take(size)
                 .Select(file => Row(file, int.MaxValue)).ToList();
-            return Build([], 0, rows, plan.Review);
+            return Build(rows, plan.Review);
         }
-        // Review rows, then refused rows and text, are cut until the summary fits.
+        // The review rows are cut until the summary fits.
         var reviews = new[] { plan.Review, plan.Review is { } counts ? counts with { FirstHomographs = [], FirstBackReferences = [] } : null };
-        for (var count = firstRefused.Count; count >= 0; count--)
-            foreach (var length in new[] { RecordImportPaging.TextLength, 60, 40, 24 })
-                foreach (var review in reviews)
-                {
-                    var response = Build(firstRefused.Take(count).Select(file => Row(file, length)).ToList(), length, null, review);
-                    if (ProjectionJson.ToUtf8Bytes(response).Length <= RecordImportPaging.SummaryBytes) return response;
-                }
-        return Build([], 0, null, null);
+        foreach (var review in reviews)
+        {
+            var response = Build(null, review);
+            if (ProjectionJson.ToUtf8Bytes(response).Length <= RecordImportPaging.SummaryBytes) return response;
+        }
+        return Build(null, null);
     }
 
     private static CommandOutcome<RecordImportResponse> Reported(BatchPlan plan, CommandOutcome<RecordImportResponse> outcome) =>

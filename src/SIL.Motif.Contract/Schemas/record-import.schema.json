@@ -412,8 +412,7 @@
         "unchanged",
         "refused",
         "ignored",
-        "manifest",
-        "firstRefused"
+        "manifest"
       ],
       "properties": {
         "files": {
@@ -443,13 +442,6 @@
         "manifest": {
           "type": "string",
           "pattern": "^[0-9a-f]{64}$"
-        },
-        "firstRefused": {
-          "type": "array",
-          "maxItems": 0,
-          "items": {
-            "$ref": "#/$defs/FileRow"
-          }
         },
         "source": {
           "type": "string"
