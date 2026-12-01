@@ -78,15 +78,15 @@ internal static class CorpusFormsText
             text.AppendLine(string.Format(CultureInfo.InvariantCulture, "What if Draft {0} applied ({1}{2}):", draft.Draft, draft.Method, draft.Complete ? "" : "; INCOMPLETE parse"));
             text.AppendLine("  " + draft.Note);
             foreach (var row in draft.Operations)
-                text.AppendLine(string.Format(CultureInfo.InvariantCulture, "  {0}\t{1}\t{2} {3}\t{4}\t{5} lost\t{6} reduced\t{7} candidates (needs parse)\t{8}", row.OperationId, row.Kind,
-                    row.ObjectKind, row.Object ?? "-", row.Precision, row.Lost.Types, row.Reduced.Types, row.Candidates.Types, row.Note));
-            text.AppendLine(string.Format(CultureInfo.InvariantCulture, "  totals: {0} types ({1} tokens) lose every reading; {2} types ({3} tokens) keep fewer; {4} types ({5} tokens) are candidates (needs parse); {6} operations not analysed",
-                draft.Lost.Types, draft.Lost.Tokens, draft.Reduced.Types, draft.Reduced.Tokens, draft.Candidates.Types, draft.Candidates.Tokens, draft.NotAnalysed));
+                text.AppendLine(string.Format(CultureInfo.InvariantCulture, "  {0}\t{1}\t{2} {3}\t{4}\t{5} lost\t{6} may lose (needs parse)\t{7} reduced\t{8} candidates (needs parse)\t{9}", row.OperationId, row.Kind,
+                    row.ObjectKind, row.Object ?? "-", row.Refusal is { } code ? row.Precision + " " + code : row.Precision, row.Lost.Types, row.MayLose.Types, row.Reduced.Types, row.Candidates.Types, row.Note));
+            text.AppendLine(string.Format(CultureInfo.InvariantCulture, "  totals: {0} types ({1} tokens) lose every reading; {2} types ({3} tokens) may lose every reading (needs parse); {4} types ({5} tokens) keep fewer; {6} types ({7} tokens) are candidates (needs parse); {8} operations not analysed; {9} refused (run a Trial)",
+                draft.Lost.Types, draft.Lost.Tokens, draft.MayLose.Types, draft.MayLose.Tokens, draft.Reduced.Types, draft.Reduced.Tokens, draft.Candidates.Types, draft.Candidates.Tokens, draft.NotAnalysed, draft.Refused));
             if (draft.Capped.Types > 0 || draft.Failed.Types > 0)
                 text.AppendLine(string.Format(CultureInfo.InvariantCulture, "  not counted above: {0} types ({1} tokens) with a capped parse that use a changed object, {2} types ({3} tokens) the batch gave no answer for",
                     draft.Capped.Types, draft.Capped.Tokens, draft.Failed.Types, draft.Failed.Tokens));
             foreach (var word in draft.Words)
-                text.AppendLine(string.Format(CultureInfo.InvariantCulture, "  {0}\t{1}\t{2}\t{3}", word.Word, word.Tokens, word.Outcome == "candidate" ? "candidate (needs parse)" : word.Outcome.ToUpperInvariant(), string.Join(",", word.Operations)));
+                text.AppendLine(string.Format(CultureInfo.InvariantCulture, "  {0}\t{1}\t{2}\t{3}", word.Word, word.Tokens, word.Outcome == "candidate" ? "candidate (needs parse)" : word.Outcome == "may-lose" ? "MAY LOSE (needs parse)" : word.Outcome.ToUpperInvariant(), string.Join(",", word.Operations)));
             if (draft.WordTypes > draft.Words.Count)
                 text.AppendLine(string.Format(CultureInfo.InvariantCulture, "  ... {0} more words; --limit or --out shows them", draft.WordTypes - draft.Words.Count));
             if (draft.Written is { } written) text.AppendLine(string.Format(CultureInfo.InvariantCulture, "  wrote {0} words to {1}", written.Words, written.Path));

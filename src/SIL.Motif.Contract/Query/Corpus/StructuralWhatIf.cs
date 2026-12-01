@@ -14,6 +14,19 @@ public static class StructuralPrecision
     /// <summary>The operation is not one the stored parse can speak to; it is listed and never skipped silently.</summary>
     public const string NotAnalysed = "not-analysed";
 
+    /// <summary>
+    /// The operation moves an inflection class or retargets an analysis (part of speech, slot or class). The stored parse and the project's
+    /// placement of classes, categories and slots decide some readings (those become <c>lost</c>); the others only a Trial parse can decide
+    /// (those become <c>may-lose</c>).
+    /// </summary>
+    public const string Placement = "placement";
+
+    /// <summary>The operation changes a placement the stored parse cannot cost soundly; it is refused for this operation and a Trial answers it.</summary>
+    public const string Refused = "refused";
+
+    /// <summary>The outcome of a word every one of whose readings depends on a moved or retargeted object and none of them is shown to survive; only a Trial parse tells whether it is lost.</summary>
+    public const string MayLose = "may-lose";
+
     /// <summary>The outcome of a word the exact operations leave without a reading.</summary>
     public const string Lost = "lost";
 
@@ -38,13 +51,16 @@ public static class StructuralPrecision
 /// <param name="Lost">Words that would lose every reading through this operation alone; zero unless exact.</param>
 /// <param name="Reduced">Words that would keep fewer readings through this operation alone; zero unless exact.</param>
 /// <param name="Candidates">Words whose readings touch the changed objects, for a candidate operation: needs a Trial parse for an exact answer.</param>
+/// <param name="MayLose">Words whose every reading depends on the moved or retargeted object and none is shown to survive; a placement operation only.</param>
+/// <param name="Refusal">The registered refusal code when the operation is refused (precision <c>refused</c>); null otherwise.</param>
 public sealed record DraftOperationRow(string OperationId, string Kind, string? Object, string ObjectKind, string Precision, string Note,
-    TypesTokens Lost, TypesTokens Reduced, TypesTokens Candidates);
+    TypesTokens Lost, TypesTokens Reduced, TypesTokens Candidates, TypesTokens MayLose,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Refusal = null);
 
 /// <summary>One word the Draft affects.</summary>
 /// <param name="Word">The word.</param>
 /// <param name="Tokens">Its tokens.</param>
-/// <param name="Outcome"><c>lost</c>, <c>reduced</c> or <c>candidate</c>.</param>
+/// <param name="Outcome"><c>lost</c>, <c>may-lose</c>, <c>reduced</c>, <c>candidate</c>, <c>capped</c> or <c>failed</c>.</param>
 /// <param name="Operations">The operations whose objects its readings use.</param>
 public sealed record StructuralWord(string Word, long Tokens, string Outcome, IReadOnlyList<string> Operations);
 
@@ -64,10 +80,12 @@ public sealed record StructuralWordsWritten(string Path, int Words);
 /// <param name="Capped">Words with a capped or timed-out parse that use an exactly changed object: a hidden reading may keep them.</param>
 /// <param name="Failed">Words the batch gave no answer for: nothing is known about them.</param>
 /// <param name="Candidates">Words that touch an object of a candidate operation and are not lost: candidates (needs parse).</param>
+/// <param name="MayLose">Words every one of whose readings depends on a moved or retargeted object and none is shown to survive: a Trial parse decides.</param>
 /// <param name="NotAnalysed">How many operations the stored parse cannot speak to.</param>
+/// <param name="Refused">How many operations were refused as not soundly costed from the stored parse (run a Trial).</param>
 /// <param name="WordTypes">Word types affected in any way, before the cap on <paramref name="Words"/>.</param>
 /// <param name="Words">The affected words, lost then reduced then candidates, each by tokens; at most the limit.</param>
 /// <param name="Written">The <c>--out</c> file; null when not asked.</param>
 public sealed record StructuralWhatIfReport(string Draft, bool Complete, string Method, string Note, IReadOnlyList<DraftOperationRow> Operations,
-    TypesTokens Lost, TypesTokens Reduced, TypesTokens Capped, TypesTokens Failed, TypesTokens Candidates, int NotAnalysed, int WordTypes,
+    TypesTokens Lost, TypesTokens Reduced, TypesTokens Capped, TypesTokens Failed, TypesTokens Candidates, TypesTokens MayLose, int NotAnalysed, int Refused, int WordTypes,
     IReadOnlyList<StructuralWord> Words, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] StructuralWordsWritten? Written = null);

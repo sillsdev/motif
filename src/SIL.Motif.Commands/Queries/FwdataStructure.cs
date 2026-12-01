@@ -25,7 +25,63 @@ internal sealed class StructureMap
     /// <summary>The form ids reached through the object.</summary>
     public IReadOnlyCollection<string> FormsOf(string id) => _forms.TryGetValue(id, out var found) ? found : [];
 
+    private readonly Dictionary<string, string> _stemClass = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, HashSet<string>> _formClasses = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _classParent = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _msaPos = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _pos = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _posParent = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, HashSet<string>> _msaSlots = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The inflection class a stem analysis gives its stem; null when it names none.</summary>
+    public string? StemClassOf(string msa) => _stemClass.GetValueOrDefault(msa);
+
+    /// <summary>The inflection classes an allomorph lists as the stems it attaches to, as listed (not expanded to subclasses).</summary>
+    public IReadOnlyCollection<string> ClassesListedBy(string form) => _formClasses.TryGetValue(form, out var found) ? found : [];
+
+    /// <summary>The part of speech a stem or inflectional analysis names; null when it names none.</summary>
+    public string? PosOf(string msa) => _msaPos.GetValueOrDefault(msa);
+
+    /// <summary>How many slots an analysis fills.</summary>
+    public int SlotCountOf(string msa) => _msaSlots.TryGetValue(msa, out var found) ? found.Count : 0;
+
+    /// <summary>The part of speech itself and the categories above it, nearest first.</summary>
+    public IEnumerable<string> PosChain(string pos)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (string? current = pos; current is not null && seen.Add(current); current = _posParent.GetValueOrDefault(current))
+        {
+            if (!_pos.Contains(current)) { if (!string.Equals(current, pos, StringComparison.OrdinalIgnoreCase)) yield break; }
+            yield return current;
+        }
+    }
+
+    /// <summary>
+    /// A class and the classes above it, nearest first. With <paramref name="moved"/> the class <c>Moved</c> is read as owned by
+    /// <c>NewOwner</c> instead of its stored owner, which is how a reparent is costed before it is applied.
+    /// </summary>
+    public IEnumerable<string> ClassChain(string id, (string Moved, string? NewOwner)? moved = null)
+    {
+        for (string? current = id; current is not null && KindOf(current) == InflectionClass;
+            current = moved is { } move && string.Equals(current, move.Moved, StringComparison.OrdinalIgnoreCase) ? move.NewOwner : _classParent.GetValueOrDefault(current))
+            yield return current;
+    }
+
     internal void Declare(string id, string kind) => _kind[id] = kind;
+
+    internal void SetStemClass(string msa, string cls) => _stemClass[msa] = cls;
+
+    internal void AddFormClass(string form, string cls) => Add(_formClasses, form, cls);
+
+    internal void SetClassParent(string cls, string owner) => _classParent[cls] = owner;
+
+    internal void SetPos(string msa, string pos) => _msaPos[msa] = pos;
+
+    internal void DeclarePos(string pos) => _pos.Add(pos);
+
+    internal void SetPosParent(string pos, string owner) => _posParent[pos] = owner;
+
+    internal void AddMsaSlot(string msa, string slot) => Add(_msaSlots, msa, slot);
 
     internal void AddMsa(string id, string msa) => Add(_msas, id, msa);
 
@@ -90,11 +146,13 @@ internal static class FwdataStructure
             if (cls is "MoInflAffMsa" or "MoStemMsa" or "MoDerivAffMsa")
                 Fields(reader, (name, ids) =>
                 {
-                    if (name == "Slots") slotOfMsa.AddRange(ids.Select(id => (id, guid)));
+                    if (name == "Slots") { slotOfMsa.AddRange(ids.Select(id => (id, guid))); foreach (var id in ids) map.AddMsaSlot(guid, id); }
+                    else if (name == "PartOfSpeech" && cls is "MoInflAffMsa" or "MoStemMsa" && ids.Count > 0) map.SetPos(guid, ids[0]);
+                    else if (name == "InflectionClass" && cls == "MoStemMsa" && ids.Count > 0) { map.SetStemClass(guid, ids[0]); classOfMsa.AddRange(ids.Select(id => (id, guid))); }
                     else if (name is "InflectionClass" or "FromInflectionClass" or "ToInflectionClass") classOfMsa.AddRange(ids.Select(id => (id, guid)));
                 });
             else if (cls.StartsWith("Mo", StringComparison.Ordinal) && (cls.EndsWith("Allomorph", StringComparison.Ordinal) || cls == "MoAffixProcess"))
-                Fields(reader, (name, ids) => { if (name == "InflectionClasses") classOfForm.AddRange(ids.Select(id => (id, guid))); });
+                Fields(reader, (name, ids) => { if (name == "InflectionClasses") { classOfForm.AddRange(ids.Select(id => (id, guid))); foreach (var id in ids) map.AddFormClass(guid, id); } });
             else if (cls == "MoInflAffixSlot") { map.Declare(guid, StructureMap.Slot); reader.Skip(); }
             else if (cls == "MoInflAffixTemplate")
             {
@@ -104,7 +162,13 @@ internal static class FwdataStructure
             else if (cls == "MoInflClass")
             {
                 map.Declare(guid, StructureMap.InflectionClass);
-                if (owner is { Length: > 0 }) parentOf[guid] = owner;
+                if (owner is { Length: > 0 }) { parentOf[guid] = owner; map.SetClassParent(guid, owner); }
+                reader.Skip();
+            }
+            else if (cls == "PartOfSpeech")
+            {
+                map.DeclarePos(guid);
+                if (owner is { Length: > 0 }) map.SetPosParent(guid, owner);
                 reader.Skip();
             }
             else reader.Skip();
