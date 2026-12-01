@@ -1,0 +1,154 @@
+using SIL.Motif.Host.PanGloss;
+using Xunit;
+
+namespace SIL.Motif.Tests.Worker;
+
+public sealed class PanGlossSlotHolderTests : IDisposable
+{
+    private readonly string _directory = Directory.CreateTempSubdirectory("motif-slot-holder-").FullName;
+
+    public void Dispose() => Directory.Delete(_directory, recursive: true);
+
+    private string RecordPath => Path.Combine(_directory, "slots.holder");
+
+    private static PanGlossSlotHolder Holder(int pid = 4242) => new(pid,
+        new DateTime(2026, 12, 1, 9, 46, 0, DateTimeKind.Utc), "abc123", "grammar-health", "/work/sme/sme.fwdata",
+        new DateTime(2026, 12, 1, 9, 46, 5, DateTimeKind.Utc));
+
+    [Fact]
+    public void ARecordRoundTripsAndNamesItsHolder()
+    {
+        var holder = Holder();
+        holder.Write(RecordPath);
+
+        var read = PanGlossSlotHolder.Read(RecordPath, processStart: _ => holder.ProcessStartUtc);
+
+        Assert.Equal(holder, read);
+        var text = read!.Describe(holder.TakenUtc.AddSeconds(30));
+        Assert.Contains("pid 4242", text);
+        Assert.Contains("grammar-health", text);
+        Assert.Contains("/work/sme/sme.fwdata", text);
+        Assert.Contains("abc123", text);
+        Assert.Contains("held 30 s", text);
+    }
+
+    [Fact]
+    public void ARecordForADeadProcessIsStale()
+    {
+        Holder().Write(RecordPath);
+
+        Assert.Null(PanGlossSlotHolder.Read(RecordPath, processStart: _ => null));
+        Assert.NotNull(PanGlossSlotHolder.Read(RecordPath, includeStale: true, processStart: _ => null));
+    }
+
+    [Fact]
+    public void ARecordWhosePidWasReusedByAnotherProcessIsStale()
+    {
+        var holder = Holder();
+        holder.Write(RecordPath);
+
+        Assert.Null(PanGlossSlotHolder.Read(RecordPath, processStart: _ => holder.ProcessStartUtc.AddMinutes(5)));
+        Assert.NotNull(PanGlossSlotHolder.Read(RecordPath, processStart: _ => holder.ProcessStartUtc.AddMilliseconds(500)));
+    }
+
+    [Fact]
+    public void AnOversizeOrGarbledRecordIsIgnoredAndWritesAreCapped()
+    {
+        File.WriteAllText(RecordPath, new string('x', PanGlossSlotHolder.MaxRecordBytes + 1));
+        Assert.Null(PanGlossSlotHolder.Read(RecordPath, includeStale: true));
+        File.WriteAllText(RecordPath, "{not json");
+        Assert.Null(PanGlossSlotHolder.Read(RecordPath, includeStale: true));
+
+        (Holder() with { ProjectPath = new string('p', 5000) }).Write(RecordPath);
+        Assert.True(new FileInfo(RecordPath).Length <= PanGlossSlotHolder.MaxRecordBytes);
+    }
+
+    [Fact]
+    public void OnlyTheWritingProcessDeletesItsRecord()
+    {
+        Holder(pid: 4242).Write(RecordPath);
+
+        PanGlossSlotHolder.Delete(RecordPath, pid: 1);
+        Assert.True(File.Exists(RecordPath));
+        PanGlossSlotHolder.Delete(RecordPath, pid: 4242);
+        Assert.False(File.Exists(RecordPath));
+    }
+
+    [Fact]
+    public void TheNoticeNamesTheHolderOnceAndRepeatsOnlyForANewHolderAfterTheInterval()
+    {
+        var reporter = new SlotWaitReporter(TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(60));
+        var now = new DateTime(2026, 12, 1, 10, 0, 0, DateTimeKind.Utc);
+        var first = Holder(pid: 11);
+        var second = Holder(pid: 22);
+
+        Assert.Null(reporter.Observe(TimeSpan.FromSeconds(1), first, now));
+        var notice = reporter.Observe(TimeSpan.FromSeconds(2), first, now);
+        Assert.Contains("pid 11", notice);
+        Assert.Contains("grammar-health", notice);
+        Assert.Null(reporter.Observe(TimeSpan.FromSeconds(30), first, now));
+        Assert.Null(reporter.Observe(TimeSpan.FromSeconds(30), second, now));
+        Assert.Null(reporter.Observe(TimeSpan.FromSeconds(120), first, now));
+        Assert.Contains("pid 22", reporter.Observe(TimeSpan.FromSeconds(125), second, now));
+    }
+
+    [Fact]
+    public void ANoticeWithoutARecordSaysUnknownHolder()
+    {
+        var reporter = new SlotWaitReporter(TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(60));
+
+        Assert.Contains("unknown holder", reporter.Observe(TimeSpan.FromSeconds(3), null, DateTime.UtcNow));
+    }
+
+    [Fact]
+    public async Task AWaiterNamesTheHolderAndARefusalWhenItsBoundedWaitRunsOut()
+    {
+        var names = new[]
+        {
+            "Global\\MotifPanGlossHolderTest-" + Guid.NewGuid().ToString("N") + "-0",
+            "Global\\MotifPanGlossHolderTest-" + Guid.NewGuid().ToString("N") + "-1",
+        };
+        var recordPath = PanGlossSlotHolder.PathFor(names);
+        var release = new TaskCompletionSource();
+        var admitted = new TaskCompletionSource();
+        using var holder = new MachinePanGlossQueue(names);
+        using var waiter = new MachinePanGlossQueue(names);
+        var notices = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        waiter.WaitNotice = notices.Enqueue;
+        waiter.NoticeDelay = TimeSpan.Zero;
+        try
+        {
+            Task<int> held;
+            using (PanGlossSlotWait.Begin("grammar-health", "/work/sme/sme.fwdata"))
+            {
+                held = holder.RunAsync("held", async (_, _) =>
+                {
+                    admitted.SetResult();
+                    await release.Task;
+                    return 1;
+                }, CancellationToken.None);
+            }
+            await admitted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.True(File.Exists(recordPath));
+
+            Task<int> blocked;
+            using (PanGlossSlotWait.Begin("trial before-assess", "/work/tam/tam.fwdata", TimeSpan.FromMilliseconds(700)))
+                blocked = waiter.RunAsync("blocked", (_, _) => Task.FromResult(2), CancellationToken.None);
+            var busy = await Assert.ThrowsAsync<PanGlossSlotsBusyException>(() => blocked.WaitAsync(TimeSpan.FromSeconds(10)));
+
+            Assert.Contains("grammar-health", busy.Message);
+            Assert.Contains($"pid {Environment.ProcessId}", busy.Message);
+            Assert.Contains("raise --wait-timeout-ms", busy.Message);
+            Assert.Contains(notices, line => line.Contains("grammar-health") && line.Contains("/work/sme/sme.fwdata"));
+
+            release.SetResult();
+            Assert.Equal(1, await held.WaitAsync(TimeSpan.FromSeconds(10)));
+            Assert.False(File.Exists(recordPath));
+        }
+        finally
+        {
+            release.TrySetResult();
+            File.Delete(recordPath);
+        }
+    }
+}

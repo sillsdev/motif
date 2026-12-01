@@ -201,7 +201,7 @@ public static class TrialBaselines
             }
             if (!before.Succeeded)
             {
-                if (before.Refusal!.Code == RefusalCodes.ChangeRefreshRequired)
+                if (before.Refusal!.Code is RefusalCodes.ChangeRefreshRequired or RefusalCodes.PanGlossSlotsBusy)
                     return CommandOutcome<JobEnqueuedResponse>.Refused(before.Refusal);
                 if (before.Refusal.Code is RefusalCodes.AssessParserKilled or RefusalCodes.AssessOutOfMemory)
                     return JobCommands.EnqueueStoppedTrial(ReleasedRead(RetainBefore(before.Refusal.Code) with { Words = words }), expectedParserPath, before.Refusal);

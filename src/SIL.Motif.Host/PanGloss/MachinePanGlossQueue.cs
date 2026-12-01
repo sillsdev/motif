@@ -28,6 +28,7 @@ public sealed class MachinePanGlossQueue : IDisposable
     private static readonly TimeSpan SlotPollInterval = TimeSpan.FromMilliseconds(10);
 
     private readonly IReadOnlyList<string> _slotNames;
+    private readonly string _holderPath;
     private readonly ConcurrentDictionary<int, string> _slotOwnership = new();
     private readonly object _gate = new();
     private readonly LinkedList<QueuedJob> _queue = new();
@@ -50,6 +51,7 @@ public sealed class MachinePanGlossQueue : IDisposable
         if (slotNames.Distinct(StringComparer.Ordinal).Count() != slotNames.Count)
             throw new ArgumentException("Machine slot names must be unique.", nameof(slotNames));
         _slotNames = slotNames;
+        _holderPath = PanGlossSlotHolder.PathFor(slotNames);
         _runner = RunAsync();
     }
 
@@ -72,6 +74,15 @@ public sealed class MachinePanGlossQueue : IDisposable
     /// <summary>Creates each admitted job's containment object. Set only by tests; defaults to the platform job.</summary>
     internal Func<PanGlossContainmentJob>? JobFactory { get; set; }
 
+    /// <summary>Receives the line a long wait prints. Defaults to standard error, which keeps JSON output clean.</summary>
+    internal Action<string> WaitNotice { get; set; } = Console.Error.WriteLine;
+
+    /// <summary>How long a wait runs before it names the holder.</summary>
+    internal TimeSpan NoticeDelay { get; set; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>The least time between two notices.</summary>
+    internal TimeSpan NoticeRepeat { get; set; } = TimeSpan.FromSeconds(60);
+
     /// <summary>Observes the first failed slot acquisition for each job.</summary>
     internal Action<string>? SlotWaitStarted { get; set; }
 
@@ -91,7 +102,10 @@ public sealed class MachinePanGlossQueue : IDisposable
             throw new ArgumentException("Required.", nameof(jobId));
         ArgumentNullException.ThrowIfNull(work);
         var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var job = new QueuedJob<T>(jobId, work, cancellationToken, onAdmissionWait, completion);
+        var job = new QueuedJob<T>(jobId, work, cancellationToken, onAdmissionWait, completion)
+        {
+            Scope = PanGlossSlotWait.Current,
+        };
         lock (_gate)
         {
             ThrowIfDisposed();
@@ -150,8 +164,14 @@ public sealed class MachinePanGlossQueue : IDisposable
             MachineSlotLease lease;
             try
             {
-                lease = await AcquireMachineCapacityAsync(job.JobId, linked.Token, job.OnAdmissionWait)
+                lease = await AcquireMachineCapacityAsync(job.JobId, linked.Token, job.OnAdmissionWait, job.Scope)
                     .ConfigureAwait(false);
+            }
+            catch (PanGlossSlotsBusyException exception)
+            {
+                linked.Dispose();
+                job.Fail(exception);
+                continue;
             }
             catch (OperationCanceledException)
             {
@@ -189,18 +209,23 @@ public sealed class MachinePanGlossQueue : IDisposable
         }
         finally
         {
+            // The record goes before the slots do, so a successor's record is never the one removed.
+            PanGlossSlotHolder.Delete(_holderPath, Environment.ProcessId);
             lease.Dispose();
             linked.Dispose();
         }
     }
 
     private async Task<MachineSlotLease> AcquireMachineCapacityAsync(string jobId, CancellationToken cancellationToken,
-        Action<bool>? onAdmissionWait)
+        Action<bool>? onAdmissionWait, PanGlossSlotWait.Scope? scope)
     {
         // One owner per slot per wait: ownership is per-thread, and per-poll owners would churn threads.
         var owners = new List<WorkerMutexOwner>(_slotNames.Count);
         var transferred = false;
         var waitReported = false;
+        var reporter = new SlotWaitReporter(NoticeDelay, NoticeRepeat);
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        var nextHolderCheck = TimeSpan.Zero;
         try
         {
             foreach (var slotName in _slotNames)
@@ -220,6 +245,8 @@ public sealed class MachinePanGlossQueue : IDisposable
                     var lease = new MachineSlotLease(owners, acquired, jobId,
                         released => _slotOwnership.TryRemove(released, out _));
                     foreach (var index in acquired) _slotOwnership[index] = jobId;
+                    PanGlossSlotHolder.ForCurrentProcess(scope?.Purpose ?? jobId, scope?.ProjectPath ?? "", DateTime.UtcNow)
+                        .Write(_holderPath);
                     transferred = true;
                     if (waitReported)
                     {
@@ -235,6 +262,16 @@ public sealed class MachinePanGlossQueue : IDisposable
                     NotifyAdmissionWait(onAdmissionWait, waiting: true);
                     SlotWaitStarted?.Invoke(jobId);
                 }
+                if (waited.Elapsed >= nextHolderCheck && (waited.Elapsed >= NoticeDelay || scope?.Timeout is not null))
+                {
+                    nextHolderCheck = waited.Elapsed + TimeSpan.FromMilliseconds(500);
+                    var holder = PanGlossSlotHolder.Read(_holderPath);
+                    if (scope?.Timeout is { } limit && waited.Elapsed >= limit)
+                        throw new PanGlossSlotsBusyException(
+                            PanGlossSlotsBusyException.MessageFor(waited.Elapsed, holder, DateTime.UtcNow));
+                    if (reporter.Observe(waited.Elapsed, holder, DateTime.UtcNow) is { } notice)
+                        NotifyNotice(notice);
+                }
                 await Task.Delay(SlotPollInterval, cancellationToken).ConfigureAwait(false);
             }
         }
@@ -243,6 +280,18 @@ public sealed class MachinePanGlossQueue : IDisposable
             if (waitReported) NotifyAdmissionWait(onAdmissionWait, waiting: false);
             if (!transferred)
                 foreach (var owner in owners) owner.Dispose();
+        }
+    }
+
+    private void NotifyNotice(string notice)
+    {
+        try
+        {
+            WaitNotice(notice);
+        }
+        catch (Exception exception) when (exception is IOException or ObjectDisposedException)
+        {
+            System.Diagnostics.Trace.TraceWarning("Parser slot wait notice failed: {0}", exception.Message);
         }
     }
 
@@ -289,6 +338,7 @@ public sealed class MachinePanGlossQueue : IDisposable
         public string JobId { get; }
         public CancellationToken CancellationToken { get; }
         public Action<bool>? OnAdmissionWait { get; }
+        public PanGlossSlotWait.Scope? Scope { get; init; }
         public LinkedListNode<QueuedJob>? Node { get; set; }
         public CancellationTokenRegistration Registration { get; set; }
 

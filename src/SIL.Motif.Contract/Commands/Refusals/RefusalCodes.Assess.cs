@@ -11,6 +11,8 @@ public static partial class RefusalCodes
     public const string AssessOutOfMemory = "assess.out-of-memory";
     public const string AssessParserKilled = "assess.parser-killed";
     public const string AssessParserMemoryLimit = "assess.parser-memory-limit";
+    /// <summary>The caller's bounded wait for the machine-wide PanGloss parser slots ran out; the message names the holder.</summary>
+    public const string PanGlossSlotsBusy = "pangloss.slots-busy";
     public const string AssessParserUnavailable = "assess.parser-unavailable";
     /// <summary>The Assessment could not provide usable evidence.</summary>
     public const string AssessUnavailable = "assess.unavailable";
