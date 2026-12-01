@@ -400,6 +400,30 @@ public sealed class RecordBatchImportTests(PristineProjectFixture pristine) : ID
     }
 
     [Fact]
+    public void EachFileOfAFolderIsReadOnceAndALinkToAnEntryOfAnotherFileSurvivesTheSingleRead()
+    {
+        var seed = Seeded();
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        Write(seed, "a-first.fw.md", seed.Main, edit: document => Sense(document)["definition"] = LinkTo(second), root: first);
+        Write(seed, "b-second.fw.md", seed.Main, edit: document => Sense(document)["definition"] = LinkTo(first), root: second);
+        Write(seed, "c-free.fw.md", seed.Main);
+        var reads = new int[1];
+        RecordImportCommand.FileReads.Value = reads;
+
+        var outcome = RecordImportCommand.Run(Dry(seed));
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.All(outcome.Value!.Files!, row => Assert.Equal("created", row.Status));
+        // A link to an entry of another file, read before or after that file, is still a link between files.
+        Assert.Equal(2, outcome.Value.Dir!.Review!.BatchEdges);
+        // Only the file that links forward, to an entry a later file creates, is read again once the batch is complete.
+        Assert.Equal(4, reads[0]);
+        RecordImportCommand.FileReads.Value = null;
+        RoundTrips(seed, ("a-first.fw.md", first), ("b-second.fw.md", second));
+    }
+
+    [Fact]
     public void TwoNewEntriesWhoseDefinitionsLinkToEachOtherApplyAndReadBackAsTheFilesWithTheEntryTool()
     {
         var seed = Seeded();
