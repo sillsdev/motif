@@ -639,7 +639,7 @@
   },
   "compose-author-stem-name-paradigm": {
     "title": "Author a stem-name paradigm",
-    "description": "In one call, authors or reuses a stem name with its feature regions, sets it on existing stem allomorphs, and adds the matching Inflection Features to several existing inflectional affixes without replacing their other features. It refuses an affix that no region of the stem name accepts, and a feature value or stem name that conflicts with an existing one.",
+    "description": "In one call, authors or reuses a stem name with its feature regions, sets it on existing stem allomorphs, and adds the matching Inflection Features to several existing inflectional affixes without replacing their other features. It refuses an affix that no region of the stem name accepts, though a multi-feature region can still pass when another affix supplies the other values, and a feature value or stem name that conflicts with an existing one.",
     "source": "Hand-written from the closed intent and composer contract.",
     "fields": {
       "draft": "Draft name.",

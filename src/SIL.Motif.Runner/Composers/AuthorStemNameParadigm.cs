@@ -173,8 +173,9 @@ public static class AuthorStemNameParadigmComposer
         foreach (var (item, msa) in affixes)
         {
             var wanted = Wanted(cache, item);
+            var changes = InflFeatsOperations(msa, wanted, mint).ToList();
             RequireInsideRegions(msa, wanted, regions, nameId);
-            operations.AddRange(InflFeatsOperations(msa, wanted, mint));
+            operations.AddRange(changes);
         }
         return operations;
     }

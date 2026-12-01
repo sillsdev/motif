@@ -38,7 +38,7 @@ internal sealed class AuthorStemNameParadigmDefinition : ComposerDefinition<Auth
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.Released, AgentClass.Draft, AgentTool: false);
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_author_stem_name_paradigm");
 
     /// <inheritdoc />
     public override AuthorStemNameParadigmIntent Parse(JsonElement authored) => AuthorStemNameParadigmIntentParser.Parse(authored);
