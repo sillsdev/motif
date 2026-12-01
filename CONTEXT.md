@@ -662,6 +662,7 @@ The saved Selection of Texts a person chose by hand for the Text group, reused b
 changed. It is separate from the Default Selection, though both use the same stored Selections. When it is not
 configured, running both groups runs the Grammar group and says once how to configure it.
 _Avoid_: Parsimony corpus, test set, Default Selection (a different saved choice)
+To be retired (#830 Q18): `assess` and parsimony will always name their words, with no migration.
 
 **Recipe**:
 The guidance attached to one Measure: what a finding means, which evidence supports it, what a
@@ -737,9 +738,42 @@ A named set of word forms to be parsed, listed out in full, with a note of where
 and not a sample — a person may pick fourteen words with nothing in common, and why they matter is theirs.
 A word may be typed rather than found: it need not occur anywhere in the language project, and it is parsed
 and measured like any other. A list can be exported from an Assessment, but what is kept is the words, so
-nothing has to be re-derived. Its words are stored in NFD, as FieldWorks stores them, so a Trial and an
+nothing has to be re-derived. The Regression Selection and a Proposal's working set are each a Selection of their own kind. Its words are stored in NFD, as FieldWorks stores them, so a Trial and an
 Assess of one word agree.
 _Avoid_: query, sample, filter, scope, subset, test set, corpus descriptor
+
+**Regression Selection**:
+The one Selection per project, of its own kind, that every Trial measures whole; a Trial cannot skip it. It changes
+only explicitly, through a Proposal ("add these words", "take these away") or directly, never automatically. It has a
+word limit the project sets (default 5000); a change over the limit is refused unless it raises the limit or names
+the words to set aside. Its words are Active or Dormant. A Trial lists every lost word and suggestions only; nothing
+joins unless a Proposal or a person adds it ([#830](https://github.com/sillsdev/motif/issues/830)).
+_Avoid_: sibling sample, base sample
+
+**Active word**:
+A Regression Selection word every Trial measures.
+_Avoid_: live word, Tier 1
+
+**Dormant word**:
+A Regression Selection word that is set aside: it keeps why it was added, when it was set aside and the grammar
+objects its last analyses used, is measured when a Proposal touches one of those objects, and can be restored to
+Active. Removing a word deletes it for good, with a reason.
+_Avoid_: archived word, removed word, Tier 2
+
+**Working set**:
+The words a Proposal measures in addition to the Regression Selection: the ones it lists or touches, and any words
+a Corpus Screen switched to cannot parse. They belong to the Proposal and leave the Baseline when it closes, unless
+it added them to the Regression Selection.
+_Avoid_: sample, Trial sample
+
+**Corpus Screen**:
+A check of every wordform in the project's Texts for which may parse. The FST screen answers *may parse*, *cannot
+parse* or *undecided*, and never rejects a word that parses; the interim full parse is exact and answers *parses*,
+*does not parse* or *undecided*. Words that switch from may parse to cannot parse join the Proposal's working set;
+the reverse are listed as parsing now. It is never part of coverage and never "covered"
+([ADR 0019](docs/adr/0019-every-parser-run-is-one-contained-pangloss-invocation.md) D8). Its denominator, every
+wordform in the project's Texts, is the one grammar progress coverage uses.
+_Avoid_: coverage, covered, safe, screen result
 
 **Phonology Example Set**:
 A named, immutable revision of explicit underlying forms paired with expected surface forms, declared
@@ -769,6 +803,7 @@ the per-word parser work limit and its time-limit policy. Chosen in the setup di
 exists, and changed from Configure. Each Assessment keeps the list and resolved limits it used, so changing
 the Default Selection never rewrites what an earlier run measured.
 _Avoid_: default corpus, word set, profile, preset
+To be retired (#830 Q18): a Trial will fall back to the Regression Selection, and a bare `assess` will refuse.
 
 **Selection time-limit policy**:
 Whether a Selection's per-word time limit follows Motif's estimate for its parser work limit or uses an explicit value
@@ -909,7 +944,7 @@ _Avoid_: auto mode, unsupervised, API mode, "the API" for the CLI
 **Autonomous audience**:
 The commands that exist for an Autonomous-mode run, named as one audience in the command catalog and listed in help:
 the draft lifecycle of the run's own Drafts, project creation, store upgrade and relocation, and scratch work. A
-person declares it explicitly with `MOTIF_AUTONOMOUS=1` or `--autonomous`, apart from the developer-commands switch, which keeps only true developer diagnostics. Its commands are never MCP tools. The same switch also makes `apply` an Autonomous-mode Apply, which requires a green Gate and `--message`.
+person declares it explicitly with `MOTIF_AUTONOMOUS=1` or `--autonomous`, apart from the developer-commands switch, which keeps only true developer diagnostics. CLI and MCP expose the same operations; only unattended Autonomous Apply stays outside MCP (owner decision, 2026-12-01). The same switch also makes `apply` an Autonomous-mode Apply, which requires a green Gate and `--message`.
 _Avoid_: developer commands, developer surface, agent commands
 
 **Gate**:
