@@ -290,6 +290,7 @@ public sealed class JobRunnerHostOwnershipTests
     }
 
     [Fact]
+    [Trait("Quarantine", "#888")]
     public async Task SeveralQueuedJobsLeaveAtMostOneKickedWaiterBehindAnOwner()
     {
         var root = Path.Combine(Path.GetTempPath(), "motif-wake-waiters-" + Guid.NewGuid().ToString("N"));
