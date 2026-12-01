@@ -12,3 +12,5 @@ A grapheme that stands for a consonant and a vowel together (a Tamil letter with
 The command stages one write in the Draft. It does not change the FieldWorks project; only a person can Apply.
 
 Add `--cite-source <text>` and optionally `--cite-locator <text>` (at most 300 characters) to record the source on the operation this command produces.
+
+Before the switch, the reply counts by kind the phoneme codes, environments, lexeme forms, allomorphs and wordforms that have no form in the new default, because the parser reads only the default writing system and fails on them. Run `forms transduce` and rewrite the phoneme codes and environments earlier in the same Draft, so the count reads zero. See [writing systems](cmd:writing-systems) for the two-Draft route.

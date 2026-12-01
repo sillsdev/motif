@@ -11,3 +11,24 @@ For which FieldWorks style each part of the window uses and where to change its 
 The font name is the project's request. The command reports saved settings and does not inspect installed fonts.
 
 A script whose letters stand for a consonant and a vowel together (Tamil, Devanagari) cannot be a phoneme code, and the parser reads only the first vernacular writing system. Add a phonemic writing system (`compose-add-vernacular-writing-system`), fill it with `forms transduce`, and make it the default (`compose-set-default-vernacular`).
+
+## Move a script project to a phonemic default
+
+This takes two Drafts, because `forms transduce` plans against the project as it is now, so the new writing system must be Applied first.
+
+1. Draft 1 adds the writing system and is Applied.
+   ```sh
+   motif new --project language.fwdata --draft add-latin --label "Add the Latin writing system"
+   motif compose-add-vernacular-writing-system --project language.fwdata --draft add-latin --intent '{"ws":"ta-Latn","name":"Tamil (phonemic)"}'
+   motif proposal rationale <proposalId> --project language.fwdata --text "Adds ta-Latn so the grammar can be written in a phonemic script"
+   motif finalize --project language.fwdata --draft add-latin
+   motif dry-run --project language.fwdata <proposalId> --wait
+   motif apply <proposalId> --project language.fwdata
+   ```
+2. Draft 2 fills and switches.
+   ```sh
+   motif new --project language.fwdata --draft to-latin --label "Make ta-Latn the default"
+   motif forms transduce --project language.fwdata --from ta --to ta-Latn --converter Tamil-Latin --write --draft to-latin
+   ```
+   Then rewrite the phoneme codes the converter got wrong (`compose-edit-phoneme`) and the environments (`compose-edit-environment`), and last stage `compose-set-default-vernacular` for `ta-Latn`. That step warns, with counts by kind, of any phoneme code, environment, lexeme form, allomorph or wordform that still has no `ta-Latn` form, because the parser then fails on it. Write the Rationale, finalize, run `dry-run`, and `trial`; only a person can Apply.
+

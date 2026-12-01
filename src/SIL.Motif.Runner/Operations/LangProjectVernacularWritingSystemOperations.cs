@@ -40,7 +40,7 @@ public static class LangProjectVernacularWritingSystemOperationKinds
         OperationHandlerRegistry.Register(SetDefaultVernacular, SetDefaultVernacularHandler.Instance);
         OperationSlotRegistry.Register(AddVernacular, operation => new OperationSlot(
             OperationSlotRegistry.Target(operation), SnapshotFields.LangProjectWritingSystemVernacular,
-            VernacularWritingSystemPayload.ParseAdd(OperationSlotRegistry.After(operation)).WritingSystem));
+            VernacularWritingSystemPayload.ParseAdd(OperationSlotRegistry.After(operation), VernacularWritingSystemPayload.CaseNormalized).WritingSystem));
         OperationSlotRegistry.Register(SetDefaultVernacular, operation => new OperationSlot(
             OperationSlotRegistry.Target(operation), SnapshotFields.LangProjectWritingSystemDefaultVernacular, ""));
     }
@@ -51,7 +51,14 @@ public static class LangProjectVernacularWritingSystemOperationKinds
 public static class VernacularWritingSystemPayload
 {
     /// <summary>Reads <c>{ "ws": tag, "name": text? }</c>; a blank tag or name is refused.</summary>
-    public static (string WritingSystem, string? Name) ParseAdd(JsonElement after)
+    public static (string WritingSystem, string? Name) ParseAdd(JsonElement after) => ParseAdd(after, Canonical);
+
+    /// <summary>
+    /// Reads the payload with <paramref name="normalize"/> as the tag's canonical form. The slot key passes
+    /// <see cref="CaseNormalized"/>, which needs no SLDR, because a Draft is finalized in a process that has opened
+    /// no project cache and so has not initialized SLDR.
+    /// </summary>
+    internal static (string WritingSystem, string? Name) ParseAdd(JsonElement after, Func<string, string> normalize)
     {
         var kind = LangProjectVernacularWritingSystemOperationKinds.AddVernacular;
         ClosedPayloadParsing.RequireObject(after, kind);
@@ -59,7 +66,7 @@ public static class VernacularWritingSystemPayload
         var tag = ClosedPayloadParsing.GetRequiredString(after, "ws", kind);
         if (string.IsNullOrWhiteSpace(tag) || tag != tag.Trim() || tag.Any(char.IsWhiteSpace))
             throw new ContractParseException($"'{kind}' operation 'after.ws' must be one language tag with no spaces.");
-        tag = Canonical(tag);
+        tag = normalize(tag);
         string? name = null;
         if (after.TryGetProperty("name", out var value))
         {
@@ -73,6 +80,28 @@ public static class VernacularWritingSystemPayload
     /// <summary>The canonical form of a valid language tag (<c>ta-latn</c> becomes <c>ta-Latn</c>); any other text unchanged.</summary>
     public static string Canonical(string tag) =>
         SIL.WritingSystems.IetfLanguageTag.IsValid(tag) ? SIL.WritingSystems.IetfLanguageTag.Canonicalize(tag) : tag;
+
+    /// <summary>
+    /// A valid tag in BCP 47 letter case (<c>ta-latn</c> becomes <c>ta-Latn</c>), with no SLDR lookup; any other text
+    /// unchanged. Enough to tell two spellings of one tag apart from two tags.
+    /// </summary>
+    internal static string CaseNormalized(string tag)
+    {
+        if (!SIL.WritingSystems.IetfLanguageTag.IsValid(tag)) return tag;
+        var parts = tag.Split('-');
+        var privateUse = false;
+        for (var i = 0; i < parts.Length; i++)
+        {
+            var part = parts[i];
+            if (privateUse || i == 0) parts[i] = part.ToLowerInvariant();
+            else if (part.Length == 1) { privateUse = true; parts[i] = part.ToLowerInvariant(); }
+            else if (part.Length == 4 && part.All(char.IsLetter))
+                parts[i] = char.ToUpperInvariant(part[0]) + part[1..].ToLowerInvariant();
+            else if (part.Length == 2 && part.All(char.IsLetter)) parts[i] = part.ToUpperInvariant();
+            else parts[i] = part.ToLowerInvariant();
+        }
+        return string.Join('-', parts);
+    }
 
     /// <summary>Reads <c>{ "ws": tag }</c>.</summary>
     public static string ParseDefault(JsonElement after)
