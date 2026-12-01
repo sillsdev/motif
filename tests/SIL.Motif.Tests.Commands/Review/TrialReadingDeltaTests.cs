@@ -988,6 +988,21 @@ public sealed partial class TrialReadingDeltaTests
     }
 
     [Fact]
+    public void GroupByEntryCountsSenseChangesApartFromRetiredAndAdded()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        var proposal = Publish(fixture.Project, new ProposalCompareExports.FormSpec("sense", [], [])
+            { BeforeSignatures = [SenseSig(1, 900001)], AfterSignatures = [CandidatesSig(1, 900001, 900002)] });
+
+        var delta = TrialReadingDelta.Read(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal, GroupBy: "entry"),
+            Causes(new() { ["sense"] = 4 })).Value!;
+
+        var group = Assert.Single(delta.Groups!.Rows);
+        Assert.Equal(Id(1), group.Key);
+        Assert.Equal((0, 0, 1), (group.Retired, group.Added, group.SenseChanged));
+    }
+
+    [Fact]
     public void GroupByEntryKeepsAtMostFiveSampleWordsAndTiesBreakByKey()
     {
         using var fixture = new ReviewAcceptanceFixture();
