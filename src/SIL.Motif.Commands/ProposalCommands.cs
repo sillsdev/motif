@@ -2236,8 +2236,9 @@ public static partial class ProposalCommands
                 SIL.Motif.Commands.Review.TrialReceiptFile.Verify(database, project, record, receiptPath) is { } receiptRefusal)
                 return CommandOutcome<ApplyProjection>.Refused(receiptRefusal);
 
+            IReadOnlyList<string> waivedLosses = [];
             if (attribution.Mode == ApplyModes.Autonomous &&
-                AutonomousTrialGate.Check(database, project, record) is { } gateRefusal)
+                AutonomousTrialGate.Check(database, project, record, out _) is { } gateRefusal)
                 return CommandOutcome<ApplyProjection>.Refused(gateRefusal);
 
             var manifest = ProposalRecordMapping.ToManifest(record);
@@ -2295,7 +2296,7 @@ public static partial class ProposalCommands
                     return WithWarning(recordedFromLog, ClearMarkerIfNothingOutstanding(repository, project, cache));
                 }
                 if (attribution.Mode == ApplyModes.Autonomous &&
-                    AutonomousTrialGate.Check(database, project, record, cache) is { } liveGateRefusal)
+                    AutonomousTrialGate.Check(database, project, record, out waivedLosses, cache) is { } liveGateRefusal)
                     return CommandOutcome<ApplyProjection>.Refused(liveGateRefusal);
                 if (attribution.ReceiptPath is not null &&
                     SIL.Motif.Commands.Review.TrialReceiptFile.VerifyLive(database, project, record, cache) is { } liveReceiptRefusal)
@@ -2511,7 +2512,7 @@ public static partial class ProposalCommands
                 {
                     NotePostApplyFailure("Apply completed, but Motif could not close the project cleanly.", exception);
                 }
-                projection = projection with { BeforeEvidence = beforeEvidence };
+                projection = projection with { BeforeEvidence = beforeEvidence, WaivedLosses = waivedLosses.Count == 0 ? null : waivedLosses };
                 if (postApplyNotes.Count > 0)
                     projection = projection with { ResultNote = projection.ResultNote + " " +
                         string.Join(" ", postApplyNotes) };

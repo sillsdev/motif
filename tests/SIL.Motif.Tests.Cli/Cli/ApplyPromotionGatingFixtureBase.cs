@@ -32,6 +32,7 @@ using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Store;
+using SIL.Motif.Host.Store;
 using Xunit;
 
 namespace SIL.Motif.Tests.Cli;
@@ -150,6 +151,28 @@ public abstract class ApplyPromotionGatingFixtureBase
             File.AppendAllText(Path.ChangeExtension(_fwDataPath, ".motif.toml"), "\n[gain-gate]\nmode = \"hold\"\n");
         if (scenario == "changed-gold-list")
             File.AppendAllText(Path.Combine(Path.GetDirectoryName(_fwDataPath)!, "gold.jsonl"), "\n");
+        PinReportParser(database, reportId, scenario);
+    }
+
+    /// <summary>
+    /// Declares intended losses on the retained Trial evidence, as <c>proposal trial --refresh-report --expect-loss</c> does,
+    /// and pins the new report to the running parser as <see cref="RecordGate"/> does.
+    /// </summary>
+    protected void DeclareExpectedLossesAfterTheTrial(string proposalId, params string[] words)
+    {
+        using var database = ProjectMotifDatabase.Open(_fwDataPath);
+        var project = new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath));
+        var key = ProjectWorkspaceKey.Compute(project);
+        var produced = new TrialReviewCommands(database).ProduceAsync(
+            new ReviewProduceRequest(key, proposalId, null, null, words)).GetAwaiter().GetResult();
+        Assert.True(produced.Succeeded, produced.Refusal?.Message);
+        var report = Assert.IsType<AvailableTrialResult>(produced.Value).Report;
+        Assert.Equal(words.Order(StringComparer.Ordinal).ToArray(), report.Gate!.ExpectedLosses);
+        PinReportParser(database, new ReviewReportId(report.ReportId), "green");
+    }
+
+    private void PinReportParser(MotifDatabase database, ReviewReportId reportId, string scenario)
+    {
         {
             var report = new ReviewReportRepository(database).ReadManifest(reportId)!.Summary;
             var parser = ParserIdentity.ReadFreshKey(PanGlossExecutable.TryLocate());

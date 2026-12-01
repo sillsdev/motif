@@ -17,7 +17,9 @@ using ReviewWordRow = SIL.Motif.Contract.Review.WordRow;
 namespace SIL.Motif.Worker.Runtime.Review;
 
 /// <summary>Identifies the retained Trial evidence from which to publish a report.</summary>
-public sealed record ReviewPublishRequest(string JobId);
+/// <param name="JobId">The finished Trial job.</param>
+/// <param name="ExpectedLosses">Words the author declares as intended losses now, judged together with those the Trial was queued with; null when none.</param>
+public sealed record ReviewPublishRequest(string JobId, IReadOnlyList<string>? ExpectedLosses = null);
 
 /// <summary>Produces a frozen report from the exact input and evidence retained by one Trial.</summary>
 public sealed class TrialReviewPublisher(MotifDatabase database)
@@ -61,7 +63,9 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var overlappingLosses = new HashSet<(string Word, string Reading)>();
         var negativeSets = new HashSet<string>(StringComparer.Ordinal);
         var named = new TrialGateEvidence();
-        var retirement = new TrialRetirementEvidence(input.ExpectedLosses ?? []);
+        var expectedLosses = (input.ExpectedLosses ?? []).Concat(request.ExpectedLosses ?? [])
+            .Distinct(StringComparer.Ordinal).ToArray();
+        var retirement = new TrialRetirementEvidence(expectedLosses);
         var requiredIncomplete = false;
         var required = inputs.DeclaredGate?.WordSets.Select(set => set.Id).ToHashSet(StringComparer.Ordinal);
         foreach (var item in Classify(inputs, before, after))
@@ -86,7 +90,12 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var facts = accumulator.Snapshot();
         var manifestBytes = JsonSerializer.SerializeToUtf8Bytes(new { input = reference.Sha256, job.JobId,
             job.InputJson, job.ResultJson, ledger, parsimony = parsimony?.ResultDigest, algorithm = Algorithm }, MotifJson.CreateOptions());
-        var digest = "sha256:" + Convert.ToHexStringLower(SHA256.HashData(manifestBytes));
+        // A declaration made after the Trial is part of what the report was built from, so it changes the digest.
+        var declaredAfter = (request.ExpectedLosses ?? []).Except(input.ExpectedLosses ?? [], StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal).ToArray();
+        var digestBytes = declaredAfter.Length == 0 ? manifestBytes
+            : [.. manifestBytes, .. System.Text.Encoding.UTF8.GetBytes("\nexpected-losses:" + string.Join('\n', declaredAfter))];
+        var digest = "sha256:" + Convert.ToHexStringLower(SHA256.HashData(digestBytes));
         var beforeAssessmentIds = (input.BaselineAssessmentIds ?? []).Concat(input.ReviewBaselines?.SelectMany(part => part.AssessmentIds) ?? [])
             .Distinct(StringComparer.Ordinal).ToArray();
         var afterAssessmentIds = AfterAssessments(job.ResultJson).Distinct(StringComparer.Ordinal).ToArray();
@@ -166,7 +175,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         { Losses = losses, StoppedWords = named.StoppedWords, HeldWords = unwaivedHeld,
             HeldWaivedWords = heldWaived.Length == 0 ? null : heldWaived, DeclaredGate = inputs.DeclaredGate,
             Sample = input.Sample, SampleWords = input.SampleWords, WordListDigest = input.WordListDigest };
-        report = report with { Gate = TrialGateEvaluation.GateOf(new AvailableTrialResult(report), input.ExpectedLosses ?? [],
+        report = report with { Gate = TrialGateEvaluation.GateOf(new AvailableTrialResult(report), expectedLosses,
             new TrialGateEvaluation.GateWords(losses.Words, named.BlockingStoppedWords)) };
         if (report.Gate!.State == TrialGateState.Green &&
             DeclaredTrialGateEvaluation.Reason(inputs, summary, requiredIncomplete, parsimony) is { } policyReason)

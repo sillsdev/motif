@@ -28,6 +28,13 @@ public sealed record ApplyProjection(
     [JsonPropertyName("beforeEvidence"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public BeforeEvidenceReport? BeforeEvidence { get; init; }
 
+    /// <summary>
+    /// The lost words an Autonomous Apply let through because the Trial's report declared them as intended losses;
+    /// absent when none were declared.
+    /// </summary>
+    [JsonPropertyName("waivedLosses"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? WaivedLosses { get; init; }
+
     /// <summary>The operation kinds in the applied Proposal.</summary>
     [JsonIgnore]
     public IReadOnlyList<string> OperationKinds { get; init; } = [];

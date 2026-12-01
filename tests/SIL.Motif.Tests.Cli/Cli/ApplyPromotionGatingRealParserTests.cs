@@ -66,6 +66,26 @@ public sealed class ApplyPromotionGatingRealParserTests : ApplyPromotionGatingFi
     }
 
     [RealParserFact]
+    public void OneTrialIsEnoughWhenItsOnlyLossesAreDeclaredIntendedAfterwards_AndTheApplyListsThem()
+    {
+        WriteGateConfiguration();
+        var proposalId = FinalizeAndTrial("declared-after-success", "declared after success gloss");
+        RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
+        RecordGate(proposalId, "loss");
+        var attribution = new ApplyAttribution(ApplyModes.Autonomous, "Wrong forms retired");
+        Assert.Equal("apply.trial-gate",
+            ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, Attribution: attribution)).Refusal!.Code);
+
+        DeclareExpectedLossesAfterTheTrial(proposalId, "beta", "alpha");
+
+        var result = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, Attribution: attribution));
+        Assert.True(result.Succeeded, result.Refusal?.Message);
+        Assert.Equal(new[] { "alpha", "beta" }, result.Value!.WaivedLosses);
+        Assert.Contains("waived losses", SIL.Motif.Projection.Rendering.CommandTextRenderer.Render(result.Value),
+            StringComparison.Ordinal);
+    }
+
+    [RealParserFact]
     public void AnAutonomousApplyMarksAndThenClearsAMisspellingWithItsIntendedFormReadBack()
     {
         var wordformGuid = CreateWordform("motifmisspelt");

@@ -46,14 +46,21 @@ internal static class AutonomousTrialGate
         baseline.ProjectIdentity == live.LangProject.Guid.ToString("D") &&
         baseline.SemanticSnapshotDigest == BaselineSemanticDigest.Compute(live);
 
-    internal static Refusal? Check(MotifDatabase database, ProjectLocator project, ProposalRecord proposal, LcmCache? live = null)
+    /// <summary>
+    /// Why Autonomous Apply may not proceed, or null when the newest Trial's gate is green. <paramref name="waived"/> lists
+    /// the lost words that a declared expected loss excused, for the Apply to record.
+    /// </summary>
+    internal static Refusal? Check(MotifDatabase database, ProjectLocator project, ProposalRecord proposal,
+        out IReadOnlyList<string> waived, LcmCache? live = null)
     {
+        waived = [];
         var key = ProjectWorkspaceKey.Compute(project);
         string? jobId = null;
         Refusal Refuse(string reason) => new(RefusalCodes.ApplyTrialGate, FailureReason.Refused,
             "Autonomous Apply requires the newest Trial of this Proposal revision and project state to have a green gate. " +
-            reason + " Run a fresh Trial with --wait, review its named losses and stopped words, and use --expect-loss " +
-            "only for intended losses when starting that Trial.",
+            reason + " Run a fresh Trial with --wait, review its named losses and stopped words. If every loss is intended, declare " +
+            "them with 'proposal trial --refresh-report --expect-loss <file>', which rebuilds the gate from the retained evidence " +
+            "without a new parse and excuses only the words named.",
             new Dictionary<string, string> { ["proposalId"] = proposal.ProposalId.Value, ["jobId"] = jobId ?? "" });
         try
         {
@@ -98,6 +105,7 @@ internal static class AutonomousTrialGate
                         measuredSidecars != liveSidecars.Digest)
                         return Refuse("The loaded live project's semantic state or writing-system files differ from the Trial Baseline.");
                 }
+                if (gate.State == TrialGateState.Green) waived = gate.ExpectedLosses;
                 return gate.State == TrialGateState.Green ? null : Refuse("The newest Trial's gate is " +
                     gate.State.ToString().ToLowerInvariant() + ": " + (gate.Reason ?? "Read the Trial report."));
             }

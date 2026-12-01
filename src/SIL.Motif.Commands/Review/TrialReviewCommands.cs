@@ -160,7 +160,7 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
             return CommandOutcome<TrialReviewResult>.Success(new PendingTrialResult(request.ProposalId, job.JobId, job.Status.ToString(), null, []));
         try
         {
-            var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(job.JobId), ct).ConfigureAwait(false);
+            var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(job.JobId, request.ExpectedLosses), ct).ConfigureAwait(false);
             return Read(new ReviewReadRequest(request.ProjectKey, request.ProposalId, ReportId: id.Value));
         }
         catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
