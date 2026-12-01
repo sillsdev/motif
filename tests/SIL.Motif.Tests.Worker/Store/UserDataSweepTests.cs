@@ -154,6 +154,7 @@ public sealed class UserDataSweepTests : IDisposable
         Directory.CreateDirectory(Path.GetDirectoryName(ldml)!);
         File.WriteAllText(ldml, "<ldml/>");
         File.SetLastWriteTimeUtc(ldml, Now.UtcDateTime.AddDays(-30));
+        Directory.SetLastWriteTimeUtc(folder, Now.UtcDateTime.AddDays(-30));
 
         var result = Sweep(new UserDataSweepOptions { BudgetBytes = 1 });
 

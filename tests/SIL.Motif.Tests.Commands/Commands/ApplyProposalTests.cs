@@ -167,7 +167,7 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine, Xunit.Ab
         var other = candidate.Invocation! with
         {
             SourcePath = otherPath,
-            SourceBytesSha256 = "sha256:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(otherPath))),
+            SourceBytesSha256 = SIL.Motif.Host.PanGloss.BatchInvocationEvidence.DigestSource(otherPath),
         };
 
         var clock = System.Diagnostics.Stopwatch.StartNew();

@@ -70,7 +70,7 @@ public sealed class PanGlossAssessorTests : IDisposable
         Assert.Equal("motifa", Assert.Single(raw.Analysis.Words).Word);
         var cache = Assert.IsType<AssessmentRaw.FileCache>(statistics.Raw);
         Assert.Equal(BatchInvocationEvidence.DigestFile(cache.Path), cache.Digest);
-        Assert.Equal(_paths.SharedArtifactDirectory, Path.GetDirectoryName(evidence.SourcePath));
+        Assert.Equal(_paths.SharedArtifactDirectory, Path.GetDirectoryName(Path.GetDirectoryName(evidence.SourcePath)));
         Assert.Equal(Path.GetDirectoryName(evidence.TsvPath), Path.GetDirectoryName(cache.Path));
     }
 
@@ -447,7 +447,7 @@ public sealed class PanGlossAssessorTests : IDisposable
         var assessor = new PanGlossAssessor(_paths, invoker, path =>
         {
             Assert.False(File.Exists(path + ".lock"), "The source cache is still open while its bytes are hashed.");
-            return BatchInvocationEvidence.DigestFile(path);
+            return BatchInvocationEvidence.DigestSource(path);
         });
 
         var produced = await assessor.ProduceAsync(
