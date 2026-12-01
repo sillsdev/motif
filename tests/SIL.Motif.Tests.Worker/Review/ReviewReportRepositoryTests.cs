@@ -341,6 +341,47 @@ public sealed class ReviewReportRepositoryTests : IDisposable
         }
     }
 
+    private async Task<ReviewReportId[]> PublishSeveralTrials(ReviewReportRepository small)
+    {
+        var ids = new List<ReviewReportId>();
+        foreach (var name in new[] { "t1", "t2", "t3" })
+            ids.Add(await small.PublishAsync(Publication(name) with { EstimatedDetailBytes = 500 }, Cases(Case("a")), CancellationToken.None));
+        Assert.All(ids, id => Assert.True(small.ReadManifest(id)!.DetailAvailable));
+        return [.. ids];
+    }
+
+    [Fact]
+    public async Task ProposalWithSeveralTrialsKeepsOnlyItsNewestWhenAnotherProposalNeedsSpace()
+    {
+        var small = new ReviewReportRepository(_database, detailBudget: 10_000);
+        var trials = await PublishSeveralTrials(small);
+        await small.PublishAsync(Publication("other") with { ProposalId = OtherProposal(), EstimatedDetailBytes = 9_000 },
+            Cases(Case("a")), CancellationToken.None);
+        Assert.False(small.ReadManifest(trials[0])!.DetailAvailable);
+        Assert.False(small.ReadManifest(trials[1])!.DetailAvailable);
+        Assert.True(small.ReadManifest(trials[2])!.DetailAvailable);
+    }
+
+    [Fact]
+    public async Task TiedCreatedUtcKeepsBothNewestReports()
+    {
+        var small = new ReviewReportRepository(_database, detailBudget: 10_000);
+        var trials = await PublishSeveralTrials(small);
+        using (var connection = _database.OpenConnection())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "UPDATE ReviewReports SET CreatedUtc=(SELECT CreatedUtc FROM ReviewReports WHERE ReportId=$newest) WHERE ReportId=$tied;";
+            command.Parameters.AddWithValue("$newest", trials[2].Value);
+            command.Parameters.AddWithValue("$tied", trials[1].Value);
+            command.ExecuteNonQuery();
+        }
+        await small.PublishAsync(Publication("other") with { ProposalId = OtherProposal(), EstimatedDetailBytes = 9_000 },
+            Cases(Case("a")), CancellationToken.None);
+        Assert.False(small.ReadManifest(trials[0])!.DetailAvailable);
+        Assert.True(small.ReadManifest(trials[1])!.DetailAvailable);
+        Assert.True(small.ReadManifest(trials[2])!.DetailAvailable);
+    }
+
     [Fact]
     public async Task EvictionClearsInputReferencesSoAssessmentsCanBePruned()
     {
