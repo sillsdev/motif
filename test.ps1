@@ -66,10 +66,10 @@
   bin/<Configuration>/test-results/coverage/: one row per Motif assembly, plus a subtotal over every source file
   in a Parsimony or Retirement folder. Off by default, and a normal run pays nothing for it. Instrumented
   tests run slower, and the summary covers only the projects this run selected, so pair it with -Project.
-  Coverlet instruments the product assemblies in place, so when the run has more than one test process each
-  process gets a private copy of the test output (bin/map-run-<label>, product assemblies copied, the rest
-  linked; removed afterwards) and no two processes touch the same instrumented files. If a process aborts or
-  reports no results, no percentage is printed: the coverage is incomplete and the process is named.
+  Coverlet instruments the product assemblies in place and its trackers use machine-wide mutexes, so concurrent
+  test processes corrupt each other. -Coverage therefore runs one process per project and one project at a time
+  (no shards). If a process aborts or reports no results, no percentage is printed: the coverage is incomplete
+  and the process is named.
 
   .PARAMETER Changed
   Run only the test classes the current diff can affect, for a landing that should take a minute or two. The diff is
@@ -369,6 +369,11 @@ Import-Module (Join-Path $repoRoot 'tools/MotifShardVerdict.psm1') -Force
 $availableProcessors = [Environment]::ProcessorCount
 # 0.6 of the processors, one per 2 GB, at most twelve; see the help text. MOTIF_TEST_PROCESSES overrides.
 $projectConcurrency = Get-MotifTestProcessConcurrency -ProcessorCount $availableProcessors
+# Coverlet instruments the shared product directory in place, so only one instrumented process may run at a time.
+if ($Coverage -and -not $BuildMap) {
+    $projectConcurrency = 1
+    Write-Host '-Coverage: one test process at a time, no shards, so coverlet instruments the product assemblies once.'
+}
 # Longest shards first, by seconds per shard from tests/test-project-seconds.json.
 $projectSeconds = @{}
 $projectSecondsPath = Join-Path $repoRoot 'tests/test-project-seconds.json'
@@ -387,6 +392,7 @@ $testRuns = @(foreach ($testProject in $startOrder) {
     elseif ($Filter -or $Quarantined) { $runShards = 1 }
     elseif (-not $All) { $runShards = [Math]::Max(1, [int][Math]::Ceiling($runShards / 2.0)) }
     # With one project selected, shards past the process cap would only run as a short second wave.
+    if ($Coverage -and -not $BuildMap) { $runShards = 1 }
     if ($testProjects.Count -eq 1) { $runShards = [Math]::Min($runShards, $projectConcurrency) }
     for ($index = 0; $index -lt $runShards; $index++) {
         $label = if ($runShards -eq 1) { $testProject.Name } else { "$($testProject.Name).shard$index" }
@@ -445,8 +451,6 @@ if ($changedClasses) {
 }
 if ($Coverage) {
     Import-Module (Join-Path $repoRoot 'tools/MotifCoverage.psm1') -Force
-    # Private per-process output directories (New-MotifMapRunDirectory) keep concurrent coverlet runs apart.
-    Import-Module (Join-Path $repoRoot 'tools/MotifChangedTests.psm1') -Force
     Write-Step 'coverage collector'
     $coverageAdapter = Install-MotifCoverageCollector -RepoRoot $repoRoot
     $coverageSettings = Join-Path $repoRoot 'tools/coverage/coverage.runsettings'
@@ -534,11 +538,9 @@ $jobs = foreach ($run in $testRuns) {
     [IO.File]::WriteAllText($projectInput, $inputToken)
     $runSettings = $coverageSettings
     $runAssembly = $run.Assembly
-    if ($BuildMap -or ($Coverage -and $testRuns.Count -gt 1)) {
+    if ($BuildMap) {
         $runAssembly = New-MotifMapRunDirectory -ProductDirectory (Join-Path $repoRoot "bin/$Configuration") `
             -Destination (Join-Path $repoRoot 'bin') -Label $run.Label -Assembly $run.Assembly
-    }
-    if ($BuildMap) {
         $runSettings = New-MotifMapRunSettings -Template $coverageSettings -Project $run.Project `
             -TestProjects @($testProjects.Name) -OutputPath (Join-Path $resultsRoot "$($run.Label).runsettings")
     }
@@ -735,10 +737,6 @@ if ($missingParserTests.Count -gt 0) {
     Write-Host "Parser validation incomplete: $($missingParserTests.Count) PanGloss-dependent test(s) skipped because pangloss was not found." -ForegroundColor Yellow
 }
 if ($Coverage) {
-    if (-not $BuildMap) {
-        Get-ChildItem -LiteralPath (Join-Path $repoRoot 'bin') -Directory -Filter 'map-run-*' -ErrorAction SilentlyContinue |
-            Remove-Item -Recurse -Force
-    }
     $coverageSummary = Merge-MotifCoverage -ResultsDirectory $resultsRoot -OutputDirectory (Join-Path $resultsRoot 'coverage')
     if ($incompleteCoverage.Count -gt 0) {
         Write-Host ('  line coverage is incomplete, so no percentage is printed: {0} aborted or reported no results; partial per-assembly rows are in {1}' -f
