@@ -284,6 +284,8 @@ internal static class SoundSystemAuthoring
         foreach (var code in phoneme.CodesOS)
         {
             var text = code.Representation.get_String(cache.DefaultVernWs)?.Text;
+            // The parser's loader drops an empty code; LCM adds one beside the code a person types into a new phoneme.
+            if (string.IsNullOrEmpty(text)) continue;
             try { RequireLiteral(text!); }
             catch (InvalidOperationException exception)
             {

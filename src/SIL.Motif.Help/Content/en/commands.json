@@ -1703,6 +1703,24 @@
     ],
     "redirect": "Use only if the duplicate boundary marker is unused; otherwise repoint its users with compose-merge-boundary-markers."
   },
+  "compose-rewrite-environments": {
+    "title": "Rewrite environments",
+    "description": "Stages one write per environment that still holds phoneme codes of one writing system, rewriting each literal to the phoneme's code in the default vernacular writing system and keeping [Class], # and _. A faster path over the string a person would retype in FieldWorks; refuses, naming the environment and substring, anything it cannot segment. Only a person can Apply.",
+    "source": "Hand-written from the closed intent and composer contract.",
+    "fields": {
+      "draft": "Draft name.",
+      "from": "The language tag the environments are written in, for example ta.",
+      "to": "The language tag written; it must be the default vernacular writing system when this step is composed, so compose compose-set-default-vernacular first in the same Draft, for example ta-Latn."
+    },
+    "goals": [
+      "Rewrite environments after the default writing system changes",
+      "Count the environments still written in the old script"
+    ],
+    "guides": [
+      "workflow"
+    ],
+    "redirect": "Use only when phoneme codes exist in the target and it is the default (earlier steps of the same Draft count); otherwise fill the codes and switch the default first, and for one environment use compose-edit-environment."
+  },
   "compose-rewrite-lexeme-form": {
     "title": "Rewrite lexeme forms",
     "description": "Rewrites existing lexeme forms with expected-current guards while preserving their identities and references. Give explicit new forms to retain underlying distinctions until ordered grammar rules realize running spelling; Motif stages a Draft for a person to review and Apply.",

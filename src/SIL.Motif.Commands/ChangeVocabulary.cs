@@ -187,6 +187,7 @@ public static class ChangeVocabulary
             ["SetCharacterClass"] = ("Change character class", "Make characters of a writing system word-forming or punctuation"),
             ["AddVernacularWritingSystem"] = ("Add vernacular writing system", "Add a vernacular writing system to the project"),
             ["TransduceForms"] = ("Fill forms by converting", "Fill one writing system's forms from another's with a script converter"),
+            ["RewriteEnvironments"] = ("Rewrite environments", "Rewrite the phoneme codes written in environments into the default writing system"),
             ["SetDefaultVernacular"] = ("Change default vernacular", "Make a vernacular writing system the project's default"),
             ["RewriteLexemeForm"] = ("Change lexeme form", "Rewrite the lexeme form of existing entries"),
             ["EditDerivationalAffixRestriction"] = ("Restrict derivational affix", "Restrict the stems a derivational affix attaches to"),
