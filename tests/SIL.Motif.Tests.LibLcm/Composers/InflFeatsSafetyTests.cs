@@ -397,7 +397,7 @@ public sealed class InflFeatsSafetyTests : IDisposable
         var refusal = Assert.Throws<PreconditionRefusal>(() =>
             ProposalApplier.Apply(_cache, proposal, obsolete, "feature-projection-tests"));
         Assert.Contains("projection version 7", refusal.Message);
-        Assert.Contains("version 8", refusal.Message);
+        Assert.Contains("version " + SnapshotFields.ProjectionVersion, refusal.Message);
         Assert.Contains("fresh Dry Run", refusal.Message);
         Assert.Equal(before, BaselineSemanticDigest.Compute(_cache));
         Assert.Null(Get<IMoInflAffMsa>(_cache, msa).InflFeatsOA);
