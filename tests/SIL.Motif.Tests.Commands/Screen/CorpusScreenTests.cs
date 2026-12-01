@@ -166,7 +166,7 @@ public sealed class CorpusScreenTests(PristineProjectFixture pristine) : IDispos
         var bytes = File.ReadAllBytes(path);
         Assert.NotEqual(0xEF, bytes[0]);
         Assert.Equal(
-            ["word\ttokens\toutcome\treason", "Lisan\t1\tunknown\tunsegmentable", "baha\t1\tno\t", "bahaan\t2\tyes\t", "kaonan\t3\tyes\t", "lisan\t1\tunknown\tcapped"],
+            ["word\ttokens\toutcome\treason", "Lisan\t1\tundecided\tunsegmentable", "baha\t1\tno\t", "bahaan\t2\tyes\t", "kaonan\t3\tyes\t", "lisan\t1\tundecided\tcapped"],
             File.ReadAllLines(path));
     }
 

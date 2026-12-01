@@ -14,7 +14,9 @@ public sealed class ScreenRowException(string message) : Exception(message);
 public static class PanGlossScreenRows
 {
     /// <summary>The schema id the rows carry.</summary>
-    public const string SchemaId = "pangloss.screen-row";
+    public const string SchemaId = Producer + ".screen-row";
+
+    private const string Producer = "pangloss";
 
     /// <summary>The schema version the rows carry.</summary>
     public const int SchemaVersion = 1;
@@ -54,6 +56,9 @@ public static class PanGlossScreenRows
         return all;
     }
 
+    private static JsonElement Need(JsonElement row, string name) =>
+        row.TryGetProperty(name, out var value) ? value : throw new ScreenRowException($"{name} is missing");
+
     private static ScreenRow ReadRow(JsonElement row, IReadOnlyList<string> words)
     {
         if (row.ValueKind != JsonValueKind.Object) throw new ScreenRowException("a row is not an object");
@@ -61,12 +66,12 @@ public static class PanGlossScreenRows
             throw new ScreenRowException($"its schema is not {SchemaId}");
         if (row.TryGetProperty("schemaVersion", out var version) && (version.ValueKind != JsonValueKind.Number || version.GetInt32() != SchemaVersion))
             throw new ScreenRowException($"its schema version is not {SchemaVersion}");
-        var index = row.GetProperty("index").GetInt32();
+        var index = Need(row, "index").GetInt32();
         if (index < 0 || index >= words.Count) throw new ScreenRowException($"index {index} is outside the {words.Count} words sent");
-        var word = row.GetProperty("wordform").GetString() ?? throw new ScreenRowException("wordform is null");
+        var word = Need(row, "wordform").GetString() ?? throw new ScreenRowException("wordform is null");
         if (!string.Equals(word, words[index], StringComparison.Ordinal))
             throw new ScreenRowException($"index {index} echoes '{word}' but the word sent was '{words[index]}'");
-        var outcome = row.GetProperty("outcome").GetString();
+        var outcome = Need(row, "outcome").GetString();
         if (!ScreenOutcomes.IsKnown(outcome)) throw new ScreenRowException($"outcome '{outcome}' is not yes, no or undecided");
         string? reason = row.TryGetProperty("reason", out var named) && named.ValueKind == JsonValueKind.String ? named.GetString() : null;
         if (outcome == ScreenOutcomes.Undecided && string.IsNullOrWhiteSpace(reason))
