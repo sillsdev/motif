@@ -48,7 +48,13 @@ public static partial class RecordImportCommand
     internal static Action? BeforeStage { get; set; }
 
     /// <summary>Tests make one file's operation fail unexpectedly by throwing from this.</summary>
-    internal static Action<OperationEnvelope>? ScratchProbe { get; set; }
+    internal static Action<OperationEnvelope>? ScratchProbe
+    {
+        get => ScratchProbeHook.Value;
+        set => ScratchProbeHook.Value = value;
+    }
+
+    private static readonly AsyncLocal<Action<OperationEnvelope>?> ScratchProbeHook = new();
 
     /// <summary>Identifies the lowering's operations, so a stage can check what was previewed.</summary>
     private static string Digest(IReadOnlyList<OperationEnvelope> operations)

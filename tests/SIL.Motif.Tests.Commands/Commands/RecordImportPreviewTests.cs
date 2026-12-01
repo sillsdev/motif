@@ -199,7 +199,6 @@ public sealed class RecordImportPreviewTests(PristineProjectFixture pristine) : 
         Assert.Equal(0, DraftCount(project));
 
         // The name is free, and the file made from the old state is now refused whole.
-        RecordImportCommand.BeforeStage = null;
         var again = RecordImportCommand.Run(new(project, file, "import-raced"));
         Assert.Equal(RefusalCodes.RecordImportPlanRefused, again.Refusal!.Code);
         Assert.True(ProposalCommands.New(new(project, "0.1.0", "import-raced", "x")).Succeeded);
@@ -269,7 +268,6 @@ public sealed class RecordImportPreviewTests(PristineProjectFixture pristine) : 
         Assert.False(failed.Succeeded);
         Assert.DoesNotContain("draftNotDiscarded", failed.Refusal!.Facts.Keys);
         Assert.Equal(0, DraftCount(project));
-        RecordImportCommand.BeforeStage = null;
         var made = ProposalCommands.New(new(project, "0.1.0", "import-reuse", "x"));
         Assert.True(made.Succeeded, made.Refusal?.Message);
         Assert.Equal(1, DraftCount(project));

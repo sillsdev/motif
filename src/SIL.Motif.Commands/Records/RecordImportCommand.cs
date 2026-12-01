@@ -220,7 +220,13 @@ public static partial class RecordImportCommand
         "The file plans a new record of a kind whose creation is not yet lowered to operations, so nothing was staged. Use the dry run to check the file.";
 
     /// <summary>Tests replace the pending scan to make the store unreadable.</summary>
-    internal static Func<string, Guid, CommandOutcome<PendingScan>>? PendingScanOverride { get; set; }
+    internal static Func<string, Guid, CommandOutcome<PendingScan>>? PendingScanOverride
+    {
+        get => PendingScanOverrideHook.Value;
+        set => PendingScanOverrideHook.Value = value;
+    }
+
+    private static readonly AsyncLocal<Func<string, Guid, CommandOutcome<PendingScan>>?> PendingScanOverrideHook = new();
 
     /// <summary>The first open Draft or Proposal that names the entity id.</summary>
     private static CommandOutcome<PendingScan> ScanPending(string projectPath, Guid guid)
