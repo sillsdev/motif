@@ -66,7 +66,7 @@ public static class ReadingMechanisms
         [.. side.Select(reading => other
             .Select(candidate => (Mechanism: sideIsRetired ? Classify(reading, candidate) : Classify(candidate, reading),
                 Distance: Differences(reading, candidate)))
-            .OrderBy(item => item.Mechanism == Unclassified).ThenBy(item => item.Distance).ThenBy(item => Array.IndexOf([.. All], item.Mechanism))
+            .OrderBy(item => item.Distance).ThenBy(item => item.Mechanism == Unclassified).ThenBy(item => Array.IndexOf([.. All], item.Mechanism))
             .Select(item => item.Mechanism).DefaultIfEmpty(Unclassified).First())];
 
     private static int Differences(ReadingSignature left, ReadingSignature right) =>

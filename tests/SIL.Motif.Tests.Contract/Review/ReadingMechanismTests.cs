@@ -60,4 +60,47 @@ public sealed class ReadingMechanismTests
         Assert.Equal(ReadingManifestFormat.Key(signature), key);
         Assert.False(ReadingManifestFormat.TryParseRow(row.Replace("msa-retarget", "invented", StringComparison.Ordinal), out _, out _, out _));
     }
+
+    [Fact]
+    public void ACloserReadingWinsEvenWhenAFartherOneIsClassified()
+    {
+        var retired = Reading(Morph(1));
+        ReadingSignature closeButUnclassified = Reading(Morph(1) with { IsStem = false });
+        ReadingSignature farButClassified = Reading(Morph(2));
+
+        Assert.Equal([ReadingMechanisms.Unclassified],
+            ReadingMechanisms.ClassifyAgainst([retired], [farButClassified, closeButUnclassified], true));
+    }
+
+    [Fact]
+    public void AnEqualDistanceTieTakesTheFirstClassInTheFixedOrderWhateverTheCandidateOrder()
+    {
+        var retired = Reading(Morph(1), Morph(5, msa: 1, allomorph: 1));
+        ReadingSignature byMsa = Reading(Morph(1), Morph(5, msa: 2, allomorph: 1));
+        ReadingSignature byAllomorph = Reading(Morph(1), Morph(5, msa: 1, allomorph: 2));
+
+        Assert.Equal([ReadingMechanisms.MsaRetarget], ReadingMechanisms.ClassifyAgainst([retired], [byMsa, byAllomorph], true));
+        Assert.Equal([ReadingMechanisms.MsaRetarget], ReadingMechanisms.ClassifyAgainst([retired], [byAllomorph, byMsa], true));
+    }
+
+    [Fact]
+    public void SeveralReadingsOnEachSideEachFindTheirOwnClosestReading()
+    {
+        var first = Reading(Morph(1), Morph(5, msa: 1), Morph(7));
+        var second = Reading(Morph(1), Morph(6, allomorph: 1), Morph(8));
+        ReadingSignature[] retired = [first, second];
+        ReadingSignature[] added = [Reading(Morph(1), Morph(6, allomorph: 2), Morph(8)), Reading(Morph(1), Morph(5, msa: 2), Morph(7))];
+
+        Assert.Equal([ReadingMechanisms.MsaRetarget, ReadingMechanisms.AllomorphChange], ReadingMechanisms.ClassifyAgainst(retired, added, true));
+        Assert.Equal([ReadingMechanisms.AllomorphChange, ReadingMechanisms.MsaRetarget], ReadingMechanisms.ClassifyAgainst(added, retired, false));
+    }
+
+    [Fact]
+    public void AGainOnlyWordAndALossOnlyWordAreUnclassified()
+    {
+        ReadingSignature[] readings = [Reading(Morph(1)), Reading(Morph(2))];
+
+        Assert.Equal([ReadingMechanisms.Unclassified, ReadingMechanisms.Unclassified], ReadingMechanisms.ClassifyAgainst(readings, [], false));
+        Assert.Equal([ReadingMechanisms.Unclassified, ReadingMechanisms.Unclassified], ReadingMechanisms.ClassifyAgainst(readings, [], true));
+    }
 }
