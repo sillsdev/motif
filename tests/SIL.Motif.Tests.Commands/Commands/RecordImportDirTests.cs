@@ -298,6 +298,18 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
     }
 
     [Fact]
+    public void AVeryLongDraftNameIsClippedSoTheFolderSummaryStaysWithinTwoKilobytes()
+    {
+        var seed = Seeded(1);
+        WriteFile(seed, seed.Entries[0], "create0.fw.md", asNew: true);
+
+        var outcome = RecordImportCommand.Run(Dry(seed, new string('d', 3000)));
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.True(ProjectionJson.ToUtf8Bytes(outcome.Value!).Length <= RecordImportPaging.SummaryBytes);
+    }
+
+    [Fact]
     public void TheSameFolderUnderASecondDraftNameRefusesEveryCreateAsGuidPending()
     {
         var seed = Seeded(1);

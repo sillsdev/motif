@@ -786,7 +786,7 @@ public static partial class RecordImportCommand
         var manifest = Manifest(plan);
         RecordImportResponse Build(IReadOnlyList<RecordImportFileRow>? rows, RecordImportReview? review) =>
             new(mode, null, null, "not-checked", plan.Staged.Sum(file => file.Changes), counted, refusals, [], [],
-                draftName, proposalId, null,
+                Clip(draftName, RecordImportPaging.TextLength), proposalId, null,
                 new RecordImportDirSummary(plan.Files.Count, plan.Count(CreatedStatus), plan.Count(UpdatedStatus),
                     plan.Count(UnchangedStatus), plan.Count(RefusedStatus), ignored, manifest, request.Source, request.Revision,
                     request.Licence, review), rows, null, nextCursor);
