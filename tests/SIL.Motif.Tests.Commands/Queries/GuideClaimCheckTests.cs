@@ -107,7 +107,7 @@ public sealed class GuideClaimCheckTests : IDisposable
         var file = approved ? Path.Combine(_folder, "approved.jsonl") : null;
         if (file is not null)
             File.WriteAllText(file, string.Join("\n",
-                Oracle("cats", "cats/thing + s/PL"), Oracle("gas", "gas/thing"), Oracle("bus", "bus/thing")) + "\n");
+                Oracle("cats", "cat/thing + s/PL"), Oracle("gas", "gas/thing"), Oracle("bus", "bus/thing")) + "\n");
         var builder = new Recorded(recording ?? Recording);
         var cache = Path.Combine(_folder, "cache");
         var seams = new GuideClaimCheck.Seams((request, token) =>

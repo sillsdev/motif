@@ -144,11 +144,12 @@ public static class GuideClaimCheck
         var all = Run(request, timeout, parserPath, buildIndex, seams, claim.Words, out var allFailure);
         if (all is null) return Failed(allFailure!.Status, allFailure.Code, allFailure.Message);
         var fitting = Run(request with { Where = $"({wordsWhere}) and ({claim.Expect})", Approved = null }, timeout, parserPath, buildIndex, seams, claim.Words + " + expect", out var fitFailure);
-        if (fitting is null) return Failed(fitFailure!.Status, fitFailure.Code, fitFailure.Message);
+        var noneFit = fitting is null && fitFailure!.Code == RefusalCodes.QuerySeqItemUnknown && Positive(claim.Expect);
+        if (fitting is null && !noneFit) return Failed(fitFailure!.Status, fitFailure.Code, fitFailure.Message);
 
-        var fits = fitting.Rows.Select(row => Nfc(row.Form)).ToHashSet(StringComparer.Ordinal);
+        var fits = (fitting?.Rows ?? []).Select(row => Nfc(row.Form)).ToHashSet(StringComparer.Ordinal);
         var settled = (all.Approved?.Words ?? []).GroupBy(word => Nfc(word.Word), StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
-        var complete = all.Rows.Count >= all.Matched && fitting.Rows.Count >= fitting.Matched && fitting.ReadingsInfo?.Complete != false && all.ReadingsInfo?.Complete != false &&
+        var complete = all.Rows.Count >= all.Matched && (fitting is null || fitting.Rows.Count >= fitting.Matched && fitting.ReadingsInfo?.Complete != false) && all.ReadingsInfo?.Complete != false &&
             all.Approved?.Complete != false;
         var corpusForms = StemSource(request, wordsWhere);
         long fit = 0, unverified = 0, doesNot = 0, predicted = 0, unknown = 0;
@@ -188,12 +189,12 @@ public static class GuideClaimCheck
                 var tried = Run(request with { CorpusPath = listFile, Where = claim.Expect, Approved = null, Sum = null, Limit = FormLimit }, timeout, parserPath, buildIndex, seams,
                     "the Examples, Exceptions and never forms", out var triedFailure);
                 if (tried is null && triedFailure!.Code != RefusalCodes.QuerySeqItemUnknown) return Failed(triedFailure.Status, triedFailure.Code, triedFailure.Message);
-                // A missing morph or a partial parse of the listed forms cannot show that a form fits or does not fit.
-                if (tried is null) unverifiable = "the Examples, Exceptions and never forms could not be tested: a morph the expect names is absent from their readings.";
-                else if (tried.ReadingsInfo?.Complete == false || tried.Rows.Count < tried.Matched) unverifiable = "the Examples, Exceptions and never forms could not be tested: their parse is incomplete.";
+                // A positive predicate over a morph no listed form has means none fits; under not or or that cannot be told.
+                if (tried is null && !Positive(claim.Expect)) unverifiable = "the Examples, Exceptions and never forms could not be tested: a morph the expect names is absent from their readings.";
+                else if (tried is not null && (tried.ReadingsInfo?.Complete == false || tried.Rows.Count < tried.Matched)) unverifiable = "the Examples, Exceptions and never forms could not be tested: their parse is incomplete.";
                 else
                 {
-                    var triedFit = tried.Rows.Select(row => Nfc(row.Form)).ToHashSet(StringComparer.Ordinal);
+                    var triedFit = (tried?.Rows ?? []).Select(row => Nfc(row.Form)).ToHashSet(StringComparer.Ordinal);
                     examplesNot.AddRange(source.Examples.Where(form => !triedFit.Contains(Nfc(form))));
                     exceptionsFit.AddRange(source.Exceptions.Where(form => triedFit.Contains(Nfc(form))));
                     neverAccepted.AddRange(neverForms.Where(triedFit.Contains));
@@ -262,6 +263,10 @@ public static class GuideClaimCheck
     }
 
     private static readonly Regex PatternRegex = new("""form\s*~\s*(?:"(?<double>(?:[^"\\]|\\.)*)"|'(?<single>[^']*)')""", RegexOptions.CultureInvariant);
+
+    private static bool Positive(string expect) => !NegatingWord.IsMatch(expect);
+
+    private static readonly Regex NegatingWord = new(@"\b(not|or)\b", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
 
     private static string Nfc(string text) => text.Normalize(NormalizationForm.FormC);
 
