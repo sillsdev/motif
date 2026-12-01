@@ -3,9 +3,9 @@
   "code": "forms transduce",
   "slug": "forms-transduce",
   "title": "Fill forms by converting",
-  "description": "Fills one vernacular writing system\u0027s forms from another\u0027s with an ICU transliterator such as Tamil-Latin, once, and stores the result, as FieldWorks\u0027 Bulk Edit, Transduce does. It covers lexeme forms, allomorphs, phoneme codes and wordforms. Without --write it counts what it would fill, skip and fail; --write --draft stages the writes in a Draft for a person to Apply.",
+  "description": "Fills one vernacular writing system\u0027s forms from another\u0027s with an ICU transliterator such as Tamil-Latin or a file of custom ICU rules (--converter-rules), once, and stores the result, as FieldWorks\u0027 Bulk Edit, Transduce does. It covers lexeme forms, allomorphs, phoneme codes and wordforms. Without --write it counts what it would fill, skip and fail; --write --draft stages the writes in a Draft for a person to Apply.",
   "usage": [
-    "Usage: motif forms transduce --from \u003Cws\u003E --to \u003Cws\u003E --converter \u003Cicu-id\u003E --project \u003Cfwdata\u003E [--overwrite] [--write --draft \u003Cname\u003E] [--json]"
+    "Usage: motif forms transduce --from \u003Cws\u003E --to \u003Cws\u003E (--converter \u003Cicu-id\u003E | --converter-rules \u003Cfile\u003E) [--kinds lexeme,allomorph,phoneme-code,wordform] --project \u003Cfwdata\u003E [--overwrite] [--write --draft \u003Cname\u003E] [--json]"
   ],
   "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/forms-transduce/"
