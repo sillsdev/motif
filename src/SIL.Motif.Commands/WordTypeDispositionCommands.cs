@@ -76,7 +76,9 @@ public static class WordTypeDispositionCommands
         var inputFormat = request.InputFormat?.Trim();
         if (inputFormat is { Length: > 0 } && !DispositionFileReader.Formats.Contains(inputFormat))
             return Invalid<DisposeFromFileResponse>($"The file format must be one of: {string.Join(", ", DispositionFileReader.Formats)}.");
-        var (file, problem) = DispositionFileReader.Read(request.FilePath, string.IsNullOrEmpty(inputFormat) ? null : inputFormat);
+        var (file, problem, tooLarge) = DispositionFileReader.Read(request.FilePath, string.IsNullOrEmpty(inputFormat) ? null : inputFormat);
+        if (tooLarge)
+            return CommandOutcome<DisposeFromFileResponse>.Refused(new Refusal(RefusalCodes.DispositionFileTooLarge, FailureReason.InvalidArgument, problem!));
         if (file is null) return Invalid<DisposeFromFileResponse>(problem!);
         if (file.Rows.Count == 0)
             return Invalid<DisposeFromFileResponse>($"The file holds no rows to record ({file.Skipped} {file.Format} rows were not dispositions).");
@@ -133,7 +135,7 @@ public static class WordTypeDispositionCommands
             results.Add(new(entry.Row, entry.Form, entry.Key, entry.Category, entry.Intended, row.Status));
         }
         refusals.Sort((a, b) => a.Row.CompareTo(b.Row));
-        if (request.Detail)
+        if (request.AllRows)
         {
             foreach (var parsed in parseRefusals)
                 results.Add(new(parsed.Row, parsed.Form, WordTypeKey.Of(parsed.Form), "", null, "refused"));
@@ -141,7 +143,7 @@ public static class WordTypeDispositionCommands
         }
         var truncated = file.Rows.Count(row => row.Truncated);
         return new(file.Format, file.Rows.Count, added, replaced, unchanged, extended, refusals.Count, file.Skipped,
-            truncated, request.DryRun, outcome.Written, refusals, request.Detail ? results : []);
+            truncated, request.DryRun, outcome.Written, refusals, request.AllRows ? results : []);
     }
 
     private static (WordTypeDispositionRepository.Entry? Entry, string? Why) CheckRow(RawDispositionRow row)

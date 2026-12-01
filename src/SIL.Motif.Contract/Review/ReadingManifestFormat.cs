@@ -78,14 +78,16 @@ public static class ReadingManifestFormat
     /// <param name="signature">A complete signature.</param>
     /// <param name="count">The copies the manifest expects.</param>
     /// <param name="aliases">Ids to rename one at a time, or null to keep real ids.</param>
+    /// <param name="mechanism">One of <see cref="ReadingMechanisms.All"/>, written after the count, or null to write none.</param>
     /// <returns>The row text.</returns>
     public static string Row(string word, ReadingSignature signature, long count,
-        IReadOnlyDictionary<string, string>? aliases = null)
+        IReadOnlyDictionary<string, string>? aliases = null, string? mechanism = null)
     {
         var text = new StringBuilder("{\"word\": ");
         Quote(text, word);
         return text.Append(", \"signature\": ").Append(Encode(Lane(signature, aliases), compact: false))
-            .Append(", \"count\": ").Append(count.ToString(CultureInfo.InvariantCulture)).Append('}').ToString();
+            .Append(", \"count\": ").Append(count.ToString(CultureInfo.InvariantCulture))
+            .Append(mechanism is null ? "" : ", \"mechanism\": \"" + mechanism + "\"").Append('}').ToString();
     }
 
     /// <summary>Reads one manifest line into the word, the Reading's <see cref="Key"/> and its copy count.</summary>
@@ -105,7 +107,9 @@ public static class ReadingManifestFormat
                 !root.TryGetProperty("word", out var wordValue) || wordValue.ValueKind != JsonValueKind.String ||
                 !root.TryGetProperty("signature", out var signature) || signature.ValueKind != JsonValueKind.Array ||
                 signature.GetArrayLength() == 0 ||
-                root.EnumerateObject().Any(property => property.Name is not ("word" or "signature" or "count")))
+                root.EnumerateObject().Any(property => property.Name is not ("word" or "signature" or "count" or "mechanism")) ||
+                root.TryGetProperty("mechanism", out var mechanism) &&
+                (mechanism.ValueKind != JsonValueKind.String || !ReadingMechanisms.All.Contains(mechanism.GetString())))
                 return false;
             count = 1;
             if (root.TryGetProperty("count", out var copies) && (!copies.TryGetInt64(out count) || count < 1)) return false;

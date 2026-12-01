@@ -107,7 +107,7 @@ expect: >=1
 ```
 ````
 
-`expect:` declares the row count the block should give: a number, a range such as `100..150`, or a bound such as `>=1`. `motif guide check --project <fwdata>` runs every block read-only and reports `guide.query-count-mismatch` for a count outside the bound. `--build` first builds the parse indexes the blocks need, and `--no-run` only checks the block text. `guide check` is an Autonomous command, so set `MOTIF_AUTONOMOUS=1` or pass `--autonomous`.
+`expect:` declares the row count the block should give: `none`, a number (`127` or `exactly 127`), a range such as `100..150`, or a bound such as `at least 100`, `at most 5` or `>=1`. Add `where` and a query predicate to count only the rows it keeps (`expect: none where morph(PST)`); a block may have several `expect:` lines, each its own assertion. `motif guide check --project <fwdata>` runs every block read-only and reports `guide.query-count-mismatch` for a count outside the bound. `--build` first builds the parse indexes the blocks need, and `--no-run` only checks the block text. `guide check` is an Autonomous command, so set `MOTIF_AUTONOMOUS=1` or pass `--autonomous`.
 
 ## Check a Proposal against corpus siblings: `trial --siblings`
 

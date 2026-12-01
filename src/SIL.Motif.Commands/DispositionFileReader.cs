@@ -30,33 +30,48 @@ internal static class DispositionFileReader
     /// <summary>The formats <c>--format</c> accepts, apart from detection.</summary>
     public static readonly IReadOnlyList<string> Formats = [Tsv, Jsonl, Ledger];
 
-    /// <summary>Reads the file as <paramref name="format"/>, or detects the format from its first line; a problem with the file as a whole is returned as text.</summary>
-    public static (ParsedDispositionFile? File, string? Problem) Read(string path, string? format)
+    /// <summary>The most non-blank lines a disposition file may hold.</summary>
+    public const int MaxRows = 50_000;
+
+    /// <summary>The most bytes a disposition file may hold.</summary>
+    public const long MaxBytes = 20L * 1024 * 1024;
+
+    /// <summary>Reads the file as <paramref name="format"/>, or detects the format from its first line; a problem with the file as a whole is returned as text, and <c>TooLarge</c> is set when it is over the size cap.</summary>
+    public static (ParsedDispositionFile? File, string? Problem, bool TooLarge) Read(string path, string? format)
     {
         List<string> lines;
+        var capMessage = $"The file '{path}' is over the cap of {MaxRows:N0} rows or {MaxBytes / (1024 * 1024)} MB; split it and run each part.";
         try
         {
+            if (new FileInfo(path).Length > MaxBytes) return (null, capMessage, true);
             using var reader = new StreamReader(path, new UTF8Encoding(false, true), detectEncodingFromByteOrderMarks: true);
             lines = [];
-            while (reader.ReadLine() is { } line) lines.Add(line);
+            var nonBlank = 0;
+            while (reader.ReadLine() is { } line)
+            {
+                if (line.Trim().Length > 0 && ++nonBlank > MaxRows) return (null, capMessage, true);
+                lines.Add(line);
+            }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or DecoderFallbackException
             or ArgumentException or NotSupportedException)
         {
             return (null, exception is DecoderFallbackException
                 ? $"The file '{path}' is not valid UTF-8."
-                : $"The file '{path}' could not be read: {exception.Message}");
+                : $"The file '{path}' could not be read: {exception.Message}", false);
         }
         var first = lines.FindIndex(line => line.Trim().Length > 0);
-        if (first < 0) return (null, $"The file '{path}' is empty.");
+        if (first < 0) return (null, $"The file '{path}' is empty.", false);
         format ??= Detect(lines[first]);
         return format switch
         {
-            Jsonl => (new(Jsonl, ReadJsonl(lines), 0), null),
-            Ledger => ReadLedger(lines),
-            _ => ReadTsv(lines, first),
+            Jsonl => (new(Jsonl, ReadJsonl(lines), 0), null, false),
+            Ledger => Plain(ReadLedger(lines)),
+            _ => Plain(ReadTsv(lines, first)),
         };
     }
+
+    private static (ParsedDispositionFile?, string?, bool) Plain((ParsedDispositionFile?, string?) read) => (read.Item1, read.Item2, false);
 
     private static string Detect(string firstLine)
     {

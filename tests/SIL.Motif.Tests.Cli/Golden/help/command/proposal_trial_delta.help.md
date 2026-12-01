@@ -18,6 +18,19 @@ Each row keeps `caseKey`, the id the report and regression rows use, and lists t
 
 `--write-manifests <dir>` writes `expect-retired.jsonl` and `expect-added.jsonl` there, one row per word and Reading: `{"word": ..., "signature": [...], "count": n}`. The format is the one the grammar lanes write, with the gate's own spellings: words are lower-cased and composed (`--keep-case` keeps them as measured), and ids the Proposal creates are renamed `created:N` in order of first appearance, as the gate renames them (`--alias-created false` keeps real ids). Name the directory; a bare `--write-manifests` is refused. Only the CLI writes files. Together they enumerate the whole delta: a lost word's Readings are in the retired file, and a known non-word that stopped parsing has no row. Review them before use; nothing is accepted automatically. The command refuses when any form was not measured on both sides or has a Reading without a complete identity, because a manifest must not leave part of the delta out. The summary reports Reading and word counts per entry, MSA and allomorph so a reviewer can check the swap names the expected objects.
 
+## Mechanism of each manifest row
+
+Each manifest row ends with `"mechanism"`, the class of the swap it belongs to, and each manifest summary has `byMechanism` (rows and Reading copies per class, every class listed). Motif classifies from the morphemes of the word's retired and added Readings alone: each row is compared with the closest Reading on the other side (fewest differing morphemes first; between equally close Readings a classified pair wins, then the order of the table below). FieldWorks names parts, not changes: its parser files a Reading as a WfiAnalysis whose morph bundles must match in count and, bundle by bundle, in form, MSA and inflection type (`Src/LexText/ParserCore/ParseResult.cs:109-134`, `ParseFiler.cs:263-300`), so the classes name which part moved. FLEx has no name for a ghost collapse, retarget or reanalysis. A manifest that carries `mechanism` still reads back with `--expect-retired` and `--expect-added`, which ignore it.
+
+| `mechanism` | Rule on the paired Readings (compared morpheme by morpheme) |
+|---|---|
+| `reanalysis` | Same morpheme count and some morpheme names a different entry; or the counts differ and neither Reading is the other with morphemes removed. |
+| `msa-retarget` | Same count, same entries, some MSA differs. |
+| `allomorph-change` | Same count, entries and MSAs, some allomorph differs. |
+| `inflection-type-change` | Same count, entries, MSAs and allomorphs, some inflection type differs. |
+| `ghost-collapse` | The added Reading is the retired one with one or more morphemes removed, every kept morpheme unchanged in entry, MSA, allomorph and inflection type. |
+| `unclassified` | Anything else: no Reading on the other side (a plain loss or gain), a Reading that only gains morphemes, or a difference only in features, stem flag or derivation. Never guessed. |
+
 ## Group the changes by cause
 
 `--group-by entry` or `--group-by slot` replaces the per-word rows with one group per cause, so a lane reads which lexical entry or affix slot a change comes from without a script. Each group has `key`, `label`, `retired` and `added` Reading copies, `senseChanged` (copies that changed only in sense), `words` (distinct), `tokens` and up to five `sampleWords`, the most frequent first. Groups are ordered by tokens, most first, then by key, and `--limit` and `--cursor` page the groups. `--classes` chooses which words count; the class totals stay and their rows are left out. It also works with `--json`, `--write-manifests` and the expectation flags, which still see the whole delta.

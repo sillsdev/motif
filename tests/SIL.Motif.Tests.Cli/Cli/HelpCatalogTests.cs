@@ -76,6 +76,38 @@ public sealed class HelpCatalogTests
         }
     }
 
+    // A redirect ends "(guide a, b)"; each name must be a topic motif_guide and motif help serve.
+    [Fact]
+    public void EveryGuideNamedInARedirectResolves()
+    {
+        var catalog = HelpCatalog.Load(System.Globalization.CultureInfo.GetCultureInfo("en"));
+        var pointers = catalog.Entries.Where(entry => entry.Redirect is not null)
+            .SelectMany(entry => Regex.Matches(entry.Redirect!, @"\(guide ([a-z\-, ]+)\)")
+                .Select(match => (entry.Code, Topics: match.Groups[1].Value.Split(", "))))
+            .ToArray();
+
+        Assert.NotEmpty(pointers);
+        foreach (var (code, topics) in pointers)
+            foreach (var topic in topics)
+                Assert.True(catalog.Find(HelpEntryKind.Guide, "encoding/" + topic) is not null,
+                    $"'{code}' points at guide '{topic}', which does not exist.");
+    }
+
+    [Theory]
+    [InlineData("compose-author-stem-name", "stem-names")]
+    [InlineData("compose-edit-stem-allomorph-stem-name", "stem-names")]
+    [InlineData("compose-author-exception-feature", "mechanism-ladder")]
+    [InlineData("compose-edit-exception-features", "mechanism-ladder")]
+    public void StemNameAndExceptionFeatureComposersPointAtTheirGuide(string verb, string topic)
+    {
+        var entry = HelpCatalog.Load(System.Globalization.CultureInfo.GetCultureInfo("en"))
+            .Find(HelpEntryKind.Command, verb)!;
+
+        Assert.Contains(topic, entry.Guides!);
+        Assert.Contains(topic, entry.Redirect!, StringComparison.Ordinal);
+        Assert.Contains(topic, entry.McpGuideLine!, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void EveryCommandWithGuidesAlsoHasAShortRedirectLine()
     {

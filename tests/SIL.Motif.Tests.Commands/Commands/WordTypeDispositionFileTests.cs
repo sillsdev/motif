@@ -327,6 +327,23 @@ public sealed class WordTypeDispositionFileTests : IDisposable
     }
 
     [Fact]
+    public void AFileOverTheRowOrByteCapIsRefusedByCodeAndNothingIsWritten()
+    {
+        var tooManyRows = Write("rows.tsv", "form\tcategory\tevidence\n" +
+            string.Concat(Enumerable.Range(0, DispositionFileReader.MaxRows + 1).Select(i => $"w{i}\tname\te\n")));
+        var rows = TryFile(tooManyRows);
+        Assert.Equal(RefusalCodes.DispositionFileTooLarge, rows.Refusal!.Code);
+        Assert.Contains("50,000", rows.Refusal.Message, StringComparison.Ordinal);
+
+        var bigPath = Path.Combine(_root, "big.tsv");
+        File.WriteAllText(bigPath, "form\tcategory\tevidence\nA\tname\t" + new string('x', (int)DispositionFileReader.MaxBytes));
+        var big = TryFile(bigPath);
+        Assert.Equal(RefusalCodes.DispositionFileTooLarge, big.Refusal!.Code);
+        Assert.Contains("20 MB", big.Refusal.Message, StringComparison.Ordinal);
+        Assert.Null(Standing("w0"));
+    }
+
+    [Fact]
     public void ATwentyFourThousandRowFileIsRecordedWithinTheBound()
     {
         var text = new StringBuilder("form\tcategory\tintended\tevidence\n");

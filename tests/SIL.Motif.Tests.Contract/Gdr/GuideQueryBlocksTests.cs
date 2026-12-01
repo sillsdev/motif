@@ -26,6 +26,12 @@ public sealed class GuideQueryBlocksTests
         Assert.Equal(("dropped-letters", GuideShowKind.Counts, 10, null), (show.Query, show.Show, show.Limit, show.Columns));
     }
 
+    private const string CorpusQuery =
+        "```motif-query\nid: fits\ntitle: Fits\nrun: motif query corpus forms --corpus words.tsv --grammar g.fwdata forms where 'form ~ \"a\"'\n{0}\n```";
+
+    private static GuideBlocks Corpus(params string[] expects) =>
+        GuideQueryBlocks.Parse(CorpusQuery.Replace("{0}", string.Join("\n", expects.Select(e => "expect: " + e)), StringComparison.Ordinal));
+
     [Theory]
     [InlineData("127", 127, true)]
     [InlineData("127", 126, false)]
@@ -37,13 +43,23 @@ public sealed class GuideQueryBlocksTests
     [InlineData(">1", 1, false)]
     [InlineData("<=5", 5, true)]
     [InlineData("<5", 5, false)]
-    public void AnExpectedCountIsAnExactNumberARangeOrABound(string expect, long count, bool inside)
+    [InlineData("none", 0, true)]
+    [InlineData("none", 1, false)]
+    [InlineData("exactly 4", 4, true)]
+    [InlineData("exactly 4", 5, false)]
+    [InlineData("at least 100", 99, false)]
+    [InlineData("at least 100", 100, true)]
+    [InlineData("at most 3", 3, true)]
+    [InlineData("at most 3", 4, false)]
+    [InlineData("at   least  2", 2, true)]
+    public void AnExpectedCountIsNoneAnExactNumberARangeOrABound(string expect, long count, bool inside)
     {
         var blocks = GuideQueryBlocks.Parse(Query.Replace("sort:", "expect: " + expect + "\nsort:", StringComparison.Ordinal));
         Assert.Empty(blocks.Diagnostics);
         var query = Assert.Single(blocks.Queries);
-        Assert.Equal(expect, query.Expect!.ToString());
-        Assert.Equal(inside, query.Expect.Contains(count));
+        var expectation = Assert.Single(query.Expects);
+        Assert.Null(expectation.Where);
+        Assert.Equal(inside, expectation.Bound.Contains(count));
     }
 
     [Theory]
@@ -51,25 +67,94 @@ public sealed class GuideQueryBlocksTests
     [InlineData("150..100")]
     [InlineData("-1")]
     [InlineData(">=")]
+    [InlineData("at least")]
+    [InlineData("at least x")]
+    [InlineData("at most -1")]
+    [InlineData("exactly")]
+    [InlineData("nothing")]
+    [InlineData("none none")]
     public void AMalformedExpectedCountIsAFieldDiagnostic(string expect)
     {
         var blocks = GuideQueryBlocks.Parse(Query.Replace("sort:", "expect: " + expect + "\nsort:", StringComparison.Ordinal));
         var diagnostic = Assert.Single(blocks.Diagnostics);
         Assert.Equal((GuideBlockDiagnosticKind.MalformedField, "expect"), (diagnostic.Kind, diagnostic.Field));
-        Assert.Null(Assert.Single(blocks.Queries).Expect);
+        Assert.Empty(Assert.Single(blocks.Queries).Expects);
     }
 
     [Fact]
-    public void ADuplicateExpectKeepsTheFirstValueAndIsADiagnostic()
+    public void ExpectIsRepeatableAndEachLineIsItsOwnAssertionInOrder()
     {
-        var blocks = GuideQueryBlocks.Parse(Query.Replace("sort:", "expect: 5\nexpect: 6\nsort:", StringComparison.Ordinal));
-        var diagnostic = Assert.Single(blocks.Diagnostics);
-        Assert.Equal((GuideBlockDiagnosticKind.DuplicateField, "expect"), (diagnostic.Kind, diagnostic.Field));
-        Assert.Equal("5", Assert.Single(blocks.Queries).Expect!.Text);
+        var blocks = Corpus("at least 100", "none where parse.state = \"failed\"", "exactly 2");
+        Assert.Empty(blocks.Diagnostics);
+        var expects = Assert.Single(blocks.Queries).Expects;
+        Assert.Equal(["at least 100", "none where parse.state = \"failed\"", "exactly 2"], expects.Select(e => e.Text));
+        Assert.Equal([null, "parse.state = \"failed\"", null], expects.Select(e => e.Where));
+        Assert.Equal((0L, 0L), (expects[1].Bound.Min!.Value, expects[1].Bound.Max!.Value));
     }
 
     [Fact]
-    public void ABlockWithoutExpectHasNone() => Assert.Null(Assert.Single(GuideQueryBlocks.Parse(Query).Queries).Expect);
+    public void AnotherDuplicateKeyKeepsTheFirstValueAndIsADiagnostic()
+    {
+        var blocks = GuideQueryBlocks.Parse(Query.Replace("sort:", "title: again\nsort:", StringComparison.Ordinal));
+        var diagnostic = Assert.Single(blocks.Diagnostics);
+        Assert.Equal((GuideBlockDiagnosticKind.DuplicateField, "title"), (diagnostic.Kind, diagnostic.Field));
+    }
+
+    [Fact]
+    public void ABadLineAmongSeveralIsDroppedAndTheOthersAreKept()
+    {
+        var blocks = Corpus("at least 1", "bogus", "none");
+        var diagnostic = Assert.Single(blocks.Diagnostics);
+        Assert.Equal(GuideBlockDiagnosticKind.MalformedField, diagnostic.Kind);
+        Assert.Equal(["at least 1", "none"], Assert.Single(blocks.Queries).Expects.Select(e => e.Text));
+    }
+
+    [Theory]
+    [InlineData("none where")]
+    [InlineData("none where (form ~")]
+    public void AWhereThatIsNotAQueryExpressionIsAFieldDiagnostic(string expect)
+    {
+        var diagnostic = Assert.Single(Corpus(expect).Diagnostics);
+        Assert.Equal((GuideBlockDiagnosticKind.MalformedField, "expect"), (diagnostic.Kind, diagnostic.Field));
+        Assert.Contains("predicate", diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AWhereOnALineThatIsNotACorpusFormsLineOrThatGroupsIsRefused()
+    {
+        var v1 = GuideQueryBlocks.Parse(Query.Replace("sort:", "expect: none where form ~ \"a\"\nsort:", StringComparison.Ordinal));
+        Assert.Equal(GuideBlockDiagnosticKind.MalformedField, Assert.Single(v1.Diagnostics).Kind);
+        Assert.Empty(Assert.Single(v1.Queries).Expects);
+        var grouped = GuideQueryBlocks.Parse(CorpusQuery.Replace("forms where 'form ~ \"a\"'", "forms where 'form ~ \"a\"' --group-by parse.state", StringComparison.Ordinal)
+            .Replace("{0}", "expect: none where tokens > 1", StringComparison.Ordinal));
+        Assert.Equal(GuideBlockDiagnosticKind.MalformedField, Assert.Single(grouped.Diagnostics).Kind);
+    }
+
+    [Theory]
+    [InlineData("None where form ~ \"a\"")]
+    [InlineData("AT LEAST 2 WHERE form ~ \"a\"")]
+    [InlineData("none\twhere\tform ~ \"a\"")]
+    [InlineData("none   Where   form ~ \"a\"")]
+    public void KeywordsAreCaseInsensitiveAndWhereTakesAnyWhitespace(string expect)
+    {
+        var blocks = Corpus(expect);
+        Assert.Empty(blocks.Diagnostics);
+        Assert.Equal("form ~ \"a\"", Assert.Single(Assert.Single(blocks.Queries).Expects).Where);
+    }
+
+    [Fact]
+    public void ABlockWithoutExpectHasNone() => Assert.Empty(Assert.Single(GuideQueryBlocks.Parse(Query).Queries).Expects);
+
+    [Theory]
+    [InlineData("motif query corpus forms --corpus w.tsv forms where 'form ~ \"a\"'", "'motif' 'query' 'corpus' 'forms' '--corpus' 'w.tsv' 'forms' 'where' '(form ~ \"a\") and (readings > 1)'")]
+    [InlineData("motif query corpus forms --corpus w.tsv --where 'x = 1' forms", "'motif' 'query' 'corpus' 'forms' '--corpus' 'w.tsv' '--where' '(x = 1) and (readings > 1)' 'forms'")]
+    [InlineData("motif query corpus forms --corpus w.tsv forms --grammar g", "'motif' 'query' 'corpus' 'forms' '--corpus' 'w.tsv' 'forms' '--grammar' 'g' 'where' 'readings > 1'")]
+    public void ANarrowedRunAddsThePredicateToTheWhereOfTheRunLine(string run, string narrowed)
+    {
+        Assert.Equal(narrowed, GuideExpectation.NarrowedRun(run, "readings > 1"));
+        Assert.True(SIL.Motif.Contract.Query.QueryRunLine.TryParseRun(narrowed, out var line, out _));
+        Assert.Contains("readings > 1", line.Corpus!.Where, StringComparison.Ordinal);
+    }
 
     [Fact]
     public void ASpanCoversTheFencesAndNamesItsLines()

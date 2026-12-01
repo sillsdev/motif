@@ -46,7 +46,7 @@ internal static class GrammarAdvisorySweep
     }
 
     // "/ left _ right" as compose-batch's intent: # is a word boundary, letters are sounds.
-    private static JsonElement? Intent(string pattern)
+    internal static JsonElement? Intent(string pattern)
     {
         var text = pattern.Trim();
         if (!text.StartsWith('/')) return null;

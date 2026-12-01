@@ -46,7 +46,8 @@ internal static class ReadingDeltaText
         }
         foreach (var manifest in delta.Manifests)
             text.AppendLine(string.Create(CultureInfo.InvariantCulture,
-                $"Wrote {manifest.Path}: {manifest.Rows} rows, {manifest.Readings} Readings."));
+                $"Wrote {manifest.Path}: {manifest.Rows} rows, {manifest.Readings} Readings" +
+                $"{(manifest.Rows == 0 ? "" : "; " + string.Join(", ", manifest.ByMechanism.Where(item => item.Rows > 0).Select(item => $"{item.Mechanism} {item.Rows}")))}."));
         if (delta.Expectations is { } gate)
         {
             text.AppendLine("Expectations: " + gate.State + (gate.Reason is null ? "" : " - " + gate.Reason));

@@ -427,9 +427,10 @@
       "Create the feature a sound rule will exclude"
     ],
     "guides": [
-      "suffix-prefix-slots"
+      "suffix-prefix-slots",
+      "mechanism-ladder"
     ],
-    "redirect": "Use only if an affix, rule or compound must be limited to an arbitrary set of stems; otherwise use an inflection class for a declension or conjugation, or a category. A feature for one stem is a stem list (guide suffix-prefix-slots)."
+    "redirect": "Use only if an affix, rule or compound must be limited to an arbitrary set of stems; otherwise use an inflection class for a declension or conjugation, or a category. A feature for one stem is a stem list (guide suffix-prefix-slots, mechanism-ladder)."
   },
   "compose-author-feature-structure": {
     "title": "Author grammatical features",
@@ -631,9 +632,10 @@
       "Add a stem name for a set of feature conditions"
     ],
     "guides": [
-      "conditioned-allomorphs"
+      "conditioned-allomorphs",
+      "stem-names"
     ],
-    "redirect": "Use only if a stem's form depends on the word's inflection features, such as a past-tense stem; otherwise use environments for sound, or an inflection class for stem groups. Attach it with compose-edit-stem-allomorph-stem-name (guide conditioned-allomorphs)."
+    "redirect": "Use only if a stem's form depends on the word's inflection features, such as a past-tense stem; otherwise use environments for sound, or an inflection class for stem groups. Attach it with compose-edit-stem-allomorph-stem-name (guide stem-names, conditioned-allomorphs)."
   },
   "compose-author-text": {
     "title": "Author a text",
@@ -1159,9 +1161,10 @@
       "Mark the stems a sound rule must skip"
     ],
     "guides": [
-      "suffix-prefix-slots"
+      "suffix-prefix-slots",
+      "mechanism-ladder"
     ],
-    "redirect": "Use only if one stem, clitic or inflectional affix carries an arbitrary restriction; otherwise use an inflection class, or compose-edit-derivational-affix-restriction for derivation. Many stems: compose-tag-stems-by-query (guide suffix-prefix-slots)."
+    "redirect": "Use only if one stem, clitic or inflectional affix carries an arbitrary restriction; otherwise use an inflection class, or compose-edit-derivational-affix-restriction for derivation. Many stems: compose-tag-stems-by-query (guide suffix-prefix-slots, mechanism-ladder)."
   },
   "compose-edit-gloss": {
     "title": "Edit Gloss",
@@ -1402,9 +1405,10 @@
       "Clear the stem name from a variant"
     ],
     "guides": [
-      "conditioned-allomorphs"
+      "conditioned-allomorphs",
+      "stem-names"
     ],
-    "redirect": "Use only if one stem form occurs only with certain inflection features; otherwise use environments for sound-conditioned forms, or a phonological rule for a regular change (guide conditioned-allomorphs)."
+    "redirect": "Use only if one stem form occurs only with certain inflection features; otherwise use environments for sound-conditioned forms, or a phonological rule for a regular change (guide stem-names, conditioned-allomorphs)."
   },
   "compose-edit-stem-inflection-class": {
     "title": "Set a stem's class",
@@ -2255,6 +2259,11 @@
     "description": "Runs the grammar checker against the project's current Baseline and stores its findings; use warnings to read them afterward. The stored-analysis comparison follows the Default proposal checks setting unless the command overrides it. It returns the first 10 findings with the full counts and names the next offset; --limit, --offset, --page and --all read the rest; whole-grammar advisories (compose.whole-word-environment, compose.one-stem-inflection-class, grammar.orphan-environment) never change the exit code; multiReadingTypes counts the Assessment's word types that have more than one reading, grouped by morpheme pattern, and is report-only.",
     "source": "Hand-written from docs/cli-api.md and command behavior."
   },
+  "grammar progress": {
+    "title": "Show where a grammar stands",
+    "description": "Reads one row per progress measure from the stored corpus parse, the declared gold and negative sets, the Apply and Trial records and the lexicon: coverage, per-band coverage, gold and negatives, doubled share, parse cost and structure debt. Each row gives its definition, source and as-of; a missing source is unavailable, never a number.",
+    "source": "Authored from the typed grammar progress contract."
+  },
   "grammar read": {
     "title": "Read grammar objects",
     "description": "Reads phonemes, natural classes, environments, parts of speech, inflection features, lexical entries (with their analyses), phonological rules or affix templates with their slots and affixes from the current Baseline, or with --at <proposalId> from the grammar that Proposal's latest Trial ran against. Use an exact canonical id, an exact form or a name query, and page through larger lists. A bare exact form such as zi also matches the affix headword zi-, and the result says so; write the marker to match only the marked form.",
@@ -2388,6 +2397,11 @@
       "workflow"
     ],
     "redirect": "Export the record again, redo the edits, and import that file."
+  },
+  "inventory": {
+    "title": "Count the grammar",
+    "description": "Counts what the last captured Baseline's grammar holds (not a Draft), and names that Baseline, read from FieldWorks' own objects: templates and slots, inflection classes and one-member classes, natural classes, phonological rules, features, ad hoc prohibitions and how many a Guide section links, entries per gloss, listed stem alternates per environment, and environments that spell a whole word. The summary is counts only and stays under 2 KB; --page lists the rows behind one count. It reads and never writes.",
+    "source": "Authored from the typed command contract."
   },
   "jobs assessments": {
     "title": "Read job Assessments",

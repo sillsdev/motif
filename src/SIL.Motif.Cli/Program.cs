@@ -25,6 +25,7 @@ using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Records;
 using SIL.Motif.Commands.Workset;
 using SIL.Motif.Commands.Screen;
+using SIL.Motif.Commands.Grammar;
 using SIL.Motif.Commands.Review;
 using SIL.Motif.Contract.Canonicalization;
 using SIL.Motif.Contract;
@@ -1951,6 +1952,31 @@ try
             break;
         }
 
+        case "inventory":
+        {
+            if (positionals.Count != 0 || !flags.TryGetValue("project", out var inventoryProject) ||
+                flags.Keys.Any(flag => flag is not ("project" or "kind" or "limit" or "cursor" or "json" or "autonomous")) ||
+                flags.TryGetValue("kind", out var inventoryKind) && inventoryKind == "true")
+                return Usage(UsageLineFor("inventory"), asJson);
+            int? inventoryLimit = null;
+            string? inventoryCursor = null;
+            if (flags.TryGetValue("limit", out var inventoryLimitText))
+            {
+                if (!int.TryParse(inventoryLimitText, NumberStyles.None, CultureInfo.InvariantCulture, out var inventoryLimitNumber) || inventoryLimitNumber < 1)
+                    return PagingUsage(PagingFlags.LimitMessage);
+                inventoryLimit = inventoryLimitNumber;
+            }
+            if (flags.TryGetValue("cursor", out var inventoryCursorText))
+            {
+                if (inventoryCursorText == "true" || !ResultPaging.TryOffset(inventoryCursorText, out _))
+                    return PagingUsage(PagingFlags.CursorMessage);
+                inventoryCursor = inventoryCursorText;
+            }
+            result = RenderCommand(InventoryQuery.Query(new InventoryRequest(inventoryProject,
+                flags.GetValueOrDefault("kind"), inventoryLimit, inventoryCursor)));
+            break;
+        }
+
         case "workset":
         {
             if (positionals is not ["build"] || !flags.TryGetValue("project", out var worksetProject) ||
@@ -3162,6 +3188,14 @@ try
                     alreadyRendered = true;
                     result = new CommandResult(0, GrammarReadTextRenderer.Render(grammarRead.Value!));
                 }
+                break;
+            }
+            if (positionals.Count == 1 && positionals[0] == "progress")
+            {
+                if (flags.Keys.Any(name => name is not ("project" or "json")) ||
+                    !flags.TryGetValue("project", out var grammarProgressProject))
+                    return Usage(UsageLineFor("grammar progress"), asJson);
+                result = RenderCommand(GrammarProgressCommand.Run(new GrammarProgressRequest(grammarProgressProject)));
                 break;
             }
             if (positionals.Count != 1 || positionals[0] != "check" ||

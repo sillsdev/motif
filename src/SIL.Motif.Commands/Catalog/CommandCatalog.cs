@@ -302,6 +302,7 @@ public static class CommandCatalog
         new CommandDescriptor("difference produce", typeof(ProposalDifferenceProduceRequest), typeof(ProposalDifferenceResponse), CommandSurface.Released, AgentClass.Evaluate),
         new CommandDescriptor("difference show", typeof(ProposalDifferenceShowRequest), typeof(ProposalDifferenceResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("group", typeof(GroupRequest), typeof(GroupResponse), CommandSurface.Released, AgentClass.Read),
+        new CommandDescriptor("inventory", typeof(InventoryRequest), typeof(InventoryResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("workset build", typeof(WorksetBuildRequest), typeof(WorksetBuildResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("proposal compare", typeof(CompareProposalsRequest), typeof(ProposalComparison),
             CommandSurface.Released, AgentClass.Read),
@@ -311,6 +312,7 @@ public static class CommandCatalog
         new CommandDescriptor("proposal trial", typeof(ReviewReadRequest), typeof(TrialReviewResult), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("warnings", typeof(WarningsRequest), typeof(WarningsResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("grammar check", typeof(GrammarCheckRequest), typeof(GrammarCheckResponse), CommandSurface.Released, AgentClass.Evaluate),
+        new CommandDescriptor("grammar progress", typeof(GrammarProgressRequest), typeof(GrammarProgressResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("grammar read", typeof(GrammarReadRequest), typeof(GrammarReadResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("lexicon find", typeof(LexiconFindRequest), typeof(System.Text.Json.Nodes.JsonObject), CommandSurface.Released, AgentClass.Read)
             { ExposeAsAgentTool = false },
@@ -411,13 +413,13 @@ public static class CommandCatalog
             CommandSurface.Released, AgentClass.Read) { ExposeAsAgentTool = false },
         new CommandDescriptor("list hypotheses", typeof(ListHypothesesRequest), typeof(HypothesisListResponse),
             CommandSurface.Released, AgentClass.Read) { ExposeAsAgentTool = false },
-        // WordTypeDispositionCommands: writes are CLI-only and HumanOnly; the two reads are MCP tools.
+        // WordTypeDispositionCommands: the three writes are agent-callable.
         new CommandDescriptor("wordform dispose", typeof(DisposeWordFormsRequest), typeof(DisposeFormsResponse),
-            CommandSurface.Released, AgentClass.HumanOnly) { ExposeAsAgentTool = false },
+            CommandSurface.Released, AgentClass.Draft),
         new CommandDescriptor("wordform dispose --from-file", typeof(DisposeFromFileRequest), typeof(DisposeFromFileResponse),
-            CommandSurface.Released, AgentClass.HumanOnly) { ExposeAsAgentTool = false },
+            CommandSurface.Released, AgentClass.Draft),
         new CommandDescriptor("wordform undispose", typeof(UndisposeWordFormsRequest), typeof(UndisposeFormsResponse),
-            CommandSurface.Released, AgentClass.HumanOnly) { ExposeAsAgentTool = false },
+            CommandSurface.Released, AgentClass.Draft),
         new CommandDescriptor("disposition show", typeof(ShowDispositionRequest), typeof(ShowDispositionResponse),
             CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("disposition list", typeof(ListDispositionsRequest), typeof(ListDispositionsResponse),

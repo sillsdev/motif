@@ -8,7 +8,7 @@
 motif wordform undispose Nairobi Mombasa --project <fwdata> --reason "attested as a common noun in the Gazetteer"
 ```
 
-A type that has no disposition is reported as `not-recorded` and left alone, so repeating the command is safe. `--by <name>` records who cleared it and defaults to the signed-in user. See the earlier dispositions of a type with [disposition show](cmd:disposition%20show).
+A type that has no disposition is reported as `not-recorded` and left alone, so repeating the command is safe. `--by <name>` records who cleared it, so give the lane or agent name; the recorder is recorded in the history and it defaults to the signed-in user. An agent can call this on the command line and as the MCP tool `motif_wordform_undispose` (`forms`, `reason`, `recorded_by`). See the earlier dispositions of a type with [disposition show](cmd:disposition%20show).
 
 ## Related commands
 
