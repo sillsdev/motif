@@ -56,6 +56,46 @@ public sealed class CallLogTests : IDisposable
     }
 
     [Fact]
+    public void ALineCarriesTheProfileAndOneDerivedSessionForEveryCallOfALog()
+    {
+        var log = new CallLog(_directory);
+
+        log.Record(Call());
+        log.Record(Call());
+
+        var lines = File.ReadAllLines(Directory.GetFiles(_directory).Single()).Select(text => JsonNode.Parse(text)!).ToList();
+        Assert.Equal(2, lines.Count);
+        Assert.Equal("builtin", (string)lines[0]["profile"]!);
+        Assert.Equal((string)lines[0]["session"]!, (string)lines[1]["session"]!);
+        Assert.Equal("unknown", (string)lines[0]["lane"]!);
+    }
+
+    [Fact]
+    public void TheCallFolderIsCappedByDroppingTheOldestDayFilesFirst()
+    {
+        Directory.CreateDirectory(_directory);
+        var big = new byte[(int)(CallLog.MaxFolderBytes / 2) + 1024];
+        var old = Path.Combine(_directory, "calls-2026-11-20-1.jsonl");
+        var mid = Path.Combine(_directory, "calls-2026-11-21-1.jsonl");
+        File.WriteAllBytes(old, big);
+        File.WriteAllBytes(mid, big);
+        var log = new CallLog(_directory, clock: () => new DateTimeOffset(2026, 11, 22, 0, 0, 0, TimeSpan.Zero));
+
+        log.Record(Call());
+
+        Assert.False(File.Exists(old));
+        Assert.True(File.Exists(mid));
+    }
+
+    [Fact]
+    public void AnOverlongIdentityIsTruncated()
+    {
+        new CallLog(_directory, lane: new string('x', 500)).Record(Call());
+
+        Assert.Equal(CallLog.MaxIdentityLength, ((string)OnlyLine()["lane"]!).Length);
+    }
+
+    [Fact]
     public void ASecondCallNamesTheFirstAsItsParent()
     {
         var log = new CallLog(_directory);

@@ -40,6 +40,30 @@ public sealed class CliCallLogTests : IDisposable
     }
 
     [Fact]
+    public void ACliLineCarriesAgentAndSessionFromTheEnvironmentAndNoProfile()
+    {
+        var environment = new Dictionary<string, string?>(Environment()) { ["MOTIF_AGENT"] = "claude", ["MOTIF_SESSION"] = "sess-9" };
+        CliCallNote.Run(environment, ["x"], () => 0);
+
+        var line = JsonNode.Parse(File.ReadAllLines(Directory.GetFiles(_directory).Single()).Single())!;
+        Assert.Equal("claude", (string)line["agent"]!);
+        Assert.Equal("sess-9", (string)line["session"]!);
+        Assert.Null(line["profile"]);
+    }
+
+    [Fact]
+    public void WithNoSessionVariableCallsInOneProcessShareOneDerivedSession()
+    {
+        CliCallNote.Run(Environment(), ["x"], () => 0);
+        CliCallNote.Run(Environment(), ["y"], () => 0);
+
+        var sessions = File.ReadAllLines(Directory.GetFiles(_directory).Single())
+            .Select(text => (string)JsonNode.Parse(text)!["session"]!).Distinct().ToList();
+        Assert.Single(sessions);
+        Assert.Equal(sessions[0], SIL.Motif.Host.CallLog.ParentSession());
+    }
+
+    [Fact]
     public void AnExceptionIsLoggedAsAnInternalErrorAndStillPropagates()
     {
         Assert.Throws<InvalidOperationException>(() =>

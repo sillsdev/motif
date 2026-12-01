@@ -876,6 +876,13 @@ public static class CommandTextRenderer
         text.AppendLine("Refusals by code:");
         foreach (var (code, count) in summary.RefusalsByCode) text.AppendLine($"  {code}: {count}");
         if (summary.RefusalsByCode.Count == 0) text.AppendLine("  none");
+        text.AppendLine($"Calls with no lane: {summary.NoLane} of {summary.Total}");
+        text.AppendLine("Calls by lane:");
+        foreach (var (lane, count) in summary.ByLane) text.AppendLine($"  {lane}: {count}");
+        text.AppendLine("Calls by profile:");
+        foreach (var (profile, count) in summary.ByProfile) text.AppendLine($"  {profile}: {count}");
+        text.AppendLine($"Calls by session ({summary.BySession.Count} sessions):");
+        foreach (var (session, count) in summary.BySession) text.AppendLine($"  {session}: {count}");
         return text.ToString();
     }
 

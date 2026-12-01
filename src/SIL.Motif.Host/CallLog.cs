@@ -35,6 +35,10 @@ public sealed class CallLog
     public const string SessionVariable = "MOTIF_SESSION";
     public const int SchemaVersion = 1;
     public static readonly TimeSpan Retention = TimeSpan.FromDays(30);
+    /// <summary>Hard cap on the whole call folder: when a first write finds more, the oldest day files go first.</summary>
+    public const long MaxFolderBytes = 256L * 1024 * 1024;
+    /// <summary>Longest lane, agent or session text a line keeps.</summary>
+    public const int MaxIdentityLength = 64;
 
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
     {
@@ -52,18 +56,49 @@ public sealed class CallLog
 
     /// <summary>A log writing to <paramref name="directory"/>, or none when it is <see langword="null"/>.</summary>
     public CallLog(string? directory, bool full = false, string? lane = null, string? agent = null,
-        string? session = null, Func<DateTimeOffset>? clock = null)
+        string? session = null, Func<DateTimeOffset>? clock = null, Func<string>? derivedSession = null)
     {
         _directory = directory;
         _full = full;
-        _lane = string.IsNullOrWhiteSpace(lane) ? "unknown" : lane;
-        _agent = string.IsNullOrWhiteSpace(agent) ? "unknown" : agent;
-        _session = string.IsNullOrWhiteSpace(session) ? Guid.NewGuid().ToString("N") : session;
+        _lane = Identity(lane) ?? "unknown";
+        _agent = Identity(agent) ?? "unknown";
+        _session = Identity(session) ?? Identity((derivedSession ?? NewSessionId)()) ?? NewSessionId();
         _clock = clock ?? (() => DateTimeOffset.UtcNow);
     }
 
+    private static string? Identity(string? text) =>
+        string.IsNullOrWhiteSpace(text) ? null : text.Trim() is { Length: > MaxIdentityLength } over ? over[..MaxIdentityLength] : text.Trim();
+
+    private static string NewSessionId() => Guid.NewGuid().ToString("N");
+
+    /// <summary>
+    /// A session id shared by every call made under one parent process (a shell or an agent), for CLI calls when
+    /// <c>MOTIF_SESSION</c> is unset: each CLI call is its own process, so its own id would never group. Linux reads the
+    /// parent id and its start time from /proc; elsewhere, or if that fails, the id is new per process.
+    /// </summary>
+    public static string ParentSession()
+    {
+        try
+        {
+            var parent = StatFields("/proc/self/stat")[1];
+            var start = StatFields($"/proc/{parent}/stat")[19];
+            return $"p{parent}-{start}";
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or IndexOutOfRangeException)
+        {
+            return NewSessionId();
+        }
+    }
+
+    // Fields after the command name: [1] is the parent id, [19] the start time.
+    private static string[] StatFields(string path)
+    {
+        var text = File.ReadAllText(path);
+        return text[(text.LastIndexOf(')') + 2)..].Split(' ');
+    }
+
     /// <summary>The log the environment asks for, under <paramref name="defaultRoot"/>/calls unless it names a directory.</summary>
-    public static CallLog FromEnvironment(Func<string, string?> environment, string defaultRoot)
+    public static CallLog FromEnvironment(Func<string, string?> environment, string defaultRoot, Func<string>? derivedSession = null)
     {
         var setting = environment(Variable)?.Trim();
         var lane = environment(LaneVariable);
@@ -80,7 +115,7 @@ public sealed class CallLog
         var directory = string.IsNullOrEmpty(setting) || string.Equals(setting, "full", StringComparison.OrdinalIgnoreCase)
             ? Path.Combine(defaultRoot, "calls")
             : setting;
-        return new CallLog(directory, full, lane, agent, session);
+        return new CallLog(directory, full, lane, agent, session, derivedSession: derivedSession);
     }
 
     public bool Enabled => _directory is not null;
@@ -162,6 +197,28 @@ public sealed class CallLog
             ? id : null;
 
     private void Prune(DateTimeOffset now)
+    {
+        PruneByAge(now);
+        PruneBySize();
+    }
+
+    private void PruneBySize()
+    {
+        try
+        {
+            var files = new DirectoryInfo(_directory!).EnumerateFiles("calls-*.jsonl").OrderBy(file => file.Name, StringComparer.Ordinal).ToList();
+            var total = files.Sum(file => file.Length);
+            foreach (var file in files)
+            {
+                if (total <= MaxFolderBytes) break;
+                try { total -= file.Length; file.Delete(); }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+    }
+
+    private void PruneByAge(DateTimeOffset now)
     {
         var cutoff = now.UtcDateTime.Date - Retention;
         foreach (var file in Directory.EnumerateFiles(_directory!, "calls-*.jsonl"))
