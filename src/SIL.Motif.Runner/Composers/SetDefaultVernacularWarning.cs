@@ -37,7 +37,7 @@ public static class SetDefaultVernacularWarning
         var codes = cache.LangProject.PhonologicalDataOA?.PhonemeSetsOS.SelectMany(set => set.PhonemesOC)
             .SelectMany(phoneme => phoneme.CodesOS).ToArray() ?? [];
         var phonemeCodes = codes.Count(code => LacksForm(code.Representation, ws));
-        var codeLetters = codes.SelectMany(code => code.Representation.get_String(ws).Text ?? "")
+        var codeLetters = codes.SelectMany(code => (code.Representation.get_String(ws).Text ?? "").Normalize(System.Text.NormalizationForm.FormD))
             .Where(char.IsLetter).ToHashSet();
         var environments = cache.ServiceLocator.GetInstance<IPhEnvironmentRepository>().AllInstances()
             .Count(environment => NotSegmentable(environment.StringRepresentation?.Text, codeLetters));
@@ -46,13 +46,16 @@ public static class SetDefaultVernacularWarning
 
         var counts = new (int Count, string Label)[]
         {
-            (phonemeCodes, "phoneme codes"), (environments, "environments"),
-            (lexemeForms, "lexeme forms"), (allomorphs, "allomorphs"), (wordforms, "wordforms"),
+            (phonemeCodes, "phoneme codes"), (lexemeForms, "lexeme forms"), (allomorphs, "allomorphs"), (wordforms, "wordforms"),
         }.Where(entry => entry.Count > 0).ToArray();
-        if (counts.Length == 0) return [];
-        return [new(Kind, tag, $"{string.Join(", ", counts.Select(entry => $"{entry.Count} {entry.Label}"))} have no {tag} " +
-            $"form; the parser will read {tag} and fail on them. Run forms transduce, then rewrite the phoneme codes and " +
-            "environments, before set-default.")];
+        if (counts.Length == 0 && environments == 0) return [];
+        var parts = new List<string>();
+        if (counts.Length > 0)
+            parts.Add($"{string.Join(", ", counts.Select(entry => $"{entry.Count} {entry.Label}"))} have no {tag} form");
+        if (environments > 0)
+            parts.Add($"about {environments} environments look spelled in another script, so the {tag} phoneme codes cannot segment them");
+        return [new(Kind, tag, $"{string.Join("; ", parts)}. The parser will read {tag} and fail on them. Run forms transduce, " +
+            "then rewrite the phoneme codes and environments, before set-default.")];
     }
 
     // A form that has text in another writing system but none in this one.

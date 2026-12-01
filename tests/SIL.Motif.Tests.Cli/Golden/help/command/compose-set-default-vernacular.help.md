@@ -13,4 +13,4 @@ The command stages one write in the Draft. It does not change the FieldWorks pro
 
 Add `--cite-source <text>` and optionally `--cite-locator <text>` (at most 300 characters) to record the source on the operation this command produces.
 
-Before the switch, the reply counts by kind the phoneme codes, environments, lexeme forms, allomorphs and wordforms that have no form in the new default, because the parser reads only the default writing system and fails on them. Run `forms transduce` and rewrite the phoneme codes and environments earlier in the same Draft, so the count reads zero. See [writing systems](cmd:writing-systems) for the two-Draft route.
+Before the switch, the reply counts by kind the phoneme codes, lexeme forms, allomorphs and wordforms that have no form in the new default, and says about how many environments look spelled in another script, because the parser reads only the default writing system and fails on them. Run `forms transduce` and rewrite the phoneme codes and environments earlier in the same Draft, so the count reads zero. See [writing systems](cmd:writing-systems) for the two-Draft route.

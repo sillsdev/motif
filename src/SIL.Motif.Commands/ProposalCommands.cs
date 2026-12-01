@@ -735,6 +735,7 @@ public static partial class ProposalCommands
                 }
 
                 var proposalJson = BuildProposalJson(draft);
+                SIL.Motif.Host.LcmUtils.FwDataProjectLoader.EnsureSldr();
 
                 SIL.Motif.Contract.Model.Proposal envelope;
                 try

@@ -218,6 +218,19 @@ public class FwDataProjectLoader
     /// </remarks>
     internal const string SldrCachePathVariable = "MOTIF_TEST_SLDR_CACHE_PATH";
 
+    /// <summary>
+    /// Initializes SLDR, offline unless <see cref="SldrOnlineVariable"/> is set, when nothing has. A command that opens
+    /// no project cache calls this before it canonicalizes a language tag, so it reads the same tag a cache-opening
+    /// command does.
+    /// </summary>
+    public static void EnsureSldr()
+    {
+        lock (InitLock)
+        {
+            if (!Sldr.IsInitialized) InitializeSldr();
+        }
+    }
+
     private static void InitializeSldr()
     {
         var cachePath = Environment.GetEnvironmentVariable(SldrCachePathVariable);
