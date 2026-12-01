@@ -1,4 +1,6 @@
 using SIL.LCModel;
+using SIL.LCModel.Infrastructure;
+using SIL.Motif.LiveHost.Baselines;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Host.LcmUtils;
@@ -132,6 +134,40 @@ public sealed class VernacularWritingSystemTests(PristineProjectFixture pristine
     public void ABlankOrSpacedTagIsRefused(string tag) =>
         Assert.ThrowsAny<Exception>(() => VernacularWritingSystemIntentParser.ParseAdd(
             System.Text.Json.JsonSerializer.SerializeToElement(new { ws = tag })));
+
+    [Fact]
+    public void ChangingTheDefaultVernacularChangesTheBaselineDigestSoBeforeReuseMisses()
+    {
+        var cache = pristine.NewScratch();
+        _caches.Add(cache);
+        Apply(cache, AddVernacularWritingSystemComposer.Build(cache, new("ta-Latn", "Tamil (phonemic)")));
+        var before = BaselineSemanticDigest.Compute(cache);
+        Apply(cache, SetDefaultVernacularComposer.Build(cache, new("ta-Latn")));
+        Assert.NotEqual(before, BaselineSemanticDigest.Compute(cache));
+    }
+
+    [Fact]
+    public void ChangingParserParametersChangesTheBaselineDigestSoBeforeReuseMisses()
+    {
+        var cache = pristine.NewScratch();
+        _caches.Add(cache);
+        var before = BaselineSemanticDigest.Compute(cache);
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            cache.LangProject.MorphologicalDataOA.ParserParameters = "<ParserParameters><HC><NoDefaultCompounding>true</NoDefaultCompounding></HC></ParserParameters>");
+        Assert.NotEqual(before, BaselineSemanticDigest.Compute(cache));
+    }
+
+    [Fact]
+    public void AnUnrelatedChangeKeepsTheBaselineDigestSoBeforeReuseStillHits()
+    {
+        var cache = pristine.NewScratch();
+        _caches.Add(cache);
+        var before = BaselineSemanticDigest.Compute(cache);
+        Assert.Equal(before, BaselineSemanticDigest.Compute(cache));
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            cache.LangProject.DateCreated = cache.LangProject.DateCreated.AddDays(-1));
+        Assert.Equal(before, BaselineSemanticDigest.Compute(cache));
+    }
 
     private static Proposal Propose(IReadOnlyList<OperationEnvelope> operations) =>
         new(new Dictionary<string, string> { ["grammar"] = "1.0" }, CanonicalId.Mint(), null, operations);
