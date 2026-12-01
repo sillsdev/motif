@@ -23,6 +23,7 @@ public sealed class AssessmentSourceScratch : IDisposable
         try
         {
             File.Copy(source, scratch.Path);
+            AssessmentSourceCompanions.Restore(source, scratch.Path);
             if (BatchInvocationEvidence.DigestFile(scratch.Path) != digest)
                 throw new InvalidDataException("The isolated Assessment source does not match its recorded bytes.");
             return scratch;

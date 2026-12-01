@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Threading;
 using SIL.Motif.Contract.Assess;
+using SIL.Motif.Host.Assess;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Host.Parser;
 
@@ -221,6 +222,7 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
                         if (!importedSnapshot.Matches(stagedSource))
                             return new PanGlossOutcome.Incomplete("The imported snapshot changed while staging.", string.Empty);
                     }
+                    AssessmentSourceCompanions.Capture(batch.ProjectFilePath, stagedSource);
                     request = batch with { ProjectFilePath = stagedSource, ImportedSnapshot = importedSnapshot };
                     sourceDigest = BatchInvocationEvidence.DigestFile(stagedSource);
                     executableDigest = BatchInvocationEvidence.DigestFile(executable);

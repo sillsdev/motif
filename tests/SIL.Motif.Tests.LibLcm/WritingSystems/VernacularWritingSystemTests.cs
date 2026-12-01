@@ -3,7 +3,9 @@ using SIL.LCModel.Infrastructure;
 using SIL.Motif.LiveHost.Baselines;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Model.Snapshot;
 using SIL.Motif.Runner.Apply;
 using SIL.Motif.Runner.Composers;
@@ -246,6 +248,40 @@ public sealed class VernacularWritingSystemTests(PristineProjectFixture pristine
         Apply(cache, SetDefaultVernacularComposer.Build(cache, new("ta-Latn")));
         Assert.NotEqual(before, BaselineSemanticDigest.Compute(cache));
     }
+
+    [Fact]
+    public void ARetainedTrialSourceCarriesTheProjectsExemplarsSoItsDigestMatchesTheProjects()
+    {
+        var project = pristine.CopyProjectFile();
+        string liveDigest;
+        string[] liveMain;
+        using (var live = new FwDataProjectLoader().LoadScratchCache(project))
+        {
+            EditDefaultVernacularSet(live, "main", found => { found.Characters.Add("\u01B6"); found.Characters.Add("\u00E9"); });
+            new FwDataProjectLoader().Save(live);
+            liveDigest = BaselineSemanticDigest.Compute(live);
+            liveMain = MainCharacters(live);
+        }
+        var ldml = Directory.EnumerateFiles(Path.Combine(Path.GetDirectoryName(project)!, "WritingSystemStore"), "*.ldml")
+            .Select(File.ReadAllText).ToArray();
+        Assert.Contains(ldml, text => text.Contains("\u01B6"));
+        Assert.NotEmpty(liveMain);
+
+        var root = NewRoot();
+        Directory.CreateDirectory(root);
+        var retained = Path.Combine(root, "retained.fwdata");
+        File.Copy(project, retained);
+        AssessmentSourceCompanions.Capture(project, retained);
+
+        using var scratch = AssessmentSourceScratch.Create(retained, BatchInvocationEvidence.DigestFile(retained));
+        using var copy = new FwDataProjectLoader().LoadScratchCache(scratch.Path);
+        Assert.Equal(liveMain, MainCharacters(copy));
+        Assert.Equal(liveDigest, BaselineSemanticDigest.Compute(copy));
+    }
+
+    private static string[] MainCharacters(LcmCache cache) =>
+        cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.CharacterSets.TryGet("main", out var main)
+            ? main.Characters.OrderBy(c => c, StringComparer.Ordinal).ToArray() : [];
 
     private static Proposal Propose(IReadOnlyList<OperationEnvelope> operations) =>
         new(new Dictionary<string, string> { ["grammar"] = "1.0" }, CanonicalId.Mint(), null, operations);

@@ -444,6 +444,7 @@ public sealed class ParsimonyCandidateEvidenceBuilder
                         AssessmentSourceArtifactStore.Verify(assessmentSource.SourcePath,
                             assessmentSource.SourceBytesSha256);
                         File.Copy(assessmentSource.SourcePath, copiedSource);
+                        AssessmentSourceCompanions.Restore(assessmentSource.SourcePath, copiedSource);
                         AssessmentSourceArtifactStore.Verify(copiedSource, assessmentSource.SourceBytesSha256);
                     }
                     using var assessedCandidate = _loader.LoadScratchCache(copiedSource);
