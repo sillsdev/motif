@@ -359,7 +359,7 @@ public sealed class TrialReviewArgvTests
         Func<string, (TrialReviewObservation[] Before, TrialReviewObservation[] After)> observe, string[] words,
         ReviewAssertion[]? assertions = null, string[]? expectedLosses = null, bool declaredGate = false,
         GainGatePolicy? gainGate = null, string[]? blockOn = null, bool addsObject = false, bool recordImport = false, bool publishExport = true,
-        IReadOnlySet<string>? nonExplicit = null, string[]? expectedGoldDoubled = null)
+        IReadOnlySet<string>? nonExplicit = null, string[]? expectedGoldDoubled = null, string[]? expectedCapped = null)
     {
         var root = Path.Combine(Path.GetTempPath(), "motif-cli-review-job-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -393,6 +393,7 @@ public sealed class TrialReviewArgvTests
             var inputNode = JsonSerializer.SerializeToNode(input, MotifJson.CreateOptions())!.AsObject();
             inputNode["expectedLosses"] = JsonSerializer.SerializeToNode(expectedLosses);
             if (expectedGoldDoubled is not null) inputNode["expectedGoldDoubled"] = JsonSerializer.SerializeToNode(expectedGoldDoubled);
+            if (expectedCapped is not null) inputNode["expectedCapped"] = JsonSerializer.SerializeToNode(expectedCapped);
             new JobRepository(database).RecordInterrupted(job, key, "trial", inputNode.ToJsonString(),
                 "{}", "2026-01-01T00:00:00Z", JobStatus.Failed);
             var (before, after) = observe("");
@@ -1035,6 +1036,108 @@ public sealed class TrialReviewArgvTests
             }
             finally { Directory.Delete(seed.Root, recursive: true); }
         }
+    }
+
+    private static AvailableTrialResult ReadCapped(Func<string, (TrialReviewObservation[] Before, TrialReviewObservation[] After)> observe,
+        string[]? declared, bool declaredGate = false)
+    {
+        var seed = SeedTrial(observe, ["word"], expectedCapped: declared, declaredGate: declaredGate);
+        try
+        {
+            var read = TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job);
+            Assert.True(read.Succeeded, read.Refusal?.Message);
+            return Assert.IsType<AvailableTrialResult>(read.Value);
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    private static TrialReviewObservation Case(string outcome, ParseWordEvidence evidence) => new("case-word", "word", outcome, evidence);
+    private static ParseWordEvidence CappedEvidence => Analysed("word") with { Capped = true };
+
+    [Fact]
+    public void AnUndeclaredCappedWordStillFailsTheGate()
+    {
+        var result = ReadCapped(_ => ([Case("analysed", Analysed("word"))], [Case("capped", CappedEvidence)]), null);
+        Assert.Equal(TrialGateState.Unmeasured, result.Gate!.State);
+        Assert.Equal(["word"], result.Gate.StoppedWords);
+        Assert.Null(result.Report.ExpectedCappedWords);
+    }
+
+    [Fact]
+    public void ADeclaredCappedWordIsExpectedCappedWithItsBeforeStateAndDoesNotFailTheGate()
+    {
+        var result = ReadCapped(_ => ([Case("analysed", Analysed("word"))], [Case("capped", CappedEvidence)]), ["word"]);
+        Assert.Equal(TrialGateState.Green, result.Gate!.State);
+        Assert.Empty(result.Gate.StoppedWords);
+        Assert.Equal(["word\tparsed before"], result.Report.ExpectedCappedWords);
+        Assert.Null(result.Report.DeclaredCappedButParsed);
+        Assert.Contains("expected-capped", SIL.Motif.Cli.Rendering.TrialReviewTextRenderer.Render(result));
+        Assert.Contains("word (parsed before)", SIL.Motif.Cli.Rendering.TrialReviewTextRenderer.Render(result));
+    }
+
+    [Fact]
+    public void ADeclaredWordThatCappedBeforeTooSaysSo()
+    {
+        var result = ReadCapped(_ => ([Case("capped", CappedEvidence)], [Case("capped", CappedEvidence)]), ["word"]);
+        Assert.Equal(TrialGateState.Green, result.Gate!.State);
+        Assert.Equal(["word\tcapped before too"], result.Report.ExpectedCappedWords);
+        Assert.Contains("word (capped before too)", SIL.Motif.Cli.Rendering.TrialReviewTextRenderer.Render(result));
+    }
+
+    [Fact]
+    public void ADeclaredWordThatParsedWithinTheLimitIsOnlyNoted()
+    {
+        var result = ReadCapped(_ => ([Case("analysed", Analysed("word"))], [Case("analysed", Analysed("word"))]), ["word"]);
+        Assert.Equal(TrialGateState.Green, result.Gate!.State);
+        Assert.Null(result.Report.ExpectedCappedWords);
+        Assert.Equal(["word"], result.Report.DeclaredCappedButParsed);
+        Assert.Contains("declared-capped-but-parsed", SIL.Motif.Cli.Rendering.TrialReviewTextRenderer.Render(result));
+    }
+
+    [Fact]
+    public void ADeclaredWordStoppedByTimeStillFailsTheGate()
+    {
+        var result = ReadCapped(_ => ([Case("analysed", Analysed("word"))], [Case("timed-out", TimedOut("word"))]), ["word"]);
+        Assert.Equal(TrialGateState.Unmeasured, result.Gate!.State);
+        Assert.Equal(["word"], result.Gate.StoppedWords);
+        Assert.Null(result.Report.ExpectedCappedWords);
+    }
+
+    [Theory]
+    [InlineData(false, TrialGateState.Unmeasured)]
+    [InlineData(true, TrialGateState.Green)]
+    public void ADeclaredCappedWordInARequiredSetDoesNotLeaveTheGateIncomplete(bool declared, TrialGateState expected)
+    {
+        var result = ReadCapped(_ => ([Case("analysed", Analysed("word"))], [Case("capped", CappedEvidence)]),
+            declared ? ["word"] : null, declaredGate: true);
+        Assert.Equal(expected, result.Gate!.State);
+    }
+
+    [Fact]
+    public void TheDeclaredSetsEchoAndDigestCarryExpectedCappedWords()
+    {
+        var without = new SIL.Motif.Model.Receipts.TrialGateWaiver("report/1", "sha256:abc", []);
+        var with = without with { ExpectedCapped = ["word\tparsed before"] };
+        var plain = AutonomousTrialGate.EchoOf(without with { GoldDoubled = [] })!;
+        var echo = AutonomousTrialGate.EchoOf(with)!;
+        Assert.Equal(["word\tparsed before"], echo.ExpectedCapped);
+        Assert.NotEqual(plain.Digest, echo.Digest);
+        Assert.Equal(AutonomousTrialGate.DeclaredSetsDigest("sha256:abc", [], [], ["word\tparsed before"]), echo.Digest);
+        Assert.Equal(AutonomousTrialGate.DeclaredSetsDigest("sha256:abc", [], []), plain.Digest);
+    }
+
+    [Fact]
+    public void ATrialReceiptCarriesTheDeclaredCappedWordsInItsDigest()
+    {
+        TrialReceipt Build(string[] capped) => TrialReceiptFile.Build("proposal/p", "intent", "baseline", "job/j", new TrialExpectations([], []),
+            new ReadingDeltaCounts(1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0), "gate", [], [], [], capped);
+        var plain = Build([]);
+        var declared = Build(["word"]);
+        Assert.Equal(["word"], declared.ExpectedCapped);
+        Assert.NotEqual(plain.ReceiptDigest, declared.ReceiptDigest);
+        var replayed = JsonSerializer.Deserialize<TrialReceipt>(JsonSerializer.Serialize(declared, MotifJson.CreateOptions()), MotifJson.CreateOptions())!;
+        Assert.Equal(declared.ExpectedCapped, replayed.ExpectedCapped);
+        Assert.Equal(declared.ReceiptDigest, replayed.ReceiptDigest);
     }
 
     [Fact]

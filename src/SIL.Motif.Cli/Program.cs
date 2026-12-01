@@ -1174,7 +1174,7 @@ try
             {
                 return Usage(
                     "Usage: motif trial --project <fwdata> <proposalId> [--scope <name>] " +
-                    "[--words <file>|--all-words] [--touched|--no-touched] [--siblings --corpus-types <file> [--siblings-max <n>] [--siblings-pattern <regex>]|--no-siblings] [--no-base-sample] [--wait] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--cost-top <n>] [--json]", asJson);
+                    "[--words <file>|--all-words] [--touched|--no-touched] [--siblings --corpus-types <file> [--siblings-max <n>] [--siblings-pattern <regex>]|--no-siblings] [--no-base-sample] [--wait] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--cost-top <n>] [--json]", asJson);
             }
             if (!TrialCostCli.TryRead(flags, out var trialCostTop))
                 return Usage(TrialCostCli.Problem, asJson);
@@ -1221,6 +1221,19 @@ try
                 if (SIL.Motif.Contract.Review.CompetingParse.ParseWaivers(expectedGoldDoubled).Error is { } waiverProblem)
                     return Usage(waiverProblem, asJson);
             }
+            IReadOnlyList<string>? expectedCapped = null;
+            if (flags.TryGetValue("expect-capped", out var expectCappedPath))
+            {
+                if (!flags.ContainsKey("wait"))
+                    return Usage("--expect-capped needs --wait: the gate is read when the Trial completes.", asJson);
+                var cappedList = WordListFile.Resolve(null, expectCappedPath);
+                if (!cappedList.Succeeded)
+                {
+                    result = RenderCommand(cappedList);
+                    break;
+                }
+                expectedCapped = cappedList.Value!;
+            }
             if (flags.ContainsKey("no-background") && !flags.ContainsKey("wait"))
                 return Usage("--no-background needs --wait: the Trial is the foreground work, and the command " +
                     "returns only once it has ended.", asJson);
@@ -1228,7 +1241,7 @@ try
             if (flags.ContainsKey("wait") && ParseWaitTimeout(flags,
                 "Usage: motif trial --project <fwdata> <proposalId> [--scope <name>] " +
                 "[--words <file>|--all-words] [--touched|--no-touched] [--siblings --corpus-types <file> [--siblings-max <n>] [--siblings-pattern <regex>]|--no-siblings] [--no-base-sample] " +
-                "--wait [--wait-terminal] [--wait-timeout-ms <ms>] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--cost-top <n>] [--verbose] [--json]", asJson, out trialWaitTimeout) is { } trialUsage)
+                "--wait [--wait-terminal] [--wait-timeout-ms <ms>] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--cost-top <n>] [--verbose] [--json]", asJson, out trialWaitTimeout) is { } trialUsage)
                 return trialUsage;
             var siblingsRequest = TrialSiblingsCli.Read(flags, out var siblingsRefusal);
             if (siblingsRefusal is not null)
@@ -1248,7 +1261,7 @@ try
                         Words: trialWords, AllWords: flags.ContainsKey("all-words"),
                         NoBackground: flags.ContainsKey("no-background"),
                         NoBaseSample: flags.ContainsKey("no-base-sample"))
-                    { ReviewSetIds = reviewSets, ExpectedLosses = expectedLosses, ExpectedGoldDoubled = expectedGoldDoubled, Touched = flags.ContainsKey("touched"), NoTouched = flags.ContainsKey("no-touched"), Siblings = siblingsRequest },
+                    { ReviewSetIds = reviewSets, ExpectedLosses = expectedLosses, ExpectedGoldDoubled = expectedGoldDoubled, ExpectedCapped = expectedCapped, Touched = flags.ContainsKey("touched"), NoTouched = flags.ContainsKey("no-touched"), Siblings = siblingsRequest },
                     ResolveRoot(), null, BaselineMode.BestEffort, cancellationToken,
                     // A waiting Trial needs a runner; once admitted its cold start overlaps the pre-queue work.
                     onAdmitted: flags.ContainsKey("wait") ? () => startRunner(trialProject, trialWarnings) : null);
@@ -1308,10 +1321,10 @@ try
 
         case "apply":
             // Declared sets live on the gate Trial; a flag that repeated them here is refused.
-            if (new[] { "expect-loss", "expect-gold-doubled", "expect-gold-lost", "expect-retired", "expect-added", "max-doubled", "max-doubled-frac" }
+            if (new[] { "expect-loss", "expect-gold-doubled", "expect-capped", "expect-gold-lost", "expect-retired", "expect-added", "max-doubled", "max-doubled-frac" }
                     .FirstOrDefault(flags.ContainsKey) is { } removedApplyFlag)
                 return Usage($"apply takes no --{removedApplyFlag}: Apply uses the sets declared on its gate Trial. Declare on the Trial: " +
-                    "'motif trial ... --wait --expect-loss <file> --expect-gold-doubled <file>', or afterwards 'motif proposal trial --project <fwdata> <proposalId> " +
+                    "'motif trial ... --wait --expect-loss <file> --expect-gold-doubled <file> --expect-capped <file>', or afterwards 'motif proposal trial --project <fwdata> <proposalId> " +
                     "--refresh-report --expect-loss <file>', then run apply again.", asJson);
             var applyAttribution = ApplyAttributionFromFlags(flags, environment);
             var applyNoBackground = flags.ContainsKey("no-background");

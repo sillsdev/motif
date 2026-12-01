@@ -1110,7 +1110,7 @@ internal static class GeneratedArtifactReferences
                 {
                     RequireObjectShape(json, "Trial job input",
                         ["proposalJson", "scope", "words", "allWords", "prerequisites", "limits",
-                            "baselineAssessmentIds", "negativeWords", "expectedLosses", "expectedGoldDoubled", "wordList", "reviewInputs", "reviewBaselines", "reviewBeforeStopCode", "reviewBeforePartial", "reviewRevision", "reviewCounterSemantics"], ["proposalJson", "scope"]);
+                            "baselineAssessmentIds", "negativeWords", "expectedLosses", "expectedGoldDoubled", "expectedCapped", "wordList", "reviewInputs", "reviewBaselines", "reviewBeforeStopCode", "reviewBeforePartial", "reviewRevision", "reviewCounterSemantics"], ["proposalJson", "scope"]);
                     var input = JsonSerializer.Deserialize<TrialJobInput>(json, StrictJsonOptions)
                         ?? throw new InvalidDataException("The Trial input is null.");
                     if (string.IsNullOrWhiteSpace(input.ProposalJson) ||
