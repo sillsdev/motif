@@ -116,12 +116,13 @@ public sealed class FakePanGlossSurfaceTests
     public void FakeHelpListsTheReleasedFstStrategies()
     {
         var start = new ProcessStartInfo(FakeParser.ExecutablePath);
+        start.ArgumentList.Add("fst-verify");
         start.ArgumentList.Add("--help");
         var result = ToolProcess.Run(start);
-        Assert.Equal(1, result.ExitCode);
-        Assert.Contains("surface-enum", result.Error);
-        Assert.Contains("factored", result.Error);
-        Assert.Contains("auto", result.Error);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("surface-enum", result.Output);
+        Assert.Contains("factored", result.Output);
+        Assert.Contains("auto", result.Output);
     }
 
     [Fact]
