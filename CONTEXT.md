@@ -924,9 +924,9 @@ _Avoid_: wire protocol, worker protocol, endpoint, RPC
 **MCP server**:
 The `motif mcp` process through which an AI assistant reaches Motif's typed commands as tools. It is the
 Motif API presented as Model Context Protocol tools, not a second API: every tool is a catalogued command,
-each tool names its project by Known project name or recorded path, and the server offers only
-assistant-eligible commands (Apply is never one). It is how Consultant mode
-works; Autonomous mode uses the CLI instead.
+each tool names its project by Known project name or recorded path, and the server offers
+the same operations as the CLI, Apply included; only unattended Autonomous Apply stays
+outside it (owner decision, 2026-12-01). It is how Consultant mode works; Autonomous mode usually uses the CLI.
 _Avoid_: agent server, AI endpoint, Motif service
 
 **Consultant mode**:
