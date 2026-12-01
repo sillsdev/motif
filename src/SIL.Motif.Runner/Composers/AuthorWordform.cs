@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using SIL.LCModel;
@@ -77,12 +76,6 @@ public static class AuthorWordformComposer
         ];
     }
 
-    private static CanonicalId Derive(string role, string first, string second)
-    {
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes($"motif/{role}\n{first}\n{second}"));
-        var bytes = hash[..16];
-        bytes[7] = (byte)((bytes[7] & 0x0F) | 0x80);
-        bytes[8] = (byte)((bytes[8] & 0x3F) | 0x80);
-        return CanonicalId.FromGuid(new Guid(bytes));
-    }
+    private static CanonicalId Derive(string role, string first, string second) =>
+        DerivedIdentity.Derive(role, first, second);
 }

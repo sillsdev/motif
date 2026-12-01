@@ -1,0 +1,144 @@
+using System.Text.Json;
+using SIL.LCModel;
+using SIL.LCModel.Core.Text;
+using SIL.LCModel.DomainServices;
+using SIL.LCModel.Infrastructure;
+using SIL.Motif.Commands;
+using SIL.Motif.Commands.Store;
+using SIL.Motif.Contract.Canonicalization;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Parsing;
+using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Runner.Operations;
+using SIL.Motif.Tests.TestFixtures;
+using SIL.Motif.Worker.Store;
+using Xunit;
+
+namespace SIL.Motif.Tests.Commands;
+
+/// <summary>An authored Text and a misspelling decision replay to the same operations on any copy of a project.</summary>
+[Collection(LcmCacheParallelCollections.Group2)]
+public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
+{
+    private const string Version = "0.1.0";
+    private const string TextVerb = "compose-author-text";
+    private const string DecisionVerb = "compose-edit-analysis-decision";
+
+    [Fact]
+    public void TheSameTextComposedOnTwoCopiesGivesTheSameOperationsAndDigest()
+    {
+        var (first, ws) = Prepare();
+        var (second, _) = Prepare();
+        var stored = new List<IReadOnlyList<OperationEnvelope>>();
+        var digests = new List<string>();
+        foreach (var path in new[] { first, second })
+        {
+            Assert.True(ProposalCommands.New(new(path, Version, "replay", "Synthetic replay")).Succeeded);
+            var result = Compose(path, "replay", TextVerb, Text(ws, "Title", "novaform kitu", "novaform"));
+            Assert.True(result.Succeeded, result.Refusal?.Message);
+            stored.Add(Envelopes(path, "replay"));
+            digests.Add(IntentDigest.Compute(LoadProposal(path, "replay")));
+        }
+
+        Assert.Equal(3, stored[0].Count);
+        Assert.Equal(stored[0].Select(Describe), stored[1].Select(Describe));
+        Assert.Equal(digests[0], digests[1]);
+    }
+
+    [Fact]
+    public void ADifferentTextOrTitleGetsDifferentIdentitiesSoTwoTextsMayShareATitle()
+    {
+        var (path, ws) = Prepare();
+        Assert.True(ProposalCommands.New(new(path, Version, "distinct", "Synthetic distinct")).Succeeded);
+        Assert.True(Compose(path, "distinct", TextVerb, Text(ws, "Title", "novaform kitu", "one note")).Succeeded);
+        Assert.True(Compose(path, "distinct", TextVerb, Text(ws, "Title", "novaform kitu", "another note")).Succeeded);
+        Assert.True(Compose(path, "distinct", TextVerb, Text(ws, "Other title", "novaform kitu", "one note")).Succeeded);
+
+        var creations = Envelopes(path, "distinct").Where(operation => operation.Kind == LangProjectTextsOperationKinds.Create).ToArray();
+        Assert.Equal(3, creations.Length);
+        Assert.Equal(3, creations.Select(operation => operation.EntityId).Distinct().Count());
+        Assert.Equal(3, creations.Select(operation => operation.OperationId).Distinct().Count());
+        var all = Envelopes(path, "distinct");
+        Assert.Equal(all.Count, all.Select(operation => operation.OperationId).Distinct().Count());
+    }
+
+    [Fact]
+    public void ComposingATextTheDraftOrTheProjectAlreadyHoldsStagesNothingMore()
+    {
+        var (path, ws) = Prepare();
+        const string draft = "twice";
+        Assert.True(ProposalCommands.New(new(path, Version, draft, "Synthetic twice")).Succeeded);
+        var intent = Text(ws, "Title", "novaform kitu", "a note");
+        Assert.True(Compose(path, draft, TextVerb, intent).Succeeded);
+        var before = Envelopes(path, draft).Select(Describe).ToArray();
+
+        var again = Compose(path, draft, TextVerb, intent);
+
+        Assert.True(again.Succeeded, again.Refusal?.Message);
+        Assert.Equal(before, Envelopes(path, draft).Select(Describe));
+        Assert.Equal(before.Length, Envelopes(path, draft).Select(operation => operation.OperationId).Distinct().Count());
+    }
+
+    [Fact]
+    public void AWordformThenATextUsingItThenAMisspellingDecisionReplayWithoutRenumbering()
+    {
+        var (first, ws) = Prepare();
+        var (second, _) = Prepare();
+        var stored = new List<IReadOnlyList<OperationEnvelope>>();
+        var digests = new List<string>();
+        foreach (var path in new[] { first, second })
+        {
+            Assert.True(ProposalCommands.New(new(path, Version, "whole", "Synthetic whole")).Succeeded);
+            Assert.True(Compose(path, "whole", "compose-author-wordform", new { form = "novaform", writingSystem = ws }).Succeeded);
+            var text = Compose(path, "whole", TextVerb, Text(ws, "Title", "novaform kitu", "a note"));
+            Assert.True(text.Succeeded, text.Refusal?.Message);
+            var marked = Compose(path, "whole", DecisionVerb, new
+            {
+                decision = "misspelled", wordform = $"lookup:wordform:novaform|{ws}",
+                intendedForm = new { form = "novoform", writingSystem = ws }, note = "typo",
+            });
+            Assert.True(marked.Succeeded, marked.Refusal?.Message);
+            stored.Add(Envelopes(path, "whole"));
+            digests.Add(IntentDigest.Compute(LoadProposal(path, "whole")));
+        }
+
+        var wordformCreations = stored[0].Where(operation => operation.Kind == LangProjectWordformsOperationKinds.Create).ToArray();
+        Assert.Equal(2, wordformCreations.Length);
+        Assert.Contains(stored[0], operation => operation.Kind == WfiWordformSpellingStatusOperationKinds.SetSpellingStatus);
+        Assert.Equal(stored[0].Select(Describe), stored[1].Select(Describe));
+        Assert.Equal(digests[0], digests[1]);
+    }
+
+    private static string Describe(OperationEnvelope operation) =>
+        $"{operation.OperationId.Value}|{operation.Kind}|{operation.EntityId?.Value}|{operation.Target?.Value}|{operation.After?.GetRawText()}";
+
+    private static object Text(string ws, string title, string baseline, string note) => new
+    {
+        title, ws,
+        paragraphs = new[] { new { segments = new object[] { new { text = baseline, notes = new[] { note } } } } },
+    };
+
+    private (string Path, string Ws) Prepare()
+    {
+        using var cache = pristine.NewScratch();
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            cache.ServiceLocator.GetInstance<IWfiWordformFactory>().Create(TsStringUtils.MakeString("sita", cache.DefaultVernWs)));
+        new FwDataProjectLoader().Save(cache);
+        return (cache.ProjectId.Path, cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id);
+    }
+
+    private static CommandOutcome<ComposedBatchResponse> Compose(string path, string draft, string verb, object intent) =>
+        ProposalCommands.ComposeBatch(new(path, Version, draft,
+            JsonSerializer.Serialize(new { intents = new object[] { new { verb, intent } } })));
+
+    private static Proposal LoadProposal(string path, string name)
+    {
+        using var database = ProjectMotifDatabase.Open(path);
+        var document = ProposalCommands.DeserializeDraft(new ProposalRepository(database).GetDraft(name).ProposalJson!);
+        return ProposalJsonParser.Parse(ProposalCommands.BuildProposalJson(document));
+    }
+
+    private static IReadOnlyList<OperationEnvelope> Envelopes(string path, string name) => LoadProposal(path, name).Operations;
+}

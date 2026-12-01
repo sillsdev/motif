@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.LCModel.Core.Text;
@@ -18,23 +19,35 @@ public static class AuthorTextComposer
     private const string ConstructName = "AuthorText";
     private const string Rationale = "Authored by the AuthorText composer.";
 
+    /// <summary>
+    /// The identity of the Text this intent authors. It is derived from the title, writing systems, and every paragraph,
+    /// segment and annotation, so two Texts with one title but different content stay distinct and the same intent
+    /// names the same Text on a scratch copy and on the live project.
+    /// </summary>
+    public static CanonicalId IdentityOf(string writingSystemTag, string analysisWritingSystemTag, AuthorTextIntent intent) =>
+        DerivedIdentity.Derive("text", JsonSerializer.Serialize(new { ws = writingSystemTag, analysisWs = analysisWritingSystemTag }),
+            JsonSerializer.Serialize(new { intent.Title, intent.Paragraphs }));
+
+    /// <summary>Returns the wordform creations and the Text creation, or nothing when the project already holds this Text.</summary>
     /// <param name="cache">The project whose writing systems and existing forms determine tokenization and reuse.</param>
     /// <param name="scratch">A disposable copy with the same wordforms and writing-system definitions.</param>
     /// <param name="intent">The authored text and annotations.</param>
-    /// <param name="mintId">Overrides identity minting for deterministic callers.</param>
-    public static IReadOnlyList<OperationEnvelope> Build(
-        LcmCache cache, LcmCache scratch, AuthorTextIntent intent, Func<CanonicalId>? mintId = null)
+    public static IReadOnlyList<OperationEnvelope> Build(LcmCache cache, LcmCache scratch, AuthorTextIntent intent)
     {
         ArgumentNullException.ThrowIfNull(cache);
         ArgumentNullException.ThrowIfNull(scratch);
         if (ReferenceEquals(cache, scratch)) throw new ArgumentException("The parsing cache must be disposable.", nameof(scratch));
         ArgumentNullException.ThrowIfNull(intent);
-        var mint = mintId ?? (() => CanonicalId.Mint());
         var ws = cache.WritingSystemFactory.GetWsFromStr(intent.WritingSystem);
         if (ws == 0) throw new InvalidOperationException($"'{ConstructName}': writing system '{intent.WritingSystem}' is not known to this project.");
         var analysisWs = intent.AnalysisWritingSystem ?? cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
         if (!cache.ServiceLocator.WritingSystems.AnalysisWritingSystems.Any(system => system.Id == analysisWs))
             throw new InvalidOperationException($"'{ConstructName}': '{analysisWs}' is not an analysis writing system of this project.");
+        var writingSystemTag = cache.ServiceLocator.WritingSystemManager.Get(ws).Id;
+        var textId = IdentityOf(writingSystemTag, analysisWs, intent);
+        var objects = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
+        // The identity covers the whole intent, so an object already held under it is this same Text.
+        if (objects.IsValidObjectId(textId.ToGuid())) return [];
         var project = CanonicalId.FromGuid(cache.LangProject.Guid);
         var repository = cache.ServiceLocator.GetInstance<IWfiWordformRepository>();
         var wordforms = new Dictionary<string, CanonicalId>(StringComparer.Ordinal);
@@ -44,9 +57,12 @@ public static class AuthorTextComposer
             if (wordforms.TryGetValue(form, out var known)) return known;
             if (repository.TryGetObject(TsStringUtils.MakeString(form, ws), out var existing))
                 return wordforms[form] = CanonicalId.FromGuid(existing.Guid);
-            var id = mint();
+            var id = AuthorWordformComposer.IdentityOf(writingSystemTag, form);
+            if (objects.IsValidObjectId(id.ToGuid()))
+                throw new InvalidOperationException($"'{ConstructName}': the identity for a new word is already held by a wordform whose form was changed; " +
+                    "restore or rename that wordform first.");
             wordforms[form] = id;
-            creates.Add(new OperationEnvelope(mint(), LangProjectWordformsOperationKinds.Create, id, project,
+            creates.Add(new OperationEnvelope(AuthorWordformComposer.OperationIdOf(id), LangProjectWordformsOperationKinds.Create, id, project,
                 JsonSerializer.SerializeToElement(new { ws = intent.WritingSystem, text = form }), rationale: Rationale));
             return id;
         }
@@ -94,20 +110,26 @@ public static class AuthorTextComposer
                 }
                 offset += authored.Text.Length + 1;
             }
+            var paragraphId = DerivedIdentity.Derive("text-paragraph", textId.Value, paragraphIndex.ToString(CultureInfo.InvariantCulture));
             return new
             {
-                id = mint().Value, ws = intent.WritingSystem, text = baseline,
-                segments = parsed[paragraphIndex].SegmentsOS.Select(segment =>
+                id = paragraphId.Value, ws = intent.WritingSystem, text = baseline,
+                segments = parsed[paragraphIndex].SegmentsOS.Select((segment, segmentIndex) =>
                 {
+                    var segmentId = DerivedIdentity.Derive("text-segment", paragraphId.Value, segmentIndex.ToString(CultureInfo.InvariantCulture));
                     annotations.TryGetValue(segment.BeginOffset, out var annotation);
                     return new
                     {
-                        id = mint().Value, beginOffset = segment.BeginOffset,
+                        id = segmentId.Value, beginOffset = segment.BeginOffset,
                         words = segment.AnalysesRS.Where(item => item.Wordform is not null)
                             .Select(item => Word(item.Wordform.Form.get_String(scratchWs).Text).Value).ToArray(),
                         freeTranslation = annotation?.FreeTranslation,
                         literalTranslation = annotation?.LiteralTranslation,
-                        notes = annotation?.Notes?.Select(note => new { id = mint().Value, text = note }).ToArray(),
+                        notes = annotation?.Notes?.Select((note, noteIndex) => new
+                        {
+                            id = DerivedIdentity.Derive("text-note", segmentId.Value, noteIndex.ToString(CultureInfo.InvariantCulture)).Value,
+                            text = note,
+                        }).ToArray(),
                     };
                 }).ToArray(),
             };
@@ -115,11 +137,11 @@ public static class AuthorTextComposer
         var after = JsonSerializer.SerializeToElement(new
         {
             name = new { ws = intent.WritingSystem, text = intent.Title }, analysisWs,
-            contents = mint().Value, paragraphs,
+            contents = DerivedIdentity.Derive("text-contents", textId.Value, "").Value, paragraphs,
         }, new JsonSerializerOptions { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull });
         LangProjectTextsCreatePayload.Parse(after);
         foreach (var create in creates) LangProjectWordformsCreatePayload.Parse(create.After!.Value);
-        var createText = new OperationEnvelope(mint(), LangProjectTextsOperationKinds.Create, mint(), project, after,
+        var createText = new OperationEnvelope(DerivedIdentity.Derive("text-create-operation", textId.Value, ""), LangProjectTextsOperationKinds.Create, textId, project, after,
             dependsOn: creates.Select(create => new OperationDependency(create.OperationId)).ToArray(), rationale: Rationale);
         return [.. creates, createText];
     }

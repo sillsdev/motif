@@ -1,5 +1,4 @@
 using SIL.LCModel;
-using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Runner.Composers;
 
@@ -9,8 +8,7 @@ namespace SIL.Motif.Host.LcmUtils;
 public static class AuthorTextDraftBuilder
 {
     /// <summary>Runs the full paragraph parser without changing or saving the live project.</summary>
-    public static IReadOnlyList<OperationEnvelope> Build(LcmCache cache, AuthorTextIntent intent,
-        Func<CanonicalId>? mintId = null)
+    public static IReadOnlyList<OperationEnvelope> Build(LcmCache cache, AuthorTextIntent intent)
     {
         using var scratch = new ScratchCacheFactory().CreateInMemoryCopy(cache);
         foreach (var source in cache.ServiceLocator.WritingSystems.AllWritingSystems)
@@ -24,6 +22,6 @@ public static class AuthorTextDraftBuilder
             scratch.ServiceLocator.WritingSystemManager.GetOrSet(requested.Id, out var destination);
             destination.Copy(requested);
         }
-        return AuthorTextComposer.Build(cache, scratch, intent, mintId);
+        return AuthorTextComposer.Build(cache, scratch, intent);
     }
 }
