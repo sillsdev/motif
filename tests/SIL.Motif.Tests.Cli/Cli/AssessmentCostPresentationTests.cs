@@ -31,7 +31,10 @@ public sealed class AssessmentCostPresentationTests
         var detail = AssessSummary.Page(response, 0, 10, detailed: true).ToJsonString();
         foreach (var output in new[] { full, detail })
         {
-            Assert.DoesNotContain("parserWork", output, StringComparison.OrdinalIgnoreCase);
+            // The work limit is a setting, not a measured cost; only that property is exempt.
+            var measured = System.Text.Json.Nodes.JsonNode.Parse(output)!.AsObject();
+            measured.Remove("perWordParserWorkLimit");
+            Assert.DoesNotContain("parserWork", measured.ToJsonString(), StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("elapsedMs", output, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("attempts", output, StringComparison.OrdinalIgnoreCase);
             Assert.Contains("costComparison", output, StringComparison.Ordinal);

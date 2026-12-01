@@ -4,6 +4,7 @@ using System.Text.Json;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Query.Corpus;
+using SIL.Motif.Contract.Review;
 using SIL.Motif.Contract.Query.Readings;
 using SIL.Motif.Contract.Responses;
 
@@ -100,12 +101,13 @@ internal static class ApprovedReadingsComparison
         var tokens = rows.Sum(row => row.Tokens);
         var allKept = rows.Where(row => row.AllApprovedKept == true).Sum(row => row.Tokens);
         var clean = rows.Where(row => row.AllApprovedKept == true && row.NoExtras == true).Sum(row => row.Tokens);
+        var withExtras = rows.Where(row => row.AllApprovedKept == true && CompetingParse.Gains(0, row.Extra.Count)).ToArray();
         var incompleteRows = rows.Where(row => row.AllApprovedKept is null).ToArray();
         var inCorpusWords = rows.Count(row => row.InCorpus);
         double? Share(long part) => tokens == 0 ? null : (double)part / tokens;
         return new ApprovedReport(complete, new ApprovedTotals(rows.Count, inCorpusWords, rows.Count - inCorpusWords, content.WordsWithoutApprovedReading, approved.Values.Sum(list => list.Count),
             rows.Sum(row => row.Kept.Count), rows.Where(row => row.AllApprovedKept is not null).Sum(row => row.Missing.Count), rows.Where(row => row.AllApprovedKept is not null).Sum(row => row.Extra.Count),
             incompleteRows.Length, incompleteRows.Sum(row => row.Tokens), tokens, allKept, clean,
-            Share(clean), Share(allKept)), rows);
+            Share(clean), Share(allKept), withExtras.Length, withExtras.Sum(row => row.Tokens)), rows);
     }
 }

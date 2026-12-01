@@ -29,7 +29,7 @@ public static class AssessSummary
             response.InvocationId, response.SelectionDescriptor, response.Counts, response.InputWords, response.LowercaseWords,
             response.Measurements,
             response.TimingOverrideAssessmentIds, response.CompletionSummary, response.CorrectnessStatus,
-            response.GrammarWarnings, response.ObjectTimingNote,
+            response.GrammarWarnings, response.ObjectTimingNote, response.PerWordTimeLimitMs, response.PerWordParserWorkLimit,
         })!.AsObject();
         result["words"] = DetailedWords(response.Words);
         result["costComparison"] = new JsonObject { ["state"] = "unavailable", ["reason"] = "No paired Assessment was selected." };
@@ -59,6 +59,8 @@ public static class AssessSummary
             ?? response.AssessmentIds.FirstOrDefault();
         var page = Build(measured, response.Words, response.InvocationId, offset, limit, detailed);
         if (Scope(response) is { } scope) page["scope"] = scope;
+        if (response.PerWordTimeLimitMs is { } timeLimitMs) page["perWordTimeLimitMs"] = timeLimitMs;
+        page["perWordParserWorkLimit"] = ProjectionJson.ToNode(response.PerWordParserWorkLimit);
         return page;
     }
 
