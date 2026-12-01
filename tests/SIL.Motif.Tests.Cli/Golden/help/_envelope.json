@@ -557,6 +557,12 @@
           "helpTopic": "motif help query pairs"
         },
         {
+          "name": "query timing",
+          "summary": "Reads timing evidence for an Assessment, optionally narrowed to words or grouped by kind or rule.",
+          "gate": "Released",
+          "helpTopic": "motif help query timing"
+        },
+        {
           "name": "query values",
           "summary": "Lists the natural-class and phonological-feature names of a project\u0027s Baseline (--project) or of...",
           "gate": "Released",

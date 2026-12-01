@@ -21,4 +21,4 @@ The command lists available Report kinds. Add `--json` for a structured list tha
 ## Related commands
 
 - [Read an Assessment report](cmd:report) runs one of the listed kinds.
-- [Inspect parse timing](cmd:timing) reads recorded timing evidence directly.
+- [Inspect parse timing](cmd:query%20timing) reads recorded timing evidence directly.

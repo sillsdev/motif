@@ -255,7 +255,7 @@ public sealed class AssessRoundTripArgvTests : IDisposable
         Assert.NotEmpty(response.AssessmentIds);
 
         var timingResult = await CliInProcess.RunAsync(_workerRoot, null, false,
-            "timing", "--project", project, "--json");
+            "query", "timing", "--project", project, "--json");
         Assert.True(timingResult.ExitCode == 0, timingResult.FailureDetails);
         var timing = ProjectionJson.Deserialize<TimingResponse>(timingResult.Output)!;
         Assert.Contains(timing.AssessmentId, response.AssessmentIds);
@@ -328,14 +328,14 @@ public sealed class AssessRoundTripArgvTests : IDisposable
         var replacementId = Assert.Single(replacementResponse.Words).Origin!.AssessmentId;
         Assert.NotEqual(baseId, replacementId);
         var timingResult = CliInProcess.Run(_workerRoot, null, false,
-            "timing", "--project", project, "--json");
+            "query", "timing", "--project", project, "--json");
         Assert.True(timingResult.ExitCode == 0, timingResult.FailureDetails);
         var timing = ProjectionJson.Deserialize<TimingResponse>(timingResult.Output)!;
         Assert.Equal(baseId, timing.AssessmentId);
         Assert.Equal(replacementId, timing.Words.Single(word => word.Word == "motifa").Origin!.AssessmentId);
         Assert.Equal(baseId, timing.Words.Single(word => word.Word == "motifb").Origin!.AssessmentId);
         var history = CliInProcess.Run(_workerRoot, null, false,
-            "timing", "--project", project, "--assessment", baseId, "--json");
+            "query", "timing", "--project", project, "--assessment", baseId, "--json");
         Assert.True(history.ExitCode == 0, history.FailureDetails);
         Assert.All(ProjectionJson.Deserialize<TimingResponse>(history.Output)!.Words,
             word => Assert.Equal(baseId, word.Origin!.AssessmentId));
