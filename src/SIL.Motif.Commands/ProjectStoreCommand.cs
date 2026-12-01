@@ -89,7 +89,7 @@ public static class ProjectStoreCommand
         }
     }
 
-    private sealed record ActiveStore(string FullFwDataPath, Version WorkerVersion, MotifDatabase Database, ProjectLocator Project)
+    private sealed record ActiveStore(string FullFwDataPath, Version WorkerVersion, TimeProvider? Clock, MotifDatabase Database, ProjectLocator Project)
     {
         // Set before the owner disposes the store; a late task still sees the entry.
         private volatile bool _closed;
@@ -102,13 +102,14 @@ public static class ProjectStoreCommand
     private static readonly AsyncLocal<ActiveStore?> Active = new();
 
     // Why a run opened its own store, for the pre-queue receipt.
-    private static string OpenReason(bool plain, bool share, bool retain, TimeSpan? patience, ProjectLocator project,
-        string productVersion) =>
-        (!plain ? retain ? "retained session" : patience is not null ? "custom patience" : "custom clock"
+    private static string OpenReason(bool plain, bool share, bool retain, ProjectLocator project,
+        string productVersion, TimeProvider? clock) =>
+        (!plain ? retain ? "retained session" : "custom patience"
             : Active.Value is not { } active ? share ? "outermost run" : "no enclosing shared run"
             : active.Closed ? "enclosing run closed"
             : !string.Equals(active.FullFwDataPath, project.FullFwDataPath, StringComparison.Ordinal) ? "another project"
             : active.WorkerVersion != ParseVersion(productVersion) ? "other worker version"
+            : !ReferenceEquals(active.Clock, clock) ? "other clock"
             : "unexplained") + " (thread " + Environment.CurrentManagedThreadId + ")";
     private static readonly AsyncLocal<OpenTally?> Tally = new();
 
@@ -234,10 +235,12 @@ public static class ProjectStoreCommand
         var project = located.Value!;
 
         // An enclosing shared run for this project and version already holds the store; its owner disposes it.
-        var plain = !retainDatabase && ownershipPatience is null && timeProvider is null;
+        var plain = !retainDatabase && ownershipPatience is null;
+        // The system clock is the default clock, so naming it changes nothing.
+        var clock = ReferenceEquals(timeProvider, TimeProvider.System) ? null : timeProvider;
         if (plain && Active.Value is { Closed: false } active &&
             string.Equals(active.FullFwDataPath, project.FullFwDataPath, StringComparison.Ordinal) &&
-            active.WorkerVersion == ParseVersion(productVersion))
+            active.WorkerVersion == ParseVersion(productVersion) && ReferenceEquals(active.Clock, clock))
         {
             Tally.Value?.Shared();
             return RunOperation(fwDataPath, () => act(active.Database, active.Project));
@@ -250,7 +253,7 @@ public static class ProjectStoreCommand
         {
             database = catalog.OpenOwned(project, ownershipPatience, timeProvider);
             Tally.Value?.Opened(System.Diagnostics.Stopwatch.GetTimestamp() - openStarted,
-                OpenReason(plain, share, retainDatabase, ownershipPatience, project, productVersion));
+                OpenReason(plain, share, retainDatabase, project, productVersion, clock));
         }
         catch (MotifStoreLockException exception)
         {
@@ -287,7 +290,7 @@ public static class ProjectStoreCommand
         var transferred = false;
         var enclosing = Active.Value;
         var published = share && plain
-            ? new ActiveStore(project.FullFwDataPath, ParseVersion(productVersion), database, project) : null;
+            ? new ActiveStore(project.FullFwDataPath, ParseVersion(productVersion), clock, database, project) : null;
         if (published is not null) Active.Value = published;
         try
         {

@@ -88,6 +88,36 @@ public sealed class TrialPrequeueStoreOpensTests : IDisposable
     }
 
     [Fact]
+    public void ARunNamingTheSystemClockSharesTheStoreAndAnotherClockOpensItsOwn()
+    {
+        MotifDatabase? outer = null, system = null, other = null;
+        var result = ProjectStoreCommand.RunShared(_project.FwDataPath, ProductVersion, (database, _) =>
+        {
+            outer = database;
+            var named = ProjectStoreCommand.Run(_project.FwDataPath, ProductVersion, (nested, _) =>
+            {
+                system = nested;
+                return CommandOutcome<object>.Success(new object());
+            }, timeProvider: TimeProvider.System);
+            Assert.True(named.Succeeded, named.Refusal?.Message);
+            return ProjectStoreCommand.Run(_project.FwDataPath, ProductVersion, (nested, _) =>
+            {
+                other = nested;
+                return CommandOutcome<object>.Success(new object());
+            }, timeProvider: new FixedClock());
+        });
+
+        Assert.True(result.Succeeded, result.Refusal?.Message);
+        Assert.Same(outer, system);
+        Assert.NotNull(other);
+        Assert.NotSame(outer, other);
+    }
+
+    private sealed class FixedClock : TimeProvider
+    {
+    }
+
+    [Fact]
     public void ARunAfterTheSharedRunHasEndedNeverTouchesItsClosedStore()
     {
         MotifDatabase? outer = null;
