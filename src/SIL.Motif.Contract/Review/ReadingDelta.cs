@@ -93,10 +93,11 @@ public static class ReadingDeltaGroupings
 /// <param name="Label">The entry's headword or the slot's name, or null when the Baseline could not name it.</param>
 /// <param name="Retired">Reading copies retired that name this cause.</param>
 /// <param name="Added">Reading copies added that name this cause.</param>
+/// <param name="SenseChanged">Reading copies that changed only in sense resolution and name this cause.</param>
 /// <param name="Words">The distinct words those copies belong to.</param>
 /// <param name="Tokens">The Baseline's occurrences of those words; zero when the Baseline holds none.</param>
 /// <param name="SampleWords">Up to five of the words, the most frequent first.</param>
-public sealed record ReadingDeltaGroup(string Key, string? Label, long Retired, long Added, long Words, long Tokens,
+public sealed record ReadingDeltaGroup(string Key, string? Label, long Retired, long Added, long SenseChanged, long Words, long Tokens,
     IReadOnlyList<string> SampleWords);
 
 /// <summary>A page of cause groups, ordered by tokens then key.</summary>
@@ -127,7 +128,8 @@ public sealed record ReadingDeltaClass(string Class, long Total, IReadOnlyList<R
 /// <param name="AddedReadings">Reading copies added across every measured form, not counting those of a sense change.</param>
 /// <param name="Unmeasured">Forms left out because a side did not finish or a Reading has no complete identity.</param>
 /// <param name="SenseChanged">Reading pairs that share entry, MSA and allomorph and differ only in sense resolution,
-/// as when a form that resolved to one sense now has several candidates. Each pair is one change, not a loss and a gain,
+/// as when a form that resolved to one sense now lists it among several candidates. A swap or narrowing that loses the
+/// before sense is not paired. Each pair is one change, not a loss and a gain,
 /// and is counted in neither the retired and added counts nor the manifests.</param>
 public sealed record ReadingDeltaCounts(long Measured, long ParsedBefore, long Lost, long Gained, long Changed,
     long Doubled, long RejectedNegatives, long RetiredReadings, long AddedReadings, long Unmeasured, long SenseChanged)
@@ -269,7 +271,7 @@ public static class ReadingDeltaBuilder
             : form)];
     }
 
-    // Pairs retired and added copies of equal sense-free identity one to one, removing them from both.
+    // Pairs a retired copy with an added one that keeps every sense it had, one to one, removing them from both.
     private static List<(ReadingSignature Before, ReadingSignature After, long Count)> PairSenseChanges(
         Dictionary<string, (ReadingSignature Signature, long Count)> retired,
         Dictionary<string, (ReadingSignature Signature, long Count)> added)
@@ -279,7 +281,8 @@ public static class ReadingDeltaBuilder
         {
             var left = old.Count;
             var key = old.Signature.SenseFree().Id;
-            foreach (var candidate in added.Values.Where(item => item.Signature.SenseFree().Id == key)
+            foreach (var candidate in added.Values.Where(item => item.Signature.SenseFree().Id == key &&
+                    SensesKept(old.Signature, item.Signature))
                 .OrderBy(item => item.Signature.Id, StringComparer.Ordinal).ToArray())
             {
                 if (left == 0) break;
@@ -291,6 +294,19 @@ public static class ReadingDeltaBuilder
             Take(retired, old.Signature.Id, old.Count - left);
         }
         return pairs;
+    }
+
+    // Each sense the before side resolves or lists is still resolved or listed after.
+    private static bool SensesKept(ReadingSignature before, ReadingSignature after)
+    {
+        if (before.SenseFree() != after.SenseFree()) return false;
+        for (var index = 0; index < before.Morphemes.Length; index++)
+        {
+            var kept = after.Morphemes[index];
+            var listed = before.Morphemes[index].SenseId is { } sense ? [sense] : before.Morphemes[index].SenseCandidates;
+            if (listed.Any(item => kept.SenseId != item && !kept.SenseCandidates.Contains(item, StringComparer.Ordinal))) return false;
+        }
+        return true;
     }
 
     private static void Take(Dictionary<string, (ReadingSignature Signature, long Count)> readings, string id, long count)

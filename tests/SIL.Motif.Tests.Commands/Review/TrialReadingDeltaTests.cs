@@ -116,6 +116,44 @@ public sealed partial class TrialReadingDeltaTests
         Assert.Equal(Sig(2).Id, row.Added.Single().Id);
     }
 
+    private static ReadingSignature CandidatesSig(int number, params int[] senses) => new([new ReadingMorpheme(Id(number), null,
+        [.. senses.Select(Id)], ReadingSenseStatus.Ambiguous, Id(number + 100), Id(number + 200), null, true, null,
+        [new ReadingFeatureValue(ReadingFeatureRole.Inflection, [Id(7)], [Id(9), Id(8)])])]);
+
+    [Theory]
+    [InlineData("regression", false)]
+    [InlineData("regression", true)]
+    [InlineData("control", false)]
+    public void ALostSenseOnAGoldOrControlWordStaysRetiredPlusAddedAndFailsTheGate(string role, bool narrowing)
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        DeclareGate(fixture.Project, ("set", role, ["word"]));
+        var before = narrowing ? CandidatesSig(1, 900001, 900002) : SenseSig(1, 900001);
+        var after = SenseSig(1, narrowing ? 900002 : 900003);
+        var proposal = Publish(fixture.Project, new ProposalCompareExports.FormSpec("word", [], [])
+            { BeforeSignatures = [before], AfterSignatures = [after] });
+
+        var delta = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), CapsOnly).Value!;
+
+        Assert.Equal(0, delta.Counts.SenseChanged);
+        Assert.Equal((1, 1), (delta.Counts.RetiredReadings, delta.Counts.AddedReadings));
+        Assert.NotEqual(ReadingExpectationStates.Green, delta.Expectations!.State);
+    }
+
+    [Fact]
+    public void ASenseThatBecomesOneOfSeveralCandidatesIsPairedAndKeptSenseGoldStaysGreen()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        DeclareGate(fixture.Project, ("set", "regression", ["word"]));
+        var proposal = Publish(fixture.Project, new ProposalCompareExports.FormSpec("word", [], [])
+            { BeforeSignatures = [SenseSig(1, 900001)], AfterSignatures = [CandidatesSig(1, 900001, 900002)] });
+
+        var delta = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), CapsOnly).Value!;
+
+        Assert.Equal(1, delta.Counts.SenseChanged);
+        Assert.True(delta.Expectations!.State == ReadingExpectationStates.Green, delta.Expectations.Reason);
+    }
+
     [Fact]
     public void AMorphChangeOnAWordIsStillRetiredPlusAdded()
     {

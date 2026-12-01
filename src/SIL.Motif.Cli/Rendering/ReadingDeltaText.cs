@@ -39,7 +39,7 @@ internal static class ReadingDeltaText
             text.AppendLine(string.Create(CultureInfo.InvariantCulture, $"By {groups.By}: {groups.Total} groups, most tokens first"));
             foreach (var group in groups.Rows)
                 text.AppendLine(string.Create(CultureInfo.InvariantCulture,
-                    $"  {group.Key}{(group.Label is null ? "" : " " + group.Label)}: {group.Retired} retired, {group.Added} added, " +
+                    $"  {group.Key}{(group.Label is null ? "" : " " + group.Label)}: {group.Retired} retired, {group.Added} added, {group.SenseChanged} sense changes, " +
                     $"{group.Words} words, {group.Tokens} tokens; e.g. {string.Join(", ", group.SampleWords)}"));
             if (groups.NextCursor is { } nextGroups)
                 text.AppendLine(string.Create(CultureInfo.InvariantCulture, $"  more groups; use --cursor {nextGroups}."));
