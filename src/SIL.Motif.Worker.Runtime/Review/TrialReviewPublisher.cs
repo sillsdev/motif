@@ -165,7 +165,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         if (report.Gate!.State == TrialGateState.Green &&
             DeclaredTrialGateEvaluation.Reason(inputs, summary, requiredIncomplete, parsimony) is { } policyReason)
             report = report with { Gate = report.Gate with { State = TrialGateState.Unmeasured, Reason = policyReason } };
-        var estimate = Math.Min(100_000_001L, checked((long)manifestBytes.Length * 12 + (long)inputs.Cases.Count * 20_000 + 100_000));
+        var estimate = checked((long)manifestBytes.Length * 12 + (long)inputs.Cases.Count * 20_000 + 100_000);
         var references = (input.BaselineAssessmentIds ?? []).Concat(input.ReviewBaselines?.SelectMany(part => part.AssessmentIds) ?? [])
             .Concat(AfterAssessments(job.ResultJson)).Concat(["sha256:" + reference.Sha256])
             .Concat(input.ReviewBeforePartial is { } partial ? ["review-before:" + partial] : [])

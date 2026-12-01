@@ -12,6 +12,8 @@ internal static class ReviewReportRetention
     internal const string StoreBudgetCode = "store-budget";
     internal const string OverBudgetCode = "store-over-budget";
 
+    internal const int ProtectedRecentProposals = 3;
+
     // Frees the oldest detail of other Proposals until the new report fits; returns the Proposals it touched.
     internal static IReadOnlyCollection<string> EvictOthers(SqliteConnection connection, SqliteTransaction transaction,
         string proposalId, long needed, long budget, long held, string droppedUtc)
@@ -20,7 +22,16 @@ internal static class ReviewReportRetention
         using (var command = connection.CreateCommand())
         {
             command.Transaction = transaction;
-            command.CommandText = "SELECT ReportId,ProposalId,DetailBytes FROM ReviewReports WHERE ProposalId != $proposal AND DetailAvailable=1 ORDER BY CreatedUtc,ReportId;";
+            command.CommandText = """
+                WITH latest AS (
+                  SELECT ProposalId, MAX(CreatedUtc) AS Newest FROM ReviewReports WHERE ProposalId != $proposal GROUP BY ProposalId
+                  ORDER BY Newest DESC LIMIT $keep)
+                SELECT r.ReportId,r.ProposalId,r.DetailBytes FROM ReviewReports r
+                WHERE r.ProposalId != $proposal AND r.DetailAvailable=1
+                  AND NOT EXISTS (SELECT 1 FROM latest l WHERE l.ProposalId=r.ProposalId AND l.Newest=r.CreatedUtc)
+                ORDER BY r.CreatedUtc,r.ReportId;
+                """;
+            command.Parameters.AddWithValue("$keep", ProtectedRecentProposals - 1);
             command.Parameters.AddWithValue("$proposal", proposalId);
             using var reader = command.ExecuteReader();
             while (reader.Read()) victims.Add((reader.GetString(0), reader.GetString(1), reader.GetInt64(2)));
@@ -31,7 +42,7 @@ internal static class ReviewReportRetention
             if (held + needed <= budget) break;
             ReleaseReport(connection, transaction, id, StoreBudgetCode,
                 $"Report detail was released at {droppedUtc} because the review store needed the space for a newer Trial. Re-run the Trial to regenerate it.",
-                clearInputs: false);
+                clearInputs: true);
             held -= bytes;
             touched.Add(proposal);
         }
