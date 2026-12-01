@@ -595,7 +595,7 @@ function Get-ABParserRows([string] $WorkerRoot) {
             if ([string]::IsNullOrWhiteSpace($line)) { continue }
             try {
                 $row = $line | ConvertFrom-Json -AsHashtable
-                if ($row.schema -eq 'fieldworks-parse-analysis/v1') { $rows.Add($row) }
+                if ($row.schema -eq 'pangloss.parse-analysis') { $rows.Add($row) }
             }
             catch { }
         }
