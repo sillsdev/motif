@@ -74,6 +74,34 @@ namespace SIL.TextEditing.Project
         public IReadOnlyCollection<Guid> Removed { get; }
     }
 
+    /// <summary>A record file read once by <see cref="ProjectRecordImporter.Read"/>: what a plan and a list of the objects it creates both need.</summary>
+    public sealed class RecordFileRead
+    {
+        readonly IReadOnlyCollection<Guid> _guessUsed, _guessToolAsked;
+
+        internal RecordFileRead(RecordReadResult result, IReadOnlyCollection<Guid> linked, bool missedBatch,
+            IReadOnlyCollection<Guid> guessUsed, IReadOnlyCollection<Guid> guessToolAsked)
+        {
+            Result = result;
+            Linked = linked;
+            MissedBatch = missedBatch;
+            _guessUsed = guessUsed;
+            _guessToolAsked = guessToolAsked;
+        }
+
+        /// <summary>True when every object the read guessed the file creates is one it does (<paramref name="made"/>, from <see cref="ProjectRecordImporter.NewObjects"/>) and none that a link asked the tool of is a lexical entry. A read that holds is the read the complete batch gives.</summary>
+        public bool Holds(IReadOnlyDictionary<Guid, string> made) =>
+            _guessUsed.All(made.ContainsKey) && _guessToolAsked.All(guid => made[guid] != "LexEntry");
+
+        internal RecordReadResult Result { get; }
+
+        /// <summary>The batch objects the file's links named.</summary>
+        internal IReadOnlyCollection<Guid> Linked { get; }
+
+        /// <summary>True when a link named an object that was neither in the project, nor in the batch, nor a guess of the read. A batch that knew more objects could read the file differently, so read it again once the batch is complete.</summary>
+        public bool MissedBatch { get; }
+    }
+
     /// <summary>Plans the import of an edited record file, read-only (ADR 0031 Q63, R1d). It exports the file's record again, refuses the file whole when the file's
     /// <c>base:</c> is not that export's (the project changed after the file was made; there is no merge), diffs the file against the fresh export with
     /// <see cref="RecordDiffer"/>, and checks each change against the project: references, writing systems, styles, values the export could not hold, deletion by omission, and
@@ -121,11 +149,40 @@ namespace SIL.TextEditing.Project
 
         /// <summary>Plans the import of <paramref name="fileText"/>. It never throws for a bad file: whatever is wrong with it is a refusal.</summary>
         /// <param name="writable">What the host can write; null skips that check.</param>
-        public ProjectRecordPlan Plan(string fileText, WritableFields? writable = null)
+        public ProjectRecordPlan Plan(string fileText, WritableFields? writable = null) => Plan(Read(fileText), writable);
+
+        /// <summary>Reads <paramref name="fileText"/> as a record file against the project and the importer's <see cref="Batch"/>, once, so a host can take the objects it creates and then plan it without reading it again.</summary>
+        /// <param name="guessOwn">Take each GUID in the text that the project and batch lack as an object the file creates, so a link to the file's own new objects reads as it will in the complete batch; <see cref="RecordFileRead.Holds"/> says whether the guess was right.</param>
+        public RecordFileRead Read(string fileText, bool guessOwn = false)
         {
             if (fileText == null) throw new ArgumentNullException(nameof(fileText));
             _exporter.ClearLinked();
-            var read = RecordFileReader.Read(fileText, Schema, _exporter.CreateReadOptions());
+            if (guessOwn)
+            {
+                var guess = new HashSet<Guid>();
+                foreach (System.Text.RegularExpressions.Match token in GuidToken.Matches(fileText))
+                    if (Guid.TryParse(token.Value, out var guid) && !Exists(guid) && _batch?.NewObjects.ContainsKey(guid) != true) guess.Add(guid);
+                _exporter.SetGuess(guess);
+            }
+            try
+            {
+                var read = RecordFileReader.Read(fileText, Schema, _exporter.CreateReadOptions());
+                return new RecordFileRead(read, _exporter.LinkedBatchObjects.ToArray(), _exporter.BatchMisses > 0,
+                    _exporter.GuessUsed.ToArray(), _exporter.GuessToolAsked.ToArray());
+            }
+            finally { _exporter.SetGuess(null); }
+        }
+
+        static readonly System.Text.RegularExpressions.Regex GuidToken =
+            new System.Text.RegularExpressions.Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
+
+        /// <summary>Plans the import of a file already read by <see cref="Read"/>. The plan is the one <see cref="Plan(string, WritableFields)"/> would make, provided the batch is the one the file was read with or, when <see cref="RecordFileRead.MissedBatch"/>, a read made again with the complete batch.</summary>
+        public ProjectRecordPlan Plan(RecordFileRead saved, WritableFields? writable = null)
+        {
+            if (saved == null) throw new ArgumentNullException(nameof(saved));
+            _exporter.ClearLinked();
+            _exporter.AddLinked(saved.Linked);
+            var read = saved.Result;
             var file = read.Document;
             if (file == null || Schema.Kind(file.Kind) == null)
                 return Whole(file, ProjectRecordBaseVerdict.NotChecked, null, null, read, MapDiagnostics(read, RecordRefusalKind.UnreadableFile, "The text is not a record file of this project's schema."));
@@ -258,14 +315,13 @@ namespace SIL.TextEditing.Project
             catch (ArgumentException) { return false; }
         }
 
-        /// <summary>The objects <paramref name="fileText"/> would create, by GUID with their classes: for a file that plans a new record, the record and every object it owns; empty for any other file.
+        /// <summary>The objects the file <paramref name="saved"/> was read from would create, by GUID with their classes: for a file that plans a new record, the record and every object it owns; empty for any other file.
         /// A host collects these from every file of a batch before planning any, so one file may refer to another's new objects.</summary>
-        public IReadOnlyDictionary<Guid, string> NewObjects(string fileText)
+        public IReadOnlyDictionary<Guid, string> NewObjects(RecordFileRead saved)
         {
-            if (fileText == null) throw new ArgumentNullException(nameof(fileText));
+            if (saved == null) throw new ArgumentNullException(nameof(saved));
             var found = new Dictionary<Guid, string>();
-            var read = RecordFileReader.Read(fileText, Schema, _exporter.CreateReadOptions());
-            var file = read.Document;
+            var file = saved.Result.Document;
             if (file == null || Schema.Kind(file.Kind) is not { } kind || file.Base != null || file.Data.Guid is not { } guid) return found;
             if (!IsWholeFile(kind, file) || !IsCreatableKind(kind.Name) || Exists(guid) || GuidProblem(guid) != null) return found;
             var root = kind.Roots.FirstOrDefault(r => r.Name == file.Data.Class) ?? kind.Root;

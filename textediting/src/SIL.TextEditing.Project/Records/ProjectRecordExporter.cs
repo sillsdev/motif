@@ -125,7 +125,18 @@ namespace SIL.TextEditing.Project
         /// <summary>The batch objects the links read since <see cref="ClearLinked"/> named.</summary>
         internal IReadOnlyCollection<Guid> LinkedBatchObjects => _paths.LinkedBatchObjects;
 
+        /// <summary>How many lookups since <see cref="ClearLinked"/> named an object that was neither in the project nor in the batch.</summary>
+        internal int BatchMisses => _paths.BatchMisses;
+
         internal void ClearLinked() => _paths.ClearLinked();
+
+        internal void SetGuess(HashSet<Guid>? guess) => _paths.SetGuess(guess);
+
+        internal IReadOnlyCollection<Guid> GuessUsed => _paths.GuessUsed;
+
+        internal IReadOnlyCollection<Guid> GuessToolAsked => _paths.GuessToolAsked;
+
+        internal void AddLinked(IEnumerable<Guid> guids) => _paths.AddLinked(guids);
 
         /// <summary>Runs before each record of <see cref="ExportAll"/>, so a test can make one record fail.</summary>
         internal Action<ICmObject>? BeforeRecord { get; set; }
