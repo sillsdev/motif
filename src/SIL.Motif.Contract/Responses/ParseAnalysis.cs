@@ -121,6 +121,13 @@ public sealed record ParserReadingMorph(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.Never)]
     public string? EntryWritingSystem { get; init; }
 
+    /// <summary>
+    /// The morph in the project's other vernacular writing system, marked like <c>Form</c>, taken from the allomorph's
+    /// stored spelling and falling back to <c>Form</c> when it has none; null when the project has one vernacular
+    /// writing system or the morph is guessed or unresolved.
+    /// </summary>
+    public string? ScriptForm { get; init; }
+
     /// <summary>The entry's lexeme form, marked with the morph type, or <see langword="null"/> when unresolved.</summary>
     public string? Entry { get; init; }
 

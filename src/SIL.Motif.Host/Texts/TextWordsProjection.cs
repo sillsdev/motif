@@ -132,5 +132,8 @@ public sealed record TextWordsProjectedMorph(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.Never)]
     public string? EntryWritingSystem { get; init; }
 
+    /// <summary>The morph in the project's other vernacular writing system, as the live reading names it; null when none.</summary>
+    public string? ScriptForm { get; init; }
+
     public string? Entry { get; init; }
 }

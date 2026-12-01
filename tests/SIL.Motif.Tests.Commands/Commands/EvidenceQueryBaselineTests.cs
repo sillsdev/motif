@@ -3,6 +3,7 @@ using System.IO;
 using System.Text.Json;
 using System.Xml.Linq;
 using SIL.LCModel;
+using SIL.LCModel.Core.Text;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Baselines;
@@ -496,36 +497,32 @@ public sealed class EvidenceQueryBaselineTests : IDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void EveryCapturedWritingSystemFormKeepsItsAnalysisIdentitiesAndMembership(bool addedOnly)
+    public void ASpellingInTheOtherVernacularWritingSystemIsTheDefaultWordWithItsScriptSpellingShown(bool addedOnly)
     {
         var project = Capture(includeOtherOpinions: true, secondaryForm: "beta");
         Assert.True(SelectionCommands.SetDefault(new SetDefaultSelectionRequest(project.Path, "Default",
-            addedOnly ? [] : [project.TextId], addedOnly ? ["beta"] : [])).Succeeded);
-        var forms = addedOnly ? new[] { "beta" } : new[]
-            { SeededProject.AnalysedWordForm, SeededProject.UnanalysedWordForm, "beta" };
+            addedOnly ? [] : [project.TextId], ["beta"])).Succeeded);
+        var forms = addedOnly ? new[] { SeededProject.AnalysedWordForm } : new[]
+            { SeededProject.AnalysedWordForm, SeededProject.UnanalysedWordForm };
         RecordAssessment(project, forms, parsed: false);
         var evidence = CurrentEvidenceQuery.ReadCurrentEvidence(project.Path);
         Assert.True(evidence.Succeeded, evidence.Refusal?.Message);
-        var secondary = evidence.Value!.Assessment!.Words.Single(word => word.Word == "beta");
+        Assert.DoesNotContain(evidence.Value!.Assessment!.Words, word => word.Word == "beta");
+        var row = evidence.Value.Assessment.Words.Single(word => word.Word == SeededProject.AnalysedWordForm);
+        Assert.Equal("beta", row.ScriptSpelling);
         Assert.Equal(new[] { ReadingGrade.Approved, ReadingGrade.Disapproved, ReadingGrade.Candidate },
-            secondary.StoredAnalyses.Select(analysis => analysis.StoredAnalysisOpinion));
-        var context = WordContextQuery.Query(new WordContextRequest(project.Path, "beta"));
+            row.StoredAnalyses.Select(analysis => analysis.StoredAnalysisOpinion));
+        var context = WordContextQuery.Query(new WordContextRequest(project.Path, SeededProject.AnalysedWordForm));
         Assert.True(context.Succeeded, context.Refusal?.Message);
         Assert.True(context.Value!.IsInFieldWorks);
-        Assert.Equal(secondary.StoredAnalyses.Select(analysis => analysis.StoredAnalysisId),
+        Assert.Equal("beta", context.Value.ScriptSpelling);
+        Assert.Equal(row.StoredAnalyses.Select(analysis => analysis.StoredAnalysisId),
             context.Value.Analyses.Select(analysis => analysis.StoredAnalysisId));
-        Assert.All(context.Value.Analyses, analysis => Assert.Equal("es", analysis.Identity!.WritingSystem));
         Assert.NotNull(context.Value.WordAnalysesLink);
         var uses = ObjectUsesQuery.Query(new ObjectUsesRequest(project.Path,
             new ObjectUseRef { AllomorphId = _pristine.Seed.FirstLexemeFormId.ToString("D") }));
         Assert.True(uses.Succeeded, uses.Refusal?.Message);
-        Assert.Contains(uses.Value!.Uses!.Words, word => word.Row.Word == "beta");
-        if (!addedOnly)
-        {
-            var primary = evidence.Value.Assessment.Words.Single(word => word.Word == SeededProject.AnalysedWordForm);
-            Assert.Equal(primary.StoredAnalyses.Select(analysis => analysis.StoredAnalysisId),
-                secondary.StoredAnalyses.Select(analysis => analysis.StoredAnalysisId));
-        }
+        Assert.Contains(uses.Value!.Uses!.Words, word => word.Row.Word == SeededProject.AnalysedWordForm);
     }
 
     [Fact]
@@ -561,10 +558,10 @@ public sealed class EvidenceQueryBaselineTests : IDisposable
     [Fact]
     public void OverviewReadsSharedLostMorphemesFromItsSelectedBaseline()
     {
-        var project = Capture(secondaryForm: "beta");
+        var project = Capture(sharingWord: "motifshare");
         Assert.True(SelectionCommands.SetDefault(new SetDefaultSelectionRequest(
-            project.Path, "Default", [], [SeededProject.AnalysedWordForm, "beta"])).Succeeded);
-        RecordAssessment(project, [SeededProject.AnalysedWordForm, "beta"], parsed: false);
+            project.Path, "Default", [], [SeededProject.AnalysedWordForm, "motifshare"])).Succeeded);
+        RecordAssessment(project, [SeededProject.AnalysedWordForm, "motifshare"], parsed: false);
         var check = GrammarCheckQuery.Query(new GrammarCheckRequest(project.Path), new FakeInvoker
         {
             Respond = _ => new PanGlossOutcome.Completed(GrammarHealthReports.With(
@@ -590,6 +587,33 @@ public sealed class EvidenceQueryBaselineTests : IDisposable
         Assert.Equal(overview.Value.TextCoverage, missing.Value!.TextCoverage);
         Assert.Empty(missing.Value.LookFirst.SharedLostMorphemes);
         Assert.Contains("\"sharedLostMorphemesAvailable\": false", ProjectionJson.Serialize(missing.Value.LookFirst));
+    }
+
+    [Fact]
+    public void AMorphWithNoStoredScriptSpellingHasNoScriptFormAndShowsAStoredOne()
+    {
+        using var cache = _pristine.NewScratch();
+        var id = _pristine.Seed.FirstLexemeFormId;
+        var morph = new ParseMorph(id.ToString("D"), null, null, null);
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            cache.ServiceLocator.WritingSystemManager.GetOrSet("es", out var script);
+            var systems = cache.ServiceLocator.WritingSystems;
+            if (!systems.VernacularWritingSystems.Contains(script)) systems.VernacularWritingSystems.Add(script);
+            if (!systems.CurrentVernacularWritingSystems.Contains(script)) systems.CurrentVernacularWritingSystems.Add(script);
+        });
+
+        var fallback = Assert.Single(ParserReadingReader.ReadMorphs(cache, string.Empty, [morph]));
+        Assert.Null(fallback.ScriptForm);
+
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var script = cache.ServiceLocator.WritingSystems.VernacularWritingSystems.First(ws => ws.Id == "es");
+            cache.ServiceLocator.GetInstance<IMoFormRepository>().GetObject(id).Form.set_String(script.Handle, "zzz");
+        });
+        var stored = Assert.Single(ParserReadingReader.ReadMorphs(cache, string.Empty, [morph]));
+        Assert.Contains("zzz", stored.ScriptForm);
+        Assert.NotEqual(stored.Form, stored.ScriptForm);
     }
 
     [Theory]
@@ -646,7 +670,8 @@ public sealed class EvidenceQueryBaselineTests : IDisposable
         Assert.Equal(0, overview.Value.Accuracy.CandidatesConfirmed);
     }
 
-    private CapturedProject Capture(bool analysedWordOutsideText = false, bool includeOtherOpinions = false, string? secondaryForm = null)
+    private CapturedProject Capture(bool analysedWordOutsideText = false, bool includeOtherOpinions = false, string? secondaryForm = null,
+        string? sharingWord = null)
     {
         string path;
         Guid textId;
@@ -680,6 +705,27 @@ public sealed class EvidenceQueryBaselineTests : IDisposable
                 NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                     cache.ServiceLocator.GetInstance<ITextRepository>().GetObject(text.TextId)
                         .ContentsOA.ParagraphsOS.RemoveAt(0));
+            if (sharingWord is not null)
+                NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                {
+                    var services = cache.ServiceLocator;
+                    var source = services.GetInstance<IWfiWordformRepository>().AllInstances()
+                        .Single(word => word.Form.VernacularDefaultWritingSystem.Text == SeededProject.AnalysedWordForm)
+                        .HumanApprovedAnalyses.Single();
+                    var other = services.GetInstance<IWfiWordformFactory>().Create(
+                        TsStringUtils.MakeString(sharingWord, cache.DefaultVernWs));
+                    var analysis = services.GetInstance<IWfiAnalysisFactory>().Create();
+                    other.AnalysesOC.Add(analysis);
+                    analysis.CategoryRA = source.CategoryRA;
+                    foreach (var original in source.MorphBundlesOS)
+                    {
+                        var bundle = services.GetInstance<IWfiMorphBundleFactory>().Create();
+                        analysis.MorphBundlesOS.Add(bundle);
+                        bundle.MorphRA = original.MorphRA;
+                        bundle.MsaRA = original.MsaRA;
+                    }
+                    cache.LangProject.DefaultUserAgent.SetEvaluation(analysis, Opinions.approves);
+                });
             if (secondaryForm is not null)
                 NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 {

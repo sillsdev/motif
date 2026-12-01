@@ -44,6 +44,7 @@ public static class WordContextQuery
             return CommandOutcome<WordContextResponse>.Success(new(word, true)
             {
                 WordWritingSystem = context.WordWritingSystems.GetValueOrDefault(word),
+                ScriptSpelling = context.ScriptSpellings.GetValueOrDefault(word),
                 Baseline = baseline.Token,
                 SourceLastWriteUtc = baseline.SourceLastWriteUtc,
                 PublishedUtc = baseline.PublishedUtc,

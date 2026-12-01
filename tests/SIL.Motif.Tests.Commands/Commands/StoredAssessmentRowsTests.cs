@@ -115,7 +115,6 @@ public sealed class StoredAssessmentRowsTests : IDisposable
                 new(4, "motifc", 0, WordOutcome.Skipped, "-"),
                 new(5, "motifd", 30, WordOutcome.Analysed, "sig")
                     { Morphology = resolvable },
-                .. (secondaryForm ? new[] { new WordAnalysis(6, "beta", 5, WordOutcome.NoAnalysis, "-") } : []),
             ], 1000, fwDataPath, []) { PerWordParserWorkLimit = 200000 })
             : new AssessmentRaw.WordMeasurements([]))
         {
@@ -142,15 +141,12 @@ public sealed class StoredAssessmentRowsTests : IDisposable
             .Select(word => JsonSerializer.Serialize(word.Row)));
         if (secondaryForm)
         {
-            var freshSecondary = run.Value.Words.Single(word => word.Word == "beta");
-            var reopenedSecondary = stored.Words.Single(word => word.Word == "beta");
-            Assert.Equal([ReadingGrade.Approved, ReadingGrade.Disapproved, ReadingGrade.Candidate],
-                freshSecondary.StoredAnalyses.Select(analysis => analysis.StoredAnalysisOpinion));
-            Assert.All(freshSecondary.StoredAnalyses, analysis => Assert.Equal("es", analysis.Identity!.WritingSystem));
-            Assert.Equal(freshSecondary.StoredAnalyses.Select(analysis => analysis.StoredAnalysisId),
-                reopenedSecondary.StoredAnalyses.Select(analysis => analysis.StoredAnalysisId));
-            Assert.NotNull(freshSecondary.TryWordLink);
-            Assert.Equal(freshSecondary.TryWordLink, reopenedSecondary.TryWordLink);
+            // A spelling in the other vernacular writing system resolves to its wordform's default spelling.
+            Assert.DoesNotContain(run.Value.Words, word => word.Word == "beta");
+            var fresh = run.Value.Words.Single(word => word.Word == SeededProject.AnalysedWordForm);
+            var reopened = stored.Words.Single(word => word.Word == SeededProject.AnalysedWordForm);
+            Assert.Equal("beta", fresh.ScriptSpelling);
+            Assert.Equal(fresh.ScriptSpelling, reopened.ScriptSpelling);
         }
         Assert.Equal(run.Value.CompletionSummary, stored.CompletionSummary);
         Assert.Equal(run.Value.InvocationId, stored.InvocationId);

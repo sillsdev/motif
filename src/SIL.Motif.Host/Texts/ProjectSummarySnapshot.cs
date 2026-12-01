@@ -12,6 +12,10 @@ public sealed record ProjectSummarySnapshot(
     IReadOnlyList<string> Wordforms,
     IReadOnlyList<ProjectTextSummary> Texts)
 {
+    /// <summary>How spellings in the non-default vernacular writing systems map back to wordform default spellings; null when the project has nothing to resolve.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ScriptWordIndex? ScriptWords { get; init; }
+
     [System.Text.Json.Serialization.JsonRequired]
     public IReadOnlyDictionary<string, string?> WordWritingSystems { get; init; } = new Dictionary<string, string?>();
 
@@ -21,6 +25,13 @@ public sealed record ProjectSummarySnapshot(
     /// <summary>Stems not tagged with an inflection class where an affix is restricted by class; advice only.</summary>
     [System.Text.Json.Serialization.JsonRequired]
     public UntaggedStems StemsWithoutInflectionClass { get; init; } = UntaggedStems.None;
+
+    /// <summary>
+    /// The Text occurrences recorded in no corpus-writing-system spelling but in another vernacular writing system,
+    /// by that writing system's tag. A Baseline stored before this field existed reads as empty.
+    /// </summary>
+    public IReadOnlyDictionary<string, int> OtherWritingSystemOccurrencesByTag { get; init; } =
+        new Dictionary<string, int>();
 
     /// <summary>An empty summary for synthetic Baselines that have no readable project model.</summary>
     public static ProjectSummarySnapshot Empty { get; } = new(0, 0, 0, 0, 0, [], []);

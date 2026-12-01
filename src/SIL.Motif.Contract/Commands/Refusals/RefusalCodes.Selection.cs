@@ -8,6 +8,8 @@ public static partial class RefusalCodes
     public const string SelectionNotFound = "selection.not-found";
     public const string SelectionParsimonyNameIsDefault = "selection.parsimony-name-is-default";
     public const string SelectionTextNotFound = "selection.text-not-found";
+    /// <summary>Named words are spelled in a non-default vernacular writing system whose wordform has no default spelling.</summary>
+    public const string SelectionWordsUnresolved = "selection.words-unresolved";
     /// <summary>A Selection limit policy is missing or not valid.</summary>
     public const string SelectionInvalidLimits = "selection.invalid-limits";
     /// <summary>The retry source is not a Baseline ParseTime Assessment.</summary>

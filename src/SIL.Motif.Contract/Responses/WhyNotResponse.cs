@@ -147,4 +147,8 @@ public sealed record WhyNotResponse(
     IReadOnlyList<string> AnswerableKinds,
     IReadOnlyList<WhyNotCandidateResult> Candidates,
     int? Best,
-    WhyNotBound Bound);
+    WhyNotBound Bound)
+{
+    /// <summary>The word's spelling in the project's other vernacular writing system, read from the same wordform; null when it has none.</summary>
+    public string? ScriptSpelling { get; init; }
+}

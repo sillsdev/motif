@@ -87,7 +87,14 @@ public static class SelectionComposer
             .Where(word => word.Length > 0)
             .Select(word => word.Normalize(NormalizationForm.FormD))
             .ToArray();
-        if (request.Words.Count > 0) Contribute(provenance, words, "pasted-words", pasted);
+        if (request.Words.Count > 0)
+        {
+            var resolution = SIL.Motif.Host.Texts.WordformSpellings.ResolveToDefault(cache, pasted);
+            if (SIL.Motif.Commands.Queries.ScriptWordRefusal.For(resolution) is { } refusal)
+                return CommandOutcome<SelectionComposition>.Refused(refusal);
+            pasted = resolution.Words.ToArray();
+            Contribute(provenance, words, "pasted-words", pasted);
+        }
 
         AssessmentRecord? retrySource = null;
         if (request.RetryFailed || request.RetryWorkOver is not null)

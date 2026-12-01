@@ -11,10 +11,13 @@ public static class ProjectSummaryReader
     public static ProjectSummarySnapshot Read(LcmCache cache)
     {
         ArgumentNullException.ThrowIfNull(cache);
+        var elsewhere = new Dictionary<string, int>(StringComparer.Ordinal);
         var texts = cache.ServiceLocator.GetInstance<ITextRepository>().AllInstances()
             .Select(text =>
             {
                 var occurrences = TextOccurrenceReader.Read(cache, [text.Guid]);
+                foreach (var (tag, count) in occurrences.OtherWritingSystemOccurrencesByTag)
+                    elsewhere[tag] = elsewhere.GetValueOrDefault(tag) + count;
                 var byWord = occurrences.OccurrencesByWord.OrderBy(entry => entry.Key, StringComparer.Ordinal)
                     .ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
                 return new ProjectTextSummary(text.Guid, ReadTitle(text), byWord.Count,
@@ -37,7 +40,10 @@ public static class ProjectSummaryReader
         return new ProjectSummarySnapshot(words, texts.Sum(text => text.OccurrenceCount), wordformCount,
             inventory.RuleCount, inventory.LexemeCount, wordforms, texts)
         { WritingSystems = WritingSystemDisplayReader.Read(cache), WordWritingSystems = ReadWordWritingSystems(cache),
-            StemsWithoutInflectionClass = UntaggedStemReader.Read(cache) };
+            StemsWithoutInflectionClass = UntaggedStemReader.Read(cache),
+            ScriptWords = ScriptWordIndex.Read(cache) is { IsEmpty: false } scriptWords ? scriptWords : null,
+            OtherWritingSystemOccurrencesByTag = elsewhere.OrderBy(pair => pair.Key, StringComparer.Ordinal)
+                .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal) };
     }
 
     public static IReadOnlyDictionary<string, string?> ReadWordWritingSystems(LcmCache cache) =>

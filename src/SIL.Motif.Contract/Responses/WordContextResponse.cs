@@ -9,6 +9,9 @@ public sealed record WordContextResponse(string Word, bool HasBaseline)
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.Never)]
     public string? WordWritingSystem { get; init; }
 
+    /// <summary>The word's spelling in the project's other vernacular writing system, read from the same wordform; null when it has none.</summary>
+    public string? ScriptSpelling { get; init; }
+
     /// <summary>The exact Baseline supplying these analyses; null before a capture.</summary>
     public BaselineToken? Baseline { get; init; }
     /// <summary>The FieldWorks save represented by these analyses.</summary>

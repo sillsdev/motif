@@ -29,7 +29,8 @@ public static class AssessSummary
             response.InvocationId, response.SelectionDescriptor, response.Counts, response.InputWords, response.LowercaseWords,
             response.Measurements,
             response.TimingOverrideAssessmentIds, response.CompletionSummary, response.CorrectnessStatus,
-            response.GrammarWarnings, response.ObjectTimingNote, response.PerWordTimeLimitMs, response.PerWordParserWorkLimit,
+            response.GrammarWarnings, response.CorpusWritingSystemWarning, response.ObjectTimingNote,
+            response.PerWordTimeLimitMs, response.PerWordParserWorkLimit,
             response.Population,
         })!.AsObject();
         result["words"] = DetailedWords(response.Words);
@@ -63,6 +64,7 @@ public static class AssessSummary
         if (response.PerWordTimeLimitMs is { } timeLimitMs) page["perWordTimeLimitMs"] = timeLimitMs;
         page["perWordParserWorkLimit"] = ProjectionJson.ToNode(response.PerWordParserWorkLimit);
         if (response.Population is { } population) page["population"] = ProjectionJson.ToNode(population);
+        if (response.CorpusWritingSystemWarning is { } warning) page["corpusWritingSystemWarning"] = warning;
         return page;
     }
 
