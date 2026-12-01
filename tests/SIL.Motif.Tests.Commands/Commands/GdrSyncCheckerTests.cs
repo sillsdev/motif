@@ -118,6 +118,31 @@ public sealed class GdrSyncCheckerTests(PristineProjectFixture pristine)
     private static Piece[] Heading(string text) => [Prose("# " + text)];
 
     [Fact]
+    public void ClaimsUnderTwoHeadingsOfOneRecordAreCountedAsOneRecordAndShareNoExamples()
+    {
+        using var cache = pristine.NewScratch();
+        Piece[] Line(string text) => [Prose(text)];
+        Piece[][] Claim(string id) =>
+        [
+            Line("```motif-query"), Line("id: q-" + id), Line("run: motif query corpus forms --corpus w.tsv --grammar g.json forms where 'form ~ \"s$\"'"), Line("```"),
+            Line("```motif-claim"), Line("id: " + id), Line("says: s"), Line("words: q-" + id), Line("expect: morph(PL)"), Line("```"),
+        ];
+        Piece[][] Section(string heading, string id) => [Heading(heading), .. Claim(id)];
+        Piece[][] Examples() => [Heading("Examples"), [Word("cats")]];
+        AddRecord(cache, "GDR-30", "Plural", [.. Section("How it works", "a"), .. Examples()]);
+        AddRecord(cache, "GDR-31", "Plural two", [.. Section("First", "b"), .. Examples(), .. Section("Second", "c")]);
+
+        var alone = Assert.Single(GdrSyncChecker.ReadClaimBlocks(cache), source => source.Gdr == "GDR-30");
+        Assert.Equal(0, alone.SharedAmong);
+        Assert.Equal(["cats"], alone.Examples);
+        var sources = GdrSyncChecker.ReadClaimBlocks(cache).Where(source => source.Gdr == "GDR-31").ToArray();
+
+        Assert.Equal(2, sources.Length);
+        Assert.All(sources, source => Assert.Equal(2, source.SharedAmong));
+        Assert.All(sources, source => Assert.Empty(source.Examples));
+    }
+
+    [Fact]
     public void TheHeadingStyleNameIsTheOneTheMarkdownReaderWrites()
     {
         var names = new MarkdownStyleNames();

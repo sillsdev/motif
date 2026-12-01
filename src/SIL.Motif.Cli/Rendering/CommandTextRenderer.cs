@@ -1895,6 +1895,16 @@ public static class CommandTextRenderer
                 text.AppendLine($"  {block.Id}  {place}  {block.Status}  {detail}  {block.Milliseconds.ToString("0.#", CultureInfo.InvariantCulture)} ms");
             }
         }
+        if (response.Claims is { Count: > 0 } claims)
+        {
+            text.AppendLine();
+            text.AppendLine($"{claims.Count} claim(s):");
+            foreach (var claim in claims)
+            {
+                var place = claim.Section is { Length: > 0 } ? $"{claim.Gdr}, {claim.Section}" : claim.Gdr;
+                text.AppendLine($"  {claim.Id}  {place}  {claim.Status}  {(claim.Status == GdrQueryBlockStatus.Ok ? claim.Message : claim.Code ?? claim.Message)}");
+            }
+        }
         foreach (var finding in response.Findings)
         {
             text.AppendLine();

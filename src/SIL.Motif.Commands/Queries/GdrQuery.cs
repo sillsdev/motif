@@ -57,6 +57,7 @@ public static class GdrQuery
         ArgumentNullException.ThrowIfNull(request);
         IReadOnlyList<GdrQueryBlockSource>? sources = null;
         IReadOnlyList<GdrSavedTableSource>? savedTables = null;
+        IReadOnlyList<GdrClaimSource>? claimSources = null;
         var read = ProjectStoreCommand.ReadExisting(request.ProjectPath,
             request.ExpectedBaseline is not null ? BaselineChanged<GdrCheckResponse>() : CommandOutcome<GdrCheckResponse>.Success(new(false, true, [], [], new GdrSyncCounts(0, 0, 0, 0, 0, []))),
             (database, project) =>
@@ -78,6 +79,7 @@ public static class GdrQuery
                 var checkedResponse = GdrSyncChecker.Check(reader.Cache, new GdrExampleEvidenceRepository(database), ledger);
                 sources = GdrSyncChecker.ReadQueryBlocks(reader.Cache);
                 savedTables = GdrSavedTableReader.Read(reader.Cache);
+                if (request.Claims) claimSources = GdrSyncChecker.ReadClaimBlocks(reader.Cache);
                 return CommandOutcome<GdrCheckResponse>.Success(checkedResponse with
                 {
                     Baseline = baseline.Token,
@@ -101,8 +103,10 @@ public static class GdrQuery
         var advice = request.RunBlocks && savedTables is { Count: > 0 }
             ? GdrSavedTableAdvice.Findings(savedTables, response.Baseline?.BundleDigest, table => kept.GetValueOrDefault(GdrQueryBlockCheck.EvidenceKey(table.Gdr, table.Query.Id)))
             : [];
-        var findings = response.Findings.Concat(blocks.Findings).Concat(advice).ToArray();
-        return CommandOutcome<GdrCheckResponse>.Success(response with { Findings = findings, InSync = findings.Length == 0, QueryBlocks = blocks.Runs });
+        (IReadOnlyList<GdrClaimRun> Runs, IReadOnlyList<GdrSyncFinding> Findings)? claims = claimSources is null ? null : GuideClaimCheck.Check(claimSources, request.ProjectPath, request.RunBlocks,
+            TimeSpan.FromSeconds(Math.Max(1, request.BlockTimeoutSeconds)), parserPath, request.Approved, request.BuildIndex);
+        var findings = response.Findings.Concat(blocks.Findings).Concat(advice).Concat(claims?.Findings ?? (IReadOnlyList<GdrSyncFinding>)[]).ToArray();
+        return CommandOutcome<GdrCheckResponse>.Success(response with { Findings = findings, InSync = findings.Length == 0, QueryBlocks = blocks.Runs, Claims = claims?.Runs });
     }
 
     /// <summary>
