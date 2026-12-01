@@ -35,7 +35,7 @@ public sealed class GrammarHealthReleaseTests
         var unknown = Assert.Single(response.Findings, finding => finding.Code == "fwdata.unknown-morph-type-guid");
         Assert.Equal("Unknown morph type reference", unknown.Title);
         Assert.Equal("docs/diagnostics/fwdata.unknown-morph-type-guid.md", unknown.HelpPath);
-        Assert.Contains("/v0.35.8/", unknown.HelpUrl);
+        Assert.Contains("/v0.36.0/", unknown.HelpUrl);
         var authored = Assert.Single(unknown.Subject, subject => subject.Status == GrammarSubjectStatus.Object);
         Assert.Equal("xxx", authored.Title);
         Assert.Equal("00000000-0000-0000-0000-000000000044", authored.SubjectGuid);
@@ -150,12 +150,13 @@ public sealed class GrammarHealthReleaseTests
     }
 
     [Theory]
-    [InlineData(6)]
-    [InlineData(4)]
+    [InlineData(7)]
+    [InlineData(5)]
     public void AnUnsupportedReportNamesItsSchemaVersion(int version)
     {
         var report = JsonNode.Parse(CapturedReport())!;
-        report["schema_version"] = version;
+        report["schema"] = "pangloss.grammar-health";
+        report["schemaVersion"] = version;
 
         var exception = Assert.Throws<GrammarHealthReportReader.UnsupportedGrammarHealthSchemaException>(
             () => GrammarHealthReportReader.ReadResponse(report.ToJsonString()));
@@ -242,5 +243,5 @@ public sealed class GrammarHealthReleaseTests
     }
 
     private static string CapturedReport() => File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
-        "TestFixtures", "GrammarHealth", "schema-v5-navigation.json"));
+        "TestFixtures", "GrammarHealth", "schema-v6-navigation.json"));
 }

@@ -13,6 +13,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using SIL.Motif.Commands;
+using SIL.Motif.Contract.Commands;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract;
@@ -87,11 +88,11 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [InlineData("parser-changed")]
     [InlineData("parser-missing")]
     [InlineData("pending-latest")]
-    [InlineData("working-set")]
-    public void AutonomousApplyRequiresTheNewestTrialsCurrentGreenGate(string scenario)
+    public void AutonomousApplyRequiresTheGateTrialsCurrentGreenGate(string scenario)
     {
         WriteGateConfiguration();
         var proposalId = FinalizeAndTrial("autonomous-gate", "gate protected gloss");
+        using var parser = StandInParserWhenAbsent();
         RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
         if (scenario != "missing-report")
         {
@@ -106,13 +107,45 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         Assert.Contains("Trial", result.Refusal.Message, StringComparison.Ordinal);
         Assert.Contains("--expect-loss", result.Refusal.Message, StringComparison.Ordinal);
         Assert.Equal("proposed", GetRecord(proposalId).Status);
-        if (scenario == "working-set")
-            Assert.Contains("working-set Trial", result.Refusal.Message, StringComparison.Ordinal);
         if (scenario is "failed-latest" or "cancelled-latest" or "pending-latest")
         {
             var latest = TrialReviewReads.ReadStored(_fwDataPath, new ReviewReadRequest("project", proposalId, Latest: true));
             Assert.Equal(result.Refusal.Facts["jobId"], Assert.IsType<TrialJobResult>(latest.Value).JobId);
         }
+    }
+
+    [Fact]
+    public void ANewerWordListTrialLeavesTheGateVerdictUnchanged()
+    {
+        WriteGateConfiguration();
+        var proposalId = FinalizeAndTrial("word-list-after-gate", "gate protected gloss");
+        using var parser = StandInParserWhenAbsent();
+        RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
+        RecordGate(proposalId, "green");
+        var greenJob = GateJobId(proposalId);
+        var before = GateCheck(proposalId);
+
+        RecordGate(proposalId, "working-set");
+
+        var after = GateCheck(proposalId);
+        Assert.Equal(greenJob, GateJobId(proposalId));
+        Assert.Null(before);
+        Assert.Null(after);
+    }
+
+    private string GateJobId(string proposalId)
+    {
+        using var database = ProjectMotifDatabase.Open(_fwDataPath);
+        var project = new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath));
+        return Trials.SelectGateJob(database, ProjectWorkspaceKey.Compute(project), proposalId)!.JobId;
+    }
+
+    private Refusal? GateCheck(string proposalId)
+    {
+        using var database = ProjectMotifDatabase.Open(_fwDataPath);
+        var project = new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath));
+        return AutonomousTrialGate.Check(database, project, new ProposalRepository(database).Get(CanonicalId.Parse(proposalId)),
+            out _);
     }
 
     [Fact]

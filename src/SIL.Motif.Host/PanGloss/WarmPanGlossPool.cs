@@ -44,7 +44,7 @@ public abstract record WarmParseResult
     private WarmParseResult() { }
 
     /// <summary>
-    /// The parser's reply: <paramref name="Json"/> is exactly the JSON a cold <c>parse --trace-format json --trace-details</c> prints
+    /// The parser's reply: <paramref name="Json"/> is exactly the JSON a cold <c>parse --trace --json --trace-details</c> prints
     /// and <paramref name="ExitCode"/> the cold command's exit code, to be read as if from the cold process.
     /// </summary>
     public sealed record Completed(string Json, int ExitCode, TimeSpan Elapsed) : WarmParseResult
@@ -167,8 +167,8 @@ public sealed record WarmPanGlossOptions
 /// </summary>
 public sealed class WarmPanGlossPool : IDisposable
 {
-    /// <summary>The <c>serve</c> protocol version Motif speaks.</summary>
-    public const int ServeProtocol = 2;
+    /// <summary>The <c>pangloss.serve</c> schema version Motif speaks.</summary>
+    public const int ServeSchemaVersion = PanGlossInterfaceVersions.ServeSchemaVersion;
 
     private readonly string? _executable;
     private readonly MachinePanGlossQueue _queue;
@@ -666,10 +666,10 @@ public sealed class WarmPanGlossPool : IDisposable
                 return false;
             }
             if (surface.Capabilities is null || !surface.Capabilities.Commands.TryGetValue("serve", out var serve) ||
-                serve.Hidden || surface.Capabilities.ServeProtocol != ServeProtocol)
+                serve.Hidden || surface.Capabilities.ServeSchemaVersion != ServeSchemaVersion)
             {
-                Fail("serve-unsupported", "This parser has no resident-session mode (serve protocol " +
-                    $"{ServeProtocol}), so words run one process each.");
+                Fail("serve-unsupported", "This parser has no resident-session mode (serve schema version " +
+                    $"{ServeSchemaVersion}), so words run one process each.");
                 return false;
             }
 
@@ -733,15 +733,17 @@ public sealed class WarmPanGlossPool : IDisposable
                         root.TryGetProperty("message", out var m) ? m.GetString() ?? "The parser failed to load." : "The parser failed to load.");
                     return false;
                 }
-                if (type == "ready" && root.TryGetProperty("protocol", out var p) && p.TryGetInt32(out var version) &&
-                    version == ServeProtocol)
+                if (type == "ready" && root.TryGetProperty("schema", out var schema) &&
+                    schema.ValueKind == JsonValueKind.String && schema.GetString() == PanGlossInterfaceVersions.ServeSchemaId &&
+                    root.TryGetProperty("schemaVersion", out var p) && p.TryGetInt32(out var version) &&
+                    version == ServeSchemaVersion)
                 {
                     lock (_lock) _lastUsedUtc = DateTime.UtcNow;
                     SetState(WarmSessionState.Ready);
                     _loaded.TrySetResult(WarmSessionState.Ready);
                     return true;
                 }
-                Fail("serve-protocol", $"The parser's first line was not a ready line for protocol {ServeProtocol}.");
+                Fail("serve-protocol", $"The parser's first line was not a {PanGlossInterfaceVersions.ServeSchemaId} ready line of schema version {ServeSchemaVersion}.");
             }
             catch (JsonException)
             {

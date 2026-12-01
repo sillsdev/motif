@@ -206,6 +206,7 @@ public static class TextWordsQuery
             InflectionTypeWritingSystem = morph.InflectionTypeWritingSystem,
             EntryWritingSystem = morph.EntryWritingSystem,
             Entry = morph.Entry,
+            ScriptForm = morph.ScriptForm,
             AllomorphId = identities is { } ids && index < ids.Count ? ids[index].Form : null,
             GrammaticalInfoId = identities is { } msas && index < msas.Count ? msas[index].Msa : null,
         }).ToArray();

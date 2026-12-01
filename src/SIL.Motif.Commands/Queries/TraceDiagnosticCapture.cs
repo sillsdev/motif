@@ -17,7 +17,7 @@ namespace SIL.Motif.Commands.Queries;
 internal static class TraceDiagnosticCapture
 {
     internal static WordTraceResponse Attach(WordTraceResponse response, BaselineRecord baseline, ProjectLocator project,
-        long? wallElapsedMs = null, bool hostEvidence = true)
+        long? wallElapsedMs = null, bool hostEvidence = true, BaselineReadCache? openedCopy = null)
     {
         var baselineSource = new TraceBaselineSource(baseline.Token, baseline.SourceLastWriteUtc, baseline.PublishedUtc,
             $"Saved FieldWorks project as of {baseline.SourceLastWriteUtc:O}; Baseline captured {baseline.Token.CapturedUtc}.");
@@ -27,8 +27,8 @@ internal static class TraceDiagnosticCapture
                 response.GrammarHashSemantics, baseline.Token.BundleDigest, DateTimeOffset.UtcNow, wallElapsedMs, [])
                 { Baseline = baselineSource },
         };
-        using var reader = BaselineReadCache.Open(baseline.FwDataPath);
-        var cache = reader.Cache;
+        using var ownedReader = openedCopy is null ? BaselineReadCache.Open(baseline.FwDataPath) : null;
+        var cache = (openedCopy ?? ownedReader!).Cache;
         var systems = WritingSystemDisplayReader.Read(cache).Select(ws => new TraceWritingSystem(
             ws.Id, ws.Name, ws.Kind == WritingSystemKind.Vernacular, ws.IsDefault,
             ws.RightToLeft ? "rtl" : "ltr", ws.FontFamily)

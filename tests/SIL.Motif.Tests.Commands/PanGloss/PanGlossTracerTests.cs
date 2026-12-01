@@ -178,8 +178,8 @@ public sealed class PanGlossTracerTests
     }
 
     [Theory]
-    [InlineData("{\"schemaVersion\":\"pangloss.trace-details.v5\",\"search\":{")]
-    [InlineData("{\"schemaVersion\":\"pangloss.trace-details.v5\",\"search\":{},\"result\":{},\"categories\":{},\"trace\":null}")]
+    [InlineData("{\"schema\":\"pangloss.trace-details\",\"schemaVersion\":7,\"search\":{")]
+    [InlineData("{\"schema\":\"pangloss.trace-details\",\"schemaVersion\":7,\"search\":{},\"result\":{},\"categories\":{},\"trace\":null}")]
     [InlineData("sagd\t32+PAST|sag+?d\n{\"type\":\"WordAnalysis\",\"inputShape\":\"sagd\",\"children\":[]}")]
     [InlineData("no JSON anywhere in this output")]
     public async Task MalformedOrTruncatedOutputIsATypedRefusal_NotAnException(string standardOutput)

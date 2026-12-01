@@ -93,7 +93,7 @@ entitled consumer (ADR 0023).
 
 Use FieldWorks' `MatchesIWfiAnalysis` shape: equal morph-bundle count and, in order, exact source Form
 (`MorphRA`), MSA (`MsaRA`) and inflection type (`InflTypeRA`), with its conditional guessed-text and
-writing-system handling. `fieldworks-parse-analysis/v1` carries these authoritative identities. Missing
+writing-system handling. `pangloss.parse-analysis` carries these authoritative identities. Missing
 identity is unavailable evidence; captions, owner ids, spelling similarity and MSA-plus-spelling cannot
 supply it. Internal duplicate-analysis merging is a different comparison with different fields.
 

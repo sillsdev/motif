@@ -70,7 +70,7 @@ public sealed class TrialReviewCommandsTests : IDisposable
         var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference);
         new JobRepository(_database).RecordInterrupted(Job, "project", "trial", JsonSerializer.Serialize(input, MotifJson.CreateOptions()),
             "{}", "2026-01-01T00:00:00Z", JobStatus.Failed);
-        var empty = new ParseWordEvidence("fieldworks-parse-analysis/v1", 0, "word", 0, false, false, false, [], []);
+        var empty = new ParseWordEvidence("pangloss.parse-analysis", 0, "word", 0, false, false, false, [], []);
         TrialReviewEvidence.Save(_database, new TrialReviewLedger(Job, reference,
             [new("case", "word", "no-analysis", empty)], [new("case", "word", "analysed", empty)], []));
         var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job));
@@ -101,7 +101,7 @@ public sealed class TrialReviewCommandsTests : IDisposable
         var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference);
         new JobRepository(_database).RecordInterrupted(Job, "project", "trial", JsonSerializer.Serialize(input, MotifJson.CreateOptions()),
             "{}", "2026-01-01T00:00:00Z", JobStatus.Failed);
-        var empty = new ParseWordEvidence("fieldworks-parse-analysis/v1", 0, "word", 0, false, false, false, [], []);
+        var empty = new ParseWordEvidence("pangloss.parse-analysis", 0, "word", 0, false, false, false, [], []);
         TrialReviewEvidence.Save(_database, new TrialReviewLedger(Job, reference,
             [new("case", "word", "no-analysis", empty)], [new("case", "word", "no-analysis", empty)], []));
         var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job));
@@ -141,7 +141,7 @@ public sealed class TrialReviewCommandsTests : IDisposable
         new JobRepository(_database).RecordInterrupted(Job, "project", "trial", JsonSerializer.Serialize(input, MotifJson.CreateOptions()),
             "{}", "2026-01-01T00:00:00Z", JobStatus.Failed);
         TrialReviewObservation Observe(string key, string word, bool parses) => new(key, word, "complete",
-            new ParseWordEvidence("fieldworks-parse-analysis/v1", 0, word, 0, false, false, false,
+            new ParseWordEvidence("pangloss.parse-analysis", 0, word, 0, false, false, false,
                 parses ? [new ParseAnalysis([new ParseMorph(form, msa, null, null)])] : [], []));
         TrialReviewEvidence.Save(_database, new TrialReviewLedger(Job, reference,
             [Observe("c/project", "project", true), Observe("c/kept", "kept", true),
@@ -203,7 +203,7 @@ public sealed class TrialReviewCommandsTests : IDisposable
             "{}", "2026-01-01T00:00:00Z", JobStatus.Failed);
 
         TrialReviewObservation Observe(string key, params ParseAnalysis[] readings) => new(key, key, "complete",
-            new ParseWordEvidence("fieldworks-parse-analysis/v1", 0, key, 0, false, false, false, readings, []));
+            new ParseWordEvidence("pangloss.parse-analysis", 0, key, 0, false, false, false, readings, []));
         var before = signBefore ? signed : unsigned;
         TrialReviewEvidence.Save(_database, new TrialReviewLedger(Job, reference,
             [Observe("unavailable", before, before), Observe("unchanged", signed), Observe("loss", unsigned)],
@@ -856,7 +856,7 @@ public sealed class TrialReviewCommandsTests : IDisposable
         var input = new TrialJobInput(proposalJson, null, Prerequisites: prerequisites, ReviewInputs: reference);
         new JobRepository(_database).RecordInterrupted(job, "project", "trial", JsonSerializer.Serialize(input, MotifJson.CreateOptions()),
             "{}", "2026-01-01T00:00:00Z", JobStatus.Failed);
-        var row = new ParseWordEvidence("fieldworks-parse-analysis/v1", 0, "word", 0, false, true, false, analysis is null ? [] : [analysis], []);
+        var row = new ParseWordEvidence("pangloss.parse-analysis", 0, "word", 0, false, true, false, analysis is null ? [] : [analysis], []);
         var ledger = new TrialReviewLedger(job, reference, [new("case", "word", "timed-out", row)], [], []);
         TrialReviewEvidence.Save(_database, TrialReviewEvidence.Interrupt(ledger, inputs, "after", "cancelled"));
     }

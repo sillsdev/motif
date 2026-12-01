@@ -46,7 +46,7 @@ public sealed class WhyLostArgvTests : IDisposable
     public void TheTextNamesTheCountsTheLostReadingAndEachCause()
     {
         var search = new RejectionTraceSearch("complete", "complete", 1, 1, []);
-        var producer = new RejectionTraceProducer("0.32.0", "b", "pangloss.diagnostic.v1", "lineage", "h", "s");
+        var producer = new RejectionTraceProducer("0.32.0", "b", "pangloss.diagnostic", "lineage", "h", "s");
         var morph = new RejectionTraceMorph("authored", Object("entry", "E1"), Object("msa", "M1"), [Object("form", "F1")], null,
             "unique_association", []);
         var lost = new WhyLostReading("a+b", [morph])

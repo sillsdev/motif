@@ -184,6 +184,7 @@ public static partial class RecordImportCommand
         }
         if (!read.Succeeded) return CommandOutcome<RecordImportResponse>.Refused(read.Refusal!);
         var found = read.Value!;
+        MarkAlreadyApplied(request.ProjectPath, found);
         var ignored = listed.Value.Ignored;
 
         CommandOutcome<RecordImportResponse> outcome;
@@ -295,6 +296,7 @@ public static partial class RecordImportCommand
             if (file.Record is { } record) entry["record"] = CanonicalId.FromGuid(record).Value;
             if (file.Base is not null) entry["base"] = file.Base;
             if (file.Code is not null) entry["code"] = file.Code;
+            if (file.RefusedChanges > 0 && file.Status is CreatedStatus or UpdatedStatus) entry["refusedChanges"] = file.RefusedChanges;
             if (file.DependsOn.Count > 0) entry["dependsOn"] = new JsonArray(file.DependsOn.Select(path => (JsonNode?)JsonValue.Create(path)).ToArray());
             if (file.Status is CreatedStatus or UpdatedStatus)
             {

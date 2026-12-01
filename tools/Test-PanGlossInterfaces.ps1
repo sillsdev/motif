@@ -172,19 +172,28 @@ if ($descriptionResult.ExitCode -ne 0) {
     throw "PanGloss interface mismatch: --describe expected exit 0, actual $($descriptionResult.ExitCode). $($descriptionResult.StandardError.Trim())"
 }
 $description = Read-Json $descriptionResult.StandardOutput '--describe'
-Assert-Interface '--describe schema_version' $interfaces.describeSchemaVersion $description.schema_version
+Assert-Interface '--describe schema' 'pangloss.describe' $description.schema
+Assert-Interface '--describe schemaVersion' $interfaces.describeSchemaVersion $description.schemaVersion
 Assert-Interface '--describe binary' 'pangloss' $description.binary
 Assert-Interface '--describe facts.schemaVersion' $interfaces.facts.schemaVersion $description.facts.schemaVersion
-Assert-Interface '--describe facts.contextVersion' $interfaces.facts.contextVersion $description.facts.contextVersion
+Assert-Interface '--describe facts.contextSchema' 'pangloss.facts-context' $description.facts.contextSchema
+Assert-Interface '--describe facts.contextSchemaVersion' $interfaces.facts.contextSchemaVersion $description.facts.contextSchemaVersion
 Assert-Interface '--describe facts.statsManifestVersion' $interfaces.facts.statsManifestVersion $description.facts.statsManifestVersion
-Assert-Interface '--describe interfaces.serveProtocol' $interfaces.serveProtocol $description.interfaces.serveProtocol
-Assert-Interface '--describe interfaces.batchTsv' $interfaces.batchTsv $description.interfaces.batchTsv
+Assert-Interface '--describe interfaces.serve.schema' 'pangloss.serve' $description.interfaces.serve.schema
+Assert-Interface '--describe interfaces.serve.schemaVersion' $interfaces.serveSchemaVersion $description.interfaces.serve.schemaVersion
+Assert-Interface '--describe interfaces.batchTsv.schema' 'pangloss.batch-tsv' $description.interfaces.batchTsv.schema
+Assert-Interface '--describe interfaces.batchTsv.schemaVersion' $interfaces.batchTsv $description.interfaces.batchTsv.schemaVersion
 $diagnostic = $description.interfaces.PSObject.Properties['diagnostic']
 $diagnosticSchemaId = if ($null -ne $diagnostic -and $null -ne $diagnostic.Value) {
+    $id = $diagnostic.Value.PSObject.Properties['schema']
+    if ($null -ne $id) { $id.Value }
+}
+$diagnosticSchemaVersion = if ($null -ne $diagnostic -and $null -ne $diagnostic.Value) {
     $version = $diagnostic.Value.PSObject.Properties['schemaVersion']
     if ($null -ne $version) { $version.Value }
 }
-Assert-Interface '--describe interfaces.diagnostic.schemaVersion' $interfaces.rejectionTraceSchemaId $diagnosticSchemaId
+Assert-Interface '--describe interfaces.diagnostic.schema' $interfaces.rejectionTraceSchemaId $diagnosticSchemaId
+Assert-Interface '--describe interfaces.diagnostic.schemaVersion' $interfaces.rejectionTraceSchemaVersion $diagnosticSchemaVersion
 $diagnosticModes = if ($null -ne $diagnostic -and $null -ne $diagnostic.Value) {
     $modes = $diagnostic.Value.PSObject.Properties['modes']
     if ($null -ne $modes) { (@($modes.Value) | ForEach-Object { [string] $_ }) -join ',' }
@@ -250,7 +259,7 @@ try {
     $snapshot = Join-Path $ProbeRoot 'grammar-snapshot.json'
     $facts = Join-Path $ProbeRoot 'grammar-facts.sqlite'
     $factsContext = Join-Path $ProbeRoot 'facts-context.json'
-    $context = @{ format = 'pangloss-facts-context'; version = $interfaces.facts.contextVersion;
+    $context = @{ schema = 'pangloss.facts-context'; schemaVersion = $interfaces.facts.contextSchemaVersion;
         baselineToken = @{ bundleDigest = 'sha256:' + ('a' * 64) }; inputKind = 'baseline'; dryRunDigest = $null }
     [System.IO.File]::WriteAllText($factsContext, ($context | ConvertTo-Json -Depth 5), [System.Text.UTF8Encoding]::new($false))
     $health = Invoke-PanGloss @('grammar-health', $grammar, '--fw-project', 'interface smoke',
@@ -260,7 +269,8 @@ try {
         throw "PanGloss interface mismatch: grammar-health expected a JSON report, actual exit $($health.ExitCode). $($health.StandardError.Trim())"
     }
     $healthReport = Read-Json $health.StandardOutput 'grammar-health'
-    Assert-Interface 'grammar-health schema_version' $interfaces.grammarHealthSchemaVersion $healthReport.schema_version
+    Assert-Interface 'grammar-health schema' 'pangloss.grammar-health' $healthReport.schema
+    Assert-Interface 'grammar-health schemaVersion' $interfaces.grammarHealthSchemaVersion $healthReport.schemaVersion
     Assert-Interface 'grammar-health fst_checked without --fst' $false $healthReport.fst_checked
     Assert-Interface 'grammar-health fst_check_error without --fst' $null $healthReport.fst_check_error
     foreach ($artifact in @($snapshot, $facts)) {
@@ -270,19 +280,20 @@ try {
     }
 
 
-    $trace = Invoke-PanGloss @('parse', $grammar, $word, '--trace', '--trace-format', 'json', '--trace-details')
+    $trace = Invoke-PanGloss @('parse', $grammar, $word, '--trace', '--json', '--trace-details')
     if ($trace.ExitCode -ne 0) {
         throw "PanGloss interface mismatch: parse trace expected exit 0, actual $($trace.ExitCode). $($trace.StandardError.Trim())"
     }
     $traceReport = Read-Json $trace.StandardOutput 'parse --trace-details'
-    Assert-Interface 'trace-details schemaVersion' $interfaces.traceDetailsSchemaId $traceReport.schemaVersion
+    Assert-Interface 'trace-details schema' $interfaces.traceDetailsSchemaId $traceReport.schema
+    Assert-Interface 'trace-details schemaVersion' $interfaces.traceDetailsSchemaVersion $traceReport.schemaVersion
 
     $words = Join-Path $ProbeRoot 'words.txt'
     $tsv = Join-Path $ProbeRoot 'batch.tsv'
     $statsCache = Join-Path $ProbeRoot 'stats.sqlite'
     [System.IO.File]::WriteAllText($words, "$word`n", [System.Text.UTF8Encoding]::new($false))
     $batch = Invoke-PanGloss @(
-        'batch', $grammar, $words, $tsv,
+        'batch', $grammar, $words, '--out', $tsv,
         '--work-cap', '10000', '--threads', '1', '--stats', '--cache', $statsCache)
     if ($batch.ExitCode -ne 0) {
         throw "PanGloss interface mismatch: batch --stats expected exit 0, actual $($batch.ExitCode). $($batch.StandardError.Trim())"
@@ -358,7 +369,7 @@ finally { $factsConnection.Dispose() }
     Assert-Interface 'grammar-health facts schema' $interfaces.facts.schemaVersion $statsVersions[2]
 
     $compile = Invoke-PanGloss @(
-        'parse', $brokenGrammar, $word, '--trace', '--trace-format', 'json', '--trace-details')
+        'parse', $brokenGrammar, $word, '--trace', '--json', '--trace-details')
     $compileReport = $null
     foreach ($line in $compile.StandardError -split "`r?`n") {
         if ($line.TrimStart().StartsWith('{')) {
@@ -373,7 +384,8 @@ finally { $factsConnection.Dispose() }
         throw "PanGloss interface mismatch: deliberate compile error expected structured stderr, actual exit $($compile.ExitCode). $($compile.StandardError.Trim())"
     }
     Assert-Interface 'compile-error status' 'compile_error' $compileReport.status
-    Assert-Interface 'compile-error schema_version' $interfaces.compileErrorSchemaVersion $compileReport.schema_version
+    Assert-Interface 'compile-error schema' 'pangloss.compile-error' $compileReport.schema
+    Assert-Interface 'compile-error schemaVersion' $interfaces.compileErrorSchemaVersion $compileReport.schemaVersion
 
     Write-Host "PanGloss interfaces match $($interfaces.sourceTag) using $ParserPath." -ForegroundColor Green
 }

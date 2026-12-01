@@ -170,19 +170,23 @@ public static class WordTraceQuery
                     "The project has no Baseline yet. Run 'motif baseline capture --project <fwdata>' before tracing a word."));
             }
 
-            onProgress?.Invoke(new AssessmentProgress(AssessmentStage.Parsing, 0, 1, $"Tracing {request.Word}")
-                { CurrentWord = request.Word });
+            using var scriptCopy = ScriptSpellingLookup.OpenIfNeeded(database, project, baseline.FwDataPath);
+            var lookup = ScriptSpellingLookup.Resolve(scriptCopy, request.Word);
+            if (lookup.Refusal is not null) return CommandOutcome<WordTraceResponse>.Refused(lookup.Refusal);
+            var tracedWord = lookup.Word;
+            onProgress?.Invoke(new AssessmentProgress(AssessmentStage.Parsing, 0, 1, $"Tracing {tracedWord}")
+                { CurrentWord = tracedWord });
             // A Proposal's Trial copy is scratch, so it never gets a resident session.
             PanGlossTraceOutcome Trace(string word) => tracer is IWarmPanGlossTracer warm && request.ProposalId is null
                 ? warm.TraceAsync(request.ProjectPath, TryWordSessions.TokenText(baseline.Token), baseline.FwDataPath,
                     word, cancellationToken).GetAwaiter().GetResult()
                 : tracer.TraceAsync(baseline.FwDataPath, word, cancellationToken).GetAwaiter().GetResult();
             var clock = Stopwatch.StartNew();
-            var outcome = Trace(request.Word);
+            var outcome = Trace(tracedWord);
             var elapsedMs = (int)clock.ElapsedMilliseconds;
             var result = Shape(outcome, request, elapsedMs);
             // FieldWorks' lowercase second pass: its own wordform, parsed even when this one parsed (ADR 0019).
-            if (result.Succeeded && LowercasePass.ForProjectIfNeeded(baseline.FwDataPath, [request.Word]).LowercaseOf(request.Word) is { } lower)
+            if (result.Succeeded && LowercasePass.ForProjectIfNeeded(baseline.FwDataPath, [tracedWord]).LowercaseOf(tracedWord) is { } lower)
             {
                 clock.Restart();
                 var lowerOutcome = Trace(lower);
@@ -213,7 +217,10 @@ public static class WordTraceQuery
             if (result.Succeeded) refusals.Clear(baseline.Token);
             else if (result.Refusal?.ParserDiagnostic is not null) refusals.Save(baseline.Token, result.Refusal);
             return result.Succeeded ? CommandOutcome<WordTraceResponse>.Success(
-                TraceDiagnosticCapture.Attach(result.Value!, baseline, project, elapsedMs, hostEvidence)) : result;
+                TraceDiagnosticCapture.Attach(result.Value!, baseline, project, elapsedMs, hostEvidence, scriptCopy) with
+                {
+                    ScriptSpelling = lookup.ScriptSpelling,
+                }) : result;
         });
     }
 

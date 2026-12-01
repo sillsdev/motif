@@ -2667,7 +2667,7 @@
   },
   "proposal trial": {
     "title": "Read a Trial report",
-    "description": "Reads the saved report of a Proposal's Trial: red flags, incomplete cases, named losses, stopped words with their causes and second-reading holds. It reads stored evidence and does not rerun the parser.",
+    "description": "Reads the saved report of a Proposal's Trial: red flags, incomplete cases, named losses, stopped words with their causes and second-reading holds. It reads stored evidence and does not rerun the parser. With no job id it reads the gate Trial (the newest full-sample Trial); use --latest or --job for a word-list Trial, and latestWorkingSetTrial names a newer word-list one.",
     "source": "Authored from ADR 0021 and the typed command contract."
   },
   "proposal trial delta": {

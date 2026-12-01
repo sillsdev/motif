@@ -91,7 +91,7 @@ public sealed class TraceContractTests
     public void ProjectionCodeAndFailureOwnerEvidenceSurviveTypedProjection()
     {
         const string json = """
-            {"schemaVersion":"pangloss.trace-details.v5","word":"word",
+            {"schema":"pangloss.trace-details","schemaVersion":7,"word":"word",
              "search":{"completed":true,"capped":false,"timedOut":false,"invalidShape":false,"elapsedNs":2},
              "result":{"signature":"x","guessed":false,"analyses":[{"analysisId":"a","projection":{
                 "status":"unavailable","error":"Projection failed","errorCode":"RecordedCode"},"morphs":[]}]},

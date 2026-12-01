@@ -156,7 +156,7 @@ public static class TextWordsProjectionBuilder
     {
         var sawVernacular = false;
         var available = wordform.Form.AvailableWritingSystemIds.ToHashSet();
-        foreach (var ws in cache.ServiceLocator.WritingSystems.VernacularWritingSystems)
+        foreach (var ws in new[] { cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem })
         {
             if (!available.Contains(ws.Handle)) continue;
             var text = wordform.Form.get_String(ws.Handle)?.Text?.Trim();
@@ -202,7 +202,7 @@ public static class TextWordsProjectionBuilder
         var displayMorphs = ParserReadingReader.ReadMorphs(cache, string.Empty, morphs);
         var projectedMorphs = displayMorphs.Select((morph, index) => new TextWordsProjectedMorph(
             morph.Form, morph.Gloss, morph.Category, morph.InflectionType, morph.Guessed,
-            ParserReadingReader.EntryTargetFor(cache, morphs[index])) { Entry = morph.Entry, FormWritingSystem = morph.FormWritingSystem,
+            ParserReadingReader.EntryTargetFor(cache, morphs[index])) { Entry = morph.Entry, ScriptForm = morph.ScriptForm, FormWritingSystem = morph.FormWritingSystem,
                 GlossWritingSystem = morph.GlossWritingSystem, CategoryWritingSystem = morph.CategoryWritingSystem,
                 InflectionTypeWritingSystem = morph.InflectionTypeWritingSystem, EntryWritingSystem = morph.EntryWritingSystem }).ToArray();
         var identity = ReadIdentity(cache, wordform, analysis);

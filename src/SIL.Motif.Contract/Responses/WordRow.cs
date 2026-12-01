@@ -65,6 +65,9 @@ public sealed record WordRow(string Word, WordRowOutcome Outcome, string Meaning
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.Never)]
     public string? GlossWritingSystem { get; init; }
 
+    /// <summary>The word's spelling in the project's other vernacular writing system, read from the same wordform; null when it has none.</summary>
+    public string? ScriptSpelling { get; init; }
+
     /// <summary>The stable comparison identity used for grouping, independent of Meaning's wording.</summary>
     public string MeaningCode { get; init; } = "not-parsed";
 

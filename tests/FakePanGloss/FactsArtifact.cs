@@ -11,7 +11,8 @@ internal static class FactsArtifact
     internal const string Format = "pangloss-grammar-facts";
     internal const int SchemaVersion = 10;
     internal const int ApplicationId = 1_346_848_321;
-    internal const string ContextFormat = "pangloss-facts-context";
+    internal const string ContextSchema = "pangloss.facts-context";
+    internal const string ResultSchema = "pangloss.facts-result";
     internal const int ContextVersion = 1;
 
     private static readonly string[] Sections =
@@ -66,6 +67,8 @@ internal static class FactsArtifact
                 databaseSchemaVersion, compileStatus, sections, fixture);
             var bytes = File.ReadAllBytes(outputPath);
             return new FactsResult(
+                ResultSchema,
+                1,
                 ApplicationId,
                 databaseSchemaVersion,
                 Format,
@@ -127,13 +130,13 @@ internal static class FactsArtifact
         {
             if (!names.Add(property.Name))
                 throw new FactsArtifactException("invalid_context", $"duplicate context property {property.Name}");
-            if (property.Name is not ("format" or "version" or "baselineToken" or "inputKind" or
+            if (property.Name is not ("schema" or "schemaVersion" or "baselineToken" or "inputKind" or
                                       "dryRunDigest" or "expectedModelFingerprint"))
                 throw new FactsArtifactException("invalid_context", $"unknown context property {property.Name}");
         }
-        if (root.GetProperty("format").GetString() != ContextFormat)
-            throw new FactsArtifactException("invalid_context", "the facts context format is unsupported");
-        if (root.GetProperty("version").GetInt32() != ContextVersion)
+        if (!root.TryGetProperty("schema", out var contextSchema) || contextSchema.GetString() != ContextSchema)
+            throw new FactsArtifactException("invalid_context", "the facts context schema is unsupported");
+        if (!root.TryGetProperty("schemaVersion", out var contextVersion) || contextVersion.GetInt32() != ContextVersion)
             throw new FactsArtifactException("unsupported_context_version", "the facts context version is unsupported");
         if (!root.TryGetProperty("baselineToken", out var baselineToken))
             throw new FactsArtifactException("invalid_context", "baselineToken is required");
@@ -624,8 +627,10 @@ internal static class FactsArtifact
     private static string BareDigest(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
 
     internal sealed record FactsResult(
-        int applicationId,
+        string schema,
         int schemaVersion,
+        int applicationId,
+        int factsSchemaVersion,
         string format,
         string sourceSha256,
         string grammarHash,

@@ -6,19 +6,29 @@ namespace SIL.Motif.Host.PanGloss;
 public static class PanGlossInterfaceVersions
 {
     /// <summary>The PanGloss source tag that defines the formats Motif reads.</summary>
-    public const string SourceTag = "v0.35.8";
+    public const string SourceTag = "v0.36.0";
+    /// <summary>The schema id of the object returned by <c>pangloss --describe</c>.</summary>
+    public const string DescribeSchemaId = "pangloss.describe";
     /// <summary>The version of the object returned by <c>pangloss --describe</c>.</summary>
-    public const int DescribeSchemaVersion = 1;
+    public const int DescribeSchemaVersion = 2;
+    /// <summary>The schema id of reports returned by <c>pangloss grammar-health</c>.</summary>
+    public const string GrammarHealthSchemaId = "pangloss.grammar-health";
     /// <summary>The version of reports returned by <c>pangloss grammar-health</c>.</summary>
-    public const int GrammarHealthSchemaVersion = 5;
+    public const int GrammarHealthSchemaVersion = 6;
     /// <summary>The version of optional FST capability reports.</summary>
     public const int FstHealthSchemaVersion = 10;
     /// <summary>The identifier of detailed parse-trace documents.</summary>
-    public const string TraceDetailsSchemaId = "pangloss.trace-details.v5";
+    public const string TraceDetailsSchemaId = "pangloss.trace-details";
+    /// <summary>The version of detailed parse-trace documents.</summary>
+    public const int TraceDetailsSchemaVersion = 7;
     /// <summary>The identifier advertised for bounded rejection diagnostics.</summary>
-    public const string RejectionTraceSchemaId = "pangloss.diagnostic.v1";
+    public const string RejectionTraceSchemaId = "pangloss.diagnostic";
+    /// <summary>The version of bounded rejection diagnostics.</summary>
+    public const int RejectionTraceSchemaVersion = 2;
     /// <summary>The identifier a PanGloss declares at <c>interfaces.whyNot</c> and writes in every why-not report.</summary>
-    public const string WhyNotSchemaId = "pangloss.whynot.v1";
+    public const string WhyNotSchemaId = "pangloss.whynot";
+    /// <summary>The version of every why-not report.</summary>
+    public const int WhyNotSchemaVersion = 2;
     /// <summary>The id promise a why-not capability must make: every id in a report is a <c>grammar.xml</c> id.</summary>
     public const string WhyNotIds = "grammar-xml";
     /// <summary>What a PanGloss must declare to generate forms with a rule trace, written for the refusal that names it.</summary>
@@ -45,14 +55,42 @@ public static class PanGlossInterfaceVersions
     public const int StatsCacheVersion = 13;
     /// <summary>The meaning of the statistics cache counters.</summary>
     public const int StatsCounterSemanticsVersion = 8;
+    /// <summary>The schema id of structured parser compile errors.</summary>
+    public const string CompileErrorSchemaId = "pangloss.compile-error";
     /// <summary>The version of structured parser compile errors.</summary>
-    public const int CompileErrorSchemaVersion = 1;
+    public const int CompileErrorSchemaVersion = 2;
+    /// <summary>The schema id of the document a failing command prints on standard output under <c>--json</c>.</summary>
+    public const string ErrorSchemaId = "pangloss.error";
+    /// <summary>The version of <c>pangloss.error</c> documents.</summary>
+    public const int ErrorSchemaVersion = 1;
+    /// <summary>The schema id of <c>serve</c>'s ready line, which <c>--describe</c> declares at <c>interfaces.serve</c>.</summary>
+    public const string ServeSchemaId = "pangloss.serve";
+    /// <summary>The version of <c>serve</c>'s ready line and protocol.</summary>
+    public const int ServeSchemaVersion = 3;
+    /// <summary>The schema id of the batch TSV, which <c>--describe</c> declares at <c>interfaces.batchTsv</c>.</summary>
+    public const string BatchTsvSchemaId = "pangloss.batch-tsv";
+    /// <summary>The schema id of <c>batch --analyses</c> rows.</summary>
+    public const string ParseAnalysisSchemaId = "pangloss.parse-analysis";
+    /// <summary>The version of <c>batch --analyses</c> rows.</summary>
+    public const int ParseAnalysisSchemaVersion = 1;
+    /// <summary>The schema id of the document <c>facts --json</c> prints.</summary>
+    public const string FactsResultSchemaId = "pangloss.facts-result";
+    /// <summary>The version of the document <c>facts --json</c> prints.</summary>
+    public const int FactsResultSchemaVersion = 1;
+    /// <summary>The schema id of the grammar facts context a caller writes for <c>--facts-context</c> and <c>facts --context</c>.</summary>
+    public const string FactsContextSchemaId = "pangloss.facts-context";
+    /// <summary>The schema id of the phonology-examples result.</summary>
+    public const string PhonologyExamplesSchemaId = "pangloss.phonology-examples";
+    /// <summary>The version of the phonology-examples result.</summary>
+    public const int PhonologyExamplesSchemaVersion = 3;
+    /// <summary>The <c>schemaVersion</c> Motif writes in a phonology-examples request.</summary>
+    public const int PhonologyExamplesRequestSchemaVersion = 2;
     /// <summary>The grammar facts schema version reported by <c>pangloss --describe</c>.</summary>
     public const int FactsSchemaVersion = 10;
     /// <summary>The grammar facts context version reported by <c>pangloss --describe</c>.</summary>
     public const int FactsContextVersion = 1;
     /// <summary>The stats manifest version reported by <c>pangloss --describe</c>.</summary>
-    public const int StatsManifestVersion = 2;
+    public const int StatsManifestVersion = 3;
     /// <summary>The first batch TSV version whose <c>--work-columns</c> writes only <c>work_steps</c>, so a headerless row ends with it.</summary>
     public const int BatchTsvWorkColumnsVersion = 5;
     /// <summary>The exact number of fields in a completed batch TSV row without optional columns.</summary>

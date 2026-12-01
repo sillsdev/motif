@@ -135,7 +135,7 @@ public sealed record WhyNotBound(int CandidatesShown, int MorphsOmitted, int Sen
 /// </summary>
 /// <param name="Word">The word, exactly as given.</param>
 /// <param name="TracedAgainst"><c>baseline</c>, or <c>proposal &lt;id&gt;</c> for that Proposal's latest Trial copy.</param>
-/// <param name="Schema">The report schema PanGloss wrote, <c>pangloss.whynot.v1</c>.</param>
+/// <param name="Schema">The report schema PanGloss wrote, <c>pangloss.whynot</c>.</param>
 /// <param name="AnswerableKinds">The failure kinds the installed PanGloss declares it answers; every other failure is unknown.</param>
 /// <param name="Candidates">One answer per candidate, in the order asked.</param>
 /// <param name="Best">The index of the first accepted candidate, else the rejected one that got furthest, else null.</param>
@@ -147,4 +147,8 @@ public sealed record WhyNotResponse(
     IReadOnlyList<string> AnswerableKinds,
     IReadOnlyList<WhyNotCandidateResult> Candidates,
     int? Best,
-    WhyNotBound Bound);
+    WhyNotBound Bound)
+{
+    /// <summary>The word's spelling in the project's other vernacular writing system, read from the same wordform; null when it has none.</summary>
+    public string? ScriptSpelling { get; init; }
+}

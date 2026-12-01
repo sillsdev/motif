@@ -27,6 +27,11 @@ internal static class WhyNotProjection
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object || Text(root, "schema") != PanGlossInterfaceVersions.WhyNotSchemaId)
                 return Fail($"the report's schema is not {PanGlossInterfaceVersions.WhyNotSchemaId}.", out error);
+            if (!root.TryGetProperty("schemaVersion", out var schemaVersion) ||
+                schemaVersion.ValueKind != JsonValueKind.Number ||
+                !schemaVersion.TryGetInt32(out var versionNumber) ||
+                versionNumber != PanGlossInterfaceVersions.WhyNotSchemaVersion)
+                return Fail($"the report's schemaVersion is not {PanGlossInterfaceVersions.WhyNotSchemaVersion}.", out error);
             if (!root.TryGetProperty("results", out var results) || results.ValueKind != JsonValueKind.Array ||
                 results.GetArrayLength() != candidates.Count)
                 return Fail($"the report does not hold exactly {candidates.Count.ToString(CultureInfo.InvariantCulture)} result(s).", out error);

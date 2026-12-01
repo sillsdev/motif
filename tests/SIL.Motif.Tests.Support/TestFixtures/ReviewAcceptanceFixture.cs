@@ -103,7 +103,7 @@ public sealed class ReviewAcceptanceFixture : IDisposable
             new JobRepository(database).RecordInterrupted(job, ProjectKey, "trial", JsonSerializer.Serialize(input, MotifJson.CreateOptions()),
                 "{}", "2026-01-01T00:00:00Z", JobStatus.Failed);
             TrialReviewObservation Observe(string word, string[] forms, bool capped = false) => new(word, word, capped ? "capped" : "complete",
-                new ParseWordEvidence("fieldworks-parse-analysis/v1", 0, word, 0, capped, false, false,
+                new ParseWordEvidence("pangloss.parse-analysis", 0, word, 0, capped, false, false,
                     forms.Select(form => new ParseAnalysis([new ParseMorph(form, Msa, null, null)])).ToArray(), []));
             var before = new[] { Observe("approved", [Form1, Form2]), Observe("reference", [Form1]), Observe("negative", []),
                 Observe("incomplete", [Form1]), Observe("unchanged", [Form1]),
@@ -176,7 +176,7 @@ public sealed class ReviewAcceptanceFixture : IDisposable
             var invocation = new SIL.Motif.Host.PanGloss.BatchInvocationEvidence("parser", "source", "source-hash", "parser-hash", "words", "words-hash",
                 "tsv", "tsv-hash", "stderr", "stderr-hash", null, new SIL.Motif.Contract.Assess.ParserWorkLimit(200), 1, true);
             var repository = new AssessmentRepository(database);
-            var evidence = new ParseWordEvidence("fieldworks-parse-analysis/v1", 0, "work", 0, false, false, false, [], []);
+            var evidence = new ParseWordEvidence("pangloss.parse-analysis", 0, "work", 0, false, false, false, [], []);
             void Assessment(string id, long work) => repository.Record(new NewAssessmentRecord(id, null, null, "pangloss", "ParseTime", "{}", "scope",
                 new AssessmentSubject.Words(selection, "none", "1"), JsonSerializer.Serialize(baseline, MotifJson.CreateOptions()), null, null,
                 "grammar", null, null, null, new AssessmentRecordMaterial.Words([new AssessedWord("work", "analysed", []) { ParserWork = work, Morphology = evidence }], null, null, [], invocation)));

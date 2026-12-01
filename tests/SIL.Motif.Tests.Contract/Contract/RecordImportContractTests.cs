@@ -42,6 +42,16 @@ public sealed class RecordImportContractTests
     }
 
     [Fact]
+    public void AnAlreadyAppliedDryRunValidatesAgainstTheSchema()
+    {
+        var response = ProjectionJson.Deserialize<RecordImportResponse>(ReadGolden("dry-run").ToJsonString())! with { AlreadyApplied = true };
+        var json = ProjectionJson.Serialize(response);
+        Assert.Contains("\"alreadyApplied\":true", json.Replace(" ", ""));
+        var evaluated = Schema.Evaluate(JsonSerializer.SerializeToElement(JsonNode.Parse(json)!), new EvaluationOptions { OutputFormat = OutputFormat.List });
+        Assert.True(evaluated.IsValid, JsonSerializer.Serialize(evaluated));
+    }
+
+    [Fact]
     public void UnknownMembersUnregisteredCodesAndAnUnstagedDraftNameAreRejected()
     {
         var response = ReadGolden("dry-run");

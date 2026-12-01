@@ -15,7 +15,7 @@ public sealed class ParserRefusalRegressionTests
         var word = new AssessmentWordResult("chats", "skipped", false, "Skipped", 0, "-")
         {
             ProjectStanding = ProjectStanding.Approved,
-            Morphology = new ParseWordEvidence("fieldworks-parse-analysis/v1", 0, "chats", 0,
+            Morphology = new ParseWordEvidence("pangloss.parse-analysis", 0, "chats", 0,
                 false, false, true, [], []),
         };
 

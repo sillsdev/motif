@@ -56,7 +56,7 @@ public sealed class CompileDiagnosticTests
     public void UnsegmentableBoundaryAdviceNamesTheFirstPhonemeProposal()
     {
         const string text = """
-            {"schema_version":1,"status":"compile_error","path":"p.fwdata","message":"cannot compile compounding","issues":[
+            {"schema":"pangloss.compile-error","schemaVersion":2,"status":"compile_error","path":"p.fwdata","message":"cannot compile compounding","issues":[
               {"code":"grammar.compile.failed","kind":"unsegmentable_boundary","object_guid":null,"object_kind":null,"field":null,
                "text":"cannot compile compounding: table \"main\" cannot segment the morph boundary \"+\"",
                "advice":"Use the error description to locate and correct malformed grammar input. If FieldWorks accepts the input, report the unsupported construct with this diagnostic.",
@@ -72,7 +72,7 @@ public sealed class CompileDiagnosticTests
     public void StructuredIssuesKeepAuthoredTextIdentityAndAdvice()
     {
         const string text = """
-            {"schema_version":1,"status":"compile_error","issues":[
+            {"schema":"pangloss.compile-error","schemaVersion":2,"status":"compile_error","issues":[
               {"code":"EnvironmentInvalid","kind":"invalidSource","object_kind":"PhEnvironment","object_guid":"first","field":"StringRepresentation",
                "text":"/","advice":"Fix in Grammar › Environments","fatal":true},
               {"code":"WarningOnly","kind":"MoForm","text":"skipped","fatal":false},
@@ -94,7 +94,7 @@ public sealed class CompileDiagnosticTests
     {
         const string stderr = """
             importing project
-            {"schema_version":1,"status":"compile_error","path":"sample.fwdata","message":"Cannot compile","issues":[{"code":"grammar.environment.unresolved","kind":"invalidSource","object_guid":"00000000-0000-0000-0000-000000000042","object_kind":"MoForm","field":"PhoneEnv","text":"environment does not resolve","advice":"Repair the attachment in FieldWorks.","fatal":true}]}
+            {"schema":"pangloss.compile-error","schemaVersion":2,"status":"compile_error","path":"sample.fwdata","message":"Cannot compile","issues":[{"code":"grammar.environment.unresolved","kind":"invalidSource","object_guid":"00000000-0000-0000-0000-000000000042","object_kind":"MoForm","field":"PhoneEnv","text":"environment does not resolve","advice":"Repair the attachment in FieldWorks.","fatal":true}]}
             """;
         const string stdout = "Conversion(ConversionError { issues: [] })";
         var refusal = ParserExecutionRefusal.From("wordtrace.parser-refused", "sample.fwdata",
@@ -120,7 +120,7 @@ public sealed class CompileDiagnosticTests
     {
         var stderr = JsonSerializer.Serialize(new
         {
-            schema_version = 1, status = "compile_error", path, message = "Cannot compile",
+            schema = "pangloss.compile-error", schemaVersion = 2, status = "compile_error", path, message = "Cannot compile",
             issues = new[] { new { code = "grammar.environment.unresolved", text, fatal = true } },
         });
         var failure = new PanGlossOutcome.Refused(1, stderr, "", "parser exited 1");
@@ -186,7 +186,7 @@ public sealed class CompileDiagnosticTests
     public void StructuredIssuesKeepDifferentAttachmentsOnTheSameObject()
     {
         const string text = """
-            {"schema_version":1,"status":"compile_error","issues":[
+            {"schema":"pangloss.compile-error","schemaVersion":2,"status":"compile_error","issues":[
               {"code":"grammar.environment.unresolved","kind":"invalidSource","object_kind":"MoForm","object_guid":"same","field":"PhoneEnv","text":"first attachment","advice":"Repair it.","fatal":true},
               {"code":"grammar.environment.unresolved","kind":"invalidSource","object_kind":"MoForm","object_guid":"same","field":"Position","text":"second attachment","advice":"Repair it.","fatal":true}]}
             """;
@@ -196,12 +196,12 @@ public sealed class CompileDiagnosticTests
 
     [Theory]
     [InlineData("{\"issues\":[]}")]
-    [InlineData("{\"status\":\"progress\",\"schema_version\":1,\"issues\":[]}")]
+    [InlineData("{\"status\":\"progress\",\"schema\":\"pangloss.compile-error\",\"schemaVersion\":2,\"issues\":[]}")]
     public void ObjectsWithoutCompileErrorStatusAreNotCompileDiagnostics(string text) =>
         Assert.Null(ParserCompileDiagnosticReader.Read(text));
 
     [Theory]
-    [InlineData("{\"status\":\"compile_error\",\"schema_version\":2,\"issues\":[{\"code\":\"future\",\"text\":\"unknown shape\",\"fatal\":true}]}")]
+    [InlineData("{\"status\":\"compile_error\",\"schema\":\"pangloss.compile-error\",\"schemaVersion\":3,\"issues\":[{\"code\":\"future\",\"text\":\"unknown shape\",\"fatal\":true}]}")]
     [InlineData("{\"status\":\"compile_error\",\"issues\":[{\"code\":\"future\",\"text\":\"unknown shape\",\"fatal\":true}]}")]
     public void UnsupportedCompileErrorSchemasKeepOnlyThePlainFailure(string text)
     {
@@ -223,7 +223,7 @@ public sealed class CompileDiagnosticTests
         const string text = """
             {"progress":"importing"}
             Conversion(ConversionError { issues: [] })
-            {"schema_version":1,"status":"compile_error","issues":[{"code":"grammar.compile.failed","kind":"semantic","text":"missing source","advice":"Repair it.","fatal":true}]}
+            {"schema":"pangloss.compile-error","schemaVersion":2,"status":"compile_error","issues":[{"code":"grammar.compile.failed","kind":"semantic","text":"missing source","advice":"Repair it.","fatal":true}]}
             """;
         var result = ParserCompileDiagnosticReader.Read(text)!;
         Assert.Equal("missing source", Assert.Single(result.Issues).Text);

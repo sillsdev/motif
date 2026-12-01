@@ -399,7 +399,7 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
                     droppedGrammar = new DroppedGrammar([], 0) }, MotifJson.CreateOptions()));
             TrialReviewObservation Observe(ReviewPlannedCase item, bool after) => new(item.CaseKey, item.Word,
                 item.Word == "goldword" ? "analysed" : "no-analysis",
-                new ParseWordEvidence("fieldworks-parse-analysis/v1", 0, item.Word, 0, false, false, false,
+                new ParseWordEvidence("pangloss.parse-analysis", 0, item.Word, 0, false, false, false,
                     item.Word != "goldword" ? [] : after ? loseFirst ? [readings[1]] : readings.ToArray() : [readings[0]], []));
             TrialReviewEvidence.Save(database, new(job.JobId, captured.Value.ReviewInputs!,
                 artifact.Inputs.Cases.Select(item => Observe(item, false)).ToArray(),
@@ -532,7 +532,7 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
             const string form = "11111111-1111-1111-1111-111111111111";
             const string msa = "33333333-3333-3333-3333-333333333333";
             TrialReviewObservation Observe(string key, string word, bool parses) => new(key, word, "complete",
-                new ParseWordEvidence("fieldworks-parse-analysis/v1", 0, word, 0, false, false, false,
+                new ParseWordEvidence("pangloss.parse-analysis", 0, word, 0, false, false, false,
                     parses ? [new ParseAnalysis([new ParseMorph(form, msa, null, null)])] : [], []));
             TrialReviewEvidence.Save(database, new TrialReviewLedger(job, reference,
                 [Observe(attestedCase.CaseKey, attested, false), Observe(inventedCase.CaseKey, invented, false)],

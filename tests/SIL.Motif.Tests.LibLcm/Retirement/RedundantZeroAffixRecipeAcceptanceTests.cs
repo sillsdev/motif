@@ -213,8 +213,8 @@ public sealed partial class RedundantZeroAffixRecipeAcceptanceTests(PristineProj
         Assert.IsType<PanGlossOutcome.Completed>(imported);
         var context = JsonSerializer.Serialize(new
         {
-            format = "pangloss-facts-context",
-            version = 1,
+            schema = "pangloss.facts-context",
+            schemaVersion = 1,
             baselineToken = token,
             inputKind = "baseline",
             dryRunDigest = (string?)null,

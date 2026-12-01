@@ -1480,6 +1480,7 @@ public static class CommandTextRenderer
         if (page["perWordParserWorkLimit"] is { } workLimit)
             text.AppendLine(LimitsLine(page["perWordTimeLimitMs"]?.GetValue<long>(),
                 workLimit.Deserialize<SIL.Motif.Contract.Assess.ParserWorkLimit>()!.ToArgument()));
+        if (page["corpusWritingSystemWarning"] is { } corpusWarning) text.AppendLine("Warning: " + corpusWarning.GetValue<string>());
         foreach (var word in page["words"]!.AsArray())
             text.AppendLine($"  {word!["word"]}: {word["outcome"]}" +
                 (word["reading"] is { } reading ? " (" + reading + ")" : string.Empty) +
@@ -1517,6 +1518,7 @@ public static class CommandTextRenderer
         text.AppendLine(LimitsLine(response.PerWordTimeLimitMs, response.PerWordParserWorkLimit.ToArgument()));
         text.AppendLine(CountsLine(response.Counts));
         text.AppendLine(WordsGivenLine(response.InputWords, response.LowercaseWords));
+        if (response.CorpusWritingSystemWarning is { } corpusWarning) text.AppendLine("  Warning: " + corpusWarning);
         text.AppendLine();
         text.AppendLine(response.SummaryMarkdown);
         foreach (var word in response.Words)
@@ -1718,7 +1720,7 @@ public static class CommandTextRenderer
         text.AppendLine(r.Mode == "draft"
             ? $"Staged {r.OperationCount:N0} operation(s) from the {r.RecordKind} file in Draft {r.DraftName} ({r.ProposalId}); {r.RefusalCount:N0} change(s) refused and not staged. Nothing was applied."
             : $"Dry run of the {r.RecordKind} file: {r.ChangeCount:N0} change(s) lower to {r.OperationCount:N0} operation(s). Nothing was written.");
-        text.AppendLine($"  record: {r.RecordId}; base: {r.BaseVerdict}; refused: {r.RefusalCount:N0}");
+        text.AppendLine($"  record: {r.RecordId}; base: {r.BaseVerdict}{(r.AlreadyApplied == true ? " (already applied)" : "")}; refused: {r.RefusalCount:N0}");
         AppendImportTally(text, "changes by field", r.ChangesByField);
         AppendImportTally(text, "operations by kind", r.OperationsByKind);
         AppendImportTally(text, "refusals by code", r.RefusalsByCode);
@@ -1754,6 +1756,7 @@ public static class CommandTextRenderer
             text.AppendLine($"  {ws.FontFamily}; {(ws.RightToLeft ? "right to left" : "left to right")}; features: {ws.FontFeatures}");
             foreach (var size in ws.StyleSizes) text.AppendLine($"  {size.Key}: {size.Value.ToString(CultureInfo.InvariantCulture)} pt");
         }
+        foreach (var warning in response.Warnings ?? []) text.AppendLine("warning: " + warning);
         text.AppendLine("Change fonts and direction in FieldWorks: Format > Set up Vernacular/Analysis Writing Systems; sizes: Format > Styles.");
         return text.ToString();
     }

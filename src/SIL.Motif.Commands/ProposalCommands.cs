@@ -1860,6 +1860,24 @@ public static partial class ProposalCommands
         return (recorded, unresolved);
     }
 
+    /// <summary>Adds a record-import Proposal's saved file digests to its Receipt.</summary>
+    private static SIL.Motif.Model.Receipts.Receipt WithRecordFiles(SIL.Motif.Model.Receipts.Receipt receipt,
+        SIL.Motif.Contract.Model.Proposal envelope, LcmCache applied)
+    {
+        if (receipt.AlreadyApplied || envelope.Extensions?.GetRawText().Contains("\"RecordImport\"", StringComparison.Ordinal) != true)
+            return receipt;
+        try
+        {
+            // The cache Apply just saved holds the state the file reads back, so the project is not loaded a second time.
+            var files = SIL.Motif.Commands.Records.RecordImportCommand.PostApplyFiles(applied, envelope);
+            return files is null ? receipt : receipt with { RecordFiles = files };
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return receipt;
+        }
+    }
+
     /// <summary>Records the Receipt of a Proposal the applied log holds; null if absent.</summary>
     private static CommandOutcome<ApplyProjection>? RecordAlreadyAppliedFromLog(ProposalRepository repository,
         ProjectLocator project, string id, SIL.Motif.Contract.Model.Proposal envelope, LcmCache cache)
@@ -2061,7 +2079,7 @@ public static partial class ProposalCommands
     internal static SIL.Motif.Model.DryRun.DryRun? TrialDryRun(
         MotifDatabase database, ProjectLocator project, CanonicalId proposalId, string? parserPath = null)
     {
-        var trial = Trials.LatestFor(database, project, proposalId.Value, parserPath);
+        var trial = Trials.GateTrialFor(database, project, proposalId.Value, parserPath);
         if (trial is not { Freshness: TrialFreshness.Current } || TrialSampleKind.IsWorkingSet(trial.Sample)) return null;
         var job = new JobRepository(database).Get(trial.JobId);
         return job?.DryRunJson is null ? null : JobCommands.ParsePublishedDryRun(job.DryRunJson);
@@ -2405,7 +2423,7 @@ public static partial class ProposalCommands
                         throw new IOException("Injected receipt write failure.", unchecked((int)0x80070020));
                     if (IsTestTarget("MOTIF_TEST_BUSY_RECEIPT_WRITE_FOR", project.FullFwDataPath))
                         throw new Microsoft.Data.Sqlite.SqliteException("database is locked", 5);
-                    repository.RecordAppliedReceipt(gateWaiver is null ? receipt : receipt with { TrialGateWaiver = gateWaiver });
+                    repository.RecordAppliedReceipt(WithRecordFiles(gateWaiver is null ? receipt : receipt with { TrialGateWaiver = gateWaiver }, envelope, cache));
                 }
                 catch (Exception ex)
                 {

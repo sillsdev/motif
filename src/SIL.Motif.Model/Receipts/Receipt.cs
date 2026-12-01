@@ -5,6 +5,15 @@ using SIL.Motif.Model.Effects;
 
 namespace SIL.Motif.Model.Receipts;
 
+/// <summary>One record file of an applied record-import Proposal, with the record's base digest as the saved project held it right after Apply.</summary>
+/// <param name="Sha256">The sha256 of the file text the Proposal was made from, lower-case hex.</param>
+/// <param name="Record">The canonical id of the record the file edits.</param>
+/// <param name="Post">The base digest of a fresh export of that record after the Apply was saved.</param>
+public sealed record AppliedRecordFile(
+    [property: System.Text.Json.Serialization.JsonPropertyName("sha256")] string Sha256,
+    [property: System.Text.Json.Serialization.JsonPropertyName("record")] string Record,
+    [property: System.Text.Json.Serialization.JsonPropertyName("post")] string Post);
+
 /// <summary>
 /// The result of <c>ProposalApplier.Apply</c>: a minimal slice of the full Application Receipt,
 /// which is emitted only after all operations, read-back, and invariant validation succeed and the
@@ -51,6 +60,14 @@ public sealed record Receipt(
     string EffectDigest,
     AppliedLogEntry AppliedLogEntry)
 {
+    /// <summary>
+    /// The edited record files of a record-import Proposal and the digest each record had once the Apply was saved, so a
+    /// later import of the same file text can tell its edits were already applied. Null for any other Proposal.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonPropertyName("recordFiles")]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<AppliedRecordFile>? RecordFiles { get; init; }
+
     /// <summary>The Trial gate losses an Autonomous Apply let through as declared intended; null when it waived none.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public TrialGateWaiver? TrialGateWaiver { get; init; }

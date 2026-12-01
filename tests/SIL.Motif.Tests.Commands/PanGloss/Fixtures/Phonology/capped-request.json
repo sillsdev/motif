@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "schemaVersion": 2,
   "limits": {
     "workCap": 1,
     "timeoutMs": 30000

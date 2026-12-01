@@ -1,14 +1,14 @@
 # Try a Word diagnostic JSON: guide for people and AI
 
-This page describes the producer diagnostic accepted by Motif, not a cost-free projection of it. Motif reads only `pangloss.trace-details.v5`. Older and unknown future schemas are refused; update Motif and PanGloss together. PanGloss produces this document only for an explicitly requested, single-word JSON trace:
+This page describes the producer diagnostic accepted by Motif, not a cost-free projection of it. Motif reads only `schema` `pangloss.trace-details` with `schemaVersion` 7. Older and unknown future schemas are refused; update Motif and PanGloss together. PanGloss produces this document only for an explicitly requested, single-word JSON trace:
 
 ```text
-pangloss parse grammar.json word --trace=word.trace.json --trace-format=json --trace-details
+pangloss parse grammar.json word --trace=word.trace.json --json --trace-details
 ```
 
 Use the trace file when running through a build or process wrapper: the wrapper's console messages are not JSON. Ordinary parsing and ordinary trace output remain separate interfaces.
 
-The producer contract is documented in [PanGloss trace details v5](https://github.com/sillsdev/PanGloss/blob/v0.35.8/docs/formats/trace-details.md). The schema version, rather than the installed app version, selects the reader. Unknown major schemas are refused. Unknown fields within supported schemas survive internal loading; public exports use a bounded projection.
+The producer contract is documented in [PanGloss trace details v7](https://github.com/sillsdev/PanGloss/blob/v0.36.0/docs/formats/trace-details.md). The schema version, rather than the installed app version, selects the reader. Unknown major schemas are refused. Unknown fields within supported schemas survive internal loading; public exports use a bounded projection.
 
 ## How to interpret a diagnostic
 
@@ -22,7 +22,7 @@ Then inspect the trace as diagnostic evidence. Do not invent an association betw
 
 | Field | Meaning |
 | --- | --- |
-| `schemaVersion` | Exact supported schema identifier. |
+| `schema`, `schemaVersion` | Exact supported schema id (`pangloss.trace-details`) and integer version (7). |
 | `word` | The single input word. |
 | `provenance.parser` | Producer name, version, and trace profile. |
 | `provenance.grammar` | Captured grammar name/source kind/hash/hash semantics. |
