@@ -29,12 +29,6 @@ Motif checks the backup before it changes anything. It refuses a backup of anoth
 
 Motif upgrades an older store when you open the project. It carries your authored work and drops computed results, which Motif can make again. It keeps the saved Difference summary of each decided or deferred Proposal. Before it upgrades, Motif takes a verified backup in a `.motif-backups` folder beside the project. If the backup fails, the store stays as it was.
 
-[`store upgrade`](cmd:store%20upgrade) does the same on request. Add `--dry-run` to see what an upgrade would carry and drop, without changing anything.
-
-```powershell
-motif store upgrade --project "D:\Projects\Koro\Koro.fwdata" --dry-run
-```
-
 Motif refuses a store made by a newer version. Install the newer Motif, or restore a backup made before the upgrade.
 
 ## Prune and relocate
