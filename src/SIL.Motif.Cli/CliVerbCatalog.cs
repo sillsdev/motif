@@ -248,7 +248,7 @@ public static class CliVerbCatalog
         new CliVerbDescriptor("Commands", "order-allomorphs", "order-allomorphs",
             new[] { "order-allomorphs --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json]" }),
         new CliVerbDescriptor("Commands", "compose-batch", "compose-batch",
-            new[] { "compose-batch --draft <name> --project <fwdata> --intents <file.json> [--json]" }),
+            new[] { "compose-batch --draft <name> --project <fwdata> --intents <file.json> [--validate] [--json]" }),
         new CliVerbDescriptor("Commands", "compose", "compose",
             new[] { "compose --draft <name> --project <fwdata> --steps '<json array>' [--remove <id>[,<id>...]] [--json]" }),
         new CliVerbDescriptor(

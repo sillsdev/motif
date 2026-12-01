@@ -252,8 +252,12 @@ public sealed record ComposeEditAnalysisDecisionRequest(
 /// The folder a <c>forEach</c> <c>targetsFile</c> path is read from, normally the folder of the batch file; the
 /// a <c>targetsFile</c> is refused when absent, as over MCP, where callers pass <c>targets</c> inline.
 /// </param>
+/// <param name="ValidateOnly">
+/// Compose every item against the Draft and report every refusal, but save nothing: the Draft is left as it was.
+/// </param>
 public sealed record ComposeBatchRequest(
-    string FwDataPath, string ProductVersion, string DraftName, string IntentsJson, string? BaseDirectory = null);
+    string FwDataPath, string ProductVersion, string DraftName, string IntentsJson, string? BaseDirectory = null,
+    bool ValidateOnly = false);
 
 /// <param name="Verb">The composing verb whose closed intent this step carries, such as <c>compose-author-phoneme</c>.</param>
 /// <param name="Intent">The closed intent JSON that verb takes.</param>
