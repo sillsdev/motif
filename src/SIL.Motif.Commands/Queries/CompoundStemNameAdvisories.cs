@@ -80,10 +80,12 @@ internal static class CompoundStemNameAdvisories
         var shown = string.Join(", ", hit.Entries.Take(NamedEntryLimit).Select(entry => $"'{entry}'"));
         var more = hit.Entries.Count > NamedEntryLimit ? $" and {hit.Entries.Count - NamedEntryLimit} more" : "";
         return $"Compound rule '{hit.RuleName}': its {hit.Member} is not the head, yet entries in that category " +
-            $"({shown}{more}) have an allomorph with stem name '{hit.StemNameText}'. HermitCrab checks a stem name " +
-            "against the features of the whole compound word, the head's inflection included, not the member's own, " +
-            "and excludes the entry's other allomorphs wherever the stem name's region matches the word. A member with a " +
-            "stem name can therefore read no case, or the compound not parse at all, when the head carries a case " +
+            $"({shown}{more}) have an allomorph with stem name '{hit.StemNameText}'. The match is by category only: " +
+            "it ignores the member's feature, inflection-class and restriction limits, so an entry outside them may be " +
+            "named here though the rule never uses it. HermitCrab checks a stem name against the features of the whole " +
+            "compound word, the head's inflection included, not the member's own, and excludes the entry's other " +
+            "allomorphs wherever the stem name's region matches the word. A member with a stem name may therefore read " +
+            "no case, or the compound may not parse at all, when the head carries a case " +
             "(sillsdev/machine#663; Black, Parsing Conceptual Introduction 3.7.1). Remove the stem name from the " +
             "member, or check each compound word it should parse.";
     }

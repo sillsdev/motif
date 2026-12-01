@@ -788,8 +788,11 @@ public sealed class GrammarCheckQueryTests : IDisposable
         Assert.DoesNotContain(check.Advisories, item => item.Code == ComposeAdvisoryCodes.CompoundNonHeadStemName);
     }
 
-    // A head-last endocentric rule over one category, so the left member is the non-head.
-    private string BuildCompound(bool stemNameOnNonHead, out Guid rule, out Guid stemName)
+    // Left category Nominal, right Adjectival; namedIn places the stem-named entry: left, right, leftChild or none.
+    private string BuildCompound(bool stemNameOnNonHead, out Guid rule, out Guid stemName) =>
+        BuildCompound(headLast: true, exocentric: false, stemNameOnNonHead ? "left" : "none", out rule, out stemName);
+
+    private string BuildCompound(bool headLast, bool exocentric, string namedIn, out Guid rule, out Guid stemName)
     {
         var fwDataPath = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
@@ -799,28 +802,50 @@ public sealed class GrammarCheckQueryTests : IDisposable
             var services = cache.ServiceLocator;
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {
-                var category = services.GetInstance<IPartOfSpeechFactory>().Create();
-                cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.Add(category);
-                category.Name.set_String(cache.DefaultAnalWs, "Nominal");
+                IPartOfSpeech Category(string label, IPartOfSpeech? parent = null)
+                {
+                    var made = services.GetInstance<IPartOfSpeechFactory>().Create();
+                    if (parent is null) cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.Add(made);
+                    else parent.SubPossibilitiesOS.Add(made);
+                    made.Name.set_String(cache.DefaultAnalWs, label);
+                    return made;
+                }
+                var left = Category("Nominal");
+                var right = Category("Adjectival");
+                var child = Category("Proper", parent: left);
+                var holder = namedIn switch { "right" => right, "leftChild" => child, _ => left };
                 var name = services.GetInstance<IMoStemNameFactory>().Create();
-                category.StemNamesOC.Add(name);
+                holder.StemNamesOC.Add(name);
                 name.Name.set_String(cache.DefaultAnalWs, "Oblique");
                 nameGuid = name.Guid;
                 var entry = services.GetInstance<ILexEntryFactory>().Create(
                     services.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphStem),
                     SIL.LCModel.Core.Text.TsStringUtils.MakeString("algo", cache.DefaultVernWs), "gloss",
-                    new SandboxGenericMSA { MsaType = MsaType.kStem, MainPOS = category });
-                if (stemNameOnNonHead) ((IMoStemAllomorph)entry.LexemeFormOA).StemNameRA = name;
-                var compound = services.GetInstance<IMoEndoCompoundFactory>().Create();
-                cache.LangProject.MorphologicalDataOA.CompoundRulesOS.Add(compound);
+                    new SandboxGenericMSA { MsaType = MsaType.kStem, MainPOS = holder });
+                if (namedIn != "none") ((IMoStemAllomorph)entry.LexemeFormOA).StemNameRA = name;
+                IMoBinaryCompoundRule compound;
+                if (exocentric)
+                {
+                    var exo = services.GetInstance<IMoExoCompoundFactory>().Create();
+                    cache.LangProject.MorphologicalDataOA.CompoundRulesOS.Add(exo);
+                    exo.ToMsaOA = services.GetInstance<IMoStemMsaFactory>().Create();
+                    exo.ToMsaOA.PartOfSpeechRA = left;
+                    compound = exo;
+                }
+                else
+                {
+                    var endo = services.GetInstance<IMoEndoCompoundFactory>().Create();
+                    cache.LangProject.MorphologicalDataOA.CompoundRulesOS.Add(endo);
+                    endo.HeadLast = headLast;
+                    endo.OverridingMsaOA = services.GetInstance<IMoStemMsaFactory>().Create();
+                    endo.OverridingMsaOA.PartOfSpeechRA = left;
+                    compound = endo;
+                }
                 compound.Name.set_String(cache.DefaultAnalWs, "oblique compound");
-                compound.HeadLast = true;
-                compound.OverridingMsaOA = services.GetInstance<IMoStemMsaFactory>().Create();
-                compound.OverridingMsaOA.PartOfSpeechRA = category;
                 compound.LeftMsaOA = services.GetInstance<IMoStemMsaFactory>().Create();
-                compound.LeftMsaOA.PartOfSpeechRA = category;
+                compound.LeftMsaOA.PartOfSpeechRA = left;
                 compound.RightMsaOA = services.GetInstance<IMoStemMsaFactory>().Create();
-                compound.RightMsaOA.PartOfSpeechRA = category;
+                compound.RightMsaOA.PartOfSpeechRA = right;
                 ruleGuid = compound.Guid;
             });
             loader.Save(cache);
@@ -828,6 +853,26 @@ public sealed class GrammarCheckQueryTests : IDisposable
         rule = ruleGuid;
         stemName = nameGuid;
         return fwDataPath;
+    }
+
+    [Theory]
+    [InlineData(false, false, "right", "right member")]
+    [InlineData(false, false, "left", null)]
+    [InlineData(true, false, "right", null)]
+    [InlineData(false, true, "left", "left member")]
+    [InlineData(false, true, "right", "right member")]
+    [InlineData(true, false, "leftChild", "left member")]
+    public void TheNonHeadMemberFollowsHeadLastAndAnExocentricRuleHasTwoAndASubcategoryEntryCounts(
+        bool headLast, bool exocentric, string namedIn, string? expectedMember)
+    {
+        var fwDataPath = BuildCompound(headLast, exocentric, namedIn, out _, out _);
+        Capture(fwDataPath);
+
+        var check = Check(fwDataPath);
+
+        var advisories = check.Advisories.Where(item => item.Code == ComposeAdvisoryCodes.CompoundNonHeadStemName).ToArray();
+        if (expectedMember is null) Assert.Empty(advisories);
+        else Assert.Contains(advisories, item => item.Message.Contains(expectedMember, StringComparison.Ordinal));
     }
 
     [Fact]

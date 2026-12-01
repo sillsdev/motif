@@ -106,7 +106,7 @@ public static partial class ProposalCommands
             }
             catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
             {
-                return advisories;
+                // Only this advice is lost; the inflection-class advice below still runs.
             }
         }
         var assigned = new Dictionary<Guid, List<int>>();

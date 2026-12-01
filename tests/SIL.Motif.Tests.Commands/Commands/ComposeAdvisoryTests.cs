@@ -208,6 +208,38 @@ public sealed class ComposeAdvisoryTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void ACompoundAdvisoryDoesNotHideTheOneStemClassAdvisoryOfALaterIntent()
+    {
+        var (path, category) = CompoundProject("both", stemName: true);
+        string stem, inflectionClass;
+        using (var cache = new FwDataProjectLoader().LoadCache(path))
+        {
+            var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId);
+            IMoInflClass made = null!;
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                made = cache.ServiceLocator.GetInstance<IMoInflClassFactory>().Create();
+                entry.MorphoSyntaxAnalysesOC.OfType<IMoStemMsa>().First().PartOfSpeechRA.InflectionClassesOC.Add(made);
+                made.Name.set_String(cache.DefaultAnalWs, "Lone class");
+            });
+            stem = CanonicalId.FromGuid(entry.MorphoSyntaxAnalysesOC.OfType<IMoStemMsa>().First().Guid).Value;
+            inflectionClass = CanonicalId.FromGuid(made.Guid).Value;
+            new FwDataProjectLoader().Save(cache);
+        }
+
+        var batch = ProposalCommands.ComposeBatch(new(path, Version, "both", $$$"""
+            {"intents":[
+              {"verb":"compose-author-compound-rule","intent":{"kind":"endocentric","name":"N+N","left":"{{{category}}}","right":"{{{category}}}"}},
+              {"verb":"compose-edit-stem-inflection-class",
+               "intent":{"target":"{{{stem}}}","expectedInflectionClass":null,"inflectionClass":"{{{inflectionClass}}}"}}]}
+            """));
+
+        Assert.True(batch.Succeeded, batch.Refusal?.Message);
+        Assert.Contains(batch.Value!.Advisories!, item => item.Code == ComposeAdvisoryCodes.CompoundNonHeadStemName);
+        Assert.Contains(batch.Value.Advisories!, item => item.Code == ComposeAdvisoryCodes.OneStemInflectionClass);
+    }
+
+    [Fact]
     public void ACompoundRuleWithNoStemNamedFormInItsCategoriesCarriesNoAdvisory()
     {
         var (path, category) = CompoundProject("plain", stemName: false);
