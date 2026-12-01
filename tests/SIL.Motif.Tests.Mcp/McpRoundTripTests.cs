@@ -1482,7 +1482,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         Assert.Contains(result.GetProperty("proposals").GetProperty("proposals").EnumerateArray(),
             item => item.GetProperty("proposalId").GetString() == proposalId);
         Assert.NotEmpty(result.GetProperty("jobs").EnumerateArray());
-        Assert.True(Directory.GetFiles(callLogDirectory).SelectMany(File.ReadAllLines).Count() >= 8);
+        Assert.True(Directory.GetFiles(callLogDirectory, "calls-*.jsonl").SelectMany(File.ReadAllLines).Count() >= 8);
     }
 
     [Fact]

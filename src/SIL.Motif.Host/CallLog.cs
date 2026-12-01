@@ -80,8 +80,8 @@ public sealed class CallLog
     {
         try
         {
-            var parent = StatFields("/proc/self/stat")[1];
-            var start = StatFields($"/proc/{parent}/stat")[19];
+            var parent = StatFields(File.ReadAllText("/proc/self/stat"))[1];
+            var start = StatFields(File.ReadAllText($"/proc/{parent}/stat"))[19];
             return $"p{parent}-{start}";
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or IndexOutOfRangeException)
@@ -90,12 +90,8 @@ public sealed class CallLog
         }
     }
 
-    // Fields after the command name: [1] is the parent id, [19] the start time.
-    private static string[] StatFields(string path)
-    {
-        var text = File.ReadAllText(path);
-        return text[(text.LastIndexOf(')') + 2)..].Split(' ');
-    }
+    /// <summary>The fields of a /proc stat line after the command name, which may hold spaces and ")": [1] is the parent id, [19] the start time.</summary>
+    internal static string[] StatFields(string text) => text[(text.LastIndexOf(')') + 2)..].TrimEnd().Split(' ');
 
     /// <summary>The log the environment asks for, under <paramref name="defaultRoot"/>/calls unless it names a directory.</summary>
     public static CallLog FromEnvironment(Func<string, string?> environment, string defaultRoot, Func<string>? derivedSession = null)
@@ -119,6 +115,12 @@ public sealed class CallLog
     }
 
     public bool Enabled => _directory is not null;
+
+    /// <summary>The lane every call of this log is recorded under; <c>unknown</c> when none was named.</summary>
+    public string Lane => _lane;
+
+    /// <summary>The session every call of this log is recorded under.</summary>
+    public string Session => _session;
 
     /// <summary>The outcome class of a call: ok, user_error, refused, internal_error or transient.</summary>
     public static string Classify(FailureReason? reason, string? code, bool unhandled = false, int? exit = null)
@@ -196,13 +198,36 @@ public sealed class CallLog
             .Select(key => args.GetValueOrDefault(key)).FirstOrDefault(value => !string.IsNullOrEmpty(value)) is { Length: <= 64 } id
             ? id : null;
 
+    // One prune per day per folder: the first process to create the day's marker prunes, every other call skips.
     private void Prune(DateTimeOffset now)
     {
+        var today = now.UtcDateTime.Date;
+        try
+        {
+            using var marker = new FileStream(Path.Combine(_directory!, $".pruned-{today:yyyy-MM-dd}"), FileMode.CreateNew,
+                FileAccess.Write, FileShare.None);
+        }
+        catch (IOException)
+        {
+            return;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return;
+        }
+        foreach (var old in Directory.EnumerateFiles(_directory!, ".pruned-*"))
+        {
+            if (!old.EndsWith($".pruned-{today:yyyy-MM-dd}", StringComparison.Ordinal))
+            {
+                try { File.Delete(old); }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+            }
+        }
         PruneByAge(now);
-        PruneBySize();
+        PruneBySize(today);
     }
 
-    private void PruneBySize()
+    private void PruneBySize(DateTime today)
     {
         try
         {
@@ -211,6 +236,10 @@ public sealed class CallLog
             foreach (var file in files)
             {
                 if (total <= MaxFolderBytes) break;
+                var stem = file.Name["calls-".Length..];
+                if (DateTime.TryParseExact(stem.Length >= 10 ? stem[..10] : stem, "yyyy-MM-dd", null, System.Globalization.DateTimeStyles.None, out var day) &&
+                    day >= today)
+                    continue;
                 try { total -= file.Length; file.Delete(); }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
             }

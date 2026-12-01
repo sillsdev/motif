@@ -36,7 +36,7 @@ public sealed class CallLogTests : IDisposable
         log.Record(Call(null, null, ("project", "/secret/grammar.fwdata"), ("proposal", "p-7")));
 
         var line = OnlyLine();
-        Assert.Equal($"calls-2026-11-27-{Environment.ProcessId}.jsonl", Path.GetFileName(Directory.GetFiles(_directory).Single()));
+        Assert.Equal($"calls-2026-11-27-{Environment.ProcessId}.jsonl", Path.GetFileName(Directory.GetFiles(_directory, "calls-*.jsonl").Single()));
         Assert.Equal(1, (int)line["v"]!);
         Assert.Equal("s1", (string)line["session"]!);
         Assert.Equal("cli", (string)line["lane"]!);
@@ -51,7 +51,7 @@ public sealed class CallLogTests : IDisposable
         Assert.Equal("/secret/grammar.fwdata".Length, (int)line["argSizes"]!["project"]!);
         Assert.Equal(16, ((string)line["argHash"]!).Length);
         Assert.Null(line["args"]);
-        Assert.DoesNotContain("secret", File.ReadAllText(Directory.GetFiles(_directory).Single()));
+        Assert.DoesNotContain("secret", File.ReadAllText(Directory.GetFiles(_directory, "calls-*.jsonl").Single()));
         Assert.True(line["parent"] is null);
     }
 
@@ -63,7 +63,7 @@ public sealed class CallLogTests : IDisposable
         log.Record(Call());
         log.Record(Call());
 
-        var lines = File.ReadAllLines(Directory.GetFiles(_directory).Single()).Select(text => JsonNode.Parse(text)!).ToList();
+        var lines = File.ReadAllLines(Directory.GetFiles(_directory, "calls-*.jsonl").Single()).Select(text => JsonNode.Parse(text)!).ToList();
         Assert.Equal(2, lines.Count);
         Assert.Equal("builtin", (string)lines[0]["profile"]!);
         Assert.Equal((string)lines[0]["session"]!, (string)lines[1]["session"]!);
@@ -88,6 +88,52 @@ public sealed class CallLogTests : IDisposable
     }
 
     [Fact]
+    public void TodaysFilesSurviveTheCapAndASecondCallTheSameDayDoesNotPruneAgain()
+    {
+        Directory.CreateDirectory(_directory);
+        var big = new byte[(int)(CallLog.MaxFolderBytes / 2) + 1024];
+        var today = Path.Combine(_directory, "calls-2026-11-22-1.jsonl");
+        var old = Path.Combine(_directory, "calls-2026-11-20-1.jsonl");
+        File.WriteAllBytes(today, big);
+        File.WriteAllBytes(Path.Combine(_directory, "calls-2026-11-22-2.jsonl"), big);
+        File.WriteAllBytes(old, big);
+        DateTimeOffset Clock() => new(2026, 11, 22, 0, 0, 0, TimeSpan.Zero);
+
+        new CallLog(_directory, clock: Clock).Record(Call());
+
+        Assert.False(File.Exists(old));
+        Assert.True(File.Exists(today));
+        Assert.True(File.Exists(Path.Combine(_directory, "calls-2026-11-22-2.jsonl")));
+        var later = Path.Combine(_directory, "calls-2026-11-21-1.jsonl");
+        File.WriteAllBytes(later, big);
+        new CallLog(_directory, clock: Clock).Record(Call());
+        Assert.True(File.Exists(later));
+    }
+
+    [Fact]
+    public void AFolderUnderTheCapKeepsEveryFile()
+    {
+        Directory.CreateDirectory(_directory);
+        var old = Path.Combine(_directory, "calls-2026-11-20-1.jsonl");
+        File.WriteAllBytes(old, new byte[1024]);
+
+        new CallLog(_directory, clock: () => new DateTimeOffset(2026, 11, 22, 0, 0, 0, TimeSpan.Zero)).Record(Call());
+
+        Assert.True(File.Exists(old));
+    }
+
+    [Fact]
+    public void AStatLineParsesAfterACommandNameWithSpacesAndParentheses()
+    {
+        var line = "42 (a b) c) S 7 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 12345 99 100\n";
+
+        var fields = CallLog.StatFields(line);
+
+        Assert.Equal("7", fields[1]);
+        Assert.Equal("12345", fields[19]);
+    }
+
+    [Fact]
     public void AnOverlongIdentityIsTruncated()
     {
         new CallLog(_directory, lane: new string('x', 500)).Record(Call());
@@ -102,7 +148,7 @@ public sealed class CallLogTests : IDisposable
         log.Record(Call());
         log.Record(Call());
 
-        var lines = File.ReadAllLines(Directory.GetFiles(_directory).Single()).Select(l => JsonNode.Parse(l)!).ToArray();
+        var lines = File.ReadAllLines(Directory.GetFiles(_directory, "calls-*.jsonl").Single()).Select(l => JsonNode.Parse(l)!).ToArray();
         Assert.Equal((string)lines[0]["id"]!, (string)lines[1]["parent"]!);
         Assert.Equal("unknown", (string)lines[0]["lane"]!);
     }
@@ -118,7 +164,7 @@ public sealed class CallLogTests : IDisposable
             for (var i = 0; i < perWriter; i++) log.Record(Call());
         })));
 
-        var lines = Directory.GetFiles(_directory).SelectMany(File.ReadAllLines).ToArray();
+        var lines = Directory.GetFiles(_directory, "calls-*.jsonl").SelectMany(File.ReadAllLines).ToArray();
         Assert.Equal(writers * perWriter, lines.Length);
         Assert.All(lines, line => Assert.NotNull(JsonNode.Parse(line)));
     }
@@ -141,13 +187,13 @@ public sealed class CallLogTests : IDisposable
 
         var named = CallLog.FromEnvironment(name => name == CallLog.Variable ? _directory : null, "unused");
         named.Record(Call());
-        Assert.Single(Directory.GetFiles(_directory));
+        Assert.Single(Directory.GetFiles(_directory, "calls-*.jsonl"));
 
         var root = Path.Combine(_directory, "root");
         var full = CallLog.FromEnvironment(name => name == CallLog.Variable ? "full" : null, root);
         full.Record(Call(null, null, ("k", "v")));
         Assert.Equal("v", (string)JsonNode.Parse(File.ReadAllLines(
-            Directory.GetFiles(Path.Combine(root, "calls")).Single()).Single())!["args"]!["k"]!);
+            Directory.GetFiles(Path.Combine(root, "calls"), "calls-*.jsonl").Single()).Single())!["args"]!["k"]!);
     }
 
     [Fact]
@@ -156,7 +202,7 @@ public sealed class CallLogTests : IDisposable
         var log = CallLog.FromEnvironment(_ => null, _directory);
         log.Record(Call());
 
-        Assert.Single(Directory.GetFiles(Path.Combine(_directory, "calls")));
+        Assert.Single(Directory.GetFiles(Path.Combine(_directory, "calls"), "calls-*.jsonl"));
     }
 
     [Theory]

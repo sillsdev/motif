@@ -41,6 +41,12 @@ internal sealed partial class ActivityLog
         _calls = calls;
     }
 
+    /// <summary>The lane this server's calls are logged under.</summary>
+    public string Lane => _calls?.Lane ?? "unknown";
+
+    /// <summary>The session this server's calls are logged under.</summary>
+    public string Session => _calls?.Session ?? "unknown";
+
     public IReadOnlyList<ActivityEntry> Entries
     {
         get { lock (_gate) return _entries.ToList(); }

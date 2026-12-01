@@ -9,9 +9,9 @@ Every CLI invocation and every MCP tool call appends one JSON line to a daily fi
 | `MOTIF_CALL_LOG=off` | write nothing |
 | `MOTIF_CALL_LOG=full` | as the default, and also record argument values (`args`); never use for real grammar work |
 | `MOTIF_LANE`, `MOTIF_AGENT` | who made the call; `unknown` when unset. The lane launcher exports them |
-| `MOTIF_SESSION` | session id; when unset, CLI calls share an id derived from their parent process (Linux: parent pid and its start time), and each MCP server connection uses one id of its own. Never a fresh id per call |
+| `MOTIF_SESSION` | session id; when unset, CLI calls share an id derived from their parent process (Linux: parent pid and its start time), and each MCP server connection uses one id of its own. Never a fresh id per call. A harness that starts a fresh shell for every call gives a new parent each time, and an orphaned call shares the id of its adopting parent, so launchers should export `MOTIF_SESSION` |
 
-Files older than 30 days are deleted when a process first writes, and if the folder then still holds more than 256 MiB the oldest day files go first. `lane`, `agent` and `session` keep at most 64 characters. A line without `lane`, `session` or `profile` (an older line, a CLI call) reads as `unknown`; `motif activity` splits calls by lane, profile and session and says how many have no lane.  `motif mcp --activity-log` is gone; `motif activity --log <file or calls folder>` reads this log.
+Files older than 30 days are deleted when a process first writes, and once a day per folder (a `.pruned-<date>` marker, created by the first process) the folder is checked, and if it holds more than 256 MiB the oldest day files go first; today's files are never deleted. `lane`, `agent` and `session` keep at most 64 characters. A line without `lane`, `session` or `profile` (an older line, a CLI call) reads as `unknown`; `motif activity` splits calls by lane, profile and session and says how many have no lane.  `motif mcp --activity-log` is gone; `motif activity --log <file or calls folder>` reads this log.
 
 Privacy: `argHash` is an unsalted truncated sha256, so a low-entropy value (one word, yes/no) can be guessed by dictionary; do not share the files outside the team. An unregistered MCP tool name and an unknown CLI command log as `unknown` with no argument keys.
 
