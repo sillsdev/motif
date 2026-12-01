@@ -482,7 +482,7 @@ public sealed partial class TrialReadingDeltaTests
         // Drop one retirement, declare one never made, and miscount an addition.
         var retired = Rows(directory, "expect-retired.jsonl").Where(line => !line.Contains("\"lost\"")).Append(
             ReadingManifestFormat.Row("same", Sig(8), 1)).ToArray();
-        var added = Rows(directory, "expect-added.jsonl").Select(line => line.Replace("\"count\": 1}", "\"count\": 2}")).ToArray();
+        var added = Rows(directory, "expect-added.jsonl").Select(line => line.Replace("\"count\": 1,", "\"count\": 2,")).ToArray();
 
         var gate = TrialReadingDelta.Check(request, new TrialExpectations(retired, added)).Value!.Expectations!;
 
@@ -872,8 +872,11 @@ public sealed partial class TrialReadingDeltaTests
         var result = TrialReadingDelta.ReadAndWrite(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), directory);
 
         Assert.True(result.Succeeded, result.Refusal?.Message);
-        Assert.Equal(Rig("expect-retired.jsonl"), File.ReadAllText(Path.Combine(directory, "expect-retired.jsonl")));
-        Assert.Equal(Rig("expect-added.jsonl"), File.ReadAllText(Path.Combine(directory, "expect-added.jsonl")));
+        // The lane writer has no mechanism, so the rows equal its bytes once that last member is removed.
+        static string WithoutMechanism(string text) => System.Text.RegularExpressions.Regex.Replace(text, ", \"mechanism\": \"[a-z-]+\"}", "}");
+        Assert.Equal(Rig("expect-retired.jsonl"), WithoutMechanism(File.ReadAllText(Path.Combine(directory, "expect-retired.jsonl"))));
+        Assert.Equal(Rig("expect-added.jsonl"), WithoutMechanism(File.ReadAllText(Path.Combine(directory, "expect-added.jsonl"))));
+        Assert.All(File.ReadAllLines(Path.Combine(directory, "expect-retired.jsonl")), line => Assert.Contains("\"mechanism\": \"", line));
         var real = TrialReadingDelta.ReadAndWrite(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal),
             Path.Combine(fixture.Root, "real"), new ManifestOptions(AliasCreated: false, KeepCase: true));
         Assert.True(real.Succeeded, real.Refusal?.Message);
