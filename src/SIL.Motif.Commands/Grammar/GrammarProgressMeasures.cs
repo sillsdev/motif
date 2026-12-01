@@ -183,13 +183,14 @@ internal static class GrammarProgressMeasures
         var gold = sets.Where(set => SIL.Motif.Contract.Review.CompetingParse.IsGoldRole(set.Role)).ToArray();
         if (gold.Length == 0)
             return MeasureResult.None("The project declares no gold word set (a reference or regression review word set named in gateWordSets).");
-        var all = Distinct(gold, parse);
+        var names = Names(parse);
+        var all = Distinct(gold, names);
         var tally = Count(parse, all);
         if (tally.Words - tally.NotMeasured == 0)
             return MeasureResult.None("The stored parse measured none of the gold words.");
         var lost = all.Where(word => StandingOf(parse, word) is Standing.NoAnalysis or Standing.Incomplete).Take(20).ToArray();
         return MeasureResult.Of(new GoldValue(all.Length, tally.Words - tally.NotMeasured, tally.Analysed, tally.NotMeasured,
-            Share(tally.Analysed, tally.Words - tally.NotMeasured), lost, [.. gold.Select(set => SetValue(parse, set))]));
+            Share(tally.Analysed, tally.Words - tally.NotMeasured), lost, [.. gold.Select(set => SetValue(parse, set, names))]));
     }
 
     private sealed record NegativesValue(int Words, int Measured, int Accepted, int NotMeasured, double? Share,
@@ -202,27 +203,31 @@ internal static class GrammarProgressMeasures
         var negatives = sets.Where(set => set.Role == "negative").ToArray();
         if (negatives.Length == 0)
             return MeasureResult.None("The project declares no negative word set (a negative review word set named in gateWordSets).");
-        var all = Distinct(negatives, parse);
+        var names = Names(parse);
+        var all = Distinct(negatives, names);
         var tally = Count(parse, all);
         if (tally.Words - tally.NotMeasured == 0)
             return MeasureResult.None("The stored parse measured none of the negative words.");
         var accepted = all.Where(word => StandingOf(parse, word) == Standing.Analysed).ToArray();
         return MeasureResult.Of(new NegativesValue(all.Length, tally.Words - tally.NotMeasured, tally.Analysed, tally.NotMeasured,
             Share(tally.Analysed, tally.Words - tally.NotMeasured), [.. accepted.Take(20)],
-            [.. negatives.Select(set => SetValue(parse, set))]));
+            [.. negatives.Select(set => SetValue(parse, set, names))]));
     }
 
-    private static string[] Distinct(IEnumerable<GateWords> sets, StoredParse parse)
-    {
-        var byFormC = parse.Words.ToDictionary(word => word.Normalize(System.Text.NormalizationForm.FormC), word => word, StringComparer.Ordinal);
-        var stored = parse.Measured.Keys.ToDictionary(word => word.Normalize(System.Text.NormalizationForm.FormC), word => word, StringComparer.Ordinal);
-        return [.. sets.SelectMany(set => set.Words).Select(word => word.Normalize(System.Text.NormalizationForm.FormC)).Distinct(StringComparer.Ordinal)
-            .Order(StringComparer.Ordinal).Select(word => stored.GetValueOrDefault(word) ?? byFormC.GetValueOrDefault(word) ?? word)];
-    }
+    // Normalised spelling to the spelling the Selection and the stored parse use, built once per measure.
+    private sealed record WordNames(Dictionary<string, string> ByFormC, Dictionary<string, string> Stored);
 
-    private static GateSetValue SetValue(StoredParse parse, GateWords set)
+    private static WordNames Names(StoredParse parse) => new(
+        parse.Words.ToDictionary(word => word.Normalize(System.Text.NormalizationForm.FormC), word => word, StringComparer.Ordinal),
+        parse.Measured.Keys.ToDictionary(word => word.Normalize(System.Text.NormalizationForm.FormC), word => word, StringComparer.Ordinal));
+
+    private static string[] Distinct(IEnumerable<GateWords> sets, WordNames names) =>
+        [.. sets.SelectMany(set => set.Words).Select(word => word.Normalize(System.Text.NormalizationForm.FormC)).Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal).Select(word => names.Stored.GetValueOrDefault(word) ?? names.ByFormC.GetValueOrDefault(word) ?? word)];
+
+    private static GateSetValue SetValue(StoredParse parse, GateWords set, WordNames names)
     {
-        var words = Distinct([set], parse);
+        var words = Distinct([set], names);
         var tally = Count(parse, words);
         var measured = tally.Words - tally.NotMeasured;
         return new GateSetValue(set.Id, set.Role, words.Length, measured, tally.Analysed, Share(tally.Analysed, measured));
@@ -314,9 +319,9 @@ internal static class GrammarProgressMeasures
     {
         var rows = parse.Words.Where(parse.Measured.ContainsKey).Select(word => (Word: word, Row: parse.Measured[word])).ToArray();
         if (rows.Length == 0) return MeasureResult.None("The stored parse measured none of the Selection's words.");
-        var capped = rows.Where(item => item.Row.Outcome == "capped").ToArray();
-        return MeasureResult.Of(new CapValue(capped.Length, rows.Count(item => item.Row.Outcome == "timed-out"),
-            rows.Count(item => item.Row.Outcome == "memory-capped"), capped.Sum(item => TokensOf(parse, item.Word)),
+        var capped = rows.Where(item => item.Row.Outcome == WordOutcome.Capped.ToStoredOutcome()).ToArray();
+        return MeasureResult.Of(new CapValue(capped.Length, rows.Count(item => item.Row.Outcome == WordOutcome.TimedOut.ToStoredOutcome()),
+            rows.Count(item => item.Row.Outcome == WordOutcome.MemoryCapped.ToStoredOutcome()), capped.Sum(item => TokensOf(parse, item.Word)),
             parse.ParserWorkLimit, rows.Length));
     }
 }

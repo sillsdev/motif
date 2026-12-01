@@ -70,6 +70,9 @@ public static class GrammarProgressCommand
 
     private static long Age(DateTimeOffset now, DateTimeOffset then) => Math.Max(0, (long)(now - then).TotalSeconds);
 
+    private const string GateSetsNow =
+        " The gate word sets are read as declared now, while the parse was measured earlier, so the two may not describe the same sets.";
+
     private const string ParseSource = "The stored corpus parse: the Assessment recorded for the current Baseline over the default Selection";
 
     private static IEnumerable<GrammarProgressMeasure> ParseMeasures(MotifDatabase database, ProjectLocator project,
@@ -119,8 +122,10 @@ public static class GrammarProgressCommand
         }
 
         MeasureResult Of(Func<StoredParse, MeasureResult> measure) => parse is null ? MeasureResult.None(missing!) : measure(parse);
-        GrammarProgressMeasure Make(string id, string name, string definition, string source, Func<StoredParse, MeasureResult> measure) =>
-            Row(id, name, definition, source, asOf, Of(measure), status, staleReason);
+        GrammarProgressMeasure Make(string id, string name, string definition, string source, Func<StoredParse, MeasureResult> measure,
+            bool readsGateSets = false) =>
+            Row(id, name, definition, source, asOf, Of(measure), status,
+                readsGateSets && staleReason is not null ? staleReason + GateSetsNow : staleReason);
 
         yield return Make("1", "Token coverage",
             "Corpus tokens whose word type the grammar parsed, over tokens of types whose search completed.",
@@ -133,13 +138,13 @@ public static class GrammarProgressCommand
             ParseSource + "; places are the Selection's place counts.", p => GrammarProgressMeasures.BandCoverage(p, grammar));
         yield return Make("7a", "Gold acceptance",
             "Declared gold words (reference and regression review word sets) that the stored parse parses, over those it measured.",
-            ParseSource + ", and the project's declared gate word sets.", p => GrammarProgressMeasures.GoldAcceptance(p, sets, gateProblem));
+            ParseSource + ", and the project's declared gate word sets.", p => GrammarProgressMeasures.GoldAcceptance(p, sets, gateProblem), readsGateSets: true);
         yield return Make("7b", "Approved readings matched on the top 500",
             "Among the 500 most used words, those with an approved reading whose parse is exactly the approved readings, over those with one.",
             ParseSource + "; the project's approvals as recorded with each stored word.", GrammarProgressMeasures.ApprovedStrictShare);
         yield return Make("8", "Negatives accepted",
             "Declared negative words (negative review word sets) that the stored parse parses, which it should not.",
-            ParseSource + ", and the project's declared gate word sets.", p => GrammarProgressMeasures.NegativesAccepted(p, sets, gateProblem));
+            ParseSource + ", and the project's declared gate word sets.", p => GrammarProgressMeasures.NegativesAccepted(p, sets, gateProblem), readsGateSets: true);
         yield return Make("9", "Doubled share",
             "Parsed word types with two or more readings, over parsed word types, split into homographs and junk where approvals tell them apart.",
             ParseSource + "; each word's readings and their grades.", GrammarProgressMeasures.DoubledShare);

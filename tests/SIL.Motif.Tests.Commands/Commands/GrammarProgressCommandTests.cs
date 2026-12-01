@@ -155,8 +155,8 @@ public sealed class GrammarProgressCommandTests : IDisposable
             Assert.False(string.IsNullOrWhiteSpace(measure.Reason));
         }
         Assert.Contains("no gold word set", Measure(response, "7a").Reason);
+        Assert.Contains("No Proposal has been applied", Measure(response, "13").Reason);
         Assert.Contains("Reading delta", Measure(response, "12").Reason);
-        Assert.Equal(GrammarProgressStatus.Current, Measure(response, "13").Status.Replace("unavailable", "current"));
     }
 
     [Fact]
@@ -180,6 +180,10 @@ public sealed class GrammarProgressCommandTests : IDisposable
     public void AParseOlderThanTheLastSaveIsLabelledStaleWithItsAgeAndKeepsItsValue()
     {
         using var fixture = Fixture(BaselineSave.AddHours(2));
+        File.WriteAllText(Path.ChangeExtension(fixture.FwDataPath, ".motif.toml"),
+            "[gate]\nword-sets = [\"gold\", \"bad\"]\n" +
+            "[[review-word-set]]\nid = \"gold\"\nname = \"Gold\"\nrole = \"reference\"\nselection = \"Default\"\n" +
+            "[[review-word-set]]\nid = \"bad\"\nname = \"Bad\"\nrole = \"negative\"\nselection = \"Default\"\n");
 
         var response = Read(fixture, Now);
 
@@ -188,6 +192,9 @@ public sealed class GrammarProgressCommandTests : IDisposable
         Assert.NotNull(types.Value);
         Assert.Contains("grammar as it stood", types.Reason);
         Assert.Equal(86_400, types.AsOf.AgeSeconds);
+        Assert.DoesNotContain("gate word sets", types.Reason);
+        Assert.Contains("gate word sets are read as declared now", Measure(response, "7a").Reason);
+        Assert.Contains("gate word sets are read as declared now", Measure(response, "8").Reason);
         Assert.Equal(GrammarProgressStatus.Current, Measure(response, "10").Status);
     }
 

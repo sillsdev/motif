@@ -15,7 +15,7 @@ internal static class GrammarProgressText
         foreach (var measure in report.Measures)
         {
             text.Append(CultureInfo.InvariantCulture, $"\n{measure.Id}. {measure.Name} [{measure.Status}]");
-            if (measure.AsOf.AgeSeconds is { } age) text.Append(CultureInfo.InvariantCulture, $" as of {measure.AsOf.Subject}, {age / 3600.0:0.#} hours old");
+            if (measure.AsOf.AgeSeconds is { } age) text.Append(CultureInfo.InvariantCulture, $" as of {measure.AsOf.Subject}, {Age(age)} old");
             text.Append('\n');
             if (measure.Value is { } value) text.Append("  ").Append(Headline(value)).Append('\n');
             if (measure.Reason is { } reason) text.Append("  ").Append(reason).Append('\n');
@@ -24,6 +24,8 @@ internal static class GrammarProgressText
         }
         return text.ToString().TrimEnd('\n');
     }
+
+    private static string Age(long seconds) => seconds >= 86_400 ? $"{seconds / 86_400} days" : seconds >= 3_600 ? $"{seconds / 3_600} hours" : $"{seconds / 60} minutes";
 
     // The value's own statement when it has one, else its first few numbers.
     private static string Headline(JsonElement value)
