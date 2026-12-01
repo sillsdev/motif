@@ -68,7 +68,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         {
             ct.ThrowIfCancellationRequested();
             accumulator.Add(item);
-            named.Add(item);
+            named.Add(item, required);
             retirement.Add(item, before.GetValueOrDefault(item.CaseKey)?.Morphology, after.GetValueOrDefault(item.CaseKey)?.Morphology);
             if (required is not null && item.Memberships.Any(member => required.Contains(member.SetId)) &&
                 (item.Before.Completion != Completion.Complete || item.After.Completion != Completion.Complete))
@@ -155,7 +155,9 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             losses = losses with { NewlyLostReadings = losses.NewlyLostReadings.Concat(retirement.Rows)
                 .OrderBy(item => item.Word, StringComparer.Ordinal).ThenBy(item => item.ReadingIdentity, StringComparer.Ordinal)
                 .ThenBy(item => item.CaseKey, StringComparer.Ordinal).ToArray() };
-        var goldWaivers = CompetingParse.ParseWaivers(input.ExpectedGoldDoubled).Waivers
+        var (parsedWaivers, waiverError) = CompetingParse.ParseWaivers(input.ExpectedGoldDoubled);
+        if (waiverError is not null) throw new TrialGoldDoubledWaiversUnreadableException("The Trial's gold-doubled waivers are unreadable: " + waiverError);
+        var goldWaivers = parsedWaivers
             .ToDictionary(item => item.Word, item => item.Reason, StringComparer.Ordinal);
         var unwaivedHeld = named.HeldWords.Where(word => !goldWaivers.ContainsKey(word.Normalize(System.Text.NormalizationForm.FormC))).ToArray();
         var heldWaived = named.HeldWords.Where(word => goldWaivers.ContainsKey(word.Normalize(System.Text.NormalizationForm.FormC)))
@@ -171,7 +173,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         if (report.Gate!.State == TrialGateState.Green &&
             DeclaredTrialGateEvaluation.Reason(inputs, summary, requiredIncomplete, parsimony) is { } policyReason)
             report = report with { Gate = report.Gate with { State = TrialGateState.Unmeasured, Reason = policyReason } };
-        var estimate = Math.Min(100_000_001L, checked((long)manifestBytes.Length * 12 + (long)inputs.Cases.Count * 20_000 + 100_000));
+        var estimate = checked((long)manifestBytes.Length * 12 + (long)inputs.Cases.Count * 20_000 + 100_000);
         var references = (input.BaselineAssessmentIds ?? []).Concat(input.ReviewBaselines?.SelectMany(part => part.AssessmentIds) ?? [])
             .Concat(AfterAssessments(job.ResultJson)).Concat(["sha256:" + reference.Sha256])
             .Concat(input.ReviewBeforePartial is { } partial ? ["review-before:" + partial] : [])
@@ -490,3 +492,6 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             new EffectsSummary(null, false), facts.Sections);
     }
 }
+
+/// <summary>A Trial was queued with a gold-doubled waiver line that cannot be read, so its report cannot be judged.</summary>
+public sealed class TrialGoldDoubledWaiversUnreadableException(string message) : InvalidOperationException(message);

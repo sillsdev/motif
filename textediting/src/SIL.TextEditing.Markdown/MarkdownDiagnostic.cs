@@ -126,7 +126,7 @@ namespace SIL.TextEditing.Markdown
         public const string UnsupportedMarkup = "fwmd.syntax.unsupported-markup";
         /// <summary>Added: an attribute block that breaks the grammar of spec 3.3 (an empty block, a bad character or escape), a value that does not fit its key, or text after the block of a ::: line. A key written as a flag is <see cref="UnknownAttribute"/>, and v with ws is <see cref="DuplicateAttribute"/>; the spec has no id for the rest.</summary>
         public const string MalformedAttribute = "fwmd.syntax.malformed-attribute";
-        /// <summary>Added: a block, line or table too deeply nested or too large for the parser (Markdig's limit). Its lines are kept as plain text.</summary>
+        /// <summary>Added: a block or line nested too deeply for the parser (Markdig's limit). Its lines are kept as plain text.</summary>
         public const string TooDeep = "fwmd.syntax.too-deep";
         public const string WsUnknown = "fwmd.ws.unknown";
         public const string LinkNotFound = "fwmd.link.not-found";

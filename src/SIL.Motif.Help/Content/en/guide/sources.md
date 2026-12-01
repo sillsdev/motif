@@ -8,6 +8,6 @@ External Passage text is unavailable through this reader. Paratext text is never
 
 Choose **FieldWorks Texts** to return to the available Text reader. Check Texts for the current Selection and choose a Text in Passage to read its stored analyses. FieldWorks Text selection is separate from the external Source Context. An existing Corpus is not treated as a Source.
 
-Removed, unreadable and outdated Sources are shown as such. Refresh the project to read a newer Baseline. No missing count is shown as zero, and opening Sources never starts a parse.
+Removed, unreadable and outdated Sources are shown as such. Refresh the project to read a newer Baseline. No missing count is shown as zero, and opening Sources does not start a parse.
 
 Source changes use the pending Proposal. If another Proposal is the current staging target, choose **Return to Current Project** before staging a Source change. Folder and Current remain local commands.

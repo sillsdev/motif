@@ -155,17 +155,29 @@ public static partial class RecordImportCommand
     private sealed record Planned(ProjectRecordSchemaResult Schema, ProjectRecordPlan Plan, RecordLowering Lowering, string Digest);
 
     private static Planned? Plan(LcmCache cache, string text, bool validate, SchemaSet? schemas = null, RecordBatch? batch = null,
-        IReadOnlyDictionary<Guid, string>? batchClasses = null)
+        IReadOnlyDictionary<Guid, string>? batchClasses = null, Parsed? parsed = null)
     {
         var name = KindName(text);
         if (name is null) return null;
         if ((schemas ?? new SchemaSet(cache)).For(name) is not { } resolved) return null;
         resolved.Importer.Batch = batch;
         resolved.Lowerer.BatchClasses = batchClasses;
-        var plan = resolved.Importer.Plan(text, resolved.Catalog);
+        var plan = resolved.Importer.Plan(parsed?.Read ?? ReadFile(resolved.Importer, text), resolved.Catalog);
         var full = resolved.Lowerer.Lower(cache, plan);
         return new(resolved.Schema, plan, validate ? ValidateOnScratch(cache, plan, full) : full, Digest(full.Operations));
     }
+
+    /// <summary>A test sets a one-element array here to count the record files its own call read; per call, so parallel collections do not mix counts.</summary>
+    internal static readonly AsyncLocal<int[]?> FileReads = new();
+
+    private static RecordFileRead ReadFile(ProjectRecordImporter importer, string text, bool guessOwn = false)
+    {
+        if (FileReads.Value is { } reads) Interlocked.Increment(ref reads[0]);
+        return importer.Read(text, guessOwn);
+    }
+
+    /// <summary>A folder file as first read; read again if a link missed the batch.</summary>
+    private sealed record Parsed(RecordFileRead Read, bool Complete);
 
     /// <summary>What one record kind needs to plan and lower a file.</summary>
     private sealed record KindTools(ProjectRecordSchemaResult Schema, ProjectRecordImporter Importer,
@@ -236,8 +248,14 @@ public static partial class RecordImportCommand
     internal const string CreateNotLowered =
         "The file plans a new record of a kind whose creation is not yet lowered to operations, so nothing was staged. Use the dry run to check the file.";
 
-    /// <summary>Tests replace the pending scan to make the store unreadable.</summary>
-    internal static Func<string, Guid, CommandOutcome<PendingScan>>? PendingScanOverride { get; set; }
+    /// <summary>Tests replace the pending scan to make the store unreadable, for their own async flow only.</summary>
+    internal static Func<string, Guid, CommandOutcome<PendingScan>>? PendingScanOverride
+    {
+        get => _pendingScanOverride.Value;
+        set => _pendingScanOverride.Value = value;
+    }
+
+    private static readonly AsyncLocal<Func<string, Guid, CommandOutcome<PendingScan>>?> _pendingScanOverride = new();
 
     /// <summary>The first open Draft or Proposal that names the entity id.</summary>
     private static CommandOutcome<PendingScan> ScanPending(string projectPath, Guid guid)

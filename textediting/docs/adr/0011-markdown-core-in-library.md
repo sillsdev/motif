@@ -5,7 +5,7 @@ Motif keeps everything that needs a project: link resolution, writing-system nam
 Proposals. The run model lives in this library, so the converter for it does too. FieldWorks then gets Markdown
 copy and paste from the same code.
 
-**Consequences:** Motif's Markdown design adopted this split. The owner approved `Markdig.Signed` 0.37.0 as the parser on 2026-11-03.
+**Consequences:** Motif's Markdown design adopted this split. The owner approved `Markdig.Signed` 0.37.0 as the parser on 2026-11-03; the pin moved to 1.4.0 on 2026-11-30 (ADR 0028).
 
 Owner decision, 2026-11-03.
 

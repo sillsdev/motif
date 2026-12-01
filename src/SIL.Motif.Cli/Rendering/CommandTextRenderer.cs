@@ -742,8 +742,6 @@ public static class CommandTextRenderer
                 $"{column.Unchanged:N0} unchanged, {column.NotMeasured:N0} not measured, {column.Incomplete:N0} incomplete; " +
                 $"approved: {column.ApprovedKept:N0} kept, {column.ApprovedLost:N0} lost\n");
         }
-        if (comparison.ApprovedSkippedOtherAgents > 0)
-            text.Append($"{comparison.ApprovedSkippedOtherAgents:N0} analyses approved only by another human agent are not counted as approved.\n");
         text.Append($"Approved analyses: {comparison.ApprovedTotal:N0}; {comparison.ApprovedUncounted:N0} counted in no column.\n");
         text.Append(comparison.Complete ? "Comparison complete" :
             "Comparison incomplete: " + string.Join(", ", comparison.Limitations.Select(RenderLimitation)));
@@ -1460,6 +1458,9 @@ public static class CommandTextRenderer
             new JsonSerializerOptions(JsonSerializerDefaults.Web))!));
         text.AppendLine(WordsGivenLine(page["inputWords"]?.GetValue<int>() ?? 0, page["lowercaseWords"]?.GetValue<int>() ?? 0));
         text.AppendLine("Assessment: " + page["assessment"] + "  (" + page["showing"] + ")");
+        if (page["perWordParserWorkLimit"] is { } workLimit)
+            text.AppendLine(LimitsLine(page["perWordTimeLimitMs"]?.GetValue<long>(),
+                workLimit.Deserialize<SIL.Motif.Contract.Assess.ParserWorkLimit>()!.ToArgument()));
         foreach (var word in page["words"]!.AsArray())
             text.AppendLine($"  {word!["word"]}: {word["outcome"]}" +
                 (word["reading"] is { } reading ? " (" + reading + ")" : string.Empty) +
@@ -1469,6 +1470,10 @@ public static class CommandTextRenderer
             text.AppendLine($"More: motif assess <project> --summary --cursor {next}");
         return new CommandResult(0, text.ToString());
     }
+
+    private static string LimitsLine(long? timeLimitMs, string workLimit) =>
+        $"  Per-word limits: parser work {workLimit}, time " +
+        (timeLimitMs is { } ms ? ms.ToString("N0", CultureInfo.CurrentCulture) + " ms" : "none");
 
     private static string WordsGivenLine(int given, int lowercase) =>
         $"  {given:N0} words given, {lowercase:N0} lowercase forms added";
@@ -1489,6 +1494,7 @@ public static class CommandTextRenderer
         foreach (var entry in response.Selection.Provenance)
             text.AppendLine("    " + entry.Source + ": " + entry.Count);
         text.AppendLine("  Assessments: " + string.Join(", ", response.AssessmentIds));
+        text.AppendLine(LimitsLine(response.PerWordTimeLimitMs, response.PerWordParserWorkLimit.ToArgument()));
         text.AppendLine(CountsLine(response.Counts));
         text.AppendLine(WordsGivenLine(response.InputWords, response.LowercaseWords));
         text.AppendLine();

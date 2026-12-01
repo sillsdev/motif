@@ -3,6 +3,6 @@
   "code": "ai-assistants",
   "slug": "ai-assistants",
   "title": "Connect an assistant",
-  "description": "Claude is not in Motif\u0027s window. The window has no Ask Claude, no Assistant Connections and no API key. You work with Claude only through the MCP in Claude Desktop, where Claude can use Motif\u0027s project tools. The assistant still cannot Apply a Proposal; a person reviews and Applies it in Motif.",
+  "description": "Claude is not in Motif\u0027s window. You work with Claude in Claude Desktop, through the MCP. Claude can use Motif\u0027s project tools to draft a Proposal, run a Dry Run and run a Trial. It cannot Apply. You review the Proposal in Motif and choose Apply yourself.",
   "url": "https://motif-docs.pages.dev/guide/ai-assistants/"
 }

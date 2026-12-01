@@ -35,4 +35,4 @@ The queue-list response is `{ "jobs": [...] }`. Each entry includes `jobId`, `pr
 
 [`jobs cancel`](cmd:jobs%20cancel) on a queued or parked job moves it to cancelled. Cancelling a running job requests cancellation; the runner completes it. [`jobs requeue`](cmd:jobs%20requeue) is for a terminal job and creates a fresh attempt with a new job ID. Use [`jobs assessments`](cmd:jobs%20assessments) to read the Assessment IDs produced by a completed job.
 
-Without `--wait`, enqueueing `dry-run` or `trial` returns a bare job ID, including under `--json`. With `--wait`, the CLI waits up to two minutes by default; `--wait-timeout-ms <ms>` changes the bound. See **Output and exit codes** for the failure shape and exit mapping.
+Without `--wait`, enqueueing `dry-run` or `trial` returns a bare job ID, including under `--json`. With `--wait`, the CLI waits up to two minutes by default; `--wait-timeout-ms <ms>` changes the bound. See [Output and exit codes](guide:agents/output-and-exit-codes) for the failure shape and the exit codes.
