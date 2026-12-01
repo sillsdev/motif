@@ -65,10 +65,11 @@ public static class ReadingManifestFormat
 
     /// <summary>The signature as a manifest row writes it, for a reader that wants the array and not the line.</summary>
     /// <param name="signature">A complete signature.</param>
+    /// <param name="aliases">Ids to rename one at a time, or null to keep real ids.</param>
     /// <returns>The array of morpheme objects.</returns>
-    public static JsonElement ToElement(ReadingSignature signature)
+    public static JsonElement ToElement(ReadingSignature signature, IReadOnlyDictionary<string, string>? aliases = null)
     {
-        using var document = JsonDocument.Parse(Encode(Lane(signature), compact: true));
+        using var document = JsonDocument.Parse(Encode(Lane(signature, aliases), compact: true));
         return document.RootElement.Clone();
     }
 

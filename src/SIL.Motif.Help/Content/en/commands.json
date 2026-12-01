@@ -666,6 +666,21 @@
     ],
     "redirect": "Use only if the form is an irregular or spelling variant of one sense and has no meaning of its own; otherwise link an existing entry with compose-make-variant-of. If many variants share one pattern, look for an affix or phonological rule."
   },
+  "compose-author-wordform": {
+    "title": "Author a wordform",
+    "description": "Stores one wordform by its form and writing system, the way FieldWorks does when a word is first parsed in a text, so a spelling or analysis can be recorded for a corpus word the project lacks. Its identity comes from the form and a vernacular writing system alone, so replaying the same intent gives the same operation. A wordform the project already holds stages nothing.",
+    "source": "Hand-written from the closed intent and composer contract.",
+    "fields": {
+      "draft": "Draft name.",
+      "form": "The surface form, in NFD, one word without spaces.",
+      "writingSystem": "BCP 47 tag of the writing system the form is in."
+    },
+    "goals": [
+      "Store a corpus word that is not yet a wordform",
+      "Create the wordform before marking it misspelled"
+    ],
+    "redirect": "Use only if the project lacks the wordform you must decide on; otherwise decide on it with compose-edit-analysis-decision. To add a whole text, use compose-author-text."
+  },
   "compose-batch": {
     "title": "Compose many intents",
     "description": "Stages every intent in a JSON file in one Draft with one project load, through the same checks as each composing command alone. If any intent is refused nothing is added, and a label and a Rationale are still required before Finalize. The report lists the first 25 operations and says how to read the rest with show; only a person can Apply.",

@@ -3,6 +3,8 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using SIL.LCModel;
 using SIL.LCModel.Core.KernelInterfaces;
+using SIL.LCModel.Core.Text;
+using SIL.LCModel.DomainServices;
 using SIL.Motif.Contract.Ids;
 
 namespace SIL.Motif.Commands;
@@ -17,7 +19,9 @@ namespace SIL.Motif.Commands;
 /// <para>
 /// The forms are <c>lookup:entry:FORM</c>, <c>lookup:sense:FORM|GLOSS</c>, <c>lookup:msa:FORM|GLOSS</c> (the
 /// grammatical info the sense uses), <c>lookup:phoneme:GRAPHEME</c>, <c>lookup:category:NAME</c>,
-/// <c>lookup:phonological-feature:NAME</c> and <c>lookup:phonological-feature-value:FEATURE|VALUE</c>.
+/// <c>lookup:phonological-feature:NAME</c>, <c>lookup:phonological-feature-value:FEATURE|VALUE</c> and
+/// <c>lookup:wordform:FORM|WS</c> (the wordform with that NFD form in that writing system tag, the default vernacular when
+/// <c>|WS</c> is left out).
 /// Phonological features and values match their exact names or abbreviations in the default analysis writing system.
 /// <c>FORM</c> is
 /// the lexeme form in the first vernacular writing system, written with or without the affix hyphen (<c>ika-</c> finds
@@ -101,9 +105,10 @@ internal static class LookupReferences
             "category" => One(reference, Categories(cache, name).Select(category => (ICmObject)category), Describe),
             "phonological-feature" => One(reference, PhonologicalFeatures(cache, name), Describe),
             "phonological-feature-value" => One(reference, PhonologicalValues(cache, form, gloss), Describe),
+            "wordform" => One(reference, Wordforms(cache, form, gloss), Describe),
             _ => throw new InvalidOperationException(
                 $"'{reference}': lookup kind '{kind}' is not one of entry, sense, msa, phoneme, category, " +
-                "phonological-feature or phonological-feature-value."),
+                "phonological-feature, phonological-feature-value or wordform."),
         };
     }
 
@@ -191,6 +196,15 @@ internal static class LookupReferences
         ILexSense sense => $"sense {CanonicalId.FromGuid(sense.Guid).Value} '{sense.Gloss.BestAnalysisAlternative?.Text}'",
         _ => $"{item.ClassName} {CanonicalId.FromGuid(item.Guid).Value}",
     };
+
+    private static IEnumerable<ICmObject> Wordforms(LcmCache cache, string form, string? writingSystem)
+    {
+        var handle = writingSystem is null ? cache.DefaultVernWs : cache.WritingSystemFactory.GetWsFromStr(writingSystem);
+        if (handle == 0)
+            throw new InvalidOperationException($"'{writingSystem}' is not a writing system of this project.");
+        return cache.ServiceLocator.GetInstance<IWfiWordformRepository>()
+            .TryGetObject(TsStringUtils.MakeString(Nfd(form), handle), out var found) ? [found] : [];
+    }
 
     private static string Glosses(ILexEntry entry) =>
         string.Join("/", entry.SensesOS.Select(sense => sense.Gloss.BestAnalysisAlternative?.Text));
