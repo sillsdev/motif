@@ -870,6 +870,12 @@
           "items": {
             "type": "string"
           }
+        },
+        "detail": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [

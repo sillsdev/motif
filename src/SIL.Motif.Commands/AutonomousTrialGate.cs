@@ -58,6 +58,8 @@ internal static class AutonomousTrialGate
         if (freshness.Reasons.Contains("prerequisite-changed") || freshness.Reasons.Contains("prerequisite-unavailable"))
             reasons.Add("a prerequisite Proposal changed");
         if (freshness.Reasons.Contains("parser-changed")) reasons.Add("the parser changed since the Trial");
+        if (freshness.Reasons.Contains("parser-unavailable"))
+            reasons.Add("parser-unavailable: " + (freshness.Detail ?? "no launchable parser was found"));
         return reasons.Count == 0
             ? $"The newest gating Trial {job.JobId} has no verifiable current identity."
             : $"The newest gating Trial {job.JobId} is not current: " + string.Join("; ", reasons) + ".";

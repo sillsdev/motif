@@ -20,7 +20,9 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
 {
     private readonly MotifDatabase _database = database ?? throw new ArgumentNullException(nameof(database));
 
-    private readonly Lazy<string?> _parserKey = new(() => ParserIdentity.ReadFreshKey(parserPath ?? JobRunnerLaunchOptions.ResolveParserPath()));
+    private readonly Lazy<string?> _parserLocation = new(() => parserPath ?? JobRunnerLaunchOptions.ResolveParserPath());
+
+    private string? ParserKey => ParserIdentity.ReadFreshKey(_parserLocation.Value);
 
     /// <summary>Reads frozen report facts without starting a parser or opening a live project.</summary>
     public CommandOutcome<TrialReviewResult> Read(ReviewReadRequest request)
@@ -433,16 +435,22 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
             : currentBaseline();
         if (baseline is null) unknown = true;
         else if (!baseline.HasSameSemanticIdentity(pins.BaselineToken)) reasons.Add("baseline-changed");
-        var parser = _parserKey.Value;
+        var parser = ParserKey;
         if (parser is not null && pins.Checkpoints.Any(pin =>
             !string.IsNullOrWhiteSpace(pin.ParserDigest) && pin.ParserDigest != parser))
             reasons.Add("parser-changed");
-        if (parser is null || pins.Checkpoints.Any(pin => string.IsNullOrWhiteSpace(pin.ParserDigest)) ||
+        // A parser that cannot be launched is its own reason, with the paths probed and the fix, not a bare unknown.
+        var parserUnavailable = parser is null;
+        var detail = parserUnavailable ? PanGlossExecutable.UnavailableMessage(_parserLocation.Value) : null;
+        if (parserUnavailable || pins.Checkpoints.Any(pin => string.IsNullOrWhiteSpace(pin.ParserDigest)) ||
             !pins.Checkpoints.Any(pin => pin.Side == Side.Before) || !pins.Checkpoints.Any(pin => pin.Side == Side.After))
             unknown = true;
-        if (reasons.Count != 0) return new Freshness(FreshnessRelation.Historical, reasons.Distinct().ToArray());
-        return unknown ? new Freshness(FreshnessRelation.Unknown, ["freshness-unavailable"]) :
-            new Freshness(FreshnessRelation.Current, []);
+        if (parserUnavailable) reasons.Add("parser-unavailable");
+        if (reasons.Count != 0 && !(parserUnavailable && reasons.All(reason => reason == "parser-unavailable")))
+            return new Freshness(FreshnessRelation.Historical, reasons.Distinct().ToArray()) { Detail = detail };
+        if (!unknown) return new Freshness(FreshnessRelation.Current, []);
+        return new Freshness(FreshnessRelation.Unknown, parserUnavailable ? ["parser-unavailable"] : ["freshness-unavailable"])
+            { Detail = detail };
     }
 
     private string? CurrentIntentDigest(string proposalId)
