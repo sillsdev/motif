@@ -1233,6 +1233,7 @@ try
                 break;
             }
             var trialResultExit = 0;
+            var trialWarnings = RunnerWarnings.Once(error.WriteLine);
             result = RunWithConsoleCancellation(cancellationToken =>
             {
                 var queued = TrialWorkflow.Enqueue(
@@ -1242,7 +1243,9 @@ try
                         NoBackground: flags.ContainsKey("no-background"),
                         NoBaseSample: flags.ContainsKey("no-base-sample"))
                     { ReviewSetIds = reviewSets, ExpectedLosses = expectedLosses, ExpectedGoldDoubled = expectedGoldDoubled, Touched = flags.ContainsKey("touched"), NoTouched = flags.ContainsKey("no-touched"), Siblings = siblingsRequest },
-                    ResolveRoot(), null, BaselineMode.BestEffort, cancellationToken);
+                    ResolveRoot(), null, BaselineMode.BestEffort, cancellationToken,
+                    // A waiting Trial needs a runner; once admitted its cold start overlaps the pre-queue work.
+                    onAdmitted: flags.ContainsKey("wait") ? () => startRunner(trialProject, trialWarnings) : null);
                 if (!queued.Succeeded)
                     return RenderCommand(CommandOutcome<JobEnqueuedResponse>.Refused(queued.Refusal!), successAsJson: false);
                 if (queued.Value!.Touched is { } touched)
@@ -1262,10 +1265,9 @@ try
                     return RenderCommand(CommandOutcome<JobEnqueuedResponse>.Success(queued.Value.Job), successAsJson: false);
                 }
                 var trialJobId = queued.Value.Job.JobId;
-                var warnings = RunnerWarnings.Once(error.WriteLine);
                 var waited = JobCommands.WaitForJob(
                     new WaitForJobRequest(trialProject, trialJobId, CliProductVersion(), trialWaitTimeout, waitForTerminal),
-                    () => startRunner(trialProject, warnings), error.WriteLine, cancellationToken,
+                    () => startRunner(trialProject, trialWarnings), error.WriteLine, cancellationToken,
                     trialProposal: positionals[0], wakeImmediately: true);
                 if (waited.Value is { Status: SIL.Motif.Contract.Jobs.JobStatus.Completed })
                 {
