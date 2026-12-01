@@ -2702,6 +2702,11 @@
     "description": "Reads a plain word list (a TSV of form and count, or a folder of text files) with no project and finds pairs of words that differ only by a suffix or prefix, with the bases, tokens and examples of each differing part and the parts each base takes. Optional regular expression on the differing part, bases having all of several parts, bounded and deterministic.",
     "source": "Hand-written from the corpus query contract."
   },
+  "query timing": {
+    "title": "Inspect parse timing",
+    "description": "Reads timing evidence for an Assessment, optionally narrowed to words or grouped by kind or rule. Use it to locate expensive parsing work after an Assessment. The result says whether parser work by object is available (parserWorkByObjectAvailable) and, when it is not, why (parserWorkByObjectAbsentReason): retried-words, word-without-work, object-without-work-or-identity, no-unattributed-row, sums-do-not-match, not-whole-run, or statistics-unavailable.",
+    "source": "Hand-written from docs/cli-api.md and command behavior."
+  },
   "query values": {
     "title": "List pattern class names",
     "description": "Lists the natural-class and phonological-feature names of a project's Baseline (--project) or of a grammar file (--grammar), for writing phon and env patterns; read from the grammar, because PanGloss does not list them.",
@@ -2934,11 +2939,6 @@
   "texts list": {
     "title": "List project Texts",
     "description": "Lists Text records from the project's current Baseline with their identity and interlinearization data. Use it to find Text ids for a Default Selection or Assessment.",
-    "source": "Hand-written from docs/cli-api.md and command behavior."
-  },
-  "timing": {
-    "title": "Inspect parse timing",
-    "description": "Reads timing evidence for an Assessment, optionally narrowed to words or grouped by kind or rule. Use it to locate expensive parsing work after an Assessment. The result says whether parser work by object is available (parserWorkByObjectAvailable) and, when it is not, why (parserWorkByObjectAbsentReason): retried-words, word-without-work, object-without-work-or-identity, no-unattributed-row, sums-do-not-match, not-whole-run, or statistics-unavailable.",
     "source": "Hand-written from docs/cli-api.md and command behavior."
   },
   "trace": {

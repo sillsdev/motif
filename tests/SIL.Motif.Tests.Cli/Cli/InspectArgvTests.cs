@@ -23,7 +23,7 @@ public sealed class InspectArgvTests(PristineProjectFixture pristine) : IDisposa
     public async Task TimingRequiresAnExplicitKindAndKey(string address)
     {
         var result = await CliProcess.RunAsync(_managedRoot, null, true,
-            "timing", "--project", "x.fwdata", "--by", "rule", "--rule", address);
+            "query", "timing", "--project", "x.fwdata", "--by", "rule", "--rule", address);
         Assert.Equal(1, result.ExitCode);
         Assert.Contains("[--rule <kind>:<key>]", result.Error, StringComparison.Ordinal);
     }

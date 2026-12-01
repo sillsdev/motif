@@ -40,6 +40,7 @@ internal static class CliCommandNames
         if (verb == "proposal" && positionals.FirstOrDefault() is "trial" or "review" or "looked-at" or "rationale" or "note" or "why-lost")
             return "proposal " + positionals[0];
         if (verb == "query" && flags.ContainsKey("values")) return "query values";
+        if (verb == "query" && positionals.FirstOrDefault() == "timing") return "query timing";
         if (verb == "query" && flags.ContainsKey("corpus")) return positionals.FirstOrDefault() == "forms" ? "query corpus forms" : "query pairs";
         if (verb == "lexicon" && positionals.FirstOrDefault() == "find") return "lexicon find";
         if (verb == "forms" && positionals.FirstOrDefault() == "explain") return "forms explain";

@@ -545,10 +545,10 @@ public static class CliVerbCatalog
                 "A batch file holds one JSON object per line, keyed by the flag names above (\"form-regex\", \"suffix\", \"class\", \"limit\"...); the Baseline is opened once and each line answers as one JSON line.",
             }),
         new CliVerbDescriptor(
-            "Project", "timing", "timing",
+            "Project", "query", "query timing",
             new[]
             {
-                "timing --project <fwdata> [--assessment <id>] [--proposal <id>] [--words <set>] [--word <word,word>] " +
+                "query timing --project <fwdata> [--assessment <id>] [--proposal <id>] [--words <set>] [--word <word,word>] " +
                 "[--by kind|rule] [--rule <kind>:<key>] [--structural | --local --scope <scope>] [--top N] [--json]",
             }),
         new CliVerbDescriptor(
