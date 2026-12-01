@@ -358,10 +358,7 @@ public static class GdrEditCommands
         new Refusal(refusal.Code, refusal.Reason, refusal.Message +
             " Only sections in the Baseline or added earlier in this Draft can be edited. Add a new section with guide add (give its body with --from-file) in the same Draft; a section added in another Draft can be edited only after that Draft is applied and a Baseline is captured with baseline capture.", refusal.Facts);
 
-    /// <summary>A section to edit, with the Draft it is read through.</summary>
-    /// <param name="Base">The Baseline's section; for a section the Draft adds, the section as its add alone creates it.</param>
-    /// <param name="Current">The section with the Draft's edits laid over it; null when no Draft is there to read.</param>
-    /// <param name="Operations">The operations of the Draft the section was laid over.</param>
+    // Base is what edits are made against: the Baseline section, or a Draft-added one as its add alone creates it.
     private sealed record ResolvedSection(GdrShowResponse Base, GdrShowResponse? Current, IReadOnlyList<OperationEnvelope> Operations);
 
     // A section the target Draft adds is found first, then the Baseline.
