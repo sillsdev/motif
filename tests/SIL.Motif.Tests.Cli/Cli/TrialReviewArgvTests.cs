@@ -359,7 +359,7 @@ public sealed class TrialReviewArgvTests
         Func<string, (TrialReviewObservation[] Before, TrialReviewObservation[] After)> observe, string[] words,
         ReviewAssertion[]? assertions = null, string[]? expectedLosses = null, bool declaredGate = false,
         GainGatePolicy? gainGate = null, string[]? blockOn = null, bool addsObject = false, bool recordImport = false, bool publishExport = true,
-        IReadOnlySet<string>? nonExplicit = null, string[]? expectedGoldDoubled = null)
+        IReadOnlySet<string>? nonExplicit = null, string[]? expectedGoldDoubled = null, string[]? expectedCapped = null)
     {
         var root = Path.Combine(Path.GetTempPath(), "motif-cli-review-job-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -393,6 +393,7 @@ public sealed class TrialReviewArgvTests
             var inputNode = JsonSerializer.SerializeToNode(input, MotifJson.CreateOptions())!.AsObject();
             inputNode["expectedLosses"] = JsonSerializer.SerializeToNode(expectedLosses);
             if (expectedGoldDoubled is not null) inputNode["expectedGoldDoubled"] = JsonSerializer.SerializeToNode(expectedGoldDoubled);
+            if (expectedCapped is not null) inputNode["expectedCapped"] = JsonSerializer.SerializeToNode(expectedCapped);
             new JobRepository(database).RecordInterrupted(job, key, "trial", inputNode.ToJsonString(),
                 "{}", "2026-01-01T00:00:00Z", JobStatus.Failed);
             var (before, after) = observe("");
@@ -1035,6 +1036,48 @@ public sealed class TrialReviewArgvTests
             }
             finally { Directory.Delete(seed.Root, recursive: true); }
         }
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    public void AWordDeclaredExpectedCappedDoesNotFailTheGateAnUndeclaredCappedWordDoesAndADeclaredParsedWordIsOnlyNoted(bool declared, bool capped)
+    {
+        const string word = "word";
+        var seed = SeedTrial(_ => ([new("case-" + word, word, "analysed", Analysed(word))],
+            [new("case-" + word, word, capped ? "capped" : "analysed", capped ? Analysed(word) with { Capped = true } : Analysed(word))]), [word],
+            expectedCapped: declared ? [word] : null);
+        try
+        {
+            var read = TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job);
+            Assert.True(read.Succeeded, read.Refusal?.Message);
+            var result = Assert.IsType<AvailableTrialResult>(read.Value);
+            var text = SIL.Motif.Cli.Rendering.TrialReviewTextRenderer.Render(result);
+            if (!declared)
+            {
+                Assert.Equal(TrialGateState.Unmeasured, result.Gate!.State);
+                Assert.Equal([word], result.Gate.StoppedWords);
+                Assert.Null(result.Report.ExpectedCappedWords);
+                Assert.Null(result.Report.DeclaredCappedButParsed);
+            }
+            else if (capped)
+            {
+                Assert.Equal(TrialGateState.Green, result.Gate!.State);
+                Assert.Empty(result.Gate.StoppedWords);
+                Assert.Equal([word], result.Report.ExpectedCappedWords);
+                Assert.Null(result.Report.DeclaredCappedButParsed);
+                Assert.Contains("expected-capped", text);
+            }
+            else
+            {
+                Assert.Equal(TrialGateState.Green, result.Gate!.State);
+                Assert.Null(result.Report.ExpectedCappedWords);
+                Assert.Equal([word], result.Report.DeclaredCappedButParsed);
+                Assert.Contains("declared-capped-but-parsed", text);
+            }
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
     }
 
     [Fact]

@@ -249,6 +249,14 @@ public sealed record ReportView(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? HeldWaivedWords { get; init; }
 
+    /// <summary>Words declared with <c>--expect-capped</c> that stopped at the parser work limit (<c>expected-capped</c>); they do not fail the gate.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? ExpectedCappedWords { get; init; }
+
+    /// <summary>Words declared with <c>--expect-capped</c> that were measured and did not stop at the work limit (<c>declared-capped-but-parsed</c>); a note, not a failure.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? DeclaredCappedButParsed { get; init; }
+
     /// <summary>Every stopped case, retained independently of the optional detail index.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<TrialStoppedWord>? StoppedWords { get; init; }
@@ -266,7 +274,8 @@ public sealed record ReportView(
 
     private void Validate()
     {
-        if (HeldWords?.Any(item => item is null) == true || StoppedWords?.Any(item => item is null) == true ||
+        if (HeldWords?.Any(item => item is null) == true || ExpectedCappedWords?.Any(item => item is null) == true ||
+            DeclaredCappedButParsed?.Any(item => item is null) == true || StoppedWords?.Any(item => item is null) == true ||
             Schema is null ||
             ReportId is null ||
             ReportDigest is null ||

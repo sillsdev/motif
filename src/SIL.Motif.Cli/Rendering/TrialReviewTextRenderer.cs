@@ -66,6 +66,10 @@ public static class TrialReviewTextRenderer
             text.AppendLine("New second readings held for review: " + string.Join(", ", held));
         if (report.HeldWaivedWords is { Count: > 0 } waivedHeld)
             text.AppendLine("New second readings waived by --expect-gold-doubled: " + string.Join(", ", waivedHeld.Select(row => row.Replace('\t', ' '))));
+        if (report.ExpectedCappedWords is { Count: > 0 } expectedCapped)
+            text.AppendLine("expected-capped (declared with --expect-capped, stopped at the work limit): " + string.Join(", ", expectedCapped));
+        if (report.DeclaredCappedButParsed is { Count: > 0 } cappedParsed)
+            text.AppendLine("declared-capped-but-parsed (declared with --expect-capped, did not hit the work limit): " + string.Join(", ", cappedParsed));
         foreach (var stopped in report.StoppedWords ?? [])
             text.AppendLine(stopped.Word + " (" + stopped.Side.ToString().ToLowerInvariant() + "): " +
                 string.Join(", ", stopped.Reasons) + "; " + string.Join("; ", stopped.Details));

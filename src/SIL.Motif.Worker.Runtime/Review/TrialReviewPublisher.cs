@@ -62,7 +62,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var wordWorkRows = work is null ? null : WordWorkRows(inputs, before, after, work);
         var overlappingLosses = new HashSet<(string Word, string Reading)>();
         var negativeSets = new HashSet<string>(StringComparer.Ordinal);
-        var named = new TrialGateEvidence();
+        var named = new TrialGateEvidence((input.ExpectedCapped ?? []).Select(line => line.Split('\t', 2)[0].Trim()));
         // Later lines excuse a word only when the evidence shows a planned removal.
         var startLosses = (input.ExpectedLosses ?? []).Distinct(StringComparer.Ordinal).ToArray();
         var startKeys = startLosses.Select(word => word.Normalize(System.Text.NormalizationForm.FormC)).ToHashSet(StringComparer.Ordinal);
@@ -78,7 +78,8 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             named.Add(item, required);
             retirement.Add(item, before.GetValueOrDefault(item.CaseKey)?.Morphology, after.GetValueOrDefault(item.CaseKey)?.Morphology);
             if (required is not null && item.Memberships.Any(member => required.Contains(member.SetId)) &&
-                (item.Before.Completion != Completion.Complete || item.After.Completion != Completion.Complete))
+                (item.Before.Completion != Completion.Complete || item.After.Completion != Completion.Complete) &&
+                !named.ExcusesIncomplete(item))
                 requiredIncomplete = true;
             if (item.NewNoParse || item.NewApprovedLoss)
                 foreach (var loss in item.ReadingLosses) overlappingLosses.Add((item.WordKey, loss.ReadingIdentity));
@@ -181,7 +182,9 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             pins, new Freshness(FreshnessRelation.Unknown, ["freshness-not-checked"]), summary, evidence,
             limitations, DetailAvailability.Available, [], null, null, null, [])
         { Losses = losses, StoppedWords = named.StoppedWords, HeldWords = unwaivedHeld,
-            HeldWaivedWords = heldWaived.Length == 0 ? null : heldWaived, DeclaredGate = inputs.DeclaredGate,
+            HeldWaivedWords = heldWaived.Length == 0 ? null : heldWaived,
+            ExpectedCappedWords = named.ExpectedCappedWords is { Count: > 0 } capped ? capped : null,
+            DeclaredCappedButParsed = named.DeclaredCappedButParsed is { Count: > 0 } parsed ? parsed : null, DeclaredGate = inputs.DeclaredGate,
             Sample = input.Sample, SampleWords = input.SampleWords, WordListDigest = input.WordListDigest,
             LossDeclarations = declaredLines.Length == 0 ? null : new TrialLossDeclarations(
                 startLosses.Order(StringComparer.Ordinal).ToArray(), declaredLines, excusedAfter.Order(StringComparer.Ordinal).ToArray(),
