@@ -71,6 +71,7 @@ internal static class TrialReviewWork
         var limits = new Dictionary<string, int?>(StringComparer.Ordinal);
         var assessors = new HashSet<string>(StringComparer.Ordinal);
         var parsers = new HashSet<string>(StringComparer.Ordinal);
+        var caps = new HashSet<long?>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var partition in partitions.OrderBy(item => item.WritingSystemId, StringComparer.Ordinal))
         {
@@ -87,6 +88,7 @@ internal static class TrialReviewWork
                 ? current : invocation.PerWordTimeoutMs;
             assessors.Add(record.Assessor);
             parsers.Add(invocation.ExecutableBytesSha256);
+            caps.Add(invocation.PerWordParserWorkLimit.Work);
             var keys = partition.CaseKeys.Order(StringComparer.Ordinal).ToArray();
             settings.Add(new { partition.WritingSystemId, keys, PerWordTimeoutMs = timeout,
                 invocation.PerWordParserWorkLimit, invocation.Threads, invocation.CollectStatistics });
@@ -104,7 +106,7 @@ internal static class TrialReviewWork
         if (seen.Count != planned.Count || assessors.Count != 1 || parsers.Count != 1) return null;
         var baselineDigest = Digest(baseline);
         return (new ReviewWorkScope(inputs.ScopeDigest, baselineDigest, assessors.Single(), parsers.Single(), semantics.ToString(),
-            Digest(settings), Digest(tokenisers)), cases, limits);
+            Digest(settings), Digest(tokenisers)) { WorkCap = caps.Count == 1 ? caps.Single() : null }, cases, limits);
     }
 
     private static string Digest<T>(T value) => "sha256:" + Convert.ToHexStringLower(SHA256.HashData(

@@ -1174,6 +1174,8 @@ try
                     "Usage: motif trial --project <fwdata> <proposalId> [--scope <name>] " +
                     "[--words <file>|--all-words] [--touched|--no-touched] [--siblings --corpus-types <file> [--siblings-max <n>] [--siblings-pattern <regex>]|--no-siblings] [--no-base-sample] [--wait] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--json]", asJson);
             }
+            if (!TrialCostCli.TryRead(flags, out var trialCostTop))
+                return Usage(TrialCostCli.Problem, asJson);
             IReadOnlyList<string>? trialWords = null;
             IReadOnlyList<string>? reviewSets = null;
             if (flags.TryGetValue("review-set", out var reviewSetText))
@@ -1271,7 +1273,7 @@ try
                 {
                     var reportStarted = System.Diagnostics.Stopwatch.GetTimestamp();
                     var trialReview = TrialReviewReads.ReadJob(trialProject, CliProductVersion(), positionals[0], trialJobId);
-                    var rendered = RenderCommand(trialReview);
+                    var rendered = RenderCommand(TrialCostCli.Apply(trialReview, trialCostTop));
                     if (flags.ContainsKey("verbose"))
                         WriteTrialPhases(trialProject, positionals[0], trialJobId, System.Diagnostics.Stopwatch.GetElapsedTime(reportStarted), error);
                     if (rendered.ExitCode == 0 && trialReview.Value is AvailableTrialResult { Gate: { } gate } &&
@@ -2176,6 +2178,8 @@ try
                     return PagingUsage(PagingFlags.LimitMessage);
                 reviewLimit = parsedLimit;
             }
+            if (!TrialCostCli.TryRead(flags, out var readCostTop))
+                return Usage(TrialCostCli.Problem, asJson);
             var reviewRequest = new ReviewReadRequest("project", positionals[1], flags.GetValueOrDefault("job"),
                 flags.GetValueOrDefault("report"), reviewDetail, flags.GetValueOrDefault("section"), flags.GetValueOrDefault("set"),
                 flags.GetValueOrDefault("outcome"), reviewFlag, flags.GetValueOrDefault("filter"), flags.GetValueOrDefault("word"),
@@ -2220,7 +2224,7 @@ try
                 return refresh ? commands.ProduceAsync(new ReviewProduceRequest(key, positionals[1], reviewRequest.JobId,
                         reviewRequest.ReportId, declaredLosses)).GetAwaiter().GetResult() : commands.Read(reviewRequest with { ProjectKey = key });
             });
-            result = RenderCommand(reviewRead);
+            result = RenderCommand(TrialCostCli.Apply(reviewRead, readCostTop));
             break;
 
         case "hand-analysis":
