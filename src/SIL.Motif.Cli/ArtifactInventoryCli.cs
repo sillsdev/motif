@@ -18,7 +18,7 @@ internal static class ArtifactInventoryCli
     {
         var asJson = args.Contains("--json", StringComparer.Ordinal);
         var descriptor = CommandCatalog.All.Single(command => command.Name == "store artifacts");
-        var policy = CommandSurfacePolicy.FromEnvironment(developerCommands, advancedAiModeEnabled: false);
+        var policy = CommandSurfacePolicy.FromEnvironment(developerCommands);
         if (!policy.IsAvailable(descriptor))
         {
             var availability = CommandAvailabilityFacts.For(descriptor);

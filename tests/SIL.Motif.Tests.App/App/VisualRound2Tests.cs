@@ -164,7 +164,7 @@ public sealed class VisualRound2Tests(AvaloniaHeadlessFixture avalonia)
     private static readonly HashSet<string> Terms = new(StringComparer.Ordinal)
     {
         "Motif", "FieldWorks", "PanGloss", "Paratext", "Claude", "ChatGPT", "Codex", "AI", "Text", "Texts", "Selection",
-        "Proposal", "Proposals", "Source", "Sources", "Passage", "Trial", "Request", "Requests", "Handoff", "Diagnostics",
+        "Proposal", "Proposals", "Source", "Sources", "Passage", "Trial", "Request", "Requests", "Diagnostics",
         "Settings", "Dry", "Run", "Difference", "Parser", "Steps", "Words", "Word", "Not", "A",
     };
 
@@ -172,7 +172,7 @@ public sealed class VisualRound2Tests(AvaloniaHeadlessFixture avalonia)
     private static readonly HashSet<string> NotThisRound = new(StringComparer.Ordinal)
     {
         "MotifApp.ChatGptInstructions", "MotifApp.TraceWritingSystemsSummaryFormat",
-        "MotifApp.RefusalHandoffCancelled", "MotifApp.AssistantsNotFound", "MotifApp.SourcesFieldWorksExplanation",
+        "MotifApp.AssistantsNotFound", "MotifApp.SourcesFieldWorksExplanation",
     };
 
     [Fact]

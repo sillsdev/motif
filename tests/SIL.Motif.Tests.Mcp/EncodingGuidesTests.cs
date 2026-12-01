@@ -91,7 +91,7 @@ public sealed class EncodingGuidesTests
         var fromServer = new Pipe();
         using var stop = new CancellationTokenSource();
         var server = Task.Run(() => MotifMcpServer.RunAsync(
-            new McpLaunchOptions(AdvancedAiModeEnabled: true),
+            new McpLaunchOptions(),
             toServer.Reader.AsStream(), fromServer.Writer.AsStream(), TextWriter.Null, stop.Token));
         var client = await McpClient.CreateAsync(
             new StreamClientTransport(toServer.Writer.AsStream(), fromServer.Reader.AsStream()));
@@ -118,7 +118,7 @@ public sealed class EncodingGuidesTests
     {
         var context = new ServerContext("unused.fwdata", "1.0",
             new NoRunnerLauncher(new JobRunnerLaunchOptions("root", null)), new ActivityLog(),
-            ToolProfile.Builtin, TextWriter.Null, advancedAiModeEnabled: true);
+            ToolProfile.Builtin, TextWriter.Null);
         var tools = MotifMcpServer.Expose(ToolProfile.Builtin);
         Assert.Contains(tools, tool => tool.Name == "motif_guide");
 

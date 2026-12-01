@@ -39,18 +39,4 @@
     <EmbeddedResource Include="..\..\manifest\liblcm-inventory.tsv" LogicalName="liblcm-inventory.tsv" />
   </ItemGroup>
 
-  <!-- The pasted-header template (ADR 0009 decision 13): the only Handoff asset left once reference/ is gone. -->
-  <ItemGroup>
-    <EmbeddedResource Include="Handoff\Assets\starter-prompt.md">
-      <LogicalName>SIL.Motif.Commands.Handoff.Assets.starter-prompt.md</LogicalName>
-    </EmbeddedResource>
-  </ItemGroup>
-
-  <!-- The Handoff's reader script (ADR 0009 decision 12): every Handoff carries it, with or without an Assessment. -->
-  <ItemGroup>
-    <EmbeddedResource Include="Handoff\Assets\read_results.py">
-      <LogicalName>SIL.Motif.Commands.Handoff.Assets.read_results.py</LogicalName>
-    </EmbeddedResource>
-  </ItemGroup>
-
 </Project>

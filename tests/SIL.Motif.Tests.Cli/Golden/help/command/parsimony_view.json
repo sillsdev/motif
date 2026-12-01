@@ -7,6 +7,6 @@
   "usage": [
     "Usage: motif parsimony view \u003Cview-code\u003E --project \u003Cfwdata\u003E --bundle \u003Cid\u003E [--object-id \u003Cguid\u003E | --category-id \u003Cguid\u003E | --statement-kind environment|natural-class] [--scope project-approved|default-selection] [--case-key \u003Ckey\u003E] [--report \u003Cid\u003E] [--measure-id \u003Cid\u003E] [--disposition keep|defer|fix|ask] [--state \u003Cstate\u003E] [--search \u003Ctext\u003E] [--subject-key \u003Ckey\u003E] [--cursor \u003Ccursor\u003E] [--limit \u003Cn\u003E] [--json]"
   ],
-  "surface": "AdvancedAi",
+  "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/parsimony-view/"
 }

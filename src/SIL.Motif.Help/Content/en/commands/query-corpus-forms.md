@@ -61,6 +61,10 @@ Motif generates the morpheme on each root with PanGloss. It reads the morpheme's
 
 A lane question usually has a command here already, so no script is needed. The grammar-discovery-loop skill keeps a table of questions with the exact command for each: `plugin/skills/grammar-discovery-loop/references/question-command-table.md`.
 
+## Waiting for another query's parse index
+
+Two queries that need the same parse index build it once. The second waits and prints, every 30 seconds, who holds the build (pid, command, project, start time, how long it has run), how many word types it has parsed of the total and when it last reported, and your place in the queue. A holder that died is taken over. The holder republishes its progress every second while it works. `--no-wait` refuses at once with `query.parse-index-busy`, naming the holder, so a script can pick another job instead of waiting.
+
 ## Readings, causes and retirement
 
 With `--grammar <path>` the corpus is parsed once (the same cached parse index as `realizes`) and each word type gets its readings. Three things read them.

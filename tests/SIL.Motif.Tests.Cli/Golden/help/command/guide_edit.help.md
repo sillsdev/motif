@@ -24,6 +24,6 @@ A query block's saved table (the caption and table right after the block) is not
 
 This command edits a section that exists in the project's Grammar Guide list; a new section or part is added with `guide add`, and an unknown section is refused as `guide.not-found`.
 
-Availability: `guide edit` needs Advanced AI mode (`motif settings advanced-ai on`); `guide show` is a read and needs no mode; `guide decide` needs `--autonomous`. An agent running the whole loop needs both.
+Availability: `guide edit` and `guide show` need no flag; `guide decide` needs `--autonomous`.
 
-In Advanced AI mode, the generated `motif_guide_edit` MCP tool takes `id`, `project`, `markdown` and an optional `draft`.
+The generated `motif_guide_edit` MCP tool takes `id`, `project`, `markdown` and an optional `draft`.

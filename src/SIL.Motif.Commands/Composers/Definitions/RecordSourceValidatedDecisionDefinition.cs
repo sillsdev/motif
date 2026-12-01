@@ -42,7 +42,7 @@ internal sealed class RecordSourceValidatedDecisionDefinition : ComposerDefiniti
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_record_source_validated_decision", AgentTool: false);
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_record_source_validated_decision", AgentTool: false);
 
     /// <inheritdoc />
     public override RecordSourceValidatedDecisionIntent Parse(JsonElement authored) =>

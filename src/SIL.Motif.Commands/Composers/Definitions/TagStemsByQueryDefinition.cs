@@ -32,7 +32,7 @@ internal sealed class TagStemsByQueryDefinition : ComposerDefinition<TagStemsByQ
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_tag_stems_by_query", AgentTool: false);
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_tag_stems_by_query", AgentTool: false);
 
     /// <inheritdoc />
     public override TagStemsByQueryIntent Parse(JsonElement authored) => TagStemsByQueryIntentParser.Parse(authored);

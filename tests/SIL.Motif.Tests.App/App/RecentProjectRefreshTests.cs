@@ -285,7 +285,7 @@ public sealed class RecentProjectRefreshTests
         var selection = new SelectionViewModel(client);
         return new WorkspaceShellViewModel(new ProjectViewModel(client, new ProjectPicker()),
             new BaselineViewModel(client), selection, new AssessViewModel(client, selection),
-            new FolderPicker(), new DragSource(), client) { ReadSavedProjectIdentity = lookup };
+            client) { ReadSavedProjectIdentity = lookup };
     }
 
     private sealed class ControlledLookup : IDisposable
@@ -362,14 +362,5 @@ public sealed class RecentProjectRefreshTests
         public Task<string?> PickProjectFileAsync(CancellationToken cancellationToken = default) => Task.FromResult<string?>(null);
     }
 
-    private sealed class FolderPicker : IHandoffFolderPicker
-    {
-        public Task<string?> PickFolderAsync(CancellationToken cancellationToken = default) => Task.FromResult<string?>(null);
-    }
 
-    private sealed class DragSource : IFileDragSource
-    {
-        public Task<DragDropEffects> StartDragAsync(PointerPressedEventArgs trigger,
-            IReadOnlyList<string> filePaths, DragDropEffects allowedEffects) => Task.FromResult(DragDropEffects.None);
-    }
 }

@@ -314,7 +314,6 @@ public sealed partial class MotifWorkspaceView : UserControl
         _pageViews[page] = view;
         if (view is SettingsPage settingsPage)
         {
-            settingsPage.ConfigureHandoff(workspace.PageModel<SettingsPageModel>().Handoff);
             ConfigureSettingsPage(settingsPage, host);
         }
         return view;

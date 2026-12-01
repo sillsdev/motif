@@ -28,8 +28,7 @@ public sealed class ApplyRefusalTests
             "The FieldWorks project is already open.");
         var selection = new SelectionViewModel(fake);
         var context = new WorkspaceContext(selection, new AssessViewModel(fake, selection),
-            new ChangesViewModel(fake), fake, new FolderPicker(), new DragSource(),
-            new BaselineViewModel(fake));
+            new ChangesViewModel(fake), fake, new BaselineViewModel(fake));
         await context.OpenProjectAsync(ProjectPath);
         await context.PendingMeasurement.MeasureCommand.ExecuteAsync(null);
 
@@ -42,16 +41,5 @@ public sealed class ApplyRefusalTests
         Assert.Single(fake.ApplyPendingRequests);
     }
 
-    private sealed class FolderPicker : IHandoffFolderPicker
-    {
-        public Task<string?> PickFolderAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<string?>(null);
-    }
 
-    private sealed class DragSource : IFileDragSource
-    {
-        public Task<DragDropEffects> StartDragAsync(PointerPressedEventArgs trigger,
-            IReadOnlyList<string> filePaths, DragDropEffects allowedEffects) =>
-            Task.FromResult(allowedEffects);
-    }
 }

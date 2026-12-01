@@ -17,7 +17,6 @@ public sealed class ICommandClientCatalogParityTests
             [nameof(ICommandClient.ListTextsAsync)] = "texts list",
             [nameof(ICommandClient.AssessAsync)] = "assess",
             [nameof(ICommandClient.StatsAsync)] = "stats",
-            [nameof(ICommandClient.HandoffAsync)] = "handoff",
             [nameof(ICommandClient.OverviewAsync)] = "overview",
             [nameof(ICommandClient.TimingAsync)] = "timing",
             [nameof(ICommandClient.CheckGrammarAsync)] = "grammar check",

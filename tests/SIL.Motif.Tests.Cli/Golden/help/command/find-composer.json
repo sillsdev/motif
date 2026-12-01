@@ -7,6 +7,6 @@
   "usage": [
     "Usage: motif find-composer (--goal \u003Ctext\u003E | --subject \u003Cid\u003E) [--detail concise|detailed] [--json]"
   ],
-  "surface": "AdvancedAi",
+  "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/find-composer/"
 }

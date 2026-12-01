@@ -68,15 +68,6 @@ public sealed class SettingsPageTests
                 Assert.Same(settings, page.Navigation.DataContext);
                 Assert.DoesNotContain(workspace.VisiblePages, item => item.Page == WorkspacePage.Settings);
                 var display = page.FindControl<StackPanel>("SettingsDisplaySection")!;
-                var handoff = Assert.IsType<CheckBox>(page.FindControl<CheckBox>("ShowHandoffByCopyingFiles"));
-                Assert.False(handoff.IsChecked);
-                page.ConfigureHandoff(workspace.PageModel<SettingsPageModel>().Handoff);
-                var handoffSection = page.FindControl<ContentControl>("SettingsHandoffHost")!;
-                Assert.False(handoffSection.IsEffectivelyVisible);
-                settings.ShowHandoffByCopyingFiles = true;
-                Assert.True(handoffSection.IsEffectivelyVisible);
-                Assert.True(preferences.GetExpanded(SettingsExpanderKeys.ShowHandoff));
-                Assert.True(new SettingsViewModel(workspace, preferences).ShowHandoffByCopyingFiles);
                 var themeReset = display.GetVisualDescendants().OfType<Button>().Single(button =>
                     AutomationProperties.GetName(button) == "Reset theme to match the operating system");
                 var zoomReset = display.GetVisualDescendants().OfType<Button>().Single(button =>
@@ -222,8 +213,7 @@ public sealed class SettingsPageTests
                 Assert.Equal(settings.PageGroupOptions.IndexOf(writingSystems) + 1,
                     settings.PageGroupOptions.IndexOf(settings.PageGroupOptions.Single(option => option.Group == Group.HelpAndReports)));
                 Assert.DoesNotContain(settings.PageGroupOptions, option => option.Group.ToString().Contains("Connections"));
-                var access = settings.PageGroupOptions.Single(option => option.Group == Group.AssistantAccess);
-                Assert.Equal("Assistant Access", access.Title);
+                Assert.DoesNotContain(settings.PageGroupOptions, option => option.Group.ToString().Contains("Assistant"));
             }
             finally
             {
@@ -256,7 +246,7 @@ public sealed class SettingsPageTests
                 PageScreenshots.Settle(window);
                 var scroll = page.FindControl<ScrollViewer>("SettingsListScroll")!;
                 Assert.NotNull(scroll);
-                Assert.Equal(8, settings.PageGroupOptions.Count);
+                Assert.Equal(7, settings.PageGroupOptions.Count);
                 Assert.NotEmpty(settings.ShortcutEntries);
                 Assert.Single(page.GetVisualDescendants().OfType<Border>()
                     .Single(border => border.Classes.Contains("settingsHeader"))
@@ -1044,7 +1034,7 @@ public sealed class SettingsPageTests
                     Assert.Equal(Group.HelpAndReports, Assert.IsType<SettingsGroupOption>(
                         page.Navigation.FindControl<ListBox>("SettingsGroups")!.SelectedItem).Group);
                 }
-                Assert.Equal(8, settings.PageGroupOptions.Count);
+                Assert.Equal(7, settings.PageGroupOptions.Count);
             }
             finally
             {
@@ -1180,32 +1170,5 @@ public sealed class SettingsPageTests
         using var capture = window.CaptureRenderedFrame() ??
             throw new InvalidOperationException("The registered Settings page did not render.");
         capture.Save(Path.Combine(folder, name + ".png"), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
-    }
-
-
-    [Fact]
-    public void TheAssistantAccessSwitchReadsAndWritesTheAdvancedAiModePreference()
-    {
-        AvaloniaHeadlessFixture.RunUntilComplete(async () =>
-        {
-            var store = new SIL.Motif.Commands.Preferences.FileAdvancedAiModePreferenceStore(
-                Path.Combine(Path.GetTempPath(), "motif-assistant-access-tests", Guid.NewGuid().ToString("N"), "advanced-ai-mode.json"));
-            var (workspace, frame) = FakeComposedWindow.Create(advancedAiModePreferences: store);
-            try
-            {
-                frame.Show();
-                var settings = SettingsTestAccess.Model(frame);
-                Assert.True(settings.AssistantsMayUseTools);
-                settings.AssistantsMayUseTools = false;
-                Assert.False(store.IsEnabled);
-                store.SetEnabled(true);
-                Assert.True(settings.AssistantsMayUseTools);
-            }
-            finally
-            {
-                frame.Close();
-                await workspace.DisposeAsync();
-            }
-        }, TimeSpan.FromMinutes(2));
     }
 }

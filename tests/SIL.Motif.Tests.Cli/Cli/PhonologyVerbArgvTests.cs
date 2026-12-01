@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Text.Json;
-using SIL.Motif.Commands.Preferences;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker;
 using Xunit;
@@ -91,9 +90,6 @@ public sealed class PhonologyVerbArgvTests(PristineProjectFixture pristine)
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
         var root = Path.Combine(Path.GetTempPath(), "motif-phonology-cli-" + Guid.NewGuid().ToString("N"));
         start.Environment[RunnerOptions.RootVariable] = root;
-        var preferencePath = Path.Combine(root, "advanced-ai-mode.json");
-        new FileAdvancedAiModePreferenceStore(preferencePath).SetEnabled(true);
-        start.Environment[FileAdvancedAiModePreferenceStore.PathEnvironmentVariable] = preferencePath;
         try
         {
             using var process = Process.Start(start)!;

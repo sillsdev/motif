@@ -14,7 +14,7 @@ internal static class CorpusQueryCli
     /// <summary>True for <c>query --corpus ...</c>, which never reads a project.</summary>
     public static bool Handles(IReadOnlyDictionary<string, string> flags) => flags.ContainsKey("corpus");
 
-    private static readonly string[] FormsFlags = ["corpus", "where", "query-json", "grammar", "segments", "fold-case", "split-hyphens", "limit", "project", "thorough", "segment-test", "group-by", "what-if-retire", "sum", "sample", "seed", "write-words", "with-counts", "force", "count-by", "adjacent", "by-morph", "twin", "baseline-grammar", "approved", "json"];
+    private static readonly string[] FormsFlags = ["corpus", "where", "query-json", "grammar", "segments", "fold-case", "split-hyphens", "limit", "project", "thorough", "segment-test", "group-by", "what-if-retire", "sum", "sample", "seed", "write-words", "with-counts", "force", "count-by", "adjacent", "by-morph", "twin", "baseline-grammar", "approved", "no-wait", "json"];
 
     /// <summary>True for <c>query --corpus &lt;words&gt; forms ...</c>.</summary>
     public static bool IsForms(IReadOnlyList<string> positionals) => positionals.FirstOrDefault() == "forms";
@@ -28,7 +28,7 @@ internal static class CorpusQueryCli
     {
         request = null!;
         if (flags.Keys.Any(key => !FormsFlags.Contains(key)) ||
-            flags.Any(pair => pair.Value == "true" && pair.Key is not ("json" or "fold-case" or "split-hyphens" or "thorough" or "with-counts" or "force" or "adjacent" or "by-morph"))) return false;
+            flags.Any(pair => pair.Value == "true" && pair.Key is not ("json" or "fold-case" or "split-hyphens" or "thorough" or "with-counts" or "force" or "adjacent" or "by-morph" or "no-wait"))) return false;
         string? where = flags.GetValueOrDefault("where");
         if (positionals is ["forms", "where", var text]) where = where is null ? text : null;
         else if (positionals is not ["forms"]) return false;
@@ -67,7 +67,7 @@ internal static class CorpusQueryCli
             flags.GetValueOrDefault("sum"), sample, seed, flags.GetValueOrDefault("write-words"), flags.ContainsKey("with-counts"), flags.TryGetValue("force", out var force) && force != "false",
             flags.GetValueOrDefault("count-by"), flags.TryGetValue("adjacent", out var adjacent) && adjacent != "false", flags.TryGetValue("by-morph", out var byMorph) && byMorph != "false",
             flags.TryGetValue("twin", out var twin) ? twin.Split('\n', StringSplitOptions.RemoveEmptyEntries) : null,
-            flags.GetValueOrDefault("baseline-grammar"), flags.GetValueOrDefault("approved"));
+            flags.GetValueOrDefault("baseline-grammar"), flags.GetValueOrDefault("approved"), flags.ContainsKey("no-wait"));
         return true;
     }
 

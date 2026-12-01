@@ -32,7 +32,7 @@ internal sealed class EditPhonemeDefinition : ComposerDefinition<EditPhonemeInte
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_edit_phoneme");
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_edit_phoneme");
 
     /// <inheritdoc />
     public override EditPhonemeIntent Parse(JsonElement authored) => EditPhonemeIntentParser.Parse(authored);

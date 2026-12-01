@@ -19,9 +19,6 @@ public enum ProjectHistoryKind
 
     /// <summary>An Assessment completed.</summary>
     Assessment,
-
-    /// <summary>A Handoff was written.</summary>
-    Handoff,
 }
 
 /// <summary>One event in a project's history, in words a person reads at a glance.</summary>

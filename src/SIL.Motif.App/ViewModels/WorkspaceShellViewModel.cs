@@ -7,7 +7,6 @@ using SIL.Motif.App.Services;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Queries;
-using SIL.Motif.Commands.Preferences;
 using SIL.Motif.Host.Preferences;
 using SIL.Motif.Projection.Usage;
 using SIL.Motif.App.Views;
@@ -16,7 +15,7 @@ using SIL.Motif.Contract.Responses;
 namespace SIL.Motif.App.ViewModels;
 
 /// <summary>
-/// The Motif window's shell: choosing a project cancels whatever Assessment or AI Handoff run is active, clears
+/// The Motif window's shell: choosing a project cancels whatever Assessment run is active, clears
 /// the state the previous project displayed, and loads the new project's Baseline and Selection. It owns the
 /// sidebar, project menu, and freshness line, and publishes project and Assessment changes through
 /// <see cref="Context"/> to the page models.
@@ -55,12 +54,11 @@ public sealed partial class WorkspaceShellViewModel : ObservableObject, IAsyncDi
         OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
     public WorkspaceShellViewModel(
-        ProjectViewModel project, BaselineViewModel baseline, SelectionViewModel selection, AssessViewModel assess, IHandoffFolderPicker folderPicker, IFileDragSource dragSource,
+        ProjectViewModel project, BaselineViewModel baseline, SelectionViewModel selection, AssessViewModel assess,
         ICommandClient commandClient, TimeProvider? clock = null, IClipboard? clipboard = null,
         IDiagnosticFilePicker? diagnosticFiles = null, IDiagnosticWindowDialogs? diagnosticDialogs = null,
         TechDemoNoticeViewModel? techDemoNotice = null,
-        IAdvancedAiModePreferenceStore? advancedAiModePreferences = null,
-        IUriLauncher? uriLauncher = null, bool advancedAiModeEnabled = false,
+        IUriLauncher? uriLauncher = null,
         IDefaultProposalChecksStore? defaultProposalChecks = null,
         ITryWordSessions? tryWordSessions = null, IPictureIntake? pictureIntake = null,
         IReadOnlyList<PageEntry>? pageEntries = null)
@@ -69,8 +67,6 @@ public sealed partial class WorkspaceShellViewModel : ObservableObject, IAsyncDi
         ArgumentNullException.ThrowIfNull(baseline);
         ArgumentNullException.ThrowIfNull(selection);
         ArgumentNullException.ThrowIfNull(assess);
-        ArgumentNullException.ThrowIfNull(folderPicker);
-        ArgumentNullException.ThrowIfNull(dragSource);
         ArgumentNullException.ThrowIfNull(commandClient);
 
         _commandClient = commandClient;
@@ -89,12 +85,11 @@ public sealed partial class WorkspaceShellViewModel : ObservableObject, IAsyncDi
         _storeUpgradeSubscription = SubscribeToStoreUpgrades(this);
         OpenRecentProjectFolderCommand = new AsyncRelayCommand<string>(OpenRecentProjectFolderAsync,
             CanOpenRecentProjectFolder);
-        Context = new WorkspaceContext(selection, assess, new ChangesViewModel(commandClient), commandClient, folderPicker,
-            dragSource, baseline, clock, clipboard, diagnosticFiles, diagnosticDialogs,
-            advancedAiModePreferences, uriLauncher, defaultProposalChecks, tryWordSessions,
+        Context = new WorkspaceContext(selection, assess, new ChangesViewModel(commandClient), commandClient,
+            baseline, clock, clipboard, diagnosticFiles, diagnosticDialogs,
+            uriLauncher, defaultProposalChecks, tryWordSessions,
             pictureIntake)
         {
-            AdvancedAiModeEnabled = advancedAiModeEnabled,
             PageEntries = pageEntries ?? PageRegistry.Entries,
             KnownProjects = project.KnownProjects,
             BrowseForProjectCommand = project.BrowseCommand,
@@ -589,7 +584,7 @@ public sealed partial class WorkspaceShellViewModel : ObservableObject, IAsyncDi
 
 
     /// <summary>
-    /// Cancels any active Assessment or AI Handoff run, clears whatever the previous project displayed, and
+    /// Cancels any active Assessment run, clears whatever the previous project displayed, and
     /// loads the newly chosen project's Baseline and Text state.
     /// </summary>
     internal async Task SetProjectAsync(
@@ -965,6 +960,5 @@ public sealed partial class WorkspaceShellViewModel : ObservableObject, IAsyncDi
         await Context.StopProjectWorkAsync().ConfigureAwait(true);
         if (_knownProjectsRefreshTask is { } refresh) await refresh.ConfigureAwait(true);
         await Task.WhenAll(_projectIdentityReads).ConfigureAwait(true);
-        Context.DisposeHandoffSession();
     }
 }

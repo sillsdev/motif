@@ -32,7 +32,7 @@ internal sealed class MoveSenseToEntryDefinition : ComposerDefinition<MoveSenseT
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_move_sense_to_entry", AgentTool: false);
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_move_sense_to_entry", AgentTool: false);
 
     /// <inheritdoc />
     public override MoveSenseToEntryIntent Parse(JsonElement authored) => MoveSenseToEntryIntentParser.Parse(authored);

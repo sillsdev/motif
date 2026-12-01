@@ -293,7 +293,10 @@ public sealed class JobProgressProjectionTests(PristineProjectFixture pristine)
             MotifProductVersion.CurrentText, reportStall: notices.Add, stallNoticeAfter: TimeSpan.FromMilliseconds(300));
 
         var notice = Assert.Single(notices);
-        Assert.Contains("ahead of it in the queue", notice, StringComparison.Ordinal);
+        // A free slot means the other project's job is named but does not hold this one back.
+        Assert.Contains("1 job of other projects is also ahead", notice, StringComparison.Ordinal);
+        Assert.Contains("only while every slot is taken", notice, StringComparison.Ordinal);
+        Assert.DoesNotContain("in this project's queue", notice, StringComparison.Ordinal);
         Assert.Contains("first: " + ahead, notice, StringComparison.Ordinal);
         Assert.Contains(aheadProject, notice, StringComparison.Ordinal);
     }

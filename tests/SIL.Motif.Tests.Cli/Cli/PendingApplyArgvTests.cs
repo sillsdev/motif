@@ -117,7 +117,6 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.New(new NewDraftRequest(path, "1.0", PendingChanges.DraftName, "Pending")).Succeeded);
         var start = CliProcess.Start(IsolatedRunner.Options(root), "apply", finalized.Value.ProposalId,
             "--project", path, "--force", "--json");
-        CliProcess.EnableAdvancedAiMode(start, root);
         var outcome = await CliProcess.RunAsync(start);
         Assert.True(outcome.ExitCode == 0, outcome.Error);
     }
@@ -145,7 +144,6 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
         var timeout = TimeSpan.FromMinutes(2);
         var apply = CliProcess.Start(IsolatedRunner.Options(root), "apply", finalized.Value.ProposalId,
             "--project", path, "--force", "--json");
-        CliProcess.EnableAdvancedAiMode(apply, root);
         apply.Environment.Remove(ProcessRunnerLauncher.SuppressVariable);
         apply.Environment["MOTIF_TEST_SOURCE_INDEX_READ_MARKER"] = marker;
 
@@ -292,7 +290,6 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
         async Task<(int ExitCode, string Output, string Error)> Cli(params string[] arguments)
         {
             var start = CliProcess.Start(runner.Options, arguments);
-            CliProcess.EnableAdvancedAiMode(start, root);
             return await CliProcess.RunAsync(start);
         }
 
@@ -370,7 +367,6 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
 
         var start = CliProcess.Start(runner.Options, ["trial", "--project", path, later.Value!.ProposalId, "--words", wordsPath,
             "--review-set", "none", "--wait", "--json"]);
-        CliProcess.EnableAdvancedAiMode(start, root);
         var trial = await CliProcess.RunAsync(start);
 
         Assert.True(trial.ExitCode == SIL.Motif.Contract.Responses.FailureEnvelope.TrialLossExitCode, trial.Error + trial.Output);
@@ -395,7 +391,6 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
         async Task<(int ExitCode, string Output, string Error)> Cli(params string[] arguments)
         {
             var start = CliProcess.Start(runner.Options, arguments);
-            CliProcess.EnableAdvancedAiMode(start, root);
             start.Environment[SIL.Motif.Commands.Catalog.CommandSurfacePolicy.DeveloperCommandsEnvironmentVariable] = "1";
             return await CliProcess.RunAsync(start);
         }

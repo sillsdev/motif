@@ -203,51 +203,6 @@ public sealed class ProjectEvidenceTests
         await checking;
     }
 
-    [UiThreadFact]
-    public async Task TheHandoffReadsTheContextsClock()
-    {
-        var clock = new FixedClock(new DateTimeOffset(2026, 3, 4, 10, 30, 0, TimeSpan.Zero));
-        var fake = new FakeCommandClient();
-        var context = NewContext(fake, clock);
-        var handoff = new SettingsPageModel(context).Handoff;
-        await context.OpenProjectAsync(ProjectPath);
-
-        context.Selection.AllWordforms = true;
-        handoff.Handoff.InvocationId = "invocation/one";
-        fake.HandoffCompletesWith(new HandoffCommandResponse(@"C:\out",
-            new BaselineCaptureResponse(Token, ProjectPath, Saved, false, true), new SelectionProjection([], []),
-            ["handoff.md"], ["assessment-parse"]));
-        await handoff.Handoff.RunCommand.ExecuteAsync(null);
-        Assert.Equal(clock.GetLocalNow(), handoff.Handoff.WrittenAt);
-    }
-
-    [UiThreadTheory]
-    [InlineData("en-US", "8:00 PM")]
-    [InlineData("en-GB", "20:00")]
-    public async Task TheHandoffCoverageNamesTheParseInTheContextsTimeZone(string cultureName, string expectedTime)
-    {
-        var previousCulture = System.Globalization.CultureInfo.CurrentCulture;
-        try
-        {
-            System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo(cultureName);
-            var zone = TimeZoneInfo.CreateCustomTimeZone("test-plus-9-30", TimeSpan.FromHours(9.5), "Test", "Test");
-            var clock = new FixedClock(new DateTimeOffset(2026, 3, 4, 10, 30, 0, TimeSpan.Zero), zone);
-            var context = NewContext(new FakeCommandClient(), clock);
-            var handoff = new SettingsPageModel(context).Handoff;
-            await context.OpenProjectAsync(ProjectPath);
-
-            context.PublishEvidence(new WorkspaceEvidence(Run("invocation/one"), clock.GetUtcNow(), false));
-            await context.EvidencePublication;
-
-            Assert.StartsWith("Covers the words parsed on Wed 4 Mar, ", handoff.Handoff.CoverageText);
-            Assert.Contains(expectedTime + ":", handoff.Handoff.CoverageText!.Replace('\u202f', ' ').Replace('\u00a0', ' '));
-        }
-        finally
-        {
-            System.Globalization.CultureInfo.CurrentCulture = previousCulture;
-        }
-    }
-
     [UiThreadTheory]
     [InlineData(false)]
     [InlineData(true)]
@@ -356,7 +311,7 @@ public sealed class ProjectEvidenceTests
         });
         var selection = new SelectionViewModel(fake);
         return new WorkspaceContext(selection, new AssessViewModel(fake, selection), new ChangesViewModel(fake), fake,
-            new FolderPicker(), new DragSource(), new BaselineViewModel(fake), clock);
+            new BaselineViewModel(fake), clock);
     }
 
     private static (FakeCommandClient Fake, WorkspaceShellViewModel Workspace) NewWorkspace(
@@ -371,7 +326,7 @@ public sealed class ProjectEvidenceTests
         var selection = new SelectionViewModel(fake);
         var workspace = new WorkspaceShellViewModel(
             new ProjectViewModel(fake, new ProjectPicker()), new BaselineViewModel(fake), selection,
-            new AssessViewModel(fake, selection), new FolderPicker(), new DragSource(), fake, clock);
+            new AssessViewModel(fake, selection), fake, clock);
         return (fake, workspace);
     }
 
@@ -396,16 +351,5 @@ public sealed class ProjectEvidenceTests
             Task.FromResult<string?>(null);
     }
 
-    private sealed class FolderPicker : IHandoffFolderPicker
-    {
-        public Task<string?> PickFolderAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<string?>(@"C:\out");
-    }
 
-    private sealed class DragSource : IFileDragSource
-    {
-        public Task<DragDropEffects> StartDragAsync(
-            PointerPressedEventArgs trigger, IReadOnlyList<string> filePaths, DragDropEffects allowedEffects) =>
-            Task.FromResult(allowedEffects);
-    }
 }

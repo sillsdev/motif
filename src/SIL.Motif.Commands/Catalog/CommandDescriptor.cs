@@ -6,14 +6,11 @@ namespace SIL.Motif.Commands.Catalog;
 /// <summary>Which user choice makes a command available through Motif's front ends.</summary>
 public enum CommandSurface
 {
-    /// <summary>Shown by released help and dispatched by every front end without developer opt-in.</summary>
+    /// <summary>Shown by released help and dispatched by every front end without an opt-in; an agent reaches it by its class.</summary>
     Released,
 
     /// <summary>Shown and dispatched only when developer commands are explicitly enabled.</summary>
     Developer,
-
-    /// <summary>Shown and dispatched only when the user enables Advanced AI mode.</summary>
-    AdvancedAi,
 
     /// <summary>
     /// CLI commands for an Autonomous-mode run, shown and dispatched only when the caller declares Autonomous

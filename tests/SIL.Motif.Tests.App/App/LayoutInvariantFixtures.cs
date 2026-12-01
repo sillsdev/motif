@@ -121,7 +121,6 @@ internal static class LayoutInvariantFixtures
             };
             if (action is not null) expected.Add(action);
         }
-        if (context.Scene == "Settings/loading") expected.Add("Cancel the running AI Handoff");
         var controls = window.GetVisualDescendants().OfType<Control>().Where(control => control.IsEffectivelyVisible)
             .Where(ReachabilityAssertions.IsInteractive).ToArray();
         return expected.Where(name => !name.Split('|').Any(route => controls.Any(control =>

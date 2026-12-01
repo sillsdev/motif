@@ -27,7 +27,7 @@ internal sealed class SplitPhonemeDefinition : ComposerDefinition<SplitPhonemeIn
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_split_phoneme");
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_split_phoneme");
 
     /// <inheritdoc />
     public override SplitPhonemeIntent Parse(JsonElement authored) => SplitPhonemeIntentParser.Parse(authored);

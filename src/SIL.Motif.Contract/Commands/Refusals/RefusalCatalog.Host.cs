@@ -6,7 +6,6 @@ public static partial class RefusalCatalog
 {
     private static IEnumerable<RefusalSpec> SpecsHost() =>
     [
-        Spec(HostRefusalCodes.AdvancedAiDisabled, FailureReason.Refused),
         Spec(HostRefusalCodes.BaselineUnavailable, FailureReason.StoreInconsistent,
             Command("baseline capture", Caller("project"))),
         Spec(HostRefusalCodes.CliCancelled, FailureReason.Cancelled),

@@ -155,7 +155,6 @@ $fixtureMap = [ordered]@{
     'explained-word-card' = 'explained-word-card'
     'try-word-ready' = 'try-word-typing'
     'apply-refresh-ready' = 'review-apply-refresh-parse'
-    'handoff-cancel-ready' = 'handoff-cancel-retry'
 }
 $sampleBuilds = [ordered]@{}
 foreach ($fixture in $fixtureMap.Keys) {
@@ -173,7 +172,7 @@ foreach ($fixture in $fixtureMap.Keys) {
     if ($fixture -eq 'first-run-ready') { continue }
     $env:MOTIF_WORKER_ROOT = Join-Path $releaseRoot ('seed-worker-' + $fixture)
     Seed-Selection $build.ProjectPath $build.TextId
-    if ($fixture -in @('explained-word-card', 'apply-refresh-ready', 'handoff-cancel-ready')) {
+    if ($fixture -in @('explained-word-card', 'apply-refresh-ready')) {
         [void] (Invoke-Cli @('assess', $build.ProjectPath, '--texts', $build.TextId))
     }
     if ($fixture -eq 'apply-refresh-ready') { Seed-IncorrectSpelling $build.ProjectPath }
@@ -283,12 +282,9 @@ Seed-Selection $first.ProjectPath $first.TextId
 [void] (Invoke-Cli @('assess', $first.ProjectPath, '--texts', $first.TextId))
 [void] (Invoke-CliJson @('overview', '--project', $first.ProjectPath))
 
-$previousAdvancedAiPath = $env:MOTIF_ADVANCED_AI_MODE_PATH
 $previousDeveloperCommands = $env:MOTIF_DEVELOPER_COMMANDS
-$env:MOTIF_ADVANCED_AI_MODE_PATH = Join-Path $releaseRoot 'advanced-ai-mode.json'
 Remove-Item Env:MOTIF_DEVELOPER_COMMANDS -ErrorAction SilentlyContinue
 try {
-    [void] (Invoke-Cli @('settings', 'advanced-ai', 'on'))
     $authoringDraft = 'release-authoring-sequence'
     $authoringIntents = Join-Path $releaseRoot 'authoring-intents.json'
     @{ intents = @(@{
@@ -399,8 +395,6 @@ try {
     }
 }
 finally {
-    if ($null -eq $previousAdvancedAiPath) { Remove-Item Env:MOTIF_ADVANCED_AI_MODE_PATH -ErrorAction SilentlyContinue }
-    else { $env:MOTIF_ADVANCED_AI_MODE_PATH = $previousAdvancedAiPath }
     if ($null -eq $previousDeveloperCommands) { Remove-Item Env:MOTIF_DEVELOPER_COMMANDS -ErrorAction SilentlyContinue }
     else { $env:MOTIF_DEVELOPER_COMMANDS = $previousDeveloperCommands }
 }
@@ -429,15 +423,6 @@ if (-not $applied.ok -or -not $applied.applied) { throw 'The installed CLI did n
 [void] (Invoke-CliJson @('baseline', 'capture', '--project', $review.ProjectPath))
 [void] (Invoke-Cli @('assess', $review.ProjectPath, '--texts', $review.TextId))
 [void] (Invoke-CliJson @('overview', '--project', $review.ProjectPath))
-
-$handoff = $cliProjects['handoff-cancel-ready']
-Seed-Selection $handoff.ProjectPath $handoff.TextId
-[void] (Invoke-Cli @('assess', $handoff.ProjectPath, '--texts', $handoff.TextId))
-$handoffOutput = Join-Path $releaseRoot 'cli-handoff'
-[void] (Invoke-CliJson @('handoff', $handoff.ProjectPath, '--out', $handoffOutput, '--no-assess'))
-if (-not (Get-ChildItem -LiteralPath $handoffOutput -File -Recurse)) {
-    throw 'The installed CLI Handoff did not write any files.'
-}
 
 if ([OperatingSystem]::IsWindows()) {
     $lock = [System.IO.FileStream]::new($lockedProject + '.lock', [System.IO.FileMode]::OpenOrCreate,

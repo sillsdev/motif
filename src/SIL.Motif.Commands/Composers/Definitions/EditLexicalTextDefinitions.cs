@@ -27,7 +27,7 @@ internal sealed class EditLexicalTextDefinition(string textField) : ComposerDefi
                 Field.Text("expectedText", required: true),
                 Field.Text("text", required: true)), required: true, many: true),
         }).ToArray());
-    public override ComposerExposure Exposure { get; } = new(CommandSurface.AdvancedAi, AgentClass.Draft,
+    public override ComposerExposure Exposure { get; } = new(CommandSurface.Released, AgentClass.Draft,
         ToolName: "motif_edit_" + textField.Replace('-', '_'));
     public override EditLexicalTextIntent Parse(JsonElement authored) => EditLexicalTextIntentParser.Parse(authored, IsNote);
     public override IReadOnlyList<OperationEnvelope> Lower(ComposeContext context, EditLexicalTextIntent intent) =>

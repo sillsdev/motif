@@ -25,7 +25,7 @@ public sealed class ImportRecordWindowScreenshots
                 request.FilePath == "old.md"
                     ? ImportRecordDialogModelTests.Refused(RefusalCodes.RecordImportPlanRefused)
                     : ImportRecordDialogModelTests.Ok(ImportRecordDialogModelTests.Plan(
-                        operations: 5, refusals: 4, draft: request.DraftName, page: request.Page, pageCount: 2)));
+                        operations: 5, refusals: 4, draft: request.DraftName, nextCursor: request.Cursor is null ? "c2" : null)));
             var window = new ImportRecordWindow(model);
             try
             {

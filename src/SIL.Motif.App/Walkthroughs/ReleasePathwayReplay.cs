@@ -27,7 +27,6 @@ internal static class ReleasePathwayReplay
         "explained-word-card",
         "try-word-typing",
         "review-apply-refresh-parse",
-        "handoff-cancel-retry",
     ];
 
     public static int Run(string scriptFolder)
@@ -59,9 +58,8 @@ internal static class ReleasePathwayReplay
             foreach (var script in scripts)
             {
                 var samplePath = seed.Projects[script.Fixture];
-                var output = Path.Combine(seed.Root, "handoff", script.Id);
                 var captureRoot = Path.Combine(seed.Root, "captures", script.Id);
-                results.Add(Replay(script, samplePath, output, captureRoot));
+                results.Add(Replay(script, samplePath, captureRoot));
             }
 
             WriteResult(resultPath, new ReleasePathwayResult(true, null, results));
@@ -107,8 +105,7 @@ internal static class ReleasePathwayReplay
     }
 
     private static bool IsFixture(string fixture) => fixture is
-        "first-run-ready" or "explained-word-card" or "try-word-ready" or "apply-refresh-ready" or
-        "handoff-cancel-ready";
+        "first-run-ready" or "explained-word-card" or "try-word-ready" or "apply-refresh-ready";
 
     private static WalkthroughScript ReadScript(string scriptFolder, string id)
     {
@@ -127,9 +124,8 @@ internal static class ReleasePathwayReplay
     }
 
     private static PathwayResult Replay(
-        WalkthroughScript script, string projectPath, string handoffPath, string captureRoot)
+        WalkthroughScript script, string projectPath, string captureRoot)
     {
-        Directory.CreateDirectory(handoffPath);
         Directory.CreateDirectory(captureRoot);
         var workerRoot = Path.Combine(Path.GetDirectoryName(captureRoot)!, "workers", script.Id);
         var writingSystems = Path.Combine(Path.GetDirectoryName(captureRoot)!, "writing-systems", script.Id);
@@ -159,7 +155,6 @@ internal static class ReleasePathwayReplay
             new ProcessRunnerLauncher(launchOptions),
             TimeProvider.System,
             new FixedProjectPicker(projectPath),
-            new FixedFolderPicker(handoffPath),
             UserPreferencesStore: preferences));
         var window = composition.Window;
         window.Width = 1440;
@@ -211,14 +206,9 @@ internal static class ReleasePathwayReplay
             }
 
             if (captures.Count == 0) throw new InvalidDataException($"Walkthrough '{script.Id}' has no captures.");
-            var handoffFiles = Directory.Exists(handoffPath)
-                ? Directory.EnumerateFiles(handoffPath, "*", SearchOption.AllDirectories).ToArray()
-                : [];
-            if (script.Id == "handoff-cancel-retry" && handoffFiles.Length == 0)
-                throw new InvalidOperationException("The Handoff pathway finished without writing its files.");
             if (script.Id == "review-apply-refresh-parse" && composition.Workspace.Context.NeedsAssessment)
                 throw new InvalidOperationException("The refreshed project did not publish its Assessment.");
-            return new PathwayResult(script.Id, true, null, captures, handoffFiles);
+            return new PathwayResult(script.Id, true, null, captures);
         }
         catch (Exception exception)
         {
@@ -282,8 +272,6 @@ internal static class ReleasePathwayReplay
             throw new TimeoutException($"Step '{step.Id}' did not satisfy condition '{step.Condition}': " +
                 $"project='{workspace.Context.ProjectPath}', opening={workspace.IsProjectOpening}, " +
                 $"setup={workspace.Context.Setup?.IsOpen}, refusal={workspace.OpenRefusal}, " +
-                $"handoff={workspace.Context.HandoffSession.Handoff.State}, " +
-                $"handoffRefusal={workspace.Context.HandoffSession.Handoff.ShownRefusal}, " +
                 $"visible={target.IsEffectivelyVisible}, bounds={target.Bounds}.");
     }
 
@@ -429,15 +417,9 @@ internal static class ReleasePathwayReplay
             Task.FromResult<string?>(projectPath);
     }
 
-    private sealed class FixedFolderPicker(string folderPath) : IHandoffFolderPicker
-    {
-        public Task<string?> PickFolderAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<string?>(folderPath);
-    }
-
     private sealed record SeedManifestFile(string Kind, Dictionary<string, string> Projects);
     private sealed record SeedManifest(string Root, Dictionary<string, string> Projects);
     private sealed record ReleasePathwayResult(bool Succeeded, string? Error, IReadOnlyList<PathwayResult> Pathways);
     private sealed record PathwayResult(
-        string Id, bool Succeeded, string? Error, IReadOnlyList<string> Screenshots, IReadOnlyList<string> HandoffFiles);
+        string Id, bool Succeeded, string? Error, IReadOnlyList<string> Screenshots);
 }

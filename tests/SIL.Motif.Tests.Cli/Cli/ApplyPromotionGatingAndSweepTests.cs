@@ -116,6 +116,47 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     }
 
     [Fact]
+    public void LossesDeclaredAfterTheTrialExcuseOnlyTheNamedWords_AndAnUndeclaredLossStillRefuses()
+    {
+        WriteGateConfiguration();
+        var proposalId = FinalizeAndTrial("declared-after", "declared after gloss");
+        using var parser = StandInParserWhenAbsent();
+        RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
+        RecordGate(proposalId, "loss-signed");
+        DeclareExpectedLossesAfterTheTrial(proposalId, "alpha");
+
+        var result = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId,
+            Attribution: new ApplyAttribution(ApplyModes.Autonomous, "Review confirmed")));
+
+        Assert.False(result.Succeeded);
+        Assert.Equal("apply.trial-gate", result.Refusal!.Code);
+        Assert.Contains("1 measured word(s) lost", result.Refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("loss", result.Refusal.Message, StringComparison.Ordinal);
+        Assert.Equal("proposed", GetRecord(proposalId).Status);
+    }
+
+    [Fact]
+    public void ApplyJudgesTheDeclarationMadeLast_EvenWhenAnEarlierReportHasTheSameDigest()
+    {
+        WriteGateConfiguration();
+        var proposalId = FinalizeAndTrial("declared-last", "declared last gloss");
+        RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
+        RecordGate(proposalId, "loss-signed");
+        DeclareExpectedLossesAfterTheTrial(proposalId, "alpha", "beta");
+        DeclareExpectedLossesAfterTheTrial(proposalId, "alpha");
+        // The narrower declaration is the last one made, so it is the one judged, though a wider report exists.
+        var narrowed = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId,
+            Attribution: new ApplyAttribution(ApplyModes.Autonomous, "Review confirmed")));
+        Assert.Equal("apply.trial-gate", narrowed.Refusal!.Code);
+        // Declaring the wider list again reuses its report and makes it the newest.
+        DeclareExpectedLossesAfterTheTrial(proposalId, "beta", "alpha");
+        using var database = ProjectMotifDatabase.Open(_fwDataPath);
+        var key = ProjectWorkspaceKey.Compute(new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath)));
+        var read = new TrialReviewCommands(database).Read(new ReviewReadRequest(key, proposalId));
+        Assert.Equal(new[] { "alpha", "beta" }, Assert.IsType<AvailableTrialResult>(read.Value).Report.Gate!.ExpectedLosses);
+    }
+
+    [Fact]
     public void AutonomousApplyRequiresADeclaredGateAndShowsExactToml()
     {
         var id = FinalizeAndTrial("undeclared", "proposal gloss");

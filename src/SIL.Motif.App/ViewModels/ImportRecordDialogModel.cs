@@ -84,7 +84,7 @@ public sealed class ImportRecordDialogModel : ObservableObject, IDisposable
     public bool HasOperations => OperationRows.Count > 0;
     public bool HasRefusals => RefusalRows.Count > 0;
     public bool IsStaged => Import.State == ImportRecordState.Staged;
-    public bool HasPaging => Import.PageCount > 1;
+    public bool HasPaging => Import.Page > 1 || Import.HasNextPage;
 
     /// <summary>The text of the Cancel button: Close once a Draft exists, since there is nothing left to cancel.</summary>
     public string CancelText => IsStaged ? MotifAppStrings.Close : MotifAppStrings.Cancel;
@@ -93,7 +93,7 @@ public sealed class ImportRecordDialogModel : ObservableObject, IDisposable
         ? MotifAppStrings.ImportRecordCloseAccessibleName : MotifAppStrings.ImportRecordCancelAccessibleName;
 
     public string PageText => string.Format(CultureInfo.CurrentCulture, MotifAppStrings.ImportRecordPageFormat,
-        Import.Page, Import.PageCount);
+        Import.Page);
 
     /// <summary>One sentence about where the import stands.</summary>
     public string StatusText
@@ -221,7 +221,7 @@ public sealed class ImportRecordDialogModel : ObservableObject, IDisposable
         Codes.RecordImportPlanRefused => MotifAppStrings.ImportRecordRefusalPlanRefused,
         Codes.RecordImportFileUnreadable => MotifAppStrings.ImportRecordRefusalUnreadable,
         Codes.RecordImportNothingToStage => MotifAppStrings.ImportRecordRefusalNothing,
-        Codes.RecordImportInvalidPage => MotifAppStrings.ImportRecordRefusalPage,
+        Codes.PagingInvalid => MotifAppStrings.ImportRecordRefusalPage,
         Codes.DraftNameCollision => MotifAppStrings.ImportRecordRefusalNameTaken,
         _ => WindowRefusal.GenericSentence,
     };

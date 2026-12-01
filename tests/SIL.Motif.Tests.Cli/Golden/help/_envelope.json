@@ -30,7 +30,7 @@
         {
           "name": "current get",
           "summary": "Reads the Current chapter of each Source from this machine\u0027s local file.",
-          "gate": "Advanced AI",
+          "gate": "Released",
           "helpTopic": "motif help current get"
         }
       ]
@@ -41,13 +41,13 @@
         {
           "name": "difference produce",
           "summary": "Compares a completed Trial\u0027s parses with the approved, disapproved and misspelled decisions Field...",
-          "gate": "Advanced AI",
+          "gate": "Released",
           "helpTopic": "motif help difference produce"
         },
         {
           "name": "difference show",
           "summary": "Reads a saved comparison of a Trial with FieldWorks\u0027 recorded decisions: totals, a before and aft...",
-          "gate": "Advanced AI",
+          "gate": "Released",
           "helpTopic": "motif help difference show"
         }
       ]
@@ -75,19 +75,19 @@
         {
           "name": "evidence export",
           "summary": "Writes every source-validated decision\u0027s evidence as one JSON file, or to standard output, read a...",
-          "gate": "Advanced AI",
+          "gate": "Released",
           "helpTopic": "motif help evidence export"
         },
         {
           "name": "evidence list",
           "summary": "Lists source-validated decisions staged by Applied Proposals, with a count for each tier first an...",
-          "gate": "Advanced AI",
+          "gate": "Released",
           "helpTopic": "motif help evidence list"
         },
         {
           "name": "evidence show",
           "summary": "Reads why a program, not a person, decided about one wordform or analysis: its tier, the cited so...",
-          "gate": "Advanced AI",
+          "gate": "Released",
           "helpTopic": "motif help evidence show"
         }
       ]
@@ -121,7 +121,7 @@
         {
           "name": "grammar read",
           "summary": "Reads phonemes, natural classes, environments, parts of speech, inflection features, lexical entr...",
-          "gate": "Advanced AI",
+          "gate": "Released",
           "helpTopic": "motif help grammar read"
         }
       ]
@@ -132,7 +132,7 @@
         {
           "name": "guide add",
           "summary": "Stages a new Grammar Guide item in a Draft: a title, the part or section it goes under, where it...",
-          "gate": "Advanced AI",
+          "gate": "Released",
           "helpTopic": "motif help guide add"
         },
         {
@@ -150,7 +150,7 @@
         {
           "name": "guide edit",
           "summary": "Stages an edit of one existing Grammar Guide section, given as FieldWorks Markdown, in a Draft: t...",
-          "gate": "Advanced AI",
+          "gate": "Released",
           "helpTopic": "motif help guide edit"
         },
         {
@@ -162,13 +162,13 @@
         {
           "name": "guide move",
           "summary": "Stages the move of one Grammar Guide section, with its subtree, under another parent or to anothe...",
-          "gate": "Advanced AI",
+          "gate": "Released",
           "helpTopic": "motif help guide move"
         },
         {
           "name": "guide refresh-tables",
           "summary": "Runs each motif query corpus forms block of a Grammar Guide section, or of every section, read-on...",
-          "gate": "Advanced AI",
+          "gate": "Released",
           "helpTopic": "motif help guide refresh-tables"
         },
         {
@@ -307,7 +307,7 @@
         {
           "name": "lexicon find",
           "summary": "Lists lexical entries from the current Baseline by form regular expression, form suffix, inflecti...",
-          "gate": "Advanced AI",
+          "gate": "Released",
           "helpTopic": "motif help lexicon find"
         }
       ]
@@ -335,79 +335,79 @@
         {
           "name": "parsimony dispose",
           "summary": "Stages a keep, fix, ask, or defer decision from one finding in a stored Parsimony Report.",
-          "gate": "Advanced AI",
+          "gate": "Released",
           "helpTopic": "motif help parsimony dispose"
         },
         {
           "name": "parsimony expectations",
           "summary": "Reads human-confirmed negatives and native Approved and Disapproved readings from the saved Field...",
-          "gate": "Advanced AI",
+          "gate": "Released",
           "helpTopic": "motif help parsimony expectations"
         },
         {
           "name": "parsimony latest",
           "summary": "Names the newest stored Parsimony Report and the bundle it was measured from.",
-          "gate": "Advanced AI",
+          "gate": "Released",
           "helpTopic": "motif help parsimony latest"
         },
         {
           "name": "parsimony measures",
           "summary": "Lists registered grammar checks, their axes, evidence tiers, citations, and fixed views.",
-          "gate": "Advanced AI",
+          "gate": "Released",
           "helpTopic": "motif help parsimony measures"
         },
         {
           "name": "parsimony negative confirm",
           "summary": "Confirms a forbidden surface form or exact reading as a human and stages its Notebook record in a...",
-          "gate": "Advanced AI",
+          "gate": "Released",
           "helpTopic": "motif help parsimony negative confirm"
         },
         {
           "name": "parsimony negative retract",
           "summary": "Withdraws a reviewed negative by naming its exact current revision heads and stages a retraction...",
-          "gate": "Advanced AI",
+          "gate": "Released",
           "helpTopic": "motif help parsimony negative retract"
         },
         {
           "name": "parsimony record-types",
           "summary": "Lists the saved Notebook record types with their portable IDs and readable names.",
-          "gate": "Advanced AI",
+          "gate": "Released",
           "helpTopic": "motif help parsimony record-types"
         },
         {
           "name": "parsimony retirement-review",
           "summary": "Reads the review state for one staged rule-based allomorph retirement Draft.",
-          "gate": "Advanced AI",
+          "gate": "Released",
           "helpTopic": "motif help parsimony retirement-review"
         },
         {
           "name": "parsimony retract",
           "summary": "Stages a withdrawal of a saved Parsimony ruling using its exact current Notebook heads and digests.",
-          "gate": "Advanced AI",
+          "gate": "Released",
           "helpTopic": "motif help parsimony retract"
         },
         {
           "name": "parsimony revise",
           "summary": "Stages a revision to a saved Parsimony ruling using its exact current Notebook heads and digests.",
-          "gate": "Advanced AI",
+          "gate": "Released",
           "helpTopic": "motif help parsimony revise"
         },
         {
           "name": "parsimony show",
           "summary": "Reads a stored Parsimony Report by id.",
-          "gate": "Advanced AI",
+          "gate": "Released",
           "helpTopic": "motif help parsimony show"
         },
         {
           "name": "parsimony status",
           "summary": "Says whether Parsimony has measured a Proposal\u0027s candidate after its Trial: not set up, not yet r...",
-          "gate": "Advanced AI",
+          "gate": "Released",
           "helpTopic": "motif help parsimony status"
         },
         {
           "name": "parsimony view",
           "summary": "Reads a bounded page from a fixed view over one frozen bundle.",
-          "gate": "Advanced AI",
+          "gate": "Released",
           "helpTopic": "motif help parsimony view"
         }
       ]
@@ -418,7 +418,7 @@
         {
           "name": "phonology-examples check",
           "summary": "Queues an advisory check of one saved Example Set revision against the current Baseline\u0027s grammar...",
-          "gate": "Advanced AI",
+          "gate": "Released",
           "helpTopic": "motif help phonology-examples check"
         },
         {
@@ -436,7 +436,7 @@
         {
           "name": "phonology-examples save",
           "summary": "Saves underlying forms, expected surface forms and their context, with optional citations, as an...",
-          "gate": "Advanced AI",
+          "gate": "Released",
           "helpTopic": "motif help phonology-examples save"
         },
         {
@@ -459,7 +459,7 @@
         {
           "name": "project initialize",
           "summary": "Creates Motif\u0027s reserved human judgment field in a FieldWorks project after explicit confirmation.",
-          "gate": "Advanced AI",
+          "gate": "Released",
           "helpTopic": "motif help project initialize"
         },
         {
@@ -570,7 +570,7 @@
         {
           "name": "record export",
           "summary": "Writes one record, or every record of a kind, from the saved project as the record file that impo...",
-          "gate": "Advanced AI",
+          "gate": "Released",
           "helpTopic": "motif help record export"
         }
       ]
@@ -644,25 +644,25 @@
         {
           "name": "source list",
           "summary": "Lists the Sources the project\u0027s Motif Sources list holds, with their Context and any reason one c...",
-          "gate": "Advanced AI",
+          "gate": "Released",
           "helpTopic": "motif help source list"
         },
         {
           "name": "source passage",
           "summary": "Reads a bounded page of word places from a published Source index: a Paratext chapter or a FieldW...",
-          "gate": "Advanced AI",
+          "gate": "Released",
           "helpTopic": "motif help source passage"
         },
         {
           "name": "source show",
           "summary": "Reads one Source: its Context as book and chapter ranges, how many chapters that is, its folder o...",
-          "gate": "Advanced AI",
+          "gate": "Released",
           "helpTopic": "motif help source show"
         },
         {
           "name": "source where",
           "summary": "Says whether a chapter is in each Source\u0027s Context, is the Current chapter, or comes later.",
-          "gate": "Advanced AI",
+          "gate": "Released",
           "helpTopic": "motif help source where"
         }
       ]

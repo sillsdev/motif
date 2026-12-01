@@ -20,11 +20,9 @@ using SIL.Motif.Commands;
 using SIL.Motif.Commands.Assess;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Catalog;
-using SIL.Motif.Commands.Handoff;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Records;
-using SIL.Motif.Commands.Preferences;
 using SIL.Motif.Commands.Review;
 using SIL.Motif.Contract.Canonicalization;
 using SIL.Motif.Contract;
@@ -66,9 +64,6 @@ public static int Main(string[] args)
     if (args.Length > 0 && args[0] == "mcp")
         return McpCommand.Run(args[1..], Console.Error);
 
-    if (args.Length > 0 && args[0] == "settings")
-        return AdvancedAiModeCommand.Run(args[1..], Console.Out, Console.Error);
-
     if (args.Length > 0 && args[0] == "uninstall")
     {
         Console.WriteLine(MotifInstallLifecycle.RemoveRegistration());
@@ -89,10 +84,6 @@ public static int Main(string[] args)
     var environment = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
     foreach (System.Collections.DictionaryEntry entry in Environment.GetEnvironmentVariables())
         environment[(string)entry.Key] = entry.Value?.ToString();
-    if (!environment.TryGetValue(FileAdvancedAiModePreferenceStore.PathEnvironmentVariable, out var preferencePath) ||
-        string.IsNullOrWhiteSpace(preferencePath))
-        environment[FileAdvancedAiModePreferenceStore.PathEnvironmentVariable] =
-            FileAdvancedAiModePreferenceStore.DefaultPath;
     return CliCallNote.Run(environment, args, () => Run(args, Console.Out, Console.Error, environment,
         static (project, reportWarning) => ProcessRunnerLauncher.FromEnvironment().Start(project, reportWarning)));
 }
@@ -150,7 +141,7 @@ CliCallNote.Current?.Name(usageCommand, usageArguments.Item1, usageArguments.Ite
 
 var autonomousFlag = usageArguments.Item1.TryGetValue("autonomous", out var autonomousRaw) && IsTruthyFlag(autonomousRaw);
 var commandPolicy = CommandSurfacePolicy.FromEnvironment(
-    environment.GetValueOrDefault(CommandSurfacePolicy.DeveloperCommandsEnvironmentVariable), advancedAiModeEnabled: true,
+    environment.GetValueOrDefault(CommandSurfacePolicy.DeveloperCommandsEnvironmentVariable),
     autonomousValue: environment.GetValueOrDefault(CommandSurfacePolicy.AutonomousEnvironmentVariable),
     autonomousFlag: autonomousFlag);
 
@@ -2200,6 +2191,17 @@ try
                 break;
             }
             var refresh = flags.ContainsKey("refresh-report");
+            IReadOnlyList<string>? declaredLosses = null;
+            if (flags.TryGetValue("expect-loss", out var declaredLossPath))
+            {
+                if (!refresh)
+                    return Usage("--expect-loss on a saved Trial needs --refresh-report, which rebuilds the gate from the retained evidence.", asJson);
+                // Each line is a word, or a word, TAB and analysis id naming a Reading; WordListFile would drop the id.
+                if (declaredLossPath == "true" || !File.Exists(declaredLossPath))
+                    return Usage("--expect-loss names a file of word or word<TAB>analysisId lines that exists.", asJson);
+                declaredLosses = File.ReadAllLines(declaredLossPath).Where(line => !string.IsNullOrWhiteSpace(line)).ToArray();
+                if (declaredLosses.Count == 0) return Usage("--expect-loss names a file with at least one word.", asJson);
+            }
             if (refresh && (reviewRequest.Latest || reviewRequest.Section is not null || reviewRequest.Set is not null || reviewRequest.Outcome is not null ||
                 reviewRequest.Flag is not null || reviewRequest.Filter is not null || reviewRequest.Word is not null || reviewRequest.Case is not null ||
                 reviewRequest.Trace || reviewRequest.Side is not null || reviewRequest.Cursor is not null || reviewRequest.Limit is not null ||
@@ -2212,7 +2214,7 @@ try
                 var commands = new TrialReviewCommands(database, JobRunnerLaunchOptions.ResolveParserPath());
                 var key = ProjectWorkspaceKey.Compute(project);
                 return refresh ? commands.ProduceAsync(new ReviewProduceRequest(key, positionals[1], reviewRequest.JobId,
-                        reviewRequest.ReportId)).GetAwaiter().GetResult() : commands.Read(reviewRequest with { ProjectKey = key });
+                        reviewRequest.ReportId, declaredLosses)).GetAwaiter().GetResult() : commands.Read(reviewRequest with { ProjectKey = key });
             });
             result = RenderCommand(reviewRead);
             break;
@@ -3202,15 +3204,19 @@ try
 
         case "forms" when positionals.FirstOrDefault() == "transduce":
         {
-            var transduceAllowed = new[] { "project", "from", "to", "converter", "overwrite", "write", "draft", "json" };
+            var transduceAllowed = new[] { "project", "from", "to", "converter", "converter-rules", "kinds", "overwrite", "write", "draft", "json" };
+            flags.TryGetValue("converter", out var transduceConverter);
+            flags.TryGetValue("converter-rules", out var transduceRules);
             if (!flags.TryGetValue("project", out var transduceProject) || !flags.TryGetValue("from", out var transduceFrom) ||
-                !flags.TryGetValue("to", out var transduceTo) || !flags.TryGetValue("converter", out var transduceConverter) ||
+                !flags.TryGetValue("to", out var transduceTo) || (transduceConverter is null) == (transduceRules is null) ||
+                transduceRules == "true" || flags.GetValueOrDefault("kinds") == "true" ||
                 flags.Keys.Any(flag => !transduceAllowed.Contains(flag)) || positionals.Count != 1 ||
                 transduceFrom == "true" || transduceTo == "true" || transduceConverter == "true" ||
                 flags.GetValueOrDefault("draft") == "true")
                 return Usage("Usage: motif " + UsageLineFor("forms transduce"), asJson);
             result = RenderCommand(FormsTransduceCommand.Run(new FormsTransduceRequest(transduceProject, transduceFrom, transduceTo,
-                transduceConverter, flags.ContainsKey("overwrite"), flags.ContainsKey("write"), flags.GetValueOrDefault("draft"))));
+                transduceConverter, flags.ContainsKey("overwrite"), flags.ContainsKey("write"), flags.GetValueOrDefault("draft"),
+                transduceRules, flags.GetValueOrDefault("kinds"))));
             break;
         }
 
@@ -3574,37 +3580,6 @@ try
                 cancellationToken)));
             break;
 
-        case "handoff":
-            if (positionals.Count != 1 || !flags.TryGetValue("out", out var handoffOut))
-                return Usage(HandoffUsage(), asJson);
-            var handoffNoAssess = flags.ContainsKey("no-assess");
-            var hasHandoffInvocation = flags.TryGetValue("invocation", out var handoffInvocation);
-            if (!handoffNoAssess && !hasHandoffInvocation)
-                return Usage(HandoffUsage(), asJson);
-            if (hasHandoffInvocation && flags.ContainsKey("texts"))
-                return Usage(HandoffUsage(), asJson);
-            if (!TryParseGuidList(flags.GetValueOrDefault("texts"), out var handoffTextIds))
-                return Usage(HandoffUsage(), asJson);
-            // No --texts means every wordform and every Text; a chosen list means only those Texts' words.
-            var handoffSelection = new SelectionRequest(
-                handoffTextIds.Count == 0, handoffTextIds, Array.Empty<string>(), false, null);
-            if (handoffNoAssess)
-            {
-                result = RunWithConsoleCancellation(cancellationToken => RenderCommand(HandoffCommand.Handoff(
-                    new HandoffRequest(positionals[0], handoffOut, handoffSelection, false, handoffInvocation),
-                    asJson ? null : progress => error.WriteLine(progress.Message), cancellationToken)));
-            }
-            else
-            {
-                using var activityLease = MotifUpdateGate.TryAcquire();
-                if (activityLease is null)
-                    return RefuseActivityDuringUpdate();
-                result = RunWithConsoleCancellation(cancellationToken => RenderCommand(HandoffCommand.Handoff(
-                    new HandoffRequest(positionals[0], handoffOut, handoffSelection, true, handoffInvocation),
-                    asJson ? null : progress => error.WriteLine(progress.Message), cancellationToken)));
-            }
-            break;
-
         case "jobs":
             if (positionals.Count == 0)
                 return Usage(JobsUsage(), asJson);
@@ -3817,7 +3792,7 @@ int Usage(string message, bool asJson = false, bool withUsageBanner = false)
 
 int RefuseActivityDuringUpdate()
 {
-    error.WriteLine("Motif cannot update while a Worker job, Assessment, Handoff, or pending apply is running.");
+    error.WriteLine("Motif cannot update while a Worker job, Assessment, or pending apply is running.");
     return 3;
 }
 
@@ -3862,7 +3837,6 @@ static string AssessUsage() => "Usage: motif " + UsageLineFor("assess");
 
 static string StatsUsage() => "Usage: motif " + UsageLineFor("stats");
 
-static string HandoffUsage() => "Usage: motif " + UsageLineFor("handoff");
 
 // Guid or canonical id (ObjectId); a prefixed id such as an operation id is never a text id.
 static bool TryObjectGuid(string? text, out Guid guid)
@@ -4064,9 +4038,6 @@ static void PrintUsage(TextWriter writer, CommandSurfacePolicy policy)
         writer, "Trace",
         "Trace (one word through the Baseline grammar, attempt by attempt, as Why This Analysis? reads it):", policy);
     PrintSection(
-        writer, "Handoff",
-        "AI Handoff (the self-explaining folder a chat model reads, written atomically):", policy);
-    PrintSection(
         writer, "Jobs", "Jobs (the durable queue; --project selects which project's queue, except list --all):", policy);
     var jsonVerbs = CliVerbCatalog.All
         .Where(verb => verb.UsageLines.Any(line => line.Contains("[--json]", StringComparison.Ordinal)))
@@ -4158,7 +4129,7 @@ static (Dictionary<string, string> Flags, List<string> Positionals, IReadOnlyLis
         if (token.StartsWith("--", StringComparison.Ordinal))
         {
             var name = token[2..];
-            if (name is "latest" or "wait-terminal" or "word-results" or "refresh-report" or "trace" or "md" or "apply" or "bulk" or "effects" or "no-background" or "no-base-sample" or "touched" or "siblings" or "no-siblings" or "verbose" or "replace" or "skip-refused" or "current" or "tokens" or "strict" or "fold-case" or "split-hyphens" or "thorough" or "with-counts" or "no-run" or "build")
+            if (name is "latest" or "wait-terminal" or "word-results" or "refresh-report" or "trace" or "md" or "apply" or "bulk" or "effects" or "no-background" or "no-base-sample" or "touched" or "siblings" or "no-siblings" or "verbose" or "replace" or "skip-refused" or "current" or "tokens" or "strict" or "fold-case" or "split-hyphens" or "thorough" or "no-wait" or "with-counts" or "no-run" or "build")
             {
                 flags[name] = "true";
                 continue;

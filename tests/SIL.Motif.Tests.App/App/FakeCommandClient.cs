@@ -1,7 +1,6 @@
 using SIL.Motif.App.Services;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Baselines;
-using SIL.Motif.Commands.Handoff;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
@@ -47,9 +46,6 @@ public sealed partial class FakeCommandClient : ICommandClient
     private Func<StatsRequest, CancellationToken, Task<CommandOutcome<StatsCommandResponse>>> _stats =
         (_, _) => throw NotConfigured(nameof(StatsAsync));
 
-    private Func<HandoffRequest, IProgress<AssessmentProgress>, CancellationToken,
-        Task<CommandOutcome<HandoffCommandResponse>>> _handoff =
-        (_, _, _) => throw NotConfigured(nameof(HandoffAsync));
 
     private Func<CancellationToken, Task<IReadOnlyList<KnownProjectSummary>>> _listKnownProjects =
         _ => throw NotConfigured(nameof(ListKnownProjectsAsync));
@@ -110,7 +106,6 @@ public sealed partial class FakeCommandClient : ICommandClient
     public List<BaselineCaptureRequest> CaptureBaselineRequests { get; } = [];
     public List<AssessRequest> AssessRequests { get; } = [];
     public List<StatsRequest> StatsRequests { get; } = [];
-    public List<HandoffRequest> HandoffRequests { get; } = [];
     public List<CurrentBaselineRequest> CurrentBaselineRequests { get; } = [];
     public List<TextInventoryRequest> ListTextsRequests { get; } = [];
     public List<ReadDefaultSelectionRequest> DefaultSelectionRequests { get; } = [];
@@ -176,27 +171,6 @@ public sealed partial class FakeCommandClient : ICommandClient
 
     public void StatsRefusesWith(Refusal refusal) =>
         OnStats((_, _) => Refused<StatsCommandResponse>(refusal));
-
-    public void OnHandoff(
-        Func<HandoffRequest, IProgress<AssessmentProgress>, CancellationToken,
-            Task<CommandOutcome<HandoffCommandResponse>>> behavior) =>
-        _handoff = behavior;
-
-    public void HandoffCompletesWith(
-        HandoffCommandResponse response, params AssessmentProgress[] progressSteps) =>
-        OnHandoff((_, progress, _) => ReportThenComplete(progress, progressSteps, response));
-
-    public void HandoffRefusesWith(
-        Refusal refusal, params AssessmentProgress[] progressSteps) =>
-        OnHandoff((_, progress, _) => ReportThenRefuse<HandoffCommandResponse>(progress, progressSteps, refusal));
-
-    public void HandoffBlocksUntilCancelled(
-        Refusal onCancelled, params AssessmentProgress[] progressSteps) =>
-        OnHandoff((_, progress, cancellationToken) =>
-        {
-            Report(progress, progressSteps);
-            return BlockUntilCancelled<HandoffCommandResponse>(cancellationToken, onCancelled);
-        });
 
     public void OnListKnownProjects(
         Func<CancellationToken, Task<IReadOnlyList<KnownProjectSummary>>> behavior) =>
@@ -367,13 +341,6 @@ public sealed partial class FakeCommandClient : ICommandClient
     {
         StatsRequests.Add(request);
         return _stats(request, cancellationToken);
-    }
-
-    public Task<CommandOutcome<HandoffCommandResponse>> HandoffAsync(
-        HandoffRequest request, IProgress<AssessmentProgress> progress, CancellationToken cancellationToken)
-    {
-        HandoffRequests.Add(request);
-        return _handoff(request, progress, cancellationToken);
     }
 
     private static void Report(IProgress<AssessmentProgress> progress, IReadOnlyList<AssessmentProgress> steps)

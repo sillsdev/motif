@@ -9,7 +9,6 @@ using SIL.LCModel;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
-using SIL.Motif.Commands.Preferences;
 using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Host.LcmUtils;
@@ -142,10 +141,7 @@ public sealed class EditPhonemeAcceptanceTests(PristineProjectFixture pristine)
 
     private static (int ExitCode, string Output, string Error) RunCli(string path, string draft, Dictionary<string, object?> intent, string root)
     {
-        var preference = Path.Combine(root, "advanced-ai.json");
-        new FileAdvancedAiModePreferenceStore(preference).SetEnabled(true);
         var start = new ProcessStartInfo(BuildOutput.Cli);
-        start.Environment[FileAdvancedAiModePreferenceStore.PathEnvironmentVariable] = preference;
         return CliInProcess.Run(start, "compose-edit-phoneme", "--project", path, "--draft", draft,
             "--intent", JsonSerializer.Serialize(intent), "--json");
     }
@@ -192,7 +188,7 @@ public sealed class EditPhonemeAcceptanceTests(PristineProjectFixture pristine)
             var clientOutput = toServer.Writer.AsStream();
             var clientInput = fromServer.Reader.AsStream();
             var server = Task.Run(() => MotifMcpServer.RunAsync(
-                new McpLaunchOptions(Profile: "phonology", AdvancedAiModeEnabled: true, ParserPath: FakeParser.ExecutablePath),
+                new McpLaunchOptions(Profile: "phonology", ParserPath: FakeParser.ExecutablePath),
                 serverInput, serverOutput, TextWriter.Null, stop.Token));
             Task<McpClient>? connecting = null;
             try

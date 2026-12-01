@@ -82,7 +82,7 @@ public sealed class TextsListMembershipRealClientTests(PristineProjectFixture pr
         var selection = new SelectionViewModel(client);
         return new WorkspaceShellViewModel(new ProjectViewModel(client, new ProjectPicker()),
             new BaselineViewModel(client), selection, new AssessViewModel(client, selection),
-            new FolderPicker(), new DragSource(), client);
+            client);
     }
 
     private sealed class ProjectPicker : IProjectPicker
@@ -91,16 +91,5 @@ public sealed class TextsListMembershipRealClientTests(PristineProjectFixture pr
             Task.FromResult<string?>(null);
     }
 
-    private sealed class FolderPicker : IHandoffFolderPicker
-    {
-        public Task<string?> PickFolderAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<string?>(null);
-    }
 
-    private sealed class DragSource : IFileDragSource
-    {
-        public Task<DragDropEffects> StartDragAsync(
-            PointerPressedEventArgs trigger, IReadOnlyList<string> filePaths, DragDropEffects allowedEffects) =>
-            Task.FromResult(DragDropEffects.None);
-    }
 }

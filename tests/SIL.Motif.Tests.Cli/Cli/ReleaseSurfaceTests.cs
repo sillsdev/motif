@@ -136,17 +136,6 @@ public sealed class ReleaseSurfaceTests : IDisposable
     }
 
     [Fact]
-    public void AdvancedAiCommandsRequireThatPreferenceAndDoNotFollowDeveloperOptIn()
-    {
-        var command = new CommandDescriptor(
-            "future-composer", typeof(string), typeof(string), CommandSurface.AdvancedAi, AgentClass.Draft);
-
-        Assert.False(CommandSurfacePolicy.FromEnvironment("1").IsAvailable(command));
-        Assert.False(CommandSurfacePolicy.FromEnvironment(null, advancedAiModeEnabled: false).IsAvailable(command));
-        Assert.True(CommandSurfacePolicy.FromEnvironment(null, advancedAiModeEnabled: true).IsAvailable(command));
-    }
-
-    [Fact]
     public void ReleasedHelpContainsOnlyReleasedCommandsAndNoEmptySections()
     {
         var result = Run(string.Empty, developerCommands: false);
@@ -158,8 +147,13 @@ public sealed class ReleaseSurfaceTests : IDisposable
             .Select(command => command.Name);
 
         Assert.Equal(1, result.ExitCode);
-        foreach (var name in releasedNames)
-            Assert.Contains(name, result.Error, StringComparison.Ordinal);
+        // A flag form such as `trial --wait` prints as `trial --project <fwdata> ... --wait`, so each word must appear.
+        var routes = SIL.Motif.Commands.ProposalCommands.ComposerDescriptors
+            .Where(composer => composer.CliRoute is not null)
+            .ToDictionary(composer => composer.Verb, composer => composer.CliRoute!);
+        foreach (var name in releasedNames.Select(name => routes.GetValueOrDefault(name, name)))
+            foreach (var word in name.Split(' '))
+                Assert.Contains(word, result.Error, StringComparison.Ordinal);
         foreach (var name in developerNames)
         {
             // `reject` also has a Released `--proposal` form, so its Developer line is matched whole.
@@ -209,7 +203,7 @@ public sealed class ReleaseSurfaceTests : IDisposable
     }
 
     [Fact]
-    public void AdvancedAiHelpIdentifiesHumanOnlyCommands()
+    public void HelpIdentifiesHumanOnlyCommands()
     {
         var result = Run("help \"project initialize\" --full", developerCommands: false);
 
@@ -222,7 +216,7 @@ public sealed class ReleaseSurfaceTests : IDisposable
     }
 
     [Fact]
-    public void DraftAuthoringAndEvaluationUseTheAdvancedAiSurface()
+    public void DraftAuthoringAndEvaluationAreReleased()
     {
         var authoring = new[]
         {
@@ -230,23 +224,15 @@ public sealed class ReleaseSurfaceTests : IDisposable
         };
         var evaluating = new[] { "dry-run", "trial" };
 
-        Assert.All(authoring, name => Assert.Equal(CommandSurface.AdvancedAi,
+        Assert.All(authoring, name => Assert.Equal(CommandSurface.Released,
             Assert.Single(CommandCatalog.All, command => command.Name == name).Surface));
-        Assert.All(evaluating, name => Assert.Equal(CommandSurface.AdvancedAi,
+        Assert.All(evaluating, name => Assert.Equal(CommandSurface.Released,
             Assert.Single(CommandCatalog.All, command => command.Name == name).Surface));
 
         var apply = Assert.Single(CommandCatalog.All, command => command.Name == "apply --all-pending");
         Assert.Equal(CommandSurface.Released, apply.Surface);
         Assert.Equal(AgentClass.HumanOnly, apply.Agent);
         Assert.False(apply.IsAgentTool);
-    }
-
-    [Fact]
-    public void AdvancedAiPreferenceDoesNotDisableCliCommands()
-    {
-        var result = Run("new", developerCommands: false);
-        Assert.Contains("Usage: motif new", result.Error, StringComparison.Ordinal);
-        Assert.DoesNotContain("advanced-ai-mode-required", result.Error, StringComparison.Ordinal);
     }
 
     [Fact]

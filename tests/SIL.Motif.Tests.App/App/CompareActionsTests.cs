@@ -237,19 +237,6 @@ public sealed class CompareActionsTests
     }
 
     [Fact]
-    public void HandingOffPassesTheListedWords()
-    {
-        var (_, compare) = Loaded();
-        IReadOnlyList<string>? handed = null;
-        compare.HandOff = words => handed = words;
-        compare.SelectPresetCommand.Execute(compare.Presets.Single(preset => preset.Label == "Stopped"));
-
-        compare.HandOffCommand.Execute(null);
-
-        Assert.Equal(["alimpiga", "walipiga"], handed!.Order());
-    }
-
-    [Fact]
     public async Task AddingCheckedCandidatesRecordsOneActionForAllReadings()
     {
         var (_, compare) = Loaded(

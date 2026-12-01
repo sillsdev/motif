@@ -48,35 +48,6 @@ public sealed class ChromeScreenshots
         }, TimeSpan.FromMinutes(2));
     }
 
-    [ScreenshotFact]
-    public void CapturesAdvancedAiAtMinimumWindowSize()
-    {
-        var folder = Environment.GetEnvironmentVariable(ScreenshotFactAttribute.FolderVariable)!;
-        Directory.CreateDirectory(folder);
-        AvaloniaHeadlessFixture.RunUntilComplete(async () =>
-        {
-            var (workspace, window) = await PageScreenshots.OpenOverSampleData(
-                parse: false, advancedAiModeEnabled: true);
-            try
-            {
-                window.Width = 820;
-                window.Height = 600;
-                workspace.CurrentPage = WorkspacePage.Settings;
-                PageScreenshots.Settle(window);
-                var toggle = Assert.Single(window.GetVisualDescendants().OfType<CheckBox>(),
-                    checkBox => checkBox.Content as string == "Turn On Advanced AI Mode");
-                toggle.BringIntoView();
-                PageScreenshots.Settle(window);
-                PageScreenshots.Save(window, Path.Combine(folder, "advanced-ai-minimum-size.png"));
-            }
-            finally
-            {
-                window.Close();
-                await workspace.DisposeAsync();
-            }
-        }, TimeSpan.FromMinutes(2));
-    }
-
     private static void SaveGear(Button gear, string folder, double scale)
     {
         var size = gear.Bounds.Size;

@@ -148,8 +148,6 @@ public sealed partial class DiagnosticPanel : UserControl
         }
     }
 
-    private async void OnCopyInstructionsClick(object? sender, RoutedEventArgs e) => await Tools.CopyInstructionsAsync();
-
     private async void OnSaveClick(object? sender, RoutedEventArgs e) => await Tools.SaveAsync();
 
     private async void OnOpenClick(object? sender, RoutedEventArgs e) => await Tools.OpenAsync();

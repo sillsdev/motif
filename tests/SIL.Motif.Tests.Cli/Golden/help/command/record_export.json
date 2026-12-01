@@ -7,6 +7,6 @@
   "usage": [
     "Usage: motif record export --project \u003Cfwdata\u003E --out \u003Cpath\u003E (--record \u003Cguid\u003E | --all) [--kind \u003Ckind\u003E] [--json]"
   ],
-  "surface": "AdvancedAi",
+  "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/record-export/"
 }

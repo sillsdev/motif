@@ -1,19 +1,15 @@
 # Parser help — HermitCrab and FLExText reference for LLMs
 
 This directory is a copy of FieldWorks' `Docs/ai-parser-help/`, moved here ahead of FieldWorks
-being stripped of its own handoff material. It is a living reference for asking an LLM (ChatGPT,
+being stripped of its own AI-reference material. It is a living reference for asking an LLM (ChatGPT,
 Claude, or otherwise) questions about **HermitCrab**, the rule-based morphological
 parser/generator (`SIL.Machine.Morphology.HermitCrab`, in `sillsdev/machine`) that both FieldWorks'
 own interactive parser and PanGloss are built on, and about **FLExText**, FieldWorks' interlinear-
 text interchange format for connected corpus texts. Every claim in it is grounded in that engine's
 actual source, cited file by file inside each topic page.
 
-**This is one of the Handoff's pinned links.** Motif's Handoff pastes a short header ahead of the
-five files it drags into a chat, and that header's links point here for the deeper HermitCrab and
-FLExText explanations a linguist's question may need — the same way it points at PanGloss's
-`docs/formats/` for the grammar, trace, and mechanics documents PanGloss itself owns. Nothing in
-this directory travels inside the five-file folder; it is read by following a link, not by being
-dragged along.
+Motif and PanGloss link here for the deeper HermitCrab and FLExText explanations a linguist's question may need, the same way
+Motif points at PanGloss's `docs/formats/` for the grammar, trace and mechanics documents PanGloss itself owns.
 
 ## What the four subdirectories cover
 

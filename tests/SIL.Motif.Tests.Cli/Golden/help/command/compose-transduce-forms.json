@@ -3,10 +3,10 @@
   "code": "compose-transduce-forms",
   "slug": "compose-transduce-forms",
   "title": "Fill forms by converting",
-  "description": "Stages one write per lexeme form, allomorph, phoneme code and wordform that has a form in one writing system and none in another, converted with an ICU transliterator such as Tamil-Latin, as FieldWorks\u0027 Bulk Edit, Transduce does. The target must already be a vernacular writing system; only a person can Apply.",
+  "description": "Stages one write per lexeme form, allomorph, phoneme code and wordform that has a form in one writing system and none in another, converted with an ICU transliterator such as Tamil-Latin or with custom ICU rules, as FieldWorks\u0027 Bulk Edit, Transduce does. The target must already be a vernacular writing system; only a person can Apply.",
   "usage": [
-    "Usage: motif forms transduce --from \u003Cws\u003E --to \u003Cws\u003E --converter \u003Cicu-id\u003E --project \u003Cfwdata\u003E [--overwrite] [--write --draft \u003Cname\u003E] [--json]"
+    "Usage: motif forms transduce --from \u003Cws\u003E --to \u003Cws\u003E (--converter \u003Cicu-id\u003E | --converter-rules \u003Cfile\u003E) [--kinds lexeme,allomorph,phoneme-code,wordform] --project \u003Cfwdata\u003E [--overwrite] [--write --draft \u003Cname\u003E] [--json]"
   ],
-  "surface": "AdvancedAi",
+  "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/compose-transduce-forms/"
 }

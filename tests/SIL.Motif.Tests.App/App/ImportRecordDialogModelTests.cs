@@ -27,15 +27,14 @@ public sealed class ScriptedRecordFiles : IRecordFilePicker
 public sealed class ImportRecordDialogModelTests
 {
     internal static RecordImportResponse Plan(int operations = 2, int refusals = 1, string? draft = null,
-        int page = 1, int pageCount = 1) =>
+        string? nextCursor = null) =>
         new(draft is null ? "dryRun" : "draft", "lexiconEntry", "entry-1", "fresh", operations, operations, refusals,
-            page, pageCount,
             Enumerable.Range(0, Math.Min(operations, 3))
                 .Select(i => new RecordImportOperation($"op-{i}", "lexical/lexSense/setGloss", $"sense-{i}")).ToArray(),
             Enumerable.Range(0, Math.Min(refusals, 3))
                 .Select(i => new RecordImportRefusal("record-import.field-uncovered", "LexSense", $"Gloss{i}", null,
                     "No operation writes this field.")).ToArray(),
-            draft, draft is null ? null : "proposal-7");
+            draft, draft is null ? null : "proposal-7", NextCursor: nextCursor);
 
     internal static Task<CommandOutcome<RecordImportResponse>> Ok(RecordImportResponse response) =>
         Task.FromResult(CommandOutcome<RecordImportResponse>.Success(response));
@@ -259,13 +258,13 @@ public sealed class ImportRecordDialogModelTests
     [Fact]
     public async Task PagingMovesThroughTheListsAndShowsThePage()
     {
-        var (model, _, _, _) = Make((request, _) => Ok(Plan(operations: 5, page: request.Page, pageCount: 2)));
+        var (model, _, _, _) = Make((request, _) => Ok(Plan(operations: 5, nextCursor: request.Cursor is null ? "c2" : null)));
         model.Import.FilePath = "edited.md";
         await model.Import.PreviewAsync();
 
         Assert.True(model.HasPaging);
-        Assert.Equal("Page 1 of 2", model.PageText);
+        Assert.Equal("Page 1", model.PageText);
         await model.Import.NextPageCommand.ExecuteAsync(null);
-        Assert.Equal("Page 2 of 2", model.PageText);
+        Assert.Equal("Page 2", model.PageText);
     }
 }

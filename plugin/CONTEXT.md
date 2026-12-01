@@ -11,7 +11,7 @@ The unit an AI assistant installs: one directory holding all eight skills, their
 and the registration of Motif's agent server. Named `motif` because the skills assume Motif is there:
 FieldWorks itself offers an agent no safe way to change a project. Every skill is invoked as
 `motif:<skill>`. A plugin cannot read files outside its own directory. Motif's installer carries it,
-and the AI Assistants page installs it into the assistants a person selects there once Advanced AI mode is on.
+and the AI Assistants page installs it into the assistants a person selects there.
 _Avoid_: extension, package, bundle, "the fieldworks plugin"
 
 **Marketplace**:
@@ -49,7 +49,7 @@ _Avoid_: linguist bot, usability skill, reviewer
 **Motif workflow** (`motif-workflow`):
 How an agent changes a project through Motif: find the Known project, read, draft a Proposal, Dry Run,
 Trial, and Finalize it for a person to Apply. It and Parsimony review are the only skills that name
-Motif's tools. When those tools are missing, it tells the person how to turn on Advanced AI mode and
+Motif's tools. When those tools are missing, it tells the person how to connect the Motif MCP server and
 never edits the project another way.
 _Avoid_: agent guide, MCP skill, tool manual
 
@@ -87,12 +87,6 @@ A file under a skill's `references/`, or the plugin's shared `references/`, load
 SKILL.md points at it. Authored reference files open with the version of FieldWorks, help branch and
 `SIL.LCModel` package they describe.
 _Avoid_: appendix, attachment, doc
-
-**Digest**:
-The short HermitCrab reference copied into every Motif Handoff folder, `docs/handoff/hc-mechanics.md`,
-derived by hand from the parsing expert's full reference tree and saying so in its header. The tree is
-the source of truth; the digest is what a chat model reads whole.
-_Avoid_: summary, abstract, the reference
 
 **Crosswalk**:
 The one shared reference all three skills cite instead of copying: linguist term, FLEx label, LCModel

@@ -34,7 +34,7 @@ public sealed class RewriteEnvironmentsTests(PristineProjectFixture pristine) : 
         var (cache, from, k, _, environment) = Project("/ அ [V] _ # ");
         var plan = RewriteEnvironmentsComposer.Plan(cache, new(from, "ta-Latn"));
         var item = Assert.Single(plan.Environments);
-        Assert.Equal("rewritten", item.Outcome);
+        Assert.True(item.Outcome == "rewritten", item.Reason);
         Assert.Equal("/ a [V] _ #", item.New);
         Apply(cache, plan);
         Assert.Equal("/ a [V] _ #", environment.StringRepresentation.Text);

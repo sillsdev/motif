@@ -67,7 +67,7 @@ public sealed class UnreadableProposalToolTests
                 new ProjectLocator(project.ProjectPath, "project")), project.ProjectPath, DateTimeOffset.UtcNow);
         var context = new ServerContext(project.ProjectPath, "1.0", new NoRunnerLauncher(
             new JobRunnerLaunchOptions(RunnerOptions.ResolveRoot(), null)), new ActivityLog(),
-            ToolProfile.Load("full"), TextWriter.Null, advancedAiModeEnabled: true);
+            ToolProfile.Load("full"), TextWriter.Null);
         var arguments = new Dictionary<string, JsonElement>
         {
             ["project"] = JsonSerializer.SerializeToElement(project.ProjectPath),

@@ -38,7 +38,7 @@ internal sealed class AuthorCircumfixDefinition : ComposerDefinition<AuthorCircu
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_add_circumfix");
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_add_circumfix");
 
     /// <inheritdoc />
     public override AuthorCircumfixIntent Parse(JsonElement authored) => AuthorCircumfixIntentParser.Parse(authored);

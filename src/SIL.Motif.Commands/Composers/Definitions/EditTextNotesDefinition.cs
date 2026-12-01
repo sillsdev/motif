@@ -25,7 +25,7 @@ internal sealed class EditTextNotesDefinition : ComposerDefinition<EditTextNotes
             Field.Text("at")).AtMostOne("segment", "word"), required: true, many: true));
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, AgentTool: false);
+        new(CommandSurface.Released, AgentClass.Draft, AgentTool: false);
     /// <inheritdoc />
     public override EditTextNotesIntent Parse(JsonElement authored) => EditTextNotesIntentParser.Parse(authored);
     /// <inheritdoc />

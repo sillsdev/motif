@@ -53,11 +53,9 @@ $controlEnvironment = @{
     MOTIF_RUNNER_NAMESPACE = 'prepare-' + [Guid]::NewGuid().ToString('N')
     MOTIF_WRITING_SYSTEM_REPOSITORY_PATH = Join-Path $controlRoot 'writing-systems'
     MOTIF_TEST_SLDR_CACHE_PATH = Join-Path $controlRoot 'sldr'
-    MOTIF_ADVANCED_AI_MODE_PATH = Join-Path $controlRoot 'choice.json'
     MOTIF_DEVELOPER_COMMANDS = '1'
 }
 foreach ($key in $controlEnvironment.Keys) { [Environment]::SetEnvironmentVariable($key, $controlEnvironment[$key]) }
-Write-ABJson $controlEnvironment.MOTIF_ADVANCED_AI_MODE_PATH @{ advancedAiMode = $true }
 $language = Read-ABJson (Join-Path $manifest.setPath 'language/language.yaml')
 $language.description = 'A constructed language for exploring its grammar.'
 $language.disclaimer = 'All forms and meanings in this language are invented.'

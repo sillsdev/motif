@@ -2,14 +2,11 @@ namespace SIL.Motif.Contract.Commands;
 
 /// <summary>
 /// Refusal codes minted by the MCP server and the CLI front end rather than by a command: argument and tool
-/// failures, the Advanced AI gate, and the CLI's own cancellation and unexpected-error codes. The values are
+/// failures, and the CLI's own cancellation and unexpected-error codes. The values are
 /// wire strings, so a rename is a breaking change.
 /// </summary>
 public static class HostRefusalCodes
 {
-    /// <summary>An MCP tool was called while Advanced AI mode is off.</summary>
-    public const string AdvancedAiDisabled = "advanced-ai.disabled";
-
     /// <summary>Motif's saved copy of the project is missing from disk.</summary>
     public const string BaselineUnavailable = "baseline.unavailable";
 

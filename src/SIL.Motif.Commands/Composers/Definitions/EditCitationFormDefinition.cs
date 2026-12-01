@@ -22,7 +22,7 @@ internal sealed class EditCitationFormDefinition : ComposerDefinition<EditCitati
         Field.Text("newForm", required: true));
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, ToolName: "motif_edit_citation_form");
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_edit_citation_form");
     /// <inheritdoc />
     public override EditCitationFormIntent Parse(JsonElement authored) => EditCitationFormIntentParser.Parse(authored);
     /// <inheritdoc />

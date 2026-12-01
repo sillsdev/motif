@@ -78,7 +78,7 @@ public sealed class MinimalSwahiliSurfaceRedTests(PristineProjectFixture pristin
         const string commandName = "compose-author-alternate-form";
 
         Assert.Contains(CommandCatalog.All, command => command.Name == commandName &&
-            command.Surface == CommandSurface.AdvancedAi && command.Agent == AgentClass.Draft);
+            command.Surface == CommandSurface.Released && command.Agent == AgentClass.Draft);
         Assert.Contains(CliVerbCatalog.All, verb => verb.CommandName == commandName);
     }
 }

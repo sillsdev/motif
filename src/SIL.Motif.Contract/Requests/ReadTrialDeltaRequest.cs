@@ -4,7 +4,7 @@ namespace SIL.Motif.Contract.Requests;
 /// <param name="ProjectPath">The known project whose paired store retains the Trial evidence.</param>
 /// <param name="JobId">The exact Trial job. Give this or <paramref name="ProposalId"/>.</param>
 /// <param name="ProposalId">The Proposal whose newest completed Trial with retained evidence is read.</param>
-/// <param name="Classes">The classes to show: lost, gained, changed, doubled or stopped-negative. Omit for the first four.</param>
+/// <param name="Classes">The classes to show: lost, gained, changed, doubled, new-competing-parse, sense-changed or stopped-negative. Omit for all but stopped-negative.</param>
 /// <param name="Cursor">Opaque cursor from a previous response's nextCursor; omit for the first page.</param>
 /// <param name="Limit">The most rows to show in each class, from 1 to 200.</param>
 /// <param name="GroupBy">entry or slot: group the changed Readings by cause and page the groups. Omit for per-word rows. <c>rule</c> is refused: Reading identity carries no rule.</param>
