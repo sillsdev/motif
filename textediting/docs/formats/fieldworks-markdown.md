@@ -493,8 +493,10 @@ White space and line breaks:
 - A character that draws nothing but changes how text breaks, joins or runs is a numeric reference, so that a person or an agent editing the
   text can see it: zero-width space `&#x200B;`, zero-width non-joiner `&#x200C;` and joiner `&#x200D;`, word joiner `&#x2060;`, soft hyphen
   `&#xAD;`, the marks LRM `&#x200E;`, RLM `&#x200F;` and ALM `&#x61C;`, the bidi embeddings, overrides and isolates (U+202A–U+202E,
-  U+2066–U+2069), the invisible operators (U+2061–U+2064), the Mongolian vowel separator `&#x180E;` and the combining grapheme joiner
-  `&#x34F;`. A zero-width joiner between two emoji (a family or a profession emoji) stays literal. Variation selectors stay literal: they
+  U+2066–U+2069), the invisible operators (U+2061–U+2064), the deprecated format characters (U+206A–U+206F), the interlinear annotation marks
+  (U+FFF9–U+FFFB), the Khmer inherent vowels (U+17B4, U+17B5), the Hangul fillers (U+115F, U+1160, U+3164, U+FFA0), the Mongolian free variation
+  selectors and vowel separator (U+180B–U+180E) and the combining grapheme joiner `&#x34F;`. In a quoted attribute value these and the
+  no-break space are numeric references too, with no emoji exception. A zero-width joiner between two emoji (a family or a profession emoji) stays literal. Variation selectors stay literal: they
   follow a visible character. The reader takes either spelling.
 - U+FFFC outside an object run is `&#xFFFC;`.
 - A hard line break (U+2028) is `\` at the end of the line. At the start or end of a paragraph, or next to another, it is `&#x2028;`.

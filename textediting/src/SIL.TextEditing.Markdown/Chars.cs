@@ -14,10 +14,13 @@ namespace SIL.TextEditing.Markdown
 
         /// <summary>A character that takes no space and draws nothing, but changes how text breaks, joins or runs: zero-width space, the
         /// joiners, word joiner, soft hyphen, the bidi marks, embeddings and isolates, the invisible operators, the Mongolian vowel separator
-        /// and the combining grapheme joiner. The writer makes it a reference so a person or an agent editing the Markdown can see it.</summary>
+        /// and the combining grapheme joiner, the deprecated format characters, the interlinear annotation marks, the Khmer inherent vowels, the Hangul
+        /// fillers and the Mongolian free variation selectors. The writer makes it a reference so a person or an agent editing the Markdown can see it.</summary>
         public static bool IsInvisible(char c) =>
-            c == 0xAD || c == 0x34F || c == 0x61C || c == 0x180E
-            || (c >= 0x200B && c <= 0x200F) || (c >= 0x202A && c <= 0x202E) || (c >= 0x2060 && c <= 0x2064) || (c >= 0x2066 && c <= 0x2069);
+            c == 0xAD || c == 0x34F || c == 0x61C || c == 0x115F || c == 0x1160 || c == 0x17B4 || c == 0x17B5 || c == 0x3164 || c == 0xFFA0
+            || (c >= 0x180B && c <= 0x180E)
+            || (c >= 0x200B && c <= 0x200F) || (c >= 0x202A && c <= 0x202E) || (c >= 0x2060 && c <= 0x2064) || (c >= 0x2066 && c <= 0x206F)
+            || (c >= 0xFFF9 && c <= 0xFFFB);
 
         /// <summary>Whether the zero-width joiner at <paramref name="at"/> joins two emoji (as in a family or a profession emoji), where a
         /// reference would only add noise. The emoji before may carry a presentation selector or a skin tone.</summary>
