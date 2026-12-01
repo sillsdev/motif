@@ -122,6 +122,30 @@ public sealed class WordformDisposeArgvTests : IDisposable
         Assert.Equal(1, Run("wordform", "dispose", "--from-file", file, "--project", _project, "extra").ExitCode);
     }
 
+    [Fact]
+    public void AnAutonomousAgentDisposesFromAFileWithADryRunThenUndisposesAndMissingEvidenceRefuses()
+    {
+        var file = Path.Combine(_root, "agent.tsv");
+        File.WriteAllLines(file, new[] { "form\tcategory\tevidence", "Nairobi\tname\ta town", "Kisumu\tloan\tborrowed" });
+
+        var dry = Json(Run("wordform", "dispose", "--from-file", file, "--project", _project, "--autonomous", "--dry-run", "--by", "swh-lane", "--json"));
+        Assert.Equal((2, false, true), (dry.GetProperty("added").GetInt32(), dry.GetProperty("written").GetBoolean(), dry.GetProperty("dryRun").GetBoolean()));
+        Assert.Equal(0, Json(Run("disposition", "list", "--project", _project, "--json")).GetProperty("total").GetInt32());
+
+        var written = Json(Run("wordform", "dispose", "--from-file", file, "--project", _project, "--autonomous", "--by", "swh-lane", "--json"));
+        Assert.True(written.GetProperty("written").GetBoolean());
+        Assert.Equal("swh-lane", Json(Run("disposition", "show", "Nairobi", "--project", _project, "--json"))
+            .GetProperty("current").GetProperty("recordedBy").GetString());
+
+        var missing = Run("wordform", "dispose", "Mombasa", "--project", _project, "--autonomous", "--as", "name", "--json");
+        Assert.NotEqual(0, missing.ExitCode);
+        Assert.Equal(2, Json(Run("disposition", "list", "--project", _project, "--json")).GetProperty("total").GetInt32());
+
+        var cleared = Json(Run("wordform", "undispose", "Nairobi", "--project", _project, "--autonomous", "--reason", "wrong", "--by", "swh-lane", "--json"));
+        Assert.Equal(1, Json(Run("disposition", "list", "--project", _project, "--json")).GetProperty("total").GetInt32());
+        Assert.NotEqual(JsonValueKind.Undefined, cleared.ValueKind);
+    }
+
     private static JsonElement Json(CliRun run)
     {
         Assert.True(run.ExitCode == 0, run.Error + run.Output);
