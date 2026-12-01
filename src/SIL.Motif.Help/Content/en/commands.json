@@ -2373,6 +2373,11 @@
     ],
     "redirect": "Export the record again, redo the edits, and import that file."
   },
+  "inventory": {
+    "title": "Count the grammar",
+    "description": "Counts what the current Baseline's grammar holds, read from FieldWorks' own objects: templates and slots, inflection classes and one-member classes, natural classes, phonological rules, features, ad hoc prohibitions and how many a Guide section links, entries per gloss, listed stem alternates per environment, and environments that spell a whole word. The summary is counts only and stays under 2 KB; --page lists the rows behind one count. It reads and never writes.",
+    "source": "Authored from the typed command contract."
+  },
   "jobs assessments": {
     "title": "Read job Assessments",
     "description": "Lists the Assessments produced by one completed job. Use it after jobs show reports completion and you need the evidence ids.",
@@ -3018,11 +3023,6 @@
     "title": "Stop the background runner",
     "description": "Ends the background runner that holds a project's store open, or the one for the current worker root, so a stuck queue can proceed. Jobs it was running are taken back by the next runner.",
     "source": "Hand-written from the runner holder and stop behavior."
-  },
-  "inventory": {
-    "title": "Count the grammar",
-    "description": "Counts what the current Baseline's grammar holds, read from FieldWorks' own objects: templates and slots, inflection classes and one-member classes, natural classes, phonological rules, features, ad hoc prohibitions and how many a Guide section links, entries per gloss, listed stem alternates per environment, and environments that spell a whole word. The summary is counts only and stays under 2 KB; --page lists the rows behind one count. It reads and never writes.",
-    "source": "Authored from the typed command contract."
   },
   "workset build": {
     "title": "Build a hypothesis working set",

@@ -23,7 +23,7 @@ public sealed class InventoryArgvTests : IDisposable
     [Theory]
     [InlineData("inventory")]
     [InlineData("inventory", "extra", "--project", "p.fwdata")]
-    [InlineData("inventory", "--project", "p.fwdata", "--page")]
+    [InlineData("inventory", "--project", "p.fwdata", "--kind")]
     [InlineData("inventory", "--project", "p.fwdata", "--touched")]
     public async Task ABadInventoryLineIsUsageNotACrash(params string[] arguments)
     {

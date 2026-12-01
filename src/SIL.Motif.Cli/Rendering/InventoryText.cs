@@ -4,7 +4,7 @@ using SIL.Motif.Contract.Responses;
 
 namespace SIL.Motif.Cli.Rendering;
 
-/// <summary>The text of <c>inventory</c>: the counts, then the pages that list the rows behind them, or one page's rows.</summary>
+/// <summary>The text of <c>inventory</c>: the counts, then the kinds that list the rows behind them, or one kind's rows.</summary>
 internal static class InventoryText
 {
     internal static string Render(InventoryResponse inventory)
@@ -26,16 +26,16 @@ internal static class InventoryText
         Line("environments", c.Environments, $"{c.WholeWordEnvironments:N0} spell a whole word");
         Line("listed stem alternates", c.ListedStemAlternates,
             $"{c.ListedStemAlternatesWithoutEnvironment:N0} without an environment, {c.EnvironmentsWithListedStemAlternates:N0} environments");
-        if (inventory.Page is not { } page)
+        if (inventory.Listing is not { } kind)
         {
-            text.Append("Pages (--page <name>): ").Append(string.Join(", ", inventory.Pages.Select(item => $"{item.Name} {item.Rows:N0}")));
+            text.Append("Kinds (--kind <name>): ").Append(string.Join(", ", inventory.Kinds.Select(item => $"{item.Name} {item.Rows:N0}")));
             return text.ToString();
         }
-        text.Append(CultureInfo.InvariantCulture, $"Page {page.Name}: {page.Returned:N0} of {page.Total:N0} rows\n");
-        foreach (var row in page.Rows)
+        text.Append(CultureInfo.InvariantCulture, $"Kind {kind.Name}: {kind.Returned:N0} of {kind.Total:N0} rows\n");
+        foreach (var row in kind.Rows)
             text.Append(CultureInfo.InvariantCulture,
                 $"{row.Count,6:N0}  {row.Name}{(row.Group is null ? "" : "  [" + row.Group + "]")}{(row.Note is null ? "" : "  " + row.Note)}\n");
-        if (page.NextCursor is { } next) text.Append("More: --cursor ").Append(next);
+        if (kind.NextCursor is { } next) text.Append("More: --cursor ").Append(next);
         return text.ToString().TrimEnd('\n');
     }
 }

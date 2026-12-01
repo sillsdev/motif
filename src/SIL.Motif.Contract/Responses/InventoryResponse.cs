@@ -3,17 +3,17 @@ using System.Text.Json.Serialization;
 namespace SIL.Motif.Contract.Responses;
 
 /// <summary>
-/// What the current Baseline's grammar holds. The summary is counts only and always present; a page adds the rows behind
+/// What the current Baseline's grammar holds. The summary is counts only and always present; a kind adds the rows behind
 /// one count, so the summary stays small however large the grammar is.
 /// </summary>
 /// <param name="Counts">Every count, each read from a FieldWorks object collection.</param>
-/// <param name="Pages">The pages a caller may ask for, each with its row total.</param>
-/// <param name="Page">The rows of the page asked for, or null for the summary.</param>
+/// <param name="Kinds">The kinds a caller may ask for, each with its row total.</param>
+/// <param name="Listing">The rows of the kind asked for, or null for the summary.</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record InventoryResponse(
     [property: JsonRequired] InventoryCounts Counts,
-    [property: JsonRequired] IReadOnlyList<InventoryPageSummary> Pages,
-    InventoryPage? Page = null);
+    [property: JsonRequired] IReadOnlyList<InventoryKindSummary> Kinds,
+    InventoryListing? Listing = null);
 
 /// <summary>The counts of one Baseline grammar. A name says what is counted; none carries project data.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
@@ -41,32 +41,32 @@ public sealed record InventoryCounts(
     [property: JsonRequired] int EnvironmentsWithListedStemAlternates,
     [property: JsonRequired] int WholeWordEnvironments);
 
-/// <summary>One page a caller may ask for.</summary>
-/// <param name="Name">The value of the request's page.</param>
-/// <param name="Rows">How many rows the page holds.</param>
+/// <summary>One kind a caller may ask for.</summary>
+/// <param name="Name">The value of the request's kind.</param>
+/// <param name="Rows">How many rows the kind holds.</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record InventoryPageSummary(
+public sealed record InventoryKindSummary(
     [property: JsonRequired] string Name,
     [property: JsonRequired] int Rows);
 
-/// <summary>One window of one page's rows.</summary>
-/// <param name="Name">The page.</param>
-/// <param name="Total">All rows of the page.</param>
+/// <summary>One window of one kind's rows.</summary>
+/// <param name="Name">The kind.</param>
+/// <param name="Total">All rows of the kind.</param>
 /// <param name="Returned">The rows in this window.</param>
 /// <param name="NextCursor">The cursor for the next window, or null at the end.</param>
 /// <param name="Rows">The rows.</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record InventoryPage(
+public sealed record InventoryListing(
     [property: JsonRequired] string Name,
     [property: JsonRequired] int Total,
     [property: JsonRequired] int Returned,
     string? NextCursor,
     [property: JsonRequired] IReadOnlyList<InventoryRow> Rows);
 
-/// <summary>One row of a page: what it names, its group, its count and a short note.</summary>
+/// <summary>One row of a kind: what it names, its group, its count and a short note.</summary>
 /// <param name="Name">The object the row counts.</param>
 /// <param name="Group">The part of speech or kind the object belongs to, or null.</param>
-/// <param name="Count">What the page counts for this object: slots, stems, members, entries or alternates.</param>
+/// <param name="Count">What the kind counts for this object: slots, stems, members, entries or alternates.</param>
 /// <param name="Id">The object's portable id, or null for a row that names no object.</param>
 /// <param name="Note">A short fact such as no Guide section, or null.</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]

@@ -11,29 +11,29 @@ namespace SIL.Motif.Commands.Queries;
 
 /// <summary>
 /// Counts what a grammar holds by reading LibLCM's own collections, the way the grammar check's advisories do, and
-/// never the project file's XML. Each page is the rows behind one count, built from the same walk.
+/// never the project file's XML. Each kind is the rows behind one count, built from the same walk.
 /// </summary>
 internal sealed class GrammarInventory
 {
-    internal const string TemplatesPage = "templates";
-    internal const string InflectionClassesPage = "inflection-classes";
-    internal const string ProhibitionsPage = "prohibitions";
-    internal const string GlossesPage = "glosses";
-    internal const string AlternatesPage = "alternates";
-    internal const string WholeWordPage = "whole-word-environments";
+    internal const string TemplatesKind = "templates";
+    internal const string InflectionClassesKind = "inflection-classes";
+    internal const string ProhibitionsKind = "prohibitions";
+    internal const string GlossesKind = "glosses";
+    internal const string AlternatesKind = "alternates";
+    internal const string WholeWordKind = "whole-word-environments";
 
-    internal static readonly IReadOnlyList<string> PageNames =
-        [TemplatesPage, InflectionClassesPage, ProhibitionsPage, GlossesPage, AlternatesPage, WholeWordPage];
+    internal static readonly IReadOnlyList<string> KindNames =
+        [TemplatesKind, InflectionClassesKind, ProhibitionsKind, GlossesKind, AlternatesKind, WholeWordKind];
 
-    private GrammarInventory(InventoryCounts counts, IReadOnlyDictionary<string, IReadOnlyList<InventoryRow>> pages)
+    private GrammarInventory(InventoryCounts counts, IReadOnlyDictionary<string, IReadOnlyList<InventoryRow>> kinds)
     {
         Counts = counts;
-        Pages = pages;
+        Kinds = kinds;
     }
 
     internal InventoryCounts Counts { get; }
 
-    internal IReadOnlyDictionary<string, IReadOnlyList<InventoryRow>> Pages { get; }
+    internal IReadOnlyDictionary<string, IReadOnlyList<InventoryRow>> Kinds { get; }
 
     internal static GrammarInventory Read(LcmCache cache)
     {
@@ -126,16 +126,16 @@ internal sealed class GrammarInventory
             alternates.Count(form => form.PhoneEnvRC.Count == 0),
             alternateRows.Length,
             wholeWordRows.Length);
-        var pages = new Dictionary<string, IReadOnlyList<InventoryRow>>(StringComparer.Ordinal)
+        var kinds = new Dictionary<string, IReadOnlyList<InventoryRow>>(StringComparer.Ordinal)
         {
-            [TemplatesPage] = templateRows.OrderByDescending(row => row.Count).ThenBy(row => row.Name, StringComparer.Ordinal).ToArray(),
-            [InflectionClassesPage] = classRows,
-            [ProhibitionsPage] = prohibitionRows,
-            [GlossesPage] = glossRows,
-            [AlternatesPage] = alternateRows,
-            [WholeWordPage] = wholeWordRows,
+            [TemplatesKind] = templateRows.OrderByDescending(row => row.Count).ThenBy(row => row.Name, StringComparer.Ordinal).ToArray(),
+            [InflectionClassesKind] = classRows,
+            [ProhibitionsKind] = prohibitionRows,
+            [GlossesKind] = glossRows,
+            [AlternatesKind] = alternateRows,
+            [WholeWordKind] = wholeWordRows,
         };
-        return new GrammarInventory(counts, pages);
+        return new GrammarInventory(counts, kinds);
     }
 
     // The first morpheme or allomorph and the ones it may not meet.

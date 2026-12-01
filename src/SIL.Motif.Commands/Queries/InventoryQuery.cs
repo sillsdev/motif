@@ -14,14 +14,14 @@ namespace SIL.Motif.Commands.Queries;
 /// </summary>
 public static class InventoryQuery
 {
-    /// <summary>Counts the Baseline grammar, or lists the rows of one page.</summary>
+    /// <summary>Counts the Baseline grammar, or lists the rows of one kind.</summary>
     public static CommandOutcome<InventoryResponse> Query(InventoryRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var page = request.Page?.Trim();
-        if (page is not null && !GrammarInventory.PageNames.Contains(page, StringComparer.Ordinal))
-            return Refused(RefusalCodes.InventoryUnknownPage, FailureReason.InvalidArgument,
-                $"'{request.Page}' is not an inventory page. Use one of: {string.Join(", ", GrammarInventory.PageNames)}.");
+        var kind = request.Kind?.Trim();
+        if (kind is not null && !GrammarInventory.KindNames.Contains(kind, StringComparer.Ordinal))
+            return Refused(RefusalCodes.InventoryUnknownKind, FailureReason.InvalidArgument,
+                $"'{request.Kind}' is not an inventory kind. Use one of: {string.Join(", ", GrammarInventory.KindNames)}.");
         var limit = request.Limit ?? ResultPaging.DefaultLimit;
         var offset = request.CursorOffset();
         if (offset < 0 || limit is < 1 or > ResultPaging.MaxLimit)
@@ -40,16 +40,16 @@ public static class InventoryQuery
                     "Motif's saved copy of this project is missing from disk.");
             using var reader = BaselineReadCache.Open(baseline.FwDataPath);
             var inventory = GrammarInventory.Read(reader.Cache);
-            var pages = GrammarInventory.PageNames
-                .Select(name => new InventoryPageSummary(name, inventory.Pages[name].Count)).ToArray();
-            InventoryPage? detail = null;
-            if (page is not null)
+            var kinds = GrammarInventory.KindNames
+                .Select(name => new InventoryKindSummary(name, inventory.Kinds[name].Count)).ToArray();
+            InventoryListing? detail = null;
+            if (kind is not null)
             {
-                var rows = inventory.Pages[page];
+                var rows = inventory.Kinds[kind];
                 var window = ResultPaging.Window(rows, offset, limit);
-                detail = new InventoryPage(page, rows.Count, window.Count, ResultPaging.NextCursor(offset, window.Count, rows.Count), window);
+                detail = new InventoryListing(kind, rows.Count, window.Count, ResultPaging.NextCursor(offset, window.Count, rows.Count), window);
             }
-            return CommandOutcome<InventoryResponse>.Success(new InventoryResponse(inventory.Counts, pages, detail));
+            return CommandOutcome<InventoryResponse>.Success(new InventoryResponse(inventory.Counts, kinds, detail));
         });
     }
 

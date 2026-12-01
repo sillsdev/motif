@@ -497,7 +497,7 @@ public static class CliVerbCatalog
         new CliVerbDescriptor("Commands", "group", "group",
             new[] { "group <suffix|prefix> --project <fwdata> (--ending <text> | --start <text> | --pattern <regex>) [--parse-state parsed|unparsed|approved|all] [--limit <1-200>] [--cursor <c>] [--min-stem <N>] [--fold <set>] [--as-of baseline|<proposalId>] [--format table|json] [--json]" }),
         new CliVerbDescriptor("Commands", "inventory", "inventory",
-            new[] { "inventory --project <fwdata> [--page templates|inflection-classes|prohibitions|glosses|alternates|whole-word-environments] [--limit <1-200>] [--cursor <c>] [--json]" }),
+            new[] { "inventory --project <fwdata> [--kind templates|inflection-classes|prohibitions|glosses|alternates|whole-word-environments] [--limit <1-200>] [--cursor <c>] [--json]" }),
         new CliVerbDescriptor("Commands", "workset", "workset build",
             new[] { "workset build --project <fwdata> --hypothesis <H-n> [--max <1-5000>] [--sanity <0-1000>] [--seed <n>] [--out <words.tsv>] [--json]" }),
         new CliVerbDescriptor("Commands", "proposal compare", "proposal compare",

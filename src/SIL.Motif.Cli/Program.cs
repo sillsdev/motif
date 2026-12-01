@@ -1949,8 +1949,8 @@ try
         case "inventory":
         {
             if (positionals.Count != 0 || !flags.TryGetValue("project", out var inventoryProject) ||
-                flags.Keys.Any(flag => flag is not ("project" or "page" or "limit" or "cursor" or "json" or "autonomous")) ||
-                flags.TryGetValue("page", out var inventoryPage) && inventoryPage == "true")
+                flags.Keys.Any(flag => flag is not ("project" or "kind" or "limit" or "cursor" or "json" or "autonomous")) ||
+                flags.TryGetValue("kind", out var inventoryKind) && inventoryKind == "true")
                 return Usage(UsageLineFor("inventory"), asJson);
             int? inventoryLimit = null;
             string? inventoryCursor = null;
@@ -1967,7 +1967,7 @@ try
                 inventoryCursor = inventoryCursorText;
             }
             result = RenderCommand(InventoryQuery.Query(new InventoryRequest(inventoryProject,
-                flags.GetValueOrDefault("page"), inventoryLimit, inventoryCursor)));
+                flags.GetValueOrDefault("kind"), inventoryLimit, inventoryCursor)));
             break;
         }
 

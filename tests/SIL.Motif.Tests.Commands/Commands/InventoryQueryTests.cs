@@ -22,7 +22,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>
-/// A project built with known numbers of every kind: the summary and each page must equal them, and the summary must
+/// A project built with known numbers of every kind: the summary and each kind must equal them, and the summary must
 /// fit the 2 KB bound whatever the grammar's size.
 /// </summary>
 [Collection(LcmCacheParallelCollections.Group2)]
@@ -198,10 +198,10 @@ public sealed class InventoryQueryTests(PristineProjectFixture pristine) : IDisp
         Assert.Equal((3, 2, 1, 2), (counts.Entries, counts.Glosses, counts.GlossesOnManyEntries, counts.MostEntriesOnOneGloss));
         Assert.Equal((3, 3, 1, 1, 1), (counts.Environments, counts.ListedStemAlternates,
             counts.ListedStemAlternatesWithoutEnvironment, counts.EnvironmentsWithListedStemAlternates, counts.WholeWordEnvironments));
-        Assert.Null(read.Value.Page);
+        Assert.Null(read.Value.Listing);
         Assert.Equal(["templates", "inflection-classes", "prohibitions", "glosses", "alternates", "whole-word-environments"],
-            read.Value.Pages.Select(page => page.Name));
-        Assert.Equal([2, 3, 3, 1, 1, 1], read.Value.Pages.Select(page => page.Rows));
+            read.Value.Kinds.Select(kind => kind.Name));
+        Assert.Equal([2, 3, 3, 1, 1, 1], read.Value.Kinds.Select(kind => kind.Rows));
     }
 
     [Fact]
@@ -215,31 +215,31 @@ public sealed class InventoryQueryTests(PristineProjectFixture pristine) : IDisp
     }
 
     [Fact]
-    public void EachPageListsTheRowsBehindItsCount()
+    public void EachKindListsTheRowsBehindItsCount()
     {
         Capture();
 
-        InventoryPage Page(string name) => InventoryQuery.Query(new InventoryRequest(_path, name)).Value!.Page!;
+        InventoryListing Listing(string name) => InventoryQuery.Query(new InventoryRequest(_path, name)).Value!.Listing!;
 
-        Assert.Equal([2, 1], Page("templates").Rows.Select(row => row.Count));
-        Assert.Equal(["2 slots", "1 slots"], Page("templates").Rows.Select(row => row.Note));
-        Assert.Equal([0, 1, 2], Page("inflection-classes").Rows.Select(row => row.Count));
+        Assert.Equal([2, 1], Listing("templates").Rows.Select(row => row.Count));
+        Assert.Equal(["2 slots", "1 slots"], Listing("templates").Rows.Select(row => row.Note));
+        Assert.Equal([0, 1, 2], Listing("inflection-classes").Rows.Select(row => row.Count));
         Assert.Equal(["in a Guide section", "no Guide section", "no Guide section"],
-            Page("prohibitions").Rows.Select(row => row.Note).Order(StringComparer.Ordinal));
-        Assert.Equal([2], Page("glosses").Rows.Select(row => row.Count));
-        Assert.Equal(["/ k _"], Page("alternates").Rows.Select(row => row.Name));
-        Assert.Equal([2], Page("alternates").Rows.Select(row => row.Count));
-        Assert.Equal([0], Page("whole-word-environments").Rows.Select(row => row.Count));
-        Assert.Equal(["/ # k a _ #"], Page("whole-word-environments").Rows.Select(row => row.Name));
+            Listing("prohibitions").Rows.Select(row => row.Note).Order(StringComparer.Ordinal));
+        Assert.Equal([2], Listing("glosses").Rows.Select(row => row.Count));
+        Assert.Equal(["/ k _"], Listing("alternates").Rows.Select(row => row.Name));
+        Assert.Equal([2], Listing("alternates").Rows.Select(row => row.Count));
+        Assert.Equal([0], Listing("whole-word-environments").Rows.Select(row => row.Count));
+        Assert.Equal(["/ # k a _ #"], Listing("whole-word-environments").Rows.Select(row => row.Name));
     }
 
     [Fact]
-    public void APageWindowNamesItsNextCursorAndAnEmptyBaselineRefuses()
+    public void AKindWindowNamesItsNextCursorAndAnEmptyBaselineRefuses()
     {
         Capture();
 
-        var first = InventoryQuery.Query(new InventoryRequest(_path, "prohibitions", Limit: 2)).Value!.Page!;
-        var second = InventoryQuery.Query(new InventoryRequest(_path, "prohibitions", Limit: 2, Cursor: first.NextCursor)).Value!.Page!;
+        var first = InventoryQuery.Query(new InventoryRequest(_path, "prohibitions", Limit: 2)).Value!.Listing!;
+        var second = InventoryQuery.Query(new InventoryRequest(_path, "prohibitions", Limit: 2, Cursor: first.NextCursor)).Value!.Listing!;
 
         Assert.Equal((3, 2), (first.Total, first.Returned));
         Assert.NotNull(first.NextCursor);
@@ -247,11 +247,11 @@ public sealed class InventoryQueryTests(PristineProjectFixture pristine) : IDisp
     }
 
     [Fact]
-    public void AnUnknownPageAndABadCursorRefuseWithTheirCodes()
+    public void AnUnknownKindAndABadCursorRefuseWithTheirCodes()
     {
         Capture();
 
-        Assert.Equal(RefusalCodes.InventoryUnknownPage, InventoryQuery.Query(new InventoryRequest(_path, "everything")).Refusal!.Code);
+        Assert.Equal(RefusalCodes.InventoryUnknownKind, InventoryQuery.Query(new InventoryRequest(_path, "everything")).Refusal!.Code);
         Assert.Equal(RefusalCodes.PagingInvalid, InventoryQuery.Query(new InventoryRequest(_path, "glosses", Cursor: "!!")).Refusal!.Code);
         Assert.Equal(RefusalCodes.PagingInvalid, InventoryQuery.Query(new InventoryRequest(_path, "glosses", Limit: 0)).Refusal!.Code);
     }
