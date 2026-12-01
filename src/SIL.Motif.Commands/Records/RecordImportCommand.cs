@@ -351,7 +351,7 @@ public static partial class RecordImportCommand
             for (var length = RecordImportPaging.TextLength; length >= 1; length /= 3)
             {
                 var response = new RecordImportResponse(mode, kind, record, verdict, changes.Count, operations.Count, refusals.Count,
-                    [], [], draftName, proposalId, null, null, null, null, firstPage,
+                    [], [], Clip(draftName, length), proposalId, null, null, null, null, firstPage,
                     Tally(byField, listed, length), Tally(byKind, listed, length), Tally(byCode, listed, length));
                 if (listed == 0 || ProjectionJson.ToUtf8Bytes(response).Length <= RecordImportPaging.SummaryBytes) return response;
             }

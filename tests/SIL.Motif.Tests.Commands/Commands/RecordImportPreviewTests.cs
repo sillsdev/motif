@@ -258,6 +258,23 @@ public sealed class RecordImportPreviewTests(PristineProjectFixture pristine) : 
     }
 
     [Fact]
+    public void AVeryLongDraftNameIsClippedInTheSummaryAndASingleChangeOver32KilobytesComesBackAloneAndWhole()
+    {
+        var (project, file, _) = Fixture(senses: 2);
+        var huge = new string('x', 40_000);
+        File.WriteAllText(file, File.ReadAllText(file).Replace("zzedited", huge, StringComparison.Ordinal));
+
+        var staged = RecordImportCommand.Run(new(project, file, new string('d', 150)));
+        Assert.True(staged.Succeeded, staged.Refusal?.Message);
+        Assert.True(Encoding.UTF8.GetByteCount(ProjectionJson.Serialize(staged.Value)) <= RecordImportPaging.SummaryBytes);
+
+        var page = RecordImportCommand.Run(new(project, file, null, null, Limit: 25)).Value!;
+        Assert.Single(page.Changes!);
+        Assert.Equal(huge.Length, page.Changes![0].New!.Length);
+        Assert.True(Encoding.UTF8.GetByteCount(ProjectionJson.Serialize(page)) > RecordImportPaging.PageBytes);
+    }
+
+    [Fact]
     public void AStageThatFailsAfterItsDraftWasMadeLeavesNoDraftAndTheNameCanBeUsedAgain()
     {
         var (project, file, entry) = Fixture();

@@ -44,9 +44,6 @@ public static class RecordImportPaging
     /// <summary>The size a page of changes or file rows must stay within; a page holds fewer entries rather than shorten a value.</summary>
     public const int PageBytes = 32 * 1024;
 
-    /// <summary>The file rows of a folder import on one page when the caller gives no limit.</summary>
-    public const int RowsPerPage = PageSize;
-
     /// <summary>The refused rows the folder planner collects before the command empties them from the summary; to be removed with them.</summary>
     public const int SummaryRefusedRows = 5;
 

@@ -102,7 +102,7 @@ public static partial class RecordImportCommand
 
     private static CommandOutcome<RecordImportResponse> RunDir(RecordImportRequest request)
     {
-        if (PagingRefusal(request, RecordImportPaging.RowsPerPage) is { } paging) return CommandOutcome<RecordImportResponse>.Refused(paging);
+        if (PagingRefusal(request, RecordImportPaging.PageSize) is { } paging) return CommandOutcome<RecordImportResponse>.Refused(paging);
         if (request.Strict && request.DraftName is null)
             return Refused(RefusalCodes.RecordImportStrictNeedsDraft, FailureReason.InvalidArgument,
                 "Strict applies to staging, so it needs a Draft name.");
@@ -750,7 +750,7 @@ public static partial class RecordImportCommand
         var refusedOnly = request.RefusedOnly == true;
         var listRows = request.Rows == true || request.Cursor is not null;
         var start = request.CursorOffset();
-        var size = request.Limit ?? RecordImportPaging.RowsPerPage;
+        var size = request.Limit ?? RecordImportPaging.PageSize;
         var rowCount = refusedOnly ? plan.Count(RefusedStatus) : plan.Files.Count;
         var nextCursor = listRows ? ResultPaging.NextCursor(start, Math.Min(size, Math.Max(0, rowCount - start)), rowCount) : null;
         var counted = plan.Staged.Sum(file => file.Operations);
@@ -768,7 +768,7 @@ public static partial class RecordImportCommand
         {
             var source = refusedOnly ? plan.Files.Where(file => file.Status == RefusedStatus) : plan.Files;
             var rows = source.Skip(start).Take(size)
-                .Select(file => Row(file, 300)).ToList();
+                .Select(file => Row(file, int.MaxValue)).ToList();
             return Build([], 0, rows, plan.Review);
         }
         // Review rows, then refused rows and text, are cut until the summary fits.

@@ -68,7 +68,7 @@ public sealed class RecordImportContractTests
     [Fact]
     public void AFolderSummaryListsNoRowsAndAPageAtMostTwoHundredRows()
     {
-        Assert.Equal(25, RecordImportPaging.RowsPerPage);
+        Assert.Equal(25, RecordImportPaging.PageSize);
         Assert.Equal(32768, RecordImportPaging.PageBytes);
         var response = ReadGolden("dir-dry-run");
         var rows = response["dir"]!["firstRefused"]!.AsArray();
