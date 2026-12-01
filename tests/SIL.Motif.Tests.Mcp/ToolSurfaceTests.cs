@@ -236,8 +236,8 @@ public sealed class ToolSurfaceTests
                 "compose-merge-boundary-markers" or "compose-edit-text-notes" or
                 "compose-delete-environment" or "compose-edit-environment" or "compose-delete-exception-feature" or
                 "compose-delete-natural-class" or "compose-delete-text-segment-note" or "compose-delete-inflection-class" or
-                "compose-tag-stems-by-query" or "compose-remove-exception-feature").ToArray();
-        Assert.Equal(26, numeralEditors.Length);
+                "compose-tag-stems-by-query" or "compose-remove-exception-feature" or "compose-author-wordform").ToArray();
+        Assert.Equal(27, numeralEditors.Length);
         Assert.All(numeralEditors, command =>
         {
             Assert.Equal(CommandSurface.Released, command.Surface);
@@ -485,7 +485,6 @@ public sealed class ToolSurfaceTests
             "compose-edit-allomorph-condition",
             "order-allomorphs",
             "compose-author-text",
-            "compose-author-wordform",
             "compose-edit-analysis-decision",
         }.Order(StringComparer.Ordinal), verbs.Order(StringComparer.Ordinal));
         Assert.DoesNotContain("retire-allomorph", verbs);

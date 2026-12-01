@@ -668,7 +668,7 @@
   },
   "compose-author-wordform": {
     "title": "Author a wordform",
-    "description": "Stores one wordform by its form and writing system, the way FieldWorks does when a word is first parsed in a text, so a spelling or Disposition can be recorded for a corpus word the project lacks. Its identity and operation id come from the form and writing system alone, so the same intent composed on a scratch copy and on the project gives the same operation. A wordform the project already holds stages nothing. Only a person can Apply.",
+    "description": "Stores one wordform by its form and writing system, the way FieldWorks does when a word is first parsed in a text, so a spelling or Disposition can be recorded for a corpus word the project lacks. Its identity comes from the form and writing system alone, so replaying the same intent gives the same operation. A wordform the project already holds stages nothing.",
     "source": "Hand-written from the closed intent and composer contract.",
     "fields": {
       "draft": "Draft name.",
