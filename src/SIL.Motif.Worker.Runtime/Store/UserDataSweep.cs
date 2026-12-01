@@ -34,6 +34,8 @@ public sealed record UserDataSweepOptions
     /// <summary>The bytes the run, source and Baseline families may hold together: 5 GB.</summary>
     public long BudgetBytes { get; init; } = 5L * 1024 * 1024 * 1024;
 
+    private static readonly HashSet<string> WarnedValues = new(StringComparer.Ordinal);
+
     /// <summary>The bytes the retained Assessment source copies may hold: 3 GB.</summary>
     public long SourcesBudgetBytes { get; init; } = 3L * 1024 * 1024 * 1024;
 
@@ -48,9 +50,9 @@ public sealed record UserDataSweepOptions
     /// <summary>
     /// The options a runner uses: the defaults, with <c>MOTIF_ASSESSMENT_SOURCES_MAX_BYTES</c>,
     /// <c>MOTIF_ASSESSMENT_RUNS_MAX_BYTES</c> and <c>MOTIF_ASSESSMENT_KEEP_NEWEST</c> overriding a budget or the
-    /// floor when set to a non-negative integer.
+    /// floor when set to a non-negative integer. A value that is set but not one is warned about once and the default stays.
     /// </summary>
-    public static UserDataSweepOptions FromEnvironment(Func<string, string?>? read = null)
+    public static UserDataSweepOptions FromEnvironment(Func<string, string?>? read = null, Action<string>? warn = null)
     {
         read ??= Environment.GetEnvironmentVariable;
         var defaults = new UserDataSweepOptions();
@@ -61,9 +63,17 @@ public sealed record UserDataSweepOptions
             KeepNewest = (int)Math.Min(int.MaxValue, Read("MOTIF_ASSESSMENT_KEEP_NEWEST", defaults.KeepNewest)),
         };
 
-        long Read(string name, long fallback) =>
-            long.TryParse(read(name), System.Globalization.NumberStyles.None, CultureInfo.InvariantCulture, out var value)
-                ? value : fallback;
+        long Read(string name, long fallback)
+        {
+            var text = read(name);
+            if (string.IsNullOrWhiteSpace(text)) return fallback;
+            if (long.TryParse(text, System.Globalization.NumberStyles.None, CultureInfo.InvariantCulture, out var value))
+                return value;
+            bool first;
+            lock (WarnedValues) first = WarnedValues.Add(name + "=" + text);
+            if (first) warn?.Invoke($"warning: {name}='{text}' is not a non-negative integer; using the default {fallback}.");
+            return fallback;
+        }
     }
 
     /// <summary>The age below which an unreferenced run is left alone, because a writer may not have recorded it yet.</summary>
@@ -201,6 +211,9 @@ public sealed class UserDataSweep
             else unaccounted++;
         }
 
+        // A source whose use could not be recorded may be in use, so it counts as used just now for this sweep.
+        var touchFailed = new HashSet<string>(
+            Host.Assess.AssessmentSourceFolders.TakeTouchFailures().Select(Path.GetFullPath), PathComparer);
         var entries = new List<Entry>();
         foreach (var family in Families)
         {
@@ -210,7 +223,11 @@ public sealed class UserDataSweep
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (IsSidecar(path)) continue;
-                try { entries.Add(Describe(family, path, now)); }
+                try
+                {
+                    var described = Describe(family, path, now);
+                    entries.Add(touchFailed.Contains(Path.GetFullPath(path)) ? described with { LastWriteUtc = now } : described);
+                }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 {
                     failures.Add(path + ": " + exception.Message);

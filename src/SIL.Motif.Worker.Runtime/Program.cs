@@ -150,17 +150,24 @@ internal static class WorkerRuntime
     }
 
     /// <summary>
-    /// Sweeps the per-user data folder now when a source or run was retained since the last look, so the size caps
-    /// hold between the daily sweeps; true when a sweep ran. The daily stamp is left alone.
+    /// Sweeps the per-user data folder now when a source or run was retained since the last finished sweep and the
+    /// last attempt is at least <see cref="RetentionWatch.MinimumGap"/> old, so the size caps hold between the daily
+    /// sweeps; true when a sweep finished. The daily stamp is left alone. A sweep that throws or is cancelled leaves the
+    /// new entry unseen, so it is tried again. An over-budget state is logged only when it changes or something was removed.
     /// </summary>
     internal static bool EvictOnNewRetention(string root, KnownProjectRegistry knownProjects, RetentionWatch watch,
-        CancellationToken cancellationToken, Action<string>? report = null)
+        CancellationToken cancellationToken, Action<string>? report = null, UserDataSweepOptions? options = null)
     {
         try
         {
-            if (!watch.NewEntry(root)) return false;
-            ReportSweep(new UserDataSweep(root, knownProjects, options: UserDataSweepOptions.FromEnvironment())
-                .Sweep(cancellationToken), "retention sweep", report);
+            if (!watch.Due(root)) return false;
+            var result = new UserDataSweep(root, knownProjects,
+                options: options ?? UserDataSweepOptions.FromEnvironment(warn: report)).Sweep(cancellationToken);
+            watch.Completed();
+            var state = OverBudgetState(result);
+            var removed = result.RunsRemoved + result.SourcesRemoved + result.BaselinesRemoved > 0;
+            if (removed || state != watch.LastReported) ReportSweep(result, "retention sweep", report);
+            watch.LastReported = state;
             return true;
         }
         catch (OperationCanceledException) { return false; }
@@ -171,10 +178,20 @@ internal static class WorkerRuntime
         }
     }
 
+    // The over-budget families and the reasons the kept entries stay, in one comparable string.
+    private static string OverBudgetState(UserDataSweepResult result) => result.OverBudget is not { Count: > 0 } families
+        ? "" : string.Join(",", families) + "|" +
+        string.Join(",", (result.Kept ?? new Dictionary<string, int>()).Keys.Where(key => key != "withinBudget"));
+
+    private static string KeptReasons(UserDataSweepResult result) => string.Join(", ",
+        (result.Kept ?? new Dictionary<string, int>()).Where(pair => pair.Key != "withinBudget")
+            .Select(pair => pair.Key + " " + pair.Value));
+
     private static void ReportSweep(UserDataSweepResult result, string label, Action<string>? report)
     {
         var over = result.OverBudget is { Count: > 0 } families
-            ? "; over budget (referenced or newest kept): " + string.Join(", ", families) : "";
+            ? "; still over budget after the sweep: " + string.Join(", ", families) + " (kept: " + KeptReasons(result) + ")"
+            : "";
         report?.Invoke($"{label}: removed {result.RunsRemoved} runs, {result.SourcesRemoved} sources, " +
             $"{result.BaselinesRemoved} baselines ({result.BytesRemoved} bytes); kept {result.BytesKept} bytes{over}.");
     }
@@ -274,7 +291,7 @@ internal static class WorkerRuntime
         {
             var stamp = Path.Combine(root, "user-data-sweep-stamp");
             if (File.Exists(stamp) && DateTime.UtcNow - File.GetLastWriteTimeUtc(stamp) < UserDataSweepInterval) return false;
-            var result = new UserDataSweep(root, knownProjects, options: UserDataSweepOptions.FromEnvironment())
+            var result = new UserDataSweep(root, knownProjects, options: UserDataSweepOptions.FromEnvironment(warn: report))
                 .Sweep(cancellationToken);
             File.WriteAllText(stamp, DateTime.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
             ReportSweep(result, "user data sweep", report);

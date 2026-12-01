@@ -528,13 +528,145 @@ public sealed class UserDataSweepTests : IDisposable
     [Fact]
     public void ANewlyRetainedCopyIsNoticedOnceAndTheFirstLookOnlySeeds()
     {
-        var watch = new RetentionWatch();
+        var watch = new RetentionWatch(new Clock());
         Source('d', 1, 10);
-        Assert.False(watch.NewEntry(Data));
-        Assert.False(watch.NewEntry(Data));
+        Assert.False(watch.Due(Data));
+        Assert.False(watch.Due(Data));
         Source('e', 0, 10);
-        Assert.True(watch.NewEntry(Data));
-        Assert.False(watch.NewEntry(Data));
+        Assert.True(watch.Due(Data));
+        watch.Completed();
+        Assert.False(watch.Due(Data));
+    }
+
+    [Fact]
+    public void WatchSweepsAreAtLeastTheMinimumGapApart()
+    {
+        var clock = new Clock();
+        var watch = new RetentionWatch(clock);
+        Source('1', 1, 10);
+        Assert.False(watch.Due(Data));
+        Source('2', 1, 10);
+        Assert.True(watch.Due(Data));
+        watch.Completed();
+        Source('3', 1, 10);
+        clock.Now += TimeSpan.FromMinutes(14);
+        Assert.False(watch.Due(Data));
+        clock.Now += TimeSpan.FromMinutes(2);
+        Assert.True(watch.Due(Data));
+    }
+
+    [Fact]
+    public void ASweepThatDidNotFinishLeavesTheNewEntryToBeTriedAgain()
+    {
+        var clock = new Clock();
+        var watch = new RetentionWatch(clock);
+        Source('1', 1, 10);
+        watch.Due(Data);
+        Source('2', 1, 10);
+        Assert.True(watch.Due(Data));
+        clock.Now += RetentionWatch.MinimumGap;
+
+        // The sweep is cancelled, so nothing marks the entry seen.
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        Assert.False(SIL.Motif.Worker.WorkerRuntime.EvictOnNewRetention(Data, _registry, watch, cancelled.Token));
+        clock.Now += RetentionWatch.MinimumGap;
+        Assert.True(SIL.Motif.Worker.WorkerRuntime.EvictOnNewRetention(Data, _registry, watch, CancellationToken.None));
+        Assert.False(watch.Due(Data));
+    }
+
+    [Fact]
+    public void AnOverBudgetStateIsLoggedWithItsReasonsOnlyWhenItChanges()
+    {
+        var clock = new Clock();
+        var watch = new RetentionWatch(clock);
+        var kept = Source('a', 9, 4000);
+        AddLiveProject("live", "run-referenced-0001", baselineDigest: new string('a', 64));
+        var options = new UserDataSweepOptions { SourcesBudgetBytes = 1, KeepNewest = 0 };
+        var log = new List<string>();
+        watch.Due(Data);
+
+        Source('b', 9, 4000);
+        clock.Now += RetentionWatch.MinimumGap;
+        Assert.True(SIL.Motif.Worker.WorkerRuntime.EvictOnNewRetention(Data, _registry, watch, CancellationToken.None, log.Add, options));
+        Assert.Single(log);
+        Assert.Contains("still over budget after the sweep: assessment-sources", log[0]);
+        Assert.Contains("referenced 1", log[0]);
+
+        // An unreferenced arrival that goes the same way leaves the state as it was; nothing new is logged.
+        var gone = Source('c', 9, 4000);
+        clock.Now += RetentionWatch.MinimumGap;
+        Assert.True(SIL.Motif.Worker.WorkerRuntime.EvictOnNewRetention(Data, _registry, watch, CancellationToken.None, log.Add, options));
+        Assert.Equal(2, log.Count);
+        Assert.Contains("removed 0 runs, 1 sources", log[1]);
+        Assert.False(Directory.Exists(gone));
+        Assert.True(Directory.Exists(kept));
+
+        // A recent arrival adds a reason, which is a new state; a second one only changes a count.
+        Fresh(Source('d', 0, 10));
+        clock.Now += RetentionWatch.MinimumGap;
+        Assert.True(SIL.Motif.Worker.WorkerRuntime.EvictOnNewRetention(Data, _registry, watch, CancellationToken.None, log.Add, options));
+        Assert.Equal(3, log.Count);
+        Assert.True(log[2].Contains("recent 1"), log[2]);
+        Fresh(Source('e', 0, 10));
+        clock.Now += RetentionWatch.MinimumGap;
+        Assert.True(SIL.Motif.Worker.WorkerRuntime.EvictOnNewRetention(Data, _registry, watch, CancellationToken.None, log.Add, options));
+        Assert.Equal(3, log.Count);
+    }
+
+    [Fact]
+    public void ASourceWhoseUseCouldNotBeRecordedIsKeptForThatSweepAndLoggedOnce()
+    {
+        var folder = Source('f', 30, 4000);
+        var other = Source('g', 30, 4000);
+        AssessmentSourceFolders.TakeTouchFailures();
+        var original = Console.Error;
+        var captured = new StringWriter();
+        Console.SetError(captured);
+        try
+        {
+            Assert.False(AssessmentSourceFolders.Touch(folder, (_, _) => throw new IOException("sharing violation")));
+            Assert.False(AssessmentSourceFolders.Touch(folder, (_, _) => throw new IOException("sharing violation")));
+        }
+        finally { Console.SetError(original); }
+        Assert.Equal(1, captured.ToString().Split("could not record a use").Length - 1);
+
+        var result = Sweep(new UserDataSweepOptions { SourcesBudgetBytes = 1, KeepNewest = 0 });
+
+        Assert.True(Directory.Exists(folder));
+        Assert.False(Directory.Exists(other));
+        Assert.Equal(1, result.SourcesRemoved);
+        // The failure was for one sweep only.
+        Age(folder, 30);
+        Assert.Equal(1, Sweep(new UserDataSweepOptions { SourcesBudgetBytes = 1, KeepNewest = 0 }).SourcesRemoved);
+    }
+
+    [Fact]
+    public void ABadEnvironmentValueIsWarnedAboutOnceAndTheDefaultStays()
+    {
+        var warnings = new List<string>();
+        string? Read(string name) => name == "MOTIF_ASSESSMENT_RUNS_MAX_BYTES" ? "12x-warn" : null;
+
+        var first = UserDataSweepOptions.FromEnvironment(Read, warnings.Add);
+        UserDataSweepOptions.FromEnvironment(Read, warnings.Add);
+
+        Assert.Equal(1L << 30, first.RunsBudgetBytes);
+        var warning = Assert.Single(warnings);
+        Assert.Contains("MOTIF_ASSESSMENT_RUNS_MAX_BYTES", warning);
+        Assert.Contains("12x-warn", warning);
+    }
+
+    // The sweeps in these tests read the real clock, so a recent copy is stamped with the real time.
+    private static void Fresh(string folder)
+    {
+        foreach (var file in Directory.EnumerateFiles(folder)) File.SetLastWriteTimeUtc(file, DateTime.UtcNow);
+        Directory.SetLastWriteTimeUtc(folder, DateTime.UtcNow);
+    }
+
+    private sealed class Clock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = new(2026, 6, 1, 0, 0, 0, TimeSpan.Zero);
+        public override DateTimeOffset GetUtcNow() => Now;
     }
 
     // A retained source folder named by its digest, aged by whole days, holding the given number of bytes.
