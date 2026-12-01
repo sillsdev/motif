@@ -558,6 +558,7 @@ public static partial class ProposalCommands
                     var step = steps[index];
                     Guid? editedHere = null;
                     (string Composer, string Identity)? identityHere = null;
+                    Action? undoCancel = null;
                     try
                     {
                         var placementResolved = step.Authored is { } ruleInput && step.ResolvePlacementLabels &&
@@ -633,6 +634,23 @@ public static partial class ProposalCommands
                             // A removed new-object member cancels its pending addition, keeping one write to its slot.
                             creationMemberRemovals = operations.Where(operation =>
                                 operation.Kind == PhNCSegmentsSegmentsOperationKinds.RemoveRefSegments).ToArray();
+                            // A step that fails after this point gives back every share of state it changed.
+                            var priorRetained = retained;
+                            var priorValidated = validated.ToList();
+                            var priorStaged = staged;
+                            var priorSlots = slotIndex;
+                            var newlyCancelled = cancelled.Where(id => !cancelledCreationMembers.Contains(id)).ToArray();
+                            var newlyReplaced = cancelled.Where(id => !replacedSet.Contains(id)).ToArray();
+                            undoCancel = () =>
+                            {
+                                retained = priorRetained;
+                                validated.Clear();
+                                validated.AddRange(priorValidated);
+                                staged = priorStaged;
+                                slotIndex = priorSlots;
+                                foreach (var id in newlyCancelled) cancelledCreationMembers.Remove(id);
+                                foreach (var id in newlyReplaced) replacedSet.Remove(id);
+                            };
                             cancelledCreationMembers.UnionWith(cancelled);
                             replacedSet.UnionWith(cancelled);
                             retained = retained.Where(operation => !cancelled.Contains(operation.OperationId.Value)).ToArray();
@@ -688,6 +706,7 @@ public static partial class ProposalCommands
                     {
                         // A refused item is reported with the others; later items see the state without it.
                         if (!describeBatchFailure && step.ExpandedFrom is null) throw new ComposeStepException(index, exception);
+                        undoCancel?.Invoke();
                         if (editedHere is { } editedGuid) editedNaturalClasses.Remove(editedGuid);
                         if (identityHere is { } failedIdentity) batchIdentities.Remove(failedIdentity);
                         expansionFailures.Add(new ComposeStepException(index, exception));
@@ -823,9 +842,9 @@ public static partial class ProposalCommands
                 : $"{lines.Length} {(allExpanded ? "forEach targets were" : "intents were")} refused" +
                   (shown.Length < lines.Length ? $"; the first {shown.Length}:" : ":") +
                   string.Concat(shown.Select(line => Environment.NewLine + "  " + line)) +
-                  (shown.Length < lines.Length ? Environment.NewLine + "  Every refused intent is in detail.items of the --json failure." : "") +
+                  (shown.Length < lines.Length ? Environment.NewLine + "  Every refused intent is listed in items (detail.items of a --json failure)." : "") +
                   (items.Any(item => item.AfterFailedItem == true)
-                      ? Environment.NewLine + "  Each intent was checked with the refused ones skipped, so a later refusal can follow from an earlier one (afterFailedItem in detail.items)."
+                      ? Environment.NewLine + "  Each intent was checked with the refused ones skipped, so a later refusal may follow from an earlier one (afterFailedItem in items)."
                       : "");
             return CommandOutcome<ComposedOperationsResponse[]>.Refused(new Refusal(failure.Code, failure.Reason,
                 message + (validateOnly ? " Nothing was changed (validate only)." : " Nothing in this batch was added."), failure.Facts));

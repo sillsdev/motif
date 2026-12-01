@@ -333,7 +333,7 @@ public static partial class ProposalCommands
             : $"{ordered.Length} problems found before any intent ran; the first {Math.Min(ordered.Length, RefusedItemsInMessage)}:" +
               string.Concat(ordered.Take(RefusedItemsInMessage).Select(problem =>
                   $"{Environment.NewLine}  {problem.Message} [field: {problem.Field}]")) +
-              (ordered.Length > RefusedItemsInMessage ? $"{Environment.NewLine}  Every problem is in detail.items of the --json failure." : "");
+              (ordered.Length > RefusedItemsInMessage ? $"{Environment.NewLine}  Every problem is listed in items (detail.items of a --json failure)." : "");
     }
 
     /// <summary>One refused batch item: its index, composer, refusal code and reason.</summary>

@@ -1410,7 +1410,7 @@ internal static class AgentTools
             ("draft", Schema.String("Draft name from motif_start_proposal."), true),
             ("intents", Schema.Array("Semantic composer intents for one Draft. Referenced entity ids must come from earlier completed calls or batches; declare operation ordering and dependencies in the intents.",
                 item), true),
-            ("validate", Schema.Boolean("Compose every intent and report every refusal without saving anything; the Draft is left as it was."), false),
+            ("validate", Schema.Boolean("Use only to check a batch before staging it: set validate: true to compose every intent and list every refusal in facts.items without saving anything; otherwise omit it and the batch is staged."), false),
             ("project", Schema.String("Known project name or recorded .fwdata path."), true));
     }
 
@@ -1516,7 +1516,7 @@ internal static class AgentTools
         return ToolOutcome.From(ProposalCommands.ComposeBatch(new(context.ProjectPath, context.ProductVersion,
                 arguments.Required("draft"), arguments.IntentJson("intents"), null, arguments.Flag("validate"))),
             result => result.Validated == true
-                ? $"Validated {result.Intents.Count} intents: all compose cleanly and nothing was saved. Run again without validate to stage them."
+                ? $"Validated {result.IntentTotal ?? result.Intents.Count} intents: all compose cleanly and nothing was saved. Run again without validate to stage them."
                 : $"Draft now has {result.OperationCount} changes from {result.IntentTotal ?? result.Intents.Count} intents; " +
                 "every operation is listed. " + AdvisoryNote(result) +
                 "Dry Run the Draft, then Finalize for a person to Apply.");

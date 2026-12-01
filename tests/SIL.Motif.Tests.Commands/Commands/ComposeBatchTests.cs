@@ -689,6 +689,61 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void TheItemsListIsCappedOnTheComposerPathToo()
+    {
+        using var cache = pristine.NewScratch();
+        var path = cache.ProjectId.Path;
+        cache.Dispose();
+        var phoneme = StartDraft(path, "capped-composer");
+        var intents = new List<(string Verb, object Intent)>
+        {
+            ("compose-author-natural-class", new { name = "vowels", abbreviation = "V", members = new[] { phoneme } }),
+        };
+        for (var index = 0; index < 1002; index++)
+            intents.Add(("compose-author-natural-class", new { name = "again", abbreviation = "V", members = new[] { phoneme } }));
+
+        var refused = ProposalCommands.ComposeBatch(new(path, Version, "capped-composer", BatchJson([.. intents])));
+
+        Assert.False(refused.Succeeded);
+        Assert.Equal(1000, JsonDocument.Parse(refused.Refusal!.Facts["items"]).RootElement.GetArrayLength());
+        Assert.Equal("1002", refused.Refusal.Facts["itemCount"]);
+        Assert.Equal("2", refused.Refusal.Facts["itemsOmitted"]);
+        Assert.Contains("the first 3", refused.Refusal.Message);
+    }
+
+    [Fact]
+    public void ARefusedItemBesideAnEditOfADraftCreatedClassLeavesTheEditAndLaterItemsUnaffected()
+    {
+        using var cache = pristine.NewScratch();
+        var path = cache.ProjectId.Path;
+        cache.Dispose();
+        StartDraft(path, "rollback");
+        var created = ProposalCommands.ComposeBatch(new(path, Version, "rollback", Raw(
+            "{\"verb\": \"compose-author-phoneme\", \"as\": \"pa\", \"intent\": {\"name\": \"qa\", \"representations\": [\"qa\"]}}",
+            "{\"verb\": \"compose-author-phoneme\", \"as\": \"pb\", \"intent\": {\"name\": \"qb\", \"representations\": [\"qb\"]}}",
+            "{\"verb\": \"compose-author-natural-class\", \"as\": \"nc\", \"intent\": {\"name\": \"qs\", \"abbreviation\": \"QS\", \"members\": [\"@pa\", \"@pb\"]}}")));
+        Assert.True(created.Succeeded, created.Refusal?.Message);
+        var classId = created.Value!.Intents[2].CreatedObjects.First(item => item.Kind.Contains("NaturalClass", StringComparison.OrdinalIgnoreCase)).Id;
+        var aId = created.Value.Intents[0].CreatedObjects.First().Id;
+        var bId = created.Value.Intents[1].CreatedObjects.First().Id;
+        var before = ReadDraft(path, "rollback").Operations.Count;
+
+        var batch = ProposalCommands.ComposeBatch(new(path, Version, "rollback", Raw(
+            "{\"verb\": \"compose-edit-natural-class\", \"intent\": {\"target\": \"" + classId + "\", \"expectedMembers\": [\"" + aId + "\", \"" + bId + "\"], \"members\": [\"" + aId + "\"]}}",
+            "{\"verb\": \"compose-author-natural-class\", \"intent\": {\"name\": \"dup\", \"abbreviation\": \"QS\", \"members\": [\"" + aId + "\"]}}",
+            "{\"verb\": \"compose-author-natural-class\", \"intent\": {\"name\": \"fine\", \"abbreviation\": \"FN\", \"members\": [\"" + aId + "\"]}}")));
+
+        Assert.False(batch.Succeeded);
+        Assert.Equal([1], JsonDocument.Parse(batch.Refusal!.Facts["items"]).RootElement.EnumerateArray()
+            .Select(item => item.GetProperty("index").GetInt32()));
+        Assert.Equal(before, ReadDraft(path, "rollback").Operations.Count);
+        var validated = ProposalCommands.ComposeBatch(new(path, Version, "rollback", Raw(
+            "{\"verb\": \"compose-edit-natural-class\", \"intent\": {\"target\": \"" + classId + "\", \"expectedMembers\": [\"" + aId + "\", \"" + bId + "\"], \"members\": [\"" + aId + "\"]}}",
+            "{\"verb\": \"compose-author-natural-class\", \"intent\": {\"name\": \"fine\", \"abbreviation\": \"FN\", \"members\": [\"" + aId + "\"]}}"), null, true));
+        Assert.True(validated.Succeeded, validated.Refusal?.Message);
+    }
+
+    [Fact]
     public void AFailedBatchLeavesNoEmptyDraftBehindAndTheNextNewDraftSucceeds()
     {
         using var cache = pristine.NewScratch();
