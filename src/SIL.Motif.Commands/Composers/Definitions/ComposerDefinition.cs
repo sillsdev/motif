@@ -44,6 +44,12 @@ internal abstract class ComposerDefinition<TIntent> : IComposerDefinition
     /// <summary>Existing objects the change affects, reported for review; null when it reports none.</summary>
     public virtual IReadOnlyList<ComposedRelatedObject>? RelatedObjects(LcmCache cache, TIntent intent) => null;
 
+    /// <summary>The one Rationale for the whole Draft, or null when the composer leaves it to the author.</summary>
+    public virtual string? DraftRationale(TIntent intent) => null;
+
+    /// <summary>Whether this composer overrides <see cref="DraftRationale(TIntent)"/>.</summary>
+    public virtual bool WritesDraftRationale => false;
+
     /// <summary>Checks the additions against the operations already staged; the default accepts them.</summary>
     public virtual void ValidateAppend(
         IReadOnlyList<OperationEnvelope> staged, TIntent intent, IReadOnlyList<OperationEnvelope> additions)
@@ -53,6 +59,10 @@ internal abstract class ComposerDefinition<TIntent> : IComposerDefinition
     IntentShape? IComposerDefinition.Shape => Shape;
 
     ComposerExposure? IComposerDefinition.Exposure => Exposure;
+
+    bool IComposerDefinition.WritesDraftRationale => WritesDraftRationale;
+
+    string? IComposerDefinition.DraftRationale(JsonElement authored) => DraftRationale(Parse(authored));
 
     bool IComposerDefinition.CanReplacePrevious => Replaces is not null;
 

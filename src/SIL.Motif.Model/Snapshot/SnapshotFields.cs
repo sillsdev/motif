@@ -76,11 +76,21 @@ public static partial class SnapshotFields
     /// <summary>Whether one wordform exists in the project and the form it was authored with; never the whole inventory.</summary>
     public const string LangProjectWordforms = "analysis/langProject/wordforms";
 
+    /// <summary>One wordform's spelling in each writing system; never the rest of the wordform.</summary>
+    public const string WfiWordformForm = "analysis/wfiWordform/form";
+
     /// <summary>One Text's identity, name, paragraph, segment and occurrence bindings; never every Text.</summary>
     public const string LangProjectTexts = "texts/langProject/texts";
 
     /// <summary>The class (word-forming or punctuation) of the named characters in one writing system, as its LDML character sets and Unicode give it; never the rest of the writing system.</summary>
     public const string LangProjectWritingSystemCharacterClass = "writingSystems/langProject/characterClass";
+
+    /// <summary>Whether one writing system is among the project's vernacular writing systems; never the rest of the list.</summary>
+    public const string LangProjectWritingSystemVernacular = "writingSystems/langProject/vernacular";
+
+    /// <summary>Which vernacular writing system is first in the project's current vernacular list, the default the parser reads; never the rest of the list.</summary>
+    public const string LangProjectWritingSystemDefaultVernacular = "writingSystems/langProject/defaultVernacular";
+
     /// <summary>One Segment's ordered Notes: each Note's identity and its text per writing system.</summary>
     public const string TextSegmentNotes = "texts/segment/notes";
 
