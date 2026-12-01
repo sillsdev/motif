@@ -357,7 +357,7 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
         return new("[zzitem](/objects/" + id + "){.name guid=" + id + "}");
     }
 
-    /// <summary>A file with one change that applies and one that the import refuses.</summary>
+    // One change applies and one is refused.
     private string WriteHalfRefused(Seed seed, string name)
     {
         var loader = new FwDataProjectLoader();

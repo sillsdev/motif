@@ -67,10 +67,7 @@ public static partial class RecordImportCommand
         return files.Count == 0 ? null : files;
     }
 
-    /// <summary>
-    /// True when every operation the Proposal runs is one this import staged, unedited: the Draft was not given other
-    /// operations and none of the import's was removed or amended, so each file's edits are exactly what the file said.
-    /// </summary>
+    /// <summary>True when the Proposal runs exactly the operations this import staged, unedited.</summary>
     private static bool RanOnlyItsOwnOperations(JsonElement composer, JsonElement input, Proposal envelope)
     {
         if (Text(input, "operationsDigest") is not { } digest ||
