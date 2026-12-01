@@ -1,5 +1,7 @@
 # Unreleased
 
+- `guide check --claims [--approved <file>]` tests `motif-claim` blocks and sorts each claim's words into fits, fits unverified, does not fit, unknown predicted and unknown; `guide add` and `guide edit` accept `motif-claim` blocks beside `motif-query` and `motif-show` and still refuse other fences (Part of #394, S4).
+
 ## Breaking for MCP and CLI clients
 
 The Grammar Design Records list is now the Grammar Guide, and its commands are renamed with no aliases. Update scripts, agent prompts and MCP profiles.

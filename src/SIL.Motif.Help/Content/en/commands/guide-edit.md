@@ -16,7 +16,7 @@ An unchanged paragraph keeps its identity; a changed one is replaced in place, a
 
 A Proposal whose operations are all Guide-section edits or text-segment Notes has no word to lose: Autonomous Apply does not ask for a green Trial gate for it (see `motif help autonomous`). Dry Run still shows every field changed.
 
-Fenced code blocks, including `motif-query` and `motif-show` blocks, cannot be added or changed with this command: a new block is added in FieldWorks, and a file that adds one is refused with nothing staged.
+A fenced block tagged `motif-query`, `motif-claim` or `motif-show` can be added or changed with this command (ADR 0005 D2); it is kept as the lines of the block. Any other fenced code block is refused (`guide.markdown-invalid`) with nothing staged.
 
 An interlinear example is a fenced div, not a code block, so this command stages it: `::: {.interlinear}`, then the lines `word:`, `morphemes:`, `gloss:` and optionally `translation:`, then `:::`. Write the word and morphemes lines as `[text]{.v}` so they are in the vernacular writing system; the gloss and translation are analysis text. The project keeps the lines as plain paragraphs, and `guide show` folds them back into the block. `guide check` reports morphemes the lexicon lacks and lines whose tokens do not pair up.
 

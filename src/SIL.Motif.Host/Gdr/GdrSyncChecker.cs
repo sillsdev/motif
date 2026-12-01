@@ -34,6 +34,17 @@ public sealed record GdrLedgerLink(string HypothesisId, string GdrId, string? Se
 /// <param name="Diagnostics">What the parser reported about this block.</param>
 public sealed record GdrQueryBlockSource(string Gdr, string? Section, GuideQueryDefinition? Query, IReadOnlyList<GuideBlockDiagnostic> Diagnostics);
 
+/// <summary>One <c>motif-claim</c> block of the Guide with the words its section lists under Examples and Exceptions.</summary>
+/// <param name="Gdr">The <c>GDR-n</c> of the record.</param>
+/// <param name="Section">The heading it sits under; null before the first heading.</param>
+/// <param name="Claim">The block.</param>
+/// <param name="Words">The <c>motif-query</c> block its <c>words</c> key names, in the same section; null when there is none.</param>
+/// <param name="Diagnostics">What the parser reported about this block.</param>
+/// <param name="Examples">The vernacular words under the record's Examples headings.</param>
+/// <param name="Exceptions">The vernacular words under the record's Exceptions headings.</param>
+public sealed record GdrClaimSource(string Gdr, string? Section, GuideClaimDefinition Claim, GuideQueryDefinition? Words,
+    IReadOnlyList<GuideBlockDiagnostic> Diagnostics, IReadOnlyList<string> Examples, IReadOnlyList<string> Exceptions);
+
 /// <summary>
 /// The Guide check (ADR 0005). One pass over the grammar's rules and affix processes, one over the records' paragraphs
 /// and runs, one batched read of example words: O(rules + sections + examples). It never opens a unit of work and never parses.
@@ -64,9 +75,38 @@ public static class GdrSyncChecker
                 var place = section.Title.Length == 0 ? null : section.Title;
                 foreach (var query in blocks.Queries)
                     sources.Add(new GdrQueryBlockSource(section.Gdr, place, query, [.. blocks.Diagnostics.Where(d => d.Span == query.Span)]));
-                var orphans = blocks.Diagnostics.Where(d => !blocks.Queries.Any(query => query.Span == d.Span)).ToArray();
+                var orphans = blocks.Diagnostics.Where(d => !blocks.Queries.Any(query => query.Span == d.Span) && !blocks.Claims.Any(claim => claim.Span == d.Span)).ToArray();
                 if (orphans.Length > 0) sources.Add(new GdrQueryBlockSource(section.Gdr, place, null, orphans));
             }
+        return sources;
+    }
+
+    /// <summary>
+    /// The <c>motif-claim</c> blocks of every section, in Guide order, each with the block parser's problems and the words its record lists
+    /// under Examples and Exceptions. It reads text only: nothing is run.
+    /// </summary>
+    public static IReadOnlyList<GdrClaimSource> ReadClaimBlocks(LcmCache cache)
+    {
+        ArgumentNullException.ThrowIfNull(cache);
+        var vernacular = cache.ServiceLocator.WritingSystems.VernacularWritingSystems.Select(ws => ws.Handle).ToHashSet();
+        var sources = new List<GdrClaimSource>();
+        foreach (var record in GdrReader.ReadStructure(cache))
+        {
+            var sections = Sections(record, vernacular).ToList();
+            string[] WordsUnder(string heading) => [.. sections.Where(section => Normal(section.Title).StartsWith(heading, StringComparison.Ordinal))
+                .SelectMany(section => section.Paragraphs).SelectMany(paragraph => paragraph.Words).Distinct(StringComparer.Ordinal)];
+            var examples = WordsUnder("examples");
+            var exceptions = WordsUnder("exceptions");
+            foreach (var section in sections)
+            {
+                if (!section.Texts.Any(text => text.Contains("```", StringComparison.Ordinal))) continue;
+                var blocks = GuideQueryBlocks.Parse(string.Join("\n", section.Texts));
+                var place = section.Title.Length == 0 ? null : section.Title;
+                foreach (var claim in blocks.Claims)
+                    sources.Add(new GdrClaimSource(section.Gdr, place, claim, blocks.Queries.FirstOrDefault(query => query.Id == claim.Words),
+                        [.. blocks.Diagnostics.Where(d => d.Span == claim.Span)], examples, exceptions));
+            }
+        }
         return sources;
     }
 
@@ -306,6 +346,7 @@ public static class GdrSyncChecker
     {
         var title = "";
         var expectation = Expectation.None;
+        var exceptions = false;
         var current = new List<Paragraph>();
         var texts = new List<string>();
         var started = false;
@@ -323,6 +364,7 @@ public static class GdrSyncChecker
                 var key = Normal(title);
                 expectation = key.StartsWith("examples", StringComparison.Ordinal) ? Expectation.Parses
                     : NegativeHeadings.Contains(key) ? Expectation.DoesNotParse : Expectation.None;
+                exceptions = key.StartsWith("exceptions", StringComparison.Ordinal);
                 current = [];
                 texts = [];
                 started = true;
@@ -331,7 +373,7 @@ public static class GdrSyncChecker
             texts.Add(paragraph.Contents.Text ?? "");
             var morphemeLine = (paragraph.Contents.Text ?? "").StartsWith("morphemes:", StringComparison.OrdinalIgnoreCase) &&
                 texts.Count > 1 && texts[^2].StartsWith("word:", StringComparison.OrdinalIgnoreCase);
-            current.Add(Read(paragraph.Contents, vernacular, expectation != Expectation.None && !morphemeLine));
+            current.Add(Read(paragraph.Contents, vernacular, (expectation != Expectation.None || exceptions) && !morphemeLine));
         }
         if (started || current.Count > 0) yield return new Section(record.Label, title, expectation, current, texts);
     }

@@ -20,4 +20,7 @@ public static class GdrTemplate
 
     /// <summary>The info string that tags a display directive block.</summary>
     public const string ShowBlockTag = "motif-show";
+
+    /// <summary>The info string that tags a claim block.</summary>
+    public const string ClaimBlockTag = "motif-claim";
 }

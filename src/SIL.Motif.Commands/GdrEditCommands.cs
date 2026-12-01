@@ -384,7 +384,7 @@ public static class GdrEditCommands
             return CommandOutcome<GdrEditResponse>.Refused(new Refusal(RefusalCodes.GdrMarkdownInvalid, FailureReason.InvalidArgument,
                 "The Markdown cannot be read, so nothing was staged: " + string.Join(" ", read.Errors) +
                 (read.Errors.Any(error => error.Contains("code block", StringComparison.OrdinalIgnoreCase))
-                    ? " Only motif-query and motif-show blocks may be fenced; other code blocks are not kept in a Guide."
+                    ? " Only motif-query, motif-claim and motif-show blocks may be fenced; other code blocks are not kept in a Guide."
                     : "")));
         var draftName = string.IsNullOrWhiteSpace(draft) ? null : draft.Trim();
         var stylesCreated = new List<string>();

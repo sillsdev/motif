@@ -347,6 +347,38 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void AClaimBlockIsStoredLikeAQueryBlockAndTheBlockParserReadsItBack()
+    {
+        var path = ProjectWithGdrs(HeadingStyles);
+        var blocks = "### Evidence\n\n```motif-query\nid: forms\ntitle: Forms\nrun: motif query corpus forms --corpus w.tsv --grammar g.fwdata forms where 'form ~ \"a\"'\n```\n\n" +
+            "```motif-claim\nid: a-words\nsays: Words with a take it.\nwords: forms\nexpect: morph(text:a)\n```";
+
+        var staged = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", blocks));
+
+        Assert.True(staged.Succeeded, staged.Refusal?.Message);
+        var texts = StagedTexts(path, "GDR-2", staged.Value!);
+        Assert.Contains("```motif-claim", texts);
+        var found = SIL.Motif.Contract.Gdr.GuideQueryBlocks.Parse(string.Join("\n", texts));
+        Assert.Equal("a-words", Assert.Single(found.Claims).Id);
+        Assert.Empty(found.Diagnostics);
+    }
+
+    [Fact]
+    public void AnOtherFenceIsRefusedByGuideAddAndByGuideEditWithNothingStaged()
+    {
+        var path = ProjectWithGdrs(HeadingStyles);
+        const string body = "### How it works\n\n```motif-claim\nid: a\nsays: s\nwords: w\nexpect: morph(text:a)\n```\n\n```text\nnot a block kind\n```\n";
+
+        var added = GdrAddCommands.Add(new GdrAddRequest(path, "Plural", Markdown: body, WritingSystem: "en"));
+        var edited = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", body));
+
+        Assert.Equal(RefusalCodes.GdrMarkdownInvalid, added.Refusal!.Code);
+        Assert.Equal(RefusalCodes.GdrMarkdownInvalid, edited.Refusal!.Code);
+        Assert.Contains("Only motif-query, motif-claim and motif-show blocks may be fenced", edited.Refusal.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("setParagraphs", PendingJson(path), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AMalformedBlockIsKeptAsPlainTextWithAWarningAndTamilProseAroundABlockSurvives()
     {
         var path = ProjectWithGdrs();

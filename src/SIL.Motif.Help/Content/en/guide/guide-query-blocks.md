@@ -18,6 +18,10 @@ expect: >=1
 
 `expect:` is optional. It says how many rows the block should give. Use a number, a range such as `100..150`, or a bound such as `>=1`. A block is refused if its `run:` line would change something or names a file outside the project folder.
 
+## Claim blocks
+
+A fenced `motif-claim` block states a rule the corpus can answer: `id`, `says`, `words` (the id of a `motif-query` block of the same section), `expect` (a query predicate over a word's readings), optional `never` (forms that must not fit) and `support` (default 20). `motif guide check --claims` sorts the words into fits, fits unverified, does not fit, unknown predicted and unknown; see `motif help guide check`. `guide add` and `guide edit` accept `motif-query`, `motif-claim` and `motif-show` blocks and refuse any other fence.
+
 ## Use a block in the window
 
 On **Grammar Guide**, a block shows **Run**, **Edit Query** and **Save Table**. Choose **Run** to run the query. **Edit Query** lets you change the text of the block, then **Save Query** keeps it with your pending changes. **Save Table** stages a small copy of the result as ordinary FieldWorks paragraphs after the block, so a linguist who opens the project in FieldWorks sees the table. Nothing reaches FieldWorks until you apply it.
