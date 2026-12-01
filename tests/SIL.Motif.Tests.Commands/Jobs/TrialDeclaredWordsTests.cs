@@ -41,6 +41,17 @@ public sealed class TrialDeclaredWordsTests : IDisposable
     }
 
     [Fact]
+    public void SuppliedBaselineAssessmentsThatDoNotHoldADeclaredWordRefuseTheTrial()
+    {
+        var request = new EnqueueTrialRequest(_project.FwDataPath, "1.0", "proposal/x", Words: [SeededProject.FirstForm],
+            BaselineAssessmentIds: ["missing-assessment"]) { ExpectedLosses = ["declaredgamma"] };
+        var refused = TrialBaselines.UnmeasuredDeclared(request);
+        Assert.Equal(SIL.Motif.Contract.Commands.RefusalCodes.JobInvalidWords, refused!.Code);
+        Assert.Contains("declaredgamma", refused.Message);
+        Assert.Null(TrialBaselines.UnmeasuredDeclared(request with { ExpectedLosses = null }));
+    }
+
+    [Fact]
     public void ADeclaredWordAlreadyInTheSampleIsNotCountedTwice()
     {
         Assert.Equal(["cat", "dog", "gold"], TrialDeclaredWords.Of(["cat", "dog", "cat"], ["gold\treason", "dog\treason"]));
@@ -54,5 +65,6 @@ public sealed class TrialDeclaredWordsTests : IDisposable
         var population = WordPopulation.ForTrial(TrialWordScope.ChosenWords, workingSet: true, count: 12, declared: 3);
         Assert.Contains("declared (3)", population.Source);
         Assert.DoesNotContain("declared", WordPopulation.ForTrial(TrialWordScope.ChosenWords, true, 12).Source);
+        Assert.Equal("default Selection + declared (3)", WordPopulation.ForTrial(TrialWordScope.DefaultSelection, false, 40, 3).Name);
     }
 }

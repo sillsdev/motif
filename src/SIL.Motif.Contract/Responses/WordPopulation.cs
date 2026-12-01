@@ -62,7 +62,7 @@ public sealed record WordPopulation(string Name, int? Count, string Source)
         return scope switch
         {
             TrialWordScope.AllWords => new WordPopulation("all wordforms", count, WordformInventorySource + part),
-            TrialWordScope.DefaultSelection => new WordPopulation("default Selection", count, "the saved default Selection" + part),
+            TrialWordScope.DefaultSelection => new WordPopulation(declared > 0 ? $"default Selection + declared ({declared:N0})" : "default Selection", count, "the saved default Selection" + part),
             _ when workingSet => new WordPopulation("working set", count, "the listed or touched words only" + part),
             _ => new WordPopulation("Trial sample", count,
                 "the listed or touched words plus the project's configured review word sets" + part),
