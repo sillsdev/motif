@@ -57,6 +57,15 @@ public static class GdrSyncCodes
     /// <summary>A <c>motif-query</c> block's row count is outside the count its <c>expect</c> key declares.</summary>
     public const string QueryCountMismatch = "guide.query-count-mismatch";
 
+    /// <summary>The Guide has no Frame part, and the grammar has word classes, slots, classes, phonemes or glosses to name in it.</summary>
+    public const string FrameMissing = "guide.frame-missing";
+
+    /// <summary>Grammar objects of one kind that the Frame does not name.</summary>
+    public const string FrameObjectUnnamed = "guide.frame-object-unnamed";
+
+    /// <summary>Frame entries of one kind that name no object in the grammar.</summary>
+    public const string FrameEntryNoObject = "guide.frame-entry-no-object";
+
     /// <summary>A <c>motif-query</c> or <c>motif-show</c> block is malformed (a bad line, key, id or value).</summary>
     public const string QueryBlockInvalid = "guide.query-block-invalid";
 }

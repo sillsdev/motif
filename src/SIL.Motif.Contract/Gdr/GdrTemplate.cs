@@ -11,6 +11,12 @@ public static class GdrTemplate
     public const string OpenQuestions = "Open questions";
     public const string InTheGrammar = "In the grammar";
 
+    /// <summary>
+    /// The title of the Frame, the first part of a Guide: the word classes, slots, classes, phonemes and glosses the grammar
+    /// is allowed to use, one bullet per name. It is a part of the Guide, not a heading of a section's template.
+    /// </summary>
+    public const string FramePartTitle = "Frame";
+
     /// <summary>The template headings in the order a section lists them.</summary>
     public static IReadOnlyList<string> Headings { get; } =
         [HowItWorks, Examples, GroupingCommands, Exceptions, Decisions, OpenQuestions, InTheGrammar];

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using SIL.LCModel;
+using SIL.Motif.Contract.Gdr;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Gdr;
@@ -138,6 +139,32 @@ internal sealed class GrammarInventory
         };
         return new GrammarInventory(counts, kinds);
     }
+
+    /// <summary>
+    /// The names the Frame has to cover: word classes, affix slots, inflection classes, phonemes, and the abbreviations of the
+    /// closed inflection features' values, which FieldWorks shows as the glosses of inflectional morphemes. Each is a
+    /// (kind, name) from <see cref="GuideFrame.Kinds"/>, once, in a stable order.
+    /// </summary>
+    internal static IReadOnlyList<GuideFrameEntry> FrameObjects(LcmCache cache)
+    {
+        ArgumentNullException.ThrowIfNull(cache);
+        var categories = Categories(cache.LangProject.PartsOfSpeechOA?.PossibilitiesOS ?? Enumerable.Empty<ICmPossibility>()).ToArray();
+        var featureSystem = cache.LangProject.MsFeatureSystemOA;
+        var entries = new List<GuideFrameEntry>();
+        entries.AddRange(categories.Select(item => Entry("word class", Name(cache, item.Name, ""))));
+        entries.AddRange(categories.SelectMany(item => item.AffixSlotsOC).Select(item => Entry("slot", Name(cache, item.Name, ""))));
+        entries.AddRange(categories.SelectMany(item => item.InflectionClassesOC.SelectMany(Classes))
+            .Select(item => Entry("class", Name(cache, item.Name, ""))));
+        entries.AddRange((cache.LangProject.PhonologicalDataOA?.PhonemeSetsOS ?? Enumerable.Empty<IPhPhonemeSet>())
+            .SelectMany(set => set.PhonemesOC).Select(item => Entry("phoneme", Name(cache, item.Name, ""))));
+        entries.AddRange((featureSystem?.FeaturesOC ?? Enumerable.Empty<IFsFeatDefn>()).OfType<IFsClosedFeature>()
+            .SelectMany(feature => feature.ValuesOC).Select(item => Entry("gloss", Name(cache, item.Abbreviation, ""))));
+        return entries.Where(item => item.Name.Length > 0).Distinct()
+            .OrderBy(item => GuideFrame.Kinds.ToList().IndexOf(item.Kind)).ThenBy(item => item.Name, StringComparer.Ordinal).ToArray();
+    }
+
+    private static GuideFrameEntry Entry(string kind, string name) =>
+        new(kind, name.Trim().Normalize(System.Text.NormalizationForm.FormC));
 
     // The first morpheme or allomorph and the ones it may not meet.
     private static int Members(IMoAdhocProhib item) => item switch

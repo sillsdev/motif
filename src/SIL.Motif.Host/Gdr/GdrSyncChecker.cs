@@ -70,6 +70,13 @@ public static class GdrSyncChecker
         return sources;
     }
 
+    /// <summary>The Frame the Guide holds, read from text only; null when the Guide has no Frame part.</summary>
+    public static GuideFrame? ReadFrame(LcmCache cache)
+    {
+        ArgumentNullException.ThrowIfNull(cache);
+        return GdrReader.FrameParagraphs(cache) is { } paragraphs ? GuideFrame.Parse(paragraphs) : null;
+    }
+
     /// <summary>The ids of every object a Guide paragraph links to. It reads text only.</summary>
     public static IReadOnlySet<Guid> LinkedObjects(LcmCache cache)
     {

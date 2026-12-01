@@ -3,6 +3,7 @@ using SIL.LCModel;
 using SIL.LCModel.Core.KernelInterfaces;
 using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Gdr;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.PanGloss;
@@ -43,6 +44,26 @@ public static class GdrReader
         return new GdrStructure(entry.Record.Guid, abbreviation, title, abbreviation.Length > 0 ? abbreviation : title,
             entry.Record.DiscussionOA?.ParagraphsOS.OfType<IStTxtPara>().ToArray() ?? []);
     }).ToArray();
+
+    /// <summary>
+    /// The text paragraphs of the Frame, the top-level Guide part titled <see cref="GdrTemplate.FramePartTitle"/>, and of the sections
+    /// under it; null when the Guide has no Frame.
+    /// </summary>
+    internal static IReadOnlyList<string>? FrameParagraphs(LcmCache cache)
+    {
+        var entries = Records(cache).ToArray();
+        var frames = entries.Where(entry => entry.Parent is null && GuideFrame.IsFrameTitle(Real(cache, entry.Record.Name))).ToArray();
+        if (frames.Length == 0) return null;
+        var inside = frames.Select(entry => entry.Record.Guid).ToHashSet();
+        var paragraphs = new List<string>();
+        foreach (var entry in entries)
+        {
+            if (entry.Parent is { } parent && inside.Contains(parent.Guid)) inside.Add(entry.Record.Guid);
+            if (!inside.Contains(entry.Record.Guid)) continue;
+            paragraphs.AddRange(entry.Record.DiscussionOA?.ParagraphsOS.OfType<IStTxtPara>().Select(p => p.Contents.Text ?? "") ?? []);
+        }
+        return paragraphs;
+    }
 
     /// <summary>
     /// The record whose number or canonical id is <paramref name="id"/>, or null. A link naming the project

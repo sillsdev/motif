@@ -76,6 +76,12 @@ public static class GdrQuery
                 var ledger = new HypothesisRepository(database).PassedGdrLinks()
                     .Select(link => new GdrLedgerLink(link.HypothesisId, link.GdrId, link.GdrSection)).ToArray();
                 var checkedResponse = GdrSyncChecker.Check(reader.Cache, new GdrExampleEvidenceRepository(database), ledger);
+                var frame = GuideFrameCheck.Check(reader.Cache);
+                checkedResponse = checkedResponse with
+                {
+                    Findings = [.. checkedResponse.Findings, .. frame.Findings],
+                    Coverage = [.. checkedResponse.Coverage, .. frame.Coverage],
+                };
                 sources = GdrSyncChecker.ReadQueryBlocks(reader.Cache);
                 savedTables = GdrSavedTableReader.Read(reader.Cache);
                 return CommandOutcome<GdrCheckResponse>.Success(checkedResponse with
