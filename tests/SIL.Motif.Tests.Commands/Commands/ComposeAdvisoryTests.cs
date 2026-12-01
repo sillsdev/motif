@@ -166,6 +166,58 @@ public sealed class ComposeAdvisoryTests(PristineProjectFixture pristine)
         Assert.Contains("Lone class", advisory.Message);
     }
 
+    private (string Path, string Category) CompoundProject(string draft, bool stemName)
+    {
+        using var cache = pristine.NewScratch();
+        var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId);
+        var category = entry.MorphoSyntaxAnalysesOC.OfType<IMoStemMsa>().First().PartOfSpeechRA;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            if (!stemName) return;
+            var name = cache.ServiceLocator.GetInstance<IMoStemNameFactory>().Create();
+            category.StemNamesOC.Add(name);
+            name.Name.set_String(cache.DefaultAnalWs, "Oblique");
+            ((IMoStemAllomorph)entry.LexemeFormOA).StemNameRA = name;
+        });
+        new FwDataProjectLoader().Save(cache);
+        var path = cache.ProjectId.Path;
+        var id = CanonicalId.FromGuid(category.Guid).Value;
+        cache.Dispose();
+        Assert.True(ProposalCommands.New(new(path, Version, draft, "compounds")).Succeeded);
+        return (path, id);
+    }
+
+    private static string CompoundBatch(string category) => $$$"""
+        {"intents":[{"verb":"compose-author-compound-rule","intent":{"kind":"endocentric","name":"N+N","left":"{{{category}}}","right":"{{{category}}}"}}]}
+        """;
+
+    [Fact]
+    public void ACompoundRuleWhoseNonHeadCategoryHoldsAStemNamedFormIsAdvisedAboutTheWholeWordCheck()
+    {
+        var (path, category) = CompoundProject("named", stemName: true);
+
+        var batch = ProposalCommands.ComposeBatch(new(path, Version, "named", CompoundBatch(category)));
+
+        Assert.True(batch.Succeeded, batch.Refusal?.Message);
+        var advisory = Assert.Single(batch.Value!.Advisories!);
+        Assert.Equal(ComposeAdvisoryCodes.CompoundNonHeadStemName, advisory.Code);
+        Assert.Equal([0], advisory.Intents);
+        Assert.Contains("Compound rule 'N+N'", advisory.Message, StringComparison.Ordinal);
+        Assert.Contains("stem name 'Oblique'", advisory.Message, StringComparison.Ordinal);
+        Assert.Contains("whole compound word", advisory.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ACompoundRuleWithNoStemNamedFormInItsCategoriesCarriesNoAdvisory()
+    {
+        var (path, category) = CompoundProject("plain", stemName: false);
+
+        var batch = ProposalCommands.ComposeBatch(new(path, Version, "plain", CompoundBatch(category)));
+
+        Assert.True(batch.Succeeded, batch.Refusal?.Message);
+        Assert.Null(batch.Value!.Advisories);
+    }
+
     [Fact]
     public void AClassWithTwoStemsCarriesNoAdvisory()
     {

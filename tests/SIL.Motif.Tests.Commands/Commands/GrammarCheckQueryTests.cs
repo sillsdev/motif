@@ -760,6 +760,77 @@ public sealed class GrammarCheckQueryTests : IDisposable
     }
 
     [Fact]
+    public void ACompoundNonHeadMemberWithAStemNamedFormIsAnAdvisoryNamingTheRuleMemberAndStemName()
+    {
+        var fwDataPath = BuildCompound(stemNameOnNonHead: true, out var rule, out var stemName);
+        Capture(fwDataPath);
+
+        var check = Check(fwDataPath);
+
+        var advisory = Assert.Single(check.Advisories, item => item.Code == ComposeAdvisoryCodes.CompoundNonHeadStemName);
+        Assert.Contains("Compound rule 'oblique compound'", advisory.Message, StringComparison.Ordinal);
+        Assert.Contains("left member 'Nominal'", advisory.Message, StringComparison.Ordinal);
+        Assert.Contains("stem name 'Oblique'", advisory.Message, StringComparison.Ordinal);
+        Assert.Contains("whole compound word", advisory.Message, StringComparison.Ordinal);
+        Assert.Contains("'algo'", advisory.Message, StringComparison.Ordinal);
+        Assert.Equal([CanonicalId.FromGuid(rule).Value, CanonicalId.FromGuid(stemName).Value],
+            advisory.Objects!.Select(item => item.Id).ToArray());
+    }
+
+    [Fact]
+    public void ACompoundWhoseMembersCarryNoStemNameGetsNoStemNameAdvisory()
+    {
+        var fwDataPath = BuildCompound(stemNameOnNonHead: false, out _, out _);
+        Capture(fwDataPath);
+
+        var check = Check(fwDataPath);
+
+        Assert.DoesNotContain(check.Advisories, item => item.Code == ComposeAdvisoryCodes.CompoundNonHeadStemName);
+    }
+
+    // A head-last endocentric rule over one category, so the left member is the non-head.
+    private string BuildCompound(bool stemNameOnNonHead, out Guid rule, out Guid stemName)
+    {
+        var fwDataPath = _pristine.CopyProjectFile();
+        var loader = new FwDataProjectLoader();
+        Guid ruleGuid = default, nameGuid = default;
+        using (var cache = loader.LoadCache(fwDataPath))
+        {
+            var services = cache.ServiceLocator;
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var category = services.GetInstance<IPartOfSpeechFactory>().Create();
+                cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.Add(category);
+                category.Name.set_String(cache.DefaultAnalWs, "Nominal");
+                var name = services.GetInstance<IMoStemNameFactory>().Create();
+                category.StemNamesOC.Add(name);
+                name.Name.set_String(cache.DefaultAnalWs, "Oblique");
+                nameGuid = name.Guid;
+                var entry = services.GetInstance<ILexEntryFactory>().Create(
+                    services.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphStem),
+                    SIL.LCModel.Core.Text.TsStringUtils.MakeString("algo", cache.DefaultVernWs), "gloss",
+                    new SandboxGenericMSA { MsaType = MsaType.kStem, MainPOS = category });
+                if (stemNameOnNonHead) ((IMoStemAllomorph)entry.LexemeFormOA).StemNameRA = name;
+                var compound = services.GetInstance<IMoEndoCompoundFactory>().Create();
+                cache.LangProject.MorphologicalDataOA.CompoundRulesOS.Add(compound);
+                compound.Name.set_String(cache.DefaultAnalWs, "oblique compound");
+                compound.HeadLast = true;
+                compound.OverridingMsaOA = services.GetInstance<IMoStemMsaFactory>().Create();
+                compound.OverridingMsaOA.PartOfSpeechRA = category;
+                compound.LeftMsaOA = services.GetInstance<IMoStemMsaFactory>().Create();
+                compound.LeftMsaOA.PartOfSpeechRA = category;
+                compound.RightMsaOA = services.GetInstance<IMoStemMsaFactory>().Create();
+                compound.RightMsaOA.PartOfSpeechRA = category;
+                ruleGuid = compound.Guid;
+            });
+            loader.Save(cache);
+        }
+        rule = ruleGuid;
+        stemName = nameGuid;
+        return fwDataPath;
+    }
+
+    [Fact]
     public void AGrammarWithNoAdviceKeepsTheCheckOutputAsItWas()
     {
         var fwDataPath = _pristine.CopyProjectFile();

@@ -42,6 +42,9 @@ internal static class GrammarAdvisorySweep
                 Objects = [new GrammarCheckAdvisoryObject(CanonicalId.FromGuid(inflectionClass.Guid).Value, name)],
             });
         }
+        foreach (var hit in CompoundStemNameAdvisories.Find(cache))
+            advisories.Add(new GrammarCheckAdvisory(ComposeAdvisoryCodes.CompoundNonHeadStemName,
+                CompoundStemNameAdvisories.Message(hit)) { Objects = CompoundStemNameAdvisories.Objects(hit) });
         return advisories;
     }
 
