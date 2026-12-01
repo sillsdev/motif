@@ -2057,13 +2057,16 @@
   },
   "compose-transduce-forms": {
     "title": "Fill forms by converting",
-    "description": "Stages one write per lexeme form, allomorph, phoneme code and wordform that has a form in one writing system and none in another, converted with an ICU transliterator such as Tamil-Latin, as FieldWorks' Bulk Edit, Transduce does. The target must already be a vernacular writing system; only a person can Apply.",
+    "description": "Stages one write per lexeme form, allomorph, phoneme code and wordform that has a form in one writing system and none in another, converted with an ICU transliterator such as Tamil-Latin or with custom ICU rules, as FieldWorks' Bulk Edit, Transduce does. The target must already be a vernacular writing system; only a person can Apply.",
     "source": "Hand-written from the closed intent and composer contract.",
     "fields": {
       "draft": "Draft name.",
       "from": "The language tag read, for example ta.",
       "to": "The language tag written, for example ta-Latn.",
-      "converter": "An ICU transliterator id, for example Tamil-Latin.",
+      "converter": "An ICU transliterator id, for example Tamil-Latin. Give this or rules, not both.",
+      "rules": "ICU transform rule text, compiled forward, in place of converter; it may begin with a built-in transform such as ::Tamil-Latin;. The Draft stores this text.",
+      "rulesSha256": "The sha256 of rules as UTF-8, lowercase hex; optional, and refused when it does not match rules.",
+      "kinds": "A comma list of lexeme, allomorph, phoneme-code, wordform to convert; default all four.",
       "overwrite": "true to replace a form already stored in the target; default false."
     },
     "goals": [
@@ -2190,7 +2193,7 @@
   },
   "forms transduce": {
     "title": "Fill forms by converting",
-    "description": "Fills one vernacular writing system's forms from another's with an ICU transliterator such as Tamil-Latin, once, and stores the result, as FieldWorks' Bulk Edit, Transduce does. It covers lexeme forms, allomorphs, phoneme codes and wordforms. Without --write it counts what it would fill, skip and fail; --write --draft stages the writes in a Draft for a person to Apply.",
+    "description": "Fills one vernacular writing system's forms from another's with an ICU transliterator such as Tamil-Latin or a file of custom ICU rules (--converter-rules), once, and stores the result, as FieldWorks' Bulk Edit, Transduce does. It covers lexeme forms, allomorphs, phoneme codes and wordforms. Without --write it counts what it would fill, skip and fail; --write --draft stages the writes in a Draft for a person to Apply.",
     "source": "Hand-written from command behavior."
   },
   "generate --batch": {

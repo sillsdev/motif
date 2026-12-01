@@ -1161,6 +1161,7 @@ public static class CommandTextRenderer
         sb.AppendLine(r.Written
             ? $"Staged {r.Filled} writes of '{r.To}' from '{r.From}' with {r.Converter} in Draft '{r.Draft}'; Finish it, Dry Run, Trial and Apply."
             : $"Dry run: {r.Filled} forms of '{r.To}' would be filled from '{r.From}' with {r.Converter}; nothing was written (add --write --draft <name>).");
+        if (r.RulesSha256 is not null) sb.AppendLine($"  converter rules sha256 {r.RulesSha256}");
         sb.AppendLine($"  filled {r.Filled}, skipped {r.Skipped}, failed {r.Failed}");
         foreach (var kind in r.ByKind)
             sb.AppendLine($"  {kind.Kind}: filled {kind.Filled}, skipped {kind.Skipped}, failed {kind.Failed}");

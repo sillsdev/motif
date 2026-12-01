@@ -85,7 +85,10 @@ internal sealed class TransduceFormsDefinition : ComposerDefinition<TransduceFor
     public override IntentShape Shape { get; } = IntentShape.Of(
         Field.Text("from", required: true),
         Field.Text("to", required: true),
-        Field.Text("converter", required: true),
+        Field.Text("converter"),
+        Field.Text("rules"),
+        Field.Text("rulesSha256"),
+        Field.Text("kinds"),
         Field.Flag("overwrite"));
 
     /// <inheritdoc />
@@ -118,7 +121,8 @@ internal sealed class TransduceFormsDefinition : ComposerDefinition<TransduceFor
 
     /// <inheritdoc />
     public override string? DraftRationale(TransduceFormsIntent intent) =>
-        $"Fills `{intent.To}` from `{intent.From}` with the ICU converter {intent.Converter}, once, and stores the result, as " +
+        $"Fills `{intent.To}` from `{intent.From}` with the ICU converter {(intent.Rules is null ? intent.Converter : $"rules `{intent.Converter}` (the rules text is in this Draft's intent)")}, " +
+        $"for {(intent.Kinds is null ? "all kinds of form" : string.Join(", ", intent.Kinds))}, once, and stores the result, as " +
         "FieldWorks' Bulk Edit, Transduce does (ADR 0037). Existing forms are kept" +
         (intent.Overwrite ? ", except where overwrite replaces them." : ".");
 
@@ -128,7 +132,9 @@ internal sealed class TransduceFormsDefinition : ComposerDefinition<TransduceFor
     private static TransduceFormsPlan PlanFor(LcmCache cache, TransduceFormsIntent intent)
     {
         if (_last is { } last && ReferenceEquals(last.Cache, cache) && last.Intent == intent) return last.Plan;
-        using var converter = SIL.Motif.Host.Converters.ScriptConverter.Open(intent.Converter);
+        using var converter = intent.Rules is null
+            ? SIL.Motif.Host.Converters.ScriptConverter.Open(intent.Converter)
+            : SIL.Motif.Host.Converters.ScriptConverter.OpenRules(intent.Rules);
         var plan = TransduceFormsComposer.Plan(cache, intent, converter.Convert);
         _last = (cache, intent, plan);
         return plan;
