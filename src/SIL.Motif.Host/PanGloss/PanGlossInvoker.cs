@@ -117,6 +117,10 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
         {
             return new PanGlossOutcome.Cancelled();
         }
+        catch (PanGlossSlotsBusyException busy)
+        {
+            return new PanGlossOutcome.Unavailable(busy.Message) { SlotsBusy = true };
+        }
     }
 
     internal static TimeSpan ResolveWallClockCap(PanGlossRequest request, TimeSpan? wallClockCap) =>
