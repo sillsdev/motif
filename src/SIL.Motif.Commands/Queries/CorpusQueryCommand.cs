@@ -189,13 +189,15 @@ public static class CorpusQueryCommand
         RealizesRun? realizes = null;
         if (RealizesLowering.Has(where))
         {
+            // The project is streamed at most once however many ids ask, and only when one no parse carries does.
+            var allomorphCatalog = new Lazy<MorphCatalog?>(() => catalog ?? (read ?? new CatalogRead()).Load(request.ProjectPath, request.GrammarPath, out _, false));
             var context = new RealizesContext(corpus, string.IsNullOrWhiteSpace(request.GrammarPath) ? null : request.GrammarPath,
                 string.IsNullOrWhiteSpace(request.ProjectPath) ? null : request.ProjectPath, request.FoldCase,
                 () => indexBuilder ?? RealizesQuery.BatchBuilder(parserPath), cacheRoot ?? RealizesParseIndexCache.DefaultRoot,
                 notice ?? (_ => { }),
                 string.IsNullOrWhiteSpace(request.GrammarPath) && realizesGrammar is null ? null
                     : () => realizesGrammar ?? new ResidentRealizesGrammar(request.GrammarPath!, parserPath), request.Thorough, catalog is null ? null : catalog.MsasOf, request.NoWait,
-                IsAllomorph: id => (catalog ?? MorphCatalog.Load(request.ProjectPath, request.GrammarPath, out _))?.HasAllomorph(id) == true);
+                IsAllomorph: id => allomorphCatalog.Value?.HasAllomorph(id) == true);
             try { realizes = RealizesQuery.Prepare(where!, context, cancellationToken, listed); }
             catch (QueryRefusalException refused) { return CommandOutcome<CorpusFormsResponse>.Refused(refused.Refusal); }
         }
@@ -286,7 +288,7 @@ public static class CorpusQueryCommand
                         "entry" => catalogUsed!.HasEntry(target.Id),
                         "msa" => readings.Mentions(target.Id) || catalogUsed?.Of(target.Id) is not null,
                         "form" => readings.Mentions(target.Id) || catalogUsed?.HasAllomorph(target.Id) == true,
-                        _ => readings.Mentions(target.Id) || catalogUsed?.HasAllomorph(target.Id) == true,
+                        _ => readings.Mentions(target.Id) || catalogUsed?.HasAllomorph(target.Id) == true || catalogUsed?.Of(target.Id) is not null,
                     };
                     if (!known) throw ReadingsIdRefusals.Unknown(target, catalogUsed is not null);
                 }
