@@ -3259,6 +3259,12 @@ try
 
         case "forms" when positionals.FirstOrDefault() == "transduce":
         {
+            if (flags.TryGetValue("print-example", out var exampleName))
+            {
+                var example = flags.Count == 1 && positionals.Count == 1 && exampleName != "true" ? HelpCatalog.ReadExample(exampleName) : null;
+                if (example is not null) { result = new CommandResult(0, example); break; }
+                return Usage("Usage: motif " + UsageLineFor("forms transduce") + " Examples: " + string.Join(", ", HelpCatalog.ExampleNames()) + ".", asJson);
+            }
             var transduceAllowed = new[] { "project", "from", "to", "converter", "converter-rules", "kinds", "overwrite", "write", "draft", "json" };
             flags.TryGetValue("converter", out var transduceConverter);
             flags.TryGetValue("converter-rules", out var transduceRules);
