@@ -199,6 +199,34 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
     }
 
     [Theory]
+    [InlineData("0..5")]
+    [InlineData("<=5")]
+    [InlineData("<5")]
+    public void AnOlderUpperBoundOverAnIncompleteParseIsNowUnverifiableNotAPass(string expect)
+    {
+        var finding = Assert.Single(CheckWith(true, expect));
+        Assert.Equal(GdrSyncCodes.QueryCountMismatch, finding.Code);
+        Assert.Contains("unverifiable", finding.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AWhereOverARunLineWithAnOrKeepsTheRunLinesOwnRowsAndedWithThePredicate()
+    {
+        var parsed = GuideQueryBlocks.Parse($"```motif-query\nid: q\ntitle: q\nrun: {Corpus.Replace("readings > 0", "form ~ \"so\" or form ~ \"pa\"", StringComparison.Ordinal)}\nexpect: none where form ~ \"zz\"\n```");
+        Assert.Empty(parsed.Diagnostics);
+        var folder = Directory.CreateTempSubdirectory("gdr-check-or").FullName;
+        try
+        {
+            var recorded = RecordedIndex(folder, false);
+            var result = GdrQueryBlockCheck.Check([new GdrQueryBlockSource("GDR-1", "Forms", Assert.Single(parsed.Queries), parsed.Diagnostics)],
+                Path.Combine(folder, "p.fwdata"), true, TimeSpan.FromSeconds(30), null,
+                (line, baseDirectory, token) => GuideEvidenceRunner.Evaluate(line, baseDirectory, null, token, recorded.Builder, recorded.CacheRoot));
+            Assert.Empty(result.Findings);
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    [Theory]
     [InlineData("none", true)]
     [InlineData("at most 1", true)]
     [InlineData("at most 2", false)]

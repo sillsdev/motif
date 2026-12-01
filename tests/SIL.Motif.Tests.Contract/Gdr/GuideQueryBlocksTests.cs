@@ -130,6 +130,18 @@ public sealed class GuideQueryBlocksTests
         Assert.Equal(GuideBlockDiagnosticKind.MalformedField, Assert.Single(grouped.Diagnostics).Kind);
     }
 
+    [Theory]
+    [InlineData("None where form ~ \"a\"")]
+    [InlineData("AT LEAST 2 WHERE form ~ \"a\"")]
+    [InlineData("none\twhere\tform ~ \"a\"")]
+    [InlineData("none   Where   form ~ \"a\"")]
+    public void KeywordsAreCaseInsensitiveAndWhereTakesAnyWhitespace(string expect)
+    {
+        var blocks = Corpus(expect);
+        Assert.Empty(blocks.Diagnostics);
+        Assert.Equal("form ~ \"a\"", Assert.Single(Assert.Single(blocks.Queries).Expects).Where);
+    }
+
     [Fact]
     public void ABlockWithoutExpectHasNone() => Assert.Empty(Assert.Single(GuideQueryBlocks.Parse(Query).Queries).Expects);
 

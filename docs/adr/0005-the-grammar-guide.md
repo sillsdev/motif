@@ -47,7 +47,7 @@ lowercase letters, digits and hyphens), `title` (one plain-language line saying 
 comma-separated result columns to show), `sort` (optional, a column, then `asc` or `desc`) and `expect` (optional and repeatable, each line its own assertion: the
 count the query should answer with, as `none`, `127`, `exactly 127`, a range `100..150`, `at least 100`, `at most 5` or a symbol bound such as `>=1`, then
 optionally `where` and a query predicate that narrows the rows before they are counted; `guide check` reports a count outside it as
-`guide.query-count-mismatch`, and a `none` or `at most` bound that an incomplete parse cannot prove as `unverifiable`).
+`guide.query-count-mismatch`, and a `none` or `at most` bound that an incomplete parse cannot prove as `unverifiable`; this includes the older upper-bound forms `0`, `0..5`, `<5` and `<=5`, which passed over an incomplete parse before).
 
 ````text
 ```motif-query

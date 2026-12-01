@@ -12,7 +12,7 @@ namespace SIL.Motif.Contract.Gdr;
 /// <param name="Text">The line as written, trimmed.</param>
 public sealed record GuideExpectation(GuideExpectedCount Bound, string? Where, string Text)
 {
-    private static readonly string[] WhereWord = [" where "];
+    private static readonly System.Text.RegularExpressions.Regex WhereWord = new(@"\swhere(?=\s|$)", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     /// <inheritdoc/>
     public override string ToString() => Text;
@@ -23,7 +23,7 @@ public sealed record GuideExpectation(GuideExpectedCount Bound, string? Where, s
         expectation = null;
         problem = null;
         text = text.Trim();
-        var parts = text.Split(WhereWord, 2, StringSplitOptions.None);
+        var parts = WhereWord.Split(text, 2);
         if (!GuideExpectedCount.TryParse(parts[0], out var bound) || bound is null)
         {
             problem = "expect is none, a count (127, exactly 127), a range (100..150) or a bound (at least 1, at most 5, >=1, >1, <=5, <5), optionally followed by where and a query predicate.";

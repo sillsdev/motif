@@ -20,7 +20,7 @@ public sealed record GuideExpectedCount(long? Min, long? Max, string Text)
         expected = null;
         text = text.Trim();
         if (text.Length == 0) return false;
-        var words = text.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
+        var words = text.ToLowerInvariant().Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
         if (words is ["none"])
         {
             expected = new GuideExpectedCount(0, 0, "none");
