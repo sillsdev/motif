@@ -740,6 +740,17 @@
           "helpTopic": "motif help worker stop"
         }
       ]
+    },
+    {
+      "group": "workset",
+      "verbs": [
+        {
+          "name": "workset build",
+          "summary": "Builds the word list one hypothesis is tested on: its predicted forms, control swaps, siblings an...",
+          "gate": "Released",
+          "helpTopic": "motif help workset build"
+        }
+      ]
     }
   ]
 }

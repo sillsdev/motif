@@ -98,6 +98,26 @@ public sealed class DeterministicAssessCommandTests : IDisposable
     }
 
     [Fact]
+    public void AGrownWordListFromDeclaredWordsReusesTheSelectionAndParsesOnlyTheDeclaredWord()
+    {
+        using var seeded = NewSeededScratch();
+        var parser = FakeParser.Copy(Path.Combine(_managedRootsParent, "declared-parser"));
+        FakeParser.BehaveBesideExecutable(parser, new { words = new[] { new { word = "balay", outcome = "complete" }, new { word = "e\u0301a", outcome = "complete" } } });
+        var root = NewManagedRoot();
+        var limits = new TrialLimits(TimeSpan.FromSeconds(1), ParserWorkLimit.Default);
+        var first = AssessCommand.AssessWithLimits(new AssessRequest(seeded.FwDataPath, new SelectionRequest(false, [], ["balay"], false, null)),
+            root, parser, null, CancellationToken.None, limits, reuseBefore: true);
+        Assert.True(first.Succeeded, first.Refusal?.Message);
+        var grown = SIL.Motif.Commands.TrialDeclaredWords.Merge(["balay"],
+            SIL.Motif.Commands.TrialDeclaredWords.Of(["\u00e9a"], null).Select(word => word.Normalize(System.Text.NormalizationForm.FormD))).ToArray();
+        Assert.Equal(["balay", "e\u0301a"], grown);
+        var second = AssessCommand.AssessWithLimits(new AssessRequest(seeded.FwDataPath, new SelectionRequest(false, [], grown, false, null)),
+            root, parser, null, CancellationToken.None, limits, reuseBefore: true);
+        Assert.True(second.Succeeded, second.Refusal?.Code + ": " + second.Refusal?.Message);
+        Assert.Equal(new ParseReuseReport(1, 1, null), second.Value!.ParseReuse);
+    }
+
+    [Fact]
     public void TheBeforeReuseKeyCoversWordsLimitsAndParser()
     {
         using var seeded = NewSeededScratch();

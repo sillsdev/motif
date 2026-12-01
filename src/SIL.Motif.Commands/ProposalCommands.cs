@@ -2566,7 +2566,7 @@ public static partial class ProposalCommands
                 {
                     NotePostApplyFailure("Apply completed, but Motif could not close the project cleanly.", exception);
                 }
-                projection = projection with { BeforeEvidence = beforeEvidence, Parity = parity, WaivedLosses = gateWaiver?.Losses.Select(loss => loss.Word).ToArray() };
+                projection = projection with { BeforeEvidence = beforeEvidence, Parity = parity, WaivedLosses = gateWaiver?.Losses.Select(loss => loss.Word).ToArray(), DeclaredSets = AutonomousTrialGate.EchoOf(gateWaiver) };
                 if (postApplyNotes.Count > 0)
                     projection = projection with { ResultNote = projection.ResultNote + " " +
                         string.Join(" ", postApplyNotes) };

@@ -350,7 +350,7 @@ public static class HelpCommand
         output.WriteLine("Record a judgement call, \"A or B, I am choosing A, because ...\", with 'guide decide <GDR-n> --choosing A --over B --because <reason>';");
         output.WriteLine("each part is one line of inline Markdown, so a form is written [form]{.v} (escape a literal [ * _ ` < or \\ as \\[ \\* \\_ \\` \\< \\\\), and a heading, list or fence is refused.");
         output.WriteLine("'guide move <GDR-n> [--parent <GDR-n>] [--after <GDR-n> | --before <GDR-n>]' moves a section with its subtree and keeps its number and id.");
-        output.WriteLine("Only existing sections can be edited; 'guide add --title <text> [--parent <GDR-n>] [--after <GDR-n>] [--from-file <body.md>]' stages a new one.");
+        output.WriteLine("Only sections in the Baseline, or added earlier in the same Draft, can be edited or given decisions; 'guide add --title <text> [--parent <GDR-n>] [--after <GDR-n>] [--from-file <body.md>]' stages a new one.");
         output.WriteLine("'guide edit' and 'guide add' stage a Draft and 'guide show' is a read; 'guide decide' needs --autonomous.");
         output.WriteLine("First time on a project: 'guide add --title <text>' (creates the list), apply the pending changes, 'baseline capture --project <fwdata>',");
         output.WriteLine("then 'guide check'. Guide reads show nothing until a Baseline is captured. The id of each new section is in the 'guide add --json' answer.");

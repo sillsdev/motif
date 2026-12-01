@@ -13,11 +13,23 @@ internal sealed class MorphCatalog
     private readonly Dictionary<string, (string Entry, string Kind, string? Gloss)> _byMsa;
     private readonly HashSet<string> _entries;
 
+    private IReadOnlySet<string> _allomorphs = new HashSet<string>();
+
     private MorphCatalog(Dictionary<string, (string, string, string?)> byMsa, HashSet<string> entries, LexiconForms? forms = null)
     {
         _byMsa = byMsa;
         _entries = entries;
         Forms = forms;
+    }
+
+    /// <summary>Whether the project has an allomorph with this id, whether or not any parse carries it.</summary>
+    public bool HasAllomorph(string id) => _allomorphs.Contains(id);
+
+    /// <summary>The same catalog that also knows these allomorph ids; a test supplies them.</summary>
+    internal MorphCatalog WithAllomorphs(IEnumerable<string> ids)
+    {
+        _allomorphs = new HashSet<string>(ids, StringComparer.OrdinalIgnoreCase);
+        return this;
     }
 
     /// <summary>The project's forms, by which <c>root:</c>, <c>pfx:</c> and <c>sfx:</c> items name entries; null unless the load asked for them.</summary>
@@ -55,7 +67,7 @@ internal sealed class MorphCatalog
     {
         var lexicon = FwdataLexicon.Read(path, withForms);
         var catalog = From(lexicon.Analyses.Select(row => (row.Msa, row.Entry, row.Kind, row.Gloss)));
-        return new MorphCatalog(catalog._byMsa, catalog._entries, lexicon.Forms);
+        return new MorphCatalog(catalog._byMsa, catalog._entries, lexicon.Forms) { _allomorphs = lexicon.Allomorphs };
     }
 
     internal static string KindOf(string className) => className switch
@@ -229,7 +241,7 @@ internal static class ReadingsIdRefusals
         target.Kind == "entry"
             ? $"{target} is not an entry of the project, so retiring it would silently match nothing."
             : $"{target} is not the form id or analysis id of any morph in the corpus parse" + (hasProject
-                ? " and not an entry of the project, so it would silently match nothing."
+                ? " and not an entry, analysis or allomorph of the project, so it would silently match nothing."
                 : "; as an entry id it would need --project <fwdata> to be mapped to its analyses. Nothing was searched but form and analysis ids."),
         new Dictionary<string, string>(StringComparer.Ordinal) { ["morpheme"] = target.ToString() }));
 }
@@ -249,6 +261,10 @@ internal sealed class ReadingSetRetire : IRetireEstimator
 {
     public const string MethodName = "reading-set difference over the cached corpus parse";
     public const string Caution = "estimate: confirm with a Trial";
+
+    /// <summary>The note that follows <see cref="Caution"/> when the project holds the retired ids but no corpus parse carries them.</summary>
+    public static string UnparsedNote(IReadOnlyList<string> ids) =>
+        $"carried by no corpus parse: {string.Join(", ", ids)}; retiring {(ids.Count == 1 ? "it loses" : "them loses")} no word";
 
     public WhatIfReport Estimate(IReadingSource readings, IReadOnlyList<(string Word, long Tokens)> words, IReadOnlyList<ReadingTarget> retire, bool complete, int limit)
     {

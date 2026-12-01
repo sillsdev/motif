@@ -23,6 +23,7 @@ using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Records;
+using SIL.Motif.Commands.Workset;
 using SIL.Motif.Commands.Review;
 using SIL.Motif.Contract.Canonicalization;
 using SIL.Motif.Contract;
@@ -1301,6 +1302,12 @@ try
             break;
 
         case "apply":
+            // Declared sets live on the gate Trial; a flag that repeated them here is refused.
+            if (new[] { "expect-loss", "expect-gold-doubled", "expect-gold-lost", "expect-retired", "expect-added", "max-doubled", "max-doubled-frac" }
+                    .FirstOrDefault(flags.ContainsKey) is { } removedApplyFlag)
+                return Usage($"apply takes no --{removedApplyFlag}: Apply uses the sets declared on its gate Trial. Declare on the Trial: " +
+                    "'motif trial ... --wait --expect-loss <file> --expect-gold-doubled <file>', or afterwards 'motif proposal trial --project <fwdata> <proposalId> " +
+                    "--refresh-report --expect-loss <file>', then run apply again.", asJson);
             var applyAttribution = ApplyAttributionFromFlags(flags, environment);
             var applyNoBackground = flags.ContainsKey("no-background");
             if (ApplyAttributionCheck.Refusal(applyAttribution, flags.ContainsKey("force")) is { } applyAttributionRefusal)
@@ -1936,6 +1943,45 @@ try
                 flags.GetValueOrDefault("ending"), flags.GetValueOrDefault("start"), flags.GetValueOrDefault("pattern"),
                 flags.GetValueOrDefault("parse-state"), groupLimit, groupCursor, flags.GetValueOrDefault("as-of"),
                 flags.GetValueOrDefault("fold"), groupMinStem)));
+            break;
+        }
+
+        case "workset":
+        {
+            if (positionals is not ["build"] || !flags.TryGetValue("project", out var worksetProject) ||
+                !flags.TryGetValue("hypothesis", out var worksetHypothesis) || worksetHypothesis == "true" ||
+                flags.Keys.Any(flag => flag is not ("project" or "hypothesis" or "max" or "sanity" or "seed" or "out" or "json" or "autonomous")))
+                return Usage(UsageLineFor("workset build"), asJson);
+            int? WorksetNumber(string name, out bool bad)
+            {
+                bad = false;
+                if (!flags.TryGetValue(name, out var text)) return null;
+                if (int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var number)) return number;
+                bad = true;
+                return null;
+            }
+            var worksetMax = WorksetNumber("max", out var badMax);
+            var worksetSanity = WorksetNumber("sanity", out var badSanity);
+            long? worksetSeed = null;
+            if (flags.TryGetValue("seed", out var worksetSeedText))
+            {
+                if (!long.TryParse(worksetSeedText, NumberStyles.None, CultureInfo.InvariantCulture, out var seedNumber))
+                    return Usage("--seed must be a whole number.", asJson);
+                worksetSeed = seedNumber;
+            }
+            if (badMax || badSanity || flags.TryGetValue("out", out var outCheck) && outCheck == "true")
+                return Usage(UsageLineFor("workset build"), asJson);
+            var worksetOutcome = WorksetBuildCommand.Run(new WorksetBuildRequest(worksetProject, worksetHypothesis,
+                worksetMax, worksetSanity, worksetSeed));
+            if (worksetOutcome.Succeeded && flags.TryGetValue("out", out var worksetOut))
+            {
+                try { WorksetBuildCommand.WriteWords(worksetOut, worksetOutcome.Value!.Words); }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+                {
+                    return Usage($"The --out '{worksetOut}' cannot be written: {exception.Message}", asJson);
+                }
+            }
+            result = RenderCommand(worksetOutcome);
             break;
         }
 

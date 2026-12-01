@@ -28,6 +28,22 @@ public sealed class TrialReviewRenderingTests
     }
 
     [Fact]
+    public void ParserUnavailableFreshnessStaysOnOneLineWithinTwentyFourLinesAndNamesTheProbedPaths()
+    {
+        var report = (ReportView)Create(typeof(ReportView));
+        var detail = "The parser is unavailable. Probed: /a/pangloss (missing); /b/pangloss (missing). Install it.";
+        var text = TrialReviewTextRenderer.Render(new AvailableTrialResult(report with
+        {
+            Summary = report.Summary with { Flags = [] },
+            Freshness = new Freshness(FreshnessRelation.Unknown, ["parser-unavailable"]) { Detail = detail }
+        }));
+        var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.True(lines.Length <= 24, text);
+        Assert.Contains("Freshness: parser-unavailable \u2014 " + detail, lines);
+        Assert.Contains("/a/pangloss", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void GainsShowAttestedAndGeneratedSeparatelyWithTheSizeDeltaAndGate()
     {
         var report = (ReportView)Create(typeof(ReportView));

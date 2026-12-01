@@ -61,6 +61,9 @@ public sealed class ApplyPromotionGatingRealParserTests : ApplyPromotionGatingFi
         Assert.True(result.Succeeded, result.Refusal?.Message);
         Assert.Equal(("autonomous", "Glossed from the corpus"),
             (result.Value!.AppliedLogEntry.Mode, result.Value.AppliedLogEntry.Message));
+        // The Apply takes no declared-set flag: the sets are the ones recorded on the Trial, and it echoes them.
+        if (expectedLoss) Assert.Equal(new[] { "alpha", "beta" }, result.Value.DeclaredSets!.ExpectedLosses);
+        else Assert.Null(result.Value.DeclaredSets);
         var entry = Assert.Single(ProposalCommands.Log(new LogRequest(_fwDataPath)).Value!.Entries);
         Assert.Equal(("autonomous", "Glossed from the corpus"), (entry.Mode, entry.Description));
     }
@@ -81,8 +84,13 @@ public sealed class ApplyPromotionGatingRealParserTests : ApplyPromotionGatingFi
         var result = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, Attribution: attribution));
         Assert.True(result.Succeeded, result.Refusal?.Message);
         Assert.Equal(new[] { "alpha", "beta" }, result.Value!.WaivedLosses);
-        Assert.Contains("waived losses", SIL.Motif.Projection.Rendering.CommandTextRenderer.Render(result.Value),
-            StringComparison.Ordinal);
+        var echo = result.Value.DeclaredSets!;
+        Assert.Equal(new[] { "alpha", "beta" }, echo.ExpectedLosses);
+        Assert.StartsWith("sha256:", echo.Digest, StringComparison.Ordinal);
+        var rendered = SIL.Motif.Projection.Rendering.CommandTextRenderer.Render(result.Value);
+        Assert.Contains("waived losses", rendered, StringComparison.Ordinal);
+        Assert.Contains("declared sets used", rendered, StringComparison.Ordinal);
+        Assert.Contains(echo.Digest, rendered, StringComparison.Ordinal);
         // The saved Receipt keeps who was waived, from when, and the report that was judged.
         using var database = ProjectMotifDatabase.Open(_fwDataPath);
         using var connection = database.OpenConnection();
@@ -91,6 +99,8 @@ public sealed class ApplyPromotionGatingRealParserTests : ApplyPromotionGatingFi
         command.Parameters.AddWithValue("$id", proposalId);
         using var receipt = System.Text.Json.JsonDocument.Parse((string)command.ExecuteScalar()!);
         var waiver = receipt.RootElement.GetProperty("TrialGateWaiver");
+        Assert.Equal(echo.Digest, waiver.GetProperty("DeclaredSetsDigest").GetString());
+        Assert.Equal(echo.ReportDigest, waiver.GetProperty("ReportDigest").GetString());
         Assert.StartsWith("review-report/", waiver.GetProperty("ReportId").GetString(), StringComparison.Ordinal);
         Assert.StartsWith("sha256:", waiver.GetProperty("ReportDigest").GetString(), StringComparison.Ordinal);
         var losses = waiver.GetProperty("Losses").EnumerateArray().ToArray();
