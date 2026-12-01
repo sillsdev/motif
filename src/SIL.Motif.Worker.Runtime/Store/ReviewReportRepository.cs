@@ -133,7 +133,6 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
                             ("$set", membership.SetId), ("$role", membership.Role), ("$cell", membership.CellId),
                             ("$variant", membership.VariantId), ("$facts", json));
                     }
-                    if (!available) break;
                     ordinal = 0;
                     foreach (var reading in item.ReadingLosses)
                     {
@@ -143,8 +142,7 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
                         Execute(connection, transaction, "INSERT INTO ReviewReportEvents VALUES ($id,$case,$ordinal,$facts);",
                             ("$id", reportId.Value), ("$case", item.CaseKey), ("$ordinal", ordinal++), ("$facts", json));
                     }
-                    if (!available) break;
-                    bool AddArtifact(string kind, ReviewRow row)
+                    void AddArtifact(string kind, ReviewRow row)
                     {
                         cancellationToken.ThrowIfCancellationRequested();
                         var digest = ReviewRowArtifacts.Write(_database, reportId, row);
@@ -154,7 +152,6 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
                         detailBytes = checked(detailBytes + Cost(json));
                         Execute(connection, transaction, "INSERT INTO ReviewReportEvents VALUES ($id,$case,$ordinal,$facts);",
                             ("$id", reportId.Value), ("$case", item.CaseKey), ("$ordinal", ordinal++), ("$facts", json));
-                        return true;
                     }
                     foreach (var assertion in item.Assertions)
                     {
@@ -164,17 +161,14 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
                             string.IsNullOrEmpty(assertion.ReadingIdentity) ? null : assertion.ReadingIdentity, assertion.SourceRefs,
                             ExpectationState(assertion, item.Before), ExpectationState(assertion, item.After))
                         { Context = assertion.Context };
-                        if (!AddArtifact("expectation", row)) { available = false; break; }
+                        AddArtifact("expectation", row);
                     }
-                    if (!available) break;
                     if (item.Sources is not null)
                         foreach (var source in item.Sources)
-                            if (!AddArtifact("source", source)) { available = false; break; }
-                    if (!available) break;
+                            AddArtifact("source", source);
                     if (item.Readings is not null)
                         foreach (var reading in item.Readings)
-                            if (!AddArtifact("reading", reading)) { available = false; break; }
-                    if (!available) break;
+                            AddArtifact("reading", reading);
                 }
             }
             if (available)
