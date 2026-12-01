@@ -466,6 +466,12 @@ public static class CommandTextRenderer
 
         if (projection.WaivedLosses is { Count: > 0 } waived)
             sb.AppendLine($"  waived losses (declared expected): {string.Join(", ", waived)}");
+        if (projection.DeclaredSets is { } declared)
+        {
+            if (declared.GoldDoubled.Count > 0)
+                sb.AppendLine($"  gold words declared to gain a Reading: {string.Join(", ", declared.GoldDoubled.Select(row => row.Replace('\t', ' ')))}");
+            sb.AppendLine($"  declared sets used: report {declared.ReportId}, digest {declared.Digest}");
+        }
         var summary = projection.EffectsSummary;
         sb.AppendLine($"  operations: {summary.OperationCount}");
         foreach (var (kind, count) in summary.OperationsByKind)

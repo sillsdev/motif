@@ -221,6 +221,22 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     }
 
     [Fact]
+    public void TheDeclaredSetsEchoCarriesGoldDoubledWordsAndAlwaysHasADigest()
+    {
+        var losses = new[] { new SIL.Motif.Model.Receipts.WaivedLoss("beta", "start-time", null, [], []) };
+        var stored = new SIL.Motif.Model.Receipts.TrialGateWaiver("review-report/1", "sha256:abc", losses,
+            ["gamma\tintended"], AutonomousTrialGate.DeclaredSetsDigest("sha256:abc", losses, ["gamma\tintended"]));
+        var echo = AutonomousTrialGate.EchoOf(stored)!;
+        Assert.Equal(["beta"], echo.ExpectedLosses);
+        Assert.Equal(["gamma\tintended"], echo.GoldDoubled);
+        Assert.Equal(stored.DeclaredSetsDigest, echo.Digest);
+        // A waiver saved before the digest existed gets the same digest recomputed from its own sets.
+        var older = AutonomousTrialGate.EchoOf(stored with { DeclaredSetsDigest = null })!;
+        Assert.Equal(echo.Digest, older.Digest);
+        Assert.NotEqual(AutonomousTrialGate.DeclaredSetsDigest("sha256:abc", losses, []), echo.Digest);
+    }
+
+    [Fact]
     public void AutonomousApplyRequiresADeclaredGateAndShowsExactToml()
     {
         var id = FinalizeAndTrial("undeclared", "proposal gloss");
