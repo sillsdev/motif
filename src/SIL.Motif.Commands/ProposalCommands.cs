@@ -2145,16 +2145,19 @@ public static partial class ProposalCommands
     }
 
     /// <summary>
-    /// Compares the applied project's semantic grammar digest with the Trial's after-side grammar, the file its parse
-    /// read, through the one <see cref="BaselineSemanticDigest"/>. Equal means the Trial's evidence is the live project's.
+    /// Compares the semantic grammar digest of the project as saved on disk with the Trial's after-side grammar, the
+    /// file its parse read, through the one <see cref="BaselineSemanticDigest"/>. Equal means the Trial's evidence is the
+    /// saved project's. A grammar that cannot be read is reported with a reason, never thrown.
     /// </summary>
-    internal static GrammarParityReport MeasureGrammarParity(BatchInvocationEvidence? invocation, LcmCache applied)
+    internal static GrammarParityReport MeasureGrammarParity(BatchInvocationEvidence? invocation, string savedFwDataPath)
     {
-        var applyDigest = BaselineSemanticDigest.Compute(applied);
-        if (invocation is null || string.IsNullOrEmpty(invocation.SourcePath) || invocation.SourceBytesSha256 is null)
-            return new GrammarParityReport(null, applyDigest, false, "the Trial's after-evidence names no grammar file");
+        string? applyDigest = null;
         try
         {
+            using var applied = new FwDataProjectLoader().LoadScratchCache(savedFwDataPath);
+            applyDigest = BaselineSemanticDigest.Compute(applied);
+            if (invocation is null || string.IsNullOrEmpty(invocation.SourcePath) || invocation.SourceBytesSha256 is null)
+                return new GrammarParityReport(null, applyDigest, false, "the Trial's after-evidence names no grammar file");
             using var sourceLock = StatsCacheLock.AcquireForFile(invocation.SourcePath);
             if (BatchInvocationEvidence.DigestFile(invocation.SourcePath) != invocation.SourceBytesSha256)
                 return new GrammarParityReport(null, applyDigest, false,
@@ -2170,9 +2173,9 @@ public static partial class ProposalCommands
                 BaselineSemanticDigest.DifferingObjects(source, applied, GrammarParityReport.ObjectLimit));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
-            InvalidDataException or InvalidOperationException)
+            InvalidDataException or InvalidOperationException or JsonException or System.Xml.XmlException)
         {
-            return new GrammarParityReport(null, applyDigest, false, "the Trial's grammar could not be read: " + exception.Message);
+            return new GrammarParityReport(null, applyDigest, false, "the grammar could not be read: " + exception.Message);
         }
     }
 
@@ -2491,7 +2494,7 @@ public static partial class ProposalCommands
                     TryPostApplyStep("Assessment promotion", promoteNext, () =>
                         assessments.PromoteToCurrent(candidate.AssessmentId));
                     TryPostApplyStep("Grammar parity check", bindNext, () =>
-                        parity = MeasureGrammarParity(candidate.Invocation, cache));
+                        parity = MeasureGrammarParity(candidate.Invocation, project.FullFwDataPath));
                     beforeEvidence = BeforeEvidenceReport.Unbound("binding did not complete");
                     TryPostApplyStep("Before Assessment binding", bindNext, () =>
                         beforeEvidence = BindBeforeAssessment(database, assessments, canonicalId, candidate, cache, parity));

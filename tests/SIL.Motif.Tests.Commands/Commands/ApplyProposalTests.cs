@@ -21,7 +21,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
-public sealed class ApplyProposalTests(PristineProjectFixture pristine)
+public sealed class ApplyProposalTests(PristineProjectFixture pristine, Xunit.Abstractions.ITestOutputHelper output)
 {
     private static readonly TimeSpan StepBound = TimeSpan.FromMinutes(5);
 
@@ -142,14 +142,41 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine)
             SourcePath = otherPath,
             SourceBytesSha256 = "sha256:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(otherPath))),
         };
-        using var applied = new FwDataProjectLoader().LoadCache(path);
 
-        var parity = ProposalCommands.MeasureGrammarParity(other, applied);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var parity = ProposalCommands.MeasureGrammarParity(other, path);
+        output.WriteLine($"parity measurement (saved reload + both digests + diff): {clock.ElapsedMilliseconds} ms");
 
         Assert.False(parity.Equal);
         Assert.NotNull(parity.TrialGrammarDigest);
         Assert.NotEqual(parity.TrialGrammarDigest, parity.AppliedGrammarDigest);
         Assert.NotEmpty(parity.DifferingObjects!);
+    }
+
+    [Fact]
+    public async Task ParityNamesWhyTheTrialsGrammarCouldNotBeMeasured()
+    {
+        var (path, pending) = await TriedPendingChange("parity-reasons");
+        using var database = ProjectMotifDatabase.Open(path);
+        var invocation = new AssessmentRepository(database).ListByProposal(CanonicalId.Parse(pending.DraftId!))
+            .Last(record => record.Invocation?.SourcePath is not null).Invocation!;
+
+        var none = ProposalCommands.MeasureGrammarParity(null, path);
+        Assert.False(none.Equal);
+        Assert.Null(none.TrialGrammarDigest);
+        Assert.Matches("^sha256:[0-9a-f]{64}$", none.AppliedGrammarDigest);
+        Assert.Contains("names no grammar file", none.Reason, StringComparison.Ordinal);
+
+        var changed = ProposalCommands.MeasureGrammarParity(
+            invocation with { SourceBytesSha256 = "sha256:" + new string('0', 64) }, path);
+        Assert.False(changed.Equal);
+        Assert.Contains("changed since it was parsed", changed.Reason, StringComparison.Ordinal);
+
+        var missing = ProposalCommands.MeasureGrammarParity(
+            invocation with { SourcePath = Path.Combine(Path.GetDirectoryName(path)!, "no-such-grammar.fwdata") }, path);
+        Assert.False(missing.Equal);
+        Assert.Null(missing.TrialGrammarDigest);
+        Assert.NotNull(missing.Reason);
     }
 
     [Fact]
