@@ -144,6 +144,13 @@ public static class TrialBaselines
         var resolved = JobCommands.ResolveTrialWords(request);
         if (!resolved.Succeeded) return CommandOutcome<JobEnqueuedResponse>.Refused(resolved.Refusal!);
         var words = resolved.Value;
+        // Declared words join the sample after the caps, so none is trimmed.
+        if (!request.AllWords && words is not null &&
+            TrialDeclaredWords.Of(request.ExpectedLosses, request.ExpectedGoldDoubled) is { Count: > 0 } declared)
+        {
+            words = [.. TrialDeclaredWords.Merge(words, declared)];
+            request = request with { Words = words };
+        }
         var frozen = JobCommands.FreezeTrialLimitsForReuse(request, expectedParserPath);
         if (!frozen.Succeeded) return CommandOutcome<JobEnqueuedResponse>.Refused(frozen.Refusal!);
         request = frozen.Value!;

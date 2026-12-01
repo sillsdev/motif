@@ -55,12 +55,17 @@ public sealed record WordPopulation(string Name, int? Count, string Source)
     /// <param name="scope">How the Trial's words were chosen.</param>
     /// <param name="workingSet">True when no review word set was added to the caller's words.</param>
     /// <param name="count">The distinct words the Trial's Assessments measured, or null while it has not finished.</param>
-    public static WordPopulation ForTrial(TrialWordScope scope, bool workingSet, int? count) => scope switch
+    /// <param name="declared">The distinct words the author declared with --expect-loss or --expect-gold-doubled; each is always measured.</param>
+    public static WordPopulation ForTrial(TrialWordScope scope, bool workingSet, int? count, int declared = 0)
     {
-        TrialWordScope.AllWords => new WordPopulation("all wordforms", count, WordformInventorySource),
-        TrialWordScope.DefaultSelection => new WordPopulation("default Selection", count, "the saved default Selection"),
-        _ when workingSet => new WordPopulation("working set", count, "the listed or touched words only"),
-        _ => new WordPopulation("Trial sample", count,
-            "the listed or touched words plus the project's configured review word sets"),
-    };
+        var part = declared > 0 ? $"; declared ({declared:N0}): the words named by --expect-loss and --expect-gold-doubled, always measured" : "";
+        return scope switch
+        {
+            TrialWordScope.AllWords => new WordPopulation("all wordforms", count, WordformInventorySource + part),
+            TrialWordScope.DefaultSelection => new WordPopulation("default Selection", count, "the saved default Selection" + part),
+            _ when workingSet => new WordPopulation("working set", count, "the listed or touched words only" + part),
+            _ => new WordPopulation("Trial sample", count,
+                "the listed or touched words plus the project's configured review word sets" + part),
+        };
+    }
 }
