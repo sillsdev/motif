@@ -34,6 +34,8 @@ internal sealed class StructureMap
     private readonly Dictionary<string, string> _formOwner = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, List<string>> _ownerForms = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, HashSet<string>> _ruleFeats = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, HashSet<string>> _msaClassRefs = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _compoundOutputClasses = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _posParent = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, HashSet<string>> _msaSlots = new(StringComparer.OrdinalIgnoreCase);
 
@@ -95,6 +97,15 @@ internal sealed class StructureMap
         return forms.Select(ClassesListedBy).Where(list => list.Count > 0);
     }
 
+    /// <summary>The classes a derivational analysis names as the stems it takes or the class it gives.</summary>
+    public IReadOnlyCollection<string> ClassRefsOf(string msa) => _msaClassRefs.TryGetValue(msa, out var found) ? found : [];
+
+    /// <summary>The classes the stem analyses of compound rules give a compound.</summary>
+    public IReadOnlyCollection<string> CompoundOutputClasses => _compoundOutputClasses;
+
+    /// <summary>Every part of speech the project holds.</summary>
+    public IEnumerable<string> Categories => _pos;
+
     /// <summary>The phonological rules that require or exclude the class or a class below it; their ids.</summary>
     public IReadOnlyCollection<string> RulesNaming(string cls) => _ruleFeats.TryGetValue(cls, out var found) ? found : [];
 
@@ -107,6 +118,10 @@ internal sealed class StructureMap
     internal void SetClassParent(string cls, string owner) => _classParent[cls] = owner;
 
     internal void SetPos(string msa, string pos) => _msaPos[msa] = pos;
+
+    internal void AddClassRef(string msa, string cls) => Add(_msaClassRefs, msa, cls);
+
+    internal void AddCompoundOutputClass(string cls) => _compoundOutputClasses.Add(cls);
 
     internal void SetDefaultClass(string pos, string cls) => _posDefaultClass[pos] = cls;
 
@@ -172,6 +187,10 @@ internal static class FwdataStructure
         var classOfForm = new List<(string Class, string Form)>();
         var templateSlots = new List<(string Template, string Slot)>();
         var parentOf = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var compoundRules = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var stemMsaOwner = new List<(string Msa, string Owner)>();
+        var featItem = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var ruleFeats = new List<(string Rule, string Feat)>();
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16);
         using var reader = XmlReader.Create(stream, new XmlReaderSettings { IgnoreWhitespace = true, DtdProcessing = DtdProcessing.Prohibit, CheckCharacters = false });
         reader.MoveToContent();
@@ -186,13 +205,15 @@ internal static class FwdataStructure
             var guid = reader.GetAttribute("guid") ?? "";
             var owner = reader.GetAttribute("ownerguid");
             if (owner is { Length: > 0 } && cls.StartsWith("Mo", StringComparison.Ordinal) && (cls.EndsWith("Allomorph", StringComparison.Ordinal) || cls == "MoAffixProcess")) map.AddFormOwner(guid, owner);
+            if (cls is "MoEndoCompound" or "MoExoCompound" or "MoCompoundRule") compoundRules.Add(guid);
+            if (cls == "MoStemMsa" && owner is { Length: > 0 }) stemMsaOwner.Add((guid, owner));
             if (cls is "MoInflAffMsa" or "MoStemMsa" or "MoDerivAffMsa")
                 Fields(reader, (name, ids) =>
                 {
                     if (name == "Slots") { slotOfMsa.AddRange(ids.Select(id => (id, guid))); foreach (var id in ids) map.AddMsaSlot(guid, id); }
                     else if (name == "PartOfSpeech" && cls is "MoInflAffMsa" or "MoStemMsa" && ids.Count > 0) map.SetPos(guid, ids[0]);
                     else if (name == "InflectionClass" && cls == "MoStemMsa" && ids.Count > 0) { map.SetStemClass(guid, ids[0]); classOfMsa.AddRange(ids.Select(id => (id, guid))); }
-                    else if (name is "InflectionClass" or "FromInflectionClass" or "ToInflectionClass") classOfMsa.AddRange(ids.Select(id => (id, guid)));
+                    else if (name is "InflectionClass" or "FromInflectionClass" or "ToInflectionClass") { classOfMsa.AddRange(ids.Select(id => (id, guid))); foreach (var id in ids) map.AddClassRef(guid, id); }
                 });
             else if (cls.StartsWith("Mo", StringComparison.Ordinal) && (cls.EndsWith("Allomorph", StringComparison.Ordinal) || cls == "MoAffixProcess"))
                 Fields(reader, (name, ids) => { if (name == "InflectionClasses") { classOfForm.AddRange(ids.Select(id => (id, guid))); foreach (var id in ids) map.AddFormClass(guid, id); } });
@@ -215,9 +236,16 @@ internal static class FwdataStructure
                 Fields(reader, (name, ids) => { if (name == "DefaultInflectionClass" && ids.Count > 0) map.SetDefaultClass(guid, ids[0]); });
             }
             else if (cls.StartsWith("Ph", StringComparison.Ordinal))
-                Fields(reader, (name, ids) => { if (name is "ReqRuleFeats" or "ExclRuleFeats") foreach (var id in ids) map.AddRuleFeat(id, guid); });
+                Fields(reader, (name, ids) =>
+                {
+                    if (cls == "PhPhonRuleFeat" && name == "Item" && ids.Count > 0) featItem[guid] = ids[0];
+                    else if (name is "ReqRuleFeats" or "ExclRuleFeats") foreach (var id in ids) ruleFeats.Add((owner is { Length: > 0 } ? owner : guid, id));
+                });
             else reader.Skip();
         }
+        foreach (var (rule, feat) in ruleFeats) if (featItem.TryGetValue(feat, out var item)) map.AddRuleFeat(item, rule);
+        foreach (var (msa, _) in stemMsaOwner.Where(item => compoundRules.Contains(item.Owner)))
+            if ((map.StemClassOf(msa) ?? (map.PosOf(msa) is { } pos ? map.DefaultClassOf(pos) : null)) is { } output) map.AddCompoundOutputClass(output);
         foreach (var (slot, msa) in slotOfMsa) map.AddMsa(slot, msa);
         foreach (var (template, slot) in templateSlots)
             foreach (var msa in map.MsasOf(slot).ToList()) map.AddMsa(template, msa);

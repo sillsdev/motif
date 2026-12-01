@@ -226,12 +226,13 @@ public sealed class StructuralWhatIfTests(PristineProjectFixture pristine) : IDi
         map.AddFormOwner(Form(AffC), CircumfixEntry);
         map.AddFormOwner(SiblingForm, CircumfixEntry);
         map.AddFormClass(SiblingForm, ClassP);
+        map.AddClassRef(Deriv, ClassP);
         map.AddMsaSlot(AffN, Slot1);
         map.AddMsaSlot(AffV, Slot2);
         return map;
     }
 
-    private static readonly string[] PlacementWords = ["only", "alt", "bee", "plain", "chain", "verb", "dflt", "circ", "dchain"];
+    private static readonly string[] PlacementWords = ["only", "alt", "bee", "plain", "chain", "verb", "dflt", "circ", "dchain", "bare", "sdb"];
 
     private static string PlacementRecording() => string.Join("\n",
     [
@@ -244,6 +245,8 @@ public sealed class StructuralWhatIfTests(PristineProjectFixture pristine) : IDi
         Line("dflt", [(StemN, "d"), (AffP, "flt")]),
         Line("circ", [(StemA, "c"), (AffC, "irc")]),
         Line("dchain", [(StemB, "d"), (Deriv, "c"), (AffP, "hain")]),
+        Line("bare", [(StemA, "bare")]),
+        Line("sdb", [(StemB, "s"), (Deriv, "db")]),
     ]) + "\n";
 
     private StructuralWhatIfReport Place(params DraftStep[] steps) => Place(steps, PlacementStructure());
@@ -263,17 +266,14 @@ public sealed class StructuralWhatIfTests(PristineProjectFixture pristine) : IDi
     private static string[] Words(StructuralWhatIfReport report, string outcome) => [.. report.Words.Where(word => word.Outcome == outcome).Select(word => word.Word).Order(StringComparer.Ordinal)];
 
     [Fact]
-    public void AClassReparentMayLoseTheWordsWhoseReadingMetAnAffixThroughTheOldParentAndNeverCallsThemLost()
+    public void AClassReparentListsEveryWordWhoseReadingRefersToTheClassItsAncestorsOrItsSubclassesAndNeverCallsThemLost()
     {
         var report = Place(Step("op1", "grammar/moInflClass/moveToOwner", ClassC1, ("fromOwner", [ClassP]), ("toOwner", [ClassQ])));
         var row = Assert.Single(report.Operations);
         Assert.Equal((StructuralPrecision.Placement, StructureMap.InflectionClass), (row.Precision, row.ObjectKind));
-        Assert.Equal(["circ", "dchain", "dflt", "only"], Words(report, StructuralPrecision.MayLose));
-        Assert.Equal(["alt"], Words(report, StructuralPrecision.CandidateWord));
         Assert.Equal(0, report.Lost.Types);
-        Assert.Equal(4, report.MayLose.Types);
-        Assert.Equal(1, row.Candidates.Types);
-        Assert.DoesNotContain(report.Words, word => word.Word is "bee" or "plain" or "verb" or "chain");
+        Assert.Equal(["alt", "bare", "bee", "chain", "circ", "dchain", "dflt", "only", "plain", "sdb"], Words(report, StructuralPrecision.MayLose));
+        Assert.DoesNotContain(report.Words, word => word.Word == "verb");
         Assert.Contains("may-lose words need a Trial parse", report.Note, StringComparison.Ordinal);
     }
 
@@ -293,18 +293,21 @@ public sealed class StructuralWhatIfTests(PristineProjectFixture pristine) : IDi
         var report = Place(Step("op1", "grammar/moInflClass/moveToOwner", ClassC1, ("fromOwner", [ClassP]), ("toOwner", [ClassQ])));
         Assert.Contains("dchain", Words(report, StructuralPrecision.MayLose));
         Assert.Contains("circ", Words(report, StructuralPrecision.MayLose));
+        Assert.Contains("sdb", Words(report, StructuralPrecision.MayLose));
     }
 
     [Fact]
-    public void ARetargetedCategoryNeverLosesAWordBecauseAReadingMayBeLicensedThatTheIndexNeverStored()
+    public void ARetargetedCategoryNeverLosesAWordAndListsBareStemsAndEveryWordOfTheCategories()
     {
         var report = Place(Step("op1", "grammar/moInflAffMsa/setPartOfSpeech", AffN, ("ref", [Verb])));
         var row = Assert.Single(report.Operations);
         Assert.Equal((StructuralPrecision.Placement, "msa"), (row.Precision, row.ObjectKind));
         Assert.Equal(0, report.Lost.Types);
-        Assert.Equal(["chain", "plain"], Words(report, StructuralPrecision.MayLose));
-        Assert.Equal(["alt"], Words(report, StructuralPrecision.CandidateWord));
-        Assert.DoesNotContain(report.Words, word => word.Word is "only" or "bee" or "verb");
+        Assert.Contains("plain", Words(report, StructuralPrecision.MayLose));
+        Assert.Contains("chain", Words(report, StructuralPrecision.MayLose));
+        var bare = Place(Step("op1", "grammar/moStemMsa/setPartOfSpeech", StemA, ("ref", [Verb])));
+        Assert.Contains("bare", Words(bare, StructuralPrecision.MayLose));
+        Assert.Equal(0, bare.Lost.Types);
     }
 
     [Fact]
@@ -339,6 +342,26 @@ public sealed class StructuralWhatIfTests(PristineProjectFixture pristine) : IDi
         Assert.Equal((StructuralPrecision.Refused, RefusalCodes.QueryDraftOperationNeedsTrial), (row.Precision, row.Refusal));
         Assert.Contains(rule, row.Note, StringComparison.Ordinal);
         Assert.Empty(report.Words);
+    }
+
+    [Fact]
+    public void ARuleRequiringAnAncestorOfTheMovedClassRefusesTheReparentEvenForABareStem()
+    {
+        var structure = PlacementStructure();
+        structure.AddRuleFeat(ClassP, G(0x778));
+        var report = Place([Step("op1", "grammar/moInflClass/moveToOwner", ClassC1, ("fromOwner", [ClassP]), ("toOwner", [ClassQ]))], structure);
+        Assert.Equal((StructuralPrecision.Refused, RefusalCodes.QueryDraftOperationNeedsTrial), (report.Operations[0].Precision, report.Operations[0].Refusal));
+    }
+
+    [Fact]
+    public void DefaultClassAndRuleFeatureEditsAreRefusedNeverNotAnalysed()
+    {
+        var report = Place(
+            Step("op1", "grammar/partOfSpeech/setDefaultInflectionClass", Noun, ("ref", [ClassQ])),
+            Step("op2", "grammar/phSegRuleRHS/addRefReqRuleFeats", G(0x779), ("member", [G(0x778)])),
+            Step("op3", "grammar/phPhonRuleFeat/setItem", G(0x778), ("ref", [ClassQ])));
+        Assert.All(report.Operations, row => Assert.Equal((StructuralPrecision.Refused, RefusalCodes.QueryDraftOperationNeedsTrial), (row.Precision, row.Refusal)));
+        Assert.Equal((3, 0), (report.Refused, report.NotAnalysed));
     }
 
     [Fact]
@@ -427,7 +450,8 @@ public sealed class StructuralWhatIfTests(PristineProjectFixture pristine) : IDi
             <rt class="MoInflClass" guid="{Class}" ownerguid="{parentClass}" />
             <rt class="MoInflAffMsa" guid="{Sm}"><Slots><objsur guid="{Slot}" t="r" /></Slots></rt>
             <rt class="PartOfSpeech" guid="{Noun}" ownerguid="{G(0x2)}"><DefaultInflectionClass><objsur guid="{Class}" t="r" /></DefaultInflectionClass></rt>
-            <rt class="PhRegularRule" guid="{G(0x777)}"><ReqRuleFeats><objsur guid="{Class}" t="r" /></ReqRuleFeats></rt>
+            <rt class="PhPhonRuleFeat" guid="{G(0x778)}" ownerguid="{G(0x1)}"><Item><objsur guid="{Class}" t="r" /></Item></rt>
+            <rt class="PhSegRuleRHS" guid="{G(0x779)}" ownerguid="{G(0x777)}"><ReqRuleFeats><objsur guid="{G(0x778)}" t="r" /></ReqRuleFeats></rt>
             <rt class="PartOfSpeech" guid="{Verb}" ownerguid="{Noun}" />
             <rt class="MoStemMsa" guid="{Root}"><PartOfSpeech><objsur guid="{Verb}" t="r" /></PartOfSpeech><InflectionClass><objsur guid="{Class}" t="r" /></InflectionClass></rt>
             <rt class="MoAffixAllomorph" guid="{Form(Sm)}"><InflectionClasses><objsur guid="{Class}" t="r" /></InflectionClasses></rt>
@@ -446,6 +470,7 @@ public sealed class StructuralWhatIfTests(PristineProjectFixture pristine) : IDi
         Assert.Equal([Class, parentClass], map.ClassChain(Class));
         Assert.Equal([Class], map.ClassChain(Class, new Dictionary<string, string?> { [Class] = null }));
         Assert.Equal((Class, G(0x777)), (map.DefaultClassOf(Verb), Assert.Single(map.RulesNaming(Class))));
+        Assert.Empty(map.RulesNaming(G(0x778)));
         Assert.Equal([Class], map.ClassesListedBy(Form(Sm)));
     }
 
