@@ -354,6 +354,30 @@
     "why": "The variant reference changed. Compose the link again against the current project.",
     "source": "Hand-written from the Motif MCP refusal advice."
   },
+  "inflection.stem-name-on-affix": {
+    "why": "Only a stem form takes a stem name; the form is an affix. Leave stemName out, or choose a stem entry.",
+    "source": "Hand-written for the inflection authoring references."
+  },
+  "inflection.stem-name-wrong-category": {
+    "why": "The stem name belongs to a category that the entry's stem analysis is not in or under. Use a stem name of the entry's category or one above it, or author one with compose-author-stem-name.",
+    "source": "Hand-written for the inflection authoring references."
+  },
+  "inflection.unknown-category": {
+    "why": "A category this call names is not a part of speech in the project. Read the project's categories, then compose again with an existing id.",
+    "source": "Hand-written for the inflection authoring references."
+  },
+  "inflection.unknown-feature": {
+    "why": "A feature this call names is not a closed feature in the project's morphosyntactic feature system. Author it with compose-author-inflection-feature first, or use its existing id.",
+    "source": "Hand-written for the inflection authoring references."
+  },
+  "inflection.unknown-feature-value": {
+    "why": "A value this call names is not a value of the feature it is paired with. Use one of the feature's own value ids.",
+    "source": "Hand-written for the inflection authoring references."
+  },
+  "inflection.unknown-stem-name": {
+    "why": "A stem name this call names is not a stem name in the project. Author it with compose-author-stem-name first, or use its existing id.",
+    "source": "Hand-written for the inflection authoring references."
+  },
   "morph-type.stale-source": {
     "why": "The form's morph type changed after this edit was composed. Inspect the form and compose the edit again.",
     "source": "Hand-written from the Motif MCP refusal advice."

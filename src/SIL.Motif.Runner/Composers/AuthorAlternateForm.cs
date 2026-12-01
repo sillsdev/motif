@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using SIL.LCModel;
+using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
@@ -23,6 +24,10 @@ namespace SIL.Motif.Runner.Composers;
 /// The neighbouring alternate forms that define the insertion gap. Left out, a restricted form goes just before the
 /// first unrestricted alternate form and any other form goes after the last alternate form.
 /// </param>
+/// <param name="StemName">
+/// For a stem form only, the existing stem name of the entry's stem category (or one above it) that restricts the
+/// form to the word-forms the name's regions describe.
+/// </param>
 public sealed record AuthorAlternateFormIntent(
     CanonicalId Entry,
     string Form,
@@ -30,7 +35,8 @@ public sealed record AuthorAlternateFormIntent(
     CanonicalId MorphType,
     IReadOnlyList<CanonicalId>? Environments = null,
     IReadOnlyList<CanonicalId>? InflectionClasses = null,
-    Placement? Placement = null);
+    Placement? Placement = null,
+    CanonicalId? StemName = null);
 
 /// <summary>Parses the closed JSON intent for adding one alternate form to an entry.</summary>
 public static class AuthorAlternateFormIntentParser
@@ -41,7 +47,7 @@ public static class AuthorAlternateFormIntentParser
     public static AuthorAlternateFormIntent Parse(JsonElement authored)
     {
         SoundSystemIntentParsing.Object(authored, ConstructName,
-            "entry", "form", "formWs", "morphType", "environments", "inflectionClasses", "placement");
+            "entry", "form", "formWs", "morphType", "environments", "inflectionClasses", "placement", "stemName");
         return new AuthorAlternateFormIntent(
             SoundSystemIntentParsing.Id(authored, "entry"),
             SoundSystemIntentParsing.Text(authored, "form"),
@@ -49,7 +55,8 @@ public static class AuthorAlternateFormIntentParser
             SoundSystemIntentParsing.Id(authored, "morphType"),
             AuthorLexicalEntryIntentParser.NonEmptyIds(authored, "environments"),
             AuthorLexicalEntryIntentParser.NonEmptyIds(authored, "inflectionClasses"),
-            ParsePlacement(authored));
+            ParsePlacement(authored),
+            authored.TryGetProperty("stemName", out _) ? SoundSystemIntentParsing.Id(authored, "stemName") : null);
     }
 
     internal static Placement? ParsePlacement(JsonElement authored, string constructName = ConstructName)
@@ -90,6 +97,7 @@ public static class AuthorAlternateFormComposer
             MorphType = LexicalFormAuthoring.Normalize(intent.MorphType),
             InflectionClasses = LexicalFormAuthoring.Normalize(intent.InflectionClasses),
             Environments = LexicalFormAuthoring.Normalize(intent.Environments),
+            StemName = intent.StemName is { } name ? LexicalFormAuthoring.Normalize(name) : null,
             Placement = intent.Placement is { } gap ? new Placement(
                 gap.After is { } left ? LexicalFormAuthoring.Normalize(left) : null,
                 gap.Before is { } right ? LexicalFormAuthoring.Normalize(right) : null) : null,
@@ -113,6 +121,8 @@ public static class AuthorAlternateFormComposer
             classes = LexicalFormAuthoring.RequireInflectionClasses(cache, requested, inflectionalCategories, ConstructName);
         }
 
+        if (intent.StemName is { } stemName) RequireStemName(cache, entry, formClass, stemName);
+
         if (intent.Placement is null) intent = intent with { Placement = DefaultPlacement(entry, environments.Count > 0) };
         RequirePlacement(entry, intent.Placement);
         RequireOrderThatCanBeSelected(entry, intent.Placement, environments.Count > 0);
@@ -131,8 +141,31 @@ public static class AuthorAlternateFormComposer
             operations.Add(new OperationEnvelope(Mint(), kind, target: formId,
                 after: JsonSerializer.SerializeToElement(new { member = member.Value }),
                 dependsOn: [new OperationDependency(createId)], rationale: Rationale));
+        if (intent.StemName is { } chosen)
+            operations.Add(new OperationEnvelope(Mint(), MoStemAllomorphStemNameOperationKinds.SetStemName, target: formId,
+                after: JsonSerializer.SerializeToElement(new { @ref = chosen.Value }),
+                dependsOn: [new OperationDependency(createId)], rationale: Rationale));
         return operations;
     }
+
+    private static void RequireStemName(LcmCache cache, ILexEntry entry, MoFormConcreteClass formClass, CanonicalId id)
+    {
+        if (formClass != MoFormConcreteClass.StemAllomorph)
+            throw new InflectionReferenceRefusal(RefusalCodes.InflectionStemNameOnAffix, ConstructName, "stemName",
+                id.Value, "only a stem form takes 'stemName'; this form is an affix.");
+        var name = InflectionReferences.StemName(cache, id, ConstructName);
+        var categories = entry.MorphoSyntaxAnalysesOC.OfType<IMoStemMsa>()
+            .Select(msa => msa.PartOfSpeechRA).OfType<IPartOfSpeech>().ToArray();
+        if (categories.Length == 0)
+            throw new InvalidOperationException($"'{ConstructName}': the entry has no stem analysis with a part of speech.");
+        if (!categories.Any(category => LexicalFormAuthoring.InCategoryOrAncestor(name.Owner as IPartOfSpeech, category)))
+            throw new InflectionReferenceRefusal(RefusalCodes.InflectionStemNameWrongCategory, ConstructName, "stemName",
+                id.Value, $"stem name '{id.Value}' belongs to '{CategoryId(name.Owner)}', not to a stem category of the " +
+                    $"entry ('{string.Join("', '", categories.Select(item => CategoryId(item)))}') or one of its ancestors.",
+                ("stemNameCategory", CategoryId(name.Owner)), ("entryCategory", string.Join(",", categories.Select(CategoryId))));
+    }
+
+    private static string CategoryId(ICmObject? category) => category is null ? "none" : CanonicalId.FromGuid(category.Guid).Value;
 
     /// <summary>The gap for a form with no named neighbour.</summary>
     private static Placement? DefaultPlacement(ILexEntry entry, bool restricted)
