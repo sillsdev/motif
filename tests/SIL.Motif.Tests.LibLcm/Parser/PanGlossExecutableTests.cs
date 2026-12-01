@@ -58,6 +58,23 @@ public sealed class PanGlossExecutableTests : IDisposable
     }
 
     [Fact]
+    public void AWindowsExecutableBuiltForAnotherCpuIsReportedAsWrongArchitecture()
+    {
+        var file = Path.Combine(_root, "foreign-pe-" + ParserFileName);
+        var image = new byte[256];
+        image[0] = (byte)'M'; image[1] = (byte)'Z';
+        image[60] = 128;
+        image[128] = (byte)'P'; image[129] = (byte)'E';
+        // 0x01C4 is IMAGE_FILE_MACHINE_ARMNT, which neither an x64 nor an arm64 host runs.
+        image[132] = 0xC4; image[133] = 0x01;
+        File.WriteAllBytes(file, image);
+        if (!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+        Assert.Equal("wrong architecture", SIL.Motif.Host.PanGloss.ParserIdentity.RejectionOf(file));
+    }
+
+    [Fact]
     public void AnExecutableBuiltForAnotherCpuIsReportedAsWrongArchitecture()
     {
         if (!OperatingSystem.IsLinux()) return;
