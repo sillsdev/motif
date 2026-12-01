@@ -471,7 +471,7 @@ public abstract record PanGlossRequest
         public bool Shadowed { get; init; }
 
         public override string Subcommand => "grammar-health";
-        internal override bool AcceptsNonzeroExit(string standardOutput) => true;
+        internal override bool AcceptsNonzeroExit(string standardOutput) => PanGlossError.TryRead(standardOutput) is null;
 
         internal override void Validate()
         {
