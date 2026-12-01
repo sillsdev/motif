@@ -52,7 +52,7 @@ internal static class DraftSteps
         });
     }
 
-    private static Refusal Unreadable(string message) => new(RefusalCodes.QueryDraftUnreadable, FailureReason.NotFound, message);
+    private static Refusal Unreadable(string message) => new(RefusalCodes.QueryDraftUnreadable, FailureReason.InvalidArgument, message);
 
     private static DraftStep StepOf(DraftOperation operation)
     {
@@ -117,7 +117,12 @@ internal static class StructuralWhatIf
         int lost = 0, reduced = 0, candidates = 0;
         foreach (var (word, tokens) in words)
         {
-            if (readings.Get(word) is not { } entry || entry.State == ReadingStates.Failed) { failed.Add(tokens); continue; }
+            if (readings.Get(word) is not { } entry || entry.State == ReadingStates.Failed)
+            {
+                failed.Add(tokens);
+                if (exact.Count > 0) affected.Add(new StructuralWord(word, tokens, StructuralPrecision.FailedWord, []));
+                continue;
+            }
             var morphs = entry.Readings.Select(reading => reading.Morphs.ToArray()).ToList();
             var exactVia = new List<Plan>();
             foreach (var plan in exact)
@@ -129,10 +134,15 @@ internal static class StructuralWhatIf
                 if (via == morphs.Count) { plan.LostTypes++; plan.LostTokens += tokens; }
                 else { plan.ReducedTypes++; plan.ReducedTokens += tokens; }
             }
+            if (exactVia.Count > 0 && entry.MayBeIncomplete)
+            {
+                capped.Add(tokens);
+                affected.Add(new StructuralWord(word, tokens, StructuralPrecision.CappedWord, [.. exactVia.Select(plan => plan.Step.OperationId).Distinct(StringComparer.Ordinal)]));
+                continue;
+            }
             var touched = candidate.Where(plan => morphs.Any(reading => plan.Touches!(reading))).ToList();
             foreach (var plan in touched) { plan.CandidateTypes++; plan.CandidateTokens += tokens; }
             var allDead = exactVia.Count > 0 && !entry.MayBeIncomplete && morphs.Count > 0 && morphs.All(reading => exact.Any(plan => plan.Touches!(reading)));
-            if (exactVia.Count > 0 && entry.MayBeIncomplete) { capped.Add(tokens); continue; }
             string? outcome = allDead ? StructuralPrecision.Lost : exactVia.Count > 0 ? StructuralPrecision.Reduced : touched.Count > 0 ? StructuralPrecision.CandidateWord : null;
             if (outcome is null) continue;
             if (outcome == StructuralPrecision.Lost) { lost++; lostTokens += tokens; }
@@ -140,7 +150,7 @@ internal static class StructuralWhatIf
             else { candidates++; candidateTokens += tokens; }
             affected.Add(new StructuralWord(word, tokens, outcome, [.. exactVia.Concat(touched).Select(plan => plan.Step.OperationId).Distinct(StringComparer.Ordinal)]));
         }
-        var ordered = affected.OrderBy(item => item.Outcome == StructuralPrecision.Lost ? 0 : item.Outcome == StructuralPrecision.Reduced ? 1 : 2)
+        var ordered = affected.OrderBy(item => item.Outcome == StructuralPrecision.Lost ? 0 : item.Outcome == StructuralPrecision.Reduced ? 1 : item.Outcome == StructuralPrecision.CandidateWord ? 2 : item.Outcome == StructuralPrecision.CappedWord ? 3 : 4)
             .ThenByDescending(item => item.Tokens).ThenBy(item => item.Word, StringComparer.Ordinal).ToList();
         sink?.Invoke(ordered);
         var rows = plans.Select(plan => new DraftOperationRow(plan.Step.OperationId, plan.Step.Kind, plan.Object, plan.ObjectKind, plan.Precision, plan.Note,
@@ -150,19 +160,21 @@ internal static class StructuralWhatIf
             plans.Count(plan => plan.Precision == StructuralPrecision.NotAnalysed), ordered.Count, [.. ordered.Take(limit)], written);
     }
 
-    /// <summary>Writes every affected word, one line each, beside the target and moves it into place.</summary>
-    public static void Write(string path, IReadOnlyList<StructuralWord> words)
+    /// <summary>Writes every affected word, one line each. Without <paramref name="force"/> the file is created only if absent; false when it exists.</summary>
+    public static bool Write(string path, IReadOnlyList<StructuralWord> words, bool force)
     {
         var full = Path.GetFullPath(path);
         Directory.CreateDirectory(Path.GetDirectoryName(full)!);
-        var temp = full + ".tmp-" + Environment.ProcessId.ToString(CultureInfo.InvariantCulture);
-        try
+        FileStream stream;
+        try { stream = new FileStream(full, force ? FileMode.Create : FileMode.CreateNew, FileAccess.Write); }
+        catch (IOException) when (!force && File.Exists(full)) { return false; }
+        using (stream)
         {
-            File.WriteAllText(temp, string.Concat(words.Select(word => string.Join('\t', word.Outcome, word.Word, word.Tokens.ToString(CultureInfo.InvariantCulture), string.Join(',', word.Operations)) + "\n")),
-                new System.Text.UTF8Encoding(false));
-            File.Move(temp, full, overwrite: true);
+            var bytes = new System.Text.UTF8Encoding(false).GetBytes(string.Concat(words.Select(word =>
+                string.Join('\t', word.Outcome, word.Word, word.Tokens.ToString(CultureInfo.InvariantCulture), string.Join(',', word.Operations)) + "\n")));
+            stream.Write(bytes);
         }
-        finally { if (File.Exists(temp)) File.Delete(temp); }
+        return true;
     }
 
     private static Plan Classify(DraftStep step, MorphCatalog catalog, StructureMap? structure, ParsedReadings readings)
@@ -185,6 +197,10 @@ internal static class StructuralWhatIf
                 return Exact(target, "msa", "deletes the analysis: words whose every reading uses it are lost", [new ReadingTarget("msa", target)]);
             case "lexical/lexEntry/removeAlternateForm" when FirstId("form") is { } form:
                 return Exact(form, "form", "removes the allomorph: words whose every reading uses it are lost", [new ReadingTarget("form", form)]);
+            case "lexical/lexEntry/deleteAlternateForm" when step.Ids.TryGetValue("forms", out var survived) && survived.Count > 0 &&
+                step.Ids.TryGetValue("duplicateSurvivors", out var survivors) && survivors.Count > 0:
+                return Candidate(step, string.Join(",", survived), "form", "deletes allomorphs that have duplicate survivors: a word using one may still parse through the survivor, so these are candidates (needs parse), never lost",
+                    survived.Select(id => new ReadingTarget("form", id)));
             case "lexical/lexEntry/deleteAlternateForm" when step.Ids.TryGetValue("forms", out var forms) && forms.Count > 0:
                 return Exact(string.Join(",", forms), "form", "deletes the allomorphs: words whose every reading uses one are lost", forms.Select(id => new ReadingTarget("form", id)));
             case "grammar/partOfSpeech/deleteAffixSlots" when target is not null && structure?.KindOf(target) == StructureMap.Slot:

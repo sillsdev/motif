@@ -105,7 +105,6 @@ public static class CorpusQueryCommand
         if (wantsDraft && (string.IsNullOrWhiteSpace(request.WhatIfDraft) || request.WhatIfRetire is not null)) return Invalid("what-if-draft names a Draft or Proposal and is not combined with what-if-retire.");
         if (request.Out is not null && (!wantsDraft || string.IsNullOrWhiteSpace(request.Out))) return Invalid("out names a file and goes with what-if-draft.");
         if (wantsDraft && structural?.Steps is null && string.IsNullOrWhiteSpace(request.ProjectPath)) return Invalid("what-if-draft reads the Draft from the project: give --project <fwdata>.");
-        if (request.Out is { } outEarly && File.Exists(outEarly) && !request.Force) return OutExists(outEarly);
         var readingsOnly = wantsCauses || wantsMorphSeqs || wantsDraft || request.WhatIfRetire is { Count: > 0 };
         if (request.WhatIfRetire is { Count: 0 }) return Invalid("what-if-retire needs at least one id.");
         if ((request.Where is null) == (request.QueryJson is null) && !((readingsOnly || groupsColumns is not null || request.BaselineGrammarPath is not null || request.Approved is not null || request.Sum is not null || request.Sample is not null || request.WriteWords is not null) && request.Where is null && request.QueryJson is null))
@@ -398,7 +397,7 @@ public static class CorpusQueryCommand
                     readingsReport!.Complete, limit, sink: found => all = found);
                 if (request.Out is { } outPath)
                 {
-                    try { StructuralWhatIf.Write(outPath, all); }
+                    try { if (!StructuralWhatIf.Write(outPath, all, request.Force)) return OutExists(outPath); }
                     catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                     { return Invalid($"out: '{outPath}' cannot be written: {exception.Message}"); }
                     draftReport = draftReport with { Written = new StructuralWordsWritten(outPath, all.Count) };

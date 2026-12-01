@@ -22,6 +22,10 @@ public static class StructuralPrecision
 
     /// <summary>The outcome of a word that touches a changed object whose effect needs a Trial parse.</summary>
     public const string CandidateWord = "candidate";
+    /// <summary>A word the cached parse may have capped, so its loss is unknown.</summary>
+    public const string CappedWord = "capped";
+    /// <summary>A word the parse has no answer for.</summary>
+    public const string FailedWord = "failed";
 }
 
 /// <summary>One operation of the Draft and what it would do to the corpus.</summary>

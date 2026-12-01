@@ -31,7 +31,9 @@ public sealed class StructuralWhatIfTests(PristineProjectFixture pristine) : IDi
 
     private static string Form(string msa) => msa.Replace("a", "c").Replace("b", "d");
 
-    private static string Line(string word, params (string Msa, string Text)[][] readings)
+    private static string Line(string word, params (string Msa, string Text)[][] readings) => LineWith(word, false, readings);
+
+    private static string LineWith(string word, bool capped, params (string Msa, string Text)[][] readings)
     {
         var analyses = new JsonArray();
         foreach (var reading in readings)
@@ -59,7 +61,7 @@ public sealed class StructuralWhatIfTests(PristineProjectFixture pristine) : IDi
         return new JsonObject
         {
             ["schema"] = "pangloss.parse-analysis", ["schemaVersion"] = 1, ["index"] = 0, ["word"] = word, ["elapsedMs"] = 0,
-            ["capped"] = false, ["timedOut"] = false, ["invalidShape"] = false, ["analyses"] = analyses, ["unavailable"] = new JsonArray(),
+            ["capped"] = capped, ["timedOut"] = false, ["invalidShape"] = false, ["analyses"] = analyses, ["unavailable"] = new JsonArray(),
         }.ToJsonString();
     }
 
@@ -78,7 +80,7 @@ public sealed class StructuralWhatIfTests(PristineProjectFixture pristine) : IDi
     private const int Fillers = 150;
 
     // The words differ in which markers they can take; w1 to w150 take the subject marker only.
-    private static string Recording() => string.Join("\n",
+    private static string Recording(bool extra = false) => string.Join("\n",(extra ? new[] { LineWith("capw", true, [(Root, "c"), (Sm, "apw")]) } : []).Concat(
         new[]
         {
             Line("alpha", [(Root, "al"), (Sm, "pha")]),
@@ -86,12 +88,12 @@ public sealed class StructuralWhatIfTests(PristineProjectFixture pristine) : IDi
             Line("gamma", [(Root, "ga"), (Om, "mma")]),
             Line("delta", [(Fused, "delta")]),
             Line("tuku", [(Root, "tu"), (Fused, "ku")]),
-        }.Concat(Enumerable.Range(1, Fillers).Select(n => Line("w" + n, [(Root, "w"), (Sm, n.ToString())])))) + "\n";
+        }.Concat(Enumerable.Range(1, Fillers).Select(n => Line("w" + n, [(Root, "w"), (Sm, n.ToString())]))))) + "\n";
 
-    private string Corpus()
+    private string Corpus(bool extra = false)
     {
         var path = Path.Combine(_folder, "words.tsv");
-        var words = new[] { "alpha", "beta", "gamma", "delta", "tuku" }.Concat(Enumerable.Range(1, Fillers).Select(n => "w" + n));
+        var words = new[] { "alpha", "beta", "gamma", "delta", "tuku" }.Concat(extra ? ["capw", "nowhere"] : []).Concat(Enumerable.Range(1, Fillers).Select(n => "w" + n));
         File.WriteAllText(path, string.Concat(words.Select((word, at) => word + "\t" + (1000 - at) + "\n")));
         return path;
     }
@@ -111,12 +113,12 @@ public sealed class StructuralWhatIfTests(PristineProjectFixture pristine) : IDi
     private static DraftStep Step(string id, string kind, string? target = null, params (string Name, string[] Ids)[] ids) =>
         new(id, kind, target, ids.ToDictionary(item => item.Name, item => (IReadOnlyList<string>)item.Ids));
 
-    private CommandOutcome<CorpusFormsResponse> Run(DraftStep[] steps, int? limit = null, string? outPath = null, bool force = false, string? where = null)
+    private CommandOutcome<CorpusFormsResponse> Run(DraftStep[] steps, int? limit = null, string? outPath = null, bool force = false, string? where = null, bool extra = false)
     {
         var grammar = Path.Combine(_folder, "grammar.json");
         File.WriteAllText(grammar, "grammar");
-        return CorpusQueryCommand.Forms(new CorpusFormsRequest(Corpus(), where, GrammarPath: grammar, Limit: limit, WhatIfDraft: "my-draft", Out: outPath, Force: force),
-            null, default, new Recorded(Recording()), Path.Combine(_folder, "cache"), catalog: Catalog(), structural: new StructuralInputs(steps, Structure()));
+        return CorpusQueryCommand.Forms(new CorpusFormsRequest(Corpus(extra), where, GrammarPath: grammar, Limit: limit, WhatIfDraft: "my-draft", Out: outPath, Force: force),
+            null, default, new Recorded(Recording(extra)), Path.Combine(_folder, "cache"), catalog: Catalog(), structural: new StructuralInputs(steps, Structure()));
     }
 
     [Fact]
@@ -135,6 +137,49 @@ public sealed class StructuralWhatIfTests(PristineProjectFixture pristine) : IDi
         Assert.Equal(StructuralPrecision.Lost, report.Words.First(word => word.Word == "alpha").Outcome);
         Assert.Equal(StructuralPrecision.Reduced, report.Words.First(word => word.Word == "beta").Outcome);
         Assert.DoesNotContain(report.Words, word => word.Word is "gamma" or "delta");
+    }
+
+    [Fact]
+    public void ACappedOrUnansweredWordIsListedUnderItsOwnOutcomeAndNeverCalledLost()
+    {
+        var outPath = Path.Combine(_folder, "affected.tsv");
+        var outcome = Run([Step("op1", "lexical/lexEntry/removeAlternateForm", Entries[2], ("form", [Form(Sm)]))], limit: 500, outPath: outPath, extra: true);
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        var report = outcome.Value!.WhatIfDraft!;
+        Assert.Equal(StructuralPrecision.CappedWord, report.Words.Single(word => word.Word == "capw").Outcome);
+        Assert.Equal(StructuralPrecision.FailedWord, report.Words.Single(word => word.Word == "nowhere").Outcome);
+        Assert.Equal(1, report.Capped.Types);
+        Assert.Equal(1, report.Failed.Types);
+        Assert.Equal(Fillers + 1, report.Lost.Types);
+        var lines = File.ReadAllLines(outPath);
+        Assert.Contains(lines, line => line.StartsWith("capped\tcapw\t", StringComparison.Ordinal));
+        Assert.Contains(lines, line => line.StartsWith("failed\tnowhere\t", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ADeletedAllomorphWithDuplicateSurvivorsIsACandidateNeverLost()
+    {
+        var outcome = Run([Step("op1", "lexical/lexEntry/deleteAlternateForm", Entries[2], ("forms", [Form(Sm)]), ("duplicateSurvivors", [Form(Om)]))], limit: 500);
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        var report = outcome.Value!.WhatIfDraft!;
+        Assert.Equal(StructuralPrecision.Candidate, Assert.Single(report.Operations).Precision);
+        Assert.Equal(0, report.Lost.Types);
+        Assert.Equal(0, report.Reduced.Types);
+        Assert.Equal(Fillers + 2, report.Candidates.Types);
+    }
+
+    [Fact]
+    public void AnUnreadableProjectFileRefusesWithTheDraftUnreadableCode()
+    {
+        var bad = Path.Combine(_folder, "bad.fwdata");
+        File.WriteAllText(bad, "this is not xml");
+        var grammar = Path.Combine(_folder, "grammar.json");
+        File.WriteAllText(grammar, "grammar");
+        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(Corpus(), null, GrammarPath: grammar, ProjectPath: bad, WhatIfDraft: "my-draft"),
+            null, default, new Recorded(Recording()), Path.Combine(_folder, "cache"), catalog: Catalog(),
+            structural: new StructuralInputs([Step("op1", "lexical/lexEntry/remove", Entries[0])], null));
+        Assert.False(outcome.Succeeded);
+        Assert.Equal(RefusalCodes.QueryDraftUnreadable, outcome.Refusal!.Code);
     }
 
     [Fact]
