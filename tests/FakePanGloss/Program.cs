@@ -75,7 +75,7 @@ internal static class Program
             [new("--out", true), new("--context", true), new("--stats", true),
                 new("--stats-manifest", true), new("--light", false), new("--json", false)], RunFacts),
         new("import", ["project.fwdata"], [new("--out", true)], RunImport),
-        new("generate", ["grammar", "root-morpheme-id", "other-morpheme-id..."], [new("--requests", true), new("--out", true)], RunGenerateBatch),
+        new("generate", ["grammar", "root-morpheme-id?", "other-morpheme-id..."], [new("--requests", true), new("--out", true)], RunGenerateBatch),
         new("stats", ["project-or-grammar"],
             [new("--cache", true), new("--group", true), new("--json", false)], RunStats),
         new("parse", ["grammar", "word"],

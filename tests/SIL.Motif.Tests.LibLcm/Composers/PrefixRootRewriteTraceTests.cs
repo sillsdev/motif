@@ -162,7 +162,7 @@ public sealed class PrefixRootRewriteTraceTests(PristineProjectFixture pristine,
         CopyDirectory(Path.GetDirectoryName(cache.ProjectId.Path)!, retainedDirectory);
         var retainedProject = Path.Combine(retainedDirectory, Path.GetFileName(cache.ProjectId.Path));
         var importPath = Path.Combine(retainedDirectory, "import.json");
-        var import = Run(executable, "import", retainedProject, importPath);
+        var import = Run(executable, "import", retainedProject, "--out", importPath);
         var snapshot = JsonNode.Parse(File.ReadAllText(importPath))!;
         var phonology = snapshot["phonology"]!;
         var ruleJson = phonology["rules"]!.AsArray().Single(item =>
@@ -280,7 +280,7 @@ public sealed class PrefixRootRewriteTraceTests(PristineProjectFixture pristine,
         CopyDirectory(Path.GetDirectoryName(cache.ProjectId.Path)!, retainedDirectory);
         var retainedProject = Path.Combine(retainedDirectory, Path.GetFileName(cache.ProjectId.Path));
         var importPath = Path.Combine(retainedDirectory, "import.json");
-        var import = Run(executable, "import", retainedProject, importPath);
+        var import = Run(executable, "import", retainedProject, "--out", importPath);
         using var imported = JsonDocument.Parse(File.ReadAllText(importPath));
         var rule = imported.RootElement.GetProperty("phonology").GetProperty("rules").EnumerateArray()
             .Single(item => item.GetProperty("guid").GetString() == ruleId.ToGuid().ToString("D"));

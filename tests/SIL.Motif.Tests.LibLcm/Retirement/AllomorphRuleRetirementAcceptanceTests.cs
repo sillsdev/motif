@@ -213,7 +213,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
         var retainedProject = Path.Combine(retainedDirectory, Path.GetFileName(rebuilt.ProjectId.Path));
         var parser = PanGlossExecutable.TryLocate()!;
         var importPath = Path.Combine(retainedDirectory, "after-import.json");
-        var import = Run(parser, "import", retainedProject, importPath);
+        var import = Run(parser, "import", retainedProject, "--out", importPath);
         Assert.Equal(0, import.ExitCode);
         var tracePath = Path.Combine(retainedDirectory, "ata.trace.json");
         var trace = Run(parser, "parse", retainedProject, "ata", "--trace=" + tracePath,
@@ -293,7 +293,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
             heldOutProject = heldOutCache.ProjectId.Path;
         }
         var importedHeldOut = Path.Combine(heldOutRoot, "grammar.json");
-        var heldOutImport = Run(parser, "import", heldOutProject, importedHeldOut);
+        var heldOutImport = Run(parser, "import", heldOutProject, "--out", importedHeldOut);
         Assert.Equal(0, heldOutImport.ExitCode);
         var generateRequestPath = Path.Combine(heldOutRoot, "generate-request.json");
         await RuntimeSampleProjectFixture.WriteGenerateRequestAsync(generateRequestPath,
@@ -1052,7 +1052,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
         var retainedProject = Path.Combine(retainedDirectory, Path.GetFileName(cache.ProjectId.Path));
         var parser = PanGlossExecutable.TryLocate()!;
         var importPath = Path.Combine(retainedDirectory, "import.json");
-        var import = Run(parser, "import", retainedProject, importPath);
+        var import = Run(parser, "import", retainedProject, "--out", importPath);
         using var imported = JsonDocument.Parse(File.ReadAllText(importPath));
         var rule = imported.RootElement.GetProperty("phonology").GetProperty("rules").EnumerateArray()
             .Single(item => item.GetProperty("guid").GetString() == ruleId.ToGuid().ToString("D"));
