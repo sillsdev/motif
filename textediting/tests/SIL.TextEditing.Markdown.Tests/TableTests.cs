@@ -59,6 +59,17 @@ namespace SIL.TextEditing.Markdown.Tests
             Assert.Equal(1, markdown.Split('\n').Count(l => l.StartsWith("|---|")));
         }
 
+        [Fact]
+        public void ABlankRowOfAOneColumnTableIsOneEmptyCellAndRoundTrips()
+        {
+            var result = MarkdownConverter.Parse("| a |\n|---|\n|  |\n| x |\n", Hosts.Project());
+            Assert.Empty(result.Diagnostics);
+            Assert.Equal(3, result.Document.Paragraphs.Count);
+            Assert.Equal("", result.Document.Paragraphs[1].Text);
+            Assert.Equal("GDR Table Row", result.Document.Paragraphs[1].Style);
+            WriteAndCheck(Header("a"), B.P("GDR Table Row"), Row("x"));
+        }
+
         [Theory]
         [InlineData("| a | b |\n| --- |\n| 1 | 2 |", 2, 1, 2)]
         [InlineData("| a |\n| --- | --- |\n| 1 |", 2, 2, 1)]

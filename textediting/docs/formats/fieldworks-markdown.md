@@ -525,7 +525,7 @@ line.
 | Nesting | Markdig's depth limit. Deeper text is one `fwmd.syntax.too-deep` finding, and its lines are kept as plain text. |
 | Table size | None. Markdig 1.x reads a pipe table of any size. |
 | Homograph numbers | 1 to 999. |
-| Slow inputs | A few inputs are slow in Markdig itself: tens of thousands of `[a](`, a table of about 4,000 rows, a list nested a thousand deep. A host that reads untrusted text should bound its size. |
+| Slow inputs | A few inputs are slow in Markdig itself: tens of thousands of `[a](`, a list nested a thousand deep. A host that reads untrusted text should bound its size. |
 | Writer | `ToMarkdown` throws `MarkdownWriteException` when a paragraph cannot be written so that it reads back the same. For text this should not happen; the usual cause is a host's `IObjectMapper` that does not invert itself. |
 
 ## Unsupported Pandoc constructs
