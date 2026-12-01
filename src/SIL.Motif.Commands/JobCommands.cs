@@ -164,7 +164,7 @@ public static class JobCommands
         Func<EnqueueTrialRequest, CommandOutcome<JobEnqueuedResponse>> action)
     {
         if (request.ReviewLeaseHeld) return action(request);
-        return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
+        return ProjectStoreCommand.RunShared(request.FwDataPath, request.ProductVersion, (database, project) =>
         {
             using var lease = ReviewInputArtifacts.Acquire(database.FullPath);
             try { return action(request with { ReviewLeaseHeld = true }); }
@@ -183,7 +183,8 @@ public static class JobCommands
     {
         if (request.PrequeueStartedTimestamp == 0) return null;
         var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(request.PrequeueStartedTimestamp).TotalSeconds;
-        var prequeue = new TrialPhase(TrialPhaseNames.CliPrequeue, Math.Round(Math.Max(0, elapsed - (request.BeforeParsePhase?.Seconds ?? 0)), 3));
+        var prequeue = new TrialPhase(TrialPhaseNames.CliPrequeue, Math.Round(Math.Max(0, elapsed - (request.BeforeParsePhase?.Seconds ?? 0)), 3))
+            { Detail = request.PrequeueStores?.Describe() };
         return request.BeforeParsePhase is { } before ? [prequeue, before] : [prequeue];
     }
 

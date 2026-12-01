@@ -47,13 +47,14 @@ public static class TrialBaselines
             alsoProtect: alsoProtect, onDispatched: onDispatched, requireExplicitRefresh: requireExplicitRefresh);
 
     internal static CommandOutcome<T> WithAdmission<T>(EnqueueTrialRequest request,
-        Func<ProjectParseLease?, Refusal?, CommandOutcome<T>> enqueue) where T : class?
+        Func<ProjectParseLease?, Refusal?, CommandOutcome<T>> enqueue, Action? onAdmitted = null) where T : class?
     {
         ArgumentNullException.ThrowIfNull(request);
         if (request.BaselineAssessmentIds is not null) return enqueue(null, null);
-        return ProjectStoreCommand.Run(request.FwDataPath, MotifProductVersion.CurrentText, (database, _) =>
+        return ProjectStoreCommand.RunShared(request.FwDataPath, MotifProductVersion.CurrentText, (database, _) =>
         {
             using var admission = ProjectParseLease.TryAcquire(database);
+            if (admission is not null) onAdmitted?.Invoke();
             return enqueue(admission, admission is null ? ProjectParseLease.BusyRefusal() : null);
         });
     }

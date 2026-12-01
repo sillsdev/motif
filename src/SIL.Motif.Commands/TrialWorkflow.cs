@@ -9,7 +9,7 @@ using SIL.Motif.Host.Store;
 
 namespace SIL.Motif.Commands;
 
-/// <summary>How hard <see cref="TrialWorkflow.Enqueue(EnqueueTrialRequest, string, string?, BaselineMode, CancellationToken)"/> insists on a Baseline.</summary>
+/// <summary>How hard <see cref="TrialWorkflow.Enqueue(EnqueueTrialRequest, string, string?, BaselineMode, CancellationToken, Action)"/> insists on a Baseline.</summary>
 public enum BaselineMode
 {
     /// <summary>A Baseline that cannot be assessed is reported and the Trial is queued without one.</summary>
@@ -45,12 +45,14 @@ public static class TrialWorkflow
     /// <param name="parserPath">The parser to assess with, or <see langword="null"/> to locate one.</param>
     /// <param name="mode">Whether a missing Baseline is a warning or a refusal.</param>
     /// <param name="cancellationToken">Cancels the Baseline measurement.</param>
+    /// <param name="onAdmitted">Called once the Trial holds its parse admission, so a caller can start the runner meanwhile.</param>
     public static CommandOutcome<TrialEnqueued> Enqueue(EnqueueTrialRequest request, string managedRoot,
-        string? parserPath, BaselineMode mode, CancellationToken cancellationToken) =>
-        Enqueue(request, managedRoot, parserPath, mode, cancellationToken, requireExplicitRefresh: false);
+        string? parserPath, BaselineMode mode, CancellationToken cancellationToken, Action? onAdmitted = null) =>
+        Enqueue(request, managedRoot, parserPath, mode, cancellationToken, requireExplicitRefresh: false, onAdmitted);
 
     internal static CommandOutcome<TrialEnqueued> Enqueue(EnqueueTrialRequest request, string managedRoot,
-        string? parserPath, BaselineMode mode, CancellationToken cancellationToken, bool requireExplicitRefresh) =>
+        string? parserPath, BaselineMode mode, CancellationToken cancellationToken, bool requireExplicitRefresh,
+        Action? onAdmitted = null) =>
         (TouchedNeedsWords(request) ?? SIL.Motif.Commands.Review.TrialSiblingResolver.Check(request)) is { } noWords
             ? CommandOutcome<TrialEnqueued>.Refused(noWords) :
         EnqueueWithUpdateGate(() => TrialBaselines.WithAdmission(request = request.WithPrequeueClock(), (admission, busy) =>
@@ -98,7 +100,7 @@ public static class TrialWorkflow
                     Job = enqueued.Value!.Job with { Touched = touched?.Report(), TouchedNotAddedReason = touchedSkipped },
                     Touched = touched, Siblings = siblings, TouchedSkipped = touchedSkipped,
                 });
-        }));
+        }, onAdmitted));
 
     private sealed record ExpandedTrial(EnqueueTrialRequest Request, TouchedWords Touched);
 
