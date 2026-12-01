@@ -12,7 +12,7 @@ internal sealed class TrialGateEvidence
     private readonly List<TrialStoppedWord> _stopped = [];
     private readonly HashSet<string> _blockingStopped = new(StringComparer.Ordinal);
     private readonly HashSet<string> _declaredCapped;
-    private readonly HashSet<string> _expectedCapped = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _expectedCapped = new(StringComparer.Ordinal);
     private readonly HashSet<string> _declaredSeen = new(StringComparer.Ordinal);
 
     /// <summary>The stop reason a word that hit the parser work limit carries.</summary>
@@ -47,11 +47,24 @@ internal sealed class TrialGateEvidence
                 _stopped.Add(new TrialStoppedWord(item.CaseKey, item.Word, side, facts.StopReasons, facts.StopDetails ?? []) { Outcome = facts.Outcome });
         var declared = _declaredCapped.Contains(Key(item.Word));
         if (declared) _declaredSeen.Add(Key(item.Word));
-        if (declared && CappedOnly(item.After)) _expectedCapped.Add(item.Word);
+        if (declared && CappedOnly(item.After)) NoteExpectedCapped(item);
         else if (item.Before.Parsed == true && !item.NewNoParse &&
             item.After.Completion is Completion.Stopped or Completion.Unavailable)
             _blockingStopped.Add(item.Word);
     }
+
+    // The Before state rides with the word; capped before outranks parsed before.
+    private void NoteExpectedCapped(ReviewCaseDelta item)
+    {
+        var state = CappedOnly(item.Before) ? CappedBeforeToo : item.Before.Parsed == true ? ParsedBefore : NoParseBefore;
+        var rank = new[] { NoParseBefore, ParsedBefore, CappedBeforeToo };
+        if (!_expectedCapped.TryGetValue(item.Word, out var held) || Array.IndexOf(rank, state) > Array.IndexOf(rank, held))
+            _expectedCapped[item.Word] = state;
+    }
+
+    internal const string CappedBeforeToo = "capped before too";
+    internal const string ParsedBefore = "parsed before";
+    internal const string NoParseBefore = "no parse before";
 
     private void AddSecondReadingEvidence(ReviewCaseDelta item, IReadOnlyList<ReadingRow> readings, IReadOnlySet<string>? declaredSets)
     {
@@ -110,11 +123,12 @@ internal sealed class TrialGateEvidence
         _readings.OrderBy(item => item.Word, StringComparer.Ordinal).ThenBy(item => item.ReadingIdentity, StringComparer.Ordinal).ToArray());
     internal IReadOnlyList<TrialStoppedWord> StoppedWords => _stopped;
     /// <summary>Declared words that stopped at the parser work limit; they do not fail the gate.</summary>
-    internal IReadOnlyList<string> ExpectedCappedWords => _expectedCapped.Order(StringComparer.Ordinal).ToArray();
+    internal IReadOnlyList<string> ExpectedCappedWords =>
+        _expectedCapped.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => pair.Key + "\t" + pair.Value).ToArray();
 
     /// <summary>Declared words that were measured and did not hit the parser work limit; reported, never a failure.</summary>
     internal IReadOnlyList<string> DeclaredCappedButParsed =>
-        _declaredSeen.Where(key => !_expectedCapped.Any(word => Key(word) == key)).Order(StringComparer.Ordinal).ToArray();
+        _declaredSeen.Where(key => !_expectedCapped.Keys.Any(word => Key(word) == key)).Order(StringComparer.Ordinal).ToArray();
 
     internal IReadOnlyList<string> BlockingStoppedWords => _blockingStopped.Order(StringComparer.Ordinal).ToArray();
 }
