@@ -11,11 +11,12 @@ using SIL.Motif.Runner.Operations;
 namespace SIL.Motif.Runner.Composers;
 
 /// <summary>
-/// Merges one phoneme into another so a spelling the source owned becomes another way to write the target, and the
-/// source no longer exists. Every written representation of the source is added to the target after the target's own.
-/// The source leaves every natural class it is in and the target's own classes govern the merged sound from then on.
-/// Anything else that uses the source (a rule, an environment that writes one of its spellings, an affix process)
-/// would silently change meaning or lose a reference, so each is refused by name. Each refusal begins with a stable name.
+/// Merges one phoneme into another, the FieldWorks way: a phoneme owns a list of codes (<c>PhPhoneme.CodesOS</c>), so one
+/// phoneme with several codes is the ordinary shape and the parser's loader reads every one of them. Every code of the source,
+/// in every writing system, is appended to the target's code list; a spelling the target already has in a writing system is
+/// dropped there. Every use of the source (a natural class that lists it, a rule or affix process context that names it, an
+/// inserted-phonemes step) then names the target, and the source is removed. An environment is text, and it stays valid because
+/// the source's codes now belong to the target. Each refusal begins with a stable name.
 /// </summary>
 public static class MergePhonemeComposer
 {
@@ -25,14 +26,14 @@ public static class MergePhonemeComposer
     /// <summary>Refusal name: the source has no written representation to move.</summary>
     public const string NothingToMove = "phoneme-merge-nothing-to-move";
 
-    /// <summary>Refusal name: a representation of the source also belongs to another phoneme or boundary.</summary>
+    /// <summary>Refusal name: a representation of the source also belongs to a third phoneme or boundary.</summary>
     public const string CodeConflict = "phoneme-merge-code-conflict";
 
-    /// <summary>Refusal name: a rule, environment or other object still uses the source.</summary>
-    public const string Referenced = "phoneme-merge-referenced";
+    /// <summary>Refusal name: an inserted-phonemes step would hold the target twice, which the step cannot.</summary>
+    public const string InsertTwice = "phoneme-merge-insert-twice";
 
-    /// <summary>Refusal name: the source is the only member of a natural class, which would be left empty.</summary>
-    public const string ClassWouldEmpty = "phoneme-merge-class-would-empty";
+    /// <summary>Refusal name: the source is used in a way the merge cannot repoint.</summary>
+    public const string Unsupported = "phoneme-merge-unsupported-use";
 
     /// <summary>The related-object kind that carries a rule the merged phoneme newly meets.</summary>
     public const string NewlyMetRuleKind = "newly-met-rule";
@@ -40,54 +41,128 @@ public static class MergePhonemeComposer
     /// <summary>The related-object kind that carries a rule the merge could not check (its reason is in Where).</summary>
     public const string UncheckedRuleKind = "unchecked-rule";
 
-    /// <summary>Composes the class removals, the source's removal and the representations added to the target.</summary>
+    /// <summary>The related-object kind that carries the codes the source gives the target.</summary>
+    public const string CodesMovedKind = "codes-moved";
+
+    /// <summary>The related-object kind that carries the codes dropped because the target already has them.</summary>
+    public const string CodesDroppedKind = "codes-dropped";
+
+    private sealed record CodePlan(IReadOnlyList<(int Ws, string Text)> Moved, IReadOnlyList<(int Ws, string Text)> Dropped);
+
+    /// <summary>Composes the repointed uses, the source's removal and the codes added to the target.</summary>
     public static IReadOnlyList<OperationEnvelope> Build(LcmCache cache, MergePhonemeIntent intent, Func<CanonicalId>? mintId = null)
     {
         ArgumentNullException.ThrowIfNull(cache);
         ArgumentNullException.ThrowIfNull(intent);
         var (source, target) = ResolvePair(cache, intent);
-        var moved = source.CodesOS.Select(code => EditPhonemeComposer.Spelling(cache, code)).OfType<string>().ToArray();
-        if (moved.Length == 0)
+        var plans = Plan(cache, source, target);
+        if (plans.Count == 0)
             throw new InvalidOperationException($"{NothingToMove}: the phoneme being merged has no written representation to move.");
-        RequireNoConflict(cache, source, target, moved);
-        var classes = ClassesOf(cache, source);
-        foreach (var naturalClass in classes.Where(naturalClass => naturalClass.SegmentsRC.Count == 1))
-            throw new InvalidOperationException(
-                $"{ClassWouldEmpty}: natural class '{EditPhonemeComposer.Named(naturalClass.Name.BestAnalysisAlternative.Text, naturalClass.Guid)}' " +
-                "has only this phoneme, so it would be left empty. Edit or remove that class first.");
-        RequireNoOtherUse(cache, source, moved);
+        RequireNoConflict(cache, source, target, plans);
 
         var builder = new SoundSystemAuthoring.Builder(mintId, "Authored by the MergePhoneme composer.");
-        var removals = classes.Select(naturalClass => builder.Add(PhNCSegmentsSegmentsOperationKinds.RemoveRefSegments,
-            SoundSystemAuthoring.Id(naturalClass), new { member = SoundSystemAuthoring.Id(source).Value })).ToArray();
-        var removal = builder.Add(PhonemeDeleteOperationKinds.DeletePhonemes, SoundSystemAuthoring.Id(source), new { },
-            requires: removals);
+        var repoints = new List<OperationEnvelope>();
+        var sourceId = SoundSystemAuthoring.Id(source);
+        var targetId = SoundSystemAuthoring.Id(target).Value;
+        foreach (var user in PhonemeUsers.References(cache, source))
+            foreach (var referrer in user.Referrers)
+                switch (referrer)
+                {
+                    case IPhNCSegments naturalClass:
+                        repoints.Add(builder.Add(PhNCSegmentsSegmentsOperationKinds.RemoveRefSegments,
+                            SoundSystemAuthoring.Id(naturalClass), new { member = sourceId.Value }));
+                        if (!naturalClass.SegmentsRC.Contains(target))
+                            repoints.Add(builder.Add(PhNCSegmentsSegmentsOperationKinds.AddRefSegments,
+                                SoundSystemAuthoring.Id(naturalClass), new { member = targetId }, requires: [repoints[^1]]));
+                        break;
+                    case IPhSimpleContextSeg context:
+                        repoints.Add(builder.Add(PhSimpleContextSegFeatureStructureOperationKinds.SetFeatureStructure,
+                            SoundSystemAuthoring.Id(context), new { @ref = targetId }));
+                        break;
+                    case IMoInsertPhones insert:
+                        RepointInsert(builder, repoints, insert, source, target);
+                        break;
+                    default:
+                        throw new InvalidOperationException(
+                            $"{Unsupported}: a {referrer.ClassName} (id {SoundSystemAuthoring.Id(referrer).Value}) holds the phoneme, " +
+                            "and the merge cannot repoint that kind of object. Change that use first.");
+                }
+        var removal = builder.Add(PhonemeDeleteOperationKinds.DeletePhonemes, sourceId, new { }, requires: repoints);
         var placement = SoundSystemAuthoring.Append(target.CodesOS);
-        foreach (var spelling in moved)
+        foreach (var plan in plans.Where(item => item.Moved.Count > 0))
         {
             var code = builder.Create(PhTerminalUnitCodesOperationKinds.Create, SoundSystemAuthoring.Id(target),
                 placement: placement, requires: [removal]);
-            builder.Text(PhCodeRepresentationOperationKinds.SetRepresentation, code, cache, cache.DefaultVernWs, spelling);
+            foreach (var (ws, text) in plan.Moved)
+                builder.Text(PhCodeRepresentationOperationKinds.SetRepresentation, code, cache, ws, text);
             placement = new Placement(code, null);
         }
         return builder.Operations;
     }
 
-    /// <summary>Returns the natural classes the source leaves and the environments that write its spellings.</summary>
+    /// <summary>Returns the uses the merge repoints and the codes it moves or drops.</summary>
     public static IReadOnlyList<ComposedRelatedObject> ReadAffectedUsers(LcmCache cache, MergePhonemeIntent intent)
     {
         ArgumentNullException.ThrowIfNull(cache);
         ArgumentNullException.ThrowIfNull(intent);
         var (source, target) = ResolvePair(cache, intent);
-        var environments = source.CodesOS.Select(code => EditPhonemeComposer.Spelling(cache, code)).OfType<string>()
-            .SelectMany(spelling => EditPhonemeComposer.ReadEnvironmentsWriting(cache, spelling));
-        var classes = ClassesOf(cache, source).Select(naturalClass => new ComposedRelatedObject("natural-class",
-            SoundSystemAuthoring.Id(naturalClass).Value,
-            EditPhonemeComposer.Named(naturalClass.Name.BestAnalysisAlternative.Text, naturalClass.Guid) +
-            " - the source phoneme will be dropped from this class"));
-        return environments.Concat(classes).Concat(NewlyMetRules(cache, source, target)).DistinctBy(user => (user.Kind, user.Id))
+        var sourceId = SoundSystemAuthoring.Id(source).Value;
+        var users = PhonemeUsers.References(cache, source).Select(user => new ComposedRelatedObject(user.Kind, user.Id,
+            user.Text + " - now names the merged phoneme"));
+        var plans = Plan(cache, source, target);
+        var moved = plans.SelectMany(plan => plan.Moved).Select(Show).ToArray();
+        var dropped = plans.SelectMany(plan => plan.Dropped).Select(Show).ToArray();
+        var codes = new List<ComposedRelatedObject>();
+        if (moved.Length > 0)
+            codes.Add(new(CodesMovedKind, sourceId, "codes added to the target", moved));
+        if (dropped.Length > 0)
+            codes.Add(new(CodesDroppedKind, sourceId, "codes the target already has in that writing system", dropped));
+        string Show((int Ws, string Text) item) => $"{cache.WritingSystemFactory.GetStrFromWs(item.Ws)}: {item.Text}";
+        return users.Concat(codes).Concat(NewlyMetRules(cache, source, target)).DistinctBy(user => (user.Kind, user.Id))
             .OrderBy(user => user.Kind, StringComparer.Ordinal).ThenBy(user => user.Id, StringComparer.Ordinal).ToArray();
     }
+
+    // A code keeps the writing systems where the target has no equal spelling.
+    private static List<CodePlan> Plan(LcmCache cache, IPhPhoneme source, IPhPhoneme target)
+    {
+        var seen = new HashSet<(int, string)>();
+        foreach (var code in target.CodesOS)
+            foreach (var ws in code.Representation.AvailableWritingSystemIds)
+                if (code.Representation.get_String(ws)?.Text is { Length: > 0 } text) seen.Add((ws, PhonemeUsers.Key(text)));
+        var plans = new List<CodePlan>();
+        foreach (var code in source.CodesOS)
+        {
+            var moved = new List<(int, string)>();
+            var dropped = new List<(int, string)>();
+            foreach (var ws in code.Representation.AvailableWritingSystemIds.OrderBy(ws => ws == cache.DefaultVernWs ? 0 : 1).ThenBy(ws => ws))
+                if (code.Representation.get_String(ws)?.Text is { } text && PhonemeUsers.Key(text).Length > 0)
+                    (seen.Add((ws, PhonemeUsers.Key(text))) ? moved : dropped).Add((ws, text));
+            if (moved.Count + dropped.Count > 0) plans.Add(new(moved, dropped));
+        }
+        return plans;
+    }
+
+    // The sequence can only be appended to, so the tail from the source on is rebuilt.
+    private static void RepointInsert(SoundSystemAuthoring.Builder builder, List<OperationEnvelope> repoints,
+        IMoInsertPhones insert, IPhPhoneme source, IPhPhoneme target)
+    {
+        var content = insert.ContentRS.ToArray();
+        var desired = content.Select(item => item.Guid == source.Guid ? target : (IPhTerminalUnit)item).ToArray();
+        if (desired.Select(item => item.Guid).Distinct().Count() != desired.Length)
+            throw new InvalidOperationException(
+                $"{InsertTwice}: an affix process step (id {SoundSystemAuthoring.Id(insert).Value}) inserts both phonemes, so after the " +
+                "merge it would insert the same phoneme twice, which the step cannot hold. Change that step first.");
+        var first = Array.FindIndex(content, item => item.Guid == source.Guid);
+        var removals = content[first..].Select(item => builder.Add(PhonemeInsertContentRemove,
+            SoundSystemAuthoring.Id(insert), new { member = SoundSystemAuthoring.Id(item).Value })).ToArray();
+        repoints.AddRange(removals);
+        foreach (var item in desired[first..])
+            repoints.Add(builder.Add(PhonemeInsertContentAdd, SoundSystemAuthoring.Id(insert),
+                new { member = SoundSystemAuthoring.Id(item).Value }, requires: removals));
+    }
+
+    private const string PhonemeInsertContentRemove = MoInsertPhonesContentOperationKinds.RemoveRefContent;
+    private const string PhonemeInsertContentAdd = MoInsertPhonesContentOperationKinds.AddRefContent;
 
     /// <summary>Rules whose contexts match the target but never matched the source.</summary>
     private static IEnumerable<ComposedRelatedObject> NewlyMetRules(LcmCache cache, IPhPhoneme source, IPhPhoneme target)
@@ -155,47 +230,22 @@ public static class MergePhonemeComposer
         return phoneme;
     }
 
-    private static IPhNCSegments[] ClassesOf(LcmCache cache, IPhPhoneme source) =>
-        cache.LangProject.PhonologicalDataOA.NaturalClassesOS.OfType<IPhNCSegments>()
-            .Where(naturalClass => naturalClass.SegmentsRC.Contains(source)).ToArray();
-
-    private static void RequireNoConflict(LcmCache cache, IPhPhoneme source, IPhPhoneme target, IReadOnlyList<string> moved)
+    private static void RequireNoConflict(LcmCache cache, IPhPhoneme source, IPhPhoneme target, IReadOnlyList<CodePlan> plans)
     {
+        var moved = plans.SelectMany(plan => plan.Moved).Where(item => item.Ws == cache.DefaultVernWs)
+            .Select(item => PhonemeUsers.Key(item.Text)).ToArray();
         var inventory = SoundSystemAuthoring.FirstSet(cache);
         foreach (var unit in inventory.PhonemesOC.Cast<IPhTerminalUnit>().Concat(inventory.BoundaryMarkersOC)
-                     .Where(unit => unit.Guid != source.Guid && unit.Guid != LangProjectTags.kguidPhRuleWordBdry))
+                     .Where(unit => unit.Guid != source.Guid && unit.Guid != target.Guid && unit.Guid != LangProjectTags.kguidPhRuleWordBdry))
             foreach (var spelling in unit.CodesOS.Select(code => EditPhonemeComposer.Spelling(cache, code)).OfType<string>()
                          .Where(moved.Contains))
             {
                 var kind = unit is IPhPhoneme ? "phoneme" : "boundary marker";
                 var owner = unit.Name.get_String(cache.DefaultVernWs)?.Text ?? unit.Name.BestAnalysisAlternative.Text;
-                var side = unit.Guid == target.Guid ? " (the phoneme being merged into)" : string.Empty;
                 throw new InvalidOperationException(
                     $"{CodeConflict}: '{spelling}' is also a representation of {kind} '{owner}' " +
-                    $"(id {SoundSystemAuthoring.Id(unit).Value}){side}. A spelling can belong to one phoneme only; " +
+                    $"(id {SoundSystemAuthoring.Id(unit).Value}). A spelling can belong to one phoneme only; " +
                     "fix that spelling with compose-edit-phoneme first.");
             }
-    }
-
-    private static void RequireNoOtherUse(LcmCache cache, IPhPhoneme source, IReadOnlyList<string> moved)
-    {
-        foreach (var spelling in moved)
-            if (EditPhonemeComposer.ReadEnvironmentsWriting(cache, spelling).FirstOrDefault() is { } environment)
-                throw new InvalidOperationException(
-                    $"{Referenced}: environment '{environment.Name}' writes '{spelling}'. After the merge it would also " +
-                    "match the other phoneme's words, so it cannot be kept as it is; change that environment first with compose-edit-environment.");
-        foreach (var user in source.ReferringObjects.Where(user => user is not IPhNCSegments))
-            throw new InvalidOperationException(
-                $"{Referenced}: the phoneme is still used by {Describe(user)}. Merging would change what it means, " +
-                "so change that use first.");
-    }
-
-    private static string Describe(ICmObject user)
-    {
-        for (var owner = user; owner is not null; owner = owner.Owner)
-            if (owner is IPhSegmentRule rule)
-                return $"phonological rule '{EditPhonemeComposer.Named(rule.Name.BestAnalysisAlternative.Text, rule.Guid)}' " +
-                    $"(id {SoundSystemAuthoring.Id(rule).Value})";
-        return $"a {user.ClassName} (id {SoundSystemAuthoring.Id(user).Value})";
     }
 }

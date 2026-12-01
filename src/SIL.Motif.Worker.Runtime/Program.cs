@@ -129,14 +129,17 @@ internal static class WorkerRuntime
     /// <summary>The least time between two sweeps of the per-user data folder.</summary>
     internal static readonly TimeSpan UserDataSweepInterval = TimeSpan.FromHours(24);
 
-    private static readonly TimeSpan MaintenancePoll = TimeSpan.FromHours(1);
+    // A minute: a new retained source or run is checked against the cap about this soon after it appears.
+    private static readonly TimeSpan MaintenancePoll = TimeSpan.FromMinutes(1);
 
     // Housekeeping off the job path: a sweep when one is due, checked hourly so a long-lived runner sweeps daily.
     private static async Task MaintainStoresDailyAsync(string root, KnownProjectRegistry knownProjects,
         Projects.ProjectRuntimeRegistry runtimes, CancellationToken cancellationToken)
     {
+        var watch = new RetentionWatch();
         while (!cancellationToken.IsCancellationRequested)
         {
+            EvictOnNewRetention(root, knownProjects, watch, cancellationToken, Console.Error.WriteLine);
             SweepUserDataWhenDue(root, knownProjects, cancellationToken, Console.Error.WriteLine);
             CompactHeldStoresWhenDue(root, knownProjects,
                 known => OpenForCompaction(runtimes, known, cancellationToken), cancellationToken,
@@ -144,6 +147,53 @@ internal static class WorkerRuntime
             try { await Task.Delay(MaintenancePoll, cancellationToken).ConfigureAwait(false); }
             catch (OperationCanceledException) { return; }
         }
+    }
+
+    /// <summary>
+    /// Sweeps the per-user data folder now when a source or run was retained since the last finished sweep and the
+    /// last attempt is at least <see cref="RetentionWatch.MinimumGap"/> old, so the size caps hold between the daily
+    /// sweeps; true when a sweep finished. The daily stamp is left alone. A sweep that throws or is cancelled leaves the
+    /// new entry unseen, so it is tried again. An over-budget state is logged only when it changes or something was removed.
+    /// </summary>
+    internal static bool EvictOnNewRetention(string root, KnownProjectRegistry knownProjects, RetentionWatch watch,
+        CancellationToken cancellationToken, Action<string>? report = null, UserDataSweepOptions? options = null)
+    {
+        try
+        {
+            if (!watch.Due(root)) return false;
+            var result = new UserDataSweep(root, knownProjects,
+                options: options ?? UserDataSweepOptions.FromEnvironment(warn: report)).Sweep(cancellationToken);
+            watch.Completed();
+            var state = OverBudgetState(result);
+            var removed = result.RunsRemoved + result.SourcesRemoved + result.BaselinesRemoved > 0;
+            if (removed || state != watch.LastReported) ReportSweep(result, "retention sweep", report);
+            watch.LastReported = state;
+            return true;
+        }
+        catch (OperationCanceledException) { return false; }
+        catch (Exception exception)
+        {
+            report?.Invoke("retention sweep failed: " + exception.Message);
+            return false;
+        }
+    }
+
+    // The over-budget families and the reasons the kept entries stay, in one comparable string.
+    private static string OverBudgetState(UserDataSweepResult result) => result.OverBudget is not { Count: > 0 } families
+        ? "" : string.Join(",", families) + "|" +
+        string.Join(",", (result.Kept ?? new Dictionary<string, int>()).Keys.Where(key => key != "withinBudget"));
+
+    private static string KeptReasons(UserDataSweepResult result) => string.Join(", ",
+        (result.Kept ?? new Dictionary<string, int>()).Where(pair => pair.Key != "withinBudget")
+            .Select(pair => pair.Key + " " + pair.Value));
+
+    private static void ReportSweep(UserDataSweepResult result, string label, Action<string>? report)
+    {
+        var over = result.OverBudget is { Count: > 0 } families
+            ? "; still over budget after the sweep: " + string.Join(", ", families) + " (kept: " + KeptReasons(result) + ")"
+            : "";
+        report?.Invoke($"{label}: removed {result.RunsRemoved} runs, {result.SourcesRemoved} sources, " +
+            $"{result.BaselinesRemoved} baselines ({result.BytesRemoved} bytes); kept {result.BytesKept} bytes{over}.");
     }
 
     /// <summary>A store held for compaction: while the lease lives, no sweep can release the store under it.</summary>
@@ -241,10 +291,10 @@ internal static class WorkerRuntime
         {
             var stamp = Path.Combine(root, "user-data-sweep-stamp");
             if (File.Exists(stamp) && DateTime.UtcNow - File.GetLastWriteTimeUtc(stamp) < UserDataSweepInterval) return false;
-            var result = new UserDataSweep(root, knownProjects).Sweep(cancellationToken);
+            var result = new UserDataSweep(root, knownProjects, options: UserDataSweepOptions.FromEnvironment(warn: report))
+                .Sweep(cancellationToken);
             File.WriteAllText(stamp, DateTime.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
-            report?.Invoke($"user data sweep: removed {result.RunsRemoved} runs, {result.SourcesRemoved} sources, " +
-                $"{result.BaselinesRemoved} baselines ({result.BytesRemoved} bytes); kept {result.BytesKept} bytes.");
+            ReportSweep(result, "user data sweep", report);
             return true;
         }
         catch (OperationCanceledException) { return false; }

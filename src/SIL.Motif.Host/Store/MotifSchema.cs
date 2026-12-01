@@ -17,7 +17,7 @@ public static class MotifSchema
     public const int ApplicationId = 0x4D4F5446;
 
     /// <summary>The schema generation this assembly creates and requires.</summary>
-    public const int CurrentSchema = 79;
+    public const int CurrentSchema = 80;
 
     /// <summary>The worker version an open at the given schema ceiling requires.</summary>
     internal static Version MinimumWorkerVersion(int schema) => schema is >= 1 and <= CurrentSchema
@@ -36,7 +36,7 @@ public static class MotifSchema
                 BaselineDdl + BaselineTextWordsDdl + BaselineTextReadIndexDdl + ProgressDdl + RetainedInvocationDdl + ParsimonyBundleDdl + ParsimonyBundleLifetimeDdl +
                 GrammarCheckDdl + PendingChangeFitDdl + ReviewMarkDdl +
                 ReadOccurrenceDdl + ActiveParseDdl + ParserRefusalDdl + ProposalDifferenceDdl + PhonologyExampleDdl +
-                PhonologyAssessmentDdl + BeforeAssessmentBindingDdl + ReviewReportDdl + RequestDdl + HypothesisDdl + QueryDdl + StoreRelocationDdl + WordTypeDispositionDdl + StoreIdentityDdl;
+                PhonologyAssessmentDdl + BeforeAssessmentBindingDdl + ReviewReportDdl + RequestDdl + HypothesisDdl + QueryDdl + StoreRelocationDdl + WordTypeDispositionDdl + CorpusScreenSummaryDdl + StoreIdentityDdl;
             command.ExecuteNonQuery();
         }
 
@@ -160,7 +160,7 @@ public static class MotifSchema
             "ReviewReports", "ReviewReportCases", "ReviewReportMemberships", "ReviewReportEvents",
             "PhonologyExampleSets", "PhonologyExampleSetRevisions", "PhonologyExamples",
             "PhonologyAssessmentBindings", "PhonologyAssessmentRows", "PhonologyAssessmentDependencies", "BeforeAssessmentBinding",
-            "Requests", "Hypotheses", "HypothesisProposals", "HypothesisTests", "StoreRelocations", "WordTypeDispositions",
+            "Requests", "Hypotheses", "HypothesisProposals", "HypothesisTests", "StoreRelocations", "WordTypeDispositions", "CorpusScreenSummaries",
             "SourceIndexState", "SourcePassages", "SourceWordforms", "SourceWordPlaces",
             "IndexedCorpusHeads", "IndexedCorpusGenerations", "IndexedCorpusDocuments", "IndexedCorpusShards",
             "IndexedCorpusForms", "IndexedCorpusOccurrences", "IndexedCorpusWeights", "IndexedCorpusShardWeights",
@@ -183,6 +183,7 @@ public static class MotifSchema
             "IX_PhonologyExamples_RevisionExampleId", "IX_Requests_Status",
             "IX_Hypotheses_Shape", "IX_Hypotheses_Seq", "IX_Hypotheses_StatusSeq", "IX_HypothesisProposals_Proposal",
             "IX_WordTypeDispositions_Current", "IX_WordTypeDispositions_History", "IX_WordTypeDispositions_Category",
+            "IX_CorpusScreenSummaries_Key", "IX_CorpusScreenSummaries_Taken",
             "IX_IndexedCorpusOccurrences_Form", "IX_IndexedCorpusOccurrences_Anchor",
             "IX_IndexedCorpusDocuments_Shard", "IX_IndexedCorpusShards_Stage"
         };
@@ -334,7 +335,7 @@ public static class MotifSchema
             "AssessedWords" => "AUTOINCREMENT",
             "RetainedInvocationMembers" => "UNIQUE (AssessmentId)",
             "ReadOccurrences" => "CHECK (WordIndex >= 0)",
-            "ProposalRationaleRevisions" or "ProposalComments" or "ProposalPictures" or "WordTypeDispositions" => "AUTOINCREMENT",
+            "ProposalRationaleRevisions" or "ProposalComments" or "ProposalPictures" or "WordTypeDispositions" or "CorpusScreenSummaries" => "AUTOINCREMENT",
             _ => null
         };
         using var command = connection.CreateCommand();
@@ -494,6 +495,7 @@ public static class MotifSchema
         "IX_Hypotheses_Shape" or "IX_Hypotheses_Seq" or "IX_Hypotheses_StatusSeq" => "Hypotheses",
         "IX_HypothesisProposals_Proposal" => "HypothesisProposals",
         "IX_WordTypeDispositions_Current" or "IX_WordTypeDispositions_History" or "IX_WordTypeDispositions_Category" => "WordTypeDispositions",
+        "IX_CorpusScreenSummaries_Key" or "IX_CorpusScreenSummaries_Taken" => "CorpusScreenSummaries",
         _ => throw new InvalidDataException($"Motif index {index} is not registered.")
     };
 
@@ -501,7 +503,7 @@ public static class MotifSchema
         "IX_Proposals_DraftName" or "IX_Proposals_OpenRole" or "IX_GrammarChecks_Project" or "IX_GrammarChecks_Proposal" or
         "IX_PhonologyExampleSets_Name" or "IX_PhonologyExampleSetRevisions_SetRevision" or "IX_PhonologyExamples_RevisionExampleId" or
         "IX_ProposalDifferences_ProposalText" or "IX_ReviewReports_ProjectManifest" or "IX_IndexedCorpusOccurrences_Anchor" or
-        "IX_WordTypeDispositions_Current";
+        "IX_WordTypeDispositions_Current" or "IX_CorpusScreenSummaries_Key";
 
     private static bool IsPartialIndex(string index) => index is "IX_WordTypeDispositions_Current" or
         "IX_WordTypeDispositions_Category" or "IX_Proposals_OpenRole" or "IX_GrammarChecks_Project" or
@@ -558,6 +560,8 @@ public static class MotifSchema
         "IX_WordTypeDispositions_Current" => ["FormKey"],
         "IX_WordTypeDispositions_History" => ["FormKey", "DispositionId"],
         "IX_WordTypeDispositions_Category" => ["Category", "FormKey"],
+        "IX_CorpusScreenSummaries_Key" => ["GrammarKind", "GrammarDigest", "CorpusDigest", "Backend", "ParserIdentity"],
+        "IX_CorpusScreenSummaries_Taken" => ["TakenUtc"],
         _ => throw new InvalidDataException($"Motif index {index} is not registered.")
     };
 
@@ -842,6 +846,10 @@ public static class MotifSchema
             C("Category", "TEXT", true), C("Evidence", "TEXT", true), C("Intended", "TEXT"),
             C("RecordedBy", "TEXT", true), C("RecordedUtc", "TEXT", true), C("EndedUtc", "TEXT"),
             C("EndedKind", "TEXT"), C("EndedBy", "TEXT"), C("EndedNote", "TEXT")],
+        "CorpusScreenSummaries" =>
+        [C("SummaryId", "INTEGER", false, 1), C("GrammarKind", "TEXT", true), C("GrammarDigest", "TEXT", true),
+            C("CorpusDigest", "TEXT", true), C("Backend", "TEXT", true), C("ParserIdentity", "TEXT", true),
+            C("BaselineDigest", "TEXT"), C("TakenUtc", "TEXT", true), C("SummaryJson", "TEXT", true)],
         "MotifStoreIdentity" => [C("Id", "INTEGER", false, 1), C("StoreId", "TEXT", true)],
         "StoreRelocations" =>
         [C("RelocationId", "INTEGER", false, 1), C("OldFwDataPath", "TEXT", true), C("NewFwDataPath", "TEXT", true),
@@ -1148,6 +1156,27 @@ public static class MotifSchema
         CREATE UNIQUE INDEX IX_WordTypeDispositions_Current ON WordTypeDispositions(FormKey) WHERE EndedUtc IS NULL;
         CREATE INDEX IX_WordTypeDispositions_History ON WordTypeDispositions(FormKey, DispositionId);
         CREATE INDEX IX_WordTypeDispositions_Category ON WordTypeDispositions(Category, FormKey) WHERE EndedUtc IS NULL;
+        """;
+
+    /// <summary>
+    /// One screen of a project's corpus: how many word types and tokens a grammar may parse, cannot parse or leaves unknown. A
+    /// screen of the same grammar, corpus, backend and parser build replaces the last, so the table holds one row per measurement and
+    /// its history over Baselines stays queryable by <c>TakenUtc</c> and <c>BaselineDigest</c>.
+    /// </summary>
+    internal const string CorpusScreenSummaryDdl = """
+        CREATE TABLE CorpusScreenSummaries (
+            SummaryId INTEGER PRIMARY KEY AUTOINCREMENT,
+            GrammarKind TEXT NOT NULL,
+            GrammarDigest TEXT NOT NULL,
+            CorpusDigest TEXT NOT NULL,
+            Backend TEXT NOT NULL,
+            ParserIdentity TEXT NOT NULL,
+            BaselineDigest TEXT NULL,
+            TakenUtc TEXT NOT NULL,
+            SummaryJson TEXT NOT NULL CHECK (length(SummaryJson) > 0)
+        );
+        CREATE UNIQUE INDEX IX_CorpusScreenSummaries_Key ON CorpusScreenSummaries(GrammarKind, GrammarDigest, CorpusDigest, Backend, ParserIdentity);
+        CREATE INDEX IX_CorpusScreenSummaries_Taken ON CorpusScreenSummaries(TakenUtc);
         """;
 
     private const string CorpusDdl = """

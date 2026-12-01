@@ -87,9 +87,9 @@ public sealed class MotifStoreUpgradeTests : IDisposable
     }
 
     [Theory]
-    [InlineData(55, new[] { 56, 60, 62, 76, 77, 78, 79 })]
-    [InlineData(61, new[] { 62, 76, 77, 78, 79 })]
-    [InlineData(78, new[] { 79 })]
+    [InlineData(55, new[] { 56, 60, 62, 76, 77, 78, 79, 80 })]
+    [InlineData(61, new[] { 62, 76, 77, 78, 79, 80 })]
+    [InlineData(78, new[] { 79, 80 })]
     public void AStoreCrossesEveryStepNewerThanItself(int source, int[] crossed) =>
         Assert.Equal(crossed, StoreUpgradeSteps.PlanFor(source).Crossed.Select(step => step.To).ToArray());
 
@@ -366,6 +366,36 @@ public sealed class MotifStoreUpgradeTests : IDisposable
         Assert.Equal(0, report.Carried["WordTypeDispositions"]);
         using var upgraded = Connect(Path.Combine(_root, "copy.db"));
         Assert.Equal(0, Count(upgraded, "WordTypeDispositions"));
+    }
+
+    [Fact]
+    public void UpgradeKeepsCorpusScreenSummaries()
+    {
+        CreateCurrentSchemaAsOld();
+        using (var old = Connect(Source))
+            Execute(old, """
+                INSERT INTO CorpusScreenSummaries (GrammarKind, GrammarDigest, CorpusDigest, Backend, ParserIdentity, BaselineDigest, TakenUtc, SummaryJson)
+                    VALUES ('parse-input-digest', 'g1', 'c1', 'interim: full parse', 'p1', NULL, '2026-01-01T00:00:00Z', '{"a":1}');
+                """);
+
+        var report = MotifStoreUpgrade.Copy(Source, Path.Combine(_root, "copy.db"));
+
+        Assert.Equal(1, report.Carried["CorpusScreenSummaries"]);
+        using var upgraded = Connect(Path.Combine(_root, "copy.db"));
+        Assert.Equal("{\"a\":1}", Text(upgraded, "SELECT SummaryJson FROM CorpusScreenSummaries WHERE GrammarDigest = 'g1';"));
+    }
+
+    [Fact]
+    public void UpgradeFromAStoreWithoutTheScreenTableCreatesItEmpty()
+    {
+        CreateCurrentSchemaAsOld();
+        using (var old = Connect(Source)) Execute(old, "DROP TABLE CorpusScreenSummaries;");
+
+        var report = MotifStoreUpgrade.Copy(Source, Path.Combine(_root, "copy.db"));
+
+        Assert.Equal(0, report.Carried["CorpusScreenSummaries"]);
+        using var upgraded = Connect(Path.Combine(_root, "copy.db"));
+        Assert.Equal(0, Count(upgraded, "CorpusScreenSummaries"));
     }
 
     [Fact]

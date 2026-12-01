@@ -111,6 +111,7 @@ public static class CommandTextRenderer
             GroupResponse r => RenderGroup(r),
             InventoryResponse r => InventoryText.Render(r),
             WorksetBuildResponse r => WorksetText.Render(r),
+            CorpusScreenResponse r => ScreenText.Render(r),
             GrammarProgressResponse r => GrammarProgressText.Render(r),
             ProposalComparison r => RenderProposalComparison(r),
             ReadingDelta r => ReadingDeltaText.Render(r),
