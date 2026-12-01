@@ -9,7 +9,7 @@ namespace SIL.Motif.Contract.Review;
 /// <param name="Id">The set's id.</param>
 /// <param name="Kind">What the gate judges it as: <c>gold</c>, <c>negative</c> or <c>control</c>.</param>
 /// <param name="Count">How many distinct words it names.</param>
-/// <param name="Sha256">The SHA-256 of its distinct words, each in NFC, ordered by ordinal, each followed by a line feed.</param>
+/// <param name="Sha256">The SHA-256 of its distinct words, each in NFD, ordered by ordinal, each followed by a line feed.</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record DeclaredWordSet(
     [property: JsonRequired] string Id,
@@ -29,7 +29,7 @@ public sealed record DeclaredWordSet(
     /// <summary>The set whose words are <paramref name="words"/>, however they are spelled or repeated.</summary>
     public static DeclaredWordSet Of(string id, string kind, IEnumerable<string> words)
     {
-        var distinct = words.Select(word => word.Normalize(NormalizationForm.FormC)).Distinct(StringComparer.Ordinal)
+        var distinct = words.Select(word => word.Normalize(NormalizationForm.FormD)).Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal).ToArray();
         var text = new StringBuilder();
         foreach (var word in distinct) text.Append(word).Append('\n');

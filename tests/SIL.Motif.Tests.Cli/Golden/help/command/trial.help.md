@@ -24,6 +24,8 @@ Older saved reports without compact gate facts are explicitly `unmeasured`. Use 
 
 Autonomous Apply also requires a [declared gate](cmd:config%20show), the current declaration and exact required word-set scope, a green gate Trial, and unchanged live project and writing-system state.
 
+The report names the declared gate word sets the Trial gated in `declaredGate.declaredSets`: for each set its id, kind (`gold`, `negative` or `control`), word count and `sha256` (over its distinct words in NFD (Motif's own form), ordered by ordinal, one per line, UTF-8), and one `digest` over them. The text report prints it as `Declared sets:`, the Trial receipt carries the same block, and an Apply gate refusal names the digest, so a lane can see the Trial measured its set (a Trial of 10,311 words against a gate of 773 shows as different counts and digests). `--refresh-report --expect-declared-sets <digest>` refuses with `trial.declared-sets-mismatch` when the Trial gated a different digest, and produces nothing.
+
 ## Working-set Trials
 
 `motif trial --project <fwdata> <proposalId> --words <file> --no-base-sample --wait` (MCP `no_base_sample`) parses exactly the words in the file and adds no review word set, including the sets `[gate] word-sets` requires. Use it in development loops of up to 500 chosen words; run the ordinary Trial, with its base sample, once per round. It needs `--words`, and it cannot be combined with `--all-words` or `--review-set`.

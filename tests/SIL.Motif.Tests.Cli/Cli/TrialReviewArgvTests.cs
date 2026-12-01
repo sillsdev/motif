@@ -1159,8 +1159,11 @@ public sealed class TrialReviewArgvTests
         var one = Build("a");
         Assert.Equal(1, Assert.Single(one.DeclaredSets.Sets).Count);
         Assert.NotEqual(one.ReceiptDigest, Build("b").ReceiptDigest);
-        Assert.Equal(DeclaredWordSet.Of("gold", "gold", ["b", "a", "A\u0301", "\u00C1"]).Sha256,
-            DeclaredWordSet.Of("gold", "gold", ["\u00C1", "a", "b"]).Sha256);
+        Assert.Equal(DeclaredWordSet.Of("gold", "gold", ["\u00C1", "a", "b"]).Sha256,
+            DeclaredWordSet.Of("gold", "gold", ["b", "A\u0301", "a", "\u00C1"]).Sha256);
+        var nfd = System.Text.Encoding.UTF8.GetBytes("A\u0301\n");
+        Assert.Equal("sha256:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(nfd)),
+            DeclaredWordSet.Of("gold", "gold", ["\u00C1"]).Sha256);
     }
 
     [Fact]

@@ -98,8 +98,27 @@
     "Gate": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["policyDigest", "scopeDigest", "wordSets"],
+      "required": ["policyDigest", "scopeDigest", "wordSets", "declaredSets"],
       "properties": {
+        "declaredSets": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["digest", "sets"],
+          "properties": {
+            "digest": {"type": "string", "minLength": 1},
+            "sets": {"type": "array", "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["id", "kind", "count", "sha256"],
+              "properties": {
+                "id": {"type": "string", "minLength": 1},
+                "kind": {"type": "string", "minLength": 1},
+                "count": {"type": "integer", "minimum": 0},
+                "sha256": {"type": "string", "minLength": 1}
+              }
+            }}
+          }
+        },
         "policyDigest": {"type": "string", "minLength": 1},
         "scopeDigest": {"type": "string", "minLength": 1},
         "wordSets": {"type": "array", "items": {"$ref": "#/$defs/GateSet"}}
