@@ -37,10 +37,7 @@ public static class SetDefaultVernacularWarning
         var codes = cache.LangProject.PhonologicalDataOA?.PhonemeSetsOS.SelectMany(set => set.PhonemesOC)
             .SelectMany(phoneme => phoneme.CodesOS).ToArray() ?? [];
         var phonemeCodes = codes.Count(code => LacksForm(code.Representation, ws));
-        var codeLetters = codes.SelectMany(code => (code.Representation.get_String(ws).Text ?? "").Normalize(System.Text.NormalizationForm.FormD))
-            .Where(char.IsLetter).ToHashSet();
-        var environments = cache.ServiceLocator.GetInstance<IPhEnvironmentRepository>().AllInstances()
-            .Count(environment => NotSegmentable(environment.StringRepresentation?.Text, codeLetters));
+        var environments = current is null ? 0 : UnconvertedEnvironments(cache, current.Handle, ws);
         var wordforms = cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances()
             .Count(word => LacksForm(word.Form, ws));
 
@@ -53,9 +50,9 @@ public static class SetDefaultVernacularWarning
         if (counts.Length > 0)
             parts.Add($"{string.Join(", ", counts.Select(entry => $"{entry.Count} {entry.Label}"))} have no {tag} form");
         if (environments > 0)
-            parts.Add($"about {environments} environments look spelled in another script, so the {tag} phoneme codes cannot segment them");
+            parts.Add($"about {environments} environments still hold old codes or text the {tag} phoneme codes cannot segment");
         return [new(Kind, tag, $"{string.Join("; ", parts)}. The parser will read {tag} and fail on them. Run forms transduce, " +
-            "then rewrite the phoneme codes and environments, before set-default.")];
+            "then rewrite the phoneme codes before set-default and the environments with compose-rewrite-environments after it, in the same Draft.")];
     }
 
     // A form that has text in another writing system but none in this one.
@@ -64,17 +61,21 @@ public static class SetDefaultVernacularWarning
         Enumerable.Range(0, field.StringCount).Any(index =>
             !string.IsNullOrEmpty(field.GetStringFromIndex(index, out _).Text));
 
-    // Outside [class] brackets an environment spells phonemes by code, so a letter no code has is another script.
-    private static bool NotSegmentable(string? text, HashSet<char> codeLetters)
+    // Environments the rewrite would still change or refuse, segmented as PhonemeEnvironmentSegmenter does.
+    private static int UnconvertedEnvironments(LcmCache cache, int oldWs, int newWs)
     {
-        if (string.IsNullOrWhiteSpace(text)) return false;
-        var depth = 0;
-        foreach (var ch in text.Normalize(System.Text.NormalizationForm.FormD))
+        if (cache.LangProject.PhonologicalDataOA?.PhonemeSetsOS.Count is not > 0) return 0;
+        var index = PhonemeEnvironmentSegmenter.Index(cache, oldWs, newWs);
+        var count = 0;
+        foreach (var environment in cache.ServiceLocator.GetInstance<IPhEnvironmentRepository>().AllInstances())
         {
-            if (ch == '[') depth++;
-            else if (ch == ']') depth = Math.Max(0, depth - 1);
-            else if (depth == 0 && char.IsLetter(ch) && !codeLetters.Contains(ch)) return true;
+            var text = environment.StringRepresentation?.Text;
+            if (string.IsNullOrWhiteSpace(text)) continue;
+            var segmented = PhonemeEnvironmentSegmenter.Segment(cache, text, index);
+            if (segmented.Error is not null ||
+                segmented.Left.Concat(segmented.Right).Any(piece => piece.Kind == "unmatched" || piece is { Kind: "phoneme", IsOld: true }))
+                count++;
         }
-        return false;
+        return count;
     }
 }

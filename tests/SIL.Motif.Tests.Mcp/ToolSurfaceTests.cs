@@ -85,7 +85,7 @@ public sealed class ToolSurfaceTests
 
     private static readonly string[] BatchlessComposers =
         ["retire-allomorph", "retire-redundant-zero-affix", "compose-add-vernacular-writing-system",
-            "compose-set-default-vernacular", "compose-transduce-forms"];
+            "compose-set-default-vernacular", "compose-transduce-forms", "compose-rewrite-environments"];
 
     private static string[] AgentEligibleComposerVerbs() => CommandCatalog.All
         .Where(command => SIL.Motif.Commands.ProposalCommands.ComposerVerbs.Contains(command.Name))

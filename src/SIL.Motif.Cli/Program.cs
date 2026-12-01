@@ -2497,6 +2497,30 @@ try
 
         case "query":
         {
+            if (positionals.Count > 0 && positionals[0] == "timing")
+            {
+                if (positionals.Count != 1 || !flags.TryGetValue("project", out var timingProject))
+                    return Usage(UsageLineFor("query timing"), asJson);
+                var timingTop = 10;
+                if (flags.TryGetValue("top", out var timingTopRaw) &&
+                    (!int.TryParse(timingTopRaw, out timingTop) || timingTop <= 0))
+                    return Usage(UsageLineFor("query timing"), asJson);
+                var explicitTimingWords = flags.TryGetValue("word", out var timingWordsRaw)
+                    ? timingWordsRaw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    : null;
+                var timingBy = flags.GetValueOrDefault("by", "kind");
+                if (timingBy is not ("kind" or "rule") ||
+                    (flags.ContainsKey("rule") && (timingBy != "rule" || TraceTimingKey.Parse(flags["rule"]) is null)))
+                    return Usage(UsageLineFor("query timing"), asJson);
+                result = RenderCommand(TimingCommand.Timing(new TimingRequest(
+                    timingProject, flags.GetValueOrDefault("assessment"), flags.GetValueOrDefault("words", "all"),
+                    timingBy, TraceTimingKey.Parse(flags.GetValueOrDefault("rule")) is { } timingKey
+                        ? timingKey with { IdentityQuality = flags.ContainsKey("local") ? "grammar-local"
+                            : flags.ContainsKey("structural") ? "structural" : "authored",
+                            Scope = flags.GetValueOrDefault("scope") } : null, timingTop, explicitTimingWords,
+                    ProposalId: flags.GetValueOrDefault("proposal"))));
+                break;
+            }
             if (flags.TryGetValue("values", out var valuesKind))
             {
                 if (valuesKind != "classes" || positionals.Count != 0 || flags.Keys.Any(key => key is not ("values" or "project" or "grammar" or "json" or "verbose")))
@@ -3092,29 +3116,6 @@ try
                 GrammarCheckQuery.Query(new GrammarCheckRequest(grammarProject, StoredAnalyses: storedAnalyses), token)
                     .Map(check => check.Window(checkWindow.Offset, checkWindow.Limit).WithNextStep(
                         next => PagingFlags.NextCommand("grammar check", [], flags, next, checkWindow.Limit)))));
-            break;
-
-        case "timing":
-            if (!flags.TryGetValue("project", out var timingProject))
-                return Usage(UsageLineFor("timing"), asJson);
-            var timingTop = 10;
-            if (flags.TryGetValue("top", out var timingTopRaw) &&
-                (!int.TryParse(timingTopRaw, out timingTop) || timingTop <= 0))
-                return Usage(UsageLineFor("timing"), asJson);
-            var explicitTimingWords = flags.TryGetValue("word", out var timingWordsRaw)
-                ? timingWordsRaw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                : null;
-            var timingBy = flags.GetValueOrDefault("by", "kind");
-            if (timingBy is not ("kind" or "rule") ||
-                (flags.ContainsKey("rule") && (timingBy != "rule" || TraceTimingKey.Parse(flags["rule"]) is null)))
-                return Usage(UsageLineFor("timing"), asJson);
-            result = RenderCommand(TimingCommand.Timing(new TimingRequest(
-                timingProject, flags.GetValueOrDefault("assessment"), flags.GetValueOrDefault("words", "all"),
-                timingBy, TraceTimingKey.Parse(flags.GetValueOrDefault("rule")) is { } timingKey
-                    ? timingKey with { IdentityQuality = flags.ContainsKey("local") ? "grammar-local"
-                        : flags.ContainsKey("structural") ? "structural" : "authored",
-                        Scope = flags.GetValueOrDefault("scope") } : null, timingTop, explicitTimingWords,
-                ProposalId: flags.GetValueOrDefault("proposal"))));
             break;
 
         case "activity":

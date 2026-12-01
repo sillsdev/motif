@@ -153,15 +153,21 @@ internal static class ApplyAuthorization
         Readiness.Decision EvaluateFor(AssessmentRecord? candidate)
         {
             var current = currentAssessment;
+            string? beforeIncomplete = null;
             if (currentIsStale)
             {
                 current = null;
                 if (candidate is not null && baseline is not null)
-                    current = ReusedBeforeCorrectness(database, project, record.ProposalId, assessments, candidate);
+                {
+                    (current, beforeIncomplete) = ReusedBeforeCorrectness(database, project, record.ProposalId, assessments, candidate);
+                }
                 if (current is null && candidate is not null)
+                {
                     current = assessments.FindLatestBaselineAssessment(
                         RegressionChecker.RequiredKind, currentBaselineToken!, candidate.Selection.Sha256,
                         candidate.Selection.Words);
+                    if (current is not null) beforeIncomplete = null;
+                }
             }
             var candidateBaselineToken = candidate?.BaselineToken ?? "";
             if (baseline is not null && candidate is not null)
@@ -174,10 +180,12 @@ internal static class ApplyAuthorization
             // Judged for the Trial that produced this Assessment; with that Trial gone nothing was checked.
             var dropped = candidate is null ? null : droppedByAssessment.Value.GetValueOrDefault(candidate.AssessmentId)
                 ?? DroppedGrammar.NotChecked("The Trial that made this Assessment is no longer stored.");
-            return Host.Assess.Readiness.Evaluate(
+            var decision = Host.Assess.Readiness.Evaluate(
                 candidate?.ToCorrectness(), currentCorrectness, currentBaselineToken,
                 candidateBaselineToken, configuration.GateOnRegression, changedWords, exemptionReason, dropped,
                 word => SIL.Motif.Host.Parser.LowercasePass.ForProjectIfNeeded(project.FullFwDataPath, [word]).LowercaseOf(word));
+            return beforeIncomplete is null ? decision
+                : decision with { Reasons = [.. decision.Reasons, "its regression check could not cover every word: " + beforeIncomplete] };
         }
 
         var choice = ProposalCommands.ChooseCandidate(candidateIds, assessments.Get, EvaluateFor);
@@ -190,9 +198,9 @@ internal static class ApplyAuthorization
         return new ApplyAuthorizationDecision(readiness, candidate, boundDryRun, true, choice.Considered, choice.Unread, pendingRefusal);
     }
 
-    private static AssessmentRecord? ReusedBeforeCorrectness(MotifDatabase database, ProjectLocator project,
-        CanonicalId proposalId, AssessmentRepository assessments,
-        AssessmentRecord candidate)
+    // The Trial's own before runs; a word or run missing from them is named.
+    private static (AssessmentRecord? Record, string? Incomplete) ReusedBeforeCorrectness(MotifDatabase database,
+        ProjectLocator project, CanonicalId proposalId, AssessmentRepository assessments, AssessmentRecord candidate)
     {
         var trials = Trials.ListFor(database, project, proposalId.Value);
         var jobs = new JobRepository(database);
@@ -200,18 +208,33 @@ internal static class ApplyAuthorization
         {
             if (!trial.AssessmentIds.Values.Contains(candidate.AssessmentId, StringComparer.Ordinal)) continue;
             var job = jobs.Get(trial.JobId);
-            if (job is null) continue;
+            if (job is null) return (null, "a Trial that used the before run is no longer stored");
+            var parts = new List<AssessmentRecord>();
+            string? lost = null;
+            var runs = 0;
             foreach (var parseId in TrialJobInput.Parse(job.InputJson).BaselineAssessmentIds ?? [])
             {
                 var parse = assessments.GetHeader(parseId);
-                if (parse?.Kind != AssessmentKinds.ParseTime || parse.Invocation is null ||
+                if (parse is null) { lost = "a before run the Trial used is no longer stored"; continue; }
+                if (parse.Kind != AssessmentKinds.ParseTime || parse.Invocation is null ||
                     !Assess.BeforeAssessmentReuse.MatchesBaseline(database, parse, candidate)) continue;
-                var header = assessments.ListByInvocationAndKind(parse.Invocation.InvocationId, AssessmentKinds.Correctness)
-                    .FirstOrDefault(item => item.Selection.Sha256 == candidate.Selection.Sha256 &&
-                        item.Selection.Words.SequenceEqual(candidate.Selection.Words, StringComparer.Ordinal));
-                if (header is not null) return assessments.Get(header.AssessmentId);
+                runs++;
+                var sibling = assessments.ListByInvocationAndKind(parse.Invocation.InvocationId, AssessmentKinds.Correctness)
+                    .FirstOrDefault(item => item.Selection.Sha256 == parse.Selection.Sha256);
+                if (sibling is null) { lost ??= "a before run the Trial used has no correctness measurement"; continue; }
+                parts.Add(assessments.Get(sibling.AssessmentId));
             }
+            if (runs == 0) { if (lost is not null) return (null, lost); continue; }
+            if (runs == 1 && lost is null && parts.Count == 1 &&
+                parts[0].Selection.Sha256 == candidate.Selection.Sha256 &&
+                parts[0].Selection.Words.SequenceEqual(candidate.Selection.Words, StringComparer.Ordinal))
+                return (parts[0], null);
+            if (parts.Count == 0) return (null, lost);
+            var merged = Assess.BeforeEvidenceMerge.MergeCorrectness(parts, candidate, out var uncovered);
+            var incomplete = lost ?? (uncovered > 0
+                ? $"its before-parse holds no result for {uncovered} of the Trial's words" : null);
+            return (merged, incomplete);
         }
-        return null;
+        return (null, null);
     }
 }

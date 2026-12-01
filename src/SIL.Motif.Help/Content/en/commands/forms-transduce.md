@@ -16,7 +16,7 @@ Without `--write` nothing is written: it prints filled, skipped and failed count
 
 `--write --draft <name>` stages the writes in that Draft (the full MCP profile has the same step as `motif_transduce_forms`). It does not change the FieldWorks project. Finish the Draft, inspect its Dry Run, and Trial; only a person can Apply. Then make the new writing system the default with `compose-set-default-vernacular`.
 
-Environments are not converted: an environment written with literal script graphemes keeps them, so rewrite it by hand. A phoneme code converted from a consonant with an inherent vowel (for example க gives `ka`) must be rewritten when the phoneme is the bare consonant.
+Environments are not converted here: in the same Draft, after the phoneme codes are filled and the default is switched, run `compose-rewrite-environments`. A phoneme code converted from a consonant with an inherent vowel (for example க gives `ka`) must be rewritten when the phoneme is the bare consonant.
 
 ## Custom rules and kinds
 
