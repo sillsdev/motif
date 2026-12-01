@@ -44,7 +44,7 @@ public sealed class GuideEvidenceRunnerTests : IDisposable
             });
         return new JsonObject
         {
-            ["schema"] = "fieldworks-parse-analysis/v1", ["index"] = 0, ["word"] = word, ["elapsedMs"] = 0, ["capped"] = capped, ["timedOut"] = false,
+            ["schema"] = "pangloss.parse-analysis", ["schemaVersion"] = 1, ["index"] = 0, ["word"] = word, ["elapsedMs"] = 0, ["capped"] = capped, ["timedOut"] = false,
             ["invalidShape"] = false, ["analyses"] = analyses, ["unavailable"] = new JsonArray(),
         }.ToJsonString();
     }

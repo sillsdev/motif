@@ -217,7 +217,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
         Assert.Equal(0, import.ExitCode);
         var tracePath = Path.Combine(retainedDirectory, "ata.trace.json");
         var trace = Run(parser, "parse", retainedProject, "ata", "--trace=" + tracePath,
-            "--trace-format", "json", "--trace-details");
+            "--json", "--trace-details");
         Assert.Equal(0, trace.ExitCode);
         var traceJson = File.ReadAllText(tracePath);
         Assert.Contains("\"type\":\"PhonologicalRuleSynthesis\"", traceJson, StringComparison.Ordinal);
@@ -234,7 +234,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
         File.WriteAllText(controlPath, snapshot.ToJsonString());
         var controlTracePath = Path.Combine(retainedDirectory, "ata-without-rule.trace.json");
         var control = Run(parser, "parse", controlPath, "ata", "--trace=" + controlTracePath,
-            "--trace-format", "json", "--trace-details");
+            "--json", "--trace-details");
         Assert.Equal(0, control.ExitCode);
         using (var controlResult = JsonDocument.Parse(File.ReadAllText(controlTracePath)))
             Assert.Empty(controlResult.RootElement.GetProperty("result").GetProperty("analyses").EnumerateArray());
@@ -303,7 +303,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
         Assert.Contains(heldOutSurface, generated.Output, StringComparison.Ordinal);
         var heldOutTracePath = Path.Combine(heldOutRoot, "heldout.trace.json");
         var heldOutParse = Run(parser, "parse", importedHeldOut, heldOutSurface, "--trace=" + heldOutTracePath,
-            "--trace-format", "json", "--trace-details");
+            "--json", "--trace-details");
         Assert.Equal(0, heldOutParse.ExitCode);
         using (var heldOutResult = JsonDocument.Parse(File.ReadAllText(heldOutTracePath)))
             Assert.NotEmpty(heldOutResult.RootElement.GetProperty("result").GetProperty("analyses").EnumerateArray());
@@ -578,7 +578,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
         {
             var tracePath = Path.Combine(_root, item.Surface + ".trace.json");
             var parsed = Run(PanGlossExecutable.TryLocate()!, "parse", cache.ProjectId.Path, item.Surface,
-                "--trace=" + tracePath, "--trace-format", "json", "--trace-details");
+                "--trace=" + tracePath, "--json", "--trace-details");
             Assert.Equal(0, parsed.ExitCode);
             using var trace = JsonDocument.Parse(File.ReadAllText(tracePath));
             var analyses = trace.RootElement.GetProperty("result").GetProperty("analyses").EnumerateArray().ToArray();
@@ -602,7 +602,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
             $"grammar-health exit={statedHealth.ExitCode}\n{statedHealth.Output}\n{statedHealth.Error}");
         var statedTracePath = Path.Combine(_root, "aam-with-stated-rule.trace.json");
         var statedParse = Run(PanGlossExecutable.TryLocate()!, "parse", cache.ProjectId.Path, "aam",
-            "--trace=" + statedTracePath, "--trace-format", "json", "--trace-details");
+            "--trace=" + statedTracePath, "--json", "--trace-details");
         Assert.Equal(0, statedParse.ExitCode);
         var statedTrace = File.ReadAllText(statedTracePath);
         Assert.Contains("\"type\":\"PhonologicalRuleSynthesis\"", statedTrace, StringComparison.Ordinal);
@@ -685,8 +685,8 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
         Assert.IsType<PanGlossOutcome.Completed>(imported);
         var context = JsonSerializer.Serialize(new
         {
-            format = "pangloss-facts-context",
-            version = 1,
+            schema = "pangloss.facts-context",
+            schemaVersion = 1,
             baselineToken = token,
             inputKind = "baseline",
             dryRunDigest = (string?)null,
@@ -1070,7 +1070,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
             {
                 var directTracePath = Path.Combine(retainedDirectory, "ta-direct.trace.json");
                 var directParse = Run(parser, "parse", retainedProject, "ta", "--trace=" + directTracePath,
-                    "--trace-format", "json", "--trace-details");
+                    "--json", "--trace-details");
                 var directTrace = File.Exists(directTracePath) ? File.ReadAllText(directTracePath) : "trace file missing";
                 var directDiagnostic = $"case={caseName}; parser={parser}; parse ta exit={directParse.ExitCode}\n" +
                     $"{directParse.Output}\n{directParse.Error}\n{directTrace}";
@@ -1093,7 +1093,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
         }
         var tracePath = Path.Combine(retainedDirectory, "ta.trace.json");
         var parse = Run(parser, "parse", parseInput, "ta", "--trace=" + tracePath,
-            "--trace-format", "json", "--trace-details");
+            "--json", "--trace-details");
         var trace = File.Exists(tracePath) ? File.ReadAllText(tracePath) : "trace file missing";
         var diagnostic = $"case={caseName}; parser={parser}; import exit={import.ExitCode}\n{import.Output}\n{import.Error}\n" +
             $"parse ta exit={parse.ExitCode}\n{parse.Output}\n{parse.Error}\n{trace}";
@@ -1123,7 +1123,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
             File.WriteAllText(controlPath, control.ToJsonString());
             var controlTracePath = Path.Combine(retainedDirectory, "rule-removed.trace.json");
             var controlParse = Run(parser, "parse", controlPath, "ta", "--trace=" + controlTracePath,
-                "--trace-format", "json", "--trace-details");
+                "--json", "--trace-details");
             Assert.True(controlParse.ExitCode == 0, diagnostic + $"\ncontrol stderr={controlParse.Error}");
             using var controlResult = JsonDocument.Parse(File.ReadAllText(controlTracePath));
             Assert.Empty(controlResult.RootElement.GetProperty("result").GetProperty("analyses").EnumerateArray());

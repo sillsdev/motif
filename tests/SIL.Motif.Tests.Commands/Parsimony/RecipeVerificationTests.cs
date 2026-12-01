@@ -289,7 +289,7 @@ public sealed class RecipeVerificationTests
 
     private static AssessedWord Case(string word, IReadOnlyList<ParseAnalysis> analyses, bool capped = false)
     {
-        var morphology = new ParseWordEvidence("fieldworks-parse-analysis/v1", 0, word, 5,
+        var morphology = new ParseWordEvidence("pangloss.parse-analysis", 0, word, 5,
             capped, false, false, analyses, []);
         return new AssessedWord(word, analyses.Count == 0 ? "no-analysis" : "analysed", [], 5)
         {

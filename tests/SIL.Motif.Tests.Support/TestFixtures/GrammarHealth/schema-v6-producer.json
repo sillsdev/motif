@@ -1,5 +1,6 @@
 {
-  "schema_version": 5,
+  "schema": "pangloss.grammar-health",
+  "schemaVersion": 6,
   "locale": "en",
   "fieldworks_project": {
     "name": "Synthetic",

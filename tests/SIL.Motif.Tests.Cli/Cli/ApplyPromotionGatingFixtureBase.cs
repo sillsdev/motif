@@ -135,7 +135,7 @@ public abstract class ApplyPromotionGatingFixtureBase
             "cancelled-latest" => JobStatus.Cancelled,
             _ => JobStatus.Completed,
         }, completion);
-        ParseWordEvidence Before(string word) => new("fieldworks-parse-analysis/v1", 0, word, 0, false, false, false,
+        ParseWordEvidence Before(string word) => new("pangloss.parse-analysis", 0, word, 0, false, false, false,
             [new ParseAnalysis([new ParseMorph("11111111-1111-1111-1111-111111111111",
                 "33333333-3333-3333-3333-333333333333", null, null)])], []);
         var loses = scenario is "loss" or "partial-expected" or "covered-loss";

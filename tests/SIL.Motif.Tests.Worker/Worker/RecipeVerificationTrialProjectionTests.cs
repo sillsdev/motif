@@ -65,7 +65,7 @@ public sealed class RecipeVerificationTrialProjectionTests
             SavedUtc: "2026-10-07T12:00:00Z",
             Details: new AssessmentRecordDetails.Words([new AssessedWord("ara", "analysed", [], 5)
         {
-            Morphology = new ParseWordEvidence("fieldworks-parse-analysis/v1", 0, "ara", 5,
+            Morphology = new ParseWordEvidence("pangloss.parse-analysis", 0, "ara", 5,
                 false, false, false, [], []),
         }], null, null, [], invocation));
 

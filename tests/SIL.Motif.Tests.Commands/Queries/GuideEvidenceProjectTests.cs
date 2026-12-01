@@ -30,7 +30,7 @@ public sealed class GuideEvidenceProjectTests(PristineProjectFixture pristine) :
 
     private static string Line(string word, string msa, string text) => new JsonObject
     {
-        ["schema"] = "fieldworks-parse-analysis/v1", ["index"] = 0, ["word"] = word, ["elapsedMs"] = 0, ["capped"] = false, ["timedOut"] = false,
+        ["schema"] = "pangloss.parse-analysis", ["schemaVersion"] = 1, ["index"] = 0, ["word"] = word, ["elapsedMs"] = 0, ["capped"] = false, ["timedOut"] = false,
         ["invalidShape"] = false,
         ["analyses"] = new JsonArray(new JsonObject
         {

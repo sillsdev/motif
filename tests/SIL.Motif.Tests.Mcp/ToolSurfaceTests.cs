@@ -603,7 +603,7 @@ public sealed class ToolSurfaceTests
             new SIL.Motif.Commands.JobRunnerLaunchOptions("root", null)), new ActivityLog(), ToolProfile.Builtin, TextWriter.Null, advancedAiModeEnabled: true);
         Assert.DoesNotContain(tool.InputSchema["required"]!.AsArray(), value => value!.GetValue<string>() == "assessmentId");
         var arguments = new JsonObject { ["output"] = "JsonRows",
-            ["forwarded_arguments"] = new JsonArray("--format", "jsonl") };
+            ["forwarded_arguments"] = new JsonArray("--json") };
 
         var result = await tool.Run(context, new ToolArgs(arguments, tool.ArgumentNames), CancellationToken.None);
 

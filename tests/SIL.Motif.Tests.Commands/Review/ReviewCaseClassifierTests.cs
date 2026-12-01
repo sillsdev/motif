@@ -230,7 +230,7 @@ public sealed class ReviewCaseClassifierTests
                 .ToArray()) { IdentityAvailable = true };
 
     private static ParseWordEvidence Evidence(string[] forms, bool capped = false, bool signed = false) =>
-        new("fieldworks-parse-analysis/v1", 0, "word", 0, capped, false, false,
+        new("pangloss.parse-analysis", 0, "word", 0, capped, false, false,
             forms.Select(form => new ParseAnalysis([new ParseMorph(form, Msa, null, null)])
                 { Signature = signed ? Sign(form) : null }).ToArray(), []);
 

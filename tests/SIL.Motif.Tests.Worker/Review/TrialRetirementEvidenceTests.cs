@@ -18,7 +18,7 @@ public sealed class TrialRetirementEvidenceTests
             with { MorphemeAcceptance = [acceptance] };
 
     private static ParseWordEvidence Evidence(string word, params ParseAnalysis[] readings) =>
-        new("fieldworks-parse-analysis/v1", 0, word, 0, false, false, false, readings, []);
+        new("pangloss.parse-analysis", 0, word, 0, false, false, false, readings, []);
 
     private static ReviewCaseDelta Delta(string word, ParseWordEvidence? before, ParseWordEvidence? after,
         string caseKey = "case", IReadOnlyList<ReviewAssertion>? assertions = null)

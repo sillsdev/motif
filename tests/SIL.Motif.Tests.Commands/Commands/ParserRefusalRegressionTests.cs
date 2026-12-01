@@ -18,7 +18,7 @@ public sealed class ParserRefusalRegressionTests
         try
         {
             var refusal = new ParserRefusal("test-refusal", "Recorded parser reason");
-            var refused = new ParseWordEvidence("fieldworks-parse-analysis/v1", 0, "chats", 0,
+            var refused = new ParseWordEvidence("pangloss.parse-analysis", 0, "chats", 0,
                 false, false, true, [], []) { Refusal = refusal };
             var parsed = refused with { Word = "froid", InvalidShape = false, Refusal = null,
                 Analyses = [new ParseAnalysis([new ParseMorph("form", "noun", null, null)]),
@@ -55,7 +55,7 @@ public sealed class ParserRefusalRegressionTests
         var word = new AssessmentWordResult("chats", "skipped", false, "Skipped", 0, "-")
         {
             ProjectStanding = ProjectStanding.Approved,
-            Morphology = new ParseWordEvidence("fieldworks-parse-analysis/v1", 0, "chats", 0,
+            Morphology = new ParseWordEvidence("pangloss.parse-analysis", 0, "chats", 0,
                 false, false, true, [], []),
         };
 

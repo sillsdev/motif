@@ -109,7 +109,7 @@ public sealed class RejectionTraceTests
         {
             var header = new JsonObject
             {
-                ["type"] = "header", ["schemaVersion"] = "pangloss.diagnostic.v1", ["mode"] = "lineage",
+                ["type"] = "header", ["schema"] = "pangloss.diagnostic", ["schemaVersion"] = 2, ["mode"] = "lineage",
                 ["parserVersion"] = "0.27.0", ["parserBuild"] = Build,
                 ["grammar"] = new JsonObject { ["hash"] = Hash, ["semantics"] = "snapshot-semantic-sha256-v1" },
             };
@@ -512,7 +512,7 @@ public sealed class RejectionTraceTests
     public void AnUnknownSchemaRecordTypeOrMissingFooterFailsVisibly()
     {
         var good = new Trace().Path(0, "intermediate", parent: null).Completed().Output;
-        var wrongSchema = new PanGlossOutcome.Completed(good.Replace("pangloss.diagnostic.v1", "pangloss.diagnostic.v2"), "", TimeSpan.Zero);
+        var wrongSchema = new PanGlossOutcome.Completed(good.Replace("\"schemaVersion\":2", "\"schemaVersion\":3"), "", TimeSpan.Zero);
         var unknownType = new PanGlossOutcome.Completed(good.Replace("\"type\":\"path\"", "\"type\":\"surprise\""), "", TimeSpan.Zero);
         var lines = good.Split('\n', StringSplitOptions.RemoveEmptyEntries);
         var noFooter = new PanGlossOutcome.Completed(string.Join('\n', lines.Take(lines.Length - 1)), "", TimeSpan.Zero);
@@ -552,7 +552,7 @@ public sealed class PinnedTraceFactAttribute : FactAttribute
     {
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(Variable)) ||
             !System.IO.Directory.Exists(Environment.GetEnvironmentVariable(Variable)))
-            Skip = $"Set {Variable} to a directory of pangloss.diagnostic.v1 captures to replay them.";
+            Skip = $"Set {Variable} to a directory of pangloss.diagnostic captures to replay them.";
     }
 }
 

@@ -348,7 +348,7 @@ public sealed class HumanAgreementClassifierTests
     {
         var morphs = new List<ParseMorph> { new(FormA, MsaA, null, "guessed") };
         var analyses = new List<ParseAnalysis> { new(morphs) };
-        var evidence = new ParseWordEvidence("fieldworks-parse-analysis/v1", 0, "w", 1,
+        var evidence = new ParseWordEvidence("pangloss.parse-analysis", 0, "w", 1,
             false, false, false, analyses, []);
         var facts = Compile([]).Classify(evidence);
 
@@ -507,8 +507,8 @@ public sealed class HumanAgreementClassifierTests
         new([new ParseMorph(form, msa, null, guessed)]);
 
     private static ParseWordEvidence Evidence(params ParseAnalysis[] analyses) =>
-        new("fieldworks-parse-analysis/v1", 0, "w", 1, false, false, false, analyses, []);
+        new("pangloss.parse-analysis", 0, "w", 1, false, false, false, analyses, []);
 
     private static ParseWordEvidence EvidenceCapped(params ParseAnalysis[] analyses) =>
-        new("fieldworks-parse-analysis/v1", 0, "w", 1, true, false, false, analyses, []);
+        new("pangloss.parse-analysis", 0, "w", 1, true, false, false, analyses, []);
 }

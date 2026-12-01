@@ -1,18 +1,29 @@
 {
- "schema_version": 1,
+ "schema": "pangloss.describe",
+ "schemaVersion": 2,
  "binary": "pangloss",
  "facts": {
   "format": "pangloss-grammar-facts",
-  "schemaVersion": 9,
+  "schemaVersion": 10,
   "applicationId": 1346848321,
-  "contextFormat": "pangloss-facts-context",
-  "contextVersion": 1,
-  "statsManifestVersion": 2
+  "contextSchema": "pangloss.facts-context",
+  "contextSchemaVersion": 1,
+  "statsManifestVersion": 3
  },
  "interfaces": {
-  "serveProtocol": 2,
-  "batchTsv": 5,
+  "serve": {
+   "schema": "pangloss.serve",
+   "schemaVersion": 3,
+   "form": "jsonl"
+  },
+  "batchTsv": {
+   "schema": "pangloss.batch-tsv",
+   "schemaVersion": 5,
+   "form": "tsv"
+  },
   "diagnostic": {
+   "schema": "pangloss.diagnostic",
+   "schemaVersion": 2,
    "batchCostColumn": "unavailable_when_tracing",
    "engine": "hc",
    "eventTuples": [
@@ -292,7 +303,6 @@
     "authored_morphs",
     "syntactic_features"
    ],
-   "schemaVersion": "pangloss.diagnostic.v1",
    "selectors": [
     "authored_morphs",
     "structural_zero",
@@ -308,7 +318,8 @@
    ]
   },
   "whyNot": {
-   "schema": "pangloss.whynot.v1",
+   "schema": "pangloss.whynot",
+   "schemaVersion": 2,
    "ids": "grammar-xml",
    "suiteRows": true,
    "expectGuidChoices": true,
@@ -669,7 +680,7 @@
     {
      "name": "--json",
      "takes_value": false,
-     "summary": "write the pangloss.whynot.v1 report (docs/formats/why-not.md)"
+     "summary": "write the pangloss.whynot report (docs/formats/why-not.md)"
     },
     {
      "name": "--work-cap",

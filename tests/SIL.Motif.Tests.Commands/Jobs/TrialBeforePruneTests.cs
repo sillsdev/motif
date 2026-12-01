@@ -113,7 +113,7 @@ public sealed class TrialBeforePruneTests : IDisposable
         var job = TrialBaselines.EnqueueWithBaseline(request, (_, _, _, onPartial, _, onDispatched) =>
         {
             onDispatched([observed, dispatchedOnly], "sha256:" + new string('a', 64));
-            onPartial([new("fieldworks-parse-analysis/v1", 0, observed, 0, false, false, false, [], [])]);
+            onPartial([new("pangloss.parse-analysis", 0, observed, 0, false, false, false, [], [])]);
             return SIL.Motif.Contract.Commands.CommandOutcome<SIL.Motif.Contract.Responses.AssessCommandResponse>.Refused(
                 new(SIL.Motif.Contract.Commands.RefusalCodes.AssessmentStoppedByBudget,
                     SIL.Motif.Contract.Responses.FailureReason.StoppedByBudget, "Stopped"));

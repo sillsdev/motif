@@ -14,7 +14,7 @@ public sealed class PanGlossSurfaceTests
     {
         using var realDescription = await SurfaceContract.Describe(PanGlossExecutable.TryLocate()!);
         using var fakeDescription = await SurfaceContract.Describe(FakeParser.ExecutablePath);
-        Assert.Equal(1, realDescription.RootElement.GetProperty("schema_version").GetInt32());
+        Assert.Equal(2, realDescription.RootElement.GetProperty("schemaVersion").GetInt32());
         var commands = SurfaceContract.Commands(realDescription);
         var realHasFacts = SurfaceContract.HasFactsIdentity(realDescription.RootElement);
         SurfaceContract.AssertRequestsMatch(commands, includeFacts: realHasFacts, includeGenerate: true);

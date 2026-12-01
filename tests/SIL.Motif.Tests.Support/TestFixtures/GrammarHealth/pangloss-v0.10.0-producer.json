@@ -1,5 +1,6 @@
 {
-  "schema_version": 4,
+  "schema": "pangloss.grammar-health",
+  "schemaVersion": 4,
   "locale": "en",
   "fieldworks_project": {
     "name": "release compatibility probe",

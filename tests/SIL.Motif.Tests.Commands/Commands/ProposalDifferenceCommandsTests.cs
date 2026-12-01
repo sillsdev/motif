@@ -802,11 +802,11 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
 
         // Every few words one side was held back by a different limit, so the Difference fills many limitation groups.
         private static AssessedWord Limited(string word, int index, int i, bool before, ParseAnalysis[] readings) =>
-            new(word, "analysed", []) { Morphology = new ParseWordEvidence("fieldworks-parse-analysis/v1", index, word, 1,
+            new(word, "analysed", []) { Morphology = new ParseWordEvidence("pangloss.parse-analysis", index, word, 1,
                 before && i % 5 == 0, !before && i % 7 == 0, before && i % 11 == 0, readings, []) };
 
         private static AssessedWord Capped(string word, int index, params ParseAnalysis[] readings) =>
-            new(word, "analysed", []) { Morphology = new ParseWordEvidence("fieldworks-parse-analysis/v1", index, word, 1,
+            new(word, "analysed", []) { Morphology = new ParseWordEvidence("pangloss.parse-analysis", index, word, 1,
                 true, false, false, readings, []) };
 
         private BatchInvocationEvidence? Invocation(string id, bool before)
@@ -819,7 +819,7 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
         }
 
         private static AssessedWord Word(string word, int index, params ParseAnalysis[] readings) =>
-            new(word, "analysed", []) { Morphology = new ParseWordEvidence("fieldworks-parse-analysis/v1", index, word, 1,
+            new(word, "analysed", []) { Morphology = new ParseWordEvidence("pangloss.parse-analysis", index, word, 1,
                 false, false, false, readings, []) };
 
         private static ParseAnalysis Reading(string form) => new([new ParseMorph(form, Msa, null, null)]);
