@@ -46,12 +46,28 @@ internal static class AutonomousTrialGate
         baseline.ProjectIdentity == live.LangProject.Guid.ToString("D") &&
         baseline.SemanticSnapshotDigest == BaselineSemanticDigest.Compute(live);
 
+    private static string NotCurrentReason(JobRecord job, bool proposalEdited, Freshness freshness)
+    {
+        var reasons = new List<string>();
+        if (proposalEdited || freshness.Reasons.Contains("proposal-changed"))
+            reasons.Add("the Proposal changed since the Trial");
+        if (freshness.Reasons.Contains("baseline-changed"))
+            reasons.Add("the project's grammar changed since the Trial measured it");
+        if (freshness.Reasons.Contains("newer-trial")) reasons.Add("a newer gating Trial of this Proposal exists");
+        if (freshness.Reasons.Contains("prerequisite-changed") || freshness.Reasons.Contains("prerequisite-unavailable"))
+            reasons.Add("a prerequisite Proposal changed");
+        if (freshness.Reasons.Contains("parser-changed")) reasons.Add("the parser changed since the Trial");
+        return reasons.Count == 0
+            ? $"The newest gating Trial {job.JobId} has no verifiable current identity."
+            : $"The newest gating Trial {job.JobId} is not current: " + string.Join("; ", reasons) + ".";
+    }
+
     internal static Refusal? Check(MotifDatabase database, ProjectLocator project, ProposalRecord proposal, LcmCache? live = null)
     {
         var key = ProjectWorkspaceKey.Compute(project);
         string? jobId = null;
         Refusal Refuse(string reason) => new(RefusalCodes.ApplyTrialGate, FailureReason.Refused,
-            "Autonomous Apply requires the newest Trial of this Proposal revision and project state to have a green gate. " +
+            "Autonomous Apply requires the newest gating Trial of this Proposal revision and project state to have a green gate. " +
             reason + " Run a fresh Trial with --wait, review its named losses and stopped words, and use --expect-loss " +
             "only for intended losses when starting that Trial.",
             new Dictionary<string, string> { ["proposalId"] = proposal.ProposalId.Value, ["jobId"] = jobId ?? "" });
@@ -70,12 +86,16 @@ internal static class AutonomousTrialGate
                     ":\n" + declaration + "\nSupply the named word-set manifest (or use selection = \"Your saved Selection\" instead of manifest), " +
                     "then run a fresh Trial. The gate reuses [gain-gate] and [parsimony] block-on.");
             }
-            if (Trials.SelectJob(database, key, proposal.ProposalId.Value) is { } job)
+            if (Trials.SelectGateJob(database, key, proposal.ProposalId.Value) is null &&
+                Trials.SelectJob(database, key, proposal.ProposalId.Value) is { } workingSet)
+            {
+                jobId = workingSet.JobId;
+                return Refuse("This Proposal has only working-set Trials, which measured a chosen word list, so none can " +
+                    "authorize Apply. Run a Trial without --no-base-sample.");
+            }
+            if (Trials.SelectGateJob(database, key, proposal.ProposalId.Value) is { } job)
             {
                 jobId = job.JobId;
-                if (TrialSampleKind.IsWorkingSet(TrialJobInput.Parse(job.InputJson).Sample))
-                    return Refuse("The newest Trial is a working-set Trial that measured only a chosen word list, so it cannot " +
-                        "authorize Apply. Run a Trial without --no-base-sample.");
                 if (job.Status != JobStatus.Completed)
                     return Refuse("The newest Trial is " + JobStatusJson.ToWire(job.Status) + ".");
                 var read = new TrialReviewCommands(database).Read(new ReviewReadRequest(key, proposal.ProposalId.Value, JobId: job.JobId));
@@ -83,7 +103,8 @@ internal static class AutonomousTrialGate
                     return Refuse("The newest Trial has no retained gate verdict; older evidence cannot authorize this Apply.");
                 if (available.Report.Pins.IntentDigest != proposal.IntentDigest ||
                     available.Report.Freshness.Relation != FreshnessRelation.Current)
-                    return Refuse("The newest Trial's evidence is historical or its current identity cannot be verified.");
+                    return Refuse(NotCurrentReason(job, available.Report.Pins.IntentDigest != proposal.IntentDigest,
+                        available.Report.Freshness));
                 if (available.Report.DeclaredGate is not { } declaration ||
                     !DeclaredTrialGatePolicy.Current(database, project, configuration, declaration))
                     return Refuse("The Trial did not capture the current declared gate scope and policy.");

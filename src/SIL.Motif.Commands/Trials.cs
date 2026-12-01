@@ -233,6 +233,16 @@ public static class Trials
         IdentifyJobs(OrderedJobs(database, projectKey).Where(job => jobId is null || job.JobId == jobId),
             proposalId, requireIdentity: true).FirstOrDefault()?.Job;
 
+    /// <summary>
+    /// The Proposal's newest gating Trial: the newest one that is not a working-set Trial. A word-list Trial measures
+    /// only a chosen list, so it never displaces the Trial that gates or authorizes Apply, and another Proposal's
+    /// Trial is never of this Proposal at all.
+    /// </summary>
+    internal static JobRecord? SelectGateJob(MotifDatabase database, string projectKey, string proposalId) =>
+        IdentifyJobs(OrderedJobs(database, projectKey), proposalId, requireIdentity: true)
+            .Select(trial => trial.Job)
+            .FirstOrDefault(job => !TrialSampleKind.IsWorkingSet(TrialJobInput.Parse(job.InputJson).Sample));
+
     private static IEnumerable<IdentifiedTrial> IdentifyJobs(IEnumerable<JobRecord> jobs, string? proposalId,
         bool requireIdentity = false)
     {

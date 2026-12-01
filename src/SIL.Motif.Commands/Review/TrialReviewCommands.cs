@@ -394,7 +394,14 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
         Func<string, string?>? currentIntent = null, Func<BaselineToken?>? currentBaseline = null)
     {
         var reasons = new List<string>();
-        try { newest ??= SelectJob(pins.ProjectKey, pins.ProposalId, null); }
+        try
+        {
+            newest ??= SelectJob(pins.ProjectKey, pins.ProposalId, null);
+            // A gating Trial is displaced only by a newer gating Trial of its own Proposal.
+            var pinned = SelectJob(pins.ProjectKey, pins.ProposalId, pins.TrialJobId);
+            if (pinned is not null && !TrialSampleKind.IsWorkingSet(TrialJobInput.Parse(pinned.InputJson).Sample))
+                newest = Trials.SelectGateJob(_database, pins.ProjectKey, pins.ProposalId) ?? newest;
+        }
         catch (Exception exception) when (Trials.IsUnreadableStoredProposal(exception) || exception is ArgumentException) { }
         var unknown = newest is null || newest.Status != JobStatus.Completed;
         if (newest is not null && newest.JobId != pins.TrialJobId) reasons.Add("newer-trial");
