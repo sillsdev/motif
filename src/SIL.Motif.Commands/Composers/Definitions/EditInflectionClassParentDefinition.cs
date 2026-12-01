@@ -24,7 +24,7 @@ internal sealed class EditInflectionClassParentDefinition : ComposerDefinition<E
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.AdvancedAi, AgentClass.Draft, AgentTool: false);
+        new(CommandSurface.Released, AgentClass.Draft, AgentTool: false);
 
     /// <inheritdoc />
     public override EditInflectionClassParentIntent Parse(JsonElement authored) => EditInflectionClassParentIntentParser.Parse(authored);
