@@ -38,6 +38,9 @@ internal sealed class MotifSqliteStoreDescriptor
     /// </summary>
     public Action<SqliteConnection>? BeforeOpen { get; init; }
 
+    /// <summary>Runs on a writable open of an existing, validated store, before it is shared.</summary>
+    public Action<SqliteConnection>? OnWritableOpen { get; init; }
+
     /// <summary>
     /// Keeps closed connections pooled for the store's lifetime instead of closing their files.
     /// </summary>
@@ -59,8 +62,8 @@ internal sealed class MotifSqliteStoreDescriptor
     public Func<string, int, string, StoreSafetyBackup, MotifStoreUpgrade.Report>? Upgrade { get; init; }
 
     /// <summary>
-    /// Backs the store up for a caller holding it exclusively, for the reason named (<c>pre-upgrade</c> or
-    /// <c>pre-reset</c>), refusing a store that is not this project's before any file is written.
+    /// Backs the store up for a caller holding it exclusively, for the reason named (<c>pre-upgrade</c>),
+    /// refusing a store that is not this project's before any file is written.
     /// </summary>
     public Func<string, StoreSafetyBackup>? BackUp { get; init; }
 
@@ -183,6 +186,7 @@ internal sealed class MotifSqliteStore : IDisposable
             else
             {
                 ValidateExisting(connection, descriptor);
+                descriptor.OnWritableOpen?.Invoke(connection);
             }
 
             SqliteConnections.EnableWal(connection);
@@ -591,61 +595,6 @@ internal sealed class MotifSqliteStore : IDisposable
         }.ToString());
         try { connection.Open(); return connection; }
         catch { connection.Dispose(); throw; }
-    }
-
-    /// <summary>
-    /// Deletes the store if <see cref="Open"/> would refuse it with a <see cref="MotifStoreVersionException"/>,
-    /// deciding and deleting under the creation lock, the one lock that orders against the store's creation.
-    /// </summary>
-    /// <returns>Whether the file was deleted (not when it is absent, empty, or usable), and the backup taken first.</returns>
-    /// <exception cref="MotifStoreVersionException">The store is newer (<see cref="MotifStoreVersionException.Newer"/>), so it is never deleted.</exception>
-    public static StoreDeletion DeleteIfOtherVersion(string path, MotifSqliteStoreDescriptor descriptor,
-        TimeSpan? ownershipPatience = null, Action? onWaitingForOwnership = null, Action<string>? resetArtifacts = null)
-    {
-        ArgumentNullException.ThrowIfNull(descriptor);
-        var fullPath = Path.GetFullPath(path);
-        using var ownership = AcquireOwnership(fullPath, ownershipPatience ?? DefaultOwnershipPatience,
-            onWaitingForOwnership);
-        if (!File.Exists(fullPath)) return new StoreDeletion(false, null);
-        MotifStoreVersionException? refused = null;
-        try
-        {
-            using var connection = OpenInspectionConnection(fullPath);
-            var schema = PragmaInt(connection, "user_version");
-            if (descriptor.Upgrade is not null && schema > 0 && schema < descriptor.CurrentSchema &&
-                PragmaInt(connection, "application_id") == descriptor.ApplicationId) return new StoreDeletion(false, null);
-            if (Inspect(connection, descriptor, fullPath) != 0) ValidateExisting(connection, descriptor);
-            return new StoreDeletion(false, null);
-        }
-        catch (MotifStoreVersionException version)
-        {
-            refused = version;
-        }
-        catch (SqliteException exception) when (SqliteConnections.IsCorruption(exception))
-        {
-            throw new InvalidDataException($"The {descriptor.Name} is corrupt or is not a database.", exception);
-        }
-        catch (SqliteException exception)
-        {
-            throw new IOException($"The {descriptor.Name} is unavailable.", exception);
-        }
-
-        using var useLease = AcquireExclusiveUseLease(fullPath);
-        // A newer store is never deleted; the lease first, so a held store still reports busy.
-        if (refused is { Newer: true }) throw refused;
-        // The backup comes first; one that fails leaves the store and everything beside it as they were.
-        StoreSafetyBackup backup;
-        try
-        {
-            backup = (descriptor.BackUp ?? throw new InvalidOperationException("A reset needs a backup.")).Invoke(StoreBackups.PreReset);
-        }
-        catch (Exception exception) when (IsUpgradeFailure(exception))
-        {
-            throw new StoreBackupFailedException(fullPath, exception);
-        }
-        resetArtifacts?.Invoke(fullPath);
-        File.Delete(fullPath);
-        return new StoreDeletion(true, backup);
     }
 
     /// <summary>

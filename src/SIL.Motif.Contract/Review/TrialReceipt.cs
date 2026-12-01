@@ -15,14 +15,28 @@ namespace SIL.Motif.Contract.Review;
 /// <param name="State">Always <see cref="ReadingExpectationStates.Green"/>: a receipt is written only for a green Trial.</param>
 /// <param name="Measured">The forms the Trial measured.</param>
 /// <param name="Doubled">The doubled words the Trial showed, within the caps.</param>
+/// <param name="GateSetsDigest">
+/// A digest of the gate the Trial was held to: the declared sets with their roles and words, and the sampled siblings, as
+/// resolved when the receipt was written; a receipt whose gate resolves differently now is stale.
+/// </param>
+/// <param name="Sets">Each declared gold, negative or control set and its state; green, since a receipt is written only for a green Trial.</param>
+/// <param name="WaivedLosses">The intended losses that waived a gold word.</param>
+/// <param name="WaivedGoldDoubled">The gold words that gained a Reading and were waived, each as the word, a tab and the reason.</param>
 /// <param name="ReceiptDigest">A digest of every other member, so an edited receipt is refused.</param>
 public sealed record TrialReceipt(int SchemaVersion, string ProposalId, string IntentDigest, string BaselineSemanticDigest,
     string TrialJobId, string GateCodeDigest, string ExpectationsDigest, string State, long Measured, long Doubled,
-    string ReceiptDigest)
+    string GateSetsDigest, IReadOnlyList<TrialReceiptSet> Sets, IReadOnlyList<string> WaivedLosses, IReadOnlyList<string> WaivedGoldDoubled, string ReceiptDigest)
 {
     /// <summary>The current version of this shape.</summary>
-    public const int Version = 1;
+    public const int Version = 3;
 }
+
+/// <summary>One declared gate set a receipt vouches for.</summary>
+/// <param name="Id">The set's id.</param>
+/// <param name="Role">Its declared role.</param>
+/// <param name="Words">How many words it names.</param>
+/// <param name="State">Its state when the receipt was written.</param>
+public sealed record TrialReceiptSet(string Id, string Role, long Words, string State);
 
 /// <summary>Where a receipt was written, reported on the delta that earned it.</summary>
 /// <param name="Path">The receipt file.</param>

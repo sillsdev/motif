@@ -95,6 +95,7 @@ public static class CommandTextRenderer
             PhonologyResultsPageResponse r => RenderPhonologyResultsPage(r),
             PhonologyExampleResultResponse r => RenderPhonologyExampleResult(r),
             ReportKindListResponse r => RenderReportKindList(r),
+            IdConvertResponse r => RenderIdConvert(r),
             ReportResponse r => RenderReport(r),
             ParsimonyReportResponse r => RenderParsimonyReport(r),
             ParsimonyReportSetResponse r => RenderParsimonyReportSet(r),
@@ -155,12 +156,10 @@ public static class CommandTextRenderer
             WhyNotResponse r => WhyNotRenderer.Render(r),
             WhyLostResponse r => WhyLostRenderer.Render(r),
             FormsExplainResponse r => FormsExplainMarkdown.Render(r),
+            FormsTransduceResponse r => RenderFormsTransduce(r),
+            GenerateBatchResponse r => GenerateBatchMarkdown.Render(r),
             FormsQueryResponse r => RenderFormsQuery(r),
             GrammarReadResponse r => GrammarReadTextRenderer.Render(r),
-            ProjectStoreResetResponse r => r.Deleted
-                ? $"Deleted the Motif store at {r.StorePath}.{Environment.NewLine}"
-                : $"No Motif store was deleted at {r.StorePath}.{Environment.NewLine}",
-            ProjectStoreUpgradeResponse r => RenderProjectStoreUpgrade(r),
             ProposalDeletedResponse r => RenderProposalDeleted(r),
             ProposalReviewResponse r => RenderProposalReview(r),
             ReviewMarkResponse r => $"Proposal {r.ProposalId}: entry {r.EntryKey} is " +
@@ -173,7 +172,10 @@ public static class CommandTextRenderer
             GdrShowResponse r => RenderGdrShow(r),
             GdrCheckResponse r => RenderGdrCheck(r),
             GdrEditResponse r => RenderGdrEdit(r),
+            GdrDecideBatchResponse r => RenderGdrDecideBatch(r),
             GdrAddResponse r => RenderGdrAdd(r),
+            GdrMoveResponse r => RenderGdrMove(r),
+            GdrRefreshTablesResponse r => RenderGdrRefresh(r),
             SourcePassageResponse r => SourceTextRenderer.RenderPassage(r),
             SourceListResponse r => SourceTextRenderer.RenderList(r),
             SourceShowResponse r => SourceTextRenderer.RenderShow(r),
@@ -280,7 +282,7 @@ public static class CommandTextRenderer
     {
         var text = new StringBuilder();
         text.AppendLine($"Decision evidence page: {response.Rows.Count:N0} record(s)." +
-            (response.Next is null ? " This is the last page." : " More records are available."));
+            (response.NextCursor is null ? " This is the last page." : " More records are available."));
         foreach (var row in response.Rows)
             text.AppendLine($"  Proposal {row.ProposalId}, {row.Kind} on {row.Subject} ({row.Tier}).");
         return text.ToString();
@@ -531,22 +533,6 @@ public static class CommandTextRenderer
         return text.ToString();
     }
 
-    private static string RenderProjectStoreUpgrade(ProjectStoreUpgradeResponse response)
-    {
-        var report = response.Report;
-        var text = new StringBuilder();
-        text.AppendLine($"Upgraded Motif store from schema {report.SourceSchema} to {report.TargetSchema}.");
-        if (report.BackupPath is not null) text.AppendLine("Backup: " + report.BackupPath);
-        foreach (var (table, count) in report.Carried.OrderBy(pair => pair.Key, StringComparer.Ordinal))
-            text.AppendLine($"  Kept {table}: {count:N0} row(s).");
-        if (report.Dropped.Count > 0)
-            text.AppendLine("Discarded computed tables: " + string.Join(", ", report.Dropped));
-        foreach (var revision in report.UnreadableRevisions.Take(TextListLimit))
-            text.AppendLine($"Unreadable revision in Proposal {revision.ProposalId}: {revision.Error}");
-        AppendTextListOverflow(text, report.UnreadableRevisions.Count, TextListLimit);
-        return text.ToString();
-    }
-
     private static string RenderProposalDeleted(ProposalDeletedResponse response) =>
         $"Deleted Proposal {response.ProposalId} and {response.TrialsDeleted:N0} Trial(s).{Environment.NewLine}";
 
@@ -729,7 +715,7 @@ public static class CommandTextRenderer
         var text = new StringBuilder();
         text.Append($"Group {group.Kind}: {group.Query} (read {group.ReadAt}, parse state {group.ParseState}, min stem {group.MinStem}, fold {group.Fold})\n");
         text.Append($"{group.MatchingTypes:N0} of {group.CorpusTypes:N0} word types in {group.Groups:N0} stems: " +
-            $"{group.Known:N0} known, {group.Fitting:N0} fitting, {group.NotFitting:N0} not fitting. Page {group.Page} of {group.Pages}.\n");
+            $"{group.Known:N0} known, {group.Fitting:N0} fitting, {group.NotFitting:N0} not fitting. Showing {group.Rows.Count:N0} stems.\n");
         foreach (var row in group.Rows)
         {
             text.Append($"{row.Stem}  [{row.Status}]  {row.Tokens:N0} tokens  " +
@@ -748,8 +734,8 @@ public static class CommandTextRenderer
     {
         var text = new StringBuilder();
         text.Append("Comparison of each Proposal's Trial before and after, and of the approved analyses each Proposal keeps and loses.\n");
-        text.Append($"Snapshot {comparison.Snapshot} (pass it with --page)\n" +
-            $"Forms compared: {comparison.FormsCompared:N0}  Diverging: {comparison.FormsDiverging:N0}  Rows: {comparison.RowsTotal:N0} ({comparison.Pages:N0} pages)\n");
+        text.Append($"Snapshot {comparison.Snapshot} (pass it with --cursor)\n" +
+            $"Forms compared: {comparison.FormsCompared:N0}  Diverging: {comparison.FormsDiverging:N0}  Rows: {comparison.RowsTotal:N0}\n");
         for (var index = 0; index < comparison.Columns.Count; index++)
         {
             var column = comparison.Columns[index];
@@ -757,13 +743,14 @@ public static class CommandTextRenderer
                 $"{column.Unchanged:N0} unchanged, {column.NotMeasured:N0} not measured, {column.Incomplete:N0} incomplete; " +
                 $"approved: {column.ApprovedKept:N0} kept, {column.ApprovedLost:N0} lost\n");
         }
-        if (comparison.ApprovedSkippedOtherAgents > 0)
-            text.Append($"{comparison.ApprovedSkippedOtherAgents:N0} analyses approved only by another human agent are not counted as approved.\n");
         text.Append($"Approved analyses: {comparison.ApprovedTotal:N0}; {comparison.ApprovedUncounted:N0} counted in no column.\n");
         text.Append(comparison.Complete ? "Comparison complete" :
             "Comparison incomplete: " + string.Join(", ", comparison.Limitations.Select(RenderLimitation)));
         if (comparison.Page is { } page)
+        {
             foreach (var row in page.Rows) text.Append('\n').Append(ProjectionJson.Serialize(row));
+            if (page.NextCursor is { } next) text.Append("\nMore: --cursor ").Append(next);
+        }
         return text.ToString();
     }
 
@@ -790,10 +777,14 @@ public static class CommandTextRenderer
         return receipt.Page is null ? summary : summary + "\n" + ProjectionJson.Serialize(receipt.Page);
     }
 
+    private static string PopulationLine(WordPopulation population) =>
+        $"{population.Name}, {population.Count:N0} word(s); source: {population.Source}";
+
     private static string RenderTrial(TrialRecord trial)
     {
         var text = new StringBuilder();
         text.AppendLine($"Trial {trial.JobId}: {trial.Status} ({trial.Freshness})");
+        if (trial.Population is { } population) text.AppendLine("Population: " + PopulationLine(population));
         if ((trial.Work?.PerWordParserWorkLimit ?? trial.Limits?.PerWordParserWorkLimit) is { } workLimit)
             text.AppendLine("Parser work limit: " + (workLimit.Work is { } limit
                 ? limit.ToString("N0", CultureInfo.CurrentCulture) + " per word." : "none."));
@@ -977,7 +968,7 @@ public static class CommandTextRenderer
     {
         if (asJson)
         {
-            var envelope = new FailureEnvelope(
+            var envelope = CliNext.Envelope(
                 refusal.Reason, RefusalText.Bound(refusal.Message),
                 refusal.Facts.Count > 0 ? RefusalText.Bound(refusal.Facts) : null, refusal.Code, refusal.ParserDiagnostic);
             return new CommandResult(
@@ -1012,6 +1003,10 @@ public static class CommandTextRenderer
                 r.BytesInUse, r.OverBudget ? CliStrings.StorePruneOverBudget : "");
         text += Reasons(CliStrings.StorePruneKeptAssessments, r.AssessmentsKept) +
             Reasons(CliStrings.StorePruneKeptRuns, r.RunDirectoriesKept);
+        text += string.Format(CultureInfo.CurrentCulture, CliStrings.StorePruneTrialEvidenceFormat, r.ClosedProposalsEvicted,
+            r.TrialJobsRemoved, r.SidecarBytesRemoved, r.SidecarBytesKept,
+            r.SidecarOverBudget ? CliStrings.StorePruneSidecarOverBudget : "", r.SchemaBackupsRemoved,
+            r.SchemaBackupBytesRemoved);
         if (r.UserDataKept is not null)
             text += string.Format(CultureInfo.CurrentCulture, CliStrings.StorePruneUserDataFormat, r.SourcesRemoved,
                 r.BaselinesRemoved, r.UserDataBytesRemoved, r.UserDataBytesKept) +
@@ -1070,7 +1065,7 @@ public static class CommandTextRenderer
         var builder = new StringBuilder();
         foreach (var set in response.Items)
             builder.AppendLine($"{set.Name}  {set.Revision.RevisionId}  {set.Revision.ExampleCount} examples");
-        AppendContinuation(builder, response.Continuation);
+        AppendNextCursor(builder, response.NextCursor);
         return builder.ToString();
     }
 
@@ -1091,7 +1086,7 @@ public static class CommandTextRenderer
                 builder.AppendLine("  Citation: " + citation.Source +
                     (citation.Locator is null ? "" : ", " + citation.Locator));
         }
-        AppendContinuation(builder, response.Continuation);
+        AppendNextCursor(builder, response.NextCursor);
         return builder.ToString();
     }
 
@@ -1114,7 +1109,7 @@ public static class CommandTextRenderer
                 _ => $"{item.Example.Id}: unknown",
             });
         }
-        AppendContinuation(builder, response.Continuation);
+        AppendNextCursor(builder, response.NextCursor);
         return builder.ToString();
     }
 
@@ -1154,11 +1149,25 @@ public static class CommandTextRenderer
         });
     }
 
-    private static void AppendContinuation<T>(StringBuilder builder, T? continuation) where T : class
+    private static void AppendNextCursor(StringBuilder builder, string? cursor)
     {
-        if (continuation is null) return;
-        builder.Append("Next page cursor: ");
-        builder.AppendLine(ProjectionJson.Serialize(continuation));
+        if (cursor is null) return;
+        builder.Append("Next page: --cursor ");
+        builder.AppendLine(cursor);
+    }
+
+    private static string RenderFormsTransduce(FormsTransduceResponse r)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine(r.Written
+            ? $"Staged {r.Filled} writes of '{r.To}' from '{r.From}' with {r.Converter} in Draft '{r.Draft}'; Finish it, Dry Run, Trial and Apply."
+            : $"Dry run: {r.Filled} forms of '{r.To}' would be filled from '{r.From}' with {r.Converter}; nothing was written (add --write --draft <name>).");
+        sb.AppendLine($"  filled {r.Filled}, skipped {r.Skipped}, failed {r.Failed}");
+        foreach (var kind in r.ByKind)
+            sb.AppendLine($"  {kind.Kind}: filled {kind.Filled}, skipped {kind.Skipped}, failed {kind.Failed}");
+        foreach (var example in r.Examples)
+            sb.AppendLine($"  {example.Kind} ({example.Outcome}): {example.Source} -> {example.Result}");
+        return sb.ToString();
     }
 
     private static string RenderProjectWordForming(ProjectWordFormingResponse r)
@@ -1210,6 +1219,17 @@ public static class CommandTextRenderer
         sb.AppendLine();
         sb.AppendLine(r.AccuracyClaimsNote);
         return sb.ToString();
+    }
+
+    private static string RenderIdConvert(IdConvertResponse response)
+    {
+        var text = new StringBuilder();
+        foreach (var item in response)
+        {
+            if (item.Code is null) text.AppendLine($"{item.Input}  guid {item.Guid}  canonical {item.Canonical}");
+            else text.AppendLine($"{item.Input}  {item.Code}: {item.Message}");
+        }
+        return text.ToString();
     }
 
     private static string RenderReportKindList(ReportKindListResponse response)
@@ -1457,15 +1477,22 @@ public static class CommandTextRenderer
             new JsonSerializerOptions(JsonSerializerDefaults.Web))!));
         text.AppendLine(WordsGivenLine(page["inputWords"]?.GetValue<int>() ?? 0, page["lowercaseWords"]?.GetValue<int>() ?? 0));
         text.AppendLine("Assessment: " + page["assessment"] + "  (" + page["showing"] + ")");
+        if (page["perWordParserWorkLimit"] is { } workLimit)
+            text.AppendLine(LimitsLine(page["perWordTimeLimitMs"]?.GetValue<long>(),
+                workLimit.Deserialize<SIL.Motif.Contract.Assess.ParserWorkLimit>()!.ToArgument()));
         foreach (var word in page["words"]!.AsArray())
             text.AppendLine($"  {word!["word"]}: {word["outcome"]}" +
                 (word["reading"] is { } reading ? " (" + reading + ")" : string.Empty) +
                 (word["stoppedBy"] is { } stoppedBy ? ", stopped by " + stoppedBy : string.Empty));
         text.AppendLine("Parser work comparison unavailable: no paired Assessment was selected.");
-        if (page["nextOffset"] is { } next)
-            text.AppendLine($"More: motif assess <project> --summary --offset {next}");
+        if (page["nextCursor"] is { } next)
+            text.AppendLine($"More: motif assess <project> --summary --cursor {next}");
         return new CommandResult(0, text.ToString());
     }
+
+    private static string LimitsLine(long? timeLimitMs, string workLimit) =>
+        $"  Per-word limits: parser work {workLimit}, time " +
+        (timeLimitMs is { } ms ? ms.ToString("N0", CultureInfo.CurrentCulture) + " ms" : "none");
 
     private static string WordsGivenLine(int given, int lowercase) =>
         $"  {given:N0} words given, {lowercase:N0} lowercase forms added";
@@ -1482,10 +1509,12 @@ public static class CommandTextRenderer
         text.AppendLine("  Last save: " + response.Baseline.SourceLastWriteUtc.ToString("O") +
             "  (as of FieldWorks' last save)");
         text.AppendLine("  Selection: " + response.Selection.Words.Count + " word(s)");
+        if (response.Population is { } population) text.AppendLine("  Population: " + PopulationLine(population));
         if (AssessSummary.Scope(response) is { } scope) text.AppendLine("  Scope: " + scope);
         foreach (var entry in response.Selection.Provenance)
             text.AppendLine("    " + entry.Source + ": " + entry.Count);
         text.AppendLine("  Assessments: " + string.Join(", ", response.AssessmentIds));
+        text.AppendLine(LimitsLine(response.PerWordTimeLimitMs, response.PerWordParserWorkLimit.ToArgument()));
         text.AppendLine(CountsLine(response.Counts));
         text.AppendLine(WordsGivenLine(response.InputWords, response.LowercaseWords));
         text.AppendLine();
@@ -1664,14 +1693,21 @@ public static class CommandTextRenderer
             ? $"Staged {r.OperationCount:N0} operation(s) from {d.Files:N0} file(s) in Draft {r.DraftName} ({r.ProposalId}). Nothing was applied."
             : $"Dry run of {d.Files:N0} file(s): {r.OperationCount:N0} operation(s) would be staged. Nothing was written.");
         text.AppendLine($"  created: {d.Created:N0}; updated: {d.Updated:N0}; unchanged: {d.Unchanged:N0}; refused: {d.Refused:N0}; refused changes: {r.RefusalCount - d.Refused:N0}; ignored: {d.Ignored:N0}");
-        text.AppendLine($"  manifest: {d.Manifest}; row pages: {r.PageCount}");
+        text.AppendLine($"  manifest: {d.Manifest}");
         if (d.Source is not null || d.Revision is not null || d.Licence is not null)
             text.AppendLine($"  source: {d.Source}; revision: {d.Revision}; licence: {d.Licence}");
-        foreach (var row in d.FirstRefused)
-            text.AppendLine($"  refused {row.Path}  {row.Code}: {row.Reason}");
+        if (d.Review is { } review)
+        {
+            text.AppendLine($"  review: {review.HomographsRenumbered:N0} existing entr(ies) renumbered; {review.BackReferenced:N0} existing entr(ies) gain back-references; {review.BatchEdges:N0} link(s) between files");
+            foreach (var row in review.FirstHomographs)
+                text.AppendLine($"  homograph {row.Entry}: {row.Before} -> {row.After}");
+            foreach (var row in review.FirstBackReferences)
+                text.AppendLine($"  back-reference {row.Entry}: {row.Variants} variant(s), {row.ComplexForms} complex form(s)");
+        }
         if (r.Files is { } rows)
             foreach (var row in rows) text.AppendLine(ProjectionJson.SerializeLine(row));
-        else if (r.PageCount > 0) text.AppendLine("  Rows: --page <n> lists the file rows, one JSON line each.");
+        else text.AppendLine("  Rows: --rows lists the file rows, one JSON line each; --refused-only lists the refused ones.");
+        if (r.NextCursor is { } nextRows) text.AppendLine($"  More: --cursor {nextRows}");
         return text.ToString();
     }
 
@@ -1682,7 +1718,10 @@ public static class CommandTextRenderer
         text.AppendLine(r.Mode == "draft"
             ? $"Staged {r.OperationCount:N0} operation(s) from the {r.RecordKind} file in Draft {r.DraftName} ({r.ProposalId}); {r.RefusalCount:N0} change(s) refused and not staged. Nothing was applied."
             : $"Dry run of the {r.RecordKind} file: {r.ChangeCount:N0} change(s) lower to {r.OperationCount:N0} operation(s). Nothing was written.");
-        text.AppendLine($"  record: {r.RecordId}; base: {r.BaseVerdict}; refused: {r.RefusalCount:N0}; page {r.Page} of {r.PageCount}");
+        text.AppendLine($"  record: {r.RecordId}; base: {r.BaseVerdict}; refused: {r.RefusalCount:N0}");
+        AppendImportTally(text, "changes by field", r.ChangesByField);
+        AppendImportTally(text, "operations by kind", r.OperationsByKind);
+        AppendImportTally(text, "refusals by code", r.RefusalsByCode);
         foreach (var change in r.Changes ?? [])
             text.AppendLine($"  change {(change.Status == "refused" ? "REFUSED " + change.RefusalCode + " " : "")}{change.Kind}  {change.Class}.{change.Field}{(change.WritingSystem is null ? "" : "[" + change.WritingSystem + "]")}: " +
                 $"{change.Old ?? "(none)"} -> {change.New ?? "(cleared)"}");
@@ -1690,9 +1729,19 @@ public static class CommandTextRenderer
             text.AppendLine($"  op {operation.OperationId}  {operation.Kind}  {operation.Target}");
         foreach (var refusal in r.Refusals)
             text.AppendLine($"  refused {refusal.Code}  {refusal.Class}.{refusal.Field}: {refusal.Reason}");
-        if (r.Page < r.PageCount)
-            text.AppendLine($"  More: --page {r.Page + 1}");
+        if (r.NextCursor is { } next)
+            text.AppendLine(r.Changes is null
+                ? $"  The changes, operations and refusals are listed by page: --cursor {next} (and --limit <n>)."
+                : $"  More: --cursor {next}");
         return text.ToString();
+    }
+
+    private static void AppendImportTally(StringBuilder text, string title, RecordImportTally? tally)
+    {
+        if (tally is null || tally.Items.Count == 0 && tally.Omitted == 0) return;
+        text.Append("  ").Append(title).Append(": ")
+            .Append(string.Join("; ", tally.Items.Select(item => $"{item.Name} {item.Count:N0}")))
+            .AppendLine(tally.Omitted > 0 ? $" (+{tally.Omitted:N0} more)" : "");
     }
 
     private static string RenderWritingSystems(WritingSystemsResponse response)
@@ -1718,6 +1767,30 @@ public static class CommandTextRenderer
         return text.ToString();
     }
 
+    private static string RenderGdrDecideBatch(GdrDecideBatchResponse response)
+    {
+        var text = new StringBuilder();
+        text.AppendLine(response.Staged
+            ? $"Staged {response.Rows.Count} decision(s) in {response.DraftName} ({response.OperationCount} operation(s))."
+            : $"Dry run: {response.Rows.Count} decision(s) read cleanly and nothing was staged.");
+        foreach (var row in response.Rows)
+        {
+            text.AppendLine($"line {row.Row} {row.Abbreviation}: {row.Entry}");
+            if (row.UnlinkedProposalObjectCount > 0)
+                text.AppendLine(UnlinkedProposalObjectsWarning(row.Abbreviation, row.UnlinkedProposalObjects, row.UnlinkedProposalObjectCount));
+        }
+        if (response.StylesCreated.Count > 0)
+            text.AppendLine($"Also creates the FieldWorks standard style(s) the project lacks: {string.Join(", ", response.StylesCreated)}.");
+        if (response.Staged) text.AppendLine($"Apply it with the rest of {response.DraftName}.");
+        return text.ToString();
+    }
+
+    private static string UnlinkedProposalObjectsWarning(string abbreviation, IReadOnlyList<GdrUnlinkedObject> objects, int count) =>
+        $"warning: {abbreviation} links none of the {count:N0} object(s) this Proposal changes, so the decision may be under the wrong section: " +
+        string.Join("; ", objects.Select(item => $"{item.Id} ({string.Join(", ", item.OperationKinds)})")) +
+        (count > objects.Count ? $"; and {count - objects.Count:N0} more" : "") +
+        ". Link them from the section with guide edit, or file the decision under a section that links them.";
+
     private static string RenderGdrEdit(GdrEditResponse response)
     {
         var text = new StringBuilder();
@@ -1727,8 +1800,28 @@ public static class CommandTextRenderer
         if (response.StylesCreated.Count > 0)
             text.AppendLine($"Also creates the FieldWorks standard style(s) the project lacks: {string.Join(", ", response.StylesCreated)}.");
         foreach (var warning in response.Warnings) text.AppendLine("warning: " + warning);
+        if (response.UnlinkedProposalObjectCount > 0)
+            text.AppendLine(UnlinkedProposalObjectsWarning(response.Abbreviation, response.UnlinkedProposalObjects, response.UnlinkedProposalObjectCount));
         if (response.Fields.Count > 0)
             text.AppendLine($"Preview it with 'guide show {response.Abbreviation} --as-of {response.DraftName}'; Apply it with the rest of {response.DraftName}.");
+        return text.ToString();
+    }
+
+    private static string RenderGdrRefresh(GdrRefreshTablesResponse response)
+    {
+        var text = new StringBuilder();
+        foreach (var section in response.Sections)
+            foreach (var table in section.Tables)
+                text.AppendLine(table.Outcome == "saved"
+                    ? $"{section.Abbreviation} {table.QueryId}: saved {table.RowsSaved} of {table.RowsInAll:N0} row(s) ({table.Message})."
+                    : $"{section.Abbreviation} {table.QueryId}: {table.Outcome}, {table.Message}");
+        if (response.Sections.Count == 0) text.AppendLine("No section has a query block, so there is no table to save.");
+        if (response.StylesCreated.Count > 0)
+            text.AppendLine($"Also creates the FieldWorks standard style(s) the project lacks: {string.Join(", ", response.StylesCreated)}.");
+        foreach (var warning in response.Warnings) text.AppendLine("warning: " + warning);
+        text.AppendLine(response.DraftName is null
+            ? "Nothing was staged."
+            : $"Staged {response.OperationCount} operation(s) in {response.DraftName}; Apply it with the rest of {response.DraftName}.");
         return text.ToString();
     }
 
@@ -1743,6 +1836,11 @@ public static class CommandTextRenderer
         text.AppendLine($"Apply {response.DraftName}, then run 'baseline capture --project <fwdata>'; 'guide show {response.Abbreviation}' and 'guide check' read the Baseline.");
         return text.ToString();
     }
+
+    private static string RenderGdrMove(GdrMoveResponse response) =>
+        $"{response.Abbreviation}: staged a move with its subtree {(response.ParentId is null ? "to the top of the list" : "under " + response.ParentId)} " +
+        $"in {response.DraftName} ({response.OperationCount} operation(s)); its number and id do not change." + Environment.NewLine +
+        $"Preview it with 'guide show {response.Abbreviation} --as-of {response.DraftName}'; Apply it with the rest of {response.DraftName}, then run 'baseline capture --project <fwdata>'." + Environment.NewLine;
 
     private static string RenderGdrCheck(GdrCheckResponse response)
     {
@@ -1943,7 +2041,7 @@ public static class CommandTextRenderer
             foreach (var item in word.Evidence!)
                 text.AppendLine($"    {word.Word}: source-validated {item.Tier} for {item.Level} {item.Subject}" +
                     (item.Agent is null ? "" : $" ({item.Agent} {item.Opinion}, not a person)"));
-        if (response.NextOffset is { } next) text.AppendLine($"  More: --offset {next}");
+        if (response.NextCursor is { } next) text.AppendLine($"  More: --cursor {next}");
         if (response.Occurrences is { } places)
         {
             text.AppendLine(places.PlacesListed < places.Total
@@ -1953,7 +2051,7 @@ public static class CommandTextRenderer
                 : $"  Places of {places.Word}: showing {places.Places.Count} of {places.Total:N0}");
             foreach (var place in places.Places)
                 text.AppendLine($"    line {place.LineNumber}, word {place.OccurrenceIndex + 1} (segment {place.SegmentId})");
-            if (places.NextOffset is { } nextPlace) text.AppendLine($"  More places: --occurrence-offset {nextPlace}");
+            if (places.NextCursor is { } nextPlace) text.AppendLine($"  More places: --cursor {nextPlace}");
         }
         return text.ToString();
     }
@@ -2039,7 +2137,7 @@ public static class CommandTextRenderer
                     text.AppendLine($"    Spelling candidates; not confirmed uses of the phoneme: {WordList(spelled)}");
             }
         }
-        AppendFindingsPage(text, response.FindingsOffset, response.Findings.Count, response.FindingsTotal, response.NextOffset, response.NextStep);
+        AppendFindingsPage(text, response.FindingsOffset, response.Findings.Count, response.FindingsTotal, response.NextCursor, response.NextStep);
         return text.ToString();
     }
 
@@ -2051,14 +2149,14 @@ public static class CommandTextRenderer
             text.AppendLine($"  and {kinds - KindRowLimit:N0} more finding codes; --json lists every one.");
     }
 
-    private static void AppendFindingsPage(StringBuilder text, int? offset, int shown, int? total, int? next, string? step)
+    private static void AppendFindingsPage(StringBuilder text, int? offset, int shown, int? total, string? next, string? step)
     {
         if (offset is not { } from || total is not { } all) return;
         text.AppendLine(shown == 0
             ? $"No findings at offset {from} of {all:N0}."
             : $"Showing findings {from + 1:N0}-{from + shown:N0} of {all:N0}.");
         if (next is { } following)
-            text.AppendLine($"Next: {step ?? $"--offset {following} --limit {shown}"}, or --all for every finding.");
+            text.AppendLine($"Next: {step ?? $"--cursor {following} --limit {shown}"}.");
     }
 
     private static string TouchedLine(WarningWordsTouched touched) => touched.IsComplete
@@ -2135,13 +2233,23 @@ public static class CommandTextRenderer
         if (response.ObjectTimingDetail is { IsComplete: false, Description: { } detail }) text.AppendLine(detail);
         foreach (var advisory in response.Advisories)
             text.AppendLine($"Advisory: {advisory.Message}");
+        if (response.MultiReadingTypes is { } multi) AppendMultiReadingTypes(text, multi);
         foreach (var summary in response.Summary.Take(KindRowLimit))
             text.AppendLine($"  {summary.Code}: {summary.Count:N0} {summary.Level.ToWireValue()}");
         AppendMoreKinds(text, response.Summary.Count);
         foreach (var finding in response.Findings)
             text.AppendLine($"  {finding.Text}");
-        AppendFindingsPage(text, response.FindingsOffset, response.Findings.Count, response.FindingsTotal, response.NextOffset, response.NextStep);
+        AppendFindingsPage(text, response.FindingsOffset, response.Findings.Count, response.FindingsTotal, response.NextCursor, response.NextStep);
         return text.ToString();
+    }
+
+    private static void AppendMultiReadingTypes(StringBuilder text, MultiReadingTypes multi)
+    {
+        text.AppendLine($"Word types with more than one reading: {multi.Types:N0} of {multi.MeasuredTypes:N0}");
+        foreach (var group in multi.Groups.Take(KindRowLimit))
+            text.AppendLine($"  {group.Pattern}: {group.Types:N0} ({string.Join(", ", group.Examples)})");
+        if (multi.Groups.Count > KindRowLimit)
+            text.AppendLine($"  and {multi.Groups.Count - KindRowLimit:N0} more patterns; --json lists every one");
     }
 
     // The words that use the object, the words it ran in, then what the asked-about words share.

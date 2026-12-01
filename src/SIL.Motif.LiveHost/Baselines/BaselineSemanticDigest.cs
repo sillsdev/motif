@@ -81,6 +81,30 @@ public static class BaselineSemanticDigest
         return FormatDigest(SHA256.HashData(combined));
     }
 
+    /// <summary>
+    /// Canonical ids of the projected objects that differ between two loaded models: present on one side only, or
+    /// projected differently. Walks the same projection <see cref="Compute(LcmCache, CancellationToken)"/> hashes,
+    /// so it names exactly what moved that digest; judgment lineage is not an object and is not listed.
+    /// </summary>
+    public static IReadOnlyList<string> DifferingObjects(
+        LcmCache left, LcmCache right, int limit, CancellationToken cancellationToken = default)
+    {
+        var leftObjects = ObjectFingerprints(left, cancellationToken);
+        var rightObjects = ObjectFingerprints(right, cancellationToken);
+        return leftObjects.Keys.Union(rightObjects.Keys, StringComparer.Ordinal)
+            .Where(id => !(leftObjects.TryGetValue(id, out var a) && rightObjects.TryGetValue(id, out var b) &&
+                string.Equals(a, b, StringComparison.Ordinal)))
+            .OrderBy(id => id, StringComparer.Ordinal).Take(limit).ToArray();
+    }
+
+    private static Dictionary<string, string> ObjectFingerprints(LcmCache cache, CancellationToken cancellationToken)
+    {
+        var fingerprints = new Dictionary<string, string>(StringComparer.Ordinal);
+        Compute(cache, cancellationToken, snapshot => fingerprints[snapshot.CanonicalId.Value] = FormatDigest(
+            SHA256.HashData(CanonicalJson.CanonicalizeToUtf8(ObjectSnapshotJsonWriter.WriteJson(new[] { snapshot })))));
+        return fingerprints;
+    }
+
     private static bool IsProjected(ICmObject value, CancellationToken cancellationToken)
     {
         foreach (var method in SnapshotMethods)

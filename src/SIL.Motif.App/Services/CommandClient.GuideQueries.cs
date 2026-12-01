@@ -1,5 +1,7 @@
 using SIL.Motif.App.GuideQueries;
+using SIL.Motif.Commands;
 using SIL.Motif.Commands.Queries;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Responses;
@@ -21,6 +23,12 @@ public sealed partial class CommandClient
             return FormsQueryCommand.Run(new FormsQueryRequest(request.ProjectPath, MotifProductVersion.CurrentText, query.Record),
                 parserPath: _options.ParserPath);
         }, CancellationToken.None);
+    }
+
+    public Task<CommandOutcome<GdrRefreshTablesResponse>> RefreshGuideTablesAsync(GdrRefreshTablesRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return OneAtATime(() => GdrTableCommands.Refresh(request, _options.ParserPath, cancellationToken), cancellationToken);
     }
 
     public Task<GuideEvidenceResult> RunGuideEvidenceAsync(string projectPath, string line, CancellationToken cancellationToken)

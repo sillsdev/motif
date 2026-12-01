@@ -5,7 +5,10 @@ using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Parser;
+using SIL.LCModel;
+using SIL.LCModel.Infrastructure;
 using SIL.Motif.Host.Preferences;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker;
@@ -51,6 +54,65 @@ public sealed class GrammarCheckArgvTests(PristineProjectFixture pristine) : IDi
         Assert.Equal(check.Findings.Count, response.TotalCount);
         Assert.Equal(check.CheckedLexemeCount, response.CheckedLexemeCount);
         Assert.Equal(check.CheckedRuleCount, response.CheckedRuleCount);
+    }
+
+    [Fact]
+    public void GrammarCheckCountsTheAssessedWordTypesWithMoreThanOneReadingOnlyOnceAWordListWasAssessed()
+    {
+        var project = pristine.CopyProjectFile();
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project), _managedRoot).Succeeded);
+        var before = ProjectionJson.Deserialize<GrammarCheckResponse>(
+            Run("grammar", "check", "--project", project, "--json").Output)!;
+        var assessed = Run("selection", "set-default", "--project", project, "--name", "Default",
+            "--add-words", SeededProject.FirstForm, "--json");
+        Assert.True(assessed.ExitCode == 0, assessed.Error);
+        var assess = Run("assess", project, "--json");
+        Assert.True(assess.ExitCode == 0, assess.Error);
+
+        var json = Run("grammar", "check", "--project", project, "--json");
+        var human = Run("grammar", "check", "--project", project);
+
+        Assert.Null(before.MultiReadingTypes);
+        Assert.Equal(0, json.ExitCode);
+        var after = ProjectionJson.Deserialize<GrammarCheckResponse>(json.Output)!;
+        Assert.Equal(1, after.MultiReadingTypes!.MeasuredTypes);
+        Assert.Equal(0, after.MultiReadingTypes.Types);
+        Assert.Contains("\"multiReadingTypes\"", json.Output, StringComparison.Ordinal);
+        Assert.Contains("Word types with more than one reading: 0 of 1", human.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnOrphanEnvironmentAdvisoryChangesNeitherTheFindingsNorTheExitCode()
+    {
+        Directory.CreateDirectory(_managedRoot);
+        var clean = pristine.CopyProjectFile();
+        var orphaned = pristine.CopyProjectFile();
+        using (var cache = new FwDataProjectLoader().LoadScratchCache(orphaned))
+        {
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var environment = cache.ServiceLocator.GetInstance<IPhEnvironmentFactory>().Create();
+                cache.LangProject.PhonologicalDataOA.EnvironmentsOS.Add(environment);
+                environment.StringRepresentation = SIL.LCModel.Core.Text.TsStringUtils.MakeString("/ a _", cache.DefaultVernWs);
+            });
+            new FwDataProjectLoader().Save(cache);
+        }
+        foreach (var project in new[] { clean, orphaned })
+            Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project), _managedRoot).Succeeded);
+
+        var plain = Run("grammar", "check", "--project", clean, "--json");
+        var advised = Run("grammar", "check", "--project", orphaned, "--json");
+
+        Assert.Equal(0, plain.ExitCode);
+        Assert.Equal(plain.ExitCode, advised.ExitCode);
+        var before = ProjectionJson.Deserialize<GrammarCheckResponse>(plain.Output)!;
+        var after = ProjectionJson.Deserialize<GrammarCheckResponse>(advised.Output)!;
+        Assert.Empty(before.Advisories);
+        var advisory = Assert.Single(after.Advisories);
+        Assert.Equal(GrammarCheckAdvisoryCodes.OrphanEnvironment, advisory.Code);
+        Assert.Equal("/ a _", Assert.Single(advisory.Objects!).Text);
+        Assert.Equal(before.Findings.Count, after.Findings.Count);
+        Assert.Equal(before.Summary.Select(row => (row.Code, row.Count)), after.Summary.Select(row => (row.Code, row.Count)));
     }
 
     [Fact]

@@ -20,7 +20,7 @@ public sealed class GuideEvidenceProjectTests(PristineProjectFixture pristine) :
     {
         public string Identity { get; } = "evidence-project".PadRight(16, '0');
 
-        public string Build(string grammarPath, IReadOnlyList<string> words, CancellationToken cancellationToken)
+        public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken)
         {
             var path = Path.Combine(Directory.CreateTempSubdirectory("recorded-evidence-project").FullName, "analyses.jsonl");
             File.WriteAllText(path, recording);

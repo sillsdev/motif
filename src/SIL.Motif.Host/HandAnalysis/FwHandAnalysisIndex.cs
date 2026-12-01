@@ -36,14 +36,29 @@ public interface IApprovedReadingSource
 /// <see cref="RefusalCodes.HandAnalysisUnsupportedOperation"/>. The latest four points per project are retained, and a
 /// live pin is reused until the project file's length or modification time changes.
 /// </remarks>
-public sealed class FwHandAnalysisIndex(IHandAnalysisProjectSources sources) : IHandAnalysisIndex
+public sealed class FwHandAnalysisIndex : IHandAnalysisIndex
 {
+    private readonly IHandAnalysisProjectSources _sources;
+    private readonly Func<string, bool, CancellationToken, BaselineReadCache> _openReader;
+
     internal const string ComparisonVersion = "reading-signature-sense-free-1";
     internal const int Schema = 1;
     private const int Retained = 4;
     private readonly object _gate = new();
     private readonly List<FwHandAnalysisSnapshot.Point> _points = [];
     private int _loads;
+
+    public FwHandAnalysisIndex(IHandAnalysisProjectSources sources)
+        : this(sources, static (path, live, ct) => live ? BaselineReadCache.OpenWithCoordinatedCopy(path, ct) : BaselineReadCache.Open(path))
+    {
+    }
+
+    /// <summary>Opens each private project copy through <paramref name="openReader"/> (path, whether it is the live file), so a test can make the open fail.</summary>
+    internal FwHandAnalysisIndex(IHandAnalysisProjectSources sources, Func<string, bool, CancellationToken, BaselineReadCache> openReader)
+    {
+        _sources = sources;
+        _openReader = openReader;
+    }
 
     /// <summary>How many times a project has been copied and read, for observing live-pin reuse.</summary>
     public int Loads => Volatile.Read(ref _loads);
@@ -59,7 +74,7 @@ public sealed class FwHandAnalysisIndex(IHandAnalysisProjectSources sources) : I
                 : Pin(found);
         }
 
-        var live = sources.LiveFwData(projectId);
+        var live = _sources.LiveFwData(projectId);
         var stamp = LiveStamp(live);
         if (stamp is not null)
         {
@@ -78,7 +93,7 @@ public sealed class FwHandAnalysisIndex(IHandAnalysisProjectSources sources) : I
         ct.ThrowIfCancellationRequested();
         var found = Find(point => point.Stamp.ProjectId == projectId && point.Baseline == identity);
         if (found is not null) return Pin(found);
-        var path = sources.BaselineFwData(projectId, identity);
+        var path = _sources.BaselineFwData(projectId, identity);
         return path is null || !File.Exists(path)
             ? Refuse(RefusalCodes.HandAnalysisSnapshotExpired)
             : await BuildAsync(projectId, path, identity, ct);
@@ -121,7 +136,7 @@ public sealed class FwHandAnalysisIndex(IHandAnalysisProjectSources sources) : I
             Interlocked.Increment(ref _loads);
             set = await Task.Run(() =>
             {
-                using var copy = baseline is null ? BaselineReadCache.OpenWithCoordinatedCopy(path, ct) : BaselineReadCache.Open(path);
+                using var copy = _openReader(path, baseline is null, ct);
                 ct.ThrowIfCancellationRequested();
                 return ApprovedReadingSet.Read(copy.Cache, ct);
             }, ct);

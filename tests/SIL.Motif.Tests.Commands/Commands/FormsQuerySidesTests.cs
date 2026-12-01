@@ -1,4 +1,5 @@
 using System.Text.Json;
+using SIL.LCModel;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query;
@@ -217,6 +218,34 @@ public sealed class FormsQuerySidesTests(PristineProjectFixture pristine) : IDis
         Assert.Equal(2, rows.Select(row => row.Id).Distinct(StringComparer.Ordinal).Count());
         Assert.All(rows, row => Assert.Equal(row.Id, row.Baseline!.Form.Id));
         Assert.Equal(2, result.Result.Rows.Count);
+    }
+
+    // The Guide section on spelling variants lists accepted variants with this query.
+    [Fact]
+    public void VariantEntriesGroupByTheirFieldWorksVariantType()
+    {
+        using var fixture = new TrialsTests.ProjectFixture(_root);
+        InstallBaseline(fixture);
+        var baseline = new BaselineRepository(fixture.Database).GetCurrent(ProjectWorkspaceKey.Compute(fixture.Project))!;
+        GroupCorpusFixture.AddTypedVariants(baseline.FwDataPath,
+        [
+            ("kaonn", [LexEntryTypeTags.kguidLexTypSpellingVar]), ("kaoon", [LexEntryTypeTags.kguidLexTypSpellingVar]),
+            ("kaonx", [LexEntryTypeTags.kguidLexTypDialectalVar]),
+            ("kaonz", [LexEntryTypeTags.kguidLexTypSpellingVar, LexEntryTypeTags.kguidLexTypDialectalVar]),
+            ("kaony", []),
+        ]);
+        Assert.True(QueryRunLine.TryParse("motif query forms --as-of baseline --where kind=variant --group variant-type --examples 10",
+            out var record, out var refusal), refusal?.Message);
+
+        var result = Run(fixture, record!);
+
+        var groups = result.Result.Groups.ToDictionary(group => group.Key[0], group => group.Count);
+        Assert.Equal(3, groups["Spelling Variant"]);
+        Assert.Equal(2, groups["Dialectal Variant"]);
+        Assert.Equal(1, groups["untyped"]);
+        Assert.Equal(3, groups.Count);
+        var spelling = result.Result.Groups.Single(group => group.Key[0] == "Spelling Variant");
+        Assert.Equal(new[] { "kaonn", "kaonz", "kaoon" }.Order(StringComparer.Ordinal), spelling.Examples.Select(example => example.Form).Order(StringComparer.Ordinal));
     }
 
     [Fact]

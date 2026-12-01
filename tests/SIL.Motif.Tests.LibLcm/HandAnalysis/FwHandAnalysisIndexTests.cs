@@ -97,7 +97,6 @@ public sealed class FwHandAnalysisIndexTests : IDisposable, IHandAnalysisProject
         var only = Assert.Single(set.Analyses);
         Assert.Equal(approved.Guid, only.AnalysisId);
         Assert.NotNull(only.Signature);
-        Assert.Equal(0, set.SkippedOtherHumanAgentApprovals);
     }
 
     [Fact]
@@ -124,7 +123,37 @@ public sealed class FwHandAnalysisIndexTests : IDisposable, IHandAnalysisProject
     }
 
     [Fact]
-    public void ApprovalByANonDefaultHumanAgentIsSkippedAndCounted()
+    public void ApprovalByANonDefaultHumanAgentIsReadAsApprovedWithThatAgentsEvaluation()
+    {
+        var other = HumanAgent();
+        var solo = Analysis(Wordform("zzOtherHuman"), _seed.FirstEntryId, Opinions.approves, other);
+
+        var fact = Assert.Single(ApprovedReadingSet.Read(_cache).Analyses);
+
+        Assert.Equal(solo.Guid, fact.AnalysisId);
+        Assert.Equal(other.Guid, fact.AgentId);
+        Assert.NotNull(fact.Signature);
+    }
+
+    [Fact]
+    public void TheDefaultUserAgentsOwnOpinionDecidesOverAnotherAnalysts()
+    {
+        var other = HumanAgent();
+        var both = Wordform("zzBoth");
+        var approvedByBoth = Analysis(both, _seed.FirstEntryId, Opinions.approves, other);
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+            _cache.LangProject.DefaultUserAgent.SetEvaluation(approvedByBoth, Opinions.approves));
+        var refusedByDefault = Analysis(Wordform("zzDisagree"), _seed.FirstEntryId, Opinions.approves, other);
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+            _cache.LangProject.DefaultUserAgent.SetEvaluation(refusedByDefault, Opinions.disapproves));
+
+        var fact = Assert.Single(ApprovedReadingSet.Read(_cache).Analyses);
+
+        Assert.Equal(approvedByBoth.Guid, fact.AnalysisId);
+        Assert.Equal(_cache.LangProject.DefaultUserAgent.Guid, fact.AgentId);
+    }
+
+    private ICmAgent HumanAgent()
     {
         ICmAgent other = null!;
         NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
@@ -133,12 +162,7 @@ public sealed class FwHandAnalysisIndexTests : IDisposable, IHandAnalysisProject
             _cache.LangProject.AnalyzingAgentsOC.Add(other);
             other.Human = true;
         });
-        Analysis(Wordform("zzOtherHuman"), _seed.FirstEntryId, Opinions.approves, other);
-
-        var set = ApprovedReadingSet.Read(_cache);
-
-        Assert.Empty(set.Analyses);
-        Assert.Equal(1, set.SkippedOtherHumanAgentApprovals);
+        return other;
     }
 
     [Fact]
@@ -225,7 +249,7 @@ public sealed class FwHandAnalysisIndexTests : IDisposable, IHandAnalysisProject
         Assert.Null(second.NextCursor);
         Assert.All(first.Items.Concat(second.Items), item =>
             Assert.NotNull(Assert.IsType<WordFact.Reading>(item).Signature));
-        Assert.Equal(RefusalCodes.HandAnalysisInvalidCursor,
+        Assert.Equal(RefusalCodes.PagingInvalid,
             (await pin.WordsAsync(new WordQuery.Alternatives(new WordIdentity.Native(Guid.NewGuid()), WordOrder.Encounter),
                 new PageRequest(1, first.NextCursor), CancellationToken.None)).Refusal?.Code);
         Assert.Equal(RefusalCodes.HandAnalysisUnsupportedOperation,
@@ -354,7 +378,7 @@ public sealed class FwHandAnalysisIndexTests : IDisposable, IHandAnalysisProject
         using var copy = SIL.Motif.Host.Baselines.BaselineReadCache.Open(path);
         var set = ApprovedReadingSet.Read(copy.Cache);
         var line = ($"wordforms={set.WordformCount} approved={set.Analyses.Length} signed={set.SignedCount} " +
-            $"unsigned={set.Analyses.Length - set.SignedCount} otherHuman={set.SkippedOtherHumanAgentApprovals} " +
+            $"unsigned={set.Analyses.Length - set.SignedCount} " +
             $"seconds={(DateTime.UtcNow - started).TotalSeconds:F1}");
         _output.WriteLine(line);
         Console.Out.WriteLine(line);

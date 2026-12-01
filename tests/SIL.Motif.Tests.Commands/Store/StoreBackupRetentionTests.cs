@@ -98,13 +98,11 @@ public sealed class StoreBackupRetentionTests : IDisposable
     [Fact]
     public void OtherKindsOfFolderAreNeverTouched()
     {
-        var reset = Make(Stamp(1), reason: "pre-reset");
         var manual = Path.Combine(_root, "my-own-copy");
         Directory.CreateDirectory(manual);
         var restore = Make(Stamp(2), reason: "pre-restore");
         var dirs = Enumerable.Range(3, 4).Select(n => Make(Stamp(n))).ToArray();
         StoreBackupRetention.Prune(_root, "pre-upgrade", dirs[^1], 79, new StoreBackupRetentionPolicy(1, 1));
-        Assert.True(Directory.Exists(reset));
         Assert.True(Directory.Exists(manual));
         Assert.True(Directory.Exists(restore));
         Assert.Equal(1, Names().Count(name => name!.StartsWith("pre-upgrade", StringComparison.Ordinal)));
@@ -166,6 +164,34 @@ public sealed class StoreBackupRetentionTests : IDisposable
         Assert.False(File.Exists(bak2 + "-wal"));
         Assert.True(Directory.Exists(folders[1]));
         Assert.False(Directory.Exists(folders[0]));
+    }
+
+    [Fact]
+    public void ASchemaBakGoesOnlyWhenAVerifiedFolderOfTheSameOrANewerSchemaCoversItAndNewerOrUnverifiedOnesStay()
+    {
+        var store = Path.Combine(_root, "project.motif.db");
+        Directory.CreateDirectory(_root);
+        var old = store + ".schema60.bak";
+        var second = store + ".schema70.bak2";
+        var uncovered = store + ".schema75.bak";
+        var newer = store + ".schema500.bak";
+        var unverified = store + ".schema61.bak";
+        foreach (var file in new[] { old, old + "-wal", old + "-shm", second, uncovered, newer, unverified, unverified + StoreBackupRetention.UnverifiedMarker })
+            File.WriteAllBytes(file, new byte[10]);
+
+        Assert.Empty(StoreBackupRetention.RemoveSchemaBackups(store, _root, "pre-upgrade", 79).Removed);
+
+        Make("20261103T000000000Z", schema: 70);
+        var (removed, bytes) = StoreBackupRetention.RemoveSchemaBackups(store, _root, "pre-upgrade", 79);
+
+        Assert.Equal(2, removed.Count);
+        Assert.Equal(40, bytes);
+        Assert.False(File.Exists(old));
+        Assert.False(File.Exists(old + "-wal"));
+        Assert.False(File.Exists(second));
+        Assert.True(File.Exists(uncovered));
+        Assert.True(File.Exists(newer));
+        Assert.True(File.Exists(unverified));
     }
 
     [Fact]

@@ -100,6 +100,12 @@
           "summary": "Asks PanGloss to generate every form of a root, alone or with the morphemes you list, and shows e...",
           "gate": "Released",
           "helpTopic": "motif help forms explain"
+        },
+        {
+          "name": "forms transduce",
+          "summary": "Fills one vernacular writing system\u0027s forms from another\u0027s with an ICU transliterator such as Tam...",
+          "gate": "Released",
+          "helpTopic": "motif help forms transduce"
         }
       ]
     },
@@ -137,7 +143,7 @@
         },
         {
           "name": "guide decide",
-          "summary": "Appends one judgement call, written A or B, I am choosing A, because the reason, under the sectio...",
+          "summary": "Appends one judgement call, or a whole JSONL batch with --from, written A or B, I am choosing A,...",
           "gate": "Autonomous",
           "helpTopic": "motif help guide decide"
         },
@@ -152,6 +158,18 @@
           "summary": "Lists the sections of the project\u0027s Grammar Guide from the current Baseline, each with its GDR-n...",
           "gate": "Autonomous",
           "helpTopic": "motif help guide list"
+        },
+        {
+          "name": "guide move",
+          "summary": "Stages the move of one Grammar Guide section, with its subtree, under another parent or to anothe...",
+          "gate": "Advanced AI",
+          "helpTopic": "motif help guide move"
+        },
+        {
+          "name": "guide refresh-tables",
+          "summary": "Runs each motif query corpus forms block of a Grammar Guide section, or of every section, read-on...",
+          "gate": "Advanced AI",
+          "helpTopic": "motif help guide refresh-tables"
         },
         {
           "name": "guide show",
@@ -219,9 +237,20 @@
         },
         {
           "name": "hypothesis test",
-          "summary": "Records a rule-hypothesis-test result for a hypothesis from the JSON that control_test.py prints,...",
+          "summary": "Records a rule-hypothesis-test result for a hypothesis from a control.json you fill from \u0060query c...",
           "gate": "Released",
           "helpTopic": "motif help hypothesis test"
+        }
+      ]
+    },
+    {
+      "group": "id",
+      "verbs": [
+        {
+          "name": "id convert",
+          "summary": "Prints each id in both forms: the canonical id a Proposal names and the guid a project file stores.",
+          "gate": "Released",
+          "helpTopic": "motif help id convert"
         }
       ]
     },
@@ -664,12 +693,6 @@
           "summary": "Puts a Motif backup back beside the project after checking every file against its receipt.",
           "gate": "Released",
           "helpTopic": "motif help store restore"
-        },
-        {
-          "name": "store upgrade",
-          "summary": "Carries authored work into the current store and keeps a backup of the old store.",
-          "gate": "Released",
-          "helpTopic": "motif help store upgrade"
         }
       ]
     },

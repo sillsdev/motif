@@ -179,11 +179,11 @@ public sealed class RecordParsimonyDispositionIntentParserTests
         using var authored = EdgeIntent("\"right-context\"");
         var intent = RecordParsimonyDispositionIntentParser.Parse(authored.RootElement);
 
-        var recorded = RecordParsimonyDispositionDefinition.ToAuthored(intent);
+        var recorded = ParsimonyDispositionAuthoring.ToAuthored(intent);
 
         Assert.Equal("right-context", recorded.GetProperty("subject").GetProperty("role").GetString());
-        var identity = new RecordParsimonyDispositionDefinition().Replaces!.Identity!;
-        Assert.NotNull(identity(authored.RootElement));
-        Assert.Equal(identity(authored.RootElement), identity(recorded));
+        var reparsed = RecordParsimonyDispositionIntentParser.Parse(recorded);
+        Assert.Equal(HumanJudgmentCodec.SubjectKey(intent.Subject), HumanJudgmentCodec.SubjectKey(reparsed.Subject));
+        Assert.Equal(intent.MeasureId, reparsed.MeasureId);
     }
 }

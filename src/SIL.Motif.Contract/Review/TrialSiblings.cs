@@ -37,6 +37,25 @@ public sealed record TrialSiblings(string Pattern, long Seed, int Max, IReadOnly
     /// <summary>The forms left out because they would select the corpus at large, or kept only as the sole form of an object, with why; absent when none.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<TrialSkippedForm>? SkippedReferrerForms { get; init; }
+
+    /// <summary>
+    /// Sampled siblings the parser cannot segment with the project's phonemes, such as a word with an apostrophe the
+    /// inventory lacks. FieldWorks records such a word as unparsed, so it is skipped and listed here, and is no loss, gain or gap; absent when none.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<TrialSkippedSibling>? SkippedSiblings { get; init; }
+}
+
+/// <summary>A sampled sibling the Trial skipped because the parser cannot segment it.</summary>
+/// <param name="Word">The word, in NFC.</param>
+/// <param name="Reason">The reason code, <c>inventory-rejected</c>: the phoneme inventory cannot segment the word.</param>
+public sealed record TrialSkippedSibling(string Word, string Reason)
+{
+    /// <summary>The reason of a word the phoneme inventory cannot segment.</summary>
+    public const string InventoryRejected = "inventory-rejected";
+
+    /// <summary>The parser cause code that marks an invalid shape whose evidence was otherwise unusable.</summary>
+    public const string InvalidShape = "invalid-shape";
 }
 
 /// <summary>A form that was not used, or was kept only on a cap, when selecting siblings.</summary>

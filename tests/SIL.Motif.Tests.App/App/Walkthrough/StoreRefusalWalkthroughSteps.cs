@@ -13,15 +13,4 @@ internal static class StoreRefusalWalkthroughSteps
         return refusal.GetLogicalDescendants().OfType<Expander>().Single(expander =>
             AutomationProperties.GetName(expander) == "Refusal details");
     }
-
-    internal static Button FindDeleteButton(this RefusalBlock refusal) =>
-        refusal.GetLogicalDescendants().OfType<Button>().Single(button =>
-            AutomationProperties.GetName(button) == "Delete Motif's store and reopen the project");
-
-    internal static void ClickDeleteButton(this WalkthroughWindow walkthrough)
-    {
-        var refusal = walkthrough.Find<RefusalBlock>("Refresh refusal");
-        HeadlessClick.Click(walkthrough.Window, refusal.FindDeleteButton(),
-            "Delete Motif's store and reopen the project");
-    }
 }

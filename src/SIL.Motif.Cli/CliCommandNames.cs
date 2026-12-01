@@ -43,7 +43,8 @@ internal static class CliCommandNames
         if (verb == "query" && flags.ContainsKey("corpus")) return positionals.FirstOrDefault() == "forms" ? "query corpus forms" : "query pairs";
         if (verb == "lexicon" && positionals.FirstOrDefault() == "find") return "lexicon find";
         if (verb == "forms" && positionals.FirstOrDefault() == "explain") return "forms explain";
-        if (verb == "query" && (positionals.FirstOrDefault() is "forms" or "stems" or "uses" or "objects" or "saved" or "evidence" ||
+        if (verb == "forms" && positionals.FirstOrDefault() == "transduce") return "forms transduce";
+        if (verb == "query" && (positionals.FirstOrDefault() is "forms" or "stems" or "uses" or "objects" or "wordforms" or "saved" or "evidence" ||
                                 flags.ContainsKey("schema") || flags.ContainsKey("query-json"))) return "query forms";
         if (verb == "parsimony")
         {
@@ -82,7 +83,7 @@ internal static class CliCommandNames
             if (CommandCatalog.All.Any(command => command.Name == candidate)) return candidate;
         }
         if (verb == "request" && positionals.Count > 0) return "request " + positionals[0];
-        if (verb is "reject" or "reopen" && flags.ContainsKey("proposal")) return verb + " --proposal";
+        if (verb is "reject" or "reopen") return verb + " --proposal";
         if (verb == "apply" && flags.ContainsKey("proposal"))
             return "apply --proposal";
         if (verb == "trial" && flags.ContainsKey("pending"))
@@ -93,7 +94,7 @@ internal static class CliCommandNames
             return "project tag --set";
         if (verb == "current" && positionals.SequenceEqual(new[] { "set" }) && flags.ContainsKey("clear"))
             return "current set --clear";
-        if (verb is "hand-analysis" or "config" or "baseline" or "guide" or "source" or "current" or "grammar" or "jobs" or "project" or "selection" or "texts" or "setup" or "store" or "word" or "difference" or "evidence" or "worker")
+        if (verb is "hand-analysis" or "config" or "baseline" or "guide" or "source" or "current" or "grammar" or "jobs" or "project" or "selection" or "texts" or "setup" or "store" or "word" or "difference" or "evidence" or "worker" or "id")
         {
             var candidate = positionals.Count > 0 ? verb + " " + positionals[0] : verb;
             if (CommandCatalog.All.Any(command => command.Name == candidate)) return candidate;
@@ -104,6 +105,8 @@ internal static class CliCommandNames
             return "report --list-kinds";
         if (verb == "trace" && flags.ContainsKey("load"))
             return "trace --load";
+        if (verb == "generate" && flags.ContainsKey("batch"))
+            return "generate --batch";
         if (verb is "dry-run" or "trial" && flags.ContainsKey("wait"))
             return verb + " --wait";
         return verb;

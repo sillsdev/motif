@@ -9,9 +9,8 @@ namespace SIL.Motif.Contract.Responses;
 /// retained Trial before/after evidence of each Proposal; the approved counts compare the project's human-approved
 /// analyses with those same Trial readings. <c>Snapshot</c> is a digest of the exact Trial job IDs and the approved
 /// analyses' snapshot read, in column order; pass it back with a page.
-/// <c>ApprovedSkippedOtherAgents</c> counts analyses approved only by a human agent other than the default user agent;
-/// they are not counted as approved. <c>ApprovedTotal</c> is every approved analysis of the Baseline
-/// (<c>IWfiWordform.HumanApprovedAnalyses</c>); <c>ApprovedUncounted</c> is those no column can count, because the analysis
+/// <c>ApprovedTotal</c> is every analysis a human agent approves in the Baseline, the default user agent or another
+/// analyst; <c>ApprovedUncounted</c> is those no column can count, because the analysis
 /// has no Reading identity or no Trial measured its word on both sides.
 /// </summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
@@ -23,10 +22,8 @@ public sealed record ProposalComparison(
     [property: JsonRequired] int FormsCompared,
     [property: JsonRequired] int FormsDiverging,
     [property: JsonRequired] int RowsTotal,
-    [property: JsonRequired] int Pages,
     [property: JsonRequired] bool Complete,
     [property: JsonRequired] IReadOnlyList<CompareLimitation> Limitations,
-    [property: JsonRequired] int ApprovedSkippedOtherAgents,
     [property: JsonRequired] int ApprovedTotal,
     [property: JsonRequired] int ApprovedUncounted)
 {
@@ -39,7 +36,7 @@ public sealed record ProposalComparison(
     /// <summary>The most bytes the serialized summary may take. The budget began at 2000 for eight columns of counts and four limitations; the approved total, the uncounted figure and three more limitations measure 2111 bytes in the worst case, so 2200 keeps the summary small while leaving headroom.</summary>
     public const int SummaryByteLimit = 2200;
 
-    /// <summary>The requested form rows, present only when the caller selects a page.</summary>
+    /// <summary>The requested form rows, present only when the caller gives a cursor or a limit.</summary>
     public CompareRowPage? Page { get; init; }
 }
 
@@ -166,9 +163,6 @@ public sealed record CompareLimitation([property: JsonRequired] string Code, [pr
     /// <summary>Some Trials stopped early, so their gains and losses are partial.</summary>
     public const string IncompleteTrial = "incomplete-trial";
 
-    /// <summary>Some approved analyses were left out of the approved counts because only another human agent approved them.</summary>
-    public const string ApprovedOtherAgents = "approved-other-agents";
-
     /// <summary>Some approved analyses count in no column: they have no Reading identity, or no Trial measured their word.</summary>
     public const string ApprovedUncounted = "approved-uncounted";
 
@@ -185,11 +179,10 @@ public sealed record CompareLimitation([property: JsonRequired] string Code, [pr
 /// <summary>A page of form rows in the frozen order: diverging first, then writing system and form key.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record CompareRowPage(
-    [property: JsonRequired] int Number,
-    [property: JsonRequired, JsonIgnore(Condition = JsonIgnoreCondition.Never)] int? NextPage,
+    [property: JsonRequired, JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? NextCursor,
     [property: JsonRequired] IReadOnlyList<CompareRow> Rows)
 {
-    /// <summary>The most rows in one page.</summary>
+    /// <summary>The rows in one page when the caller gives no limit.</summary>
     public const int Size = 100;
 }
 

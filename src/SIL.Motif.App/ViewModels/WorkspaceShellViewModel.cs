@@ -29,9 +29,6 @@ public sealed partial class WorkspaceShellViewModel : ObservableObject, IAsyncDi
 {
     private const string OpenProjectRefusalText = "Motif could not open this project.";
 
-    /// <summary>What the window asks before it deletes a store another version of Motif made.</summary>
-    public static string StoreDeletionWarning => StoreRefusalBlockViewModel.StoreDeletionWarning;
-
     /// <summary>What the project menu's Configure entry says while the project has no Baseline to choose Texts from.</summary>
     public const string ConfigureNeedsBaselineText = "Refresh first to choose Texts";
 
@@ -40,7 +37,6 @@ public sealed partial class WorkspaceShellViewModel : ObservableObject, IAsyncDi
 
     private readonly ICommandClient _commandClient;
     private readonly ReplacingObservableCollection<RecentProjectViewModel> _recentProjects = [];
-    private string? _storeDeletionProject;
     private Task _reloadAfterRefresh = Task.CompletedTask;
     private Task? _freshnessCheckTask;
     private bool _freshnessCheckRequested;
@@ -154,13 +150,8 @@ public sealed partial class WorkspaceShellViewModel : ObservableObject, IAsyncDi
 
         RefreshCommand = new AsyncRelayCommand(RefreshAsync, () => HasProject && !_isRefreshing && !Assess.IsActive);
         Context.RefreshProjectCommand = RefreshCommand;
-        DeleteRefusedStoreCommand = new RelayCommand<WindowRefusal>(AskToDeleteRefusedStore, CanAskToDeleteRefusedStore);
-        ConfirmStoreDeletionCommand = new AsyncRelayCommand(DeleteRefusedStoreAndReopenAsync,
-            () => IsConfirmingStoreDeletion);
-        CancelStoreDeletionCommand = new RelayCommand(() => StopConfirmingStoreDeletion(), () => IsConfirmingStoreDeletion);
-        StoreRefusalBlock = new StoreRefusalBlockViewModel(
-            DeleteRefusedStoreCommand, ConfirmStoreDeletionCommand, CancelStoreDeletionCommand);
-        StoreRefusalBlock.Show(Baseline.ShownRefusal, IsConfirmingStoreDeletion);
+        StoreRefusalBlock = new StoreRefusalBlockViewModel();
+        StoreRefusalBlock.Show(Baseline.ShownRefusal);
 
         Project.ProjectChosen += OnProjectChosen;
         Project.KnownProjects.CollectionChanged += OnKnownProjectsChanged;
@@ -431,22 +422,7 @@ public sealed partial class WorkspaceShellViewModel : ObservableObject, IAsyncDi
     /// <summary>Whether the last attempt to open a project was refused.</summary>
     public bool HasOpenRefusal => OpenRefusal is not null;
 
-    /// <summary>
-    /// Delete Motif's store and reopen: asks, with <see cref="StoreDeletionWarning"/>, before deleting the store the
-    /// refusal passed as the parameter names. Only a <see cref="WindowRefusal.OffersStoreDeletion"/> refusal can.
-    /// </summary>
-    public IRelayCommand<WindowRefusal> DeleteRefusedStoreCommand { get; }
-
-    /// <summary>Whether the window is asking the person to confirm deleting the refused store.</summary>
-    public bool IsConfirmingStoreDeletion => _storeDeletionProject is not null;
-
-    /// <summary>Deletes the refused store of the project on screen, then opens that project again.</summary>
-    public IAsyncRelayCommand ConfirmStoreDeletionCommand { get; }
-
-    /// <summary>Stops asking, and deletes nothing.</summary>
-    public IRelayCommand CancelStoreDeletionCommand { get; }
-
-    /// <summary>The refused-store notice and its caller-owned recovery commands.</summary>
+    /// <summary>The refused-store notice.</summary>
     public StoreRefusalBlockViewModel StoreRefusalBlock { get; }
 
     /// <summary>The freshness line's state in words.</summary>
@@ -663,48 +639,6 @@ public sealed partial class WorkspaceShellViewModel : ObservableObject, IAsyncDi
 
     private void OnProjectChosen(object? sender, string fwDataPath) => _ = OpenProjectSafelyAsync(fwDataPath);
 
-    private bool CanAskToDeleteRefusedStore(WindowRefusal? refusal) =>
-        refusal is { OffersStoreDeletion: true } && Context.ProjectPath is not null && !IsConfirmingStoreDeletion;
-
-    private void AskToDeleteRefusedStore(WindowRefusal? refusal)
-    {
-        if (!CanAskToDeleteRefusedStore(refusal)) return;
-        SetStoreDeletionProject(Context.ProjectPath);
-    }
-
-    private void StopConfirmingStoreDeletion() => SetStoreDeletionProject(null);
-
-    private void SetStoreDeletionProject(string? projectPath)
-    {
-        _storeDeletionProject = projectPath;
-        OnPropertyChanged(nameof(IsConfirmingStoreDeletion));
-        StoreRefusalBlock.Show(Baseline.ShownRefusal, IsConfirmingStoreDeletion);
-        DeleteRefusedStoreCommand.NotifyCanExecuteChanged();
-        ConfirmStoreDeletionCommand.NotifyCanExecuteChanged();
-        CancelStoreDeletionCommand.NotifyCanExecuteChanged();
-    }
-
-    // The project is the one asked about, so a project switched to since can never lose its store.
-    private async Task DeleteRefusedStoreAndReopenAsync()
-    {
-        if (_storeDeletionProject is not { } projectPath) return;
-        using var usageAction = _commandClient.BeginUsageAction("store delete-refused",
-            UsageArgumentShape.Text("fwDataPath"));
-        StopConfirmingStoreDeletion();
-        if (!string.Equals(projectPath, Context.ProjectPath, StringComparison.Ordinal)) return;
-        await Context.StopProjectWorkAsync().ConfigureAwait(true);
-        if (!string.Equals(projectPath, Context.ProjectPath, StringComparison.Ordinal)) return;
-        await Context.TryWordSessions.EvictAsync(projectPath).ConfigureAwait(true);
-        var outcome = await _commandClient.DeleteRefusedStoreAsync(
-            new ProjectStoreResetRequest(projectPath), CancellationToken.None).ConfigureAwait(true);
-        if (outcome.Refusal is { } refusal)
-        {
-            ShowOpenRefusal(WindowRefusal.From(refusal));
-            return;
-        }
-        await OpenProjectSafelyAsync(projectPath, captureFreshProject: false).ConfigureAwait(true);
-    }
-
     private void ShowOpenRefusal(WindowRefusal? refusal)
     {
         OpenRefusal = refusal;
@@ -723,7 +657,6 @@ public sealed partial class WorkspaceShellViewModel : ObservableObject, IAsyncDi
     private async Task OpenProjectSafelyAsync(string fwDataPath, bool captureFreshProject = true)
     {
         if (Context.RefuseLeavingProject()) return;
-        StopConfirmingStoreDeletion();
         ShowOpenRefusal(null);
         if (FieldWorksBackupCommand.IsBackup(fwDataPath))
         {
@@ -863,7 +796,7 @@ public sealed partial class WorkspaceShellViewModel : ObservableObject, IAsyncDi
     {
         using var span = MotifTrace.Begin("shell.raise-freshness");
         MotifTrace.Count("raise-freshness");
-        StoreRefusalBlock.Show(Baseline.ShownRefusal, IsConfirmingStoreDeletion);
+        StoreRefusalBlock.Show(Baseline.ShownRefusal);
         OnPropertyChanged(nameof(SelectionSummaryText));
         OnPropertyChanged(nameof(Freshness));
         OnPropertyChanged(nameof(HasFreshness));
@@ -885,7 +818,6 @@ public sealed partial class WorkspaceShellViewModel : ObservableObject, IAsyncDi
         OnPropertyChanged(nameof(ParseAllWordsProgressFraction));
         RefreshCommand.NotifyCanExecuteChanged();
         ParseAllWordsCommand.NotifyCanExecuteChanged();
-        DeleteRefusedStoreCommand.NotifyCanExecuteChanged();
     }
 
     private void OnKnownProjectsChanged(object? sender, NotifyCollectionChangedEventArgs e) => RefreshRecentProjects();

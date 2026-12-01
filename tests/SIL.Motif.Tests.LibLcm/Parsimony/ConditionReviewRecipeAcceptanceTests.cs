@@ -8,6 +8,7 @@ using SIL.Motif.Commands;
 using SIL.Motif.Commands.Parsimony;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Assess;
+using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.HumanJudgments;
@@ -15,6 +16,8 @@ using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsimony;
 using SIL.Motif.Contract.Parsing;
+using SIL.Motif.Contract;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Retirement;
 using SIL.Motif.Host.Assess;
@@ -137,6 +140,59 @@ public sealed partial class ConditionReviewRecipeAcceptanceTests(
         AssertParserContains(result.After, "tka", fixture.PrefixT, fixture.Broad);
         AssertParserContains(result.After, "aka", fixture.PrefixA, fixture.Broad);
         output.WriteLine("The final fallback was kept with a Notebook reason; no grammar Proposal or Dry Run was created.");
+    }
+
+    [RealParserFact]
+    public async Task NaturalClassKeepStagedFromTheMeasureFindingPassesPairedVerificationWithoutGrammarChange()
+    {
+        using var cache = pristine.NewScratch();
+        var fixture = MakeBroadEnvironment(cache, includeWrongContextNegative: true);
+        var projectPath = cache.ProjectId.Path;
+        NotebookJudgmentFixture.InitializeReservedField(cache);
+        var recordTypeId = AddNotebookRecordType(cache);
+        new FwDataProjectLoader().Save(cache);
+        Directory.CreateDirectory(_root);
+        var workerRoot = Path.Combine(_root, "natural-class-keep-report");
+        Directory.CreateDirectory(workerRoot);
+        var initialized = ProjectInitializationCommand.Initialize(
+            new ProjectInitializationRequest(projectPath, ProjectInitializationCommand.ConfirmationPhrase), workerRoot);
+        Assert.True(initialized.Succeeded, initialized.Refusal?.Message);
+        var report = await ParsimonyMeasureDispositionAcceptance.RefreshReportAsync(projectPath, workerRoot,
+            "R-nc-excess", null);
+        var wideClass = CanonicalId.Parse(fixture.WideClass).ToGuid();
+        var finding = report.Findings.First(item => item.MeasureId == "R-nc-excess" &&
+            Guid.TryParse(item.AttachesTo.Identity, out var identity) && identity == wideClass);
+        const string reason = "The additional class members remain productive in held-out forms.";
+
+        var result = await RunProposalAsync(cache, fixture.Wordforms, fixture.Words, "natural-class-keep-from-finding",
+            [Case(cache, fixture.PkaWordform, "pka")], [Case(cache, fixture.TkaWordform, "tka")],
+            (path, draft) => ParsimonyCommands.RecordDisposition(new RecordParsimonyDispositionFromFindingRequest(
+                path, ProductVersion, report.ReportId, finding.FindingId, "keep", recordTypeId, draft, reason, null)));
+
+        AssertRecipePassed(result);
+        Assert.Equal(0, result.Verification.LostApprovedReadings);
+        Assert.Equal(0, result.Verification.NewlyAcceptedNegativeCases);
+        AssertAllFrozenApprovedReadingsProduced(result);
+        Assert.DoesNotContain(result.Proposal!.Operations, operation =>
+            operation.Kind.StartsWith("grammar/phNC", StringComparison.Ordinal) ||
+            operation.Kind.StartsWith("grammar/phPhon", StringComparison.Ordinal));
+        output.WriteLine("The keep was staged from the measure's finding; the parser verification passed with no grammar edit.");
+    }
+
+    private static string AddNotebookRecordType(LcmCache cache)
+    {
+        ICmPossibility recordType = null!;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var notebook = cache.LangProject.ResearchNotebookOA;
+            var list = notebook.RecTypesOA ?? cache.ServiceLocator.GetInstance<ICmPossibilityListFactory>().Create();
+            notebook.RecTypesOA = list;
+            recordType = cache.ServiceLocator.GetInstance<ICmPossibilityFactory>().Create();
+            list.PossibilitiesOS.Add(recordType);
+            recordType.Name.set_String(cache.DefaultAnalWs,
+                TsStringUtils.MakeString("Motif human judgment", cache.DefaultAnalWs));
+        });
+        return CanonicalId.FromGuid(recordType.Guid).Value;
     }
 
     [RealParserFact]

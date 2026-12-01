@@ -24,6 +24,8 @@ Without the flag, the check follows the **Compare stored analyses** choice under
 
 ## What it prints
 
+The check also asks PanGloss for its shadowed-alternates report (`grammar-health --shadowed`) and stores it in the response's `shadowedAlternates` field: `alternates` lists each alternate of an entry or affix rule that no word can select because an earlier one is eligible wherever it is, with `tier` `definite` (PanGloss proved it) or `maybe` (it could not decide), `shadowedBy` naming the earlier alternate, `reasons`, and the FieldWorks allomorph guids (`removableGuids` only for a proven row); `deadContinuations` lists alternates that are selected but rejected by every following affix on inflection class, MPR features or stem name. The proven rows are not repeated as `grammar.allomorph.shadowed` findings. A grammar that did not compile has no shadowed report, and `shadowedAlternates` is then absent. [`compose-batch`](cmd:compose-batch) reads this report to advise on edits of a shadowed alternate (`compose.shadowed-alternate`).
+
 The response includes the Baseline's lexical entry and rule counts when that inventory is available. Motif advisories are separate from PanGloss findings, so an empty-lexicon note does not change parser severity or Assessment readiness. Error-level findings appear separately from warnings and information. PanGloss can exit nonzero after writing a report with errors; Motif still reads and stores that report. A nonzero exit without a report is a refusal.
 
 Motif also warns when a required inflectional slot in a template has no affixes. The finding names the template, part of speech and slot, and includes the slot's canonical ID. The slot is marked required, but FieldWorks and PanGloss currently treat an empty required slot as optional. Add affixes to express the intended requirement, or mark the slot optional when empty is allowed.
@@ -44,6 +46,18 @@ Motif also warns, with code `grammar.allomorph-repeats-environment-material`, ab
 
 Motif also reports lexicon hygiene as warnings, with three codes. It only reports; it changes nothing, and it includes entries marked do-not-parse, which FieldWorks still parses. `lexicon.stem-typed-as-content-word` names each stem whose part of speech is a Noun, Verb or Adjective (or a sub-category of one) and whose form is a single letter or whose gloss begins with `=`, `see:`, `see also` or `see under` (a cross-reference stub), begins with `letter`, or names a function word (`marker`, `particle`, `interjection`, `conjunction`, `preposition`, `determiner`, `linker`, `pause word`). Such a stem takes that category's inflection and derivation, so it lets short unrelated readings parse. `lexicon.duplicate-entry` names entries that share a lexeme form, a first gloss, a morph type and a category. `lexicon.affix-hyphen-on-wrong-side` names a prefix, proclitic or prefixing-interfix form written `-i` and a suffix, enclitic or suffixing-interfix form written `i-`; the hyphen belongs on the side that touches the stem. When there are more than 20 findings of one kind, one finding gives the total and a sample of five. To fix the first kind in bulk, put `compose-set-stem-part-of-speech` intents in one [`compose-batch`](cmd:compose-batch) file.
 
+## Advisories over the whole grammar
+
+`grammar check` also sweeps every object of the Baseline for the patterns `compose-batch` advises on, read-only, and lists them under `advisories` with the same codes. Each carries `code`, `message` and `objects` (one `id` and `text` per object it is about). An advisory never changes the findings, the exit code or the Baseline's readiness; read each and either change the model or keep it. The codes are stable:
+
+- `compose.whole-word-environment`: an environment with a word boundary on both sides and only literal sounds between, so it fits one word. `text` is its pattern.
+- `compose.one-stem-inflection-class`: an inflection class that exactly one stem analysis uses, counting its subclasses. `text` is the class name.
+- `grammar.orphan-environment`: an environment that no allomorph references. `text` is its pattern; delete it or give it to the forms it was written for.
+
+## Word types with more than one reading
+
+When the Baseline has an Assessment (`motif assess`), `grammar check` also counts the word types of that Assessment that have more than one reading and returns them under `multiReadingTypes`: `measuredTypes` (the types whose readings were counted), `types` (those with more than one reading) and `groups`. Each group has a `pattern`, a `types` count and up to five alphabetical `examples`, largest group first. A reading's pattern is its morphs joined by `+`: an affix by its gloss (its category when it has no gloss, its form when it has neither) and every stem as `stem`. A word's pattern is its distinct reading patterns joined by ` | `, so `stem+APPL+CAUS | stem+CAUS+APPL` is one cut read in two orders and `stem | stem+CAUS` is a lexical twin beside a derivation. The count is the standing stock, not a change from a baseline, so it shows doubling that was there before your edit; for the change an edit makes use `proposal trial delta`. It is report-only: no cap, and it never changes the findings, the exit code or the Baseline's readiness. Without an Assessment for this Baseline the field is absent; run `motif assess` and check again.
+
 ## Related commands
 
 - [Read grammar warnings](cmd:warnings) filters and displays stored findings.
@@ -51,4 +65,4 @@ Motif also reports lexicon hygiene as warnings, with three codes. It only report
 
 ## Output size
 
-`grammar check` returns the first 10 findings. The counts and per-code rows always describe every finding; `findingsTotal`, `findingsOffset` and, when more remain, `nextOffset` say which page this is. `--limit <1-200>` sets the page size, `--offset <n>` or `--page <N>` picks the page, and `--all` returns every finding (MCP `all: true`). The findings are stored in full, so [`warnings`](cmd:warnings) pages the same list later without rerunning the check. An offset or limit outside that range is refused with `paging.invalid`.
+`grammar check` returns the first 10 findings. The counts and per-code rows always describe every finding; `findingsTotal`, `findingsOffset` and, when more remain, `nextCursor` say which page this is. `--limit <1-200>` sets the page size and `--cursor <nextCursor>` picks the page (MCP `cursor` and `limit`). The findings are stored in full, so [`warnings`](cmd:warnings) pages the same list later without rerunning the check. A cursor this command did not return, or a limit outside that range, is refused with `paging.invalid`.

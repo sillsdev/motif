@@ -1,0 +1,8 @@
+{
+  "kind": "guide",
+  "code": "call-log",
+  "slug": "call-log",
+  "title": "The call log",
+  "description": "Motif keeps a small log of the commands and tools that were called on your computer. It helps you see which tools an assistant used and where it was refused. The log stays on your machine. Motif does not send it anywhere.",
+  "url": "https://motif-docs.pages.dev/guide/call-log/"
+}

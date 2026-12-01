@@ -1,0 +1,8 @@
+{
+  "kind": "guide",
+  "code": "corpus",
+  "slug": "corpus",
+  "title": "Corpus",
+  "description": "A Corpus is a body of text that Motif searches for evidence. It keeps each Document in order, with repeats, and records where the text came from and what its licence allows.",
+  "url": "https://motif-docs.pages.dev/guide/corpus/"
+}

@@ -534,7 +534,7 @@ public static class HandoffWriter
         text.Append('[').Append('\n');
         for (var index = 0; index < records.Count; index++)
         {
-            text.Append(records[index].ToJsonString(CompactOptions));
+            text.Append(OutputText.NfcTree(records[index])!.ToJsonString(CompactOptions));
             if (index < records.Count - 1) text.Append(',');
             text.Append('\n');
         }

@@ -13,6 +13,12 @@
         "timestampUtc": "\u003Cstring\u003E",
         "user": "\u003Cstring\u003E"
       },
+      "beforeEvidence": {
+        "assessmentId": "\u003Cstring\u003E",
+        "bound": "\u003Ctrue\u003E",
+        "limitMs": "\u003Cnumber\u003E",
+        "words": "\u003Cnumber\u003E"
+      },
       "effectDigest": "\u003Cstring\u003E",
       "effects": [
         {
@@ -38,6 +44,11 @@
         "warningCount": "\u003Cnumber\u003E",
         "warnings": [],
         "warningsOmitted": "\u003Cnumber\u003E"
+      },
+      "parity": {
+        "appliedGrammarDigest": "\u003Cstring\u003E",
+        "equal": "\u003Ctrue\u003E",
+        "trialGrammarDigest": "\u003Cstring\u003E"
       },
       "proposalId": "\u003Cstring\u003E",
       "readiness": {

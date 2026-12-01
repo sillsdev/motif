@@ -22,10 +22,14 @@ namespace SIL.Motif.Tests.Commands;
 /// </summary>
 public sealed class CommandCatalogParityTests
 {
+    // A composer another CLI command stages has no verb of its own: the CLI has one route to each write.
+    private static readonly HashSet<string> RoutedComposers = ProposalCommands.ComposerDescriptors
+        .Where(composer => !composer.CliVerb).Select(composer => composer.Verb).ToHashSet(StringComparer.Ordinal);
+
     [Fact]
     public void EveryCataloguedCommandHasExactlyOneCliVerb()
     {
-        var commands = CommandCatalog.All.Select(command => command.Name).Order().ToArray();
+        var commands = CommandCatalog.All.Select(command => command.Name).Except(RoutedComposers).Order().ToArray();
         var verbs = CliVerbCatalog.All.Select(verb => verb.CommandName).Order().ToArray();
         Assert.Equal(commands, verbs);
     }
@@ -38,7 +42,7 @@ public sealed class CommandCatalogParityTests
         foreach (var surface in Enum.GetValues<CommandSurface>())
         {
             var commands = CommandCatalog.All
-                .Where(command => command.Surface == surface)
+                .Where(command => command.Surface == surface && !RoutedComposers.Contains(command.Name))
                 .Select(command => command.Name)
                 .Order(StringComparer.Ordinal)
                 .ToArray();
@@ -119,7 +123,6 @@ public sealed class CommandCatalogParityTests
         "difference.duplicate-parse-rows",
         "difference.invalid-bucket",
         "difference.invalid-limitation",
-        "difference.invalid-page",
         "difference.invalid-proposal", "difference.invalid-reference",
         "difference.invalid-state",
         "difference.invalid-text",
@@ -129,13 +132,12 @@ public sealed class CommandCatalogParityTests
         "difference.no-parse-assessment",
         "difference.no-trial",
         "difference.none",
-        "difference.occurrence-needs-word",
         "difference.proposal-decided",
         "difference.text-not-found",
         "difference.trial-incomplete",
         "difference.unexpected-opinion",
         "draft.invalid", "draft.name-collision", "draft.not-found", "draft.revision-conflict",
-        "evidence.invalid-page", "evidence.unknown-tier",
+        "evidence.unknown-tier",
         "handoff.cancelled", "handoff.destination-exists", "handoff.invocation-mismatch", "handoff.invocation-not-found",
         "handoff.invocation-required", "handoff.parser-unavailable", "handoff.source-unavailable",
         "handoff.statistics-unavailable", "handoff.text-not-found",

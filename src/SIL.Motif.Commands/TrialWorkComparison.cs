@@ -25,7 +25,7 @@ public static class TrialWorkComparison
     public static bool AreCompatible(AssessmentRecord? baseline, AssessmentRecord trial) =>
         AreCompatible(baseline, trial, baseline?.BaselineToken == trial.BaselineToken);
 
-    private static bool AreCompatible(AssessmentRecord? baseline, AssessmentRecord trial, bool sameBaseline)
+    internal static bool AreCompatible(AssessmentRecord? baseline, AssessmentRecord trial, bool sameBaseline)
     {
         var before = baseline?.Invocation;
         var after = trial.Invocation;
@@ -34,7 +34,8 @@ public static class TrialWorkComparison
             !string.IsNullOrWhiteSpace(before.ExecutableBytesSha256) &&
             before.ExecutableBytesSha256 == after.ExecutableBytesSha256 &&
             before.PerWordParserWorkLimit == after.PerWordParserWorkLimit &&
-            before.PerWordTimeoutMs == after.PerWordTimeoutMs &&
+            ParserTimeLimitRule.StoredServes(before.PerWordTimeoutMs, after.PerWordTimeoutMs,
+                baseline.Words ?? []) &&
             baseline.TokeniserName == trial.TokeniserName && baseline.TokeniserVersion == trial.TokeniserVersion &&
             trial.Selection.Words.ToHashSet(StringComparer.Ordinal)
                 .SetEquals((trial.Words ?? []).Select(word => word.Word));

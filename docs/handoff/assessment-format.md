@@ -11,16 +11,16 @@ is a separate format and is not requested or accepted by Motif's direct readers.
 validates retained cache schema, counters and Selection coverage; incompatible caches cause a fresh
 Assessment. Earlier retained Assessment evidence is not rewritten. Direct reads of incompatible caches
 request a new Assessment. PanGloss also regenerates old 11/12 caches when opening them for writing.
-See the [pinned statistics cache contract](https://github.com/sillsdev/PanGloss/blob/v0.35.0/docs/formats/stats-cache.md).
+See the [pinned statistics cache contract](https://github.com/sillsdev/PanGloss/blob/v0.35.8/docs/formats/stats-cache.md).
 
 Motif uses the default HC engine. PanGloss adds a completion field to batch TSV and analysis JSONL
-only when a caller supplies [the engine flag](https://github.com/sillsdev/PanGloss/blob/v0.35.0/docs/formats/batch-tsv.md#engine-selection).
+only when a caller supplies [the engine flag](https://github.com/sillsdev/PanGloss/blob/v0.35.8/docs/formats/batch-tsv.md#engine-selection).
 
 Each word in the Assessment Selection has one record from the batch pass:
 
 | Field | What it holds |
 |---|---|
-| `word` | The parsed surface form in NFC (composed Unicode). |
+| `word` | The parsed surface form in NFC (composed Unicode), in every file and `--json` output Motif writes. Motif matches words in NFD internally and accepts a word you give it in either form (ADR 0037). |
 | `outcome` | The outcome recorded by PanGloss, such as `analysed`, `no-analysis`, `capped`, `timed-out`, or `refused`. |
 | `signature` | PanGloss's opaque analysis signature, unchanged when it recorded one. |
 | `refusal` | For a refused word, the parser refusal `code` and its `reason`. |

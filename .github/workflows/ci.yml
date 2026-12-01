@@ -2,9 +2,9 @@ name: CI
 
 # Runs the same two scripts a developer runs, so CI cannot disagree with a local run about what passes.
 on:
-  # PR branches run under pull_request only; a push run beside it would double the jobs on every PR push.
-  push:
-    branches: [main]
+  # No `push` trigger. The merge queue fast-forwards main to the exact commit its merge_group run built and tested, so a
+  # push run on main repeated the whole matrix on an identical tree. Nothing looks up a ci push run: package.yml tests
+  # its own checkout. A direct push to main (admin bypass) is therefore untested; dispatch this workflow by hand.
   pull_request:
   # The merge queue tests each PR on top of main and the PRs ahead of it; required checks must report for this event too.
   merge_group:
@@ -21,6 +21,86 @@ concurrency:
   cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' && github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
+  # Decides whether the diff holds anything beyond prose. It never skips a required check: build-and-test below always
+  # runs and reports, and only its steps skip. A job-level `if` on a matrix job would report the unexpanded matrix name
+  # (`build-and-test (${{ matrix.os }}, ...)`), which the required check "build-and-test (ubuntu-22.04, linux-x64)" would
+  # never match, so the queue would wait out its 180-minute timeout. A workflow-level `paths-ignore` fails the same way.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      code: ${{ steps.filter.outputs.code || 'true' }}
+    steps:
+      # Fails open: if this step errors, the output is empty and the output expression above yields 'true' (run everything).
+      - id: filter
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          MG_BASE: ${{ github.event.merge_group.base_sha }}
+          MG_HEAD: ${{ github.event.merge_group.head_sha }}
+        run: |
+          set -euo pipefail
+          code=true
+          files=""
+          if [[ "$EVENT" == pull_request ]]; then
+            # If the listing fails, run everything rather than fail the job.
+            files=$(gh api "repos/$REPO/pulls/$PR/files" --paginate --jq '.[] | (if .status == "removed" or .status == "renamed" then "REMOVED:" + (.previous_filename // .filename) else empty end), .filename, (.previous_filename // empty)') || {
+              echo "::warning::could not list the pull request files; running everything"
+              files=""
+            }
+            # The API lists at most 3000 files; a listing that long may be truncated.
+            if [[ $(grep -c . <<< "$files" || true) -ge 3000 ]]; then
+              echo "::warning::pull request file list may be truncated; running everything"
+              files=""
+            fi
+          elif [[ "$EVENT" == merge_group ]]; then
+            # The queue's own diff: everything the group adds to the base, including the pull requests ahead of this one.
+            # The compare API lists at most 300 files, so a listing that long may be truncated and runs everything.
+            files=$(gh api "repos/$REPO/compare/$MG_BASE...$MG_HEAD" --paginate --jq '.files[] | (if .status == "removed" or .status == "renamed" then "REMOVED:" + (.previous_filename // .filename) else empty end), .filename, (.previous_filename // empty)') || {
+              echo "::warning::could not compare the merge group; running everything"
+              files=""
+            }
+            if [[ $(grep -c . <<< "$files" || true) -ge 300 ]]; then
+              echo "::warning::merge group diff may be truncated; running everything"
+              files=""
+            fi
+          fi
+          if [[ -n "$files" ]]; then
+            code=false
+            while IFS= read -r f; do
+              # Docs-only means every changed path is prose that no build, test or packaging step reads. This is an
+              # allowlist: a path not named here is code. build.ps1's documentation hygiene (ADR references, links)
+              # reads every .md file, so a docs-only run still runs tools/DocsHygiene/Check-Docs.ps1 below.
+              # A removed or renamed file is code (the REMOVED: lines above): a code comment may name it, and comment
+              # hygiene's docs-link-broken rule, which a docs-only run does not execute, would fail on the dangling path
+              # in the next code PR. LICENSE is code too: SIL.ListCrdt packs it and the package stage test requires it.
+              # Code, though prose: tests read docs/adr (0005 and the ADR counts), docs/handoff, docs/diagnostics,
+              # docs/formats, docs/divergences (evidence), docs/references (comment-hygiene links), docs/applied-log.md,
+              # docs/proposal-contract.md and docs/testing-*.md; package.yml reads docs/release-notes; AGENTS.md,
+              # CLAUDE.md, CONTEXT.md and plugin/ (tests and the packaged agent plugin); src/**/Help content is product
+              # (goldens and embedded resources); THIRD-PARTY-NOTICES.md and licenses/ are copied into packages.
+              case "$f" in
+                REMOVED:*|docs/adr/*|docs/handoff/*|docs/diagnostics/*|docs/formats/*|docs/divergences/*|docs/references/*|docs/release-notes/*|docs/images/*|docs/applied-log.md|docs/proposal-contract.md|docs/testing-*.md) code=true; echo "code change: $f"; break ;;
+                docs/*.md|docs/*.png|docs/*.jpg|docs/*.svg|docs/*.pdf) ;;
+                site/fixtures/*) code=true; echo "code change: $f"; break ;;
+                site/*.md|site/*.png|site/*.svg) ;;
+                README.md) ;;
+                .github/pull_request_template.md|.github/CODEOWNERS|.github/ISSUE_TEMPLATE/*) ;;
+                .claude/*.md) ;;
+                *) code=true; echo "code change: $f"; break ;;
+              esac
+            done <<< "$files"
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "code changes selected: $code"
+
   plan:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -28,49 +108,73 @@ jobs:
       matrix: ${{ steps.m.outputs.matrix }}
     steps:
       - id: m
-        if: env.MACOS_PLACEHOLDER != 'true'
         shell: bash
         env:
           EVENT: ${{ github.event_name }}
         run: |
-          # Intel macOS (the slowest job) runs only when someone dispatches the workflow by hand.
-          m='[{"os":"windows-latest","icu_rid":"win-x64"},{"os":"ubuntu-22.04","icu_rid":"linux-x64"},{"os":"macos-15","icu_rid":"osx-arm64"}'
-          if [ "$EVENT" = workflow_dispatch ]; then m="$m"',{"os":"macos-15-intel","icu_rid":"osx-x64"}'; fi
-          echo "matrix=$m]" >> "$GITHUB_OUTPUT"
+          # The queue gates on Linux alone (ruleset main-protect requires only "build-and-test (ubuntu-22.04, linux-x64)"),
+          # so a merge group runs just that leg. Windows and macOS run on pull requests, where a red leg shows beside the
+          # change but does not block merging. Intel macOS (the slowest job) runs only when someone dispatches by hand.
+          linux='{"os":"ubuntu-22.04","icu_rid":"linux-x64"}'
+          windows='{"os":"windows-latest","icu_rid":"win-x64"}'
+          macos='{"os":"macos-15","icu_rid":"osx-arm64"}'
+          intel='{"os":"macos-15-intel","icu_rid":"osx-x64"}'
+          case "$EVENT" in
+            merge_group) m="$linux" ;;
+            workflow_dispatch) m="$windows,$linux,$macos,$intel" ;;
+            *) m="$windows,$linux,$macos" ;;
+          esac
+          echo "matrix=[$m]" >> "$GITHUB_OUTPUT"
 
+  # Windows and macOS are not required checks (owner, 2026-11-30): they run on pull requests so their failures show where
+  # people look, and the queue runs only what gates. On a docs-only change every leg runs on ubuntu-latest, skips its build
+  # and test steps and reports success; the Linux leg runs documentation hygiene instead.
   build-and-test:
-    needs: plan
+    needs: [plan, changes]
+    # Runs even if plan or changes failed, so the required Linux check still reports: an empty plan matrix falls back to the
+    # Linux leg alone, and an empty `changes` output means code (CODE is tested against 'false', never against 'true').
+    if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
-    # Owner decision 2026-11-26: PR runs must not use macOS runners (they starve the merge queue). The ruleset still
-    # requires a check named exactly "build-and-test (macos-15, osx-arm64)", so on pull_request that matrix entry runs
-    # on ubuntu-latest, keeps its name, and skips every step. The merge queue and pushes to main run the real build.
-    runs-on: ${{ (matrix.os == 'macos-15' && github.event_name == 'pull_request') && 'ubuntu-latest' || matrix.os }}
+        include: ${{ fromJSON(needs.plan.outputs.matrix || '[{"os":"ubuntu-22.04","icu_rid":"linux-x64"}]') }}
+    runs-on: ${{ needs.changes.outputs.code == 'false' && 'ubuntu-latest' || matrix.os }}
     timeout-minutes: 90
     env:
-      MACOS_PLACEHOLDER: ${{ matrix.os == 'macos-15' && github.event_name == 'pull_request' }}
+      CODE: ${{ needs.changes.outputs.code }}
       MSBUILDDISABLENODEREUSE: '1'
       UseSharedCompilation: 'false'
       AVALONIA_TELEMETRY_OPTOUT: '1'
       ICU_RID: ${{ matrix.icu_rid }}
 
     steps:
+      # Full history: the grammar-data range check walks every commit between the base and the head. Motif has no
+      # submodules, so none are fetched.
       - uses: actions/checkout@v4
-        if: env.MACOS_PLACEHOLDER != 'true'
+        if: env.CODE != 'false'
         with:
-          submodules: recursive
           fetch-depth: 0
 
+      # A docs-only change: only the Linux leg does any work, a shallow checkout and the documentation hygiene that
+      # build.ps1 would have run (ADR references, links, headings across every .md file).
+      - uses: actions/checkout@v4
+        if: env.CODE == 'false' && matrix.os == 'ubuntu-22.04'
+
+      - name: Documentation hygiene (docs-only change)
+        if: env.CODE == 'false' && matrix.os == 'ubuntu-22.04'
+        shell: pwsh
+        run: |
+          ./tools/DocsHygiene/Check-Docs.ps1 -Root (Get-Location).Path
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - uses: actions/setup-dotnet@v4
-        if: env.MACOS_PLACEHOLDER != 'true'
+        if: env.CODE != 'false'
         with:
           dotnet-version: '10.0.x'
 
       - name: Cache NuGet packages
         uses: actions/cache@v4
-        if: env.MACOS_PLACEHOLDER != 'true'
+        if: env.CODE != 'false'
         with:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ matrix.icu_rid }}-${{ hashFiles('**/*.csproj', '**/Directory.Build.props', 'SilVersions.props', 'nuget.config') }}
@@ -79,7 +183,7 @@ jobs:
 
       - name: Check grammar-data range, checkout tip and worktree
         id: grammar-data
-        if: env.MACOS_PLACEHOLDER != 'true'
+        if: env.CODE != 'false'
         shell: pwsh
         run: |
           $event = Get-Content -LiteralPath $env:GITHUB_EVENT_PATH -Raw | ConvertFrom-Json
@@ -92,11 +196,6 @@ jobs:
             'merge_group' {
               $base = [string] $event.merge_group.base_sha
               $head = [string] $event.merge_group.head_sha
-            }
-            'push' {
-              $base = [string] $event.before
-              $head = [string] $event.after
-              if ([string]::IsNullOrWhiteSpace($base) -or $base -match '^0+$') { $base = $qualifiedBase }
             }
             default {
               $base = $qualifiedBase
@@ -114,14 +213,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Provision approved synthetic sample inputs
-        if: env.MACOS_PLACEHOLDER != 'true'
+        if: env.CODE != 'false'
         shell: pwsh
         run: |
           $path = ./evals/Get-SyntheticSamples.ps1 -Download
           "MOTIF_SYNTHETIC_SAMPLES=$path" >> $env:GITHUB_ENV
 
       - name: Read pinned SIL ICU source revision
-        if: env.MACOS_PLACEHOLDER != 'true' && (runner.os == 'macOS')
+        if: env.CODE != 'false' && (runner.os == 'macOS')
         id: sil-icu-source
         shell: bash
         run: |
@@ -129,21 +228,21 @@ jobs:
           printf 'commit=%s\n' "$commit" >> "$GITHUB_OUTPUT"
 
       - name: Fetch SIL ICU runtime (Ubuntu)
-        if: env.MACOS_PLACEHOLDER != 'true' && (runner.os == 'Linux')
+        if: env.CODE != 'false' && (runner.os == 'Linux')
         shell: bash
         run: |
           root=$(bash tools/stage-sil-icu.sh "$RUNNER_TEMP/sil-icu/linux-x64" | tail -1)
           printf 'MOTIF_SIL_ICU_STAGE=%s\n' "$root" >> "$GITHUB_ENV"
 
       - name: Cache SIL ICU source build (macOS)
-        if: env.MACOS_PLACEHOLDER != 'true' && (runner.os == 'macOS')
+        if: env.CODE != 'false' && (runner.os == 'macOS')
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/sil-icu/${{ matrix.icu_rid }}/install
           key: sil-icu-${{ matrix.icu_rid }}-${{ steps.sil-icu-source.outputs.commit }}-${{ hashFiles('tools/patches/sil-icu-macos-malloc-header.patch') }}
 
       - name: Build SIL ICU from source (macOS)
-        if: env.MACOS_PLACEHOLDER != 'true' && (runner.os == 'macOS')
+        if: env.CODE != 'false' && (runner.os == 'macOS')
         shell: bash
         run: |
           payload=tools/icu-payload.json
@@ -189,60 +288,65 @@ jobs:
           printf 'MOTIF_SIL_ICU_STAGE=%s\n' "$prefix/lib" >> "$GITHUB_ENV"
 
       - name: Build (comment hygiene, then compile)
-        if: env.MACOS_PLACEHOLDER != 'true' && (runner.os != 'Linux')
+        if: env.CODE != 'false' && (runner.os != 'Linux')
         shell: pwsh
         run: ./build.ps1 -Configuration Release
 
       # On Ubuntu the Release build is the hermetic check: it compiles once, with a read-only HOME, so no
       # second Debug compile is needed. Its Contract-project test run uses the same Release outputs.
       - name: Build under a read-only home, then test one project (Ubuntu)
-        if: env.MACOS_PLACEHOLDER != 'true' && (runner.os == 'Linux')
+        if: env.CODE != 'false' && (runner.os == 'Linux')
         shell: pwsh
         run: ./tools/Test-HermeticBuild.ps1 -Configuration Release
 
       - name: Fetch pinned test grammars
-        if: env.MACOS_PLACEHOLDER != 'true'
+        if: env.CODE != 'false'
         shell: pwsh
         run: |
           $path = ./evals/Get-TestGrammars.ps1
           "MOTIF_TEST_GRAMMARS=$path" >> $env:GITHUB_ENV
 
       - name: Fetch pinned conformance fixture
-        if: env.MACOS_PLACEHOLDER != 'true'
+        if: env.CODE != 'false'
         shell: pwsh
         run: |
           $path = ./evals/Get-ConformanceFixture.ps1
           "MOTIF_TEST_CONFORMANCE=$path" >> $env:GITHUB_ENV
 
       - name: Stage pinned PanGloss release
-        if: env.MACOS_PLACEHOLDER != 'true'
+        if: env.CODE != 'false'
         shell: pwsh
         run: |
           Import-Module ./tools/PanGlossRelease.psm1
+          # PanGloss publishes no build for some RIDs (macOS); PanGloss tests skip there.
+          if (-not (Test-PanGlossPinnedForRuntime -RepositoryRoot (Get-Location).Path -RuntimeIdentifier $env:ICU_RID)) {
+            Write-Host "No PanGloss pin for $env:ICU_RID; staging skipped."
+            return
+          }
           $artifact = Get-PinnedPanGlossArtifact -RepositoryRoot (Get-Location).Path `
             -CacheDirectory (Join-Path $env:RUNNER_TEMP "motif-pangloss/$env:ICU_RID")
           "MOTIF_PANGLOSS_EXE=$($artifact.Path)" >> $env:GITHUB_ENV
 
       - name: Prefetch self-contained runtime packs (the portable-package restore is offline)
-        if: env.MACOS_PLACEHOLDER != 'true'
+        if: env.CODE != 'false'
         shell: pwsh
         run: |
           $env:MOTIF_PACKAGE_INTERMEDIATE_ROOT = Join-Path $env:RUNNER_TEMP 'runtime-pack-prefetch/obj'
-          dotnet restore src/SIL.Motif.App/SIL.Motif.App.csproj --runtime ${{ matrix.icu_rid }} -p:SelfContained=true -p:MotifPortablePackage=true "-p:MotifBinRoot=$(Join-Path $env:RUNNER_TEMP 'runtime-pack-prefetch/bin/')" --nologo -v q
+          dotnet restore src/SIL.Motif.Cli/SIL.Motif.Cli.csproj --runtime ${{ matrix.icu_rid }} -p:SelfContained=true -p:MotifPortablePackage=true "-p:MotifBinRoot=$(Join-Path $env:RUNNER_TEMP 'runtime-pack-prefetch/bin/')" --nologo -v q
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Test (full suite)
-        if: env.MACOS_PLACEHOLDER != 'true'
+        if: env.CODE != 'false'
         shell: pwsh
         run: ./test.ps1 -Configuration Release -SkipBuild -All
 
       - name: Require released PanGloss integration results
-        if: env.MACOS_PLACEHOLDER != 'true'
+        if: env.CODE != 'false'
         shell: pwsh
         run: ./tools/Assert-RequiredPanGloss.ps1 -ResultsDirectory (Join-Path (Get-Location).Path 'bin/Release/test-results')
 
       - name: Recheck grammar-data range, checkout tip and worktree
-        if: env.MACOS_PLACEHOLDER != 'true'
+        if: env.CODE != 'false'
         shell: pwsh
         env:
           GRAMMAR_DATA_BASE: ${{ steps.grammar-data.outputs.base }}
@@ -256,23 +360,45 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Verify PanGloss pin mode handling
-        if: env.MACOS_PLACEHOLDER != 'true'
+        if: env.CODE != 'false'
         shell: pwsh
         run: ./tools/Test-PanGlossRelease.ps1 -RepositoryRoot (Get-Location).Path -ProbeRoot (Join-Path $env:RUNNER_TEMP 'motif-pangloss-pin-probe')
 
+      # Known flakes, tagged [Trait("Quarantine", "#NNN")], are excluded from the full suite above so they cannot evict a
+      # merge-queue group. They run here, on the build the suite just used (they used to rebuild everything in two extra
+      # jobs), and never gate: continue-on-error keeps the job green, and the warning step below puts a failure on the run
+      # page. The queue does not run them; a pull request does. Not on macOS (the flaky tests are Linux and Windows ones).
+      # The fix PR for the issue removes the trait.
+      - name: Test (quarantined tests only)
+        id: quarantined
+        if: env.CODE != 'false' && runner.os != 'macOS' && github.event_name != 'merge_group'
+        continue-on-error: true
+        timeout-minutes: 20
+        shell: pwsh
+        run: ./test.ps1 -Configuration Release -SkipBuild -All -Quarantined -ResultsSuffix quarantined
+
+      - name: Report quarantined test failures
+        if: steps.quarantined.outcome == 'failure'
+        shell: bash
+        run: |
+          echo "::warning title=Quarantined tests failed (${{ matrix.os }})::A quarantined test failed. This does not fail the job; read the test-results-quarantined artifact and the step log."
+          echo "Quarantined tests failed on ${{ matrix.os }}. The job still passes; they are read, never required." >> "$GITHUB_STEP_SUMMARY"
+
       # A console summary names failing tests but not why; the per-project logs and TRX files do.
       - name: Upload test results
-        if: env.MACOS_PLACEHOLDER != 'true' && (failure() || cancelled())
+        if: env.CODE != 'false' && (failure() || cancelled() || steps.quarantined.outcome == 'failure')
         uses: actions/upload-artifact@v4
         with:
           name: test-results-${{ matrix.os }}
-          path: bin/Release/test-results/
+          path: |
+            bin/Release/test-results/
+            bin/Release/test-results-quarantined/
           if-no-files-found: ignore
           retention-days: 14
 
       # An aborting child leaves only exit code 134 in the test output; macOS's crash report holds its native stack.
       - name: Collect macOS crash reports
-        if: env.MACOS_PLACEHOLDER != 'true' && (runner.os == 'macOS' && (failure() || cancelled()))
+        if: env.CODE != 'false' && (runner.os == 'macOS' && (failure() || cancelled()))
         shell: bash
         run: |
           mkdir -p bin/Release/crash-reports
@@ -280,100 +406,13 @@ jobs:
           ls -la bin/Release/crash-reports
 
       - name: Upload macOS crash reports
-        if: env.MACOS_PLACEHOLDER != 'true' && (runner.os == 'macOS' && (failure() || cancelled()))
+        if: env.CODE != 'false' && (runner.os == 'macOS' && (failure() || cancelled()))
         uses: actions/upload-artifact@v4
         with:
           name: crash-reports-${{ matrix.os }}
           path: bin/Release/crash-reports/
           if-no-files-found: ignore
           retention-days: 14
-
-  # Known flakes, tagged [Trait("Quarantine", "#NNN")], are excluded from build-and-test so they cannot evict a merge-queue
-  # group. They run here and are read, never required. The fix PR for the issue removes the trait.
-  quarantined-tests:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-22.04
-            icu_rid: linux-x64
-          # One quarantined test is Windows-only (RequiresWindowsFact).
-          - os: windows-latest
-            icu_rid: win-x64
-    name: quarantined-tests (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
-    env:
-      MSBUILDDISABLENODEREUSE: '1'
-      UseSharedCompilation: 'false'
-      AVALONIA_TELEMETRY_OPTOUT: '1'
-      ICU_RID: ${{ matrix.icu_rid }}
-
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-          fetch-depth: 0
-
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-
-      - name: Cache NuGet packages
-        uses: actions/cache@v4
-        with:
-          path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-${{ matrix.icu_rid }}-${{ hashFiles('**/*.csproj', '**/Directory.Build.props', 'SilVersions.props', 'nuget.config') }}
-          restore-keys: |
-            nuget-${{ runner.os }}-${{ matrix.icu_rid }}-
-
-      - name: Provision approved synthetic sample inputs
-        shell: pwsh
-        run: |
-          $path = ./evals/Get-SyntheticSamples.ps1 -Download
-          "MOTIF_SYNTHETIC_SAMPLES=$path" >> $env:GITHUB_ENV
-
-      - name: Fetch SIL ICU runtime (Ubuntu)
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          root=$(bash tools/stage-sil-icu.sh "$RUNNER_TEMP/sil-icu/linux-x64" | tail -1)
-          printf 'MOTIF_SIL_ICU_STAGE=%s\n' "$root" >> "$GITHUB_ENV"
-
-      - name: Build (comment hygiene, then compile)
-        shell: pwsh
-        run: ./build.ps1 -Configuration Release
-
-      - name: Fetch pinned test grammars
-        shell: pwsh
-        run: |
-          $path = ./evals/Get-TestGrammars.ps1
-          "MOTIF_TEST_GRAMMARS=$path" >> $env:GITHUB_ENV
-
-      - name: Fetch pinned conformance fixture
-        shell: pwsh
-        run: |
-          $path = ./evals/Get-ConformanceFixture.ps1
-          "MOTIF_TEST_CONFORMANCE=$path" >> $env:GITHUB_ENV
-
-      - name: Stage pinned PanGloss release
-        shell: pwsh
-        run: |
-          Import-Module ./tools/PanGlossRelease.psm1
-          $artifact = Get-PinnedPanGlossArtifact -RepositoryRoot (Get-Location).Path `
-            -CacheDirectory (Join-Path $env:RUNNER_TEMP "motif-pangloss/$env:ICU_RID")
-          "MOTIF_PANGLOSS_EXE=$($artifact.Path)" >> $env:GITHUB_ENV
-
-      - name: Prefetch self-contained runtime packs (the portable-package restore is offline)
-        shell: pwsh
-        run: |
-          $env:MOTIF_PACKAGE_INTERMEDIATE_ROOT = Join-Path $env:RUNNER_TEMP 'runtime-pack-prefetch/obj'
-          dotnet restore src/SIL.Motif.App/SIL.Motif.App.csproj --runtime ${{ matrix.icu_rid }} -p:SelfContained=true -p:MotifPortablePackage=true "-p:MotifBinRoot=$(Join-Path $env:RUNNER_TEMP 'runtime-pack-prefetch/bin/')" --nologo -v q
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      - name: Test (quarantined tests only)
-        shell: pwsh
-        run: ./test.ps1 -Configuration Release -SkipBuild -All -Quarantined
 
   documentation-release:
     if: github.event_name == 'workflow_dispatch' && inputs.publish_website
@@ -386,8 +425,6 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
       - uses: actions/setup-dotnet@v4
         with:

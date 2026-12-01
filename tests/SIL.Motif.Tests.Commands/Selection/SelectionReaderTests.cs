@@ -601,7 +601,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
 
         Assert.False(opened.Succeeded);
         Assert.Equal("baseline.text-words-unreadable", opened.Refusal!.Code);
-        Assert.Contains("delete", opened.Refusal.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("motif store restore", opened.Refusal.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Theory]

@@ -9,11 +9,13 @@ namespace SIL.Motif.Commands.Review;
 /// <param name="AddedRows">The lines of an expect-added manifest, or null to hold nothing against the added side.</param>
 /// <param name="MaxDoubled">The most doubled words allowed, or null for no cap.</param>
 /// <param name="MaxDoubledFrac">The most doubled words as a fraction of the measured words that parsed before, 0 to 1, or null for no cap.</param>
+/// <param name="GoldDoubledRows">The lines of an expect-gold-doubled file, <c>word</c> TAB <c>reason</c>: gold words allowed to gain an unapproved reading, or null for none.</param>
 public sealed record TrialExpectations(IReadOnlyList<string>? RetiredRows = null, IReadOnlyList<string>? AddedRows = null,
-    long? MaxDoubled = null, double? MaxDoubledFrac = null)
+    long? MaxDoubled = null, double? MaxDoubledFrac = null, IReadOnlyList<string>? GoldDoubledRows = null)
 {
-    /// <summary>Whether any manifest or cap was given.</summary>
-    public bool Any => RetiredRows is not null || AddedRows is not null || MaxDoubled is not null || MaxDoubledFrac is not null;
+    /// <summary>Whether any manifest, cap or waiver was given.</summary>
+    public bool Any => RetiredRows is not null || AddedRows is not null || MaxDoubled is not null || MaxDoubledFrac is not null ||
+        GoldDoubledRows is not null;
 }
 
 /// <summary>
@@ -31,7 +33,24 @@ internal static class TrialExpectationCheck
         if (expectations.MaxDoubled is < 0) return "--max-doubled must be zero or more.";
         if (expectations.MaxDoubledFrac is { } fraction && !(fraction is >= 0 and <= 1))
             return "--max-doubled-frac must be between 0 and 1.";
-        return null;
+        return CompetingParse.ParseWaivers(expectations.GoldDoubledRows).Error;
+    }
+
+    /// <summary>
+    /// The gold words waived from the new-competing-parse rule and why: those the Trial was queued with, then those of
+    /// <paramref name="expectations"/>, which win a word both name. The error is the message of a line that is not <c>word</c> TAB <c>reason</c>.
+    /// </summary>
+    internal static (IReadOnlyDictionary<string, string> Waivers, string? Error) Waivers(TrialExpectations expectations,
+        IReadOnlyList<string>? queued)
+    {
+        var all = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var lines in new[] { queued, expectations.GoldDoubledRows })
+        {
+            var (waivers, error) = CompetingParse.ParseWaivers(lines);
+            if (error is not null) return (all, error);
+            foreach (var (word, reason) in waivers) all[word] = reason;
+        }
+        return (all, null);
     }
 
     /// <summary>Reads the manifest lines into the Readings each word expects, refusing a line that is not a row.</summary>
@@ -52,11 +71,24 @@ internal static class TrialExpectationCheck
         return (rows, null);
     }
 
+    /// <summary>The state of a delta and whether draft manifests could mend it.</summary>
+    /// <param name="Result">The delta held to the expectations.</param>
+    /// <param name="Draftable">Whether the delta fails only where a reviewed manifest would mend it.</param>
+    internal sealed record Held(ReadingExpectationResult Result, bool Draftable);
+
+    /// <summary>What the declared gate holds the delta to: the resolved sets and the losses the Trial declared as intended.</summary>
+    /// <param name="Sets">The resolved gold, negative and control sets.</param>
+    /// <param name="IntendedLosses">The words the Trial declared as intended losses.</param>
+    /// <param name="QueuedGoldDoubled">The expect-gold-doubled lines the Trial was queued with.</param>
+    internal sealed record GateContext(IReadOnlyList<ResolvedGateSet> Sets, IReadOnlyCollection<string> IntendedLosses,
+        IReadOnlyList<string>? QueuedGoldDoubled = null);
+
     /// <summary>Evaluates the delta; the manifests are already parsed with <see cref="Parse"/>.</summary>
-    internal static ReadingExpectationResult Evaluate(IReadOnlyList<ReadingDeltaForm> forms, ReadingDeltaCounts counts,
+    internal static Held Evaluate(IReadOnlyList<ReadingDeltaForm> forms, ReadingDeltaCounts counts,
         TrialExpectations expectations, Dictionary<string, Dictionary<string, long>>? retiredRows,
         Dictionary<string, Dictionary<string, long>>? addedRows, IReadOnlyDictionary<string, string>? aliases, bool keepCase,
-        string? notCurrent = null)
+        IReadOnlyList<ReadingCoverageGap> gaps, GateContext gate, string? notCurrent = null,
+        IReadOnlyList<string>? trialWordSources = null)
     {
         // A known non-word that stopped parsing needs no manifest row.
         var judged = forms.Where(form => !form.Classes.Contains(ReadingDeltaClasses.Rejected))
@@ -67,6 +99,7 @@ internal static class TrialExpectationCheck
         var mismatches = new List<ReadingExpectationMismatch>();
         long mismatched = 0;
         long notMeasured = 0;
+        var uncovered = gaps.ToList();
         foreach (var (kind, rows, pick) in new (string, Dictionary<string, Dictionary<string, long>>?,
                      Func<ReadingDeltaForm, IReadOnlyList<(SIL.Motif.Contract.HandAnalysis.ReadingSignature Signature, long Count)>>)[]
                  {
@@ -76,6 +109,9 @@ internal static class TrialExpectationCheck
         {
             if (rows is null) continue;
             notMeasured += rows.Keys.Count(word => !measured.Contains(word));
+            if (TrialCoverage.Gap(kind == ReadingExpectationKinds.Retired ? TrialCoverage.RetiredManifestSet : TrialCoverage.AddedManifestSet,
+                    rows.Keys, measured, keepCase) is { } manifestGap)
+                uncovered.Add(manifestGap);
             foreach (var (word, form) in judged)
             {
                 var actual = new Dictionary<string, (long Count, SIL.Motif.Contract.HandAnalysis.ReadingSignature Signature)>(StringComparer.Ordinal);
@@ -108,21 +144,34 @@ internal static class TrialExpectationCheck
         var overCap = parts.Count > 0;
         var capReason = overCap ? string.Create(CultureInfo.InvariantCulture, $"doubled {doubled.Length} > cap ") + string.Join(" and ", parts) : null;
 
+        var (waived, waiverError) = Waivers(expectations, gate.QueuedGoldDoubled);
+        var verdict = TrialGateVerdict.Judge(forms, gate.Sets, gate.IntendedLosses, retiredRows is not null, keepCase,
+            waived.Keys.ToArray());
         string state;
         string? reason;
         if (notCurrent is not null)
             (state, reason) = (ReadingExpectationStates.Unmeasured, notCurrent);
+        else if (waiverError is not null)
+            (state, reason) = (ReadingExpectationStates.Unmeasured, "The Trial's queued gold-doubled waivers are unreadable: " + waiverError);
         else if (counts.Unmeasured > 0)
         {
             state = ReadingExpectationStates.Unmeasured;
             reason = string.Create(CultureInfo.InvariantCulture,
                 $"{counts.Unmeasured} forms were not measured on both sides or have no complete Reading identity, so the delta cannot be held to the expectations.");
         }
+        else if (uncovered.Count > 0)
+            (state, reason) = (ReadingExpectationStates.Unmeasured, TrialCoverage.Reason(uncovered));
         else if (mismatched > 0)
         {
             state = ReadingExpectationStates.Mismatch;
             reason = string.Create(CultureInfo.InvariantCulture,
-                $"{mismatched} words differ from the manifests") + (capReason is null ? "." : "; " + capReason + ".");
+                $"{mismatched} words differ from the manifests") + (verdict.Failed ? "; " + TrialGateVerdict.Reason(verdict.Sets) : "") +
+                (capReason is null ? "." : "; " + capReason + ".");
+        }
+        else if (verdict.Failed)
+        {
+            state = ReadingExpectationStates.GateFailed;
+            reason = TrialGateVerdict.Reason(verdict.Sets) + (capReason is null ? "." : "; " + capReason + ".");
         }
         else if (overCap)
         {
@@ -131,10 +180,20 @@ internal static class TrialExpectationCheck
         }
         else (state, reason) = (ReadingExpectationStates.Green, null);
 
-        return new ReadingExpectationResult(state, reason, mismatched,
+        var result = new ReadingExpectationResult(state, reason, mismatched,
             [.. mismatches.OrderBy(item => item.Kind, StringComparer.Ordinal).ThenBy(item => item.Word, StringComparer.Ordinal).Take(MaxMismatchRows)],
             notMeasured, doubled.Length, [.. doubled.Take(DoubledSampleSize)], parsedBefore, expectations.MaxDoubled,
-            expectations.MaxDoubledFrac, overCap);
+            expectations.MaxDoubledFrac, overCap)
+        {
+            TrialWordCount = measured.Count,
+            TrialWordSources = trialWordSources ?? [],
+            Uncovered = [.. uncovered.OrderBy(gap => gap.Set, StringComparer.Ordinal)],
+            Sets = verdict.Sets,
+            IntendedLosses = verdict.Losses,
+            GoldDoubled = verdict.GoldDoubled,
+        };
+        var draftable = state is ReadingExpectationStates.Mismatch or ReadingExpectationStates.GateFailed && !overCap && verdict.Draftable;
+        return new Held(result, draftable);
     }
 
     private static JsonElement KeyElement(string key)

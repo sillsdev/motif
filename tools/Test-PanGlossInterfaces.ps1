@@ -11,7 +11,9 @@ param(
 
     [string] $Configuration = 'Debug',
 
-    [switch] $RequireParser
+    [switch] $RequireParser,
+
+    [string] $RuntimeIdentifier
 )
 
 Set-StrictMode -Version Latest
@@ -22,6 +24,14 @@ $pinPath = Join-Path $RepositoryRoot 'pangloss-release.json'
 $pin = Get-Content -LiteralPath $pinPath -Raw | ConvertFrom-Json
 $interfaces = $pin.interfaces
 if ($null -eq $interfaces) { throw 'pangloss-release.json has no interfaces object.' }
+
+# A platform with no published PanGloss is a gap, not a missing pin; a pinned RID still fails strictly.
+Import-Module (Join-Path $RepositoryRoot 'tools/PanGlossRelease.psm1') -Force
+if ([string]::IsNullOrWhiteSpace($RuntimeIdentifier)) { $RuntimeIdentifier = Get-CurrentPanGlossRuntimeIdentifier }
+if (-not (Test-PanGlossPinnedForRuntime -RepositoryRoot $RepositoryRoot -RuntimeIdentifier $RuntimeIdentifier)) {
+    Write-Host "No PanGloss pin for $RuntimeIdentifier; interface gate skipped." -ForegroundColor Yellow
+    return
+}
 
 if ([string]::IsNullOrWhiteSpace($PinnedParserPath)) {
     $PinnedParserPath = Join-Path $RepositoryRoot "bin/$Configuration/$(if ($IsWindows) { 'pangloss.exe' } else { 'pangloss' })"
@@ -148,10 +158,12 @@ $actualVersion = if ($versionMatch.Success) { $versionMatch.Groups[1].Value } el
 Assert-Interface 'parser version' $expectedParserVersion $actualVersion
 
 $helpResult = Invoke-PanGloss @('--help')
-Assert-Interface '--help exit' 1 $helpResult.ExitCode
+Assert-Interface '--help exit' 0 $helpResult.ExitCode
+$fstHelpResult = Invoke-PanGloss @('fst-verify', '--help')
+Assert-Interface 'fst-verify --help exit' 0 $fstHelpResult.ExitCode
 foreach ($strategy in $interfaces.fstStrategies) {
-    if (-not $helpResult.StandardError.Contains([string] $strategy)) {
-        throw "PanGloss --help does not list FST strategy $strategy."
+    if (-not $fstHelpResult.StandardOutput.Contains([string] $strategy)) {
+        throw "PanGloss fst-verify --help does not list FST strategy $strategy."
     }
 }
 

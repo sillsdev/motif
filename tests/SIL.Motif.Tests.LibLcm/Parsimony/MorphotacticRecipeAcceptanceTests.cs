@@ -399,55 +399,6 @@ public sealed partial class MorphotacticRecipeAcceptanceTests(
         output.WriteLine("The reviewed tma negative stopped parsing while Approved readings were preserved.");
     }
 
-    [RealParserFact]
-    public async Task NaturalClassProductiveClassKeepRecordsReasonWithoutChangingTheGrammar()
-    {
-        using var cache = pristine.NewScratch();
-        var fixture = MakeNaturalClass(cache, ["p", "b", "m"]);
-        ConfirmSurfaceNegative(cache, fixture.RecordType, "tma");
-        const string reason = "Held-out b and m forms parse, so the class remains productive beyond p.";
-        var result = await RunProposalAsync(cache, fixture.Wordforms, fixture.Words, "natural-class-keep-productive-class",
-            (path, draft) => ProposalCommands.ComposeIntent(
-                new ComposeIntentRequest(path, ProductVersion, draft, "compose-record-parsimony-disposition",
-                    JsonSerializer.Serialize(new
-                    {
-                        recordTypeId = fixture.RecordType.Value,
-                        measureId = "R-nc-excess",
-                        subject = new
-                        {
-                            kind = "object",
-                            @object = new { @class = "PhNCSegments", id = fixture.SourceClass.Value },
-                        },
-                        disposition = "keep",
-                        evidenceDigest = "sha256:" + new string('a', 64),
-                        evidenceContract = "natural-class-excess/v1",
-                        subjectCaption = "bilabial contexts",
-                        measureCaption = "Class contains extra segments",
-                        reason,
-                    }))));
-
-        Assert.Equal(RecipeVerificationStatus.Pass, result.Verification.Status);
-        Assert.Equal(0, result.Verification.LostApprovedReadings);
-        Assert.Equal(0, result.Verification.NewlyAcceptedNegativeCases);
-        Assert.DoesNotContain(result.Proposal.Operations, operation =>
-            operation.Kind.StartsWith("grammar/phNC", StringComparison.Ordinal));
-        Assert.All(fixture.HeldOutReadings, reading => Assert.Contains(result.Verification.Readings,
-            item => item.ReadingId == reading && item.Status == RecipeVerificationReadingStatus.Preserved));
-        Assert.Single(result.Verification.Negatives, item => item.Target == "surface" &&
-            item.BeforeComplete && item.AfterComplete && !item.AfterAccepted);
-
-        using var applied = new FwDataProjectLoader().LoadScratchCache(result.BeforeProjectPath);
-        ProposalApplier.Apply(applied, result.Proposal, result.DryRun.Anchor, "linguist");
-        var saved = Assert.Single(HumanJudgmentReader.Read(applied).Judgments,
-            item => item.Judgment.Body is DispositionJudgment disposition &&
-                disposition.MeasureId == "R-nc-excess");
-        var keep = Assert.IsType<DispositionJudgment>(saved.Judgment.Body);
-        Assert.Equal(ParsimonyDispositionKind.Keep, keep.Disposition);
-        Assert.Equal(reason, saved.Judgment.Reason);
-        Assert.Equal(fixture.SourceClass.ToGuid(), Resolve<IPhNCSegments>(applied, fixture.SourceClass.Value).Guid);
-        output.WriteLine("The B={p,b,m} class kept its held-out b/m readings with a saved Keep reason and no grammar edit.");
-    }
-
     private static void AssertSharedUsers(IReadOnlyList<ComposedRelatedObject>? users, NaturalClassFixture fixture)
     {
         Assert.NotNull(users);

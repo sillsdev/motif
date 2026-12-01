@@ -19,7 +19,18 @@ public static class TrialReviewReads
         ArgumentNullException.ThrowIfNull(request);
         return ProjectStoreCommand.ReadExisting(projectPath, Absent(request), (database, project) =>
             TrialRetirementPaging.Apply(
-                new TrialReviewCommands(database, parserPath).Read(request with { ProjectKey = ProjectWorkspaceKey.Compute(project) }), request.Page));
+                new TrialReviewCommands(database, parserPath).Read(request with { ProjectKey = ProjectWorkspaceKey.Compute(project) }),
+                request.EffectiveDetail == DetailLevel.Full ? null : request.Cursor,
+                request.EffectiveDetail == DetailLevel.Full ? null : request.Limit));
+    }
+
+    /// <summary>Reads a saved report with every retirement row, unpaged, for a caller that writes them to a file.</summary>
+    public static CommandOutcome<TrialReviewResult> ReadStoredWhole(string projectPath, ReviewReadRequest request,
+        string? parserPath = null)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return ProjectStoreCommand.ReadExisting(projectPath, Absent(request), (database, project) =>
+            new TrialReviewCommands(database, parserPath).Read(request with { ProjectKey = ProjectWorkspaceKey.Compute(project) }));
     }
 
     /// <summary>The outcome of a read when the project has no Motif store yet.</summary>
@@ -28,12 +39,11 @@ public static class TrialReviewReads
         ArgumentNullException.ThrowIfNull(request);
         if (request.Validate() is { } invalid)
             return CommandOutcome<TrialReviewResult>.Refused(new Refusal(
-                RefusalCodes.DifferenceInvalidPage, FailureReason.InvalidArgument, invalid));
+                RefusalCodes.PagingInvalid, FailureReason.InvalidArgument, invalid));
         if (request.ReportId is not null)
             return CommandOutcome<TrialReviewResult>.Refused(new Refusal(
                 RefusalCodes.DifferenceNoTrial, FailureReason.NotFound,
-                request.ReportId.StartsWith("legacy/", StringComparison.Ordinal)
-                    ? "The legacy Trial was not found for this Proposal." : "The report was not found for this Proposal."));
+                "The report was not found for this Proposal."));
         var missing = new NoTrialResult(request.ProposalId,
             [new ReadTarget(TargetKind.Tool, "Start a Trial", null, "motif_trial",
                 new ReadArguments(Proposal: request.ProposalId, Action: "run"))]);
@@ -62,7 +72,7 @@ public static class TrialReviewReads
             return TrialRetirementPaging.Apply(CommandOutcome<TrialReviewResult>.Success(available with
             {
                 Gate = available.Report.Gate ?? GateOf(available, [], ReadGateWords(commands, key, proposal, available)),
-            }), null);
+            }));
         });
 
     /// <summary>The words a report's rows name, when the report can list them.</summary>

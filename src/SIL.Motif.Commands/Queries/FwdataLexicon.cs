@@ -1,0 +1,388 @@
+using System.Globalization;
+using System.Text;
+using System.Xml;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Query;
+using SIL.Motif.Contract.Query.Readings;
+using SIL.Motif.Contract.Responses;
+
+namespace SIL.Motif.Commands.Queries;
+
+/// <summary>One analysis of the project's lexicon as the readings queries need it.</summary>
+internal readonly record struct LexiconAnalysis(string Msa, string Entry, string Kind, string? Gloss);
+
+/// <summary>
+/// The lexicon fields the readings queries use, read by streaming the <c>.fwdata</c> XML without loading the project through LibLCM:
+/// each entry's analyses and senses, each sense's gloss, and, when asked, the forms by which a person names an entry.
+/// It reads the file as last saved, as the LibLCM read of a private copy did. Like LibLCM's own read it ignores FieldWorks's
+/// homograph display settings, and its best analysis alternative leaves out the user-interface steps LibLCM ends with, which depend on the machine.
+/// </summary>
+internal sealed class FwdataLexicon
+{
+    /// <summary>The one model version this reader understands; a project of any other is refused by name.</summary>
+    internal const string SupportedVersion = "7000072";
+
+    private sealed class RawEntry
+    {
+        public string Guid = "";
+        public readonly List<string> Msas = [];
+        public readonly List<string> Senses = [];
+        public readonly List<(string Ws, string Text)> Citation = [];
+        public int Homograph;
+        public string? Lexeme;
+        public readonly List<string> Alternates = [];
+    }
+
+    private sealed class RawSense
+    {
+        public string? Msa;
+        public readonly List<(string Ws, string Text)> Gloss = [];
+    }
+
+    private sealed class RawForm
+    {
+        public readonly List<(string Ws, string Text)> Form = [];
+        public string? MorphType;
+    }
+
+    /// <summary>Every analysis of every entry.</summary>
+    public IReadOnlyList<LexiconAnalysis> Analyses { get; private init; } = [];
+
+    /// <summary>The forms of the entries; null unless they were asked for.</summary>
+    public LexiconForms? Forms { get; private init; }
+
+    /// <summary>
+    /// Reads the project file, retrying for about a second while FieldWorks has it busy or is between its two renames of a save, and once more
+    /// when the file's length or time changed during the read. Throws <see cref="UnsupportedModelVersionException"/> for a model version it does not know.
+    /// </summary>
+    public static FwdataLexicon Read(string path, bool withForms)
+    {
+        var rechecked = false;
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                var before = Stamp(path);
+                var lexicon = ReadOnce(path, withForms);
+                if (before != Stamp(path) && !rechecked) { rechecked = true; continue; }
+                return lexicon;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException && attempt < 20)
+            {
+                Thread.Sleep(50);
+            }
+        }
+    }
+
+    private static (long Length, DateTime Written) Stamp(string path)
+    {
+        var info = new FileInfo(path);
+        return (info.Length, info.LastWriteTimeUtc);
+    }
+
+    private static FwdataLexicon ReadOnce(string path, bool withForms)
+    {
+        var entries = new List<RawEntry>();
+        var msaClass = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var senses = new Dictionary<string, RawSense>(StringComparer.OrdinalIgnoreCase);
+        var forms = new Dictionary<string, RawForm>(StringComparer.OrdinalIgnoreCase);
+        var affixMarks = new Dictionary<string, (string Prefix, string Postfix)>(StringComparer.OrdinalIgnoreCase);
+        var analysisWss = new List<string>();
+        var allAnalysisWss = new List<string>();
+        var vernacularWss = new List<string>();
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16);
+        using var reader = XmlReader.Create(stream, new XmlReaderSettings { IgnoreWhitespace = true, DtdProcessing = DtdProcessing.Prohibit, CheckCharacters = false });
+        reader.MoveToContent();
+        if (reader.Name != "languageproject") throw new InvalidDataException("it is not a FieldWorks project file");
+        var version = reader.GetAttribute("version");
+        if (version != SupportedVersion) throw new UnsupportedModelVersionException(version);
+        var objectIds = withForms ? new List<Guid>() : null;
+        reader.Read();
+        while (!reader.EOF)
+        {
+            if (reader.NodeType != XmlNodeType.Element || reader.Name != "rt") { reader.Read(); continue; }
+            var cls = reader.GetAttribute("class") ?? "";
+            var guid = reader.GetAttribute("guid") ?? "";
+            if (objectIds is not null && Guid.TryParse(guid, out var objectId)) objectIds.Add(objectId);
+            switch (cls)
+            {
+                case "LexEntry":
+                {
+                    var entry = new RawEntry { Guid = guid };
+                    Children(reader, (name, r) =>
+                    {
+                        if (name == "MorphoSyntaxAnalyses") Objsurs(r, entry.Msas);
+                        else if (name == "Senses") Objsurs(r, entry.Senses);
+                        else if (withForms && name == "CitationForm") Alternatives(r, entry.Citation);
+                        else if (withForms && name == "HomographNumber") { _ = int.TryParse(r.GetAttribute("val"), NumberStyles.Integer, CultureInfo.InvariantCulture, out entry.Homograph); r.Skip(); }
+                        else if (withForms && name == "LexemeForm") { var list = new List<string>(); Objsurs(r, list); entry.Lexeme = list.FirstOrDefault(); }
+                        else if (withForms && name == "AlternateForms") Objsurs(r, entry.Alternates);
+                        else r.Skip();
+                    });
+                    entries.Add(entry);
+                    break;
+                }
+                case "LexSense":
+                {
+                    var sense = new RawSense();
+                    Children(reader, (name, r) =>
+                    {
+                        if (name == "MorphoSyntaxAnalysis") { var list = new List<string>(); Objsurs(r, list); sense.Msa = list.FirstOrDefault(); }
+                        else if (name == "Gloss") Alternatives(r, sense.Gloss);
+                        else r.Skip();
+                    });
+                    senses[guid] = sense;
+                    break;
+                }
+                case "LangProject":
+                    Children(reader, (name, r) =>
+                    {
+                        if (name == "CurAnalysisWss") Words(r, analysisWss);
+                        else if (name == "AnalysisWss") Words(r, allAnalysisWss);
+                        else if (name == "CurVernWss") Words(r, vernacularWss);
+                        else r.Skip();
+                    });
+                    break;
+                case "MoMorphType" when withForms:
+                {
+                    string prefix = "", postfix = "";
+                    Children(reader, (name, r) =>
+                    {
+                        if (name == "Prefix") prefix = Unicode(r);
+                        else if (name == "Postfix") postfix = Unicode(r);
+                        else r.Skip();
+                    });
+                    affixMarks[guid] = (prefix, postfix);
+                    break;
+                }
+                default:
+                    if (cls.StartsWith("Mo", StringComparison.Ordinal) && cls.EndsWith("Msa", StringComparison.Ordinal)) msaClass[guid] = cls;
+                    if (withForms && cls.StartsWith("Mo", StringComparison.Ordinal) && (cls.EndsWith("Allomorph", StringComparison.Ordinal) || cls == "MoAffixProcess"))
+                    {
+                        var form = new RawForm();
+                        Children(reader, (name, r) =>
+                        {
+                            if (name == "Form") Alternatives(r, form.Form);
+                            else if (name == "MorphType") { var list = new List<string>(); Objsurs(r, list); form.MorphType = list.FirstOrDefault(); }
+                            else r.Skip();
+                        });
+                        forms[guid] = form;
+                        break;
+                    }
+                    reader.Skip();
+                    break;
+            }
+        }
+
+        // LibLCM tries the current analysis languages, the other analysis languages, then English.
+        analysisWss.AddRange(allAnalysisWss.Where(ws => !analysisWss.Contains(ws)));
+        if (!analysisWss.Contains("en")) analysisWss.Add("en");
+        var rows = new List<LexiconAnalysis>();
+        foreach (var entry in entries)
+        {
+            var own = entry.Senses.Select(id => senses.GetValueOrDefault(id)).Where(sense => sense is not null).ToList();
+            foreach (var msa in entry.Msas)
+            {
+                var sense = own.FirstOrDefault(candidate => string.Equals(candidate!.Msa, msa, StringComparison.OrdinalIgnoreCase)) ?? own.FirstOrDefault();
+                rows.Add(new LexiconAnalysis(msa, entry.Guid, MorphCatalog.KindOf(msaClass.GetValueOrDefault(msa) ?? ""), sense is null ? null : GlossOf(sense.Gloss, analysisWss)));
+            }
+        }
+        var lexicon = new FwdataLexicon { Analyses = rows };
+        if (!withForms) return lexicon;
+        var known = entries.Select(entry => new LexiconEntry(entry.Guid, HeadWordOf(entry, forms, affixMarks, vernacularWss),
+            FormsOf(entry, forms), [.. entry.Msas.Select(msa => (msa, msaClass.GetValueOrDefault(msa) ?? ""))])).ToList();
+        return new FwdataLexicon { Analyses = rows, Forms = new LexiconForms(known, KnownIds(objectIds!)) };
+    }
+
+    // LibLCM hands back text in NFD, and the file holds NFC.
+    private static string? GlossOf(List<(string Ws, string Text)> alternatives, List<string> analysisWss)
+    {
+        string? text = null;
+        foreach (var ws in analysisWss)
+        {
+            var found = alternatives.FirstOrDefault(alternative => alternative.Ws == ws && alternative.Text.Length > 0);
+            if (found.Text is not null) { text = found.Text; break; }
+        }
+        return string.IsNullOrWhiteSpace(text) || text == "***" ? null : text.Normalize(NormalizationForm.FormD);
+    }
+
+    private static string? Best(List<(string Ws, string Text)> alternatives, List<string> order)
+    {
+        foreach (var ws in order)
+        {
+            var found = alternatives.FirstOrDefault(alternative => alternative.Ws == ws && alternative.Text.Length > 0);
+            if (found.Text is not null) return found.Text;
+        }
+        return null;
+    }
+
+    // Default vernacular: citation, lexeme, first alternate only, else ???; markers on all but a citation.
+    private static string HeadWordOf(RawEntry entry, Dictionary<string, RawForm> forms, Dictionary<string, (string Prefix, string Postfix)> marks, List<string> vernacular)
+    {
+        string[] defaultWs = vernacular.Count > 0 ? [vernacular[0]] : [];
+        var text = Best(entry.Citation, defaultWs.ToList());
+        if (text is null)
+        {
+            RawForm? lexeme = entry.Lexeme is { } id && forms.TryGetValue(id, out var found) ? found : null;
+            text = (lexeme is null ? null : Best(lexeme.Form, defaultWs.ToList()))
+                ?? entry.Alternates.Take(1).Select(alternate => forms.TryGetValue(alternate, out var form) ? Best(form.Form, defaultWs.ToList()) : null).FirstOrDefault(value => value is not null)
+                ?? "???";
+            var (prefix, postfix) = lexeme?.MorphType is { } type && marks.TryGetValue(type, out var mark) ? mark : ("", "");
+            text = prefix + text + postfix;
+        }
+        if (entry.Homograph > 0) text += entry.Homograph.ToString(CultureInfo.InvariantCulture);
+        return text.Normalize(NormalizationForm.FormD);
+    }
+
+    private static Func<string, bool> KnownIds(List<Guid> ids)
+    {
+        var sorted = ids.ToArray();
+        Array.Sort(sorted);
+        return text => Guid.TryParse(text, out var id) && Array.BinarySearch(sorted, id) >= 0;
+    }
+
+    private static List<string> FormsOf(RawEntry entry, Dictionary<string, RawForm> forms)
+    {
+        var result = new List<string>();
+        foreach (var id in (entry.Lexeme is null ? [] : new[] { entry.Lexeme }).Concat(entry.Alternates))
+            if (forms.TryGetValue(id, out var form))
+                result.AddRange(form.Form.Where(alternative => alternative.Text.Length > 0).Select(alternative => alternative.Text));
+        return result;
+    }
+
+    private static void Children(XmlReader reader, Action<string, XmlReader> each)
+    {
+        if (reader.IsEmptyElement) { reader.Read(); return; }
+        reader.Read();
+        while (reader.NodeType != XmlNodeType.EndElement)
+        {
+            if (reader.NodeType == XmlNodeType.Element) each(reader.Name, reader); else reader.Read();
+        }
+        reader.Read();
+    }
+
+    private static void Objsurs(XmlReader reader, List<string> into) =>
+        Children(reader, (name, r) => { if (name == "objsur") into.Add(r.GetAttribute("guid") ?? ""); r.Skip(); });
+
+    private static void Alternatives(XmlReader reader, List<(string, string)> into) =>
+        Children(reader, (name, r) =>
+        {
+            if (name is "AUni") { var ws = r.GetAttribute("ws") ?? ""; into.Add((ws, r.ReadElementContentAsString())); }
+            else r.Skip();
+        });
+
+    private static void Words(XmlReader reader, List<string> into) =>
+        Children(reader, (_, r) => into.AddRange(r.ReadElementContentAsString().Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)));
+
+    private static string Unicode(XmlReader reader)
+    {
+        var text = "";
+        Children(reader, (name, r) => { if (name == "Uni") text = r.ReadElementContentAsString(); else r.Skip(); });
+        return text;
+    }
+}
+
+/// <summary>The project's model version is not the one the streaming reader reads.</summary>
+internal sealed class UnsupportedModelVersionException(string? version) : Exception(Describe(version))
+{
+    private static string Describe(string? version) =>
+        int.TryParse(version, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) && number > int.Parse(FwdataLexicon.SupportedVersion, CultureInfo.InvariantCulture)
+            ? $"its model version is {version}, newer than the {FwdataLexicon.SupportedVersion} this Motif reads; use a Motif that is as new as the project"
+            : $"its model version is {version ?? "unknown"}, not {FwdataLexicon.SupportedVersion}; open it in FieldWorks once to upgrade it";
+}
+
+/// <summary>One entry as a person names it: the headword shown for it and every form it is written with.</summary>
+internal sealed record LexiconEntry(string Guid, string HeadWord, IReadOnlyList<string> Forms, IReadOnlyList<(string Msa, string Class)> Msas);
+
+/// <summary>
+/// Names a morpheme of the project by what a person types, as <see cref="FormsMorphemeResolver"/> does through LibLCM:
+/// <c>entry:msa</c>, an entry or analysis guid, or a form of the lexicon. It never guesses between two.
+/// </summary>
+internal sealed class LexiconForms
+{
+    private readonly Dictionary<string, LexiconEntry> _entries;
+    private readonly Dictionary<string, (LexiconEntry Owner, string Class)> _msas = new(StringComparer.OrdinalIgnoreCase);
+
+    private readonly Func<string, bool> _exists;
+
+    public LexiconForms(IReadOnlyList<LexiconEntry> entries, Func<string, bool> exists)
+    {
+        _exists = exists;
+        _entries = entries.ToDictionary(entry => entry.Guid, StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in entries)
+            foreach (var (msa, cls) in entry.Msas) _msas[msa] = (entry, cls);
+    }
+
+    /// <summary>The entries, for a test that compares them with LibLCM's.</summary>
+    internal IEnumerable<LexiconEntry> Entries => _entries.Values;
+
+    /// <summary>Names the morpheme <paramref name="spec"/>; a root must be a stem, any other morpheme an affix.</summary>
+    public MorphemeLookup Resolve(string spec, bool asRoot)
+    {
+        if (FormsMorphemeResolver.TryPair(spec, out var entryText, out var msaText))
+        {
+            if (!_msas.TryGetValue(msaText, out var owned) || !string.Equals(owned.Owner.Guid, entryText, StringComparison.Ordinal))
+                return FormsMorphemeResolver.Unresolved(spec, $"'{spec}' is not an analysis of that entry in the project.");
+            return Found(owned.Owner, msaText, owned.Class, asRoot, spec);
+        }
+        if (FormsMorphemeResolver.TryGuid(spec, out var guid))
+        {
+            if (_msas.TryGetValue(guid, out var single)) return Found(single.Owner, guid, single.Class, asRoot, spec);
+            if (_entries.TryGetValue(guid, out var entry)) return OfEntry(entry, asRoot, spec);
+            return FormsMorphemeResolver.Unresolved(spec, _exists(guid)
+                ? $"The id '{spec}' names neither an entry nor an analysis."
+                : $"No entry or analysis has the id '{spec}' in the project.");
+        }
+        return ByForm(spec, asRoot);
+    }
+
+    /// <summary>The entry that <paramref name="spec"/> names; throws the refusal when it names none.</summary>
+    public string EntryOf(string spec, bool asRoot)
+    {
+        var lookup = Resolve(spec, asRoot);
+        return (lookup.Morpheme ?? throw new QueryRefusalException(lookup.Refusal!)).EntryGuid;
+    }
+
+    private MorphemeLookup ByForm(string text, bool asRoot)
+    {
+        var wanted = FormsMorphemeResolver.Bare(text);
+        var matches = _entries.Values
+            .Where(entry => FormsOf(entry).Any(form => string.Equals(FormsMorphemeResolver.Bare(form), wanted, StringComparison.Ordinal)))
+            .OrderBy(entry => Guid.Parse(entry.Guid))
+            .ToArray();
+        if (matches.Length == 0)
+            return FormsMorphemeResolver.Unresolved(text, $"No entry in the project has the form '{text}'.");
+        var usable = matches.Where(entry => Candidates(entry, asRoot).Any()).ToArray();
+        if (usable.Length == 0)
+            return FormsMorphemeResolver.Unresolved(text, $"'{text}' names {matches.Length.ToString(CultureInfo.InvariantCulture)} " +
+                $"entr{(matches.Length == 1 ? "y" : "ies")}, but none has {(asRoot ? "a stem" : "an affix")} analysis.");
+        if (usable.Length > 1)
+            return FormsMorphemeResolver.Ambiguous(text, usable.Select(entry => Describe(entry, asRoot)).ToArray(), usable.Length);
+        return OfEntry(usable[0], asRoot, text);
+    }
+
+    private static IEnumerable<string> FormsOf(LexiconEntry entry) => entry.HeadWord.Length > 0 ? entry.Forms.Prepend(entry.HeadWord) : entry.Forms;
+
+    private MorphemeLookup OfEntry(LexiconEntry entry, bool asRoot, string spec)
+    {
+        var candidates = Candidates(entry, asRoot).ToArray();
+        if (candidates.Length == 0)
+            return FormsMorphemeResolver.Unresolved(spec, $"The entry '{entry.HeadWord}' has no {(asRoot ? "stem" : "affix")} analysis.");
+        if (candidates.Length > 1)
+            return FormsMorphemeResolver.Ambiguous(spec, candidates.Select(msa => $"{entry.Guid}:{msa.Msa} ({msa.Class})").ToArray(), candidates.Length);
+        return Found(entry, candidates[0].Msa, candidates[0].Class, asRoot, spec);
+    }
+
+    private static MorphemeLookup Found(LexiconEntry entry, string msa, string className, bool asRoot, string spec)
+    {
+        if (asRoot && className != ResolvedMorpheme.StemClass)
+            return FormsMorphemeResolver.Unresolved(spec, $"The root must be a stem; '{entry.HeadWord}' is {className}.");
+        return new MorphemeLookup(new ResolvedMorpheme(entry.Guid, msa, className, entry.HeadWord), null);
+    }
+
+    private static IEnumerable<(string Msa, string Class)> Candidates(LexiconEntry entry, bool asRoot) =>
+        entry.Msas.Where(msa => (msa.Class == ResolvedMorpheme.StemClass) == asRoot).OrderBy(msa => Guid.Parse(msa.Msa));
+
+    private static string Describe(LexiconEntry entry, bool asRoot) =>
+        $"{entry.HeadWord} {entry.Guid} ({string.Join(", ", Candidates(entry, asRoot).Select(msa => msa.Class))})";
+}

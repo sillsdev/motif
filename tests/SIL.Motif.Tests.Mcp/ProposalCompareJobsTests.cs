@@ -53,13 +53,13 @@ public sealed class ProposalCompareJobsTests
         });
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         var context = new ServerContext(fixture.Project, "1.0", new NoRunnerLauncher(
-            new JobRunnerLaunchOptions(RunnerOptions.ResolveRoot(), null)), new ActivityLog(null), ToolProfile.Builtin,
+            new JobRunnerLaunchOptions(RunnerOptions.ResolveRoot(), null)), new ActivityLog(), ToolProfile.Load("full"),
             TextWriter.Null, advancedAiModeEnabled: true);
-        var tools = MotifMcpServer.Expose(ToolProfile.Builtin);
+        var tools = MotifMcpServer.Expose(ToolProfile.Load("full"));
         async Task<(bool Error, JsonElement Content)> Call(JsonObject arguments)
         {
             arguments["project"] = fixture.Project;
-            arguments["proposalIds"] = new JsonArray(ids.Select(id => (JsonNode)id).ToArray());
+            arguments["proposal_ids"] = new JsonArray(ids.Select(id => (JsonNode)id).ToArray());
             var result = await MotifMcpServer.CallAsync(context, tools, "motif_proposal_compare",
                 arguments.ToDictionary(pair => pair.Key, pair => JsonSerializer.SerializeToElement(pair.Value)), CancellationToken.None);
             return (result.IsError == true, result.StructuredContent!.Value);

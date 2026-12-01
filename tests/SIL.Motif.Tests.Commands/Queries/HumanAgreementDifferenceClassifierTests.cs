@@ -34,6 +34,35 @@ public sealed class HumanAgreementDifferenceClassifierTests
     }
 
     [Fact]
+    public void ApprovedWordWithAlternativesThatGainsAnotherUnapprovedReadingIsCompeting()
+    {
+        var facts = Compare(Evidence(A(), B()), Evidence(A(), B(), C()), [Decision(IdA, ReadingGrade.Approved, FormA)]);
+        Assert.Contains(facts.Buckets, item => item.Bucket == ProposalDifferenceBucket.NewCompetingParse);
+    }
+
+    [Fact]
+    public void ApprovedWordThatParsedNothingAndNowGivesItsApprovedReadingPlusAnExtraIsGainedNotCompeting()
+    {
+        var facts = Compare(Evidence(), Evidence(A(), B()), [Decision(IdA, ReadingGrade.Approved, FormA)]);
+        Assert.DoesNotContain(facts.Buckets, item => item.Bucket == ProposalDifferenceBucket.NewCompetingParse);
+        Assert.Contains(facts.Buckets, item => item.Bucket == ProposalDifferenceBucket.ImprovedApprovedMatch);
+    }
+
+    [Fact]
+    public void ApprovedWordThatGainsItsApprovedReadingAloneIsNotCompeting()
+    {
+        var facts = Compare(Evidence(), Evidence(A()), [Decision(IdA, ReadingGrade.Approved, FormA)]);
+        Assert.DoesNotContain(facts.Buckets, item => item.Bucket == ProposalDifferenceBucket.NewCompetingParse);
+    }
+
+    [Fact]
+    public void AWordWithNoApprovalIsNeverFlaggedCompeting()
+    {
+        var facts = Compare(Evidence(A()), Evidence(A(), B()), []);
+        Assert.DoesNotContain(facts.Buckets, item => item.Bucket == ProposalDifferenceBucket.NewCompetingParse);
+    }
+
+    [Fact]
     public void PartialAcceptanceCanEstablishNewOvergenerationOnlyFromCompleteBefore()
     {
         var facts = Compare(Evidence(), Evidence(B()) with { Capped = true }, [], CapturedSpellingStatus.Incorrect);
@@ -248,6 +277,7 @@ public sealed class HumanAgreementDifferenceClassifierTests
         new(id, opinion, new ApprovedMorphology([new ApprovedMorph(form, MsaA, null, ["w"])]));
 
     private static ParseAnalysis A(string? guessed = null) => new([new ParseMorph(FormA, MsaA, null, guessed)]);
+    private static ParseAnalysis C() => new([new ParseMorph("33333333-3333-3333-3333-333333333333", MsaA, null, null)]);
     private static ParseAnalysis B() => new([new ParseMorph(FormB, MsaA, null, null)]);
     private static ParseAnalysis[] Readings(int count) => Enumerable.Range(0, count).Select(index => A(index.ToString())).ToArray();
     private static ParseWordEvidence Evidence(params ParseAnalysis[] readings) =>

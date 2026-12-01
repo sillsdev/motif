@@ -348,7 +348,7 @@ public static partial class ProposalCommands
                 if (!TryLoadDraft(repository, request.DraftName, out var draft, out var loadedJson))
                     return CommandOutcome<SetGlossAddedResponse>.Refused(DraftNotFound(request.DraftName));
 
-                if (!CanonicalId.TryParse(request.Target, out var targetId, out var idError))
+                if (!ObjectId.TryParse(request.Target, out var targetId, out var idError))
                 {
                     return CommandOutcome<SetGlossAddedResponse>.Refused(InvalidTarget(request.Target, idError));
                 }
@@ -386,6 +386,7 @@ public static partial class ProposalCommands
                 {
                     previous.After = authored.After;
                     previous.DependsOn = authored.DependsOn;
+                    DropRecordImportMark(draft, previous.OperationId);
                 }
                 (previous ?? authored).Cite(citation);
                 EnsureContractVersion(draft, LexicalSenseOperationKinds.SetGloss);
@@ -428,7 +429,7 @@ public static partial class ProposalCommands
                 if (!TryLoadDraft(repository, request.DraftName, out var draft, out var loadedJson))
                     return CommandOutcome<DeleteLexemeFormAddedResponse>.Refused(DraftNotFound(request.DraftName));
 
-                if (!CanonicalId.TryParse(request.Target, out var targetId, out var idError))
+                if (!ObjectId.TryParse(request.Target, out var targetId, out var idError))
                 {
                     return CommandOutcome<DeleteLexemeFormAddedResponse>.Refused(
                         InvalidTarget(request.Target, idError));
@@ -544,7 +545,7 @@ public static partial class ProposalCommands
                         Fact(("corpusId", request.CorpusId), ("documentId", request.DocumentId))));
                 }
 
-                if (!CanonicalId.TryParse(request.Target, out var targetId, out var idError))
+                if (!ObjectId.TryParse(request.Target, out var targetId, out var idError))
                 {
                     return CommandOutcome<PromoteGlossAddedResponse>.Refused(
                         InvalidTarget(request.Target, idError));
@@ -1039,7 +1040,7 @@ public static partial class ProposalCommands
                 {
                     throw new KeyNotFoundException(
                         $"The replacement Proposal '{supersededById}' is not in the store, so {id} was left as it was. " +
-                        "Run 'list' to see committed proposals.");
+                        "Run 'proposals --include-set-aside' to see committed proposals.");
                 }
 
                 return repository.Transition(
@@ -1546,6 +1547,8 @@ public static partial class ProposalCommands
                         Requires = envelope.Requires.Select(r => r.Value).ToList(),
                         Label = manifest.Label is null ? null : $"{manifest.Label} (split: {group.DraftName})",
                         Operations = groupOperations,
+                        ComposerProvenance = CarryRecordImportMarks(envelope.Extensions,
+                            groupOperations.Select(o => o.OperationId).ToHashSet(StringComparer.Ordinal)),
                     };
                     repository.CreateDraft(group.DraftName, newProposalId, SerializeDraft(draft));
                     if (manifest.Rationale is not null) repository.SetRationale(newProposalId, manifest.Rationale);
@@ -1641,9 +1644,30 @@ public static partial class ProposalCommands
                     Findings = ProposalTexts.Check(database, project, comment.Markdown).Findings,
                 }).ToArray(),
             };
+            if (request.Records is { } grouping) return GroupByRecord(detail, grouping);
             return CommandOutcome<ProposalDetailProjection>.Success(
                 request.WithCurrent && content is not null ? ProposalCurrentValues.Attach(database, project, detail, content) : detail);
         });
+
+    /// <summary>Swaps a record import's operations for one row per record file.</summary>
+    private static CommandOutcome<ProposalDetailProjection> GroupByRecord(ProposalDetailProjection detail, ShowRecordGrouping grouping)
+    {
+        if (!ProposalRecordRow.Sorts.Contains(grouping.Sort, StringComparer.Ordinal))
+            return CommandOutcome<ProposalDetailProjection>.Refused(new Refusal(RefusalCodes.ProposalRecordSortUnknown,
+                FailureReason.InvalidArgument,
+                $"'{grouping.Sort}' is not a record order. Use one of: {string.Join(", ", ProposalRecordRow.Sorts)}.",
+                Fact(("sort", grouping.Sort))));
+        if (ProposalRecordRow.From(detail.ExtensionsJson) is not { } rows)
+            return CommandOutcome<ProposalDetailProjection>.Refused(new Refusal(RefusalCodes.ProposalNoRecordImport,
+                FailureReason.InvalidArgument,
+                "The Proposal holds no record import, so it has no record files to group by.",
+                Fact(("proposal", detail.ProposalId))));
+        return CommandOutcome<ProposalDetailProjection>.Success(detail with
+        {
+            Records = ProposalRecordRow.Arrange(rows, grouping.Sort, grouping.RefusedOnly),
+            Operations = [], ExtensionsJson = null, OperationTotal = detail.Operations.Count,
+        });
+    }
 
     internal static CommandOutcome<ProposalDetailProjection> BuildProposalDetail(
         IProposalRepository repository, string proposalSelector, MotifDatabase? marksDatabase = null,
@@ -2078,31 +2102,37 @@ public static partial class ProposalCommands
         }
     }
 
-    private static void BindBeforeAssessment(MotifDatabase database, AssessmentRepository assessments,
-        CanonicalId proposalId, AssessmentRecord candidate, LcmCache current)
+    private static BeforeEvidenceReport BindBeforeAssessment(MotifDatabase database, AssessmentRepository assessments,
+        CanonicalId proposalId, AssessmentRecord candidate, LcmCache current, GrammarParityReport? parity)
     {
-        try { BindVerifiedBeforeAssessment(database, assessments, proposalId, candidate, current); }
+        try { return BindVerifiedBeforeAssessment(database, assessments, proposalId, candidate, current, parity); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
-            JsonException or ArgumentException or InvalidDataException or InvalidOperationException) { }
+            JsonException or ArgumentException or InvalidDataException or InvalidOperationException)
+        {
+            return BeforeEvidenceReport.Unbound("binding failed: " + exception.Message);
+        }
     }
 
-    private static void BindVerifiedBeforeAssessment(MotifDatabase database, AssessmentRepository assessments,
-        CanonicalId proposalId, AssessmentRecord candidate, LcmCache current)
+    private static BeforeEvidenceReport BindVerifiedBeforeAssessment(MotifDatabase database, AssessmentRepository assessments,
+        CanonicalId proposalId, AssessmentRecord candidate, LcmCache current, GrammarParityReport? parity)
     {
         var invocation = candidate.Invocation;
-        if (invocation?.ApprovedExpectationsSha256 is null ||
-            BatchInvocationEvidence.DigestFile(invocation.SourcePath) != invocation.SourceBytesSha256) return;
+        if (invocation?.ApprovedExpectationsSha256 is null)
+            return BeforeEvidenceReport.Unbound("the Trial's after-evidence has no approved-expectations digest");
+        if (BatchInvocationEvidence.DigestFile(invocation.SourcePath) != invocation.SourceBytesSha256)
+            return BeforeEvidenceReport.Unbound("the evidence's source grammar file changed since it was parsed");
         var baseline = JsonSerializer.Deserialize<BaselineToken>(candidate.BaselineToken, MotifJson.CreateOptions());
-        if (baseline is null || baseline.ProjectionVersion != BaselineSemanticDigest.ProjectionVersion) return;
-        var digest = BaselineSemanticDigest.Compute(current);
-        using var sourceLock = StatsCacheLock.AcquireForFile(invocation.SourcePath);
-        using var isolated = AssessmentSourceScratch.Create(invocation.SourcePath, invocation.SourceBytesSha256);
-        using var source = new FwDataProjectLoader().LoadScratchCache(isolated.Path);
-        if (BaselineSemanticDigest.Compute(source) != digest ||
-            BatchInvocationEvidence.DigestFile(invocation.SourcePath) != invocation.SourceBytesSha256) return;
+        if (baseline is null || baseline.ProjectionVersion != BaselineSemanticDigest.ProjectionVersion)
+            return BeforeEvidenceReport.Unbound("the evidence's baseline projection version is not current");
+        if (parity?.TrialGrammarDigest is null || parity.AppliedGrammarDigest is null)
+            return BeforeEvidenceReport.Unbound("grammar parity was not measured: " + (parity?.Reason ?? "no result"));
+        if (!parity.Equal) return BeforeEvidenceReport.Unbound("the parsed grammar differs from the saved grammar");
+        var digest = parity.AppliedGrammarDigest;
         var before = assessments.ListByProposal(proposalId).LastOrDefault(record =>
             record.Kind == AssessmentKinds.ParseTime && record.Invocation?.InvocationId == invocation.InvocationId);
-        if (before is null) return;
+        if (before is null) return BeforeEvidenceReport.Unbound("the Trial's parse-time assessment was not found");
+        if (ShouldFailBindForTest(current.ProjectId.Path))
+            throw new IOException("Injected before-evidence binding failure.");
         var binding = new BeforeAssessmentBindingRepository(database);
         var identity = new BaselineSemanticIdentity(baseline.ProjectIdentity, digest, baseline.ProjectionVersion);
         var timing = assessments.ListByInvocationAndKind(invocation.InvocationId, AssessmentKinds.ObjectTiming)
@@ -2111,7 +2141,46 @@ public static partial class ProposalCommands
         var ids = new List<string> { candidate.AssessmentId, before.AssessmentId };
         if (timing is not null) ids.Add(timing.AssessmentId);
         binding.BindAll(ids, identity);
+        return new BeforeEvidenceReport(true, before.Selection.Words.Count, invocation.PerWordTimeoutMs, before.AssessmentId);
     }
+
+    /// <summary>
+    /// Compares the semantic grammar digest of the project as saved on disk with the Trial's after-side grammar, the
+    /// file its parse read, through the one <see cref="BaselineSemanticDigest"/>. Equal means the Trial's evidence is the
+    /// saved project's. A grammar that cannot be read is reported with a reason, never thrown.
+    /// </summary>
+    internal static GrammarParityReport MeasureGrammarParity(BatchInvocationEvidence? invocation, string savedFwDataPath)
+    {
+        string? applyDigest = null;
+        try
+        {
+            using var applied = new FwDataProjectLoader().LoadScratchCache(savedFwDataPath);
+            applyDigest = BaselineSemanticDigest.Compute(applied);
+            if (invocation is null || string.IsNullOrEmpty(invocation.SourcePath) || invocation.SourceBytesSha256 is null)
+                return new GrammarParityReport(null, applyDigest, false, "the Trial's after-evidence names no grammar file");
+            using var sourceLock = StatsCacheLock.AcquireForFile(invocation.SourcePath);
+            if (BatchInvocationEvidence.DigestFile(invocation.SourcePath) != invocation.SourceBytesSha256)
+                return new GrammarParityReport(null, applyDigest, false,
+                    "the evidence's source grammar file changed since it was parsed");
+            using var isolated = AssessmentSourceScratch.Create(invocation.SourcePath, invocation.SourceBytesSha256);
+            using var source = new FwDataProjectLoader().LoadScratchCache(isolated.Path);
+            var trialDigest = BaselineSemanticDigest.Compute(source);
+            if (BatchInvocationEvidence.DigestFile(invocation.SourcePath) != invocation.SourceBytesSha256)
+                return new GrammarParityReport(null, applyDigest, false,
+                    "the evidence's source grammar file changed while it was read");
+            if (trialDigest == applyDigest) return new GrammarParityReport(trialDigest, applyDigest, true);
+            return new GrammarParityReport(trialDigest, applyDigest, false, null,
+                BaselineSemanticDigest.DifferingObjects(source, applied, GrammarParityReport.ObjectLimit));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
+            InvalidDataException or InvalidOperationException or JsonException or System.Xml.XmlException)
+        {
+            return new GrammarParityReport(null, applyDigest, false, "the grammar could not be read: " + exception.Message);
+        }
+    }
+
+    private static bool ShouldFailBindForTest(string fwDataPath) =>
+        IsTestTarget("MOTIF_TEST_FAIL_BIND_FOR", fwDataPath);
 
     internal static IReadOnlyCollection<string> ChangedWords(SIL.Motif.Contract.Model.Proposal proposal) =>
         Distinct(proposal, FitWord);
@@ -2418,13 +2487,19 @@ public static partial class ProposalCommands
                     if (ShouldFailAfterReceiptForTest(project.FullFwDataPath))
                         throw new IOException("Injected post-receipt failure.");
                 });
+                BeforeEvidenceReport? beforeEvidence = null;
+                GrammarParityReport? parity = null;
                 if (candidate is not null)
                 {
                     TryPostApplyStep("Assessment promotion", promoteNext, () =>
                         assessments.PromoteToCurrent(candidate.AssessmentId));
+                    TryPostApplyStep("Grammar parity check", bindNext, () =>
+                        parity = MeasureGrammarParity(candidate.Invocation, project.FullFwDataPath));
+                    beforeEvidence = BeforeEvidenceReport.Unbound("binding did not complete");
                     TryPostApplyStep("Before Assessment binding", bindNext, () =>
-                        BindBeforeAssessment(database, assessments, canonicalId, candidate, cache));
+                        beforeEvidence = BindBeforeAssessment(database, assessments, canonicalId, candidate, cache, parity));
                 }
+                else beforeEvidence = BeforeEvidenceReport.Unbound("the Apply had no Trial after-evidence to bind");
                 if (configuration.PurgeOnApply)
                 {
                     TryPostApplyStep("Assessment cleanup", cleanupNext, () =>
@@ -2471,6 +2546,7 @@ public static partial class ProposalCommands
                 {
                     NotePostApplyFailure("Apply completed, but Motif could not close the project cleanly.", exception);
                 }
+                projection = projection with { BeforeEvidence = beforeEvidence, Parity = parity };
                 if (postApplyNotes.Count > 0)
                     projection = projection with { ResultNote = projection.ResultNote + " " +
                         string.Join(" ", postApplyNotes) };
@@ -2672,7 +2748,7 @@ public static partial class ProposalCommands
         $"Draft '{draftName}' not found in store. Run 'new --draft {draftName}' first.";
 
     private static string ProposalNotFoundMessage(string id) =>
-        $"Proposal '{id}' not found in store. Run 'list' to see committed proposals.";
+        $"Proposal '{id}' not found in store. Run 'proposals --include-set-aside' to see committed proposals.";
 
     /// Discarding the colliding draft frees a different name than the one this call is trying to use.
     private static string DraftNameCollisionMessage(string draftName, string trailingClause) =>
@@ -2706,7 +2782,7 @@ public static partial class ProposalCommands
 
     private static Refusal InvalidTarget(string target, string? error) =>
         new("operation.invalid-target", FailureReason.InvalidArgument,
-            $"--target '{target}' is not a valid canonical id: {error}", Fact(("target", target)));
+            $"--target '{target}' is not a valid canonical id or guid: {error}", Fact(("target", target)));
 
     private static Refusal InvalidWs(string draftName) =>
         new("operation.invalid-writing-system", FailureReason.InvalidArgument, "--ws must not be empty.",

@@ -55,7 +55,6 @@ A | B
 | `fwmd.table.ragged` | A row, or the delimiter row, has another number of cells than the header. |
 | `fwmd.table.alignment` | The delimiter row has a colon (`:---:`). Alignment has nowhere to be stored. |
 | `fwmd.table.tab-in-cell` | A cell holds a tab, raw or `&#9;`. The tab is the separator in storage. |
-| `fwmd.syntax.too-deep` | The table is too large for Markdig (rows × (columns + 1) over about 10,200). |
 | `fwmd.syntax.unsupported-markup` | The host has no table styles; or a `Table:` caption, or a grid table. |
 
 ### Rows that cannot be a pipe table
@@ -66,8 +65,7 @@ The writer puts a table-style paragraph in a div when a pipe table cannot carry 
 - a header whose cells are all empty (Pandoc reads such a header as no header);
 - a row whose tab is not plain analysis text (inside a span or a link), so it cannot be a cell separator;
 - a row with a hard line break in a cell;
-- an empty row whose writing system is not the default;
-- a table too large for Markdig.
+- an empty row whose writing system is not the default.
 
 In a div the cells are separated by tab references:
 

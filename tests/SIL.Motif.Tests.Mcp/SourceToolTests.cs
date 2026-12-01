@@ -34,7 +34,7 @@ public sealed class SourceToolTests(PristineProjectFixture pristine) : IDisposab
 
     private static ServerContext Context(string project) => new(project, "1.0",
         new NoRunnerLauncher(new JobRunnerLaunchOptions(SIL.Motif.Worker.RunnerOptions.ResolveRoot(), null)),
-        new ActivityLog(null), ToolProfile.Builtin, TextWriter.Null, advancedAiModeEnabled: true);
+        new ActivityLog(), ToolProfile.Load("full"), TextWriter.Null, advancedAiModeEnabled: true);
 
     [Fact]
     public void TheTwoReadToolsHaveHelpDescriptionsAndFieldLinesAndAreInTheDefaultAndPhonologyProfiles()
@@ -54,7 +54,7 @@ public sealed class SourceToolTests(PristineProjectFixture pristine) : IDisposab
         Assert.Contains("\nall: ", sources.Description);
         Assert.DoesNotContain("ExpectedBaseline", sources.Description);
         Assert.Contains("\nsource: ", current.Description);
-        foreach (var profile in new[] { ToolProfile.Builtin, ToolProfile.Load(Path.Combine(AppContext.BaseDirectory, "profiles", "phonology.json")) })
+        foreach (var profile in new[] { ToolProfile.Load("full"), ToolProfile.Load(Path.Combine(AppContext.BaseDirectory, "profiles", "phonology.json")) })
         {
             var names = MotifMcpServer.Expose(profile).Select(exposed => exposed.Name).ToArray();
             Assert.Contains("motif_sources", names);
@@ -108,7 +108,7 @@ public sealed class SourceToolTests(PristineProjectFixture pristine) : IDisposab
         {
             await generated.Run(context, Args(generated, new JsonObject { ["draft"] = draft, ["id"] = "WEB", ["name"] = "n",
                 ["versification"] = "English", ["context"] = "MAT" }), default),
-            await compose.Run(context, Args(compose, new JsonObject { ["proposal"] = draft, ["steps"] = new JsonArray(new JsonObject
+            await compose.Run(context, Args(compose, new JsonObject { ["draft"] = draft, ["steps"] = new JsonArray(new JsonObject
                 { ["verb"] = "compose-add-source", ["intent"] = intent.DeepClone() }) }), default),
             await batch.Run(context, Args(batch, new JsonObject { ["draft"] = draft, ["intents"] = new JsonArray(new JsonObject
                 { ["verb"] = "compose-set-source-status", ["intent"] = new JsonObject { ["source"] = "WEB", ["status"] = "Removed" } }) }), default),
@@ -172,7 +172,7 @@ public sealed class SourceToolTests(PristineProjectFixture pristine) : IDisposab
         Assert.True(tool.Idempotent);
         Assert.Equal(100, tool.InputSchema["properties"]!["limit"]!["default"]!.GetValue<int>());
         Assert.Equal(200, tool.InputSchema["properties"]!["limit"]!["maximum"]!.GetValue<int>());
-        Assert.Contains(MotifMcpServer.Expose(ToolProfile.Builtin), exposed => exposed.Name == tool.Name);
+        Assert.Contains(MotifMcpServer.Expose(ToolProfile.Load("full")), exposed => exposed.Name == tool.Name);
         var path = ProjectWithSources();
         using var tiny = TinyProject.Create();
         using (var database = ProjectMotifDatabase.Open(path))

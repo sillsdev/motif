@@ -32,6 +32,16 @@ public sealed record GdrEditRequest(string ProjectPath, string Id, string Markdo
 public sealed record GdrAddRequest(string ProjectPath, string Title, string? Parent = null, string? After = null,
     string? Markdown = null, string? WritingSystem = null, string? Draft = null);
 
+/// <summary>Moves a Grammar Guide section, with its subtree, under another parent or to another place among its siblings.</summary>
+/// <param name="ProjectPath">The recorded project path.</param>
+/// <param name="Id">The section's <c>GDR-n</c> abbreviation or its canonical id; its number and id do not change.</param>
+/// <param name="Parent">The <c>GDR-n</c> number or canonical id of the new parent; null puts the section at the top of the list.</param>
+/// <param name="After">The <c>GDR-n</c> number or canonical id of the new sibling it follows; null puts it last (or first with <paramref name="Before"/>).</param>
+/// <param name="Before">The <c>GDR-n</c> number or canonical id of the new sibling it precedes; not given together with <paramref name="After"/>.</param>
+/// <param name="Draft">The name of an existing Draft to stage into; null stages into the pending changes.</param>
+public sealed record GdrMoveRequest(string ProjectPath, string Id, string? Parent = null, string? After = null,
+    string? Before = null, string? Draft = null);
+
 /// <summary>Stages one judgement call, "A or B, I am choosing A, because ...", under a section's Decisions heading.</summary>
 /// <param name="ProjectPath">The recorded project path.</param>
 /// <param name="Id">The record's <c>GDR-n</c> abbreviation or its canonical id.</param>
@@ -40,6 +50,24 @@ public sealed record GdrAddRequest(string ProjectPath, string Title, string? Par
 /// <param name="Because">The reason, in one line.</param>
 /// <param name="Draft">The name of an existing Draft to stage into; null stages into the pending changes.</param>
 public sealed record GdrDecideRequest(string ProjectPath, string Id, string Choosing, string Over, string Because, string? Draft = null);
+
+/// <summary>One judgement call of a batch, with the line of the file it came from.</summary>
+/// <param name="Row">The one-based line of the JSONL file, so a refusal names the line to fix.</param>
+/// <param name="Section">The Grammar Guide section, such as <c>GDR-4</c> or its canonical id.</param>
+/// <param name="Choosing">The option chosen, in one line of inline Markdown.</param>
+/// <param name="Over">The option set aside, in one line of inline Markdown.</param>
+/// <param name="Because">The reason, in one line of inline Markdown.</param>
+public sealed record GdrDecisionRow(int Row, string Section, string Choosing, string Over, string Because);
+
+/// <summary>
+/// Stages many judgement calls in one command. Every row is read as the Guide will read it before anything is staged, so a
+/// bad row fails the whole batch and stages nothing.
+/// </summary>
+/// <param name="ProjectPath">The recorded project path.</param>
+/// <param name="Rows">The decisions in file order; rows for one section are added to its Decisions list in that order.</param>
+/// <param name="Draft">The name of an existing Draft to stage into; null stages into the pending changes.</param>
+/// <param name="DryRun">Whether to report each row's result without staging.</param>
+public sealed record GdrDecideBatchRequest(string ProjectPath, IReadOnlyList<GdrDecisionRow> Rows, string? Draft = null, bool DryRun = false);
 
 /// <summary>Finds the object at a project path in the current Baseline, for a link to it.</summary>
 /// <param name="ProjectPath">The recorded project path.</param>
@@ -59,3 +87,11 @@ public sealed record GdrLinkToPathRequest(string ProjectPath, string Path, Basel
 /// <param name="BuildIndex">Whether to build the corpus parse index a block needs when it is missing or stale (once per distinct shape); the timeout then bounds the query, not the build.</param>
 public sealed record GdrCheckRequest(string ProjectPath, BaselineToken? ExpectedBaseline = null, bool RunBlocks = true, int BlockTimeoutSeconds = 60,
     bool BuildIndex = false);
+
+
+/// <summary>Stages the saved tables of a Grammar Guide section's query blocks, or of every section's, in a Draft (ADR 0005).</summary>
+/// <param name="ProjectPath">The recorded project path.</param>
+/// <param name="Id">The <c>GDR-n</c> number or canonical id of one section; null refreshes every section that has a query block.</param>
+/// <param name="Draft">The name of an existing Draft to stage into; null stages into the pending changes.</param>
+/// <param name="QueryId">The <c>id</c> of one query block to refresh; null refreshes every block of the section.</param>
+public sealed record GdrRefreshTablesRequest(string ProjectPath, string? Id = null, string? Draft = null, string? QueryId = null);

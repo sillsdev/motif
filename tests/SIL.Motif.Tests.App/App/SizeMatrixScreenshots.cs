@@ -28,7 +28,7 @@ public sealed class SizeMatrixScreenshots
     private static readonly string[] AdditionalSceneNames =
     [
         "settings-open", "settings-parsing", "open-recent-projects",
-        "first-run-setup-first-step", "refused-store-delete-action",
+        "first-run-setup-first-step"
     ];
 
     /// <summary>Stable screenshot scene names accepted by the capture matrix selector.</summary>
@@ -139,33 +139,6 @@ public sealed class SizeMatrixScreenshots
                 finally { setupWindow.Close(); }
             }
 
-            if (selection.Contains("refused-store-delete-action"))
-            {
-                var (refusedWorkspace, refusedWindow) = await PageScreenshots.OpenOverSampleData(
-                    parse: false, leaveSetupOpen: true,
-                    configure: (fake, _) => fake.CurrentBaselineRefusesWith(SampleStoreRefusal()));
-                try
-                {
-                    refusedWorkspace.CurrentPage = WorkspacePage.Progress;
-                    Assert.True(refusedWorkspace.HasRefreshRefusal);
-                    // The refusal lives in the notice details flyout, so the capture opens it as a person does.
-                    var opener = refusedWindow.FindInWindowOrWorkspace<Button>("NoticeDetailsButton")!;
-                    HeadlessClick.Click(refusedWindow, opener, "See project notices");
-                    PageScreenshots.Settle(refusedWindow);
-                    var details = Assert.IsAssignableFrom<Control>(Assert.IsType<Flyout>(opener.Flyout).Content);
-                    var refusal = Assert.Single(details.GetLogicalDescendants().OfType<RefusalBlock>(),
-                        block => AutomationProperties.GetName(block) == "Refresh refusal");
-                    Assert.NotNull(refusal.StoreDeletionCommand);
-                    var delete = FindStoreDeletionButton(refusal.GetLogicalDescendants().OfType<Button>());
-                    Assert.True(delete.IsEffectivelyVisible);
-                    Assert.True(delete.IsEffectivelyEnabled);
-                    await CaptureScene(run, refusedWindow, refusedWorkspace, "refused-store-delete-action",
-                        expectedPage: WorkspacePage.Progress, expectedTab: null, sizes: sizes, selection: selection);
-                    opener.Flyout!.Hide();
-                }
-                finally { refusedWindow.Close(); }
-            }
-
         }, TimeSpan.FromMinutes(30));
 
         run.WriteArtifacts();
@@ -222,17 +195,6 @@ public sealed class SizeMatrixScreenshots
         button.Flyout?.Hide();
         if (button.ContextFlyout is { IsOpen: true } contextFlyout) contextFlyout.Hide();
     }
-
-    private static Refusal SampleStoreRefusal() => new(RefusalCodes.StoreOtherVersion, FailureReason.Refused,
-        "The Motif store was created by another version.", new Dictionary<string, string>
-        {
-            ["fwDataPath"] = PageScreenshots.SampleProjectPath,
-            [RefusalFactNames.StorePath] = Path.ChangeExtension(PageScreenshots.SampleProjectPath, ".motif.db"),
-        });
-
-    /// <summary>Finds the refused-store action by its stable control name.</summary>
-    internal static Button FindStoreDeletionButton(IEnumerable<Button> buttons) =>
-        Assert.Single(buttons, button => button.Name == "DeleteStoreButton");
 
     internal static void ApplySize(MainWindow window, MatrixSize size, int zoom)
     {

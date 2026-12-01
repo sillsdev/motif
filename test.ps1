@@ -9,7 +9,7 @@
 
   The suite needs no project or checkout from outside this repo: every LibLCM project it exercises is
   built at run time by `NewLangProjFixture` and seeded by `SeededProject`. The one external dependency
-  that remains is the `pangloss` executable, a separate Rust build gated by `RealParserFactAttribute`
+  that remains is the `pangloss` executable, a separate Rust build gated by `RealParserFactAttribute` and `RealParserTheoryAttribute`
   -- those tests skip, rather than fail, when it is not built.
 
   Each test project runs in one or more separate processes, with concurrent processes capped at 0.6 of the
@@ -39,8 +39,8 @@
 
   .PARAMETER Quarantined
   Run only the quarantined tests, at every level. A known flake is tagged [Trait("Quarantine", "#NNN")] (NNN is its
-  issue) and is excluded from every other run, so it cannot fail the merge gate; CI reads it in the non-required
-  quarantined-tests job. Without -Project, only the test projects that hold a quarantined test run. Remove the
+  issue) and is excluded from every other run, so it cannot fail the merge gate; CI reads it in the non-failing
+  quarantined step of each pull request's build-and-test job. Without -Project, only the test projects that hold a quarantined test run. Remove the
   trait in the PR that fixes the flake.
 
   .PARAMETER System
@@ -211,11 +211,24 @@ if ($BuildMap) {
 }
 $levelSelection = if ($All -or $Changed) { 'All' } elseif ($System) { 'System' } else { 'Unit,Integration' }
 
+$solutionProjectPaths = @{}
+foreach ($line in Get-Content $solution) {
+    if ($line -match '^Project\("[^"]+"\)\s*=\s*"[^"]+",\s*"([^"]+\.csproj)"') {
+        $relativePath = $Matches[1].Replace('\', [IO.Path]::DirectorySeparatorChar)
+        $projectPath = [IO.Path]::GetFullPath((Join-Path $repoRoot $relativePath))
+        if ($projectPath.StartsWith($testsRoot, [StringComparison]::OrdinalIgnoreCase)) {
+            $solutionProjectPaths[$projectPath] = $true
+        }
+    }
+}
+
 # A quarantined test carries [Trait("Quarantine", "#NNN")]; every run but -Quarantined filters those out.
 $quarantineIssues = @{}
 $quarantineProjects = @{}
+$solutionTestDirs = @($solutionProjectPaths.Keys | ForEach-Object { $_.Substring($testsRoot.Length).Split([char[]]@('\', '/'))[0] })
 foreach ($sourceFile in Get-ChildItem -LiteralPath $testsRoot -Filter '*.cs' -File -Recurse |
-    Where-Object { $_.FullName -notmatch '[\\/](obj|bin)[\\/]' }) {
+    Where-Object { $_.FullName -notmatch '[\\/](obj|bin)[\\/]' -and
+        $solutionTestDirs -contains $_.FullName.Substring($testsRoot.Length).Split([char[]]@('\', '/'))[0] }) {
     foreach ($m in [regex]::Matches([IO.File]::ReadAllText($sourceFile.FullName), 'Trait\(\s*"Quarantine"\s*,\s*"([^"]*)"')) {
         if ($m.Groups[1].Value -notmatch '\A#[0-9]+\z') {
             throw "Quarantine trait '$($m.Groups[1].Value)' in $($sourceFile.FullName) must be the open issue, like [Trait(""Quarantine"", ""#123"")]."
@@ -313,17 +326,6 @@ if (-not $Project -and -not $changedClasses) {
     )
     if ($All) {
         $regressions += @{ Name = 'capture screen regression'; Title = 'capture screenshot tooling regression'; Script = 'Capture-Screens.Tests.ps1' }
-    }
-}
-
-$solutionProjectPaths = @{}
-foreach ($line in Get-Content $solution) {
-    if ($line -match '^Project\("[^"]+"\)\s*=\s*"[^"]+",\s*"([^"]+\.csproj)"') {
-        $relativePath = $Matches[1].Replace('\', [IO.Path]::DirectorySeparatorChar)
-        $projectPath = [IO.Path]::GetFullPath((Join-Path $repoRoot $relativePath))
-        if ($projectPath.StartsWith($testsRoot, [StringComparison]::OrdinalIgnoreCase)) {
-            $solutionProjectPaths[$projectPath] = $true
-        }
     }
 }
 
@@ -602,12 +604,6 @@ $jobs = foreach ($run in $testRuns) {
         $arguments += @('--environment', ('"MOTIF_TEST_LEVELS={0}"' -f $levels))
         if ($mapDirectory) { $arguments += @('--environment', ('"MOTIF_TEST_COVERAGE_MAP_DIR={0}"' -f $mapDirectory)) }
         if ($classSelectionFile) { $arguments += @('--environment', ('"MOTIF_TEST_CLASS_SELECTION={0}"' -f $classSelectionFile)) }
-        # Avalonia code stays unoptimized without call counting, so the App project turns it on.
-        if ($name -like 'SIL.Motif.Tests.App*') {
-            $arguments += @('--environment', 'DOTNET_TC_CallCounting=1')
-            # Layout allocates short-lived objects: no background GC thread saves CPU.
-            $arguments += @('--environment', 'DOTNET_gcConcurrent=0')
-        }
         $arguments += @('--environment', ('"TESTINGPLATFORM_TELEMETRY_OPTOUT={0}"' -f $env:TESTINGPLATFORM_TELEMETRY_OPTOUT))
         $arguments += @('--environment', ('"MOTIF_TEST_STDIN_TOKEN={0}"' -f $inputToken))
         # RunSettings arguments follow a literal -- and must come last; xUnit hands them to the sharded framework.
@@ -682,7 +678,7 @@ foreach ($outcome in $outcomes) {
                 'NotExecuted' {
                     $counters.notExecuted++
                     $skipText = $result.OuterXml
-                    $skipCategory = if ($skipText -match '(?i)pangloss not found|RealParserFactAttribute') { 'parser-absent' }
+                    $skipCategory = if ($skipText -match '(?i)pangloss not found|RealParserFactAttribute|RealParserTheoryAttribute') { 'parser-absent' }
                     elseif ($skipText -match '(?i)screen.?shot|walkthrough capture|MOTIF_(?:SCREENSHOTS|WALKTHROUGH)') { 'capture' }
                     elseif ($skipText -match '(?i)not available on (?:Windows|Linux|macOS)|only available on (?:Windows|Linux|macOS)|requires Administrator elevation') { 'platform' }
                     elseif ($skipText -match '(?i)No Python 3 interpreter|helper.*(?:missing|not found)|tool.*not installed') { 'harness' }

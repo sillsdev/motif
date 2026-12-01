@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "id convert",
+  "slug": "id-convert",
+  "title": "Convert ids",
+  "description": "Prints each id in both forms: the canonical id a Proposal names and the guid a project file stores. It needs no project, and every command that takes an object id accepts either form.",
+  "usage": [
+    "Usage: motif id convert \u003Cid\u003E... [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/id-convert/"
+}

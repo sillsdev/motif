@@ -36,7 +36,7 @@ Each is "A or B, I am choosing A"; the owner may override any.
 | D14 | Pairs | `pairs` output can be grouped by base, with `having` patterns, to find bases attested with both affixes. |
 | D15 | Residue | `residue: {against: stems|affixes|<file>}` strips known pieces and shows what is left. |
 | D16 | Why parsing fails | A `parse.failure` field once PanGloss reports it; a field, not a feature. |
-| D17 | Abugida scripts | An **orthography transform** in the segment file (inherent vowel, virama) so `phon` and `env` see consonants and vowels; plain regex keeps code points. |
+| D17 | Abugida scripts | No Query-side transform ([ADR 0037](0037-fieldworks-already-has-the-answer.md)). `phon` and `env` see the grammar's own segmentation, which reads the default vernacular writing system. An abugida project makes a phonemic writing system its default, as FieldWorks does (#399). Plain regex keeps code points. |
 | D18 | Generated contexts | `generated` defaults to rule-chosen test roots chosen by the `possible` analysis, plus attested neighbours when parses exist. Template walking is an opt-in audit (`--slots auto --depth 2`) labelled low confidence. Rules that reach past the edges (harmony) mark the result `complete: false`. |
 
 The plan's phase table fixes the order: P1 (this ADR and the first slice) is the AST, the `and`/`or`/`not` text

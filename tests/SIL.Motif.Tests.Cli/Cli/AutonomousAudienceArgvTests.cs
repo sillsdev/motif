@@ -48,6 +48,27 @@ public sealed class AutonomousAudienceArgvTests : IDisposable
     }
 
     [Fact]
+    public void ReopenProposalIsRefusedWithoutTheAutonomousSwitchAndDispatchesWithIt()
+    {
+        var refused = Run("reopen --proposal P-1 --project missing.fwdata --json", developer: false, autonomousEnvironment: null);
+        Assert.Equal(FailureEnvelope.ExitCodeFor(FailureReason.Refused), refused.ExitCode);
+        Assert.Contains("command.autonomous-required", refused.Error, StringComparison.Ordinal);
+
+        var usage = Run("reopen --autonomous", developer: false, autonomousEnvironment: null);
+        Assert.Equal(1, usage.ExitCode);
+        Assert.Contains("reopen --proposal <id> --project <fwdata> [--draft <name>]", usage.Error, StringComparison.Ordinal);
+
+        var noProposal = Run("reopen --project missing.fwdata --autonomous", developer: false, autonomousEnvironment: null);
+        Assert.Equal(1, noProposal.ExitCode);
+        Assert.Contains("reopen --proposal <id> --project <fwdata> [--draft <name>]", noProposal.Error, StringComparison.Ordinal);
+
+        var dispatched = Run("reopen --proposal P-1 --project missing.fwdata --draft mine --autonomous", developer: false,
+            autonomousEnvironment: null);
+        Assert.DoesNotContain("command.autonomous-required", dispatched.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain("reopen --proposal <id> --project", dispatched.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TheGlobalFlagDispatchesDiscardDraft()
     {
         var result = Run("discard-draft --autonomous", developer: false, autonomousEnvironment: null);

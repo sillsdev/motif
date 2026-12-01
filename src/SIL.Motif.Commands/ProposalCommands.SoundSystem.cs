@@ -182,7 +182,7 @@ public static partial class ProposalCommands
             return ComposeIntoDraft(database, project, request.DraftName, "RecordParsimonyDisposition",
                 (cache, proposalId) =>
                 {
-                    var input = RecordParsimonyDispositionDefinition.ToAuthored(intent);
+                    var input = ParsimonyDispositionAuthoring.ToAuthored(intent);
                     return (input, RecordParsimonyDispositionComposer.Build(cache, intent, proposalId));
                 });
         }
@@ -510,6 +510,8 @@ public static partial class ProposalCommands
             foreach (var kept in draft.Operations.Where(operation => operation.DependsOn.Any(bridged.ContainsKey)))
                 kept.DependsOn = BridgeDependencies(kept.DependsOn, bridged).ToList();
             IReadOnlyList<ComposeAdvisory> scratchAdvisories = [];
+            string? shadowedUnreadable = null;
+            var shadowedReport = advisories is null ? null : StoredShadowedReport(database, project, out shadowedUnreadable);
             var composed = ProjectReadCache.ReadSaved(project, (_, cache) =>
             {
                 if (retained.Any(operation => operation.DependsOn.Any(dependency =>
@@ -688,8 +690,11 @@ public static partial class ProposalCommands
                 if (expansionFailures.Count > 0) throw new ComposeStepFailures(expansionFailures);
                 // Assigned, not appended, so a retried read leaves one copy.
                 if (advisories is not null)
-                    scratchAdvisories = ScratchAdvisories(cache, steps,
-                        results.Select(result => (result.Input, result.Added)).ToArray());
+                {
+                    var composedResults = results.Select(result => (result.Input, result.Added)).ToArray();
+                    scratchAdvisories = [.. ScratchAdvisories(cache, steps, composedResults),
+                        .. ShadowedAlternateAdvisories(shadowedReport, shadowedUnreadable, steps, composedResults)];
+                }
                 writes.Complete();
                 return results;
             });
@@ -767,9 +772,20 @@ public static partial class ProposalCommands
             {
                 var operations = result.Added.Select(operation => new OperationSummary(
                     operation.OperationId.Value, operation.Kind, operation.EntityId?.Value)).ToArray();
-                return new ComposedOperationsResponse(draftName, step.Composer, operations,
-                    draft.Operations.Count, result.Related)
+                var related = result.Related?.Where(item => item.Kind is not (MergePhonemeComposer.NewlyMetRuleKind or MergePhonemeComposer.UncheckedRuleKind))
+                    .ToArray();
+                var newlyMet = result.Related?.Where(item => item.Kind == MergePhonemeComposer.NewlyMetRuleKind)
+                    .Select(item => new NewlyMetRule(item.Id, item.Name, item.Where ?? [])).ToArray();
+                var unchecked_ = result.Related?.Where(item => item.Kind == MergePhonemeComposer.UncheckedRuleKind)
+                    .Select(item => new UncheckedRule(item.Id, item.Name, item.Where?.FirstOrDefault() ?? "")).ToArray();
+                var listed = operations.Length > ComposedOperationsResponse.ListedOperationLimit
+                    ? operations[..ComposedOperationsResponse.ListedOperationLimit] : operations;
+                return new ComposedOperationsResponse(draftName, step.Composer, listed,
+                    draft.Operations.Count, related)
                 {
+                    OperationTotal = listed.Length < operations.Length ? operations.Length : null,
+                    NewlyMetRules = newlyMet is { Length: > 0 } ? newlyMet : null,
+                    UncheckedRules = unchecked_ is { Length: > 0 } ? unchecked_ : null,
                     CreatedObjects = CreatedObjectsForOperations(operations),
                 };
             }).ToArray());

@@ -162,11 +162,11 @@ public sealed class ReleaseSurfaceTests : IDisposable
             Assert.Contains(name, result.Error, StringComparison.Ordinal);
         foreach (var name in developerNames)
         {
-            // `reopen` and `reject` also have a Released `--proposal` form, so their Developer lines are matched whole.
+            // `reject` also has a Released `--proposal` form, so its Developer line is matched whole.
             var usagePrefix = name switch
             {
                 "apply" => "  apply <proposalId> ",
-                "reopen" or "reject" => "  " + name + " --project ",
+                "reject" => "  " + name + " --project ",
                 _ => "  " + name + " ",
             };
             var usageLine = result.Error.Split(Environment.NewLine)
@@ -288,7 +288,6 @@ public sealed class ReleaseSurfaceTests : IDisposable
             .GetParameters();
 
         Assert.DoesNotContain(parameters, parameter => parameter.Name == "proposalId");
-        Assert.Null(typeof(SIL.Motif.App.ViewModels.StatisticsViewModel).GetProperty("ProposalId"));
     }
 
     [Fact]

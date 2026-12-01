@@ -55,7 +55,7 @@ public sealed class ImportFamiliesToolTests(PristineProjectFixture pristine)
 
         public string Hash() => Convert.ToHexString(SHA256.HashData(System.IO.File.ReadAllBytes(Project)));
 
-        public async Task<(bool Error, string Text, JsonNode? Result)> Tool(string? draft = null, int? page = null, bool strict = false)
+        public async Task<(bool Error, string Text, JsonNode? Result)> Tool(string? draft = null, string? cursor = null, bool strict = false, int? limit = null)
         {
             var arguments = new Dictionary<string, JsonElement>
             {
@@ -63,11 +63,12 @@ public sealed class ImportFamiliesToolTests(PristineProjectFixture pristine)
                 ["file"] = JsonSerializer.SerializeToElement(File),
             };
             if (draft is not null) arguments["draft"] = JsonSerializer.SerializeToElement(draft);
-            if (page is not null) arguments["page"] = JsonSerializer.SerializeToElement(page.Value);
+            if (cursor is not null) arguments["cursor"] = JsonSerializer.SerializeToElement(cursor);
             if (strict) arguments["strict"] = JsonSerializer.SerializeToElement(true);
+            if (limit is not null) arguments["limit"] = JsonSerializer.SerializeToElement(limit);
             var context = new ServerContext(Project, "0.1.0",
                 new NoRunnerLauncher(new JobRunnerLaunchOptions(RunnerOptions.ResolveRoot(), null)),
-                new ActivityLog(null), _profile, TextWriter.Null, advancedAiModeEnabled: true);
+                new ActivityLog(), _profile, TextWriter.Null, advancedAiModeEnabled: true);
             var called = await MotifMcpServer.CallAsync(context, MotifMcpServer.Expose(_profile), "motif_import_record",
                 arguments, CancellationToken.None);
             var text = called.StructuredContent?.GetRawText() ?? "";
@@ -78,12 +79,13 @@ public sealed class ImportFamiliesToolTests(PristineProjectFixture pristine)
         public CliProcessResult Cli(params string[] arguments) =>
             CliInProcess.Run(RunnerOptions.ResolveRoot(), FakeParser.ExecutablePath, true, [.. arguments]);
 
-        public CliProcessResult Import(string? draft = null, int? page = null, bool strict = false)
+        public CliProcessResult Import(string? draft = null, string? cursor = null, bool strict = false, int? limit = null)
         {
             var arguments = new List<string> { "import", "--project", Project, "--file", File, "--json" };
             if (draft is not null) arguments.AddRange(["--draft", draft]);
-            if (page is not null) arguments.AddRange(["--page", page.Value.ToString()]);
+            if (cursor is not null) arguments.AddRange(["--cursor", cursor]);
             if (strict) arguments.Add("--strict");
+            if (limit is not null) arguments.AddRange(["--limit", limit.Value.ToString()]);
             return Cli([.. arguments]);
         }
     }
@@ -106,9 +108,9 @@ public sealed class ImportFamiliesToolTests(PristineProjectFixture pristine)
         using var scenario = new Scenario(pristine, item, item.Edit);
         var before = scenario.Hash();
 
-        var called = await scenario.Tool();
+        var called = await scenario.Tool(limit: 25);
         Assert.False(called.Error, called.Text);
-        var cli = scenario.Import();
+        var cli = scenario.Import(limit: 25);
         Assert.True(cli.ExitCode == 0, cli.Error + cli.Output);
         var cliNode = JsonNode.Parse(cli.Output)!;
         Assert.Equal("dryRun", called.Result!["mode"]!.GetValue<string>());
@@ -126,40 +128,47 @@ public sealed class ImportFamiliesToolTests(PristineProjectFixture pristine)
         using var scenario = new Scenario(pristine, null, EditAllAdditive);
         var before = scenario.Hash();
         var expected = Additive.Select(item => item.Kind).Order(StringComparer.Ordinal).ToArray();
-        var pages = (expected.Length + RecordImportPaging.PageSize - 1) / RecordImportPaging.PageSize;
+        const int PageLimit = 4;
+        var pages = (expected.Length + PageLimit - 1) / PageLimit;
         Assert.True(pages > 2, "the file must need more than two pages");
 
+        var summary = await scenario.Tool();
+        Assert.False(summary.Error, summary.Text);
+        Assert.Empty(summary.Result!["operations"]!.AsArray());
+        Assert.Null(summary.Result["changes"]);
+        Assert.NotEmpty(summary.Result["operationsByKind"]!["items"]!.AsArray());
         var seen = new List<string>();
+        string? cursor = summary.Result["nextCursor"]!.GetValue<string>();
         for (var page = 1; page <= pages; page++)
         {
-            var called = await scenario.Tool(page: page);
+            var called = await scenario.Tool(cursor: cursor, limit: PageLimit);
             Assert.False(called.Error, called.Text);
-            Assert.Equal(page, called.Result!["page"]!.GetValue<int>());
-            Assert.Equal(pages, called.Result["pageCount"]!.GetValue<int>());
+            Assert.Equal(page < pages, called.Result!["nextCursor"] is not null);
             Assert.Equal(expected.Length, called.Result["operationCount"]!.GetValue<int>());
             seen.AddRange(Kinds(called.Result));
-            var cli = scenario.Import(page: page);
+            var cli = scenario.Import(cursor: cursor, limit: PageLimit);
             Assert.True(cli.ExitCode == 0, cli.Error + cli.Output);
             Assert.True(JsonNode.DeepEquals(JsonNode.Parse(cli.Output), called.Result), cli.Output + "\n" + called.Text);
+            cursor = called.Result["nextCursor"]?.GetValue<string>();
         }
+        Assert.Null(cursor);
 
         Assert.Equal(expected, seen.Order(StringComparer.Ordinal).ToArray());
         Assert.Equal(before, scenario.Hash());
     }
 
     [Fact]
-    public async Task APagePastTheEndIsTheSameTypedRefusalAsTheCli()
+    public async Task AMalformedCursorIsTheSameTypedRefusalAsTheCli()
     {
         using var scenario = new Scenario(pristine, null, EditAllAdditive);
-        var past = (AdditiveCount + RecordImportPaging.PageSize - 1) / RecordImportPaging.PageSize + 1;
 
-        var called = await scenario.Tool(page: past);
-        var cli = scenario.Import(page: past);
+        var called = await scenario.Tool(cursor: "9");
+        var cli = scenario.Import(cursor: "9");
 
         Assert.True(called.Error, called.Text);
-        Assert.Contains(RefusalCodes.RecordImportInvalidPage, called.Text, StringComparison.Ordinal);
+        Assert.Contains(RefusalCodes.PagingInvalid, called.Text, StringComparison.Ordinal);
         Assert.NotEqual(0, cli.ExitCode);
-        Assert.Equal(RefusalCodes.RecordImportInvalidPage, ProjectionJson.Deserialize<FailureEnvelope>(cli.Error)!.Code);
+        Assert.Equal(RefusalCodes.PagingInvalid, ProjectionJson.Deserialize<FailureEnvelope>(cli.Error)!.Code);
     }
 
     [Fact]
@@ -195,13 +204,13 @@ public sealed class ImportFamiliesToolTests(PristineProjectFixture pristine)
         using var scenario = new Scenario(pristine, null, EditWrongList);
         var before = scenario.Hash();
 
-        var dry = await scenario.Tool();
+        var dry = await scenario.Tool(limit: 25);
         Assert.False(dry.Error, dry.Text);
         Assert.Equal(0, dry.Result!["operationCount"]!.GetValue<int>());
         Assert.Equal(1, dry.Result["refusalCount"]!.GetValue<int>());
         var code = dry.Result["refusals"]![0]!["code"]!.GetValue<string>();
         Assert.Equal(RefusalCodes.RecordImportChangeRefused, code);
-        var cli = scenario.Import();
+        var cli = scenario.Import(limit: 25);
         Assert.True(cli.ExitCode == 0, cli.Error + cli.Output);
         Assert.Equal(code, JsonNode.Parse(cli.Output)!["refusals"]![0]!["code"]!.GetValue<string>());
         Assert.Equal("refused", dry.Result["changes"]![0]!["status"]!.GetValue<string>());

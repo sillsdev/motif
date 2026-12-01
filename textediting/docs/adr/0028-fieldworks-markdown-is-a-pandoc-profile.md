@@ -14,8 +14,8 @@ editors can match it while every Markdown tool still opens the file as Markdown.
   deliberate change to the canonical form.
 - **Read lenient, write strict.** The reader accepts any spelling that Pandoc reads to the same structure. The writer
   writes only the canonical one. Non-canonical input is information, not an error.
-- **Parser version.** The library ships on Markdig.Signed 0.37.0. It moves to Markdig 1.x later, together with
-  libpalaso, and only if every fixture passes unchanged.
+- **Parser version.** The library ships on Markdig.Signed 1.4.0 (moved from 0.37.0 on 2026-11-30 with every fixture
+  unchanged; 1.x has no pipe-table size limit).
 - **Quoting is minimal.** An attribute value is bare when it holds only letters, digits and `- _ . : # /`. Otherwise
   it is in double quotes, with backslash-quote and double backslash as the only escapes, as in JSON.
 - **Links are project paths.** Every reference to a FieldWorks object is a Markdown link to the object's project path,

@@ -102,7 +102,7 @@ public static class HandoffCommand
         using var invoker = new PanGlossInvoker(parserPath);
         var assessor = new LazyPanGlossAssessor(() => new PanGlossAssessor(
             new StatsCacheStore(ownership, Path.ChangeExtension(Path.GetFullPath(request.ProjectPath), ".motif.db")), invoker));
-        return Run(request, managedRoot, assessor, invoker, onProgress, cancellationToken);
+        return Run(request, managedRoot, assessor, invoker, onProgress, cancellationToken, parserPath);
     }
 
     /// <summary>
@@ -112,7 +112,7 @@ public static class HandoffCommand
     /// </summary>
     internal static CommandOutcome<HandoffCommandResponse> Run(
         HandoffRequest request, string managedRoot, IAssessor assessor, IPanGlossInvoker invoker,
-        Action<AssessmentProgress>? onProgress, CancellationToken cancellationToken)
+        Action<AssessmentProgress>? onProgress, CancellationToken cancellationToken, string? parserPath = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(assessor);
@@ -320,7 +320,7 @@ public static class HandoffCommand
                     var assessOutcome = AssessCommand.RunAdmitted(
                         new AssessRequest(request.ProjectPath, request.Selection), managedRoot,
                         assessor, invoker, ForwardExceptComplete(onProgress),
-                        cancellationToken, parseLease!);
+                        cancellationToken, parseLease!, parserPath);
                     if (!assessOutcome.Succeeded)
                     {
                         // The person cancelled a Handoff, not an Assessment; the nested code must not leak out.
@@ -480,7 +480,7 @@ public static class HandoffCommand
                     var handoffMarkdown = HandoffWriter.BuildHandoffMarkdown(
                         request.Assess, sampleTextKey ?? "text", sampleWord, handoffTrace is not null,
                         request.SelectedTrace is not null, request.WarningScope, openRequests.Length > 0, timingNote);
-                    File.WriteAllText(Path.Combine(incoming, HandoffWriter.HandoffMarkdownFileName), handoffMarkdown);
+                    File.WriteAllText(Path.Combine(incoming, HandoffWriter.HandoffMarkdownFileName), OutputText.Nfc(handoffMarkdown));
 
                     return null;
                 }, includeTrace: handoffTrace is not null);

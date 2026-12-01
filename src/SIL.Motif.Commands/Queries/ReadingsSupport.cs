@@ -1,11 +1,9 @@
 using System.Collections.Concurrent;
-using SIL.LCModel;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Contract.Query.Readings;
 using SIL.Motif.Contract.Responses;
-using SIL.Motif.Host.Baselines;
 
 namespace SIL.Motif.Commands.Queries;
 
@@ -15,11 +13,15 @@ internal sealed class MorphCatalog
     private readonly Dictionary<string, (string Entry, string Kind, string? Gloss)> _byMsa;
     private readonly HashSet<string> _entries;
 
-    private MorphCatalog(Dictionary<string, (string, string, string?)> byMsa, HashSet<string> entries)
+    private MorphCatalog(Dictionary<string, (string, string, string?)> byMsa, HashSet<string> entries, LexiconForms? forms = null)
     {
         _byMsa = byMsa;
         _entries = entries;
+        Forms = forms;
     }
+
+    /// <summary>The project's forms, by which <c>root:</c>, <c>pfx:</c> and <c>sfx:</c> items name entries; null unless the load asked for them.</summary>
+    public LexiconForms? Forms { get; private init; }
 
     /// <summary>The number of analyses the catalog knows.</summary>
     public int Analyses => _byMsa.Count;
@@ -48,21 +50,15 @@ internal sealed class MorphCatalog
         return new MorphCatalog(map, entries);
     }
 
-    /// <summary>Reads every analysis of every entry of the project; an analysis belongs to exactly one entry, so the map is exact.</summary>
-    public static MorphCatalog FromProject(LcmCache cache) => From(
-        from entry in cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances()
-        from msa in entry.MorphoSyntaxAnalysesOC
-        select (msa.Guid.ToString("D"), entry.Guid.ToString("D"), KindOf(msa.ClassName), GlossOf(entry, msa)));
-
-    /// <summary>The gloss of the sense that uses the analysis, else of the first sense; null when none.</summary>
-    private static string? GlossOf(ILexEntry entry, IMoMorphSynAnalysis msa)
+    /// <summary>Reads the catalog by streaming the project file, with no LibLCM load; <paramref name="withForms"/> also reads the forms of the entries.</summary>
+    internal static MorphCatalog FromFwdata(string path, bool withForms)
     {
-        var sense = entry.SensesOS.FirstOrDefault(candidate => candidate.MorphoSyntaxAnalysisRA == msa) ?? entry.SensesOS.FirstOrDefault();
-        var text = sense?.Gloss?.BestAnalysisAlternative?.Text;
-        return string.IsNullOrWhiteSpace(text) || text == "***" ? null : text;
+        var lexicon = FwdataLexicon.Read(path, withForms);
+        var catalog = From(lexicon.Analyses.Select(row => (row.Msa, row.Entry, row.Kind, row.Gloss)));
+        return new MorphCatalog(catalog._byMsa, catalog._entries, lexicon.Forms);
     }
 
-    private static string KindOf(string className) => className switch
+    internal static string KindOf(string className) => className switch
     {
         "MoStemMsa" => MorphKinds.Stem,
         "MoDerivAffMsa" => MorphKinds.Derivational,
@@ -71,10 +67,10 @@ internal sealed class MorphCatalog
     };
 
     /// <summary>
-    /// Opens the project and reads its catalog. The project is the one named, else the grammar when it is a FieldWorks project file;
-    /// null when neither is, or the project cannot be opened.
+    /// Reads the catalog of the project named, else of the grammar when it is a FieldWorks project file, by streaming the file.
+    /// Null when neither is, or the project cannot be read.
     /// </summary>
-    public static MorphCatalog? TryLoad(string? projectPath, string? grammarPath, out string? failure, Action<LcmCache>? alsoRead = null)
+    public static MorphCatalog? Load(string? projectPath, string? grammarPath, out string? failure, bool withForms = false)
     {
         failure = null;
         var path = !string.IsNullOrWhiteSpace(projectPath) ? projectPath
@@ -82,15 +78,38 @@ internal sealed class MorphCatalog
         if (path is null) return null;
         try
         {
-            using var read = BaselineReadCache.Open(path);
-            alsoRead?.Invoke(read.Cache);
-            return FromProject(read.Cache);
+            return FromFwdata(path, withForms);
         }
         catch (Exception exception) when (exception is not (OperationCanceledException or QueryRefusalException))
         {
-            failure = $"The project '{path}' could not be opened to name the morphs' entries: {exception.Message}";
+            failure = $"The project '{path}' could not be read to name the morphs' entries: {exception.Message}";
             return null;
         }
+    }
+}
+
+/// <summary>
+/// One project read that the blocks of a single call share, so a refresh of many blocks streams the file once. It is a local of that call:
+/// nothing holds it afterwards, and a read made without the forms is made again when a later block asks for them.
+/// </summary>
+internal sealed class CatalogRead
+{
+    private MorphCatalog? _catalog;
+    private string? _path;
+    private bool _withForms;
+
+    /// <summary>How many times the file was actually read; a test counts them.</summary>
+    public int Loads { get; private set; }
+
+    /// <summary>The catalog of the project, as <see cref="MorphCatalog.Load"/> reads it, reusing this call's earlier read of the same file.</summary>
+    public MorphCatalog? Load(string? projectPath, string? grammarPath, out string? failure, bool withForms)
+    {
+        var path = !string.IsNullOrWhiteSpace(projectPath) ? projectPath : grammarPath;
+        if (_catalog is not null && string.Equals(path, _path, StringComparison.Ordinal) && (_withForms || !withForms)) { failure = null; return _catalog; }
+        var loaded = MorphCatalog.Load(projectPath, grammarPath, out failure, withForms);
+        Loads++;
+        if (loaded is not null) { _catalog = loaded; _path = path; _withForms = withForms; }
+        return loaded;
     }
 }
 

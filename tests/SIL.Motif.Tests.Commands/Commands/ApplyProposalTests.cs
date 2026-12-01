@@ -21,7 +21,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
-public sealed class ApplyProposalTests(PristineProjectFixture pristine)
+public sealed class ApplyProposalTests(PristineProjectFixture pristine, Xunit.Abstractions.ITestOutputHelper output)
 {
     private static readonly TimeSpan StepBound = TimeSpan.FromMinutes(5);
 
@@ -84,6 +84,10 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine)
         var applied = await Task.Run(() => PendingChangesWorkflow.Apply(
             new ApplyProposalRequest(path, pending.DraftId!, pending.Revision), parserPath: FakeParser.ExecutablePath)).WaitAsync(StepBound);
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
+        var evidence = applied.Value!.Receipt!.BeforeEvidence;
+        Assert.True(evidence?.Bound, evidence?.Reason);
+        Assert.Equal(1, evidence!.Words);
+        Assert.NotNull(evidence.AssessmentId);
         var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path));
         Assert.True(captured.Succeeded, captured.Refusal?.Message);
         using var database = ProjectMotifDatabase.Open(path);
@@ -102,6 +106,100 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine)
 
         Assert.True(before.Succeeded, before.Refusal?.Message);
         Assert.Equal([bound], before.Value!.AssessmentIds);
+    }
+
+    [Fact]
+    public async Task AppliedTrialledProposalReportsGrammarParityWithTheTrial()
+    {
+        var (path, pending) = await TriedPendingChange("parity-equal");
+        var applied = await Task.Run(() => PendingChangesWorkflow.Apply(
+            new ApplyProposalRequest(path, pending.DraftId!, pending.Revision), parserPath: FakeParser.ExecutablePath)).WaitAsync(StepBound);
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+        var parity = applied.Value!.Receipt!.Parity;
+        Assert.NotNull(parity);
+        Assert.True(parity!.Equal, parity.Reason);
+        Assert.Matches("^sha256:[0-9a-f]{64}$", parity.TrialGrammarDigest);
+        Assert.Equal(parity.TrialGrammarDigest, parity.AppliedGrammarDigest);
+        Assert.Null(parity.DifferingObjects);
+
+        var json = JsonSerializer.SerializeToElement(applied.Value.Receipt, SIL.Motif.Contract.MotifJson.CreateOptions())
+            .GetProperty("parity");
+        Assert.Equal(["trialGrammarDigest", "appliedGrammarDigest", "equal"],
+            json.EnumerateObject().Select(property => property.Name).ToArray());
+        Assert.True(json.GetProperty("equal").GetBoolean());
+    }
+
+    [Fact]
+    public async Task AGrammarThatDiffersFromTheTrialsReportsNotEqualAndNamesTheObjects()
+    {
+        var (path, pending) = await TriedPendingChange("parity-trial");
+        var (otherPath, _) = await NewPendingChange("parity-other");
+        using var database = ProjectMotifDatabase.Open(path);
+        var candidate = new AssessmentRepository(database).ListByProposal(CanonicalId.Parse(pending.DraftId!))
+            .Last(record => record.Invocation?.SourcePath is not null);
+        var other = candidate.Invocation! with
+        {
+            SourcePath = otherPath,
+            SourceBytesSha256 = "sha256:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(otherPath))),
+        };
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var parity = ProposalCommands.MeasureGrammarParity(other, path);
+        output.WriteLine($"parity measurement (saved reload + both digests + diff): {clock.ElapsedMilliseconds} ms");
+
+        Assert.False(parity.Equal);
+        Assert.NotNull(parity.TrialGrammarDigest);
+        Assert.NotEqual(parity.TrialGrammarDigest, parity.AppliedGrammarDigest);
+        Assert.NotEmpty(parity.DifferingObjects!);
+    }
+
+    [Fact]
+    public async Task ParityNamesWhyTheTrialsGrammarCouldNotBeMeasured()
+    {
+        var (path, pending) = await TriedPendingChange("parity-reasons");
+        using var database = ProjectMotifDatabase.Open(path);
+        var invocation = new AssessmentRepository(database).ListByProposal(CanonicalId.Parse(pending.DraftId!))
+            .Last(record => record.Invocation?.SourcePath is not null).Invocation!;
+
+        var none = ProposalCommands.MeasureGrammarParity(null, path);
+        Assert.False(none.Equal);
+        Assert.Null(none.TrialGrammarDigest);
+        Assert.Matches("^sha256:[0-9a-f]{64}$", none.AppliedGrammarDigest);
+        Assert.Contains("names no grammar file", none.Reason, StringComparison.Ordinal);
+
+        var changed = ProposalCommands.MeasureGrammarParity(
+            invocation with { SourceBytesSha256 = "sha256:" + new string('0', 64) }, path);
+        Assert.False(changed.Equal);
+        Assert.Contains("changed since it was parsed", changed.Reason, StringComparison.Ordinal);
+
+        var missing = ProposalCommands.MeasureGrammarParity(
+            invocation with { SourcePath = Path.Combine(Path.GetDirectoryName(path)!, "no-such-grammar.fwdata") }, path);
+        Assert.False(missing.Equal);
+        Assert.Null(missing.TrialGrammarDigest);
+        Assert.NotNull(missing.Reason);
+    }
+
+    [Fact]
+    public async Task AFailedBeforeEvidenceBindingDoesNotFailTheApplyAndIsReported()
+    {
+        var (path, pending) = await TriedPendingChange("bind-failure");
+        var previous = Environment.GetEnvironmentVariable("MOTIF_TEST_FAIL_BIND_FOR");
+        try
+        {
+            Environment.SetEnvironmentVariable("MOTIF_TEST_FAIL_BIND_FOR", path);
+            var applied = await Task.Run(() => PendingChangesWorkflow.Apply(
+                new ApplyProposalRequest(path, pending.DraftId!, pending.Revision), parserPath: FakeParser.ExecutablePath))
+                .WaitAsync(StepBound);
+
+            Assert.True(applied.Succeeded, applied.Refusal?.Message);
+            var report = applied.Value!.Receipt!.BeforeEvidence;
+            Assert.False(report!.Bound);
+            Assert.Contains("Injected before-evidence binding failure.", report.Reason, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("MOTIF_TEST_FAIL_BIND_FOR", previous);
+        }
     }
 
     [Trait("Quarantine", "#504")]

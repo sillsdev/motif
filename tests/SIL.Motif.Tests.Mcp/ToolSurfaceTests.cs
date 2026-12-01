@@ -29,7 +29,7 @@ public sealed class ToolSurfaceTests
         Assert.Contains("format fw-md", tool.Description, StringComparison.Ordinal);
         Assert.DoesNotContain("--format", tool.Description, StringComparison.Ordinal);
         Assert.DoesNotContain("--json", tool.Description, StringComparison.Ordinal);
-        Assert.Equal(["asOf", "expectedBaseline", "format", "id", "project"], tool.ArgumentNames.Order(StringComparer.Ordinal));
+        Assert.Equal(["as_of", "expected_baseline", "format", "id", "project"], tool.ArgumentNames.Order(StringComparer.Ordinal));
         var format = tool.InputSchema["properties"]!["format"]!;
         Assert.Equal(["json", "fw-md"], format["enum"]!.AsArray().Select(node => node!.GetValue<string>()));
         Assert.Equal("json", format["default"]!.GetValue<string>());
@@ -48,19 +48,19 @@ public sealed class ToolSurfaceTests
     }
 
     [Theory]
-    [InlineData("motif_edit_allomorph_form", new[] { "draft", "entry", "target", "writingSystem", "expectedForm", "newForm", "project" })]
-    [InlineData("motif_edit_citation_form", new[] { "draft", "target", "writingSystem", "expectedForm", "newForm", "project" })]
-    [InlineData("motif_edit_morph_type", new[] { "draft", "target", "morphType", "project" })]
-    [InlineData("motif_change_affix_kind", new[] { "draft", "msa", "kind", "toCategory", "slots", "project" })]
-    [InlineData("motif_edit_clitic_attachment", new[] { "draft", "target", "expectedCategories", "categories", "project" })]
-    [InlineData("motif_link_variant", new[] { "draft", "target", "component", "variantType", "project" })]
+    [InlineData("motif_edit_allomorph_form", new[] { "draft", "entry", "target", "writing_system", "expected_form", "new_form", "project" })]
+    [InlineData("motif_edit_citation_form", new[] { "draft", "target", "writing_system", "expected_form", "new_form", "project" })]
+    [InlineData("motif_edit_morph_type", new[] { "draft", "target", "morph_type", "project" })]
+    [InlineData("motif_change_affix_kind", new[] { "draft", "msa", "kind", "to_category", "slots", "project" })]
+    [InlineData("motif_edit_clitic_attachment", new[] { "draft", "target", "expected_categories", "categories", "project" })]
+    [InlineData("motif_link_variant", new[] { "draft", "target", "component", "variant_type", "project" })]
     [InlineData("motif_author_compound_rule", new[] { "draft", "kind", "name", "left", "right", "head", "result", "project" })]
-    [InlineData("motif_author_adhoc_prohibition", new[] { "draft", "kind", "first", "rest", "restAnyOf", "adjacency", "project" })]
+    [InlineData("motif_author_adhoc_prohibition", new[] { "draft", "kind", "first", "rest", "rest_any_of", "adjacency", "project" })]
     [InlineData("motif_edit_adhoc_prohibition_references", new[] { "draft", "target", "expected", "references", "project" })]
     [InlineData("motif_delete_adhoc_prohibition", new[] { "draft", "target", "expected", "project" })]
     [InlineData("motif_delete_affix_process", new[] { "draft", "entry", "form", "replacement", "project" })]
-    [InlineData("motif_make_variant_of", new[] { "draft", "entry", "component", "variantType", "hideMinorEntry", "project" })]
-    [InlineData("motif_make_variants_of", new[] { "draft", "variantType", "links", "onlyStubs", "project" })]
+    [InlineData("motif_make_variant_of", new[] { "draft", "entry", "component", "variant_type", "hide_minor_entry", "project" })]
+    [InlineData("motif_make_variants_of", new[] { "draft", "variant_type", "links", "only_stubs", "project" })]
     [InlineData("motif_merge_lexical_entries", new[] { "draft", "entry", "into", "project" })]
     [InlineData("motif_delete_empty_sense", new[] { "draft", "target", "entry", "project" })]
     public void VariantComposersHaveTypedDraftOnlyTools(string name, string[] arguments)
@@ -79,12 +79,13 @@ public sealed class ToolSurfaceTests
         Assert.Contains("does not stop the entry parsing", tool.Description, StringComparison.Ordinal);
         Assert.Contains("all parse a flagged entry", tool.Description, StringComparison.Ordinal);
         Assert.Contains("retype or delete it", tool.Description, StringComparison.Ordinal);
-        Assert.Equal(new[] { "draft", "target", "expectedDoNotParse", "doNotParse", "project" }.Order(StringComparer.Ordinal),
+        Assert.Equal(new[] { "draft", "target", "expected_do_not_parse", "do_not_parse", "project" }.Order(StringComparer.Ordinal),
             tool.ArgumentNames.Order(StringComparer.Ordinal));
     }
 
     private static readonly string[] BatchlessComposers =
-        ["retire-allomorph", "retire-redundant-zero-affix", "compose-record-parsimony-disposition"];
+        ["retire-allomorph", "retire-redundant-zero-affix", "compose-add-vernacular-writing-system",
+            "compose-set-default-vernacular", "compose-transduce-forms"];
 
     private static string[] AgentEligibleComposerVerbs() => CommandCatalog.All
         .Where(command => SIL.Motif.Commands.ProposalCommands.ComposerVerbs.Contains(command.Name))
@@ -99,9 +100,9 @@ public sealed class ToolSurfaceTests
             .Order(StringComparer.Ordinal).ToArray();
 
     [Fact]
-    public void TheMcpBatchOffersEveryComposerVerbTheCatalogOffersToAgentsExceptThreeNamedOnes()
+    public void TheMcpBatchOffersEveryComposerVerbTheCatalogOffersToAgentsExceptTwoNamedOnes()
     {
-        // The retiring batch keeps its published set; motif_compose offers the three it leaves out.
+        // The retiring batch keeps its published set; motif_compose offers the two it leaves out.
         foreach (var verb in BatchlessComposers)
         {
             Assert.Contains(verb, SIL.Motif.Commands.ProposalCommands.ComposerVerbs);
@@ -125,7 +126,6 @@ public sealed class ToolSurfaceTests
     [Theory]
     [InlineData("retire-allomorph", "format")]
     [InlineData("retire-redundant-zero-affix", "retirement")]
-    [InlineData("compose-record-parsimony-disposition", "subject")]
     public void AStepOfAHandWrittenToolComposerHasASchemaClosedDownToItsLeaves(string verb, string nested)
     {
         var compose = AgentTools.All.Single(tool => tool.Name == "motif_compose").InputSchema;
@@ -140,9 +140,6 @@ public sealed class ToolSurfaceTests
     [Theory]
     [InlineData("motif_retire_allomorph", new[] { "draft", "intent_json", "project" })]
     [InlineData("motif_retire_redundant_zero_affix", new[] { "draft", "intent_json", "project" })]
-    [InlineData("motif_record_parsimony_disposition", new[] { "draft", "recordTypeId", "measureId", "subject",
-        "disposition", "evidenceDigest", "evidenceContract", "subjectCaption", "measureCaption", "reason", "question",
-        "reportId", "project" })]
     public void TheHandWrittenToolsKeepTheirArguments(string name, string[] arguments)
     {
         var tool = AgentTools.All.Single(candidate => candidate.Name == name);
@@ -175,6 +172,7 @@ public sealed class ToolSurfaceTests
             "compose-add-exception-features",
             "compose-delete-environment",
             "compose-delete-exception-feature",
+            "compose-delete-inflection-class",
             "compose-delete-lexical-entry",
             "compose-delete-natural-class",
             "compose-delete-sense",
@@ -195,7 +193,8 @@ public sealed class ToolSurfaceTests
             "compose-retire-boundary-marker",
             "compose-set-stem-part-of-speech",
             "compose-tag-stems-by-query",
-            "generate",
+            "forms transduce",
+            "generate --batch",
             "hand-analysis check",
             "hypothesis neighbours",
             "hypothesis report",
@@ -210,7 +209,6 @@ public sealed class ToolSurfaceTests
             "store prune",
             "store relocate",
             "store restore",
-            "store upgrade",
             "wordform dispose",
             "wordform dispose --from-file",
             "wordform undispose",
@@ -235,9 +233,9 @@ public sealed class ToolSurfaceTests
                 "compose-retire-boundary-marker" or "compose-retire-affix-slot" or "compose-add-exception-features" or
                 "compose-merge-boundary-markers" or "compose-edit-text-notes" or
                 "compose-delete-environment" or "compose-edit-environment" or "compose-delete-exception-feature" or
-                "compose-delete-natural-class" or "compose-delete-text-segment-note" or
+                "compose-delete-natural-class" or "compose-delete-text-segment-note" or "compose-delete-inflection-class" or
                 "compose-tag-stems-by-query" or "compose-remove-exception-feature").ToArray();
-        Assert.Equal(24, numeralEditors.Length);
+        Assert.Equal(25, numeralEditors.Length);
         Assert.All(numeralEditors, command =>
         {
             Assert.Equal(CommandSurface.AdvancedAi, command.Surface);
@@ -249,8 +247,8 @@ public sealed class ToolSurfaceTests
         Assert.All(CommandCatalog.All.Except(numeralEditors).Where(command =>
             command.Name != "activity" && command.Name != "hand-analysis check" && command.Name != "query pairs" && command.Name != "query corpus forms" && command.Name != "query values" &&
             command.Name is not ("store backup" or "store restore") &&
-            command.Name != "project tag" && command.Name != "proposal trial" && command.Name != "generate" &&
-            command.Name != "store artifacts" && command.Name != "store prune" && command.Name != "store relocate" && command.Name != "store upgrade" &&
+            command.Name != "project tag" && command.Name != "proposal trial" && command.Name != "generate --batch" && command.Name != "forms transduce" &&
+            command.Name != "store artifacts" && command.Name != "store prune" && command.Name != "store relocate" &&
             command.Name is not ("wordform dispose" or "wordform dispose --from-file" or "wordform undispose" or "worker stop") &&
             command.Name is not ("hypothesis neighbours" or "hypothesis report" or "lexicon find" or "list hypotheses")), command =>
             Assert.True(command.ExposeAsAgentTool));
@@ -274,7 +272,7 @@ public sealed class ToolSurfaceTests
     public void SharedDescriptionsAndSchemasMatchTheProfileSnapshot(string profile)
     {
         var tools = MotifMcpServer.Expose(ToolProfile.Load(profile));
-        var listed = new JsonArray(tools.Select(tool =>
+        var listed = tools.Select(tool =>
         {
             var described = tool.Describe();
             return (JsonNode)new JsonObject
@@ -285,14 +283,16 @@ public sealed class ToolSurfaceTests
                 ["destructiveHint"] = described.Annotations.DestructiveHint,
                 ["idempotentHint"] = described.Annotations.IdempotentHint,
             };
-        }).ToArray()).ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n";
-        var path = GoldenPath(profile);
-        if (Environment.GetEnvironmentVariable("MOTIF_UPDATE_GOLDEN") == "1") File.WriteAllText(path, listed);
-        Assert.Equal(File.ReadAllText(path).ReplaceLineEndings("\n"), listed.ReplaceLineEndings("\n"));
+        }).ToList();
+        var expected = ToolsListGolden.Render(listed);
+        var actual = ToolsListGolden.Sync(profile, expected);
+        Assert.Equal(expected.Keys.Order(StringComparer.Ordinal), actual.Keys.Order(StringComparer.Ordinal));
+        Assert.Empty(expected.Where(file => actual[file.Key] != file.Value.ReplaceLineEndings("\n")).Select(file => file.Key));
     }
 
     [Theory]
     [InlineData("default")]
+    [InlineData("full")]
     [InlineData("phonology")]
     [InlineData("parsimony")]
     [InlineData("parsimony-experimental")]
@@ -304,7 +304,7 @@ public sealed class ToolSurfaceTests
             tool.Name != "motif_edit_lexical_note");
         Assert.DoesNotContain(tools, tool => tool.Tool.Requests.Contains(typeof(SIL.Motif.Commands.Requests.EditCommentRequest)));
         Assert.DoesNotContain(tools, tool => tool.Tool.Requests.Contains(typeof(SIL.Motif.Commands.Requests.DeleteCommentRequest)));
-        if (profile == "default")
+        if (profile == "full")
         {
             Assert.Contains(tools, tool => tool.Name == "motif_set_rationale");
             Assert.Contains(tools, tool => tool.Name == "motif_add_comment");
@@ -319,7 +319,6 @@ public sealed class ToolSurfaceTests
         var tools = MotifMcpServer.Expose(ToolProfile.Builtin);
         Assert.Contains(tools, tool => tool.Name == "motif_finalize_proposal");
         Assert.Contains(tools, tool => tool.Name == "motif_remove_operations");
-        Assert.Contains(tools, tool => tool.Name == "motif_assess");
         Assert.Contains(tools, tool => tool.Name == "motif_list_projects");
         Assert.DoesNotContain(tools, tool => tool.Name.Contains("finish", StringComparison.Ordinal));
     }
@@ -334,9 +333,9 @@ public sealed class ToolSurfaceTests
     }
 
     [Fact]
-    public void DefaultProfileOffersTypedToolsForBuildingALanguageGrammar()
+    public void FullProfileOffersTypedToolsForBuildingALanguageGrammar()
     {
-        var tools = MotifMcpServer.Expose(ToolProfile.Builtin);
+        var tools = MotifMcpServer.Expose(ToolProfile.Load("full"));
         var names = tools.Select(tool => tool.Name).ToHashSet(StringComparer.Ordinal);
 
         Assert.All(new[]
@@ -367,11 +366,11 @@ public sealed class ToolSurfaceTests
         Assert.Equal("object", entry.Tool.InputSchema["properties"]!["msa"]!["type"]!.GetValue<string>());
         var entryProperties = entry.Tool.InputSchema["properties"]!.AsObject();
         Assert.Contains("environments", entryProperties.Select(property => property.Key));
-        Assert.Contains("inflectionClasses", entryProperties.Select(property => property.Key));
+        Assert.Contains("inflection_classes", entryProperties.Select(property => property.Key));
         Assert.Equal("array", entryProperties["environments"]!["type"]!.GetValue<string>());
-        Assert.Equal("array", entryProperties["inflectionClasses"]!["type"]!.GetValue<string>());
+        Assert.Equal("array", entryProperties["inflection_classes"]!["type"]!.GetValue<string>());
         Assert.Equal("string", entryProperties["environments"]!["items"]!["type"]!.GetValue<string>());
-        Assert.Equal("string", entryProperties["inflectionClasses"]!["items"]!["type"]!.GetValue<string>());
+        Assert.Equal("string", entryProperties["inflection_classes"]!["items"]!["type"]!.GetValue<string>());
         Assert.DoesNotContain(entry.Tool.InputSchema["required"]!.AsArray(), value =>
             value!.GetValue<string>() is "environments" or "inflectionClasses");
 
@@ -379,14 +378,14 @@ public sealed class ToolSurfaceTests
         var alternateProperties = alternate["properties"]!.AsObject();
         Assert.Equal(new[]
         {
-            "draft", "entry", "form", "formWs", "morphType", "environments", "inflectionClasses", "placement", "project",
+            "draft", "entry", "form", "form_ws", "morph_type", "environments", "inflection_classes", "placement", "project",
         }, alternateProperties.Select(property => property.Key));
-        Assert.Equal(new[] { "draft", "entry", "form", "formWs", "morphType", "project" },
+        Assert.Equal(new[] { "draft", "entry", "form", "form_ws", "morph_type", "project" },
             alternate["required"]!.AsArray().Select(value => value!.GetValue<string>()));
         Assert.False(alternate["additionalProperties"]!.GetValue<bool>());
-        foreach (var field in new[] { "environments", "inflectionClasses", "placement" })
+        foreach (var field in new[] { "environments", "inflection_classes", "placement" })
             Assert.DoesNotContain(alternate["required"]!.AsArray(), value => value!.GetValue<string>() == field);
-        foreach (var field in new[] { "environments", "inflectionClasses" })
+        foreach (var field in new[] { "environments", "inflection_classes" })
         {
             Assert.Equal("array", alternateProperties[field]!["type"]!.GetValue<string>());
             Assert.Equal("string", alternateProperties[field]!["items"]!["type"]!.GetValue<string>());
@@ -486,7 +485,6 @@ public sealed class ToolSurfaceTests
             "compose-author-text",
             "compose-edit-analysis-decision",
         }.Order(StringComparer.Ordinal), verbs.Order(StringComparer.Ordinal));
-        Assert.DoesNotContain("compose-record-parsimony-disposition", verbs);
         Assert.DoesNotContain("retire-allomorph", verbs);
         Assert.DoesNotContain("retire-redundant-zero-affix", verbs);
         Assert.DoesNotContain("compose-retire-allomorph", verbs);
@@ -587,6 +585,7 @@ public sealed class ToolSurfaceTests
 
     [Theory]
     [InlineData("default")]
+    [InlineData("full")]
     [InlineData("lean")]
     [InlineData("phonology")]
     [InlineData("parsimony")]
@@ -603,14 +602,26 @@ public sealed class ToolSurfaceTests
     {
         var tool = AgentTools.All.Single(tool => tool.Name == "motif_stats");
         var context = new ServerContext("unused.fwdata", "1.0", new SIL.Motif.Commands.NoRunnerLauncher(
-            new SIL.Motif.Commands.JobRunnerLaunchOptions("root", null)), new ActivityLog(null), ToolProfile.Builtin, TextWriter.Null, advancedAiModeEnabled: true);
+            new SIL.Motif.Commands.JobRunnerLaunchOptions("root", null)), new ActivityLog(), ToolProfile.Builtin, TextWriter.Null, advancedAiModeEnabled: true);
         Assert.DoesNotContain(tool.InputSchema["required"]!.AsArray(), value => value!.GetValue<string>() == "assessmentId");
         var arguments = new JsonObject { ["output"] = "JsonRows",
-            ["forwardedArguments"] = new JsonArray("--format", "jsonl") };
+            ["forwarded_arguments"] = new JsonArray("--format", "jsonl") };
 
         var result = await tool.Run(context, new ToolArgs(arguments, tool.ArgumentNames), CancellationToken.None);
 
         Assert.Equal("stats.format-conflict", result.Refusal?.Code);
+    }
+
+    [Fact]
+    public void DefaultIsACoreSubsetAndDefaultWithFullCoversEveryRegisteredTool()
+    {
+        var registered = AgentTools.All.Select(tool => tool.Name).ToHashSet(StringComparer.Ordinal);
+        var defaultNames = MotifMcpServer.Expose(ToolProfile.Load("default")).Select(tool => tool.Name).ToHashSet(StringComparer.Ordinal);
+        var fullNames = MotifMcpServer.Expose(ToolProfile.Load("full")).Select(tool => tool.Name).ToHashSet(StringComparer.Ordinal);
+        Assert.InRange(defaultNames.Count, 15, 30);
+        Assert.True(defaultNames.IsSubsetOf(registered));
+        Assert.True(registered.IsSubsetOf(defaultNames.Union(fullNames)));
+        Assert.Contains("motif_find_composer", defaultNames);
     }
 
     [Fact]
@@ -627,9 +638,6 @@ public sealed class ToolSurfaceTests
             [new ToolSelection("motif_overview", "same", null, null), new ToolSelection("motif_word", "same", null, null)]);
         Assert.Throws<ProfileException>(() => MotifMcpServer.Expose(profile));
     }
-
-    private static string GoldenPath(string profile, [CallerFilePath] string source = "") =>
-        Path.Combine(Path.GetDirectoryName(source)!, "Golden", "tools-list." + profile + ".json");
 }
 
 [Collection(LcmCacheParallelCollections.Group3)]
@@ -722,9 +730,10 @@ public sealed class DetailedNaturalClassMemberToolTests(PristineProjectFixture p
 
         var defaultProfile = ToolProfile.Load("default");
         var context = new ServerContext(project.FwDataPath, "1.0",
-            new NoRunnerLauncher(new JobRunnerLaunchOptions(managedRoot, null)), new ActivityLog(null),
+            new NoRunnerLauncher(new JobRunnerLaunchOptions(managedRoot, null)), new ActivityLog(),
             defaultProfile, TextWriter.Null, advancedAiModeEnabled: true);
         var grammarTools = MotifMcpServer.Expose(defaultProfile);
+        var fullTools = MotifMcpServer.Expose(ToolProfile.Load("full"));
         var grammar = await MotifMcpServer.CallAsync(context, grammarTools, "motif_grammar",
             Arguments(("project", project.FwDataPath), ("kind", "natural_classes"), ("detail", "detailed")), CancellationToken.None);
 
@@ -760,7 +769,7 @@ public sealed class DetailedNaturalClassMemberToolTests(PristineProjectFixture p
 
         var experimental = ToolProfile.Load("parsimony-experimental");
         var editContext = new ServerContext(project.FwDataPath, "1.0",
-            new NoRunnerLauncher(new JobRunnerLaunchOptions(managedRoot, null)), new ActivityLog(null),
+            new NoRunnerLauncher(new JobRunnerLaunchOptions(managedRoot, null)), new ActivityLog(),
             experimental, TextWriter.Null, advancedAiModeEnabled: true);
         var experimentalTools = MotifMcpServer.Expose(experimental);
         var started = await MotifMcpServer.CallAsync(editContext, experimentalTools, "motif_start_proposal",
@@ -770,7 +779,7 @@ public sealed class DetailedNaturalClassMemberToolTests(PristineProjectFixture p
         var edited = await MotifMcpServer.CallAsync(editContext, experimentalTools, "motif_edit_natural_class",
             Arguments(("project", project.FwDataPath), ("draft", "member-id-edit"),
                 ("target", naturalClass.GetProperty("id").GetString()!),
-                ("expectedMembers", memberIds), ("members", new[] { memberId })), CancellationToken.None);
+                ("expected_members", memberIds), ("members", new[] { memberId })), CancellationToken.None);
 
         Assert.False(edited.IsError ?? false, edited.StructuredContent?.GetRawText());
         Assert.True(edited.StructuredContent!.Value.GetProperty("ok").GetBoolean(),
@@ -779,7 +788,7 @@ public sealed class DetailedNaturalClassMemberToolTests(PristineProjectFixture p
 
         var missing = await MotifMcpServer.CallAsync(editContext, experimentalTools, "motif_edit_natural_class",
             Arguments(("project", project.FwDataPath), ("draft", "member-id-edit"), ("target", "nasa"),
-                ("expectedMembers", memberIds), ("members", new[] { memberId })), CancellationToken.None);
+                ("expected_members", memberIds), ("members", new[] { memberId })), CancellationToken.None);
         Assert.True(missing.IsError);
         var failure = missing.StructuredContent!.Value;
         Assert.False(failure.GetProperty("ok").GetBoolean());
@@ -788,7 +797,7 @@ public sealed class DetailedNaturalClassMemberToolTests(PristineProjectFixture p
 
         var namedEdit = await MotifMcpServer.CallAsync(editContext, experimentalTools, "motif_edit_natural_class",
             Arguments(("project", project.FwDataPath), ("draft", "member-id-edit"), ("target", "n"),
-                ("expectedMembers", memberIds), ("members", new[] { memberId })), CancellationToken.None);
+                ("expected_members", memberIds), ("members", new[] { memberId })), CancellationToken.None);
         Assert.False(namedEdit.IsError ?? false, namedEdit.StructuredContent?.GetRawText());
         Assert.Equal(1, namedEdit.StructuredContent!.Value.GetProperty("result").GetProperty("operationCount").GetInt32());
 
@@ -797,7 +806,7 @@ public sealed class DetailedNaturalClassMemberToolTests(PristineProjectFixture p
                 ("rationale", "Check explicit sound references.")), CancellationToken.None);
         Assert.False(start.IsError ?? false, start.StructuredContent?.GetRawText());
         async Task<ModelContextProtocol.Protocol.CallToolResult> AddEnvironment(string reference, string name) =>
-            await MotifMcpServer.CallAsync(context, grammarTools, "motif_add_environment",
+            await MotifMcpServer.CallAsync(context, fullTools, "motif_add_environment",
                 Arguments(("project", project.FwDataPath), ("draft", "named-references"), ("name", name),
                     ("left", new[] { new { naturalClass = reference } }), ("right", Array.Empty<object>())), CancellationToken.None);
         var missingClass = await AddEnvironment("absent", "missing class");
@@ -813,7 +822,7 @@ public sealed class DetailedNaturalClassMemberToolTests(PristineProjectFixture p
         Assert.False((await AddEnvironment("N", "named class")).IsError ?? false);
         Assert.False((await AddEnvironment(CanonicalId.FromGuid(naturalClassGuid).Value, "identified class")).IsError ?? false);
 
-        var replacement = await MotifMcpServer.CallAsync(context, grammarTools, "motif_add_natural_class",
+        var replacement = await MotifMcpServer.CallAsync(context, fullTools, "motif_add_natural_class",
             Arguments(("project", project.FwDataPath), ("draft", "named-references"), ("name", "replacement nasals"),
                 ("abbreviation", "RN"), ("members", new[] { memberId })), CancellationToken.None);
         Assert.False(replacement.IsError ?? false, replacement.StructuredContent?.GetRawText());
@@ -824,9 +833,9 @@ public sealed class DetailedNaturalClassMemberToolTests(PristineProjectFixture p
         async Task<ModelContextProtocol.Protocol.CallToolResult> Relink(string target) =>
             await MotifMcpServer.CallAsync(editContext, experimentalTools, "motif_relink_natural_class",
                 Arguments(("project", project.FwDataPath), ("draft", "named-references"), ("source", "N"),
-                    ("replacement", "replacement nasals"), ("replacementCreationOperation", creation.GetProperty("operationId").GetString()),
+                    ("replacement", "replacement nasals"), ("replacement_creation_operation", creation.GetProperty("operationId").GetString()),
                     ("environments", new[] { new { target, expectedLeft = new[] { new { naturalClass = "N" } }, expectedRight = Array.Empty<object>() } }),
-                    ("ruleContexts", Array.Empty<string>())), CancellationToken.None);
+                    ("rule_contexts", Array.Empty<string>())), CancellationToken.None);
         var missingEnvironment = await Relink("absent");
         Assert.True(missingEnvironment.IsError);
         Assert.Equal("draft.invalid", missingEnvironment.StructuredContent!.Value.GetProperty("code").GetString());

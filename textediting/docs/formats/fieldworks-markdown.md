@@ -247,6 +247,11 @@ are the only escapes. A `}`, a space or an `=` inside quotes is text.
 
 - The writer leaves out `custom-style=` for the `Hyperlink` style on a link, because a link implies it. `.nostyle` marks a link with no
   character style.
+- A host may name a character style for code spans (`MarkdownStyleNames.Code`, null by default). Then `` `x` `` is a run of that style in the
+  default analysis writing system, with the content literal (`_`, `*` and `[` need no escape, and a longer fence holds a backtick). The writer
+  writes a run with only that style as a code span when its text reads back the same inside backticks (no space or backtick at either end, no
+  double space, no control or invisible character, no `|` in a table); any other run of the style keeps `[x]{custom-style=...}`. With no code
+  style a code span is `fwmd.syntax.unsupported-markup`; escape the backtick as `` \` ``.
 - The paragraph styles of the block syntax default to the names a new FieldWorks project has (`MarkdownStyleNames`):
 
 | Markdown | Paragraph style |
@@ -488,8 +493,9 @@ White space and line breaks:
 - A character that draws nothing but changes how text breaks, joins or runs is a numeric reference, so that a person or an agent editing the
   text can see it: zero-width space `&#x200B;`, zero-width non-joiner `&#x200C;` and joiner `&#x200D;`, word joiner `&#x2060;`, soft hyphen
   `&#xAD;`, the marks LRM `&#x200E;`, RLM `&#x200F;` and ALM `&#x61C;`, the bidi embeddings, overrides and isolates (U+202A–U+202E,
-  U+2066–U+2069), the invisible operators (U+2061–U+2064), the Mongolian vowel separator `&#x180E;` and the combining grapheme joiner
-  `&#x34F;`. A zero-width joiner between two emoji (a family or a profession emoji) stays literal. Variation selectors stay literal: they
+  U+2066–U+2069), the invisible operators (U+2061–U+2064), the deprecated format characters (U+206A–U+206F), the interlinear annotation marks
+  (U+FFF9–U+FFFB), the Khmer inherent vowels (U+17B4, U+17B5), the Hangul fillers (U+115F, U+1160, U+3164, U+FFA0), the Mongolian vowel separator `&#x180E;` and the combining grapheme joiner `&#x34F;`. In a quoted attribute value these and the
+  no-break space are numeric references too, with no emoji exception. A zero-width joiner between two emoji (a family or a profession emoji) stays literal. Variation selectors stay literal: they
   follow a visible character. The reader takes either spelling.
 - U+FFFC outside an object run is `&#xFFFC;`.
 - A hard line break (U+2028) is `\` at the end of the line. At the start or end of a paragraph, or next to another, it is `&#x2028;`.
@@ -518,9 +524,9 @@ line.
 |---|---|
 | Headings | Three levels. A deeper one is `fwmd.heading.too-deep`. |
 | Nesting | Markdig's depth limit. Deeper text is one `fwmd.syntax.too-deep` finding, and its lines are kept as plain text. |
-| Table size | Markdig reads a pipe table only while rows × (columns + 1) stays under about 10,200. A bigger table is `fwmd.syntax.too-deep` on read, and divs on write. |
+| Table size | None. Markdig 1.x reads a pipe table of any size. |
 | Homograph numbers | 1 to 999. |
-| Slow inputs | A few inputs are slow in Markdig itself: tens of thousands of `[a](`, a table of about 4,000 rows, a list nested a thousand deep. A host that reads untrusted text should bound its size. |
+| Slow inputs | A few inputs are slow in Markdig itself: tens of thousands of `[a](`, a list nested a thousand deep. A host that reads untrusted text should bound its size. |
 | Writer | `ToMarkdown` throws `MarkdownWriteException` when a paragraph cannot be written so that it reads back the same. For text this should not happen; the usual cause is a host's `IObjectMapper` that does not invert itself. |
 
 ## Unsupported Pandoc constructs
@@ -528,7 +534,7 @@ line.
 Pandoc reads these, and FieldWorks text has no counterpart. Each is `fwmd.syntax.unsupported-markup`. Where an escape keeps the text,
 the finding's fix is that escape.
 
-- Raw HTML, code spans, thematic breaks (`***`) and link reference definitions.
+- Raw HTML, thematic breaks (`***`) and link reference definitions. A code span is also refused unless the host names a code style (below).
 - Nested lists, and a div inside a div.
 - Math (`$x$`), citations (`@doe`), inline notes (`^[note]`), strikeout (`~~x~~`) and an empty subscript (`~~`).
 - Heading attributes (`# Title {#id}`).
@@ -552,8 +558,7 @@ pandoc -f markdown-smart-implicit_figures-implicit_header_references-task_lists
   same paragraphs. CI pins the Pandoc version. Locally the test skips when Pandoc is missing.
 - Pandoc constructs the format uses: YAML metadata, bracketed spans with attributes, links and images with attributes, fenced divs,
   `custom-style`, headings, lists, block quotes and pipe tables. Pandoc's `^x^` and `~x~` are read, not written.
-- The library itself reads with Markdig.Signed 0.37.0 and a notation extension of its own. It moves to Markdig 1.x only if every
-  fixture passes unchanged (ADR 0028).
+- The library itself reads with Markdig.Signed 1.4.0 and a notation extension of its own.
 
 ## For integrators
 

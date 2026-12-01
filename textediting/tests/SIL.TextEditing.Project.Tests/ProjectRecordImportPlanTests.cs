@@ -1205,6 +1205,106 @@ namespace SIL.TextEditing.Project.Tests
             Assert.DoesNotContain(inFile.ChangeSet.Refusals, r => r.Kind == RecordRefusalKind.UnknownReference);
         }
 
+        static RecordAlternatives LinkText(string target) =>
+            new RecordAlternatives().Add("en", new RecordScalar("see [x](/objects/" + target + "){.nostyle guid=" + target + "}"));
+
+        static (ProjectRecordImporter Importer, RecordFileRead Read, IReadOnlyDictionary<Guid, string> Made) GuessedRead(ProjectRecordExporter exporter, string text)
+        {
+            var importer = new ProjectRecordImporter(exporter) { Batch = new RecordBatch(new Dictionary<Guid, string>(), new Dictionary<Guid, string>()) };
+            var read = importer.Read(text, guessOwn: true);
+            return (importer, read, importer.NewObjects(read));
+        }
+
+        [Fact]
+        public void AGuessedReadOfALinkToTheFilesOwnNewEntryDoesNotHoldBecauseTheToolWasAsked()
+        {
+            using var fixture = new ProjectFixture();
+            var w = Build(fixture);
+            var exporter = LexiconExporter(fixture);
+            var root = Guid.NewGuid();
+            var text = CreateFile(exporter, w, root, d => SenseAt(d, 0)["definition"] = LinkText(root.ToString("D")));
+
+            var (_, read, made) = GuessedRead(exporter, text);
+
+            Assert.Equal("LexEntry", made[root]);
+            Assert.False(read.MissedBatch);
+            Assert.False(read.Holds(made));
+        }
+
+        [Fact]
+        public void AGuessedReadOfALinkToAGuidTheFileDoesNotCreateDoesNotHold()
+        {
+            using var fixture = new ProjectFixture();
+            var w = Build(fixture);
+            var exporter = LexiconExporter(fixture);
+            var elsewhere = Guid.NewGuid();
+            var text = CreateFile(exporter, w, null, d => SenseAt(d, 0)["definition"] = LinkText(elsewhere.ToString("D")));
+
+            var (_, read, made) = GuessedRead(exporter, text);
+
+            Assert.DoesNotContain(elsewhere, made.Keys);
+            Assert.False(read.Holds(made));
+        }
+
+        [Fact]
+        public void AReadWithNoGuessOfALinkToAnObjectNeitherTheProjectNorTheBatchHasMissesTheBatch()
+        {
+            using var fixture = new ProjectFixture();
+            var w = Build(fixture);
+            var exporter = LexiconExporter(fixture);
+            var root = Guid.NewGuid();
+            var text = CreateFile(exporter, w, root, d => SenseAt(d, 0)["definition"] = LinkText(root.ToString("D")));
+            var importer = new ProjectRecordImporter(exporter) { Batch = new RecordBatch(new Dictionary<Guid, string>(), new Dictionary<Guid, string>()) };
+
+            Assert.True(importer.Read(text).MissedBatch);
+
+            importer.Batch = new RecordBatch(new Dictionary<Guid, string> { [root] = "LexEntry" }, new Dictionary<Guid, string>());
+            Assert.False(importer.Read(text).MissedBatch);
+        }
+
+        [Fact]
+        public void AGuessedReadThatHoldsPlansAsTheFileReadAgainWithTheCompleteBatch()
+        {
+            using var fixture = new ProjectFixture();
+            var w = Build(fixture);
+            var exporter = LexiconExporter(fixture);
+            var sibling = Guid.NewGuid();
+            var text = CreateFile(exporter, w, null, d =>
+            {
+                ((RecordList)d.Data["senses"]!).Add(new RecordObject { Class = "LexSense", Guid = sibling }.Set("gloss", new RecordAlternatives().Add("en", new RecordScalar("x"))));
+                SenseAt(d, 0)["definition"] = LinkText(sibling.ToString("D"));
+            });
+
+            var (importer, read, made) = GuessedRead(exporter, text);
+            Assert.False(read.MissedBatch);
+            Assert.True(read.Holds(made));
+            var once = importer.Plan(read);
+            importer.Batch = new RecordBatch(made, new Dictionary<Guid, string>());
+            var again = importer.Plan(text);
+
+            Assert.Equal(again.ChangeSet.Changes.Count, once.ChangeSet.Changes.Count);
+            Assert.Equal(again.ChangeSet.Refusals.Select(r => r.Reason), once.ChangeSet.Refusals.Select(r => r.Reason));
+            Assert.Equal(again.BatchTargets, once.BatchTargets);
+            Assert.Equal(again.Diagnostics.Select(x => x.Id + x.Message), once.Diagnostics.Select(x => x.Id + x.Message));
+        }
+
+        [Fact]
+        public void AReferenceToAnObjectAnotherFileOfTheBatchRemovesIsRefusedAsDangling()
+        {
+            using var fixture = new ProjectFixture();
+            var w = Build(fixture);
+            var exporter = LexiconExporter(fixture);
+            var text = CreateFile(exporter, w, null, d =>
+                Obj(d.Data["lexeme-form"])["morph-type"] = new RecordScalar(Link(w.OtherMorphType, "type")));
+            var alone = Plan(exporter, text);
+            Assert.DoesNotContain(alone.ChangeSet.Refusals, r => r.Kind == RecordRefusalKind.ReferenceToDeleted);
+
+            var removed = new Dictionary<Guid, string> { [w.OtherMorphType.Guid] = "other.md" };
+            var importer = new ProjectRecordImporter(exporter) { Batch = new RecordBatch(new Dictionary<Guid, string>(), removed) };
+            var refusal = Assert.Single(importer.Plan(text).ChangeSet.Refusals, r => r.Kind == RecordRefusalKind.ReferenceToDeleted);
+            Assert.Contains("other.md", refusal.Reason, StringComparison.Ordinal);
+        }
+
         [Fact]
         public void AListItemOrAPhonologicalRuleCannotBeCreatedFromAFile()
         {

@@ -245,6 +245,10 @@ public sealed record ReportView(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? HeldWords { get; init; }
 
+    /// <summary>Attested words that gained a competing reading and were declared with <c>--expect-gold-doubled</c>, as word, TAB, reason; they do not hold the report.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? HeldWaivedWords { get; init; }
+
     /// <summary>Every stopped case, retained independently of the optional detail index.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<TrialStoppedWord>? StoppedWords { get; init; }
@@ -499,6 +503,13 @@ public sealed record ReviewSummary(
     /// <summary>The same-shape rule-attempt check over the variants the Proposal adds; absent from older reports.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public RuleAttemptSummary? RuleAttempts { get; init; }
+
+    /// <summary>
+    /// PanGloss's shadowed alternates in the post-Proposal grammar, definite and maybe; absent when the grammar check did not
+    /// run, and carrying a limitation when the installed PanGloss cannot report them. Advisory.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SIL.Motif.Contract.Responses.ShadowedAlternatesReport? ShadowedAlternates { get; init; }
 
     /// <summary>The advisory Guide check of the post-Proposal project (ADR 0005); absent when it could not run.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

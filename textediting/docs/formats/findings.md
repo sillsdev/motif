@@ -39,7 +39,7 @@ makes a placed finding for any other check a host runs.
 | `fwmd.syntax.duplicate-attribute` | error | A key appears twice, two keys set one property, or `.v` and `ws=` both name a writing system. Fixtures: `02-attributes.json` "a repeated key is an error", ".v and ws together name two writing systems". | Keep one. |
 | `fwmd.syntax.malformed-attribute` | error | An attribute block or a value that breaks the grammar; also bad front matter in a plain FieldWorks Markdown file. [Details](#malformed-attribute-in-detail). Fixture: `02-attributes.json` "a value that does not fit its key is malformed". | Write what the key takes (the message says which). |
 | `fwmd.syntax.unsupported-markup` | error | Pandoc reads a construct that FieldWorks text has no counterpart for. [Details](#unsupported-markup-in-detail). Fixture: `11-hardening.json` "math between dollar signs is a finding, because Pandoc reads it and the notation has none". | The fix escapes it (`\$x\$`, `\@`, `a\. palit`), where an escape keeps the text. |
-| `fwmd.syntax.too-deep` | error | A block, line or table is nested too deeply or is too large for the parser (Markdig's limit). One finding; the lines are kept as plain text. Fixture: `08-checks.json` "text nested deeper than the reader allows is one finding and its lines are kept as text". | Flatten the nesting or split the table. |
+| `fwmd.syntax.too-deep` | error | A block, line or table is nested too deeply for the parser (Markdig's limit). One finding; the lines are kept as plain text. Fixture: `08-checks.json` "text nested deeper than the reader allows is one finding and its lines are kept as text". | Flatten the nesting. |
 | `fwmd.text.unnormalizable` | warning | A Unicode noncharacter or lone surrogate is preserved, but normalization or another text processor may reject it. This includes numeric character references and noncharacters percent-encoded in project paths. Fixture: `12-unicode.json` "a Unicode noncharacter is kept and reported". | Replace the value if it was unintended. |
 | `fwmd.version.unsupported` | error | The front matter says `fwmd:` with a version newer than 1. Nothing else is read. Fixture: `06-front-matter.json` "a newer version is refused with a finding and nothing is read". | Read the file with a newer library. |
 | `fwmd.prop.unknown-number` | warning | A `pN` or `sN` key whose number is not a FieldWorks text property. The value is kept as written. Fixture: `02-attributes.json` "a property number that is not known is kept with a warning". | Check the number. Nothing to do if it is meant. |
@@ -62,7 +62,7 @@ indentation is malformed, because Pandoc refuses it".
 
 ### Unsupported markup in detail
 
-`fwmd.syntax.unsupported-markup` covers raw HTML, a code span, a thematic break, a reference definition, a nested list, a div in a div,
+`fwmd.syntax.unsupported-markup` covers raw HTML, a code span (when the host names no code style), a thematic break, a reference definition, a nested list, a div in a div,
 an unescaped block marker in a styled div, math, a citation, an inline note, strikeout, heading attributes, fancy list markers, line
 blocks, grid tables, definition lines, a table caption, a `:::` line straight after a paragraph line (the fix adds a blank line), a
 `[]{.empty}` that is not the whole paragraph, and a pipe table when the host names no table styles. Raw HTML, code and a thematic break

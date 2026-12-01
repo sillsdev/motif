@@ -37,11 +37,55 @@ namespace SIL.TextEditing.Project
 
         public ProjectPathResolver(LcmCache cache) => _cache = cache ?? throw new ArgumentNullException(nameof(cache));
 
+        /// <summary>The objects other files of the same batch create. A link to one is a link to an object that will exist, so it is never taken for a missing one; it has the <c>/objects</c> path.</summary>
+        public RecordBatch? Batch { get; set; }
+
+        bool InBatch(Guid guid)
+        {
+            if (Batch != null && Batch.NewObjects.ContainsKey(guid)) return true;
+            if (_guess == null || !_guess.Contains(guid)) return false;
+            _guessUsed.Add(guid);
+            return true;
+        }
+
+        HashSet<Guid>? _guess;
+        readonly HashSet<Guid> _guessUsed = new HashSet<Guid>();
+        readonly HashSet<Guid> _guessToolAsked = new HashSet<Guid>();
+
+        /// <summary>Objects a file read before its batch is known may create, taken as the batch's own while it is read. Null stops guessing.</summary>
+        internal void SetGuess(HashSet<Guid>? guess) => _guess = guess;
+
+        /// <summary>The guessed objects the links read since <see cref="ClearLinked"/> named.</summary>
+        internal IReadOnlyCollection<Guid> GuessUsed => _guessUsed;
+
+        /// <summary>The guessed objects whose tool a link asked for; a guess gives them no class, so none is a lexical entry.</summary>
+        internal IReadOnlyCollection<Guid> GuessToolAsked => _guessToolAsked;
+
+        readonly HashSet<Guid> _linkedBatch = new HashSet<Guid>();
+
+        /// <summary>The batch objects links read through this resolver have named since <see cref="ClearLinked"/>.</summary>
+        internal IReadOnlyCollection<Guid> LinkedBatchObjects => _linkedBatch;
+
+        int _batchMisses;
+
+        /// <summary>How many times, since <see cref="ClearLinked"/>, a lookup named an object that was neither in the project nor in the batch. A batch that knew more objects could have answered it differently.</summary>
+        internal int BatchMisses => _batchMisses;
+
+        internal void ClearLinked() { _linkedBatch.Clear(); _batchMisses = 0; _guessUsed.Clear(); _guessToolAsked.Clear(); }
+
+        internal void AddLinked(IEnumerable<Guid> guids) => _linkedBatch.UnionWith(guids);
+
         public Guid? Resolve(ProjectPath path, out IReadOnlyList<Guid> candidates)
         {
             if (path == null) throw new ArgumentNullException(nameof(path));
             candidates = Array.Empty<Guid>();
-            if (path.ObjectGuid is Guid known) return Exists(known) ? known : (Guid?)null;
+            if (path.ObjectGuid is Guid known)
+            {
+                if (Exists(known)) return known;
+                if (!InBatch(known)) { _batchMisses++; return null; }
+                _linkedBatch.Add(known);
+                return known;
+            }
             var matches = Matches(path);
             if (matches.Count == 1) return matches[0];
             candidates = matches;
@@ -50,7 +94,12 @@ namespace SIL.TextEditing.Project
 
         public ProjectPath? PathOf(Guid guid)
         {
-            if (!_cache.ServiceLocator.ObjectRepository.TryGetObject(guid, out var item)) return null;
+            if (!_cache.ServiceLocator.ObjectRepository.TryGetObject(guid, out var item))
+            {
+                if (!InBatch(guid)) { _batchMisses++; return null; }
+                _linkedBatch.Add(guid);
+                return ProjectPath.ForObject(guid);
+            }
             switch (item)
             {
                 case ILexEntry entry:
@@ -81,8 +130,14 @@ namespace SIL.TextEditing.Project
             }
         }
 
-        public string? ToolOf(Guid guid) =>
-            _cache.ServiceLocator.ObjectRepository.TryGetObject(guid, out var item) && item is ILexEntry ? "lexiconEdit" : null;
+        public string? ToolOf(Guid guid)
+        {
+            if (_cache.ServiceLocator.ObjectRepository.TryGetObject(guid, out var item)) return item is ILexEntry ? "lexiconEdit" : null;
+            if (Batch != null && Batch.NewObjects.TryGetValue(guid, out var batchClass)) return batchClass == "LexEntry" ? "lexiconEdit" : null;
+            if (_guess != null && _guess.Contains(guid)) { _guessUsed.Add(guid); _guessToolAsked.Add(guid); return null; }
+            _batchMisses++;
+            return null;
+        }
 
         /// <summary>What the object is, or null when the project has no such object.</summary>
         public ProjectObjectDescription? Describe(Guid guid)

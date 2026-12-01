@@ -17,6 +17,13 @@ public sealed record AssessCommandResponse(
     public string InvocationId { get; init; } = string.Empty;
     /// <summary>The complete caller request and resolved Selection provenance for this result.</summary>
     public SelectionDescriptor? SelectionDescriptor { get; init; }
+    /// <summary>The population this run measured: its name, word count and source, as a Trial reports its own.</summary>
+    public WordPopulation? Population { get; init; }
+    /// <summary>The per-word time safety net, in milliseconds, this run measured under; null when it had none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? PerWordTimeLimitMs { get; init; }
+    /// <summary>The per-word parser work limit this run measured under, as <c>TrialRecord.Limits</c> reports it for a Trial.</summary>
+    public Assess.ParserWorkLimit PerWordParserWorkLimit { get; init; } = Assess.ParserWorkLimit.Default;
     public IReadOnlyList<AssessmentWordResult> Words { get; init; } = new AssessmentWordResult[0];
     /// <summary>The words the caller gave: every row except the lowercase forms the second pass added.</summary>
     public int InputWords => Words.Count(word => word.LowercaseOf is null);
@@ -38,6 +45,20 @@ public sealed record AssessCommandResponse(
     /// <summary>True when an earlier run's stored measurement served this result, so nothing was parsed again.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool ReusedEvidence { get; init; }
+    /// <summary>How many words an earlier measurement served and how many were parsed, and why earlier evidence was refused.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ParseReuseReport? ParseReuse { get; init; }
+}
+
+/// <summary>What an earlier measurement saved one Assess run.</summary>
+/// <param name="ReusedWords">The words served from stored evidence.</param>
+/// <param name="ParsedWords">The words parsed afresh.</param>
+/// <param name="Refusal">Why the closest earlier evidence was not used; null when it was used.</param>
+public sealed record ParseReuseReport(int ReusedWords, int ParsedWords, string? Refusal)
+{
+    /// <summary>The sentence a job detail shows.</summary>
+    public string Describe() => $"{ReusedWords} words reused, {ParsedWords} parsed" +
+        (Refusal is null ? string.Empty : $"; reuse refused: {Refusal}");
 }
 
 /// <summary>What the row budget did to per-object timing in one Assess run.</summary>
@@ -123,6 +144,12 @@ public sealed record AssessmentWordResult(
     /// for a grammar, word and PanGloss version, unlike elapsed time.
     /// </summary>
     public long? ParserWork { get; init; }
+    /// <summary>
+    /// In a Trial, the same word's parser work on the Baseline side, set only when the Baseline and Trial Assessments
+    /// are comparable. Never published: the projection turns it into a share of the Baseline's total work.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public long? BaselineWorkUnits { get; init; }
     /// <summary>
     /// Which limit ended a stopped word's search, from its outcome and the parser's evidence together:
     /// <see cref="StopLimit.Work"/> for the deterministic step or work cap, <see cref="StopLimit.Time"/> for the

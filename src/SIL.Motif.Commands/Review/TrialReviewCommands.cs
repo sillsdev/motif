@@ -41,15 +41,6 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
             return trace.Succeeded ? CommandOutcome<TrialReviewResult>.Success(new AvailableTrialResult(
                 available.Report with { Trace = traced }) { Gate = available.Gate }) : CommandOutcome<TrialReviewResult>.Refused(trace.Refusal!);
         }
-        if (request.ReportId?.StartsWith("legacy/", StringComparison.Ordinal) == true)
-        {
-            var legacyJob = SelectJob(request.ProjectKey, request.ProposalId, request.ReportId[7..]);
-            var projection = legacyJob is null ? null : LegacyTrialReviewProjection.Read(legacyJob, new AssessmentRepository(_database));
-            return projection is null ? Refused(RefusalCodes.DifferenceNoTrial, FailureReason.NotFound,
-                "The legacy Trial was not found for this Proposal.") :
-                CommandOutcome<TrialReviewResult>.Success(new AvailableTrialResult(projection with
-                { Detail = request.EffectiveDetail, Freshness = Freshness(projection.Pins) }));
-        }
         var job = request.ReportId is null ? SelectJob(request.ProjectKey, request.ProposalId, request.JobId) : null;
         if (request.ReportId is null && job is null)
             return request.Latest ? BoundLatest(NoTrial(request.ProposalId))
@@ -65,10 +56,6 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
         var reportId = request.ReportId ?? LatestReport(request.ProjectKey, request.ProposalId, job!.JobId)?.Id;
         if (reportId is null)
         {
-            var legacy = LegacyTrialReviewProjection.Read(job!, new AssessmentRepository(_database));
-            if (legacy is not null)
-                return CommandOutcome<TrialReviewResult>.Success(new AvailableTrialResult(legacy with
-                { Detail = request.EffectiveDetail, Freshness = Freshness(legacy.Pins, request.JobId is null ? job : null) }));
             return CommandOutcome<TrialReviewResult>.Success(new TrialJobResult(
                 request.ProposalId, job!.JobId, job.Status, null, null));
         }
@@ -135,7 +122,7 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
                     FailureReason.Refused, (exception.Explanation ?? "Report detail is no longer retained.") +
                     " Rerun the Trial to get it back.", facts));
             }
-            catch (ReviewCursorInvalidException) { return Refused(RefusalCodes.ReviewCursorInvalid, FailureReason.InvalidArgument, "The continuation does not match this report selection."); }
+            catch (ReviewCursorInvalidException) { return Refused(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument, "The continuation does not match this report selection."); }
             catch (ArgumentException exception) { return Invalid(exception.Message); }
         }
         var links = new List<ReadTarget> { Resource(request.ProjectKey, reportId, "summary", null) };
@@ -179,6 +166,8 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
         catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
         { return Refused(RefusalCodes.DifferenceNoBefore, FailureReason.Refused,
             "Exact retained evidence is unavailable; rerun the Trial. " + exception.Message); }
+        catch (SIL.Motif.Worker.Runtime.Review.TrialGoldDoubledWaiversUnreadableException exception)
+        { return Refused(RefusalCodes.TrialGoldDoubledWaiversUnreadable, FailureReason.InvalidArgument, exception.Message); }
         catch (Exception exception) when (exception is InvalidDataException or InvalidOperationException or KeyNotFoundException)
         { return Refused(RefusalCodes.DifferenceUnreadable, FailureReason.StoreInconsistent, exception.Message); }
     }
@@ -389,14 +378,16 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
     }
 
     internal Freshness EvidenceFreshness(JobRecord job, string proposal, JobRecord? newest = null,
-        Func<string, string?>? currentIntent = null, Func<BaselineToken?>? currentBaseline = null)
+        Func<string, string?>? currentIntent = null, Func<BaselineToken?>? currentBaseline = null,
+        Func<string, AssessmentRecord>? readBefore = null)
     {
         if (LatestReport(job.ProjectKey, proposal, job.JobId) is { } identity)
         {
             var saved = new ReviewReportRepository(_database).ReadManifest(new ReviewReportId(identity.Id));
             if (saved is not null) return Freshness(saved.Summary.Pins, newest, currentIntent, currentBaseline);
         }
-        var pins = LegacyTrialReviewProjection.ReadPins(job, TrialJobInput.Parse(job.InputJson), new AssessmentRepository(_database));
+        var pins = TrialJobPins.ReadPins(job, TrialJobInput.Parse(job.InputJson), new AssessmentRepository(_database),
+            readBefore);
         return pins is null ? new Freshness(FreshnessRelation.Unknown, ["freshness-unavailable"])
             : Freshness(pins, newest, currentIntent, currentBaseline);
     }
@@ -458,7 +449,7 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
                 "The latest Trial identity exceeds 2 KiB. Use the stored report read for this Proposal.");
 
     private static CommandOutcome<TrialReviewResult> Invalid(string message) =>
-        Refused(RefusalCodes.DifferenceInvalidPage, FailureReason.InvalidArgument, message);
+        Refused(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument, message);
     private static NoTrialResult NoTrial(string proposal) => new(proposal,
         [new ReadTarget(TargetKind.Tool, "Start a Trial", null, "motif_trial", new ReadArguments(Proposal: proposal, Action: "run"))]);
     private static CommandOutcome<TrialReviewResult> Refused(string code, FailureReason reason, string message) =>

@@ -298,9 +298,8 @@ public sealed class WindowRefusalTests
 
         var shown = WindowRefusal.From(refusal);
 
-        Assert.Equal("This Motif Store Is from Another Version", shown.Heading);
-        Assert.Equal("Motif cannot open this store. Delete it and reopen the project to continue. " +
-            "Changes not applied yet are lost; your FieldWorks project is not touched.", shown.Sentence);
+        Assert.Equal("Motif cannot open this store because another version of Motif made it. Your FieldWorks project is not touched. " +
+            "Run motif store restore <backup-folder> --project <project> to bring back the backup taken before the upgrade.", shown.Sentence);
         Assert.Contains(Path.GetFileName(StorePath), shown.Details);
         Assert.DoesNotContain(StorePath, shown.Details);
         Assert.Contains(StorePath, ProblemReport.FromRefusal(shown).ToText(includeLocalDetails: true));
@@ -433,7 +432,6 @@ public sealed class WindowRefusalTests
         Assert.Contains("beside the project's .fwdata", shown.Sentence, StringComparison.Ordinal);
         Assert.Contains("Changes not applied yet are lost", shown.Sentence, StringComparison.Ordinal);
         Assert.Contains("FieldWorks project is not touched", shown.Sentence, StringComparison.Ordinal);
-        Assert.False(shown.OffersStoreDeletion);
     }
 
     [Fact]

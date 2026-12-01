@@ -80,7 +80,7 @@ public sealed class ImportFamiliesCliTests(PristineProjectFixture pristine) : ID
         var (project, file) = Project(item, item.Edit);
         var before = Hash(project);
 
-        var json = Run("import", "--project", project, "--file", file, "--json");
+        var json = Run("import", "--project", project, "--file", file, "--limit", "25", "--json");
         Assert.True(json.ExitCode == 0, json.Error + json.Output);
         var node = JsonNode.Parse(json.Output)!;
         Assert.Equal("dryRun", node["mode"]!.GetValue<string>());
@@ -89,7 +89,7 @@ public sealed class ImportFamiliesCliTests(PristineProjectFixture pristine) : ID
         Assert.Equal(kind, Assert.Single(node["operations"]!.AsArray())!["kind"]!.GetValue<string>());
         Assert.Equal("staged", Assert.Single(node["changes"]!.AsArray())!["status"]!.GetValue<string>());
 
-        var text = Run("import", "--project", project, "--file", file);
+        var text = Run("import", "--project", project, "--file", file, "--limit", "25");
         Assert.True(text.ExitCode == 0, text.Error + text.Output);
         Assert.Contains("Dry run of the", text.Output, StringComparison.Ordinal);
         Assert.Contains("1 operation(s). Nothing was written.", text.Output, StringComparison.Ordinal);
@@ -103,18 +103,23 @@ public sealed class ImportFamiliesCliTests(PristineProjectFixture pristine) : ID
         var (project, file) = Project(null, EditAllAdditive);
         var before = Hash(project);
         var expected = Additive.Select(item => item.Kind).Order(StringComparer.Ordinal).ToArray();
-        var pages = (expected.Length + RecordImportPaging.PageSize - 1) / RecordImportPaging.PageSize;
+        const int PageLimit = 4;
+        var pages = (expected.Length + PageLimit - 1) / PageLimit;
         Assert.True(pages > 2, "the file must need more than two pages");
 
+        var summary = JsonNode.Parse(Run("import", "--project", project, "--file", file, "--json").Output)!;
+        Assert.Empty(summary["operations"]!.AsArray());
+        Assert.Null(summary["changes"]);
         var seen = new List<string>();
         var ids = new HashSet<string>();
+        string? cursor = summary["nextCursor"]!.GetValue<string>();
         for (var page = 1; page <= pages; page++)
         {
-            var json = Run("import", "--project", project, "--file", file, "--page", page.ToString(), "--json");
+            string[] cursorArguments = ["--cursor", cursor!, "--limit", PageLimit.ToString()];
+            var json = Run(["import", "--project", project, "--file", file, .. cursorArguments, "--json"]);
             Assert.True(json.ExitCode == 0, json.Error + json.Output);
             var node = JsonNode.Parse(json.Output)!;
-            Assert.Equal(page, node["page"]!.GetValue<int>());
-            Assert.Equal(pages, node["pageCount"]!.GetValue<int>());
+            Assert.Equal(page < pages, node["nextCursor"] is not null);
             Assert.Equal(expected.Length, node["operationCount"]!.GetValue<int>());
             Assert.Equal(0, node["refusalCount"]!.GetValue<int>());
             foreach (var operation in node["operations"]!.AsArray())
@@ -122,30 +127,31 @@ public sealed class ImportFamiliesCliTests(PristineProjectFixture pristine) : ID
                 seen.Add(operation!["kind"]!.GetValue<string>());
                 Assert.True(ids.Add(operation["operationId"]!.GetValue<string>()), "an operation listed twice across pages");
             }
-            Assert.Equal(page == pages ? expected.Length - (pages - 1) * RecordImportPaging.PageSize : RecordImportPaging.PageSize,
+            Assert.Equal(page == pages ? expected.Length - (pages - 1) * PageLimit : PageLimit,
                 node["operations"]!.AsArray().Count);
 
-            var text = Run("import", "--project", project, "--file", file, "--page", page.ToString());
+            var text = Run(["import", "--project", project, "--file", file, .. cursorArguments]);
             Assert.True(text.ExitCode == 0, text.Error + text.Output);
-            Assert.Contains($"page {page} of {pages}", text.Output, StringComparison.Ordinal);
-            Assert.Equal(page < pages, text.Output.Contains($"More: --page {page + 1}", StringComparison.Ordinal));
+            var next = node["nextCursor"]?.GetValue<string>();
+            Assert.Equal(next is not null, text.Output.Contains($"More: --cursor {next}", StringComparison.Ordinal));
+            cursor = next;
         }
+        Assert.Null(cursor);
 
         Assert.Equal(expected, seen.Order(StringComparer.Ordinal).ToArray());
         Assert.Equal(before, Hash(project));
     }
 
     [Fact]
-    public void APagePastTheEndIsATypedRefusalWithANonZeroExit()
+    public void AMalformedCursorIsATypedRefusalWithANonZeroExit()
     {
         var (project, file) = Project(null, EditAllAdditive);
-        var pages = (AdditiveCount + RecordImportPaging.PageSize - 1) / RecordImportPaging.PageSize;
 
-        var result = Run("import", "--project", project, "--file", file, "--page", (pages + 1).ToString(), "--json");
+        var result = Run("import", "--project", project, "--file", file, "--cursor", "25", "--json");
 
         Assert.NotEqual(0, result.ExitCode);
         var envelope = ProjectionJson.Deserialize<FailureEnvelope>(result.Error)!;
-        Assert.Equal(RefusalCodes.RecordImportInvalidPage, envelope.Code);
+        Assert.Equal(RefusalCodes.PagingInvalid, envelope.Code);
         Assert.Equal(FailureEnvelope.ExitCodeFor(FailureReason.InvalidArgument), result.ExitCode);
     }
 
@@ -155,7 +161,7 @@ public sealed class ImportFamiliesCliTests(PristineProjectFixture pristine) : ID
         var (project, file) = Project(null, EditAllAdditive);
         var before = Hash(project);
 
-        var staged = Run("import", "--project", project, "--file", file, "--draft", "families", "--json");
+        var staged = Run("import", "--project", project, "--file", file, "--limit", "25", "--draft", "families", "--json");
         Assert.True(staged.ExitCode == 0, staged.Error + staged.Output);
         var node = JsonNode.Parse(staged.Output)!;
         Assert.Equal("draft", node["mode"]!.GetValue<string>());
@@ -166,13 +172,13 @@ public sealed class ImportFamiliesCliTests(PristineProjectFixture pristine) : ID
         Assert.True(listed.ExitCode == 0, listed.Error);
         Assert.Equal(proposalId, Assert.Single(JsonNode.Parse(listed.Output)!["proposals"]!.AsArray())!["proposalId"]!.GetValue<string>());
 
-        var shown = Run("show", proposalId, "--project", project, "--all", "--json");
+        var shown = Run("show", proposalId, "--project", project, "--json");
         Assert.True(shown.ExitCode == 0, shown.Error + shown.Output);
         var kinds = JsonNode.Parse(shown.Output)!["operations"]!.AsArray().Select(item => item!["kind"]!.GetValue<string>())
             .Order(StringComparer.Ordinal).ToArray();
         Assert.Equal(Additive.Select(item => item.Kind).Order(StringComparer.Ordinal).ToArray(), kinds);
 
-        var text = Run("import", "--project", project, "--file", file, "--draft", "families-text");
+        var text = Run("import", "--project", project, "--file", file, "--limit", "25", "--draft", "families-text");
         Assert.True(text.ExitCode == 0, text.Error + text.Output);
         Assert.Contains($"Staged {AdditiveCount} operation(s) from the", text.Output, StringComparison.Ordinal);
         Assert.Contains("Draft families-text", text.Output, StringComparison.Ordinal);
@@ -186,7 +192,7 @@ public sealed class ImportFamiliesCliTests(PristineProjectFixture pristine) : ID
         var (project, file) = Project(null, EditWrongList);
         var before = Hash(project);
 
-        var dry = Run("import", "--project", project, "--file", file, "--json");
+        var dry = Run("import", "--project", project, "--file", file, "--limit", "25", "--json");
         Assert.True(dry.ExitCode == 0, dry.Error + dry.Output);
         var node = JsonNode.Parse(dry.Output)!;
         Assert.Equal(0, node["operationCount"]!.GetValue<int>());
@@ -196,11 +202,11 @@ public sealed class ImportFamiliesCliTests(PristineProjectFixture pristine) : ID
         var change = Assert.Single(node["changes"]!.AsArray())!;
         Assert.Equal("refused", change["status"]!.GetValue<string>());
         Assert.Equal(RefusalCodes.RecordImportChangeRefused, change["refusalCode"]!.GetValue<string>());
-        var text = Run("import", "--project", project, "--file", file);
+        var text = Run("import", "--project", project, "--file", file, "--limit", "25");
         Assert.Contains("REFUSED " + RefusalCodes.RecordImportChangeRefused, text.Output, StringComparison.Ordinal);
         Assert.Contains("refused " + RefusalCodes.RecordImportChangeRefused, text.Output, StringComparison.Ordinal);
 
-        var staged = Run("import", "--project", project, "--file", file, "--draft", "refused", "--json");
+        var staged = Run("import", "--project", project, "--file", file, "--limit", "25", "--draft", "refused", "--json");
         Assert.NotEqual(0, staged.ExitCode);
         Assert.Equal(RefusalCodes.RecordImportNothingToStage, ProjectionJson.Deserialize<FailureEnvelope>(staged.Error)!.Code);
         var listed = Run("proposals", "--project", project, "--json");
@@ -217,14 +223,14 @@ public sealed class ImportFamiliesCliTests(PristineProjectFixture pristine) : ID
             Assert.Single(Additive, item => item.Kind == "customField/setInteger").Edit(d, s);
         });
 
-        var staged = Run("import", "--project", project, "--file", file, "--draft", "mixed", "--json");
+        var staged = Run("import", "--project", project, "--file", file, "--limit", "25", "--draft", "mixed", "--json");
 
         Assert.True(staged.ExitCode == 0, staged.Error + staged.Output);
         var node = JsonNode.Parse(staged.Output)!;
         Assert.Equal(1, node["operationCount"]!.GetValue<int>());
         Assert.Equal(1, node["refusalCount"]!.GetValue<int>());
         Assert.Equal(RefusalCodes.RecordImportChangeRefused, node["refusals"]![0]!["code"]!.GetValue<string>());
-        var text = Run("import", "--project", project, "--file", file, "--draft", "mixed-text");
+        var text = Run("import", "--project", project, "--file", file, "--limit", "25", "--draft", "mixed-text");
         Assert.True(text.ExitCode == 0, text.Error + text.Output);
         Assert.Contains("1 change(s) refused and not staged", text.Output, StringComparison.Ordinal);
     }
@@ -264,7 +270,7 @@ public sealed class ImportFamiliesCliTests(PristineProjectFixture pristine) : ID
     {
         var (project, file) = Project(null, EditAllAdditive);
 
-        var staged = Run("import", "--project", project, "--file", file, "--draft", "strict-clean", "--strict", "--json");
+        var staged = Run("import", "--project", project, "--file", file, "--limit", "25", "--draft", "strict-clean", "--strict", "--json");
 
         Assert.True(staged.ExitCode == 0, staged.Error + staged.Output);
         Assert.Equal(AdditiveCount, JsonNode.Parse(staged.Output)!["operationCount"]!.GetValue<int>());

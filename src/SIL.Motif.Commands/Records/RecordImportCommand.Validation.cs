@@ -44,11 +44,23 @@ public static partial class RecordImportCommand
         exception is InvalidOperationException or ArgumentException or KeyNotFoundException or FormatException
             or InvalidCastException or OverflowException or System.Text.Json.JsonException or ContractParseException;
 
-    /// <summary>Tests change the project between the preview and the stage by setting this.</summary>
-    internal static Action? BeforeStage { get; set; }
+    /// <summary>Tests change the project between the preview and the stage by setting this, for their own async flow only.</summary>
+    internal static Action? BeforeStage
+    {
+        get => _beforeStage.Value;
+        set => _beforeStage.Value = value;
+    }
 
-    /// <summary>Tests make one file's operation fail unexpectedly by throwing from this.</summary>
-    internal static Action<OperationEnvelope>? ScratchProbe { get; set; }
+    private static readonly AsyncLocal<Action?> _beforeStage = new();
+
+    /// <summary>Tests make one file's operation fail unexpectedly by throwing from this, for their own async flow only.</summary>
+    internal static Action<OperationEnvelope>? ScratchProbe
+    {
+        get => _scratchProbe.Value;
+        set => _scratchProbe.Value = value;
+    }
+
+    private static readonly AsyncLocal<Action<OperationEnvelope>?> _scratchProbe = new();
 
     /// <summary>Identifies the lowering's operations, so a stage can check what was previewed.</summary>
     private static string Digest(IReadOnlyList<OperationEnvelope> operations)
@@ -66,7 +78,8 @@ public static partial class RecordImportCommand
         ValidateOnScratch(cache, [(plan, full)])[0];
 
     /// <summary>One scratch pass over every file's operations, each failure charged to its file.</summary>
-    private static RecordLowering[] ValidateOnScratch(LcmCache cache, IReadOnlyList<(ProjectRecordPlan Plan, RecordLowering Full)> units)
+    private static RecordLowering[] ValidateOnScratch(LcmCache cache, IReadOnlyList<(ProjectRecordPlan Plan, RecordLowering Full)> units,
+        ReviewProbe? review = null)
     {
         var results = units.Select(unit => unit.Full).ToArray();
         var owner = new Dictionary<CanonicalId, (int Unit, int Change)>();
@@ -82,13 +95,19 @@ public static partial class RecordImportCommand
             }
         }
         if (byId.Count == 0) return results;
+        review?.Before(cache);
         var failed = new Dictionary<(int Unit, int Change), string>();
         var failedOperations = new HashSet<CanonicalId>();
-        var contained = byId.Values.Select(operation => new OperationEnvelope(operation.OperationId, operation.Kind,
+        var within = byId.Values.Select(operation => new OperationEnvelope(operation.OperationId, operation.Kind,
             operation.EntityId, operation.Target, operation.After, operation.Placement,
             operation.DependsOn.Where(dependency => owner.TryGetValue(dependency.OperationId, out var own) &&
                 own.Unit == owner[operation.OperationId].Unit).ToArray(),
             rationale: operation.Rationale)).ToArray();
+        var contained = byId.Values.Select(operation => new OperationEnvelope(operation.OperationId, operation.Kind,
+            operation.EntityId, operation.Target, operation.After, operation.Placement,
+            operation.DependsOn.Where(dependency => owner.ContainsKey(dependency.OperationId)).ToArray(),
+            rationale: operation.Rationale)).ToArray();
+        var withinByUnit = within.ToLookup(operation => owner[operation.OperationId].Unit);
         var handler = cache.ServiceLocator.GetInstance<IActionHandler>();
         using var unitOfWork = new NonUndoableUnitOfWorkHelper(handler);
         unitOfWork.RollBack = false;
@@ -98,7 +117,7 @@ public static partial class RecordImportCommand
         {
             for (var unit = 0; unit < units.Count; unit++)
             {
-                try { OperationExecutionOrder.Sort(contained.Where(operation => owner[operation.OperationId].Unit == unit).ToArray()); }
+                try { OperationExecutionOrder.Sort(withinByUnit[unit].ToArray()); }
                 catch (Exception exception) when (IsRefusalOfOneChange(exception)) { throw new RecordImportScratchException(exception, unit); }
             }
             order = OperationExecutionOrder.Sort(contained);
@@ -144,11 +163,10 @@ public static partial class RecordImportCommand
             foreach (var change in owner.Values.Distinct().Where(change => !failed.ContainsKey(change)))
                 failed[change] = "The operations together could not be written: " + exception.Message;
         }
-        for (var unit = 0; unit < units.Count; unit++)
-        {
-            var mine = failed.Where(pair => pair.Key.Unit == unit).ToDictionary(pair => pair.Key.Change, pair => pair.Value);
-            if (mine.Count > 0) results[unit] = WithoutFailed(units[unit].Plan, units[unit].Full, mine);
-        }
+        review?.After(cache);
+        foreach (var group in failed.GroupBy(pair => pair.Key.Unit))
+            results[group.Key] = WithoutFailed(units[group.Key].Plan, units[group.Key].Full,
+                group.ToDictionary(pair => pair.Key.Change, pair => pair.Value));
         return results;
     }
 

@@ -144,6 +144,34 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
         Assert.Equal("### Decisions\n\n" + Decision + "\n- x or y, I am choosing x, because z.", preview.Replace("\\", "", StringComparison.Ordinal));
     }
 
+    // Issue 675: the required section is an ordinary Guide section, so its id takes a decide line like any other.
+    [Fact]
+    public void ADecisionTargetsTheSpellingVariantsSectionByItsId()
+    {
+        const string title = "Spelling variants and non-standard forms";
+        var path = ProjectWithGdrs(HeadingStyles);
+        var body = "### How it works\n\nUnparsed attested forms are marked incorrect.\n\n### Grouping commands\n\n```motif-query\n" +
+                   "id: variants\ntitle: Variant entries by type\n" +
+                   "run: motif query forms --where kind=variant --group variant-type --examples 1000\n```\n";
+        var added = GdrAddCommands.Add(new GdrAddRequest(path, title, Markdown: body, WritingSystem: "en"));
+        Assert.True(added.Succeeded, added.Refusal?.Message);
+        var applied = Apply(path);
+        Assert.True(applied.Succeeded, applied.Refusal?.Code + ": " + applied.Refusal?.Message);
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
+        var id = added.Value!.Abbreviation;
+        Assert.Equal(title, Show(path, id).Record.Title);
+
+        var decided = GdrEditCommands.Decide(new GdrDecideRequest(path, id, "nitakuitika is incorrect",
+            "nitakuitika parses", "it is a non-standard form of nitakuitikia"));
+
+        Assert.True(decided.Succeeded, decided.Refusal?.Message);
+        var preview = new GdrMarkdownView(GdrQuery.Show(new GdrShowRequest(path, id, AsOf: decided.Value!.DraftName)).Value!, "p")
+            .Fields.Single(field => field.Name == "discussion").Body.Replace("\\", "", StringComparison.Ordinal);
+        Assert.Contains("### Decisions", preview, StringComparison.Ordinal);
+        Assert.Contains("- nitakuitika is incorrect or nitakuitika parses, I am choosing nitakuitika is incorrect, because it is a non-standard form of nitakuitikia.",
+            preview, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("", "b", "c")]
     [InlineData("a", " ", "c")]
@@ -502,6 +530,70 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
         Assert.True(decided.Succeeded, decided.Refusal?.Message);
     }
 
+    [Theory]
+    [InlineData("a @ b", "c", "d")]
+    [InlineData("@", "c", "d")]
+    [InlineData("a", "b", "email me @ home")]
+    [InlineData("a", "b", "mail@host or a<b or a <b or <")]
+    [InlineData("a", "b", "trailing @")]
+    [InlineData("<", "<", "<")]
+    public void ABareAtSignOrAngleBracketThatOpensNothingIsLiteralText(string chosen, string over, string because)
+    {
+        var path = ProjectWithGdrs(HeadingStyles);
+
+        var decided = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", chosen, over, because));
+
+        Assert.True(decided.Succeeded, decided.Refusal?.Message);
+        var text = string.Concat(GdrQuery.Show(new GdrShowRequest(path, "GDR-2", AsOf: decided.Value!.DraftName)).Value!
+            .Discussion.SelectMany(paragraph => paragraph.Runs).Select(run => run.Text));
+        Assert.Contains(chosen + " or " + over + ", I am choosing " + chosen, text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("see @smith2001", "b", "c", "choosing", 4, "@")]
+    [InlineData("a", "the <NP> node", "c", "over", 4, "<NP>")]
+    [InlineData("a", "b", "x @{cite} y", "because", 2, "@")]
+    public void AnAmbiguousOpenerIsRefusedBeforeStagingNamingTheFieldTheOffsetAndTheEscape(string chosen, string over, string because,
+        string field, int offset, string text)
+    {
+        var path = ProjectWithGdrs(HeadingStyles);
+        var before = Pending(path);
+
+        var refused = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", chosen, over, because));
+
+        Assert.Equal(RefusalCodes.GdrDecisionInvalid, refused.Refusal!.Code);
+        Assert.Equal(field, refused.Refusal.Facts["field"]);
+        Assert.Equal(offset.ToString(System.Globalization.CultureInfo.InvariantCulture), refused.Refusal.Facts["offset"]);
+        Assert.Equal(text, refused.Refusal.Facts["text"]);
+        Assert.Contains("\\" + text[0], refused.Refusal.Message, StringComparison.Ordinal);
+        Assert.Equal(before, Pending(path));
+    }
+
+    [Theory]
+    [InlineData("see @smith2001", "b", "c", "choosing", 4, "@")]
+    [InlineData("a", "the <NP> node", "c", "over", 4, "<NP>")]
+    public void AnAmbiguousOpenerInALaterBatchRowRefusesTheWholeBatchNamingFieldAndOffset(string chosen, string over, string because,
+        string field, int offset, string text)
+    {
+        var path = ProjectWithGdrs(HeadingStyles);
+        var before = Pending(path);
+        var rows = new[]
+        {
+            new GdrDecisionRow(1, "GDR-2", "a", "b", "fine"),
+            new GdrDecisionRow(2, "GDR-1", "a @ b", "c", "bare at is literal"),
+            new GdrDecisionRow(3, "GDR-1", chosen, over, because),
+        };
+
+        var refused = GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(path, rows));
+
+        Assert.Equal(RefusalCodes.GdrDecisionsInvalid, refused.Refusal!.Code);
+        Assert.Equal("3", refused.Refusal.Facts["row"]);
+        Assert.Equal(field, refused.Refusal.Facts["field"]);
+        Assert.Equal(offset.ToString(System.Globalization.CultureInfo.InvariantCulture), refused.Refusal.Facts["offset"]);
+        Assert.Equal(text, refused.Refusal.Facts["text"]);
+        Assert.Equal(before, Pending(path));
+    }
+
     [Fact]
     public void ALoneMarkerInOnePartMakesNoEmphasisWithAnother()
     {
@@ -594,6 +686,207 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
         {
             runner.DisposeAsync().AsTask().GetAwaiter().GetResult();
         }
+    }
+
+    private static string Pending(string path) => ProjectStoreCommand.Run(path, MotifProductVersion.CurrentText,
+        (database, _) => CommandOutcome<string>.Success(new ProposalRepository(database).FindPendingChangesDraft()?.ProposalJson ?? "")).Value!;
+
+    [Fact]
+    public void ABatchStagesEveryRowUnderItsSectionInFileOrder()
+    {
+        var path = ProjectWithGdrs(HeadingStyles);
+        var rows = GdrEditCommands.ParseDecisions(
+            "{\"section\":\"GDR-2\",\"choosing\":\"a\",\"over\":\"b\",\"because\":\"one\"}\n\n" +
+            "{\"section\":\"GDR-1\",\"choosing\":\"c\",\"over\":\"d\",\"because\":\"two\"}\n" +
+            "{\"section\":\"GDR-2\",\"choosing\":\"e\",\"over\":\"f\",\"because\":\"three.\"}\n");
+        Assert.True(rows.Succeeded, rows.Refusal?.Message);
+        Assert.Equal([1, 3, 4], rows.Value!.Select(row => row.Row).ToArray());
+
+        var staged = GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(path, rows.Value!));
+
+        Assert.True(staged.Succeeded, staged.Refusal?.Message);
+        Assert.True(staged.Value!.Staged);
+        Assert.Equal(["GDR-2", "GDR-1", "GDR-2"], staged.Value.Rows.Select(row => row.Abbreviation).ToArray());
+        var two = AsOf(path, "GDR-2", staged.Value.DraftName).Replace("\\", "", StringComparison.Ordinal);
+        Assert.Contains("- a or b, I am choosing a, because one.\n- e or f, I am choosing e, because three.", two, StringComparison.Ordinal);
+        Assert.Contains("- c or d, I am choosing c, because two.", AsOf(path, "GDR-1", staged.Value.DraftName).Replace("\\", "", StringComparison.Ordinal), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("raw html", "the <NP> node")]
+    [InlineData("a citation", "see @smith2001")]
+    public void ABadRowRefusesTheWholeBatchNamesItsLineAndStagesNothing(string why, string bad)
+    {
+        var path = ProjectWithGdrs(HeadingStyles);
+        var jsonl = "{\"section\":\"GDR-2\",\"choosing\":\"a\",\"over\":\"b\",\"because\":\"fine\"}\n" +
+                    "{\"section\":\"GDR-1\",\"choosing\":\"" + bad.Replace("\"", "\\\"", StringComparison.Ordinal) + "\",\"over\":\"d\",\"because\":\"two\"}\n";
+        var rows = GdrEditCommands.ParseDecisions(jsonl).Value!;
+        var before = Pending(path);
+
+        var refused = GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(path, rows));
+
+        Assert.False(refused.Succeeded, why);
+        Assert.Equal(RefusalCodes.GdrDecisionsInvalid, refused.Refusal!.Code);
+        Assert.Equal("2", refused.Refusal.Facts["row"]);
+        Assert.Contains("Line 2", refused.Refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("Nothing was staged", refused.Refusal.Message, StringComparison.Ordinal);
+        Assert.Equal(before, Pending(path));
+    }
+
+    [Fact]
+    public void AnUnknownSectionOrAnUnreadableLineRefusesTheBatchWithItsRow()
+    {
+        var path = ProjectWithGdrs(HeadingStyles);
+        var missing = GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(path, [new GdrDecisionRow(7, "GDR-99", "a", "b", "c")]));
+        Assert.Equal(RefusalCodes.GdrNotFound, missing.Refusal!.Code);
+        Assert.Equal("7", missing.Refusal.Facts["row"]);
+
+        foreach (var (text, line) in new[]
+        {
+            ("{\"section\":\"GDR-2\",\"choosing\":\"a\"}", "1"),
+            ("{\"section\":\"GDR-2\",\"choosing\":\"a\",\"over\":\"b\",\"because\":\"c\"}\nnot json", "2"),
+            ("{\"section\":\"GDR-2\",\"choosing\":\"a\",\"over\":\"b\",\"because\":\"c\",\"nonsense\":\"1\"}", "1"),
+            ("{\"section\":\"GDR-2\",\"choosing\":1,\"over\":\"b\",\"because\":\"c\"}", "1"),
+        })
+        {
+            var parsed = GdrEditCommands.ParseDecisions(text);
+            Assert.Equal(RefusalCodes.GdrDecisionsInvalid, parsed.Refusal!.Code);
+            Assert.Equal(line, parsed.Refusal.Facts["row"]);
+        }
+        Assert.Equal(RefusalCodes.GdrDecisionsInvalid, GdrEditCommands.ParseDecisions("\n \n").Refusal!.Code);
+    }
+
+    [Fact]
+    public void ADryRunReportsEachRowAndStagesNothing()
+    {
+        var path = ProjectWithGdrs(HeadingStyles);
+        var before = Pending(path);
+
+        var dry = GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(path, [new GdrDecisionRow(1, "GDR-2", "a", "b", "c")], DryRun: true));
+
+        Assert.True(dry.Succeeded, dry.Refusal?.Message);
+        Assert.False(dry.Value!.Staged);
+        Assert.Equal("- a or b, I am choosing a, because c.", Assert.Single(dry.Value.Rows).Entry);
+        Assert.Equal(before, Pending(path));
+    }
+
+    [Fact]
+    public void ALateFailureWhileStagingLeavesNoSectionStaged()
+    {
+        var path = ProjectWithGdrs(HeadingStyles);
+        var good = GdrMarkdownImport.Read(Show(path, "GDR-1"), "p", "first body").Edits!;
+        var moved = GdrMarkdownImport.Read(Show(path, "GDR-2"), "p", "second body").Edits! with { Identity = new GdrMarkdownIdentity("GDR-99", null, 0) };
+
+        var refused = ProposalCommands.StageGdrMarkdownBatch(path, [good, moved]);
+
+        Assert.False(refused.Succeeded);
+        Assert.DoesNotContain("first body", Pending(path), StringComparison.Ordinal);
+        Assert.True(ProposalCommands.StageGdrMarkdownBatch(path, [good]).Succeeded);
+        Assert.Contains("first body", Pending(path), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RungAndTriedAreWrittenIntoTheReasonAndTheOptionSetAside()
+    {
+        var rows = GdrEditCommands.ParseDecisions(
+            "{\"section\":\"GDR-2\",\"choosing\":\"a\",\"tried\":\"b, c\",\"because\":\"r\",\"rung\":\"2\"}\n" +
+            "{\"section\":\"GDR-2\",\"choosing\":\"a\",\"over\":\"x\",\"tried\":\"y\",\"because\":\"r\"}\n").Value!;
+
+        Assert.Equal(("b, c", "r (rung: 2)"), (rows[0].Over, rows[0].Because));
+        Assert.Equal("x (tried: y)", rows[1].Over);
+        Assert.Contains("lacks the key \"over\"", GdrEditCommands.ParseDecisions("{\"section\":\"GDR-2\",\"choosing\":\"a\",\"because\":\"r\"}").Refusal!.Message, StringComparison.Ordinal);
+    }
+
+    private static readonly Guid ProposalWordform = Guid.NewGuid();
+
+    // GDR-W links the wordform the Proposal changes; GDR-2 links nothing.
+    private string ProjectWithAWordformChange()
+    {
+        var wordform = Guid.Empty;
+        var path = ProjectWithGdrs(cache =>
+        {
+            HeadingStyles(cache);
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                wordform = cache.ServiceLocator.GetInstance<IWfiWordformFactory>().Create(TsStringUtils.MakeString("proposal-word", cache.DefaultVernWs)).Guid);
+            SeededGdrs.SeedLinkedRecord(cache, "GDR-W", wordform);
+        });
+        var initial = PendingChanges.Load(new PendingChangesRequest(path, MotifProductVersion.CurrentText));
+        var staged = PendingChanges.Put(new PutPendingChangeRequest(path, MotifProductVersion.CurrentText, initial.Value!.Revision,
+            new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling", CanonicalId.FromGuid(wordform).Value, "proposal-word")));
+        Assert.True(staged.Succeeded, staged.Refusal?.Message);
+        _wordform = CanonicalId.FromGuid(wordform).Value;
+        return path;
+    }
+
+    private string _wordform = "";
+
+    [Fact]
+    public void ADecisionUnderASectionThatLinksNoneOfTheProposalsObjectsNamesThemInTypedFields()
+    {
+        var path = ProjectWithAWordformChange();
+
+        var decided = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", "a", "b", "it fits"));
+
+        Assert.True(decided.Succeeded, decided.Refusal?.Message);
+        Assert.Equal(1, decided.Value!.UnlinkedProposalObjectCount);
+        var named = Assert.Single(decided.Value.UnlinkedProposalObjects);
+        Assert.Equal(_wordform, named.Id);
+        Assert.NotEmpty(named.OperationKinds);
+        Assert.Contains("\"unlinkedProposalObjectCount\":1", System.Text.Json.JsonSerializer.Serialize(decided.Value, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ADecisionUnderASectionThatLinksAProposalObjectGivesNoWarning()
+    {
+        var path = ProjectWithAWordformChange();
+
+        var decided = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-W", "a", "b", "it fits"));
+
+        Assert.True(decided.Succeeded, decided.Refusal?.Message);
+        Assert.Equal(0, decided.Value!.UnlinkedProposalObjectCount);
+        Assert.Empty(decided.Value.UnlinkedProposalObjects);
+    }
+
+    [Fact]
+    public void ADecisionWhenTheProposalChangesNoObjectGivesNoWarning()
+    {
+        var path = ProjectWithGdrs(HeadingStyles);
+        Assert.True(GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-1", "a", "b", "it fits")).Succeeded);
+
+        var decided = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", "c", "d", "it fits"));
+
+        Assert.True(decided.Succeeded, decided.Refusal?.Message);
+        Assert.Equal(0, decided.Value!.UnlinkedProposalObjectCount);
+    }
+
+    [Fact]
+    public void AWarningDoesNotRefuseAndABatchWarnsPerRowBySection()
+    {
+        var path = ProjectWithAWordformChange();
+        var rows = GdrEditCommands.ParseDecisions(
+            "{\"section\":\"GDR-2\",\"choosing\":\"a\",\"over\":\"b\",\"because\":\"one\"}\n" +
+            "{\"section\":\"GDR-W\",\"choosing\":\"c\",\"over\":\"d\",\"because\":\"two\"}\n").Value!;
+
+        var dry = GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(path, rows, DryRun: true));
+
+        Assert.True(dry.Succeeded, dry.Refusal?.Message);
+        Assert.Equal([1, 0], dry.Value!.Rows.Select(row => row.UnlinkedProposalObjectCount).ToArray());
+        Assert.Equal(_wordform, Assert.Single(dry.Value.Rows[0].UnlinkedProposalObjects).Id);
+        Assert.True(GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(path, rows)).Succeeded);
+    }
+
+    [Fact]
+    public void OtherGuideSectionEditsAreNotObjectsTheProposalChanges()
+    {
+        var section = Show(ProjectWithGdrs(), "GDR-2");
+        var other = CanonicalId.Mint();
+        var operations = new[]
+        {
+            new OperationEnvelope(CanonicalId.Mint(), CmPossibilityNameOperationKinds.SetName, target: CanonicalId.Parse(section.Record.Id)),
+            new OperationEnvelope(CanonicalId.Mint(), CmPossibilityNameOperationKinds.SetName, target: other),
+        };
+
+        Assert.Equal([], GdrDecisionLinks.Unlinked(section, operations));
     }
 
     private string ProjectWithGdrs(Action<LcmCache>? alsoSeed = null)

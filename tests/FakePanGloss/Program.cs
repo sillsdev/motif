@@ -75,6 +75,7 @@ internal static class Program
             [new("--out", true), new("--context", true), new("--stats", true),
                 new("--stats-manifest", true), new("--light", false), new("--json", false)], RunFacts),
         new("import", ["project.fwdata", "out.json"], [], RunImport),
+        new("generate", ["grammar", "root-morpheme-id", "other-morpheme-id..."], [new("--requests", true), new("--out", true)], RunGenerateBatch),
         new("describe", [], [], RunDescription),
         new("stats", ["project-or-grammar"],
             [new("--cache", true), new("--group", true), new("--format", true)], RunStats),
@@ -87,7 +88,7 @@ internal static class Program
         new("grammar-health", ["grammar", "out.json?"],
             [new("--fw-project", true), new("--stored-analyses", true), new("--fst", false),
                 new("--snapshot-out", true), new("--facts-out", true), new("--facts-context", true),
-                new("--facts-light", false)], RunGrammarHealth),
+                new("--facts-light", false), new("--shadowed", false)], RunGrammarHealth),
     ];
 
     private static int Main(string[] args)
@@ -105,8 +106,13 @@ internal static class Program
         }
         if (args is ["--help"])
         {
-            Console.Error.WriteLine("usage: pangloss grammar-health <grammar> [--fst-strategy surface-enum|factored|auto]");
-            return 1;
+            Console.Out.WriteLine("usage: pangloss <command> [options]");
+            return 0;
+        }
+        if (args is ["fst-verify", "--help"])
+        {
+            Console.Out.WriteLine("usage: pangloss fst-verify <grammar> [--fst-strategy surface-enum|factored|auto]");
+            return 0;
         }
         if (args is ["--version"])
         {
@@ -278,6 +284,14 @@ internal static class Program
     {
         RecordArgv(AppContext.BaseDirectory, args);
         return PhonologyExamples.Run(args);
+    }
+
+    // Described so the interface pin finds generate; the fake answers no batch.
+    private static int RunGenerateBatch(string[] args)
+    {
+        RecordArgv(AppContext.BaseDirectory, args);
+        Console.Error.WriteLine("the fake pangloss describes generate but does not answer it");
+        return 64;
     }
 
     private static int Unrecognised(string command)
@@ -968,6 +982,11 @@ internal static class Program
                 },
             },
         });
+        // Like PanGloss, a run that asked for --shadowed carries the section; this one finds nothing shadowed.
+        if (behaviour.GrammarHealthReportJson is null && args.Contains("--shadowed"))
+            json = json[..^1] + ",\"shadowed_alternates\":{\"alternates\":[],\"complete\":true," +
+                "\"counts\":{\"maybe_shadowed\":0,\"selectable\":0,\"shadowed\":0},\"deadContinuations\":[]," +
+                "\"deadCounts\":{\"live\":0,\"maybe\":0,\"proven\":0}}}";
         if (outPath is not null) File.WriteAllText(outPath, json);
         else Console.Out.Write(json);
         Console.Error.WriteLine("grammar-health complete: 2 warning(s), 1 info");

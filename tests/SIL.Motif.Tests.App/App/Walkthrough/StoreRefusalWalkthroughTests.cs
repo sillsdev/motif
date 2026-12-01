@@ -82,11 +82,8 @@ public sealed class StoreRefusalWalkthroughTests(PristineProjectFixture pristine
                 .Single(text => text.Text == refusal.Details);
             Assert.True(detailsText.IsEffectivelyVisible);
 
-            // A store from a newer Motif is never offered delete or reset: the sentence says what to do instead.
+            // A store from a newer Motif is never reset or deleted: the sentence says what to do instead.
             Assert.Contains("newer", refusal.Sentence, StringComparison.OrdinalIgnoreCase);
-            Assert.False(block.FindDeleteButton().IsEffectivelyVisible);
-            Assert.False(walkthrough.Workspace.DeleteRefusedStoreCommand.CanExecute(refusal));
-            Assert.False(walkthrough.Workspace.IsConfirmingStoreDeletion);
 
             // Keeping it is all there is: nothing was touched.
             walkthrough.WaitUntilProjectIsQuiet(
@@ -100,7 +97,7 @@ public sealed class StoreRefusalWalkthroughTests(PristineProjectFixture pristine
     }
 
     [Fact]
-    public void ACorruptStoreIsShownInTheWindowWithoutADeleteButtonOrByteChanges()
+    public void ACorruptStoreIsShownInTheWindowWithoutByteChanges()
     {
         using var project = new WalkthroughProject(pristine);
         var storePath = StorePath(project.FwDataPath);
@@ -127,7 +124,6 @@ public sealed class StoreRefusalWalkthroughTests(PristineProjectFixture pristine
             Assert.True(block.IsEffectivelyVisible);
             Assert.False(walkthrough.Named<Border>("TechDemoNotice").IsEffectivelyVisible);
             Assert.Contains("damaged", refusal.Sentence, StringComparison.OrdinalIgnoreCase);
-            Assert.False(block.FindDeleteButton().IsEffectivelyVisible);
             CaptureIfRequested(walkthrough, "refusal-corrupt-store-after.png");
             walkthrough.WaitUntilProjectIsQuiet(
                 WalkthroughSteps.Remaining(deadline), "the damaged project's open stages did not finish");

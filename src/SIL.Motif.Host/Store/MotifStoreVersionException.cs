@@ -6,8 +6,9 @@ namespace SIL.Motif.Host.Store;
 /// </summary>
 /// <remarks>
 /// It stays a <see cref="NotSupportedException"/> so every caller that already treats an unsupported store
-/// as a refusal keeps doing so. <see cref="StorePath"/> is what the specific type adds: the file a person
-/// resets, after a backup, so Motif can recreate it, unless the store is newer.
+/// as a refusal keeps doing so. <see cref="StorePath"/> is what the specific type adds: the file whose
+/// version Motif refused; Motif never deletes it, and a backup taken before the change comes back with
+/// <c>motif store restore</c>.
 /// </remarks>
 public sealed class MotifStoreVersionException : NotSupportedException
 {

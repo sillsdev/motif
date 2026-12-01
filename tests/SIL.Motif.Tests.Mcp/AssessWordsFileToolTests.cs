@@ -26,20 +26,20 @@ public sealed class AssessWordsFileToolTests
     [InlineData("motif_trial")]
     public void TheToolTakesAWordsFileInCamelCase(string tool)
     {
-        var exposed = MotifMcpServer.Expose(ToolProfile.Builtin).Single(entry => entry.Name == tool);
+        var exposed = MotifMcpServer.Expose(ToolProfile.Load("full")).Single(entry => entry.Name == tool);
 
         var properties = exposed.Tool.InputSchema["properties"]!.AsObject();
-        Assert.Equal("string", properties["wordsFile"]!["type"]!.GetValue<string>());
+        Assert.Equal("string", properties["words_file"]!["type"]!.GetValue<string>());
     }
 
     [Fact]
-    public void TheAssessToolPagesAStoredAssessmentWithOffsetAndAssessment()
+    public void TheAssessToolPagesAStoredAssessmentWithCursorAndAssessment()
     {
-        var exposed = MotifMcpServer.Expose(ToolProfile.Builtin).Single(entry => entry.Name == "motif_assess");
+        var exposed = MotifMcpServer.Expose(ToolProfile.Load("full")).Single(entry => entry.Name == "motif_assess");
 
         var properties = exposed.Tool.InputSchema["properties"]!.AsObject();
         Assert.True(properties.ContainsKey("assessment"));
-        Assert.True(properties.ContainsKey("offset"));
+        Assert.True(properties.ContainsKey("cursor"));
     }
 
     [Fact]
@@ -83,17 +83,17 @@ public sealed class AssessWordsFileToolTests
                 new KnownProjectRegistry(machine).Record(ProjectWorkspaceKey.Compute(
                     new ProjectLocator(project, "project")), project, DateTimeOffset.UtcNow);
             var context = new ServerContext(project, "1.0", new NoRunnerLauncher(
-                new JobRunnerLaunchOptions(RunnerOptions.ResolveRoot(), null)), new ActivityLog(null),
-                ToolProfile.Builtin, TextWriter.Null, advancedAiModeEnabled: true);
+                new JobRunnerLaunchOptions(RunnerOptions.ResolveRoot(), null)), new ActivityLog(),
+                ToolProfile.Load("full"), TextWriter.Null, advancedAiModeEnabled: true);
             var arguments = new Dictionary<string, JsonElement>
             {
                 ["project"] = JsonSerializer.SerializeToElement(project),
-                ["wordsFile"] = JsonSerializer.SerializeToElement(wordsFile),
+                ["words_file"] = JsonSerializer.SerializeToElement(wordsFile),
             };
             if (inline is not null) arguments["words"] = JsonSerializer.SerializeToElement(new[] { "baga" });
             if (tool == "motif_trial") arguments["proposal"] = JsonSerializer.SerializeToElement("proposal/x");
 
-            var result = await MotifMcpServer.CallAsync(context, MotifMcpServer.Expose(ToolProfile.Builtin),
+            var result = await MotifMcpServer.CallAsync(context, MotifMcpServer.Expose(ToolProfile.Load("full")),
                 tool, arguments, CancellationToken.None);
 
             Assert.True(result.IsError);
@@ -122,7 +122,7 @@ public sealed class AssessWordsFileIngressTests(PristineProjectFixture pristine)
         var context = Context(project.FwDataPath, parser);
 
         var fileResponse = await CallAsync(context, "motif_assess", Arguments(project.FwDataPath,
-            ("wordsFile", JsonSerializer.SerializeToElement(wordsFile)),
+            ("words_file", JsonSerializer.SerializeToElement(wordsFile)),
             ("limit", JsonSerializer.SerializeToElement(2))));
         var filePage = fileResponse.GetProperty("result");
         var assessment = filePage.GetProperty("assessment").GetString();
@@ -134,7 +134,7 @@ public sealed class AssessWordsFileIngressTests(PristineProjectFixture pristine)
         Assert.NotEmpty(parserCallsBeforeStoredPage);
         var storedResponse = await CallAsync(context, "motif_assess", Arguments(project.FwDataPath,
             ("assessment", JsonSerializer.SerializeToElement(assessment!)),
-            ("offset", JsonSerializer.SerializeToElement(2)),
+            ("cursor", JsonSerializer.SerializeToElement(SIL.Motif.Contract.Responses.ResultPaging.Cursor(2))),
             ("limit", JsonSerializer.SerializeToElement(2))));
         var storedPage = storedResponse.GetProperty("result");
 
@@ -142,8 +142,8 @@ public sealed class AssessWordsFileIngressTests(PristineProjectFixture pristine)
         Assert.Equal(words.Length, storedPage.GetProperty("total").GetInt32());
         Assert.Equal(2, storedPage.GetProperty("offset").GetInt32());
         Assert.Equal(words[2..], PageWords(storedPage));
-        Assert.False(storedPage.TryGetProperty("nextOffset", out var nextOffset) &&
-            nextOffset.ValueKind != JsonValueKind.Null);
+        Assert.False(storedPage.TryGetProperty("nextCursor", out var nextCursor) &&
+            nextCursor.ValueKind != JsonValueKind.Null);
         Assert.True(JsonElement.DeepEquals(filePage.GetProperty("counts"), storedPage.GetProperty("counts")));
         Assert.Equal(parserCallsBeforeStoredPage, FakeParser.Invocations(parser));
 
@@ -177,7 +177,7 @@ public sealed class AssessWordsFileIngressTests(PristineProjectFixture pristine)
         var fileProposal = await StartDraftAsync(context, project.FwDataPath, "words-file-trial");
         var fileResponse = await CallAsync(context, "motif_trial", Arguments(project.FwDataPath,
             ("proposal", JsonSerializer.SerializeToElement(fileProposal)),
-            ("wordsFile", JsonSerializer.SerializeToElement(wordsFile)),
+            ("words_file", JsonSerializer.SerializeToElement(wordsFile)),
             ("wait_seconds", JsonSerializer.SerializeToElement(1))));
         var fileJob = TrialJob(fileResponse);
         var fileInput = TrialJobInput.Parse(ReadJobInput(project.FwDataPath, fileJob));
@@ -222,7 +222,7 @@ public sealed class AssessWordsFileIngressTests(PristineProjectFixture pristine)
     private static ServerContext Context(string projectPath, string parser)
     {
         var runner = new NoRunnerLauncher(new JobRunnerLaunchOptions(RunnerOptions.ResolveRoot(), parser));
-        return new ServerContext(projectPath, "1.0", runner, new ActivityLog(null), ToolProfile.Builtin,
+        return new ServerContext(projectPath, "1.0", runner, new ActivityLog(), ToolProfile.Load("full"),
             TextWriter.Null, advancedAiModeEnabled: true, parserPath: parser);
     }
 
@@ -248,7 +248,7 @@ public sealed class AssessWordsFileIngressTests(PristineProjectFixture pristine)
     private static async Task<JsonElement> CallAsync(ServerContext context, string tool,
         Dictionary<string, JsonElement> arguments)
     {
-        var response = await MotifMcpServer.CallAsync(context, MotifMcpServer.Expose(ToolProfile.Builtin), tool,
+        var response = await MotifMcpServer.CallAsync(context, MotifMcpServer.Expose(ToolProfile.Load("full")), tool,
             arguments, CancellationToken.None);
         Assert.True(response.IsError != true, $"MCP {tool} returned {response.StructuredContent?.ToString()}");
         var result = response.StructuredContent!.Value;

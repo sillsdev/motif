@@ -19,7 +19,7 @@ public static partial class FormQuery
         "change.abstract", "letters.dropped", "letters.gained"
     };
     private static readonly HashSet<string> Sets = new(StringComparer.Ordinal)
-        { "environments", "category", "letters.dropped", "letters.gained" };
+        { "environments", "category", "variant-type", "letters.dropped", "letters.gained" };
     internal static IReadOnlyList<string> FormColumnNames { get; } = [.. Columns.Order(StringComparer.Ordinal)];
 
     internal static bool IsFormSet(string column) => Sets.Contains(column);
@@ -65,7 +65,7 @@ public static partial class FormQuery
         ArgumentNullException.ThrowIfNull(rows);
         ArgumentNullException.ThrowIfNull(graphemes);
         var source = query.From;
-        if (source is not (QuerySources.Stems or QuerySources.Uses or QuerySources.Objects)) throw new ArgumentException("Invalid query source.");
+        if (source is not (QuerySources.Stems or QuerySources.Uses or QuerySources.Objects or QuerySources.Wordforms)) throw new ArgumentException("Invalid query source.");
         RejectHypothesisFields(query, "this query");
         var fold = QueryFold.Compile(query.Fold);
         var segmentIndex = Index(query.RawLetters ? [] : graphemes);
@@ -202,7 +202,8 @@ public static partial class FormQuery
             return name switch
             {
                 "id" => [Row.Id], "form" => [Row.Form], "base" => [Row.Base], "kind" => [Row.Kind],
-                "entry" => [Row.Entry], "morph-type" => [Row.MorphType], "variant-type" => [Row.VariantType],
+                "entry" => [Row.Entry], "morph-type" => [Row.MorphType],
+                "variant-type" => Row.VariantType.Length == 0 ? [""] : Row.VariantType.Split("; "),
                 "environments" => Row.Environments, "category" => Row.Category,
                 "tokens" => Row.Tokens is { } tokens ? [tokens.ToString(CultureInfo.InvariantCulture)] : [],
                 "change" => [string.Concat(_dropped) + ">" + string.Concat(_gained)],

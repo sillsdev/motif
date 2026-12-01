@@ -37,4 +37,17 @@ public sealed class StorePruneRenderingTests
         Assert.Contains("removed 4 sources and 1 Baselines (900 bytes); 50 bytes kept.", result.Output);
         Assert.Contains("Kept per-user data entries by reason: inUse=1.", result.Output);
     }
+
+    [Fact]
+    public void PruneTextReportsReleasedTrialEvidenceSidecarsAndOldSchemaBackups()
+    {
+        var result = CommandTextRenderer.Render(CommandOutcome<StorePruneResponse>.Success(
+            new StorePruneResponse(0, 300, 200, true, ClosedProposalsEvicted: 7, TrialJobsRemoved: 9,
+                SidecarBytesRemoved: 800, SidecarBytesKept: 60, SidecarOverBudget: true, SchemaBackupsRemoved: 4,
+                SchemaBackupBytesRemoved: 1000)), asJson: false);
+
+        Assert.Contains("released the Trial evidence of 7 (9 Trial Jobs)", result.Output);
+        Assert.Contains("removed 800 bytes, 60 bytes kept (over the sidecar target; live Proposals hold the rest)", result.Output);
+        Assert.Contains("removed 4 old schema backups (1000 bytes)", result.Output);
+    }
 }

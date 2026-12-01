@@ -160,6 +160,17 @@ public sealed record ProposalDetailProjection(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? RecordImportRefused { get; init; }
 
+    /// <summary>
+    /// The record files of a record import, one row each, when <c>show</c> was asked to group by record; null otherwise.
+    /// Then <see cref="Operations"/> is empty and <see cref="OperationTotal"/> counts the operations the rows stand for.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<ProposalRecordRow>? Records { get; init; }
+
+    /// <summary>Every row of <see cref="Records"/> after the filter, when it is one page of them; null when it is not a grouped read.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? RecordTotal { get; init; }
+
     /// <summary>Every operation the Proposal holds, when <see cref="Operations"/> is one page of them; null when it is all of them.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? OperationTotal { get; init; }
@@ -172,30 +183,40 @@ public sealed record ProposalDetailProjection(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? OperationOffset { get; init; }
 
-    /// <summary>The offset that starts the next page of operations; null at the end or when this is not a page.</summary>
+    /// <summary>The cursor that starts the next page of operations; null at the end or when this is not a page.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public int? NextOffset { get; init; }
+    public string? NextCursor { get; init; }
 
     /// <summary>The command that reads the next page with the caller's own flags; null at the end or when not set.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? NextStep { get; init; }
 
-    /// <summary>This page with the command for the next one, built from its offset; unchanged at the end.</summary>
-    public ProposalDetailProjection WithNextStep(System.Func<int, string> step) =>
-        NextOffset is { } next ? this with { NextStep = step(next) } : this;
+    /// <summary>This page with the command for the next one, built from its cursor; unchanged at the end.</summary>
+    public ProposalDetailProjection WithNextStep(System.Func<string, string> step) =>
+        NextCursor is { } next ? this with { NextStep = step(next) } : this;
 
     /// <summary>Every operation, with <see cref="OperationTotal"/> set so a reader can check the list against the count.</summary>
-    public ProposalDetailProjection WithTotal() => this with { OperationTotal = Operations.Count };
+    public ProposalDetailProjection WithTotal() =>
+        Records is null ? this with { OperationTotal = Operations.Count } : this with { RecordTotal = Records.Count };
 
     /// <summary>One page of the operations, with the total and the offset that starts the next page.</summary>
     public ProposalDetailProjection Window(int offset, int limit)
     {
+        if (Records is not null)
+        {
+            var rows = ResultPaging.Window(Records, offset, limit);
+            return this with
+            {
+                Records = rows, RecordTotal = Records.Count, OperationOffset = offset,
+                NextCursor = ResultPaging.NextCursor(offset, rows.Count, Records.Count),
+            };
+        }
         var page = ResultPaging.Window(Operations, offset, limit);
         return this with
         {
             Operations = page, OperationTotal = Operations.Count, OperationOffset = offset,
             OperationsTruncated = page.Count < Operations.Count ? true : null,
-            NextOffset = ResultPaging.NextOffset(offset, page.Count, Operations.Count),
+            NextCursor = ResultPaging.NextCursor(offset, page.Count, Operations.Count),
         };
     }
 }
