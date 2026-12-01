@@ -116,12 +116,13 @@ public sealed class FakePanGlossSurfaceTests
     public void FakeHelpListsTheReleasedFstStrategies()
     {
         var start = new ProcessStartInfo(FakeParser.ExecutablePath);
+        start.ArgumentList.Add("fst-verify");
         start.ArgumentList.Add("--help");
         var result = ToolProcess.Run(start);
-        Assert.Equal(1, result.ExitCode);
-        Assert.Contains("surface-enum", result.Error);
-        Assert.Contains("factored", result.Error);
-        Assert.Contains("auto", result.Error);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("surface-enum", result.Output);
+        Assert.Contains("factored", result.Output);
+        Assert.Contains("auto", result.Output);
     }
 
     [Fact]
@@ -281,7 +282,7 @@ public sealed class FakePanGlossSurfaceTests
     private static void AssertFactsIdentity(JsonElement facts)
     {
         Assert.Equal("pangloss-grammar-facts", facts.GetProperty("format").GetString());
-        Assert.Equal(9, facts.GetProperty("schemaVersion").GetInt32());
+        Assert.Equal(10, facts.GetProperty("schemaVersion").GetInt32());
         Assert.Equal(1346848321, facts.GetProperty("applicationId").GetInt64());
         Assert.Equal("pangloss-facts-context", facts.GetProperty("contextFormat").GetString());
         Assert.Equal(1, facts.GetProperty("contextVersion").GetInt32());
