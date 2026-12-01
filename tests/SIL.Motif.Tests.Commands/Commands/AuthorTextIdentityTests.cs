@@ -111,6 +111,28 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
         Assert.Equal(digests[0], digests[1]);
     }
 
+    [Fact]
+    public void ASecondWriteToTheSpellingSlotIsRefusedSoADerivedDecisionIdNeverRepeatsInADraft()
+    {
+        var (path, ws) = Prepare();
+        Assert.True(ProposalCommands.New(new(path, Version, "toggle", "Synthetic toggle")).Succeeded);
+        Assert.True(Compose(path, "toggle", "compose-author-wordform", new { form = "novaform", writingSystem = ws }).Succeeded);
+        object mark = new
+        {
+            decision = "misspelled", wordform = $"lookup:wordform:novaform|{ws}",
+            intendedForm = new { form = "novoform", writingSystem = ws },
+        };
+        Assert.True(Compose(path, "toggle", DecisionVerb, mark).Succeeded);
+
+        var repeated = Compose(path, "toggle", DecisionVerb, mark);
+        var cleared = Compose(path, "toggle", DecisionVerb, new { decision = "clear-misspelled", wordform = $"lookup:wordform:novaform|{ws}" });
+
+        Assert.False(repeated.Succeeded);
+        Assert.False(cleared.Succeeded);
+        var operations = Envelopes(path, "toggle");
+        Assert.Equal(operations.Count, operations.Select(operation => operation.OperationId).Distinct().Count());
+    }
+
     private static string Describe(OperationEnvelope operation) =>
         $"{operation.OperationId.Value}|{operation.Kind}|{operation.EntityId?.Value}|{operation.Target?.Value}|{operation.After?.GetRawText()}";
 
