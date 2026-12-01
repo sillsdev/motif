@@ -48,7 +48,7 @@ internal static class ReviewTrialCapture
                 var evidence = current.Value!;
                 if ((evidence.Baseline is null || evidence.ProjectSummary is null || !File.Exists(evidence.Baseline.FwDataPath)) &&
                     configuration.ReviewWordSets.Count == 0)
-                    return CommandOutcome<EnqueueTrialRequest>.Success(request);
+                    return WithDeclaredOnly(request, ordinaryWords, evidence.Selection?.Selection.Words);
                 if (evidence.Baseline is null || evidence.ProjectSummary is null)
                     throw new InvalidOperationException("A published Baseline is required to capture review inputs.");
                 using var reader = BaselineReadScope.Open(evidence.Baseline.FwDataPath);
@@ -221,6 +221,24 @@ internal static class ReviewTrialCapture
                 return CommandOutcome<EnqueueTrialRequest>.Refused(new Refusal(
                     RefusalCodes.TrialReviewInputUnavailable, FailureReason.Refused, exception.Message));
             }
+        });
+    }
+
+    // No Baseline or review sets: declared words join the list here, or the Trial is refused.
+    private static CommandOutcome<EnqueueTrialRequest> WithDeclaredOnly(EnqueueTrialRequest request,
+        IReadOnlyList<string>? ordinaryWords, IReadOnlyList<string>? selectionWords)
+    {
+        var declared = TrialDeclaredWords.Of(request.ExpectedLosses, request.ExpectedGoldDoubled);
+        if (declared.Count == 0) return CommandOutcome<EnqueueTrialRequest>.Success(request);
+        var sample = ordinaryWords ?? (request.AllWords ? null : selectionWords);
+        if (sample is null)
+            return CommandOutcome<EnqueueTrialRequest>.Refused(new Refusal(RefusalCodes.TrialReviewInputUnavailable,
+                FailureReason.Refused, "Declared words cannot be added to this Trial's words without a Baseline. " +
+                "Next: run `motif baseline`, or pass --words <file>."));
+        return CommandOutcome<EnqueueTrialRequest>.Success(request with
+        {
+            Words = [.. TrialDeclaredWords.Merge(sample, declared.Select(word => word.Normalize(NormalizationForm.FormD)))],
+            AllWords = false,
         });
     }
 

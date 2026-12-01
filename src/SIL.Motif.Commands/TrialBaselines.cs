@@ -151,7 +151,7 @@ public static class TrialBaselines
         if (!request.AllWords && words is not null &&
             TrialDeclaredWords.Of(request.ExpectedLosses, request.ExpectedGoldDoubled) is { Count: > 0 } declared)
         {
-            words = [.. TrialDeclaredWords.Merge(words, declared)];
+            words = [.. TrialDeclaredWords.Merge(words, declared.Select(word => word.Normalize(System.Text.NormalizationForm.FormD)))];
             request = request with { Words = words };
         }
         var frozen = JobCommands.FreezeTrialLimitsForReuse(request, expectedParserPath);
@@ -273,16 +273,18 @@ public static class TrialBaselines
         {
             var repository = new AssessmentRepository(database);
             var words = new HashSet<string>(StringComparer.Ordinal);
+            var notFound = new List<string>();
             foreach (var id in request.BaselineAssessmentIds!)
             {
                 try { words.UnionWith(repository.Get(id).Selection.Words.Select(word => word.Normalize(System.Text.NormalizationForm.FormD))); }
-                catch (KeyNotFoundException) { }
+                catch (KeyNotFoundException) { notFound.Add(id); }
             }
             var missing = declared.Where(word => !words.Contains(word.Normalize(System.Text.NormalizationForm.FormD))).ToArray();
             return missing.Length == 0 ? CommandOutcome<SelectionPresent>.Success(new SelectionPresent())
                 : CommandOutcome<SelectionPresent>.Refused(new Refusal(RefusalCodes.JobInvalidWords, FailureReason.InvalidArgument,
                     "The supplied Baseline Assessments fix the before words and do not hold " + missing.Length + " declared word(s): " +
                     string.Join(", ", missing.Take(10)) + (missing.Length > 10 ? ", ..." : "") +
+                    (notFound.Count > 0 ? " (assessment not found: " + string.Join(", ", notFound) + ")" : "") +
                     ". Next: queue the Trial without supplied Baseline Assessments so it measures them, or drop those declarations."));
         });
         return held.Refusal;
