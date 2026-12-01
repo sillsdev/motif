@@ -685,8 +685,11 @@
   },
   "compose-batch": {
     "title": "Compose many intents",
-    "description": "Stages every intent in a JSON file in one Draft with one project load, through the same checks as each composing command alone. If any intent is refused nothing is added, and a label and a Rationale are still required before Finalize. The report lists the first 25 operations and says how to read the rest with show; only a person can Apply.",
+    "description": "Stages every intent in a JSON file in one Draft with one project load, through the same checks as each composing command alone. If any intent is refused nothing is added and every refused intent is listed; --validate checks the batch without saving. A label and a Rationale are still required before Finalize, and only a person can Apply.",
     "source": "Hand-written from command behavior.",
+    "fields": {
+      "validate": "Use only to check a batch before staging it: every intent is composed and every refusal is listed, and the Draft is left as it was; otherwise run the batch without it."
+    },
     "guides": [
       "workflow"
     ],

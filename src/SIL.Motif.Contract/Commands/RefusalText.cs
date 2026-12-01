@@ -22,7 +22,7 @@ public static class RefusalText
     /// Fact keys whose value is JSON text (a list), written into <c>detail</c> as that JSON and never cut, so a refusal can name
     /// every item it covers.
     /// </summary>
-    public static readonly IReadOnlySet<string> JsonDetailKeys = new HashSet<string>(StringComparer.Ordinal) { "environments" };
+    public static readonly IReadOnlySet<string> JsonDetailKeys = new HashSet<string>(StringComparer.Ordinal) { "environments", "items" };
 
     private const string NextMarker = "Next:";
 

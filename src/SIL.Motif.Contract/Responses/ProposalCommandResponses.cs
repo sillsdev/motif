@@ -149,6 +149,10 @@ public sealed record ComposedBatchResponse(
     /// <summary>The most operations a bounded response lists across all its intents.</summary>
     public const int ListedOperationLimit = 25;
 
+    /// <summary>True when the call was a validate-only run: every item composed cleanly and nothing was saved.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Validated { get; init; }
+
     /// <summary>The intents the call composed, when <see cref="Intents"/> is cut; null when it lists all of them.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? IntentTotal { get; init; }

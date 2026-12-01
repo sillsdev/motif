@@ -127,11 +127,12 @@ public static partial class ProposalCommands
             }
             var advisories = IntentAdvisories(steps);
             var outcome = ComposeStepsIntoDraft(database, project, request.DraftName, steps, describeBatchFailure: true,
-                advisories: advisories);
+                advisories: advisories, validateOnly: request.ValidateOnly);
             if (!outcome.Succeeded)
                 return CommandOutcome<ComposedBatchResponse>.Refused(outcome.Refusal!);
+            var response = BatchResponse(request.DraftName, steps, outcome.Value!, advisories);
             return CommandOutcome<ComposedBatchResponse>.Success(
-                BatchResponse(request.DraftName, steps, outcome.Value!, advisories));
+                request.ValidateOnly ? response with { Validated = true } : response);
         });
 
     /// <summary>
@@ -329,18 +330,52 @@ public static partial class ProposalCommands
         var ordered = problems.OrderBy(problem => problem.Index).ThenBy(problem => problem.Field, StringComparer.Ordinal).ToArray();
         return ordered.Length == 1
             ? ordered[0].Message
-            : $"{ordered.Length} problems found before any intent ran:" +
-              string.Concat(ordered.Select(problem => $"{Environment.NewLine}  {problem.Message} [field: {problem.Field}]"));
+            : $"{ordered.Length} problems found before any intent ran; the first {Math.Min(ordered.Length, RefusedItemsInMessage)}:" +
+              string.Concat(ordered.Take(RefusedItemsInMessage).Select(problem =>
+                  $"{Environment.NewLine}  {problem.Message} [field: {problem.Field}]")) +
+              (ordered.Length > RefusedItemsInMessage ? $"{Environment.NewLine}  Every problem is listed in items (detail.items of a --json failure)." : "");
+    }
+
+    /// <summary>One refused batch item: its index, composer, refusal code and reason.</summary>
+    private sealed record RefusedItem(int Index, string? Composer, string Code, string Reason, bool? AfterFailedItem = null);
+
+    // The most refused items a refusal lists; the rest are counted, never silently dropped.
+    private const int RefusedItemLimit = 1000;
+
+    // The refused items a message names; the whole list is in the refusal's items fact.
+    private const int RefusedItemsInMessage = 3;
+
+    private static readonly JsonSerializerOptions RefusedItemOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    /// <summary>The facts listing the refused items as JSON text under <c>items</c>.</summary>
+    private static IEnumerable<(string Key, string? Value)> RefusedItemFacts(IReadOnlyList<RefusedItem> items)
+    {
+        var listed = items.OrderBy(item => item.Index).Take(RefusedItemLimit).ToArray();
+        yield return ("items", JsonSerializer.Serialize(listed, RefusedItemOptions));
+        yield return ("itemCount", items.Count.ToString(CultureInfo.InvariantCulture));
+        if (listed.Length < items.Count)
+            yield return ("itemsOmitted", (items.Count - listed.Length).ToString(CultureInfo.InvariantCulture));
     }
 
     private static Refusal PreflightRefusal(BatchPreflightException exception, string draftName)
     {
         var first = exception.Problems.OrderBy(problem => problem.Index).First();
-        var refusal = DraftInvalid(exception.Message, ("draftName", draftName),
+        (string Key, string? Value)[] facts =
+        [
+            ("draftName", draftName),
             ("intentIndex", first.Index.ToString(CultureInfo.InvariantCulture)),
             ("verb", first.Verb), ("field", first.Field),
             ("problemCount", exception.Problems.Count.ToString(CultureInfo.InvariantCulture)),
-            ("problemIntents", string.Join(",", exception.Problems.Select(problem => problem.Index).Distinct().Order())));
+            ("problemIntents", string.Join(",", exception.Problems.Select(problem => problem.Index).Distinct().Order())),
+            .. RefusedItemFacts(exception.Problems.Select(problem =>
+                new RefusedItem(problem.Index, problem.Verb, problem.Code ?? "draft.invalid", problem.Message)).ToArray()),
+        ];
+        var refusal = DraftInvalid(exception.Message, facts);
         return first.Code is null ? refusal : new Refusal(first.Code, refusal.Reason, refusal.Message, refusal.Facts);
     }
 
