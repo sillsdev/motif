@@ -12,6 +12,18 @@ The Grammar Design Records list is now the Grammar Guide, and its commands are r
 - Record ids stay `GDR-n`, and the Motif store keeps its existing hypothesis columns; nothing is migrated.
 - `MOTIF_DEVELOPER_COMMANDS=1` no longer opens the Autonomous commands, which now refuse with `command.autonomous-required`. Set `MOTIF_AUTONOMOUS=1` or pass the global `--autonomous` flag instead; there is no alias. Moved commands: `discard-draft`, `discard-empty-drafts`, `reopen`, `duplicate`, `split`, `defer`, `reject`, `supersede`, `promote-gloss`, `preflight`, `add-delete-lexeme-form`, `project create`, `guide list` and `guide check`. They are never MCP tools. The same switch also makes `apply` an Autonomous-mode Apply, which needs a green Gate and `--message`; `motif help autonomous` explains it.
 
+## Corpus queries
+
+- `motif query corpus forms` searches a word list, weights file or folder of text, with no Trial or parse. With `--grammar` it parses the corpus once into a cached parse index and answers questions about readings. It finds morphs and morph sequences (`morph()`, `seq()`), groups and counts forms (`--group-by cause|parse.state|readings|shape`, `--sum tokens`, `--count-by morph-seq`), draws seeded samples and writes word files (`--sample`, `--seed`, `--write-words`), estimates what retiring a morph would lose (`--what-if-retire`), finds paradigm gaps (`--twin`), compares two grammars word by word (`--baseline-grammar`) and compares approved readings with the grammar's (`--approved`). See [corpus queries](../corpus-queries.md).
+
+## Grammar Guide
+
+- A Guide section can hold a `motif-query` block whose run line is a read-only `motif query corpus forms` line, shown as a table. A block can declare `expect:` with a number, a range or a bound, and `guide check` reports a count outside it as `guide.query-count-mismatch` (exit code 7). `guide check --build` builds the parse indexes the blocks need.
+
+## Trials
+
+- `trial --siblings --corpus-types <file>` adds corpus words that share a form the Proposal touches, so a short word list cannot pass a Proposal that breaks other forms of the same root. The Trial delta carries a `siblings` block with the lost and doubled words, and `--no-siblings` turns it off.
+
 ## Stores
 
 - An older project store is upgraded when the project opens. Authored work is carried and derived data (Trials, Assessments, Baselines, Jobs, indexes) is dropped. Before it upgrades, Motif takes a verified `motif store backup` (under `<project>.motif-backups`) and tells you where it is and which derived results were dropped, in the CLI, MCP and the app; if the backup fails, nothing changes. The original is also kept beside the store as `.schemaN.bak`, and `motif store restore` brings the backup back.
@@ -20,6 +32,7 @@ The Grammar Design Records list is now the Grammar Guide, and its commands are r
 ## Window
 
 - The window and its Help call the list the Grammar Guide, and its entries Guide sections, instead of Grammar Design Records. A project whose list is still named "Grammar Design Records" opens the Guide read-only with a sentence saying to rename it in FieldWorks (Lists). Both names present shows a sentence saying to remove one in FieldWorks.
+- The word panel has a Why This Analysis? fold, shown with Diagnostics on, that traces the selected word on demand. It replaces the Try a Word page.
 
 ## Agent plugin
 
