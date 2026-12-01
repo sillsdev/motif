@@ -10,4 +10,4 @@ For which FieldWorks style each part of the window uses and where to change its 
 
 The font name is the project's request. The command reports saved settings and does not inspect installed fonts.
 
-A script whose letters stand for a consonant and a vowel together (Tamil, Devanagari) cannot be a phoneme code, and the parser reads only the first vernacular writing system. Add a phonemic writing system (`compose-add-vernacular-writing-system`), fill it with `forms transduce`, and make it the default (`compose-set-default-vernacular`).
+A script whose letters stand for a consonant and a vowel together (Tamil, Devanagari) cannot be a phoneme code, and the parser reads only the first vernacular writing system. Add a phonemic writing system (`compose-add-vernacular-writing-system`), fill it with `forms transduce`, make it the default (`compose-set-default-vernacular`), then rewrite the environments (`compose-rewrite-environments`).

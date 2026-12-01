@@ -65,6 +65,7 @@ internal static class ComposerDefinitions
         new AddVernacularWritingSystemDefinition(),
         new SetDefaultVernacularDefinition(),
         new TransduceFormsDefinition(),
+        new RewriteEnvironmentsDefinition(),
         new AuthorCircumfixDefinition(),
         new AddMorphoSyntaxAnalysisDefinition(),
         new SetEntryDoNotParseDefinition(),

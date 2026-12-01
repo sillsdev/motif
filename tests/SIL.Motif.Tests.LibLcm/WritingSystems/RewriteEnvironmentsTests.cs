@@ -1,0 +1,142 @@
+using SIL.LCModel;
+using SIL.LCModel.Core.Text;
+using SIL.LCModel.Infrastructure;
+using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Model;
+using SIL.Motif.Runner.Apply;
+using SIL.Motif.Runner.Composers;
+using SIL.Motif.Tests.TestFixtures;
+using Xunit;
+
+namespace SIL.Motif.Tests.WritingSystems;
+
+/// <summary>Environments hold one string, so the rewrite is phoneme-driven: literals change, notation stays, nothing is guessed.</summary>
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
+public sealed class RewriteEnvironmentsTests(PristineProjectFixture pristine) : IDisposable
+{
+    private const string Script = "க"; // old code for k, in the first vernacular writing system
+    private readonly List<LcmCache> _caches = [];
+
+    public void Dispose()
+    {
+        foreach (var cache in _caches.Where(cache => !cache.IsDisposed)) cache.Dispose();
+    }
+
+    [Fact]
+    public void ScriptLiteralsBecomePhonemicCodesAndClassesAndBoundariesStay()
+    {
+        var (cache, from, k, _, environment) = Project("/ அ [V] _ # ");
+        var plan = RewriteEnvironmentsComposer.Plan(cache, new(from, "ta-Latn"));
+        var item = Assert.Single(plan.Environments);
+        Assert.Equal("rewritten", item.Outcome);
+        Assert.Equal("/ a [V] _ #", item.New);
+        Apply(cache, plan);
+        Assert.Equal("/ a [V] _ #", environment.StringRepresentation.Text);
+        Assert.NotNull(k);
+    }
+
+    [Fact]
+    public void RewritingTwiceChangesNothingTheSecondTime()
+    {
+        var (cache, from, _, _, environment) = Project("/ # _ க [V]");
+        Apply(cache, RewriteEnvironmentsComposer.Plan(cache, new(from, "ta-Latn")));
+        Assert.Equal("/ # _ k [V]", environment.StringRepresentation.Text);
+        var again = RewriteEnvironmentsComposer.Plan(cache, new(from, "ta-Latn"));
+        Assert.Empty(again.Operations);
+        Assert.Equal(0, again.Unconverted);
+    }
+
+    [Fact]
+    public void AnUnsegmentableLiteralIsRefusedNamingTheEnvironmentAndSubstring()
+    {
+        var (cache, from, _, _, environment) = Project("/ க q _ #");
+        var refusal = Assert.Throws<InvalidOperationException>(() => RewriteEnvironmentsComposer.Build(cache, new(from, "ta-Latn")));
+        Assert.Contains(RewriteEnvironmentsComposer.Refused, refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("'q'", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains(CanonicalId.FromGuid(environment.Guid).Value, refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("Nothing is staged", refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AMatchedPhonemeWithNoCodeInTheTargetIsRefusedAndNoCodeIsInvented()
+    {
+        var (cache, from, _, pulli, environment) = Project("/ ் _ #");
+        var refusal = Assert.Throws<InvalidOperationException>(() => RewriteEnvironmentsComposer.Build(cache, new(from, "ta-Latn")));
+        Assert.Contains("no code in 'ta-Latn'", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("்", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains(CanonicalId.FromGuid(environment.Guid).Value, refusal.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(pulli.CodesOS, code => !string.IsNullOrEmpty(code.Representation.get_String(cache.DefaultVernWs).Text));
+    }
+
+    [Fact]
+    public void OptionalParenthesesAreRefusedNotGuessed()
+    {
+        var (cache, from, _, _, _) = Project("/ ( க ) _ #");
+        var refusal = Assert.Throws<InvalidOperationException>(() => RewriteEnvironmentsComposer.Build(cache, new(from, "ta-Latn")));
+        Assert.Contains("optional parentheses", refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ATargetThatIsNotTheDefaultIsRefusedWithTheRemedy()
+    {
+        var (cache, from, _, _, _) = Project("/ க _ #", makeDefault: false);
+        var refusal = Assert.Throws<InvalidOperationException>(() => RewriteEnvironmentsComposer.Plan(cache, new(from, "ta-Latn")));
+        Assert.Contains(RewriteEnvironmentsComposer.NotDefault, refusal.Message, StringComparison.Ordinal);
+    }
+
+    private static void Apply(LcmCache cache, RewriteEnvironmentsPlan plan)
+    {
+        var proposal = new Proposal(new Dictionary<string, string> { ["grammar"] = "1.0" }, CanonicalId.Mint(), null, plan.Operations);
+        ProposalApplier.Apply(cache, proposal, ScratchDryRun.Of(cache, proposal).Anchor, "motif-tests");
+    }
+
+    // Seeds phonemes a, k and pulli (pulli has no new code), class V and one environment.
+    private (LcmCache Cache, string From, IPhPhoneme K, IPhPhoneme Pulli, IPhEnvironment Environment) Project(string text, bool makeDefault = true)
+    {
+        var cache = pristine.NewScratch();
+        _caches.Add(cache);
+        var from = cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id;
+        var add = new Proposal(new Dictionary<string, string> { ["grammar"] = "1.0" }, CanonicalId.Mint(), null,
+            AddVernacularWritingSystemComposer.Build(cache, new("ta-Latn", null)));
+        ProposalApplier.Apply(cache, add, ScratchDryRun.Of(cache, add).Anchor, "motif-tests");
+        var fromWs = cache.WritingSystemFactory.GetWsFromStr(from);
+        var toWs = cache.WritingSystemFactory.GetWsFromStr("ta-Latn");
+        var services = cache.ServiceLocator;
+        IPhPhoneme Make(IPhPhonemeSet set, string old, string? @new)
+        {
+            var phoneme = services.GetInstance<IPhPhonemeFactory>().Create();
+            set.PhonemesOC.Add(phoneme);
+            var code = services.GetInstance<IPhCodeFactory>().Create();
+            phoneme.CodesOS.Add(code);
+            code.Representation.set_String(fromWs, TsStringUtils.MakeString(old, fromWs));
+            if (@new is not null) code.Representation.set_String(toWs, TsStringUtils.MakeString(@new, toWs));
+            return phoneme;
+        }
+        IPhPhoneme k = null!, pulli = null!;
+        IPhEnvironment environment = null!;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var data = cache.LangProject.PhonologicalDataOA;
+            if (data.PhonemeSetsOS.Count == 0) data.PhonemeSetsOS.Add(services.GetInstance<IPhPhonemeSetFactory>().Create());
+            var set = data.PhonemeSetsOS[0];
+            var a = Make(set, "அ", "a");
+            k = Make(set, Script, "k");
+            pulli = Make(set, "்", null);
+            var vowels = services.GetInstance<IPhNCSegmentsFactory>().Create();
+            data.NaturalClassesOS.Add(vowels);
+            vowels.Abbreviation.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString("V", cache.DefaultAnalWs));
+            vowels.SegmentsRC.Add(a);
+            environment = services.GetInstance<IPhEnvironmentFactory>().Create();
+            data.EnvironmentsOS.Add(environment);
+            environment.StringRepresentation = TsStringUtils.MakeString(text, fromWs);
+            if (makeDefault)
+            {
+                var vernacular = cache.ServiceLocator.WritingSystems.VernacularWritingSystems.ToList();
+                var target = vernacular.Single(system => system.Id == "ta-Latn");
+                cache.ServiceLocator.WritingSystems.CurrentVernacularWritingSystems.Remove(target);
+                cache.ServiceLocator.WritingSystems.CurrentVernacularWritingSystems.Insert(0, target);
+            }
+        });
+        return (cache, from, k, pulli, environment);
+    }
+}

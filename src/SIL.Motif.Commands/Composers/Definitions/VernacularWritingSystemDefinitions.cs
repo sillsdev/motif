@@ -130,3 +130,35 @@ internal sealed class TransduceFormsDefinition : ComposerDefinition<TransduceFor
         return plan;
     }
 }
+
+/// <summary>
+/// Rewrites the literal segments of every environment from one writing system's phoneme codes to the default's. FieldWorks has no
+/// bulk answer (a person retypes each environment), so this is a faster path over the same <c>StringRepresentation</c> (ADR 0003).
+/// </summary>
+internal sealed class RewriteEnvironmentsDefinition : ComposerDefinition<RewriteEnvironmentsIntent>
+{
+    /// <inheritdoc />
+    public override string Verb => "compose-rewrite-environments";
+
+    /// <inheritdoc />
+    public override string Composer => "RewriteEnvironments";
+
+    /// <inheritdoc />
+    public override IReadOnlyList<string> Subjects { get; } = ["sound-inventory"];
+
+    /// <inheritdoc />
+    public override IntentShape Shape { get; } = IntentShape.Of(
+        Field.Text("from", required: true),
+        Field.Text("to", required: true));
+
+    /// <inheritdoc />
+    public override ComposerExposure Exposure { get; } =
+        new(CommandSurface.AdvancedAi, AgentClass.Draft, InBatch: false, ToolName: "motif_rewrite_environments");
+
+    /// <inheritdoc />
+    public override RewriteEnvironmentsIntent Parse(JsonElement authored) => RewriteEnvironmentsIntentParser.Parse(authored);
+
+    /// <inheritdoc />
+    public override IReadOnlyList<OperationEnvelope> Lower(ComposeContext context, RewriteEnvironmentsIntent intent) =>
+        RewriteEnvironmentsComposer.Build(context.Cache, intent);
+}

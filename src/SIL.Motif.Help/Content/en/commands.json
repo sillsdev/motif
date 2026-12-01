@@ -2055,6 +2055,24 @@
     ],
     "redirect": "Use only if the stems share no category, sound context or inflection class a rule or affix could name instead; otherwise use that. Then gate the rule with compose-edit-phonological-rule-features (guide suffix-prefix-slots)."
   },
+  "compose-rewrite-environments": {
+    "title": "Rewrite environments",
+    "description": "Stages one write per environment that still holds phoneme codes of one writing system, rewriting each literal to the phoneme's code in the default vernacular writing system and keeping [Class], # and _. A faster path over the string a person would retype in FieldWorks; refuses, naming the environment and substring, anything it cannot segment. Only a person can Apply.",
+    "source": "Hand-written from the closed intent and composer contract.",
+    "fields": {
+      "draft": "Draft name.",
+      "from": "The language tag the environments are written in, for example ta.",
+      "to": "The language tag written; it must already be the default vernacular writing system, for example ta-Latn."
+    },
+    "goals": [
+      "Rewrite environments after the default writing system changes",
+      "Count the environments still written in the old script"
+    ],
+    "guides": [
+      "workflow"
+    ],
+    "redirect": "Use only after phoneme codes exist in the target and it is the default; for one environment use compose-edit-environment."
+  },
   "compose-transduce-forms": {
     "title": "Fill forms by converting",
     "description": "Stages one write per lexeme form, allomorph, phoneme code and wordform that has a form in one writing system and none in another, converted with an ICU transliterator such as Tamil-Latin, as FieldWorks' Bulk Edit, Transduce does. The target must already be a vernacular writing system; only a person can Apply.",
