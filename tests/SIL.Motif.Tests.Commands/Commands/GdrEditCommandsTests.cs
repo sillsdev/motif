@@ -152,7 +152,7 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
         var path = ProjectWithGdrs(HeadingStyles);
         var body = "### How it works\n\nUnparsed attested forms are marked incorrect.\n\n### Grouping commands\n\n```motif-query\n" +
                    "id: variants\ntitle: Variant entries by type\n" +
-                   "run: motif query forms --as-of baseline --where kind=variant --group variant-type --examples 100\n```\n";
+                   "run: motif query forms --where kind=variant --group variant-type --examples 1000\n```\n";
         var added = GdrAddCommands.Add(new GdrAddRequest(path, title, Markdown: body, WritingSystem: "en"));
         Assert.True(added.Succeeded, added.Refusal?.Message);
         var applied = Apply(path);

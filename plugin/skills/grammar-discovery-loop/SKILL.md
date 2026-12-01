@@ -44,6 +44,7 @@ Each step names its verb; `motif help <verb>` gives the syntax. Project commands
    [references/encode-and-record.md](references/encode-and-record.md)
 7. **Update the Guide in the same Proposal** (`motif guide edit --project <p>.fwdata`), then `hypothesis link` and `hypothesis decide` (both with `--project`).
    Read [references/gdr-sync.md](references/gdr-sync.md) and [references/black-guidance.md](references/black-guidance.md) first.
+   Spelling calls (variants, rejected non-standard forms) go in the Guide section "Spelling variants and non-standard forms"; its rejected list is `motif query wordforms --where spelling-status=incorrect`.
 8. **Sweep weekly**: disable, Trial, bisect, delete what a rule context already implies.
    [references/encode-and-record.md](references/encode-and-record.md)
 

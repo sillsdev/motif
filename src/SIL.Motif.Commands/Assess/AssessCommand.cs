@@ -325,6 +325,7 @@ public static class AssessCommand
             AssessmentScope.Words scope;
             ObjectTimingNote? timingNote = null;
             IReadOnlyList<string> parsedWords = composition.Selection.Words;
+            BeforeAssessmentReuse.ReuseDecision? reuseDecision = null;
             var exportedCandidate = Path.GetDirectoryName(baseline.FwDataPath)!;
             IReadOnlyList<ProducedAssessment> produced;
             try
@@ -380,8 +381,9 @@ public static class AssessCommand
                 { Casing = LowercasePass.ForCache(baselineReader.Cache, writingSystemId) };
                 // The lowercase wordforms are rows of their own, so every per-word context and total covers them.
                 parsedWords = scope.ParsedWords;
-                if (reuseParserPath is not null && BeforeAssessmentReuse.Find(database, assessments, baseline.Token,
-                        composition.Selection, scope, baselineReader.Cache, reuseParserPath, cancellationToken) is { } reused)
+                reuseDecision = reuseParserPath is null ? null : BeforeAssessmentReuse.Find(database, assessments, baseline.Token,
+                    composition.Selection, scope, baselineReader.Cache, reuseParserPath, cancellationToken);
+                if (reuseDecision?.AssessmentId is { } reused)
                 {
                     try
                     {
@@ -400,7 +402,11 @@ public static class AssessCommand
                         BatchInvocationEvidence.ReadVerifiedWords(invocation) is { } batchWords)
                         onDispatched(batchWords, invocation.ExecutableBytesSha256);
                     return CommandOutcome<AssessCommandResponse>.Success(new AssessCommandResponse(
-                        baseline, composition.Projection, [reused], string.Empty) { ReusedEvidence = true });
+                        baseline, composition.Projection, [reused], string.Empty)
+                        {
+                            ReusedEvidence = true,
+                            ParseReuse = new ParseReuseReport(parsedWords.Count, 0, null),
+                        });
                 }
                 var timeLimit = limits.PerWordLimit;
                 var latestWordProgress = new TrialWordProgress(0, parsedWords.Count, null);
@@ -755,6 +761,8 @@ public static class AssessCommand
 
                 var response = new AssessCommandResponse(baseline, composition.Projection, assessmentIds, summaryMarkdown)
                 {
+                    ParseReuse = reuseParserPath is null ? null
+                        : new ParseReuseReport(0, parsedWords.Count, reuseDecision?.Refusal),
                     Words = words,
                     CompletionSummary = completionSummary,
                     GrammarWarnings = grammarWarnings,

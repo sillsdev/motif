@@ -48,6 +48,16 @@ public sealed record GuideQueryRun(string Mode, IReadOnlyList<GuideQuerySideStat
     {
         if (response is null) return (null, MotifAppStrings.GuideQueryNoAnswer);
         var groups = response.Result.Groups.Select(group => new GuideQueryGroup(string.Join(", ", group.Key), group.Count)).ToArray();
+        if (response.Source == QuerySources.Wordforms)
+        {
+            // A wordforms row: form, spelling status as its kind, standard form as its base and note as its entry.
+            var items = response.Result.Items ?? [];
+            string One(QueryItem item, string column) => item.Values.TryGetValue(column, out var values) ? string.Join(", ", values) : "";
+            var wordforms = items.Select(item => new GuideQueryRow(item.Id, new GuideQueryWord(item.Id, One(item, "form"), One(item, "intended-form"),
+                One(item, "spelling-status"), One(item, "note"), [],
+                long.TryParse(One(item, "tokens"), out var tokens) ? tokens : null, "", 0, []), null)).ToArray();
+            return (new GuideQueryRun("", [new GuideQuerySideState("baseline", "ready", "baseline", null, null)], wordforms, groups), null);
+        }
         if (response.Sides is not { } sides)
             return groups.Length > 0 ? (new GuideQueryRun("", [], [], groups), null) : (null, MotifAppStrings.GuideQueryNoSides);
         if (sides.Version != SupportedVersion) return (null, MotifAppStrings.GuideQuerySidesVersion);

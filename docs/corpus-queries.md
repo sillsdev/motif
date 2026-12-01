@@ -1,0 +1,110 @@
+# Corpus queries
+
+A corpus query asks what your texts show about your grammar. It answers questions such as which words carry an affix, how many parse, and what a change would lose. This page is a worked guide. The full option list is in `motif help query corpus forms --full`.
+
+All forms in the examples are made up. The output is illustrative, not captured from a project.
+
+## What a corpus is
+
+A corpus is a body of text Motif searches for evidence. It is not the same as Texts. Texts are the FieldWorks texts in your project, where you read passages and approve analyses. A corpus is a source of word forms with counts, and Motif never writes to it. It can hold text that is not in your project at all.
+
+A corpus can be:
+
+- a word list (`.tsv`, one form per line, with an optional count);
+- a weights file (`.json`, one object of form to count);
+- a folder of `.txt` files;
+- several of these together. Repeat `--corpus` or separate the paths with commas, and Motif sums the counts of each form.
+
+To keep a corpus with its licence and provenance in the project's record store, use `add-corpus`, `add-document` or `add-corpus-bundle`, and list them with `corpora` and `show-corpus`. [Getting text into Motif](corpus-ingestion.md) explains where text comes from, the bundle a fetching tool writes and the licence rules.
+
+## Build the parse index
+
+Queries about readings (`morph`, `seq`, `readings`, `--group-by cause`, `--what-if-retire`, `--twin` parse columns and `--baseline-grammar`) need each word parsed. Pass `--grammar <path>`. The first such query parses every word type of the corpus with PanGloss and keeps the result as a parse index in Motif's cache folder. It writes "building parse index" to standard error and can take minutes on a large grammar. Later queries on the same grammar and corpus load the index in seconds.
+
+The index is keyed by the grammar file, the corpus's word types and the PanGloss build, so a grammar change builds a new one. Motif keeps the eight newest. `guide check --build` builds the indexes your Guide's query blocks need (see below).
+
+## Find words: `morph()` and `seq()`
+
+`morph(<item>)` keeps the words that have a reading with that morph. `seq(<item>, <item>, ...)` keeps the words whose reading has those morphs in that order, with gaps allowed. `seq(a, b, adjacent=true)` needs them side by side. An item can be `root:<form>`, `pfx:<form>` or `sfx:<form>` for a lexicon form, `text:<surface>`, an id such as `entry:<guid>`, or a class token such as `CAUS`. Forms and class tokens need `--project`.
+
+```text
+motif query corpus forms --corpus words.tsv forms where 'seq(root:kib, CAUS, RECP)' --grammar Testlang.fwdata --project Testlang.fwdata
+  seq(root:kib, CAUS, RECP): 2 word types, 17 tokens
+  kibakeshana   12
+  kibakeshanie   5
+```
+
+An item that matches no morph of any reading is refused (`query.seq-item-unknown`), so a misspelt `CUAS` never reads as zero.
+
+## Count by morph sequence
+
+`--count-by morph-seq` lists the distinct morph chains the matching readings give, with types, tokens and example words.
+
+```text
+motif query corpus forms --corpus words.tsv forms where 'seq(root:kib, CAUS)' --count-by morph-seq --grammar Testlang.fwdata --project Testlang.fwdata
+  kib/cut + ak/CAUS + ek/PASS     9 tokens
+  kib/cut + ak/CAUS + esh/RECP   12 tokens
+```
+
+## Group with token totals
+
+`--group-by` counts types and tokens per value of a column: `parse.state`, `readings`, `shape`, `syllables`, `initial:n`, `final:n` and others. Add `--sum tokens` for the totals. `--group-by cause` groups the words with more than one reading by why they are ambiguous.
+
+```text
+motif query corpus forms --corpus words.tsv forms where 'form ~ ".*ing$"' --group-by parse.state --sum tokens --grammar Testlang.fwdata
+  parse.state   types   tokens
+  parsed          212     4,310
+  none             38       402
+```
+
+## Seeded samples and word files
+
+`--sample <n> --seed <s>` keeps n matching words, chosen by a hash of the seed and the form, so the same seed gives the same words. `--write-words <file>` writes every match (or the sample), one per line, and `--with-counts` adds the count. An existing file is not overwritten unless you pass `--force`. Use a word file as the `--words` list of a Trial.
+
+```text
+motif query corpus forms --corpus words.tsv forms where 'parse.state = none and form ~ ".*ing$"' --grammar Testlang.fwdata --sample 50 --seed 7 --write-words work.tsv --with-counts
+```
+
+## What would retiring a morph lose: `--what-if-retire`
+
+`--what-if-retire <id>[,<id>...]` takes ids as `entry:`, `msa:` or `form:`. For the matching words it reports how many lose every reading and how many keep some, with type and token totals. It is an estimate read from the cached parse and is labelled as one. Confirm it with a Trial. An unknown id is refused, never answered with zero.
+
+## Compare two grammars: `--baseline-grammar`
+
+`--baseline-grammar <path>` parses the corpus with a second grammar, usually the original of a scratch copy, and compares it word by word with `--grammar`. The `change` column takes the values `gained`, `lost`, `more-readings`, `fewer-readings`, `readings-changed`, `same` and `unknown`.
+
+```text
+motif query corpus forms --corpus words.tsv forms --grammar variant/Testlang.fwdata --baseline-grammar base/Testlang.fwdata --group-by change --sum tokens
+  change    types   tokens
+  same        190     3,900
+  gained       12       260
+  lost          3        41
+```
+
+## Find gaps in a paradigm: `--twin`
+
+`--twin <template>` rewrites each word that a `form ~ "regex"` predicate matches, from the regex's capture groups, and describes the rewritten form, its twin. The columns are `twin.form`, `twin.tokens`, `twin.inCorpus`, `twin.parse.state` and `twin.readings`. Use it to ask which words have a counterpart in the corpus and which counterparts parse.
+
+```text
+motif query corpus forms --corpus words.tsv forms where 'form ~ "(.*)ake$"' --twin '$1ike' --group-by parse.state,twin.inCorpus --grammar Testlang.fwdata
+```
+
+## Query blocks in the Grammar Guide
+
+A Guide section can carry a live corpus query. The block is a fenced `motif-query` block whose `run:` line is a `motif query corpus forms` command. The window shows the result as a table, and the query only reads.
+
+````text
+```motif-query
+id: ing-forms
+title: Words in -ing
+run: motif query corpus forms --corpus words.tsv --grammar Testlang.fwdata forms --group-by parse.state
+columns: parse.state, types, tokens
+expect: >=1
+```
+````
+
+`expect:` declares the row count the block should give: a number, a range such as `100..150`, or a bound such as `>=1`. `motif guide check --project <fwdata>` runs every block read-only and reports `guide.query-count-mismatch` for a count outside the bound. `--build` first builds the parse indexes the blocks need, and `--no-run` only checks the block text. `guide check` is an Autonomous command, so set `MOTIF_AUTONOMOUS=1` or pass `--autonomous`.
+
+## Check a Proposal against corpus siblings: `trial --siblings`
+
+A short word list can pass a Proposal that breaks other forms of the same root. `trial --siblings --corpus-types <file>` adds the corpus words that share a form the Proposal touches, then reports how they fared. It needs `--words`. `--siblings-max <n>` caps the sample, `--siblings-pattern <regex>` names the forms yourself, and `--no-siblings` turns it off. The Trial delta carries a `siblings` block with the lost and doubled words. The format of the corpus-types file is described in `motif help trial --full`.

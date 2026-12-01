@@ -38,6 +38,20 @@ public sealed record AssessCommandResponse(
     /// <summary>True when an earlier run's stored measurement served this result, so nothing was parsed again.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool ReusedEvidence { get; init; }
+    /// <summary>How many words an earlier measurement served and how many were parsed, and why earlier evidence was refused.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ParseReuseReport? ParseReuse { get; init; }
+}
+
+/// <summary>What an earlier measurement saved one Assess run.</summary>
+/// <param name="ReusedWords">The words served from stored evidence.</param>
+/// <param name="ParsedWords">The words parsed afresh.</param>
+/// <param name="Refusal">Why the closest earlier evidence was not used; null when it was used.</param>
+public sealed record ParseReuseReport(int ReusedWords, int ParsedWords, string? Refusal)
+{
+    /// <summary>The sentence a job detail shows.</summary>
+    public string Describe() => $"{ReusedWords} words reused, {ParsedWords} parsed" +
+        (Refusal is null ? string.Empty : $"; reuse refused: {Refusal}");
 }
 
 /// <summary>What the row budget did to per-object timing in one Assess run.</summary>
