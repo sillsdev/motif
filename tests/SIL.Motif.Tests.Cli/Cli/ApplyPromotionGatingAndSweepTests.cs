@@ -195,8 +195,8 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
 
         var reported = report.DeclaredGate!.DeclaredSets;
         Assert.Equal(2, Assert.Single(reported.Sets).Count);
-        Assert.Equal(receipt.DeclaredSets.Digest, reported.Digest);
-        Assert.Equal(receipt.DeclaredSets.Sets, reported.Sets);
+        Assert.Equal(receipt.DeclaredSets!.Digest, reported.Digest);
+        Assert.Equal(receipt.DeclaredSets!.Sets, reported.Sets);
     }
 
     [Fact]

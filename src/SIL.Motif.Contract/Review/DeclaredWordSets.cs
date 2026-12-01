@@ -65,6 +65,14 @@ public sealed record DeclaredWordSets(
         return new DeclaredWordSets("sha256:" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString()))), ordered);
     }
 
+    /// <summary>The digest as <c>sha256:</c> and 64 lowercase hex digits from a bare or prefixed digest in any case, or null when it is neither.</summary>
+    public static string? NormalizeDigest(string? text)
+    {
+        var hex = (text ?? "").Trim().ToLowerInvariant();
+        if (hex.StartsWith("sha256:", StringComparison.Ordinal)) hex = hex["sha256:".Length..];
+        return hex.Length == 64 && hex.All(char.IsAsciiHexDigitLower) ? "sha256:" + hex : null;
+    }
+
     /// <summary>One line naming the digest and each set, for text output and gate messages.</summary>
     public string Summary() => Digest + " (" + string.Join(", ", Sets.Select(set => $"{set.Id} {set.Kind} {set.Count}")) + ")";
 }

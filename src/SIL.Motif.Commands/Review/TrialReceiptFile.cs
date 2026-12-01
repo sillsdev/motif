@@ -47,7 +47,7 @@ internal static class TrialReceiptFile
     internal static TrialReceipt Build(string proposalId, string intentDigest, string baselineDigest, string jobId,
         TrialExpectations expectations, ReadingDeltaCounts counts, string gateSetsDigest, IReadOnlyList<TrialReceiptSet> sets,
         IReadOnlyList<string> waivedLosses, IReadOnlyList<string> waivedGoldDoubled, IReadOnlyList<string> expectedCapped,
-        DeclaredWordSets declaredSets)
+        DeclaredWordSets? declaredSets)
     {
         var receipt = new TrialReceipt(TrialReceipt.Version, proposalId, intentDigest, baselineDigest, jobId, GateCodeDigest,
             ExpectationsDigest(expectations), ReadingExpectationStates.Green, counts.Measured, counts.Doubled, gateSetsDigest,
