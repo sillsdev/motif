@@ -369,6 +369,36 @@ public sealed class MotifStoreUpgradeTests : IDisposable
     }
 
     [Fact]
+    public void UpgradeKeepsCorpusScreenSummaries()
+    {
+        CreateCurrentSchemaAsOld();
+        using (var old = Connect(Source))
+            Execute(old, """
+                INSERT INTO CorpusScreenSummaries (GrammarKind, GrammarDigest, CorpusDigest, Backend, ParserIdentity, BaselineDigest, TakenUtc, SummaryJson)
+                    VALUES ('grammar-sha256', 'g1', 'c1', 'interim: full parse', 'p1', NULL, '2026-01-01T00:00:00Z', '{"a":1}');
+                """);
+
+        var report = MotifStoreUpgrade.Copy(Source, Path.Combine(_root, "copy.db"));
+
+        Assert.Equal(1, report.Carried["CorpusScreenSummaries"]);
+        using var upgraded = Connect(Path.Combine(_root, "copy.db"));
+        Assert.Equal("{\"a\":1}", Text(upgraded, "SELECT SummaryJson FROM CorpusScreenSummaries WHERE GrammarDigest = 'g1';"));
+    }
+
+    [Fact]
+    public void UpgradeFromAStoreWithoutTheScreenTableCreatesItEmpty()
+    {
+        CreateCurrentSchemaAsOld();
+        using (var old = Connect(Source)) Execute(old, "DROP TABLE CorpusScreenSummaries;");
+
+        var report = MotifStoreUpgrade.Copy(Source, Path.Combine(_root, "copy.db"));
+
+        Assert.Equal(0, report.Carried["CorpusScreenSummaries"]);
+        using var upgraded = Connect(Path.Combine(_root, "copy.db"));
+        Assert.Equal(0, Count(upgraded, "CorpusScreenSummaries"));
+    }
+
+    [Fact]
     public void UpgradeCarriesProposalPicturesWithTheirBytes()
     {
         CreateCurrentSchemaAsOld();
