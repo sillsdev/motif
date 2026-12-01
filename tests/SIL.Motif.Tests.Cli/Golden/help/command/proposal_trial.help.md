@@ -22,4 +22,6 @@ The summary names lost and regressed words in `report.regressions`: at most 10 p
 
 A new second reading on an attested word is named in `report.heldWords` and keeps the gate unmeasured until independent approval and a fresh Trial. The held names survive the detail budget too. Observed stops with no morphology packet retain their producer outcome; undispatched cases receive no invented stop.
 
+`--refresh-report --expect-loss <file>` declares intended losses after the Trial, so one Trial is enough. The file names words, one per line; Motif rebuilds the report from the retained evidence with no new parse, and the new report's gate excuses only the named words (listed in `gate.expectedLosses`). Any other lost word stays in `unexpectedLosses` and keeps the gate at `loss`. The newest report of the Trial is the one Apply judges, so give the whole list each time you change it. It does not excuse incomplete measurement, stopped words or a second-reading hold.
+
 Older reports without compact gate facts are explicitly unmeasured. Use `--refresh-report` to rebuild from exact retained evidence, or rerun the Trial if those inputs are unavailable. Autonomous Apply requires a [declared gate](cmd:config%20show), its current required scope and policy, and a green newest Trial for the live project state.
