@@ -1299,6 +1299,12 @@ try
             break;
 
         case "apply":
+            // Declared sets live on the gate Trial; a flag that repeated them here is refused.
+            if (new[] { "expect-loss", "expect-gold-doubled", "expect-gold-lost", "expect-retired", "expect-added", "max-doubled", "max-doubled-frac" }
+                    .FirstOrDefault(flags.ContainsKey) is { } removedApplyFlag)
+                return Usage($"apply takes no --{removedApplyFlag}: Apply uses the sets declared on its gate Trial. Declare on the Trial: " +
+                    "'motif trial ... --wait --expect-loss <file> --expect-gold-doubled <file>', or afterwards 'motif proposal trial --project <fwdata> <proposalId> " +
+                    "--refresh-report --expect-loss <file>', then run apply again.", asJson);
             var applyAttribution = ApplyAttributionFromFlags(flags, environment);
             var applyNoBackground = flags.ContainsKey("no-background");
             if (ApplyAttributionCheck.Refusal(applyAttribution, flags.ContainsKey("force")) is { } applyAttributionRefusal)

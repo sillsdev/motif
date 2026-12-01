@@ -70,7 +70,7 @@ internal static class AutonomousTrialGate
         var declarations = report.LossDeclarations;
         var after = declarations?.AfterTrialExcused.ToHashSet(StringComparer.Ordinal) ?? [];
         var lines = declarations?.AfterTrial.Select(line => line.Split('\t', 2)).ToArray() ?? [];
-        return new TrialGateWaiver(report.ReportId, report.ReportDigest, gate.ExpectedLosses.Order(StringComparer.Ordinal).Select(word =>
+        var losses = gate.ExpectedLosses.Order(StringComparer.Ordinal).Select(word =>
         {
             var key = word.Normalize(System.Text.NormalizationForm.FormC);
             var afterTrial = after.Contains(key);
@@ -79,8 +79,26 @@ internal static class AutonomousTrialGate
                 (report.Losses?.NewlyLostReadings ?? []).Where(row => row.Signature is not null &&
                     row.Word.Normalize(System.Text.NormalizationForm.FormC) == key).Select(row => row.ReadingIdentity)
                     .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray());
-        }).ToArray());
+        }).ToArray();
+        var goldDoubled = (report.HeldWaivedWords ?? []).Order(StringComparer.Ordinal).ToArray();
+        return new TrialGateWaiver(report.ReportId, report.ReportDigest, losses, goldDoubled, DeclaredSetsDigest(report.ReportDigest, losses, goldDoubled));
     }
+
+    /// <summary>A digest over the judged report and every declared set, so Apply's echo and its Receipt can be checked against the Trial.</summary>
+    internal static string DeclaredSetsDigest(string reportDigest, IReadOnlyList<WaivedLoss> losses, IReadOnlyList<string> goldDoubled)
+    {
+        var text = new System.Text.StringBuilder(reportDigest).Append('\n');
+        foreach (var loss in losses.OrderBy(item => item.Word, StringComparer.Ordinal))
+            text.Append("loss\t").Append(loss.Word).Append('\t').Append(loss.Source).Append('\t')
+                .Append(string.Join(',', loss.AnalysisIds.Order(StringComparer.Ordinal))).Append('\n');
+        foreach (var row in goldDoubled.Order(StringComparer.Ordinal)) text.Append("gold-doubled\t").Append(row).Append('\n');
+        return "sha256:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text.ToString())));
+    }
+
+    /// <summary>The echo an Apply result carries for a waiver, or null when the Trial declared nothing.</summary>
+    internal static DeclaredSetsEcho? EchoOf(TrialGateWaiver? waiver) => waiver is null ? null :
+        new(waiver.ReportId, waiver.ReportDigest, waiver.Losses.Select(loss => loss.Word).ToArray(),
+            waiver.GoldDoubled ?? [], waiver.DeclaredSetsDigest ?? "");
 
     /// <summary>
     /// Why Autonomous Apply may not proceed, or null when the newest Trial's gate is green. <paramref name="waived"/> lists
@@ -146,7 +164,7 @@ internal static class AutonomousTrialGate
                         measuredSidecars != liveSidecars.Digest)
                         return Refuse("The loaded live project's semantic state or writing-system files differ from the Trial Baseline.");
                 }
-                if (gate.State == TrialGateState.Green && gate.ExpectedLosses.Count > 0) waived = WaiverOf(available.Report, gate);
+                if (gate.State == TrialGateState.Green && (gate.ExpectedLosses.Count > 0 || available.Report.HeldWaivedWords is { Count: > 0 })) waived = WaiverOf(available.Report, gate);
                 return gate.State == TrialGateState.Green ? null : Refuse("The newest Trial's gate is " +
                     gate.State.ToString().ToLowerInvariant() + ": " + (gate.Reason ?? "Read the Trial report."));
             }
