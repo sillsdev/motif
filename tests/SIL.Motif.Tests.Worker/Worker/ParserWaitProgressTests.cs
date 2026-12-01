@@ -354,8 +354,10 @@ public sealed class ParserWaitProgressTests : IDisposable
         var phase = new JobStageProgress("grammar-health", 1, 2, "grammar-health");
         claim.PublishStageProgress(phase);
         var originalJson = _jobs.Get(claim.JobId)!.ProgressJson;
-        var wait = claim.ObserveParserWait(phase);
         var slotNames = UniqueSlotNames("resume");
+        var holderPath = PanGlossSlotHolder.PathFor(slotNames);
+        PanGlossSlotHolder.Record(holderPath, "own-holder", "own-project");
+        var wait = claim.ObserveParserWait(phase, () => PanGlossSlotWait.DescribeHolder(slotNames));
         using var firstSlot = new WorkerMutexOwner(slotNames[0], machineWide: true);
         using var secondSlot = new WorkerMutexOwner(slotNames[1], machineWide: true);
         Assert.True(firstSlot.TryAcquire());
@@ -378,7 +380,12 @@ public sealed class ParserWaitProgressTests : IDisposable
             await failedAcquisition.Task.WaitAsync(TimeSpan.FromSeconds(10));
             var duringWait = _jobs.Get(claim.JobId)!;
             var waiting = JsonSerializer.Deserialize<JobStageProgress>(duringWait.ProgressJson!, MotifJson.CreateOptions());
-            Assert.Equal(new JobStageProgress("waiting-for-parser-slot", 1, 2, "grammar-health"), waiting);
+            Assert.Equal("waiting-for-parser-slot", waiting!.Stage);
+            Assert.Equal(1, waiting.Step);
+            Assert.Equal(2, waiting.Steps);
+            // The wait names the holder of the slots this queue waits on, never another slot set's holder.
+            Assert.StartsWith("grammar-health; held by pid " + Environment.ProcessId + ", own-holder, project own-project",
+                waiting.Detail, StringComparison.Ordinal);
             Assert.False(pending.IsCompleted);
 
             firstSlot.Release();
@@ -398,6 +405,7 @@ public sealed class ParserWaitProgressTests : IDisposable
                 try { await pending.WaitAsync(TimeSpan.FromSeconds(10)); }
                 catch (OperationCanceledException) { }
             }
+            File.Delete(holderPath);
         }
     }
 

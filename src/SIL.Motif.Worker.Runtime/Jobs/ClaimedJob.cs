@@ -99,7 +99,9 @@ public sealed class ClaimedJob
     /// <summary>Creates a parser-capacity scope that may temporarily replace this handle's progress.</summary>
     /// <param name="phase">The real stage and step count this invocation is performing.</param>
     /// <returns>A scope that writes only while this handle's progress generation remains current.</returns>
-    internal ParserWaitProgress ObserveParserWait(JobStageProgress phase) => new(this, phase);
+    /// <param name="describeHolder">Names who holds the slots this wait queues on; null means the machine-wide slots.</param>
+    internal ParserWaitProgress ObserveParserWait(JobStageProgress phase, Func<string?>? describeHolder = null) =>
+        new(this, phase, describeHolder);
 
     /// <summary>Invalidates earlier scopes and returns the new local progress generation.</summary>
     /// <returns>The generation an invocation must retain for its later compare-and-swap writes.</returns>
@@ -113,7 +115,8 @@ public sealed class ClaimedJob
     /// <param name="phase">The real stage and step count to display while waiting.</param>
     /// <returns>The exact saved Version, prior payload, and wait payload, or null when rejected.</returns>
     internal (long Version, string? PreviousProgressJson, string WaitProgressJson)? TryPublishParserWait(
-        long generation, JobStageProgress phase)
+        long generation, JobStageProgress phase,
+        Func<string?>? describeHolder = null)
     {
         lock (_progressGate)
         {
@@ -124,7 +127,7 @@ public sealed class ClaimedJob
                 if (before is null) return null;
                 var detail = phase.Detail is null || StringComparer.Ordinal.Equals(phase.Detail, phase.Stage)
                     ? phase.Stage : phase.Stage + ": " + phase.Detail;
-                if (SIL.Motif.Host.PanGloss.PanGlossSlotWait.DescribeCurrentHolder() is { } holder)
+                if ((describeHolder ?? SIL.Motif.Host.PanGloss.PanGlossSlotWait.DescribeCurrentHolder)() is { } holder)
                     detail += "; held by " + holder;
                 var wait = new JobStageProgress("waiting-for-parser-slot", phase.Step, phase.Steps, detail);
                 var waitJson = JsonSerializer.Serialize(wait, MotifJson.CreateOptions());
