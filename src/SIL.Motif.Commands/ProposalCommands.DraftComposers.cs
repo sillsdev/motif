@@ -143,7 +143,8 @@ public static partial class ProposalCommands
             ReplacePrevious: (input, operation) => ReplacesTarget(input, operation,
                 LexEntryAlternateFormsOperationKinds.MoveAlternateForms)),
         new("compose-author-text", "AuthorText", ["texts-and-analyses"], (cache, input, _) =>
-            AuthorTextDraftBuilder.Build(cache, AuthorTextIntentParser.Parse(input))),
+            AuthorTextDraftBuilder.Build(cache, AuthorTextIntentParser.Parse(input)),
+            RelatedObjects: (cache, input) => AuthorTextExisting.Check(cache, AuthorTextIntentParser.Parse(input)) is { } held ? [held] : []),
         new("compose-edit-analysis-decision", "EditAnalysisDecision", ["texts-and-analyses"], (cache, input, _) =>
             EditAnalysisDecisionComposer.Build(cache, EditAnalysisDecisionIntentParser.Parse(input))),
     };
