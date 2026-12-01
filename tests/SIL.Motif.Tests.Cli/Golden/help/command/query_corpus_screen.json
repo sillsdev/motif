@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "query corpus screen",
+  "slug": "query-corpus-screen",
+  "title": "Screen the corpus",
+  "description": "Screens every word type of a project\u0027s Texts against its grammar: may parse, cannot parse or undecided, by types and tokens, by frequency band and by reason. It reuses the cached full parse or runs one, and records the summary. It is a screen beside the parser\u0027s figures, never added to them.",
+  "usage": [
+    "Usage: motif query corpus screen --project \u003Cfwdata\u003E [--no-wait] [--words-out \u003Cwords.tsv\u003E] [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/query-corpus-screen/"
+}
