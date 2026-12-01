@@ -83,29 +83,17 @@ namespace SIL.TextEditing.Markdown.Tests
         public void ADelimiterRowOfTheHeadersWidthIsNoFinding(string markdown)
             => Assert.Empty(MarkdownConverter.Parse(markdown, Hosts.Project()).Diagnostics);
 
-        // Markdig reads a table in time and depth that grow with rows times (columns + 1); past about 10,200 it gives up, the parser
-        // reports one fwmd.syntax.too-deep and keeps the lines as text, and the writer writes the table as fences, which read back.
+        // Markdig 0.37 gave up on a table of more than about 10,200 pipes; Markdig 1.x reads tables of any size, so a long table is one pipe table.
         [Trait("Size", "Large")]
         [Fact]
-        public void AOneColumnTableJustUnderTheLimitIsWrittenAsATable()
+        public void AOneColumnTableOfTwentyThousandRowsIsWrittenAsATable()
         {
-            var paragraphs = new Paragraph[5000];
+            var paragraphs = new Paragraph[20_000];
             paragraphs[0] = Header("a");
             for (int i = 1; i < paragraphs.Length; i++) paragraphs[i] = Row("b");
             string markdown = WriteAndCheck(paragraphs);
             Assert.StartsWith("| a |\n|---|\n", markdown);
-        }
-
-        [Trait("Size", "Large")]
-        [Fact]
-        public void AOneColumnTableOverTheLimitIsWrittenAsFencesAndReadsBack()
-        {
-            var paragraphs = new Paragraph[5300];
-            paragraphs[0] = Header("a");
-            for (int i = 1; i < paragraphs.Length; i++) paragraphs[i] = Row("b");
-            string markdown = WriteAndCheck(paragraphs);
-            Assert.DoesNotContain("|---|", markdown);
-            Assert.StartsWith("::: {custom-style=\"GDR Table Header\"}\na\n:::", markdown);
+            Assert.DoesNotContain(":::", markdown);
         }
     }
 }

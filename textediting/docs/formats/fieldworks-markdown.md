@@ -523,7 +523,7 @@ line.
 |---|---|
 | Headings | Three levels. A deeper one is `fwmd.heading.too-deep`. |
 | Nesting | Markdig's depth limit. Deeper text is one `fwmd.syntax.too-deep` finding, and its lines are kept as plain text. |
-| Table size | Markdig reads a pipe table only while rows × (columns + 1) stays under about 10,200. A bigger table is `fwmd.syntax.too-deep` on read, and divs on write. |
+| Table size | None. Markdig 1.x reads a pipe table of any size. |
 | Homograph numbers | 1 to 999. |
 | Slow inputs | A few inputs are slow in Markdig itself: tens of thousands of `[a](`, a table of about 4,000 rows, a list nested a thousand deep. A host that reads untrusted text should bound its size. |
 | Writer | `ToMarkdown` throws `MarkdownWriteException` when a paragraph cannot be written so that it reads back the same. For text this should not happen; the usual cause is a host's `IObjectMapper` that does not invert itself. |
@@ -557,8 +557,7 @@ pandoc -f markdown-smart-implicit_figures-implicit_header_references-task_lists
   same paragraphs. CI pins the Pandoc version. Locally the test skips when Pandoc is missing.
 - Pandoc constructs the format uses: YAML metadata, bracketed spans with attributes, links and images with attributes, fenced divs,
   `custom-style`, headings, lists, block quotes and pipe tables. Pandoc's `^x^` and `~x~` are read, not written.
-- The library itself reads with Markdig.Signed 0.37.0 and a notation extension of its own. It moves to Markdig 1.x only if every
-  fixture passes unchanged (ADR 0028).
+- The library itself reads with Markdig.Signed 1.4.0 and a notation extension of its own.
 
 ## For integrators
 
