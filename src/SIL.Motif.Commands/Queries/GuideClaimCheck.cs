@@ -46,6 +46,7 @@ public static class GuideClaimCheck
         ArgumentNullException.ThrowIfNull(projectPath);
         var runs = new List<GdrClaimRun>();
         var findings = new List<GdrSyncFinding>();
+        var noted = new HashSet<(string, string?)>();
         foreach (var source in sources)
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -63,6 +64,8 @@ public static class GuideClaimCheck
                 new(code, $"{place}, claim {(claim.Id.Length == 0 ? "(no id)" : claim.Id)}: {message}", source.Gdr, source.Section, null,
                     count ?? subjects?.Count ?? 1, [.. (subjects ?? [claim.Id]).Take(Listed)]);
 
+            if (source.SharedAmong > 1 && noted.Add((source.Gdr, source.Section)))
+                findings.Add(Finding(GdrSyncCodes.ClaimNotRun, $"Examples not tested: {source.SharedAmong} claims; list words in each claim."));
             if (source.Diagnostics.Count > 0)
             {
                 foreach (var diagnostic in source.Diagnostics)
@@ -90,6 +93,8 @@ public static class GuideClaimCheck
                 (counts.Complete ? "" : "; the parse is incomplete, so the counts are lower bounds");
             runs.Add(Made(GdrQueryBlockStatus.Ok, null, headline, counts.Words, counts.Complete,
                 [counts.Fits, counts.FitsUnverified, counts.DoesNotFit, counts.UnknownPredicted, counts.Unknown], outcome.NeverChecked, outcome.NeverAccepted));
+            if (outcome.Unverifiable is { } unverifiable)
+                findings.Add(Finding(GdrSyncCodes.ClaimNotRun, unverifiable + " Nothing was counted against the claim."));
             if (outcome.UnlistedDoesNotFit.Count > 0)
                 findings.Add(Finding(GdrSyncCodes.ClaimDoesNotFit,
                     $"{outcome.UnlistedDoesNotFit.Count} approved word(s) of {claim.Words} do not fit the claim and no Exceptions line lists them. List each under Exceptions, or change the claim or its pattern.",
@@ -113,7 +118,7 @@ public static class GuideClaimCheck
     private sealed record Counts(long Words, long Fits, long FitsUnverified, long DoesNotFit, long UnknownPredicted, long Unknown, bool Complete);
 
     private sealed record Evaluated(Failure? Failure, Counts? Counts, IReadOnlyList<string> UnlistedDoesNotFit, IReadOnlyList<string> ExamplesNotFitting,
-        IReadOnlyList<string> ExceptionsFitting, int NeverChecked, IReadOnlyList<string> NeverAccepted);
+        IReadOnlyList<string> ExceptionsFitting, int NeverChecked, IReadOnlyList<string> NeverAccepted, string? Unverifiable = null);
 
     private static Evaluated Failed(string status, string? code, string message) =>
         new(new Failure(status, code, message), null, [], [], [], 0, []);
@@ -171,6 +176,7 @@ public static class GuideClaimCheck
         var examplesNot = new List<string>();
         var exceptionsFit = new List<string>();
         var neverAccepted = new List<string>();
+        string? unverifiable = null;
         var neverForms = claim.Never.Select(Nfc).Where(form => form.Length > 0).Distinct(StringComparer.Ordinal).ToArray();
         if (forms.Length > 0)
         {
@@ -181,17 +187,22 @@ public static class GuideClaimCheck
                 File.WriteAllText(listFile, string.Concat(forms.Select(form => form + "\t1\n")), new UTF8Encoding(false));
                 var tried = Run(request with { CorpusPath = listFile, Where = claim.Expect, Approved = null, Sum = null, Limit = FormLimit }, timeout, parserPath, buildIndex, seams,
                     "the Examples, Exceptions and never forms", out var triedFailure);
-                // No reading of the listed forms has the morph the predicate names, which the query refuses as unanswerable: here that means none fits.
                 if (tried is null && triedFailure!.Code != RefusalCodes.QuerySeqItemUnknown) return Failed(triedFailure.Status, triedFailure.Code, triedFailure.Message);
-                var triedFit = (tried?.Rows ?? []).Select(row => Nfc(row.Form)).ToHashSet(StringComparer.Ordinal);
-                examplesNot.AddRange(source.Examples.Where(form => !triedFit.Contains(Nfc(form))));
-                exceptionsFit.AddRange(source.Exceptions.Where(form => triedFit.Contains(Nfc(form))));
-                neverAccepted.AddRange(neverForms.Where(triedFit.Contains));
+                // A missing morph or a partial parse of the listed forms cannot show that a form fits or does not fit.
+                if (tried is null) unverifiable = "the Examples, Exceptions and never forms could not be tested: a morph the expect names is absent from their readings.";
+                else if (tried.ReadingsInfo?.Complete == false || tried.Rows.Count < tried.Matched) unverifiable = "the Examples, Exceptions and never forms could not be tested: their parse is incomplete.";
+                else
+                {
+                    var triedFit = tried.Rows.Select(row => Nfc(row.Form)).ToHashSet(StringComparer.Ordinal);
+                    examplesNot.AddRange(source.Examples.Where(form => !triedFit.Contains(Nfc(form))));
+                    exceptionsFit.AddRange(source.Exceptions.Where(form => triedFit.Contains(Nfc(form))));
+                    neverAccepted.AddRange(neverForms.Where(triedFit.Contains));
+                }
             }
             finally { try { Directory.Delete(folder, true); } catch (IOException) { } }
         }
         return new Evaluated(null, new Counts(all.Rows.Count, fit, unverified, doesNot, predicted, unknown, complete), unlisted, examplesNot.Distinct().ToArray(), exceptionsFit.Distinct().ToArray(),
-            neverForms.Length, neverAccepted);
+            unverifiable is null ? neverForms.Length : 0, neverAccepted, unverifiable);
     }
 
     private static CorpusFormsResponse? Run(CorpusFormsRequest request, TimeSpan timeout, string? parserPath, bool buildIndex, Seams? seams, string what, out Failure? failure)

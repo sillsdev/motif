@@ -1,3 +1,5 @@
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Query.Corpus;
 using System.Text.Json.Nodes;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Gdr;
@@ -22,11 +24,13 @@ public sealed class GuideClaimCheckTests : IDisposable
 
     private static readonly string Stem = Id(1);
     private static readonly string Plural = Id(2);
+    private static readonly string Diminutive = Id(3);
 
     private static MorphCatalog Catalog() => MorphCatalog.From(new (string, string, string, string?)[]
     {
         (Stem, Guid.Parse("00000000-0000-0000-0000-0000000000f1").ToString("D"), MorphKinds.Stem, "thing"),
         (Plural, Guid.Parse("00000000-0000-0000-0000-0000000000f2").ToString("D"), MorphKinds.Inflectional, "PL"),
+        (Diminutive, Guid.Parse("00000000-0000-0000-0000-0000000000f3").ToString("D"), MorphKinds.Inflectional, "DIM"),
     });
 
     // One recorded analysis line: each reading is a list of (msa, text) morphs.
@@ -92,7 +96,11 @@ public sealed class GuideClaimCheckTests : IDisposable
 
     // cats and dogs fit; gas and bus parse without PL; bats and zebs have no reading; boxs would fit a never form.
     private (IReadOnlyList<GdrClaimRun> Runs, IReadOnlyList<GdrSyncFinding> Findings) Check(GdrClaimSource source, bool approved = true, bool run = true,
-        string words = "cats\t9\ndogs\t5\ngas\t4\nbus\t3\nbats\t2\nzebs\t1\nbat\t8\nboxs\t1\n", string? recording = null)
+        string words = "cats\t9\ndogs\t5\ngas\t4\nbus\t3\nbats\t2\nzebs\t1\nbat\t8\nboxs\t1\n", string? recording = null, bool incompleteSmallParse = false) =>
+        CheckMany([source], approved, run, words, recording, incompleteSmallParse);
+
+    private (IReadOnlyList<GdrClaimRun> Runs, IReadOnlyList<GdrSyncFinding> Findings) CheckMany(GdrClaimSource[] sources, bool approved = true, bool run = true,
+        string words = "cats\t9\ndogs\t5\ngas\t4\nbus\t3\nbats\t2\nzebs\t1\nbat\t8\nboxs\t1\n", string? recording = null, bool incompleteSmallParse = false)
     {
         File.WriteAllText(Path.Combine(_folder, "words.tsv"), words);
         File.WriteAllText(Path.Combine(_folder, "grammar.json"), "grammar");
@@ -102,8 +110,13 @@ public sealed class GuideClaimCheckTests : IDisposable
                 Oracle("cats", "cats/thing + s/PL"), Oracle("gas", "gas/thing"), Oracle("bus", "bus/thing")) + "\n");
         var builder = new Recorded(recording ?? Recording);
         var cache = Path.Combine(_folder, "cache");
-        var seams = new GuideClaimCheck.Seams((request, token) => CorpusQueryCommand.Forms(request, null, token, builder, cache, catalog: Catalog()));
-        return GuideClaimCheck.Check([source], Path.Combine(_folder, "p.fwdata"), run, TimeSpan.FromSeconds(60), null, file, false, seams);
+        var seams = new GuideClaimCheck.Seams((request, token) =>
+        {
+            var outcome = CorpusQueryCommand.Forms(request, null, token, builder, cache, catalog: Catalog());
+            return incompleteSmallParse && request.Limit == 500 && outcome.Value is { ReadingsInfo: { } info } response
+                ? CommandOutcome<CorpusFormsResponse>.Success(response with { ReadingsInfo = info with { Complete = false } }) : outcome;
+        });
+        return GuideClaimCheck.Check(sources, Path.Combine(_folder, "p.fwdata"), run, TimeSpan.FromSeconds(60), null, file, false, seams);
     }
 
     private static string Oracle(string word, string gloss) => "{\"type\": \"" + word + "\", \"readings\": [{\"gloss\": \"" + gloss + "\", \"class\": \"correct\"}]}";
@@ -114,7 +127,8 @@ public sealed class GuideClaimCheckTests : IDisposable
         Line("gas", [Root("gas")]),
         Line("bus", [Root("bus")]),
         Line("boxs", [Root("box"), Pl()]),
-        Line("bat", [Root("bat")])) + "\n";
+        Line("bat", [Root("bat")]),
+        Line("dims", [Root("dim"), (Diminutive, "s")])) + "\n";
 
     [Fact]
     public void EveryWordOfTheWordsBlockFallsInOneOfTheFiveClasses()
@@ -155,6 +169,36 @@ public sealed class GuideClaimCheckTests : IDisposable
         Assert.Equal(2, mismatches.Length);
         Assert.Contains(mismatches, f => f.Message.Contains("under Examples", StringComparison.Ordinal) && f.Subjects.SequenceEqual(["gas"]));
         Assert.Contains(mismatches, f => f.Message.Contains("under Exceptions", StringComparison.Ordinal) && f.Subjects.SequenceEqual(["dogs"]));
+    }
+
+    [Fact]
+    public void ANegatedPredicateWithAMorphMissingFromTheExamplesIsNotAMismatch()
+    {
+        var (runs, findings) = Check(Source("morph(PL) and not morph(DIM)", examples: ["cats", "dogs"], never: ["gas"]), words: "cats\t9\ndogs\t5\ngas\t4\ndims\t1\n");
+        Assert.Equal(GdrQueryBlockStatus.Ok, Assert.Single(runs).Status);
+        Assert.DoesNotContain(findings, f => f.Code == GdrSyncCodes.ClaimExampleMismatch || f.Code == GdrSyncCodes.ClaimNeverAccepted);
+        Assert.Contains(findings, f => f.Code == GdrSyncCodes.ClaimNotRun);
+    }
+
+    [Fact]
+    public void ANeverFormOverAnIncompleteParseIsUnverifiableNotAPass()
+    {
+        var (runs, findings) = Check(Source("morph(PL)", examples: ["gas"], never: ["boxs"]), incompleteSmallParse: true);
+        Assert.Equal(0, Assert.Single(runs).NeverChecked);
+        Assert.DoesNotContain(findings, f => f.Code == GdrSyncCodes.ClaimExampleMismatch || f.Code == GdrSyncCodes.ClaimNeverAccepted);
+        Assert.Contains(findings, f => f.Code == GdrSyncCodes.ClaimNotRun && f.Message.Contains("incomplete", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TwoClaimsInOneSectionTestOnlyTheirOwnWordsAndNoteItOnce()
+    {
+        var one = Source("morph(PL)", never: ["bat"], exceptions: ["gas", "bus"]);
+        var two = one with { Claim = one.Claim with { Id = "pl-second" }, Examples = [], Exceptions = [], SharedAmong = 2 };
+        one = one with { Examples = [], Exceptions = [], SharedAmong = 2 };
+        var checkedBoth = CheckMany([one, two], words: "cats\t9\n");
+        Assert.Equal(2, checkedBoth.Runs.Count);
+        Assert.Single(checkedBoth.Findings, f => f.Message.Contains("Examples not tested: 2 claims; list words in each claim", StringComparison.Ordinal));
+        Assert.DoesNotContain(checkedBoth.Findings, f => f.Code == GdrSyncCodes.ClaimExampleMismatch);
     }
 
     [Fact]

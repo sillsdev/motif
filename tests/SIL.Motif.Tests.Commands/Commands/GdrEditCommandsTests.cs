@@ -378,6 +378,23 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
         Assert.DoesNotContain("setParagraphs", PendingJson(path), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("```\nbare\n```")]
+    [InlineData("~~~text\nwave\n~~~")]
+    [InlineData("```Motif-Claim\nid: a\nsays: s\nwords: w\nexpect: morph(text:a)\n```")]
+    public void BareTildeAndCaseVariantFencesAreRefused(string fence)
+    {
+        var path = ProjectWithGdrs(HeadingStyles);
+        var body = "### How it works\n\n" + fence + "\n";
+
+        var added = GdrAddCommands.Add(new GdrAddRequest(path, "Plural", Markdown: body, WritingSystem: "en"));
+        var edited = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", body));
+
+        Assert.Equal(RefusalCodes.GdrMarkdownInvalid, added.Refusal?.Code);
+        Assert.Equal(RefusalCodes.GdrMarkdownInvalid, edited.Refusal?.Code);
+        Assert.DoesNotContain("setParagraphs", PendingJson(path), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void AMalformedBlockIsKeptAsPlainTextWithAWarningAndTamilProseAroundABlockSurvives()
     {

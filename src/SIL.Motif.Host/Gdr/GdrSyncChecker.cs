@@ -43,7 +43,8 @@ public sealed record GdrQueryBlockSource(string Gdr, string? Section, GuideQuery
 /// <param name="Examples">The vernacular words under the record's Examples headings.</param>
 /// <param name="Exceptions">The vernacular words under the record's Exceptions headings.</param>
 public sealed record GdrClaimSource(string Gdr, string? Section, GuideClaimDefinition Claim, GuideQueryDefinition? Words,
-    IReadOnlyList<GuideBlockDiagnostic> Diagnostics, IReadOnlyList<string> Examples, IReadOnlyList<string> Exceptions);
+    IReadOnlyList<GuideBlockDiagnostic> Diagnostics, IReadOnlyList<string> Examples, IReadOnlyList<string> Exceptions,
+    int SharedAmong = 0);
 
 /// <summary>
 /// The Guide check (ADR 0005). One pass over the grammar's rules and affix processes, one over the records' paragraphs
@@ -102,9 +103,11 @@ public static class GdrSyncChecker
                 if (!section.Texts.Any(text => text.Contains("```", StringComparison.Ordinal))) continue;
                 var blocks = GuideQueryBlocks.Parse(string.Join("\n", section.Texts));
                 var place = section.Title.Length == 0 ? null : section.Title;
+                var shared = blocks.Claims.Count == 1;
                 foreach (var claim in blocks.Claims)
                     sources.Add(new GdrClaimSource(section.Gdr, place, claim, blocks.Queries.FirstOrDefault(query => query.Id == claim.Words),
-                        [.. blocks.Diagnostics.Where(d => d.Span == claim.Span)], examples, exceptions));
+                        [.. blocks.Diagnostics.Where(d => d.Span == claim.Span)], shared ? examples : [], shared ? exceptions : [],
+                        shared ? 0 : blocks.Claims.Count));
             }
         }
         return sources;
