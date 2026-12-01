@@ -65,7 +65,7 @@ internal sealed record QueueBlocker(int Ahead, JobQueueEntryResponse? First, int
             var count = Ahead - AheadInProject;
             text += " " + count.ToString(CultureInfo.InvariantCulture) + (count == 1 ? " job" : " jobs") +
                 " of other projects " + (count == 1 ? "is" : "are") + " also ahead; the runner works on up to " +
-                RunnerOptions.DefaultMaxConcurrentJobs.ToString(CultureInfo.InvariantCulture) +
+                RunnerOptions.ResolveMaxConcurrentJobs().ToString(CultureInfo.InvariantCulture) +
                 " projects at once, so they delay this job only while every slot is taken; first: " + Name(other) + ".";
         }
         text += RunnerPid is { } pid

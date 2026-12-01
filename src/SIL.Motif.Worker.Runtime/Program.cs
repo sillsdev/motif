@@ -383,7 +383,7 @@ internal static class WorkerRuntime
                 try
                 {
                     outcome = await SweepOnceAsync(knownProjects, runtimes, lanes, options, invoker, ownerId,
-                        cancellationToken, activity, running: running).ConfigureAwait(false);
+                        cancellationToken, running, activity).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException)
                 {
@@ -433,6 +433,7 @@ internal static class WorkerRuntime
                     catch (OperationCanceledException) { }
                     catch (Exception exception)
                     {
+                        // Only a failure the job loop could not handle lands here; it no longer ends the runner.
                         reportWarning("warning: a job in project '" + workspaceKey + "' stopped the runner's " +
                             "worker (" + exception.Message + ").");
                     }
@@ -598,9 +599,10 @@ internal static class WorkerRuntime
     }
 
     /// <summary>
-    /// Opens every reachable Known project, reconciles its parked jobs, then claims and runs the
-    /// single globally-first job across all of them by <c>QueueOrder</c> then <c>JobId</c>: a k-way merge
-    /// over each project's own queue head, not a drain of one project before the next.
+    /// Opens every reachable Known project, reconciles its parked jobs, then claims the globally first
+    /// claimable job by <c>QueueOrder</c> then <c>JobId</c> among projects with no job running, and starts it
+    /// in <c>running</c>. Order holds within a project; across projects jobs run side by side, up to the
+    /// runner's slot count.
     /// </summary>
     /// <returns>
     /// The claimed job's id (or <c>null</c> when nothing across every Known project was claimable), paired
@@ -610,20 +612,18 @@ internal static class WorkerRuntime
     /// <param name="runClaimedAsync">Runs a claimed job; the default dispatches through its project loop.</param>
     /// <param name="scannedAsync">Runs once every project is open and before any claim; a test holds it.</param>
     /// <param name="running">
-    /// When given, a claimed job is started there and the sweep returns at once, so the next sweep can claim
-    /// another project's job beside it; a project with a job in <paramref name="running"/> is not claimed again.
-    /// When <see langword="null"/>, the sweep runs the job to its end before it returns.
+    /// Where a claimed job is started, so the sweep returns at once and the next one can claim another
+    /// project's job beside it; a project with a job in it is not claimed again until that job ends.
     /// </param>
     internal static async Task<SweepOutcome> SweepOnceAsync(KnownProjectRegistry knownProjects,
         Projects.ProjectRuntimeRegistry runtimes, Scheduling.ProjectLaneRegistry lanes, RunnerOptions options,
         IPanGlossInvoker invoker, string ownerId, CancellationToken cancellationToken,
-        SweepActivity? activity = null,
+        RunningJobs running, SweepActivity? activity = null,
         Func<JobRecord, CancellationToken, Task>? runClaimedAsync = null,
         Func<Task>? scannedAsync = null,
         Func<Projects.ProjectRuntime, IReadOnlyList<JobRecord>>? listActive = null,
         Action<string>? reportWarning = null,
-        Func<string, bool>? releaseStore = null,
-        RunningJobs? running = null)
+        Func<string, bool>? releaseStore = null)
     {
         activity ??= new SweepActivity();
         // A retired runner starts nothing: the row stays queued for the runner its enqueue kicked.
@@ -632,7 +632,9 @@ internal static class WorkerRuntime
         var warn = reportWarning ?? Console.Error.WriteLine;
         var touched = new List<SweptStore>();
         var failedPaths = new HashSet<string>(StringComparer.Ordinal);
-        var release = releaseStore ?? runtimes.TryReleaseIfIdle;
+        var inner = releaseStore ?? runtimes.TryReleaseIfIdle;
+        // A job's follow-on work writes to its store after the row is terminal, so a running project stays open.
+        Func<string, bool> release = key => !running.Contains(key) && inner(key);
         try
         {
             outcome = await SweepCoreAsync(knownProjects, runtimes, lanes, options, invoker, ownerId,
@@ -650,7 +652,7 @@ internal static class WorkerRuntime
             finally
             {
                 // A job running beside this sweep is work too: the runner must not idle out under it.
-                activity.EndSweep(outcome.HasActiveWork || running?.Count > 0, outcome.YieldToOtherParser,
+                activity.EndSweep(outcome.HasActiveWork || running.Count > 0, outcome.YieldToOtherParser,
                     outcome.Handover);
             }
         }
@@ -662,7 +664,7 @@ internal static class WorkerRuntime
         Func<JobRecord, CancellationToken, Task>? runClaimedAsync, Func<Task>? scannedAsync,
         Func<Projects.ProjectRuntime, IReadOnlyList<JobRecord>>? listActive, Action<string> reportWarning,
         List<SweptStore> touched, HashSet<string> failedPaths, Func<string, bool> releaseStore,
-        RunningJobs? running)
+        RunningJobs running)
     {
         var opened = new List<(Projects.ProjectRuntime Runtime, JobRunnerLoop Loop)>();
         var hasActiveWork = false;
@@ -685,9 +687,10 @@ internal static class WorkerRuntime
                     Path.GetFileNameWithoutExtension(known.FullFwDataPath));
                 var storePath = ProjectDatabaseCatalog.DatabasePathFor(project);
                 // Its job is running here, so none of its other work is claimed or reconciled until that ends.
-                if (running?.Contains(Projects.ProjectWorkspaceKey.Compute(project)) == true)
+                if (running.Contains(Projects.ProjectWorkspaceKey.Compute(project)))
                 {
                     hasActiveWork = true;
+                    allKnownProjectsOpened = false;
                     continue;
                 }
                 // A store seen idle is left closed until its files change, or the revisit interval passes.
@@ -774,7 +777,7 @@ internal static class WorkerRuntime
         // A stopping runner leaves the row queued for the runner its enqueue kicked.
         if (cancellationToken.IsCancellationRequested) return new SweepOutcome(null, hasActiveWork, yieldToOtherParser && !hasActiveWork, handover);
         // Every slot taken: the oldest queued job across projects takes the next one that frees.
-        if (running is not null && running.Count >= options.MaxConcurrentJobs)
+        if (running.Count >= options.MaxConcurrentJobs)
             return new SweepOutcome(null, true, false, handover);
         var activityLease = MotifUpdateGate.TryAcquire();
         if (activityLease is null) return new SweepOutcome(null, hasActiveWork, yieldToOtherParser && !hasActiveWork, handover);
@@ -801,18 +804,13 @@ internal static class WorkerRuntime
             Task Run() => runClaimedAsync is null
                 ? candidate.Loop.RunClaimedAsync(claimed, cancellationToken)
                 : runClaimedAsync(claimed, cancellationToken);
-            if (running is null)
-                await Run().ConfigureAwait(false);
-            else
+            // The job keeps the update lease for as long as it runs, then lets go of it and its slot.
+            leaseHandedToJob = true;
+            running.Start(candidate.Runtime.WorkspaceKey, async () =>
             {
-                // The job keeps the update lease for as long as it runs, then lets go of it and its slot.
-                leaseHandedToJob = true;
-                running.Start(candidate.Runtime.WorkspaceKey, async () =>
-                {
-                    try { await Run().ConfigureAwait(false); }
-                    finally { activityLease.Dispose(); }
-                }, reportWarning);
-            }
+                try { await Run().ConfigureAwait(false); }
+                finally { activityLease.Dispose(); }
+            }, reportWarning);
             return new SweepOutcome(claimed.JobId, true);
         }
         return new SweepOutcome(null, hasActiveWork, yieldToOtherParser && !hasActiveWork, handover);

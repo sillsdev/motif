@@ -15,8 +15,8 @@ namespace SIL.Motif.Tests.Worker;
 
 /// <summary>
 /// Covers <see cref="SIL.Motif.Worker.WorkerRuntime.SweepOnceAsync"/>: the runner reading every Known project
-/// each tick and claiming the globally first job across all of them, rather than draining one project
-/// before looking at the next.
+/// each tick and claiming the globally first job among projects with none running, rather than draining one
+/// project before looking at the next.
 /// </summary>
 public sealed class RunnerSweepTests : IDisposable
 {
@@ -82,7 +82,7 @@ public sealed class RunnerSweepTests : IDisposable
 
         Task<SIL.Motif.Worker.WorkerRuntime.SweepOutcome> Sweep() =>
             SIL.Motif.Worker.WorkerRuntime.SweepOnceAsync(known, _runtimes, _lanes, _options, new FakeInvoker(),
-                OwnerId, CancellationToken.None, activity, Run, running: running);
+                OwnerId, CancellationToken.None, running, activity, Run);
 
         try
         {
@@ -128,7 +128,7 @@ public sealed class RunnerSweepTests : IDisposable
 
         Task<SIL.Motif.Worker.WorkerRuntime.SweepOutcome> Sweep() =>
             SIL.Motif.Worker.WorkerRuntime.SweepOnceAsync(known, _runtimes, _lanes, options, new FakeInvoker(),
-                OwnerId, CancellationToken.None, runClaimedAsync: Run, running: running);
+                OwnerId, CancellationToken.None, running, runClaimedAsync: Run);
 
         Assert.Equal("a-long", (await Sweep()).JobId);
         var full = await Sweep();
@@ -140,6 +140,41 @@ public sealed class RunnerSweepTests : IDisposable
         await running.WhenAllAsync().WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal("b-waits", (await Sweep()).JobId);
         await running.WhenAllAsync().WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task ARunningJobsStoreIsNeverOfferedForReleaseAndItsLeaseHoldsUntilTheJobEnds()
+    {
+        using var machine = MachineDatabase.Open(_options.Root);
+        var known = new KnownProjectRegistry(machine);
+        var busy = SeedProject(known, "busy-store");
+        SeedProject(known, "quiet-store");
+        SeedJob(busy, "busy-job", queueOrder: 1.0);
+        var running = new SIL.Motif.Worker.WorkerRuntime.RunningJobs();
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var offered = new ConcurrentQueue<string>();
+
+        var outcome = await SIL.Motif.Worker.WorkerRuntime.SweepOnceAsync(known, _runtimes, _lanes, _options,
+            new FakeInvoker(), OwnerId, CancellationToken.None, running,
+            runClaimedAsync: (_, _) => release.Task,
+            releaseStore: key => { offered.Enqueue(key); return false; }).WaitAsync(TimeSpan.FromSeconds(10));
+        try
+        {
+            Assert.Equal("busy-job", outcome.JobId);
+            Assert.DoesNotContain(busy.WorkspaceKey, offered);
+            Assert.Equal(1, running.Count);
+            // The job holds its own update lease, so an update cannot start under it.
+            Assert.Null(SIL.Motif.Host.Installation.MotifUpdateGate.TryAcquireForUpdate());
+            // Stopping the runner waits for the job rather than abandoning it.
+            var stopping = running.WhenAllAsync();
+            Assert.NotSame(stopping, await Task.WhenAny(stopping, Task.Delay(TimeSpan.FromMilliseconds(300))));
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+        await running.WhenAllAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(0, running.Count);
     }
 
     [Fact]
@@ -162,7 +197,7 @@ public sealed class RunnerSweepTests : IDisposable
 
         var started = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var sweeping = SIL.Motif.Worker.WorkerRuntime.SweepOnceAsync(known, _runtimes, _lanes, _options,
+        var sweeping = SweepRun.ToEndAsync(known, _runtimes, _lanes, _options,
             new FakeInvoker(), OwnerId, CancellationToken.None, activity, async (_, _) =>
             {
                 started.TrySetResult(true);
@@ -201,7 +236,7 @@ public sealed class RunnerSweepTests : IDisposable
         Assert.True(activity.TryRetire());
         var ran = false;
 
-        var outcome = await SIL.Motif.Worker.WorkerRuntime.SweepOnceAsync(known, _runtimes, _lanes, _options,
+        var outcome = await SweepRun.ToEndAsync(known, _runtimes, _lanes, _options,
             new FakeInvoker(), OwnerId, CancellationToken.None, activity,
             (_, _) => { ran = true; return Task.CompletedTask; });
 
@@ -224,7 +259,7 @@ public sealed class RunnerSweepTests : IDisposable
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var ran = false;
 
-        var sweeping = SIL.Motif.Worker.WorkerRuntime.SweepOnceAsync(known, _runtimes, _lanes, _options,
+        var sweeping = SweepRun.ToEndAsync(known, _runtimes, _lanes, _options,
             new FakeInvoker(), OwnerId, CancellationToken.None, activity,
             (_, _) => { ran = true; return Task.CompletedTask; },
             async () => { scanned.TrySetResult(); await release.Task; });
@@ -258,7 +293,7 @@ public sealed class RunnerSweepTests : IDisposable
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var shutdown = new CancellationTokenSource();
 
-        var sweeping = SIL.Motif.Worker.WorkerRuntime.SweepOnceAsync(known, _runtimes, _lanes, _options,
+        var sweeping = SweepRun.ToEndAsync(known, _runtimes, _lanes, _options,
             new FakeInvoker(), OwnerId, CancellationToken.None, activity,
             scannedAsync: async () => { scanned.TrySetResult(); await release.Task; });
         Task retiring;
@@ -320,7 +355,7 @@ public sealed class RunnerSweepTests : IDisposable
         foreach (var suffix in new[] { "", "-wal", "-shm" })
             File.Delete(machine.FullPath + suffix);
 
-        var failure = await Assert.ThrowsAsync<IOException>(() => SIL.Motif.Worker.WorkerRuntime.SweepOnceAsync(known,
+        var failure = await Assert.ThrowsAsync<IOException>(() => SweepRun.ToEndAsync(known,
             _runtimes, _lanes, _options, new FakeInvoker(), OwnerId, CancellationToken.None));
 
         Assert.Contains("machine database", failure.Message, StringComparison.OrdinalIgnoreCase);
@@ -338,7 +373,7 @@ public sealed class RunnerSweepTests : IDisposable
             command.ExecuteNonQuery();
         }
 
-        var failure = await Assert.ThrowsAsync<IOException>(() => SIL.Motif.Worker.WorkerRuntime.SweepOnceAsync(known,
+        var failure = await Assert.ThrowsAsync<IOException>(() => SweepRun.ToEndAsync(known,
             _runtimes, _lanes, _options, new FakeInvoker(), OwnerId, CancellationToken.None));
 
         Assert.Contains("machine database", failure.Message, StringComparison.OrdinalIgnoreCase);
@@ -354,7 +389,7 @@ public sealed class RunnerSweepTests : IDisposable
         using var shutdown = new CancellationTokenSource();
         shutdown.Cancel();
 
-        var outcome = await SIL.Motif.Worker.WorkerRuntime.SweepOnceAsync(known, _runtimes, _lanes, _options,
+        var outcome = await SweepRun.ToEndAsync(known, _runtimes, _lanes, _options,
             new FakeInvoker(), OwnerId, shutdown.Token, runClaimedAsync: (_, _) => Task.CompletedTask);
 
         Assert.Null(outcome.JobId);
@@ -373,7 +408,7 @@ public sealed class RunnerSweepTests : IDisposable
             JobTimestamp.FormatUtc(DateTimeOffset.UtcNow));
         var activity = new SIL.Motif.Worker.WorkerRuntime.SweepActivity();
 
-        var stale = await SIL.Motif.Worker.WorkerRuntime.SweepOnceAsync(known, _runtimes, _lanes,
+        var stale = await SweepRun.ToEndAsync(known, _runtimes, _lanes,
             _options with { ParserPath = oldParser }, new FakeInvoker(), OwnerId, CancellationToken.None, activity,
             runClaimedAsync: (_, _) => Task.CompletedTask);
 
@@ -383,7 +418,7 @@ public sealed class RunnerSweepTests : IDisposable
         Assert.True(activity.YieldRequested);
         Assert.Equal(JobStatus.Queued, runtime.Jobs.Get("trial-for-new")!.Status);
 
-        var current = await SIL.Motif.Worker.WorkerRuntime.SweepOnceAsync(known, _runtimes, _lanes,
+        var current = await SweepRun.ToEndAsync(known, _runtimes, _lanes,
             _options with { ParserPath = newParser }, new FakeInvoker(), OwnerId, CancellationToken.None,
             runClaimedAsync: (_, _) => Task.CompletedTask);
 
@@ -405,7 +440,7 @@ public sealed class RunnerSweepTests : IDisposable
         runtime.Jobs.Create("own", runtime.WorkspaceKey, "probe", JobParserPin.Stamp("{}", oldParser),
             JobTimestamp.FormatUtc(DateTimeOffset.UtcNow));
 
-        var outcome = await SIL.Motif.Worker.WorkerRuntime.SweepOnceAsync(known, _runtimes, _lanes,
+        var outcome = await SweepRun.ToEndAsync(known, _runtimes, _lanes,
             _options with { ParserPath = oldParser }, new FakeInvoker(), OwnerId, CancellationToken.None,
             runClaimedAsync: (_, _) => Task.CompletedTask);
 
@@ -430,7 +465,7 @@ public sealed class RunnerSweepTests : IDisposable
             JobTimestamp.FormatUtc(now.AddSeconds(-30)));
         var activity = new SIL.Motif.Worker.WorkerRuntime.SweepActivity();
 
-        var stale = await SIL.Motif.Worker.WorkerRuntime.SweepOnceAsync(known, _runtimes, _lanes,
+        var stale = await SweepRun.ToEndAsync(known, _runtimes, _lanes,
             _options with { ParserPath = oldParser }, new FakeInvoker(), OwnerId, CancellationToken.None, activity,
             runClaimedAsync: (_, _) => Task.CompletedTask);
 
@@ -456,7 +491,7 @@ public sealed class RunnerSweepTests : IDisposable
         Assert.Equal("ns", started.OwnerNamespace);
         Assert.Equal(runtime.Project.FullFwDataPath, started.WakeProjectPath);
 
-        var successor = await SIL.Motif.Worker.WorkerRuntime.SweepOnceAsync(known, _runtimes, _lanes, started,
+        var successor = await SweepRun.ToEndAsync(known, _runtimes, _lanes, started,
             new FakeInvoker(), OwnerId, CancellationToken.None, runClaimedAsync: (_, _) => Task.CompletedTask);
 
         Assert.Equal("earlier-for-a", successor.JobId);
@@ -486,7 +521,7 @@ public sealed class RunnerSweepTests : IDisposable
         }
         var activity = new SIL.Motif.Worker.WorkerRuntime.SweepActivity();
 
-        var outcome = await SIL.Motif.Worker.WorkerRuntime.SweepOnceAsync(known, _runtimes, _lanes,
+        var outcome = await SweepRun.ToEndAsync(known, _runtimes, _lanes,
             _options with { ParserPath = oldParser }, new FakeInvoker(), OwnerId, CancellationToken.None, activity,
             runClaimedAsync: (_, _) => Task.CompletedTask);
 
@@ -522,7 +557,7 @@ public sealed class RunnerSweepTests : IDisposable
         await Task.Delay(50);
         var activity = new SIL.Motif.Worker.WorkerRuntime.SweepActivity();
 
-        var outcome = await SIL.Motif.Worker.WorkerRuntime.SweepOnceAsync(known, _runtimes, _lanes,
+        var outcome = await SweepRun.ToEndAsync(known, _runtimes, _lanes,
             _options with { ParserPath = oldParser }, new FakeInvoker(), OwnerId, CancellationToken.None, activity,
             runClaimedAsync: (_, _) => Task.CompletedTask);
 
@@ -557,7 +592,7 @@ public sealed class RunnerSweepTests : IDisposable
         var started = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        var sweeping = SIL.Motif.Worker.WorkerRuntime.SweepOnceAsync(known, _runtimes, _lanes, _options,
+        var sweeping = SweepRun.ToEndAsync(known, _runtimes, _lanes, _options,
             new FakeInvoker(), OwnerId, CancellationToken.None, activity, async (_, _) =>
             {
                 started.TrySetResult(true);
@@ -627,7 +662,7 @@ public sealed class RunnerSweepTests : IDisposable
         var failedOnce = false;
         var warnings = new List<string>();
 
-        var outcome = await SIL.Motif.Worker.WorkerRuntime.SweepOnceAsync(known, _runtimes, _lanes, _options,
+        var outcome = await SweepRun.ToEndAsync(known, _runtimes, _lanes, _options,
             new FakeInvoker(), OwnerId, CancellationToken.None,
             runClaimedAsync: (_, _) => Task.CompletedTask,
             listActive: runtime =>
@@ -670,7 +705,7 @@ public sealed class RunnerSweepTests : IDisposable
         Environment.SetEnvironmentVariable("MOTIF_TEST_STORAGE_UNAVAILABLE_FOR", storePath);
         try
         {
-            var outcome = await SIL.Motif.Worker.WorkerRuntime.SweepOnceAsync(known, _runtimes, _lanes, _options,
+            var outcome = await SweepRun.ToEndAsync(known, _runtimes, _lanes, _options,
                 new FakeInvoker(), OwnerId, CancellationToken.None,
                 runClaimedAsync: (_, _) => Task.CompletedTask, reportWarning: warnings.Add);
 
@@ -686,7 +721,7 @@ public sealed class RunnerSweepTests : IDisposable
         }
 
         var recovered = new List<string>();
-        await SIL.Motif.Worker.WorkerRuntime.SweepOnceAsync(known, _runtimes, _lanes, _options,
+        await SweepRun.ToEndAsync(known, _runtimes, _lanes, _options,
             new FakeInvoker(), OwnerId, CancellationToken.None,
             runClaimedAsync: (_, _) => Task.CompletedTask, reportWarning: recovered.Add);
         Assert.Empty(recovered);
@@ -701,7 +736,7 @@ public sealed class RunnerSweepTests : IDisposable
         var key = idle.WorkspaceKey;
         var leasePath = idle.Database.FullPath + ".use.lock";
 
-        await SIL.Motif.Worker.WorkerRuntime.SweepOnceAsync(known, _runtimes, _lanes, _options,
+        await SweepRun.ToEndAsync(known, _runtimes, _lanes, _options,
             new FakeInvoker(), OwnerId, CancellationToken.None, runClaimedAsync: (_, _) => Task.CompletedTask);
 
         Assert.False(_runtimes.TryGet(key, out _));
@@ -717,7 +752,7 @@ public sealed class RunnerSweepTests : IDisposable
         var busy = SeedProject(known, "busy-project");
         SeedJob(busy, "busy-job", queueOrder: 1.0);
 
-        await SIL.Motif.Worker.WorkerRuntime.SweepOnceAsync(known, _runtimes, _lanes, _options,
+        await SweepRun.ToEndAsync(known, _runtimes, _lanes, _options,
             new FakeInvoker(), OwnerId, CancellationToken.None, runClaimedAsync: (_, _) => Task.CompletedTask);
 
         Assert.True(_runtimes.TryGet(busy.WorkspaceKey, out _));
@@ -735,7 +770,7 @@ public sealed class RunnerSweepTests : IDisposable
 
         for (var sweep = 0; sweep < 4; sweep++)
         {
-            var outcome = await SIL.Motif.Worker.WorkerRuntime.SweepOnceAsync(known, _runtimes, _lanes, _options,
+            var outcome = await SweepRun.ToEndAsync(known, _runtimes, _lanes, _options,
                 new FakeInvoker(), OwnerId, CancellationToken.None, activity,
                 runClaimedAsync: (_, _) => Task.CompletedTask,
                 listActive: _ => throw new Microsoft.Data.Sqlite.SqliteException("schema is newer", 1),
@@ -761,7 +796,7 @@ public sealed class RunnerSweepTests : IDisposable
 
         foreach (var fail in failing)
         {
-            var outcome = await SIL.Motif.Worker.WorkerRuntime.SweepOnceAsync(known, _runtimes, _lanes, _options,
+            var outcome = await SweepRun.ToEndAsync(known, _runtimes, _lanes, _options,
                 new FakeInvoker(), OwnerId, CancellationToken.None, activity,
                 runClaimedAsync: (_, _) => Task.CompletedTask,
                 listActive: runtime => fail
@@ -828,7 +863,7 @@ public sealed class RunnerSweepTests : IDisposable
         var activity = new SIL.Motif.Worker.WorkerRuntime.SweepActivity();
         var warnings = new List<string>();
 
-        await SIL.Motif.Worker.WorkerRuntime.SweepOnceAsync(known, _runtimes, _lanes, _options, new FakeInvoker(),
+        await SweepRun.ToEndAsync(known, _runtimes, _lanes, _options, new FakeInvoker(),
             OwnerId, CancellationToken.None, activity, reportWarning: warnings.Add,
             releaseStore: _ => throw new AggregateException(new IOException("dispose failed")));
 
@@ -850,7 +885,7 @@ public sealed class RunnerSweepTests : IDisposable
         var otherReleased = false;
         var runningKept = false;
 
-        await SIL.Motif.Worker.WorkerRuntime.SweepOnceAsync(known, _runtimes, _lanes, _options, new FakeInvoker(),
+        await SweepRun.ToEndAsync(known, _runtimes, _lanes, _options, new FakeInvoker(),
             OwnerId, CancellationToken.None, runClaimedAsync: (_, _) =>
             {
                 otherReleased = !_runtimes.TryGet(otherKey, out _);
@@ -882,7 +917,7 @@ public sealed class RunnerSweepTests : IDisposable
         Task<SIL.Motif.Worker.WorkerRuntime.SweepOutcome> Sweep()
         {
             countedThisSweep = false;
-            return SIL.Motif.Worker.WorkerRuntime.SweepOnceAsync(known, _runtimes, _lanes, _options,
+            return SweepRun.ToEndAsync(known, _runtimes, _lanes, _options,
                 new FakeInvoker(), OwnerId, CancellationToken.None, activity,
                 runClaimedAsync: (_, _) => Task.CompletedTask, listActive: countOpens);
         }
@@ -911,7 +946,7 @@ public sealed class RunnerSweepTests : IDisposable
         for (var sweep = 0; sweep < 3; sweep++)
         {
             var counted = false;
-            await SIL.Motif.Worker.WorkerRuntime.SweepOnceAsync(known, _runtimes, _lanes, _options,
+            await SweepRun.ToEndAsync(known, _runtimes, _lanes, _options,
                 new FakeInvoker(), OwnerId, CancellationToken.None, activity,
                 listActive: runtime =>
                 {
@@ -1033,7 +1068,7 @@ public sealed class RunnerSweepTests : IDisposable
         var guard = 0;
         while (true)
         {
-            var outcome = await SIL.Motif.Worker.WorkerRuntime.SweepOnceAsync(known, _runtimes, _lanes, _options,
+            var outcome = await SweepRun.ToEndAsync(known, _runtimes, _lanes, _options,
                 invoker, OwnerId, CancellationToken.None);
             if (outcome.JobId is not { } next) break;
             claimed.Add(next);

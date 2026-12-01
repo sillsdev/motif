@@ -76,13 +76,28 @@ public sealed record RunnerOptions
     public TimeSpan IdleTimeout { get; init; } = TimeSpan.FromMinutes(5);
 
     /// <summary>The most projects a runner works on at once; a project runs one job at a time.</summary>
-    public const int DefaultMaxConcurrentJobs = 4;
+    public const int DefaultMaxConcurrentJobs = 2;
 
     /// <summary>
     /// How many projects' jobs run side by side. A job in one project never waits on a job in another unless
     /// every slot is taken, and then the oldest queued job across projects takes the next free one.
     /// </summary>
+    /// <remarks><see cref="MaxJobsVariable"/> sets it for a runner started by hand or kicked from a shell.</remarks>
     public int MaxConcurrentJobs { get; init; } = DefaultMaxConcurrentJobs;
+
+    /// <summary>
+    /// How many projects' jobs one runner runs at once, a whole number of at least 1. Parses are already
+    /// serialized machine-wide, so more slots mostly add open stores and CPU-heavy store work: raise it only
+    /// on a machine with room, lower it to 1 to run one job at a time.
+    /// </summary>
+    public const string MaxJobsVariable = "MOTIF_RUNNER_MAX_JOBS";
+
+    /// <summary>The slot count <see cref="MaxJobsVariable"/> names, or <see cref="DefaultMaxConcurrentJobs"/>.</summary>
+    public static int ResolveMaxConcurrentJobs() =>
+        int.TryParse(Value(MaxJobsVariable), NumberStyles.Integer, CultureInfo.InvariantCulture, out var jobs) &&
+        jobs > 0
+            ? jobs
+            : DefaultMaxConcurrentJobs;
 
     /// <summary>Reads explicit launch arguments first, then the runner's environment defaults.</summary>
     /// <remarks>
@@ -99,6 +114,7 @@ public sealed record RunnerOptions
         WakeProjectPath = ArgumentValue(args, WakeProjectArgument),
         IdleTimeout = Milliseconds(ArgumentValue(args, IdleArgument)) ?? Seconds(Value(IdleVariable)) ??
             TimeSpan.FromMinutes(5),
+        MaxConcurrentJobs = ResolveMaxConcurrentJobs(),
     };
 
     /// <summary>The root any process (runner or CLI) uses: <see cref="RootVariable"/>, or the per-user default.</summary>
