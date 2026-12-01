@@ -90,6 +90,22 @@ With `--grammar <path>` the corpus is parsed once (the same cached parse index a
 
 A word whose parse was capped, timed out or got no answer may have more readings than the grammar gives, so the header says `Readings: INCOMPLETE` and the JSON `readingsInfo.complete` is false; the counts are then lower bounds. `--group-by` and `--what-if-retire` need no `where`; with one they cover only the matching words, and `rows` still lists the matches.
 
+## What a Draft's structural change would lose: `--what-if-draft`
+
+`--what-if-draft <draftName|proposalId> --project <fwdata>` reads the operations of a Draft (or a finalized Proposal) from the project's Motif store and reports, over the whole corpus parse and with no Trial parse, the words whose route runs through the objects the operations change. It needs `--grammar` and `--project`, takes no `where` (with one it covers only the matching words), and is refused as `query.what-if-draft-unreadable` when the project holds no such Draft. It is not combined with `--what-if-retire`.
+
+The JSON `whatIfDraft` carries one row per operation, in Draft order: `operationId`, `kind`, `object`, `objectKind` (`entry`, `msa`, `form`, `slot`, `template`, `inflection-class`, `compound` or `unknown`), `precision`, `note`, and `lost`, `reduced` and `candidates` as `{types, tokens}`. Then come the totals `lost`, `reduced`, `capped`, `failed`, `candidates` and `notAnalysed`, `wordTypes` (every affected word, before the cap) and `words`, each `{word, tokens, outcome, operations}`, lost first, then reduced, candidate, `capped` (the parse may hide readings, so the loss is unknown) and `failed` (no answer); at most `--limit` of them. A `deleteAlternateForm` whose payload names duplicate survivors is a candidate row, since a word may still parse through the survivor.
+
+- **exact**: retiring an entry (`lexical/lexEntry/remove`), deleting an analysis (`deleteMorphoSyntaxAnalyses`), removing or deleting an allomorph (`removeAlternateForm`, `deleteAlternateForm`) and removing a slot (`grammar/partOfSpeech/deleteAffixSlots`, read as the analyses the project holds in the slot now). A word is `lost` when every reading uses a changed object and `reduced` when some do not. The totals combine every exact operation, so a word that loses its readings through two operations is lost once. A capped or timed-out word that uses a changed object is counted in `capped`, never as lost, and a word the batch gave no answer for in `failed`.
+- **candidate (needs parse)**: any other operation that names an entry, an analysis, an allomorph, a slot, a template or an inflection class, such as a class merge or reparent (`grammar/moInflClass/moveToOwner`), an analysis edit or an allomorph edit. The words whose readings use an analysis or allomorph under the changed object are listed with their count as `candidate`, and a Trial parse gives the exact answer. A compound rule edit (`moCompoundRule`, `moEndoCompound`, `moExoCompound`, `createCompoundRule`) reports the words with a reading of two or more stems, because the parse does not record which rule built a compound.
+- **not-analysed**: an operation that names no object the parse can reach, such as a phonological rule or environment edit. It is listed with its kind, counted in `notAnalysed` and never skipped silently.
+
+`--out <file>` writes every affected word, one `outcome<TAB>word<TAB>tokens<TAB>operations` line each, and `--force` overwrites an existing file. The text form prints the rows, the totals and the capped list, then `... N more words; --limit or --out shows them`.
+
+```text
+motif query corpus forms --corpus words.tsv --grammar Testlang.fwdata --project Testlang.fwdata --what-if-draft merge-classes --out affected.tsv
+```
+
 ## Approved readings: `--approved <file.jsonl>`
 
 `--approved <file>` (with `--grammar`, and `--project` for the glosses) compares a file of approved readings, such as a linguist's judgement of the top words, with the readings the grammar gives those words, in the one pass that already parses the corpus. It needs no `where` and lists no rows unless `--limit` asks for some; the answer is `approved` in the JSON.

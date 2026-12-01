@@ -20,9 +20,9 @@ public static class CorpusRunLine
     private static readonly string[] ValueFlags =
         ["corpus", "where", "grammar", "segments", "limit", "segment-test", "group-by", "sum", "sample", "seed", "twin", "baseline-grammar", "project"];
 
-    private static readonly string[] WriteFlags = ["write-words", "with-counts", "force"];
+    private static readonly string[] WriteFlags = ["write-words", "with-counts", "force", "out"];
 
-    private static readonly string[] NotShownFlags = ["query-json", "what-if-retire", "count-by", "by-morph", "approved"];
+    private static readonly string[] NotShownFlags = ["query-json", "what-if-retire", "what-if-draft", "count-by", "by-morph", "approved"];
 
     /// <summary>Whether the tokens after <c>motif query</c> start a corpus line.</summary>
     public static bool IsCorpusLine(IReadOnlyList<string> arguments) => arguments is ["corpus", "forms", ..];
