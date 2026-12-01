@@ -15,6 +15,9 @@ public static class CompetingParse
     /// <param name="unapprovedAfter">The unapproved Reading identities of the after-state.</param>
     public static bool Gains(long unapprovedBefore, long unapprovedAfter) => unapprovedAfter > unapprovedBefore;
 
+    /// <summary>Whether a set role is a gold set: a word of one is held to the competing-parse rule, approved or not.</summary>
+    public static bool IsGoldRole(string role) => role is "reference" or "regression";
+
     /// <summary>The Reading identities that no approval accounts for.</summary>
     public static long Unapproved(long identities, long approvedMatched) => Math.Max(0, identities - approvedMatched);
 

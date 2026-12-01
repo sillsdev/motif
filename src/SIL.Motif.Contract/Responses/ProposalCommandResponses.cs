@@ -78,6 +78,13 @@ public sealed record ComposedOperationsResponse(
 
     /// <summary>The canonical identities of objects the returned operations create.</summary>
     public IReadOnlyList<CreatedObject> CreatedObjects { get; init; } = [];
+
+    /// <summary>The most operations one compose response lists; a composer that adds more reports its total.</summary>
+    public const int ListedOperationLimit = 25;
+
+    /// <summary>The operations this composer added, when <see cref="Operations"/> lists only the first few; null when it lists all.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? OperationTotal { get; init; }
 }
 
 /// <summary>The operations one intent of a batch resolved to, by its position in the batch.</summary>

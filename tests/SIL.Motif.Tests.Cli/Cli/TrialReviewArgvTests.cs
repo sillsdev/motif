@@ -1014,6 +1014,39 @@ public sealed class TrialReviewArgvTests
     }
 
     [Fact]
+    public void AGoldWordWithNoApprovalThatDoublesIsHeldAtTheTrialAsAtTheDelta()
+    {
+        const string word = "word";
+        var first = AnalysedAs(word, Form, signed: true);
+        var second = AnalysedAs(word, OtherForm, signed: true).Analyses[0];
+        var seed = SeedTrial(_ => ([new("case-" + word, word, "analysed", first)],
+            [new("case-" + word, word, "analysed", first with { Analyses = [first.Analyses[0], second] })]), [word], declaredGate: true);
+        try
+        {
+            var read = TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job);
+            Assert.True(read.Succeeded, read.Refusal?.Message);
+            Assert.Equal([word], Assert.IsType<AvailableTrialResult>(read.Value).Report.HeldWords);
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    [Fact]
+    public void AnUnreadableQueuedGoldDoubledWaiverRefusesThePublishedReport()
+    {
+        const string word = "word";
+        var seed = SeedTrial(_ => ([new("case-" + word, word, "analysed", Analysed(word))],
+            [new("case-" + word, word, "analysed", Analysed(word))]), [word], expectedGoldDoubled: [word]);
+        try
+        {
+            var read = TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job);
+            Assert.False(read.Succeeded);
+            Assert.Equal(SIL.Motif.Contract.Commands.RefusalCodes.TrialGoldDoubledWaiversUnreadable, read.Refusal?.Code);
+            Assert.Equal(SIL.Motif.Contract.Responses.FailureReason.InvalidArgument, read.Refusal?.Reason);
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    [Fact]
     public void AGoldWordThatGainsItsFirstParseIsNotHeld()
     {
         const string word = "word";

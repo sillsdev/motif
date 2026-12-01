@@ -22,10 +22,14 @@ namespace SIL.Motif.Tests.Commands;
 /// </summary>
 public sealed class CommandCatalogParityTests
 {
+    // A composer another CLI command stages has no verb of its own: the CLI has one route to each write.
+    private static readonly HashSet<string> RoutedComposers = ProposalCommands.ComposerDescriptors
+        .Where(composer => !composer.CliVerb).Select(composer => composer.Verb).ToHashSet(StringComparer.Ordinal);
+
     [Fact]
     public void EveryCataloguedCommandHasExactlyOneCliVerb()
     {
-        var commands = CommandCatalog.All.Select(command => command.Name).Order().ToArray();
+        var commands = CommandCatalog.All.Select(command => command.Name).Except(RoutedComposers).Order().ToArray();
         var verbs = CliVerbCatalog.All.Select(verb => verb.CommandName).Order().ToArray();
         Assert.Equal(commands, verbs);
     }
@@ -38,7 +42,7 @@ public sealed class CommandCatalogParityTests
         foreach (var surface in Enum.GetValues<CommandSurface>())
         {
             var commands = CommandCatalog.All
-                .Where(command => command.Surface == surface)
+                .Where(command => command.Surface == surface && !RoutedComposers.Contains(command.Name))
                 .Select(command => command.Name)
                 .Order(StringComparer.Ordinal)
                 .ToArray();

@@ -334,6 +334,7 @@ public static class CommandCatalog
         new CommandDescriptor("parse", typeof(ParseTraceRequest), typeof(RejectionTraceResponse), CommandSurface.Released, AgentClass.Evaluate),
         new CommandDescriptor("generate --batch", typeof(GenerateBatchRequest), typeof(GenerateBatchResponse), CommandSurface.Released, AgentClass.Evaluate) { ExposeAsAgentTool = false },
         new CommandDescriptor("forms explain", typeof(FormsExplainRequest), typeof(FormsExplainResponse), CommandSurface.Released, AgentClass.Evaluate),
+        new CommandDescriptor("forms transduce", typeof(FormsTransduceRequest), typeof(FormsTransduceResponse), CommandSurface.Released, AgentClass.Draft) { ExposeAsAgentTool = false },
         new CommandDescriptor("why-not", typeof(WhyNotRequest), typeof(WhyNotResponse), CommandSurface.Released, AgentClass.Evaluate),
         new CommandDescriptor("proposal why-lost", typeof(WhyLostRequest), typeof(WhyLostResponse), CommandSurface.Released, AgentClass.Evaluate),
 

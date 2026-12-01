@@ -14,6 +14,10 @@ The sound inventory is the set of consonants, vowels and other sounds the langua
 
 An orthography that writes numerals inside words (Cebuano `ika-14`, an ordinal prefix on a number) needs two things, and Motif authors both. FieldWorks and Motif's tokeniser treat a letter, a mark or a modifier symbol as part of a word, and a digit is none of those, so `ika-14` is read as `ika` until the vernacular writing system lists the digits and the hyphen as word-forming characters: `motif project word-forming --project PATH --add "-0123456789"` adds them (it only adds, never removes, and refuses while FieldWorks has the project open). The parser then needs every character a word contains as a phoneme grapheme, so author each digit and the hyphen with `compose-author-phoneme` (a representation such as `"1"` or `"-"`). A numeral written in digits parses only if a stem entry spells it (`14`) or a rule builds it; the real parser reads `ika-14` as the ordinal prefix, its hyphen and that stem.
 
+## A script that is not one sound per letter
+
+A grapheme that stands for consonant and vowel together cannot be a phoneme code. Keep the script as a vernacular writing system, add a phonemic one with `compose-add-vernacular-writing-system`, fill it with `motif forms transduce`, and make it the default with `compose-set-default-vernacular`; the phonemes then use the phonemic spelling.
+
 ## Composers, in order
 
 1. `compose-author-phoneme` adds one phoneme with its representations.

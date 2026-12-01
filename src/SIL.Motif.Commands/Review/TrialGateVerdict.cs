@@ -48,7 +48,7 @@ internal static class TrialGateVerdict
     /// <summary>The kind a declared role judges as, or null for a role that is no part of the gate (tokens, paradigm cells).</summary>
     internal static string? KindOf(string role) => role switch
     {
-        "reference" or "regression" => "gold",
+        _ when CompetingParse.IsGoldRole(role) => "gold",
         "negative" => "negative",
         "control" => "control",
         _ => null,
@@ -69,8 +69,9 @@ internal static class TrialGateVerdict
         }
         var declared = declaredLosses.Select(word => word.Normalize(NormalizationForm.FormC)).ToHashSet(comparer);
         var waived = new HashSet<string>(comparer);
-        var competingFlagged = new HashSet<string>(comparer);
-        var competingWaived = (goldDoubled ?? []).Select(word => word.Normalize(NormalizationForm.FormC)).ToHashSet(comparer);
+        // Waivers are exact words, as the publisher and the rig compare them, whatever --keep-case says of the sets.
+        var competingFlagged = new HashSet<string>(StringComparer.Ordinal);
+        var competingWaived = (goldDoubled ?? []).Select(word => word.Normalize(NormalizationForm.FormC)).ToHashSet(StringComparer.Ordinal);
         var verdicts = new List<ReadingGateSet>();
         var draftable = true;
         var flagged = new HashSet<string>(comparer);

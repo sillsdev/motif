@@ -187,6 +187,13 @@ public sealed class HelpCatalogTests
     {
         foreach (var composer in SIL.Motif.Commands.ProposalCommands.ComposerDescriptors)
         {
+            if (composer.CliRoute is { } route)
+            {
+                // One CLI route: the composer has no verb of its own and its Help shows the route's usage.
+                Assert.DoesNotContain(CliVerbCatalog.All, descriptor => descriptor.CommandName == composer.Verb);
+                Assert.Contains(CliVerbCatalog.All, descriptor => descriptor.CommandName == route);
+                continue;
+            }
             var verb = Assert.Single(CliVerbCatalog.All, descriptor => descriptor.CommandName == composer.Verb);
             Assert.StartsWith(composer.Verb + " --draft <name> --project <fwdata> --intent '<closed intent JSON>'",
                 Assert.Single(verb.UsageLines), StringComparison.Ordinal);

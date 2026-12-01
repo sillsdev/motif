@@ -462,6 +462,40 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         }
     }
 
+    [Fact]
+    public void AssessWithoutADefaultSelectionRefusesNamingTheVerbAndTheAlternative()
+    {
+        using var seeded = NewSeededScratch();
+        var (parser, _, root) = NetFixture(seeded, "no-default");
+
+        var outcome = AssessCommand.AssessWithLimits(new AssessRequest(seeded.FwDataPath, null), root, parser, null,
+            CancellationToken.None, null);
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal("selection.default-missing", outcome.Refusal!.Code);
+        Assert.Contains("`motif selection set-default`", outcome.Refusal.Message);
+        Assert.Contains("--all-wordforms", outcome.Refusal.Message);
+    }
+
+    [Fact]
+    public void TheAssessJsonNamesTheMeasuredPopulation()
+    {
+        using var seeded = NewSeededScratch();
+        var (parser, request, root) = NetFixture(seeded, "json-population");
+        var assessed = Ok(AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None,
+            new TrialLimits(TimeSpan.FromSeconds(9), new ParserWorkLimit(555))));
+
+        Assert.Equal(1, assessed.Population!.Count!.Value);
+        foreach (var node in new[] { SIL.Motif.Commands.Assess.AssessSummary.Full(assessed),
+                     SIL.Motif.Commands.Assess.AssessSummary.Page(assessed, 0, 10, detailed: false) })
+        {
+            var population = node["population"]!;
+            Assert.Equal("pasted words", population["name"]!.GetValue<string>());
+            Assert.Equal(1, population["count"]!.GetValue<int>());
+            Assert.Contains("pasted-words", population["source"]!.GetValue<string>());
+        }
+    }
+
     private (string Parser, AssessRequest Request, string Root) NetFixture(SeededScratch seeded, string name)
     {
         var parser = FakeParser.Copy(Path.Combine(_managedRootsParent, name));

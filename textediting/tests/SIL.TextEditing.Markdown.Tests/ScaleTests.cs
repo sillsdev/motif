@@ -127,36 +127,34 @@ namespace SIL.TextEditing.Markdown.Tests
 
         [Trait("Size", "Large")]
         [Fact]
-        public void ATableOfFiveThousandRowsIsOneFindingAndItsLinesAreText()
+        public void ATableOfTwentyThousandRowsIsReadAsATable()
         {
-            string text = "| a | b |\n| --- | --- |\n" + Repeat("| c | d |\n", 5000);
-            var result = ParseSafely(text);
-            AssertTooDeep(result, "| a | b |");
-            Assert.Equal(5002, result.Document.Paragraphs.Count);
-            Assert.Equal("| a | b |", result.Document.Paragraphs[0].Text);
-            Assert.Equal("| c | d |", result.Document.Paragraphs[5001].Text);
-        }
-
-        // The size the review named: Markdig's limit counts cells, so four thousand rows of four columns is over it as well.
-        [Trait("Size", "Large")]
-        [Fact]
-        public void ATableOfFourThousandRowsAndFourColumnsIsOneFindingAndItsLinesAreText()
-        {
-            string text = "| a | b | c | d |\n| --- | --- | --- | --- |\n" + Repeat("| e | f | g | h |\n", 4000);
-            var result = ParseSafely(text);
-            AssertTooDeep(result, "| a | b | c | d |");
-            Assert.Equal(4002, result.Document.Paragraphs.Count);
-            Assert.Equal("| e | f | g | h |", result.Document.Paragraphs[4001].Text);
+            string text = "| a | b |\n| --- | --- |\n" + Repeat("| c | d |\n", 20_000);
+            var result = OnSmallStack(() => MarkdownConverter.Parse(text, Hosts.Project()));
+            Assert.Empty(result.Diagnostics);
+            Assert.Equal(20_001, result.Document.Paragraphs.Count);
+            Assert.Equal("a\tb", result.Document.Paragraphs[0].Text);
+            Assert.Equal("c\td", result.Document.Paragraphs[20_000].Text);
         }
 
         [Trait("Size", "Large")]
         [Fact]
-        public void AValidTableOfFourThousandRowsAndFourColumnsIsWrittenAndReadsBack()
+        public void ATableOfTwentyThousandRowsAndFourColumnsIsReadAsATable()
         {
-            var paragraphs = new Paragraph[4001];
+            string text = "| a | b | c | d |\n| --- | --- | --- | --- |\n" + Repeat("| e | f | g | h |\n", 20_000);
+            var result = OnSmallStack(() => MarkdownConverter.Parse(text, Hosts.Project()));
+            Assert.Empty(result.Diagnostics);
+            Assert.Equal(20_001, result.Document.Paragraphs.Count);
+        }
+
+        [Trait("Size", "Large")]
+        [Fact]
+        public void AValidTableOfTwentyThousandRowsAndFourColumnsIsWrittenAndReadsBack()
+        {
+            var paragraphs = new Paragraph[20_001];
             paragraphs[0] = B.P("GDR Table Header", B.En("a\tb\tc\td"));
             for (int i = 1; i < paragraphs.Length; i++) paragraphs[i] = B.P("GDR Table Row", B.En("e\tf\tg\th"));
-            AssertWritesAndReadsBack(paragraphs);
+            Assert.StartsWith("| a | b | c | d |\n", AssertWritesAndReadsBack(paragraphs));
         }
 
         [Trait("Size", "Large")]
@@ -197,13 +195,14 @@ namespace SIL.TextEditing.Markdown.Tests
         }
 
         // The writer reads back what it writes, so it meets the same limits on its own output. It always returns text that reads back.
-        static void AssertWritesAndReadsBack(params Paragraph[] paragraphs)
+        static string AssertWritesAndReadsBack(params Paragraph[] paragraphs)
         {
             var document = B.Doc(paragraphs);
             string markdown = OnSmallStack(() => MarkdownConverter.ToMarkdown(document, Hosts.Project()));
             var back = OnSmallStack(() => MarkdownConverter.Parse(markdown, Hosts.Project()));
             Assert.DoesNotContain(back.Diagnostics, d => d.Severity == MarkdownSeverity.Error);
             Assert.True(MarkdownConverter.AreEquivalent(document.Paragraphs, back.Document.Paragraphs));
+            return markdown;
         }
 
         [Trait("Size", "Large")]
@@ -218,12 +217,12 @@ namespace SIL.TextEditing.Markdown.Tests
 
         [Trait("Size", "Large")]
         [Fact]
-        public void AValidTableOfFiveThousandRowsIsWrittenAsAFenceAndReadsBack()
+        public void AValidTableOfTwentyThousandRowsIsWrittenAsATableAndReadsBack()
         {
-            var paragraphs = new Paragraph[5001];
+            var paragraphs = new Paragraph[20_001];
             paragraphs[0] = B.P("GDR Table Header", B.En("a\tb"));
             for (int i = 1; i < paragraphs.Length; i++) paragraphs[i] = B.P("GDR Table Row", B.En("c\td"));
-            AssertWritesAndReadsBack(paragraphs);
+            Assert.StartsWith("| a | b |\n|---|---|\n", AssertWritesAndReadsBack(paragraphs));
         }
 
         [Trait("Size", "Large")]

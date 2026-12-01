@@ -934,8 +934,9 @@ namespace SIL.TextEditing.Markdown.Reader
             if (!any) _context.Report(MarkdownDiagnosticIds.TableAlignment, MarkdownSeverity.Error, message, lineStart, lineEnd);
         }
 
-        /// <summary>Markdig pads short rows with empty cells that have no source.</summary>
-        static bool IsPhantom(TableCell cell) => cell.Span.End < cell.Span.Start && cell.Span.Start == 0;
+        /// <summary>Markdig pads short rows with empty cells that have no source and no content. A blank cell that was written is empty too, and its span is empty
+        /// as well, but it holds a paragraph.</summary>
+        static bool IsPhantom(TableCell cell) => cell.Count == 0 && cell.Span.End < cell.Span.Start && cell.Span.Start == 0;
 
         // ---------------------------------------------------------------- paragraph attributes
 

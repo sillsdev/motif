@@ -23,6 +23,7 @@ public sealed class ComposerDescriptor
         InBatch = exposure.InBatch && exposure.AgentTool;
         InCompose = exposure.InCompose && exposure.AgentTool;
         HandWrittenTool = exposure.HandWrittenTool;
+        CliRoute = exposure.CliRoute;
         ToolName = exposure.ToolName ?? ToolNameFor(Verb);
         FieldNames = shape.Fields.Select(field => field.Name).ToArray();
         _schema = shape.ToJsonSchema();
@@ -45,6 +46,12 @@ public sealed class ComposerDescriptor
 
     /// <summary>Whether a step of the compose tool may name the composer's verb.</summary>
     public bool InCompose { get; }
+
+    /// <summary>Whether the verb is also a typed CLI command; false when another CLI command stages the composer.</summary>
+    public bool CliVerb => CliRoute is null;
+
+    /// <summary>The CLI command that stages the composer when its verb is not a CLI command; null otherwise.</summary>
+    public string? CliRoute { get; }
 
     /// <summary>Whether the composer's AI tool is written by hand, so none is generated from its shape.</summary>
     public bool HandWrittenTool { get; }
