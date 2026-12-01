@@ -301,6 +301,7 @@ public static class CommandCatalog
         new CommandDescriptor("difference produce", typeof(ProposalDifferenceProduceRequest), typeof(ProposalDifferenceResponse), CommandSurface.Released, AgentClass.Evaluate),
         new CommandDescriptor("difference show", typeof(ProposalDifferenceShowRequest), typeof(ProposalDifferenceResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("group", typeof(GroupRequest), typeof(GroupResponse), CommandSurface.Released, AgentClass.Read),
+        new CommandDescriptor("inventory", typeof(InventoryRequest), typeof(InventoryResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("workset build", typeof(WorksetBuildRequest), typeof(WorksetBuildResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("proposal compare", typeof(CompareProposalsRequest), typeof(ProposalComparison),
             CommandSurface.Released, AgentClass.Read),

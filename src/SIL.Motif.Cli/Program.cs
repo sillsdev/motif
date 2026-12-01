@@ -1946,6 +1946,31 @@ try
             break;
         }
 
+        case "inventory":
+        {
+            if (positionals.Count != 0 || !flags.TryGetValue("project", out var inventoryProject) ||
+                flags.Keys.Any(flag => flag is not ("project" or "page" or "limit" or "cursor" or "json" or "autonomous")) ||
+                flags.TryGetValue("page", out var inventoryPage) && inventoryPage == "true")
+                return Usage(UsageLineFor("inventory"), asJson);
+            int? inventoryLimit = null;
+            string? inventoryCursor = null;
+            if (flags.TryGetValue("limit", out var inventoryLimitText))
+            {
+                if (!int.TryParse(inventoryLimitText, NumberStyles.None, CultureInfo.InvariantCulture, out var inventoryLimitNumber) || inventoryLimitNumber < 1)
+                    return PagingUsage(PagingFlags.LimitMessage);
+                inventoryLimit = inventoryLimitNumber;
+            }
+            if (flags.TryGetValue("cursor", out var inventoryCursorText))
+            {
+                if (inventoryCursorText == "true" || !ResultPaging.TryOffset(inventoryCursorText, out _))
+                    return PagingUsage(PagingFlags.CursorMessage);
+                inventoryCursor = inventoryCursorText;
+            }
+            result = RenderCommand(InventoryQuery.Query(new InventoryRequest(inventoryProject,
+                flags.GetValueOrDefault("page"), inventoryLimit, inventoryCursor)));
+            break;
+        }
+
         case "workset":
         {
             if (positionals is not ["build"] || !flags.TryGetValue("project", out var worksetProject) ||

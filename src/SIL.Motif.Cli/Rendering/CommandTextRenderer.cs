@@ -109,6 +109,7 @@ public static class CommandTextRenderer
             ParsimonyExpectationProjection p => RenderParsimonyExpectations(p),
             FindComposerResponse r => RenderFindComposer(r),
             GroupResponse r => RenderGroup(r),
+            InventoryResponse r => InventoryText.Render(r),
             WorksetBuildResponse r => WorksetText.Render(r),
             ProposalComparison r => RenderProposalComparison(r),
             ReadingDelta r => ReadingDeltaText.Render(r),
