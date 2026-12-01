@@ -110,8 +110,8 @@ public sealed class RewriteEnvironmentsTests(PristineProjectFixture pristine) : 
             {
                 var phoneme = services.GetInstance<IPhPhonemeFactory>().Create();
                 data.PhonemeSetsOS[0].PhonemesOC.Add(phoneme);
-                var code = services.GetInstance<IPhCodeFactory>().Create();
-                phoneme.CodesOS.Add(code);
+                var code = phoneme.CodesOS.FirstOrDefault() ?? services.GetInstance<IPhCodeFactory>().Create();
+                if (code.Owner is null) phoneme.CodesOS.Add(code);
                 code.Representation.set_String(fromWs, TsStringUtils.MakeString(old, fromWs));
             }
             environment = services.GetInstance<IPhEnvironmentFactory>().Create();
@@ -167,8 +167,8 @@ public sealed class RewriteEnvironmentsTests(PristineProjectFixture pristine) : 
         {
             var phoneme = services.GetInstance<IPhPhonemeFactory>().Create();
             set.PhonemesOC.Add(phoneme);
-            var code = services.GetInstance<IPhCodeFactory>().Create();
-            phoneme.CodesOS.Add(code);
+            var code = phoneme.CodesOS.FirstOrDefault() ?? services.GetInstance<IPhCodeFactory>().Create();
+            if (code.Owner is null) phoneme.CodesOS.Add(code);
             code.Representation.set_String(fromWs, TsStringUtils.MakeString(old, fromWs));
             if (@new is not null) code.Representation.set_String(toWs, TsStringUtils.MakeString(@new, toWs));
             return phoneme;
