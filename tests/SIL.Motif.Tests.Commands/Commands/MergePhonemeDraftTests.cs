@@ -44,7 +44,7 @@ public sealed class MergePhonemeDraftTests(PristineProjectFixture pristine)
             merged.Value!.Operations.Select(item => item.Kind));
         Assert.Contains(merged.Value.RelatedObjects!, item => item.Kind == "natural-class"
             && item.Name.Contains("Vowels", StringComparison.Ordinal)
-            && item.Name.Contains("dropped from this class", StringComparison.Ordinal));
+            && item.Name.Contains("now names the merged phoneme", StringComparison.Ordinal));
     }
 
     [Fact]

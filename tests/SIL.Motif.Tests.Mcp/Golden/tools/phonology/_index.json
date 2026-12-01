@@ -40,6 +40,7 @@
   "motif_edit_phoneme_features",
   "motif_edit_natural_class_features",
   "motif_merge_phoneme",
+  "motif_retire_phoneme",
   "motif_split_phoneme",
   "motif_edit_derivational_affix_restriction",
   "motif_author_exception_feature",
