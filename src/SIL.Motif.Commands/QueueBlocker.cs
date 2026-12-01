@@ -7,10 +7,18 @@ using SIL.Motif.Worker.Jobs;
 namespace SIL.Motif.Commands;
 
 /// <summary>What stands between a queued job and a runner: the jobs ahead of it and the runner that serves them.</summary>
+/// <remarks>
+/// A runner works on several projects at once but runs one job at a time within a project, so only a job in the
+/// same project holds this one back for certain. Jobs of other projects are named too, because they delay it
+/// when every runner slot is taken.
+/// </remarks>
 /// <param name="Ahead">How many active jobs, in any Known project, are ahead of the job.</param>
-/// <param name="First">The job at the front of the queue, or <see langword="null"/> when the job is itself first.</param>
+/// <param name="First">The job at the front of the job's own project queue, or <see langword="null"/> when none is.</param>
 /// <param name="RunnerPid">The live runner the worker root records, or <see langword="null"/> when there is none.</param>
-internal sealed record QueueBlocker(int Ahead, JobQueueEntryResponse? First, int? RunnerPid)
+/// <param name="AheadInProject">How many of those jobs belong to the job's own project.</param>
+/// <param name="FirstElsewhere">The job at the front of another project's queue, or <see langword="null"/>.</param>
+internal sealed record QueueBlocker(int Ahead, JobQueueEntryResponse? First, int? RunnerPid,
+    int AheadInProject = 0, JobQueueEntryResponse? FirstElsewhere = null)
 {
     /// <summary>Reads the global queue for <paramref name="jobId"/>; <see langword="null"/> when it cannot be read.</summary>
     public static QueueBlocker? Find(string jobId, string productVersion)
@@ -34,7 +42,14 @@ internal sealed record QueueBlocker(int Ahead, JobQueueEntryResponse? First, int
         var index = -1;
         for (var position = 0; position < jobs.Count && index < 0; position++)
             if (string.Equals(jobs[position].JobId, jobId, StringComparison.Ordinal)) index = position;
-        return index <= 0 ? new QueueBlocker(0, null, runnerPid) : new QueueBlocker(index, jobs[0], runnerPid);
+        if (index <= 0) return new QueueBlocker(0, null, runnerPid);
+        var project = jobs[index].ProjectKey;
+        var own = new List<JobQueueEntryResponse>();
+        var elsewhere = new List<JobQueueEntryResponse>();
+        for (var position = 0; position < index; position++)
+            (string.Equals(jobs[position].ProjectKey, project, StringComparison.Ordinal) ? own : elsewhere)
+                .Add(jobs[position]);
+        return new QueueBlocker(index, own.FirstOrDefault(), runnerPid, own.Count, elsewhere.FirstOrDefault());
     }
 
     /// <summary>Sentences naming the job in front and the runner, for a wait that has stalled.</summary>
@@ -42,25 +57,41 @@ internal sealed record QueueBlocker(int Ahead, JobQueueEntryResponse? First, int
     {
         var text = string.Empty;
         if (First is { } first)
-            text += " " + Ahead.ToString(CultureInfo.InvariantCulture) + (Ahead == 1 ? " job is" : " jobs are") +
-                " ahead of it in the queue, which one runner works through across every project in this worker " +
-                "root; first: " + first.JobId + " " + first.Kind + " (" + JobStatusJson.ToWire(first.Status) + ") on '" +
-                first.ProjectPath + "'.";
+            text += " " + AheadInProject.ToString(CultureInfo.InvariantCulture) +
+                (AheadInProject == 1 ? " job is" : " jobs are") + " ahead of it in this project's queue, which runs " +
+                "one job at a time; first: " + Name(first) + ".";
+        if (FirstElsewhere is { } other)
+        {
+            var count = Ahead - AheadInProject;
+            text += " " + count.ToString(CultureInfo.InvariantCulture) + (count == 1 ? " job" : " jobs") +
+                " of other projects " + (count == 1 ? "is" : "are") + " also ahead; the runner works on up to " +
+                RunnerOptions.DefaultMaxConcurrentJobs.ToString(CultureInfo.InvariantCulture) +
+                " projects at once, so they delay this job only while every slot is taken; first: " + Name(other) + ".";
+        }
         text += RunnerPid is { } pid
             ? " The runner is pid " + pid.ToString(CultureInfo.InvariantCulture) + "; `motif worker stop` ends it."
             : " No live runner is recorded for this worker root.";
         return text;
     }
 
+    private static string Name(JobQueueEntryResponse job) =>
+        job.JobId + " " + job.Kind + " (" + JobStatusJson.ToWire(job.Status) + ") on '" + job.ProjectPath + "'";
+
     /// <summary>Adds the blocker's values to a refusal's facts.</summary>
     public void AddFacts(IDictionary<string, string> facts)
     {
         facts["queueAhead"] = Ahead.ToString(CultureInfo.InvariantCulture);
+        facts["queueAheadInProject"] = AheadInProject.ToString(CultureInfo.InvariantCulture);
         if (First is { } first)
         {
             facts["blockingJobId"] = first.JobId;
             facts["blockingJobKind"] = first.Kind;
             facts["blockingProjectPath"] = first.ProjectPath;
+        }
+        if (FirstElsewhere is { } other)
+        {
+            facts["otherProjectJobId"] = other.JobId;
+            facts["otherProjectPath"] = other.ProjectPath;
         }
         if (RunnerPid is { } pid) facts["runnerPid"] = pid.ToString(CultureInfo.InvariantCulture);
     }

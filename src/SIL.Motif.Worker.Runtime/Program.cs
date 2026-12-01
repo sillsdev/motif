@@ -374,21 +374,81 @@ internal static class WorkerRuntime
         Projects.ProjectRuntimeRegistry runtimes, Scheduling.ProjectLaneRegistry lanes, RunnerOptions options,
         IPanGlossInvoker invoker, string ownerId, SweepActivity activity, CancellationToken cancellationToken)
     {
-        while (!cancellationToken.IsCancellationRequested)
+        var running = new RunningJobs();
+        try
         {
-            SweepOutcome outcome;
-            try
+            while (!cancellationToken.IsCancellationRequested)
             {
-                outcome = await SweepOnceAsync(knownProjects, runtimes, lanes, options, invoker, ownerId,
-                    cancellationToken, activity).ConfigureAwait(false);
+                SweepOutcome outcome;
+                try
+                {
+                    outcome = await SweepOnceAsync(knownProjects, runtimes, lanes, options, invoker, ownerId,
+                        cancellationToken, activity, running: running).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+                if (outcome.JobId is not null) continue;
+                try { await Task.Delay(IdlePollInterval, cancellationToken).ConfigureAwait(false); }
+                catch (OperationCanceledException) { return; }
             }
-            catch (OperationCanceledException)
+        }
+        finally
+        {
+            // A stopping runner lets each running job reach a terminal state before it lets go of its stores.
+            await running.WhenAllAsync().ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>The jobs this runner has claimed and is running now, one per project.</summary>
+    /// <remarks>
+    /// A project's jobs run one at a time in its lane, but one project's long job must not hold another
+    /// project's jobs back, so a sweep starts a claimed job here and goes on to the next project instead of
+    /// waiting for it. Pinned by `AProjectsJobIsClaimedWhileAnotherProjectsLongJobRuns`.
+    /// </remarks>
+    internal sealed class RunningJobs
+    {
+        private readonly object _gate = new();
+        private readonly Dictionary<string, Task> _byProject = new(StringComparer.Ordinal);
+
+        public int Count
+        {
+            get { lock (_gate) return _byProject.Count; }
+        }
+
+        public bool Contains(string workspaceKey)
+        {
+            lock (_gate) return _byProject.ContainsKey(workspaceKey);
+        }
+
+        /// <summary>Runs <paramref name="run"/> as <paramref name="workspaceKey"/>'s job, then frees its slot.</summary>
+        public void Start(string workspaceKey, Func<Task> run, Action<string> reportWarning)
+        {
+            lock (_gate)
             {
-                return;
+                _byProject[workspaceKey] = Task.Run(async () =>
+                {
+                    try { await run().ConfigureAwait(false); }
+                    catch (OperationCanceledException) { }
+                    catch (Exception exception)
+                    {
+                        reportWarning("warning: a job in project '" + workspaceKey + "' stopped the runner's " +
+                            "worker (" + exception.Message + ").");
+                    }
+                    finally
+                    {
+                        lock (_gate) _byProject.Remove(workspaceKey);
+                    }
+                });
             }
-            if (outcome.JobId is not null) continue;
-            try { await Task.Delay(IdlePollInterval, cancellationToken).ConfigureAwait(false); }
-            catch (OperationCanceledException) { return; }
+        }
+
+        public Task WhenAllAsync()
+        {
+            Task[] tasks;
+            lock (_gate) tasks = _byProject.Values.ToArray();
+            return Task.WhenAll(tasks);
         }
     }
 
@@ -549,6 +609,11 @@ internal static class WorkerRuntime
     /// <param name="activity">The shared activity state observed by the runner lifetime monitor.</param>
     /// <param name="runClaimedAsync">Runs a claimed job; the default dispatches through its project loop.</param>
     /// <param name="scannedAsync">Runs once every project is open and before any claim; a test holds it.</param>
+    /// <param name="running">
+    /// When given, a claimed job is started there and the sweep returns at once, so the next sweep can claim
+    /// another project's job beside it; a project with a job in <paramref name="running"/> is not claimed again.
+    /// When <see langword="null"/>, the sweep runs the job to its end before it returns.
+    /// </param>
     internal static async Task<SweepOutcome> SweepOnceAsync(KnownProjectRegistry knownProjects,
         Projects.ProjectRuntimeRegistry runtimes, Scheduling.ProjectLaneRegistry lanes, RunnerOptions options,
         IPanGlossInvoker invoker, string ownerId, CancellationToken cancellationToken,
@@ -557,7 +622,8 @@ internal static class WorkerRuntime
         Func<Task>? scannedAsync = null,
         Func<Projects.ProjectRuntime, IReadOnlyList<JobRecord>>? listActive = null,
         Action<string>? reportWarning = null,
-        Func<string, bool>? releaseStore = null)
+        Func<string, bool>? releaseStore = null,
+        RunningJobs? running = null)
     {
         activity ??= new SweepActivity();
         // A retired runner starts nothing: the row stays queued for the runner its enqueue kicked.
@@ -571,7 +637,7 @@ internal static class WorkerRuntime
         {
             outcome = await SweepCoreAsync(knownProjects, runtimes, lanes, options, invoker, ownerId,
                 cancellationToken, activity, runClaimedAsync, scannedAsync, listActive, warn, touched,
-                failedPaths, release).ConfigureAwait(false);
+                failedPaths, release, running).ConfigureAwait(false);
             return outcome;
         }
         finally
@@ -583,7 +649,9 @@ internal static class WorkerRuntime
             }
             finally
             {
-                activity.EndSweep(outcome.HasActiveWork, outcome.YieldToOtherParser, outcome.Handover);
+                // A job running beside this sweep is work too: the runner must not idle out under it.
+                activity.EndSweep(outcome.HasActiveWork || running?.Count > 0, outcome.YieldToOtherParser,
+                    outcome.Handover);
             }
         }
     }
@@ -593,7 +661,8 @@ internal static class WorkerRuntime
         IPanGlossInvoker invoker, string ownerId, CancellationToken cancellationToken, SweepActivity activity,
         Func<JobRecord, CancellationToken, Task>? runClaimedAsync, Func<Task>? scannedAsync,
         Func<Projects.ProjectRuntime, IReadOnlyList<JobRecord>>? listActive, Action<string> reportWarning,
-        List<SweptStore> touched, HashSet<string> failedPaths, Func<string, bool> releaseStore)
+        List<SweptStore> touched, HashSet<string> failedPaths, Func<string, bool> releaseStore,
+        RunningJobs? running)
     {
         var opened = new List<(Projects.ProjectRuntime Runtime, JobRunnerLoop Loop)>();
         var hasActiveWork = false;
@@ -615,6 +684,12 @@ internal static class WorkerRuntime
                 var project = new ProjectLocator(known.FullFwDataPath,
                     Path.GetFileNameWithoutExtension(known.FullFwDataPath));
                 var storePath = ProjectDatabaseCatalog.DatabasePathFor(project);
+                // Its job is running here, so none of its other work is claimed or reconciled until that ends.
+                if (running?.Contains(Projects.ProjectWorkspaceKey.Compute(project)) == true)
+                {
+                    hasActiveWork = true;
+                    continue;
+                }
                 // A store seen idle is left closed until its files change, or the revisit interval passes.
                 if (activity.CanSkipIdleStore(storePath)) continue;
                 var runtime = runtimes.GetOrOpen(project);
@@ -698,8 +773,14 @@ internal static class WorkerRuntime
 
         // A stopping runner leaves the row queued for the runner its enqueue kicked.
         if (cancellationToken.IsCancellationRequested) return new SweepOutcome(null, hasActiveWork, yieldToOtherParser && !hasActiveWork, handover);
-        using var activityLease = MotifUpdateGate.TryAcquire();
+        // Every slot taken: the oldest queued job across projects takes the next one that frees.
+        if (running is not null && running.Count >= options.MaxConcurrentJobs)
+            return new SweepOutcome(null, true, false, handover);
+        var activityLease = MotifUpdateGate.TryAcquire();
         if (activityLease is null) return new SweepOutcome(null, hasActiveWork, yieldToOtherParser && !hasActiveWork, handover);
+        var leaseHandedToJob = false;
+        try
+        {
 
         foreach (var candidate in candidates)
         {
@@ -717,13 +798,29 @@ internal static class WorkerRuntime
             // A long job must not keep every other project's store leased for its whole run.
             ReleaseIdleStores(releaseStore, touched.Where(store => store.Key != candidate.Runtime.WorkspaceKey),
                 failedPaths, activity, reportWarning);
-            if (runClaimedAsync is null)
-                await candidate.Loop.RunClaimedAsync(claimed, cancellationToken).ConfigureAwait(false);
+            Task Run() => runClaimedAsync is null
+                ? candidate.Loop.RunClaimedAsync(claimed, cancellationToken)
+                : runClaimedAsync(claimed, cancellationToken);
+            if (running is null)
+                await Run().ConfigureAwait(false);
             else
-                await runClaimedAsync(claimed, cancellationToken).ConfigureAwait(false);
+            {
+                // The job keeps the update lease for as long as it runs, then lets go of it and its slot.
+                leaseHandedToJob = true;
+                running.Start(candidate.Runtime.WorkspaceKey, async () =>
+                {
+                    try { await Run().ConfigureAwait(false); }
+                    finally { activityLease.Dispose(); }
+                }, reportWarning);
+            }
             return new SweepOutcome(claimed.JobId, true);
         }
         return new SweepOutcome(null, hasActiveWork, yieldToOtherParser && !hasActiveWork, handover);
+        }
+        finally
+        {
+            if (!leaseHandedToJob) activityLease.Dispose();
+        }
     }
 
     /// A store that no job needs is closed at the end of the sweep, so it holds no use lease between sweeps.

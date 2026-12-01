@@ -58,6 +58,91 @@ public sealed class RunnerSweepTests : IDisposable
     }
 
     [Fact]
+    public async Task AProjectsJobIsClaimedWhileAnotherProjectsLongJobRuns()
+    {
+        using var machine = MachineDatabase.Open(_options.Root);
+        var known = new KnownProjectRegistry(machine);
+        var live = SeedProject(known, "live-project");
+        var scratch = SeedProject(known, "scratch-copy");
+        SeedJob(live, "live-long", queueOrder: 1.0);
+        SeedJob(live, "live-second", queueOrder: 2.0);
+        SeedJob(scratch, "scratch-dry-run", queueOrder: 3.0);
+        var running = new SIL.Motif.Worker.WorkerRuntime.RunningJobs();
+        var activity = new SIL.Motif.Worker.WorkerRuntime.SweepActivity();
+        var started = new ConcurrentQueue<string>();
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var scratchRan = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        Task Run(JobRecord job, CancellationToken _)
+        {
+            started.Enqueue(job.JobId);
+            if (job.JobId == "scratch-dry-run") scratchRan.TrySetResult();
+            return job.JobId == "live-long" ? release.Task : Task.CompletedTask;
+        }
+
+        Task<SIL.Motif.Worker.WorkerRuntime.SweepOutcome> Sweep() =>
+            SIL.Motif.Worker.WorkerRuntime.SweepOnceAsync(known, _runtimes, _lanes, _options, new FakeInvoker(),
+                OwnerId, CancellationToken.None, activity, Run, running: running);
+
+        try
+        {
+            var first = await Sweep().WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Equal("live-long", first.JobId);
+
+            // The live project's second job stays behind its own long job; the scratch copy's job does not.
+            var second = await Sweep().WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Equal("scratch-dry-run", second.JobId);
+            await scratchRan.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+            var third = await Sweep().WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Null(third.JobId);
+            Assert.True(third.HasActiveWork);
+            Assert.Equal(JobStatus.Queued, live.Jobs.Get("live-second")!.Status);
+            Assert.Equal(new[] { "live-long", "scratch-dry-run" }, started.ToArray());
+            Assert.True(activity.HasActiveWork);
+        }
+        finally
+        {
+            release.TrySetResult();
+            await running.WhenAllAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        }
+
+        var after = await Sweep().WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal("live-second", after.JobId);
+        await running.WhenAllAsync().WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task AFullRunnerLeavesTheNextJobQueuedUntilASlotFrees()
+    {
+        using var machine = MachineDatabase.Open(_options.Root);
+        var known = new KnownProjectRegistry(machine);
+        var a = SeedProject(known, "slot-a");
+        var b = SeedProject(known, "slot-b");
+        SeedJob(a, "a-long", queueOrder: 1.0);
+        SeedJob(b, "b-waits", queueOrder: 2.0);
+        var options = _options with { MaxConcurrentJobs = 1 };
+        var running = new SIL.Motif.Worker.WorkerRuntime.RunningJobs();
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task Run(JobRecord job, CancellationToken _) => job.JobId == "a-long" ? release.Task : Task.CompletedTask;
+
+        Task<SIL.Motif.Worker.WorkerRuntime.SweepOutcome> Sweep() =>
+            SIL.Motif.Worker.WorkerRuntime.SweepOnceAsync(known, _runtimes, _lanes, options, new FakeInvoker(),
+                OwnerId, CancellationToken.None, runClaimedAsync: Run, running: running);
+
+        Assert.Equal("a-long", (await Sweep()).JobId);
+        var full = await Sweep();
+        Assert.Null(full.JobId);
+        Assert.True(full.HasActiveWork);
+        Assert.Equal(JobStatus.Queued, b.Jobs.Get("b-waits")!.Status);
+
+        release.TrySetResult();
+        await running.WhenAllAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal("b-waits", (await Sweep()).JobId);
+        await running.WhenAllAsync().WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
     public async Task AClaimedJobKeepsTheRunnerAliveWhileTheJobIsRunning()
     {
         using var machine = MachineDatabase.Open(_options.Root);

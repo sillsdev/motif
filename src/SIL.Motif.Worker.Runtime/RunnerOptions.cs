@@ -75,6 +75,15 @@ public sealed record RunnerOptions
 
     public TimeSpan IdleTimeout { get; init; } = TimeSpan.FromMinutes(5);
 
+    /// <summary>The most projects a runner works on at once; a project runs one job at a time.</summary>
+    public const int DefaultMaxConcurrentJobs = 4;
+
+    /// <summary>
+    /// How many projects' jobs run side by side. A job in one project never waits on a job in another unless
+    /// every slot is taken, and then the oldest queued job across projects takes the next free one.
+    /// </summary>
+    public int MaxConcurrentJobs { get; init; } = DefaultMaxConcurrentJobs;
+
     /// <summary>Reads explicit launch arguments first, then the runner's environment defaults.</summary>
     /// <remarks>
     /// A parser named by argument must exist, and a blank one selects none, as <see cref="NoParserArgument"/>
