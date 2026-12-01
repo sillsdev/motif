@@ -79,6 +79,14 @@ public static partial class RecordImportCommand
         if (!read.Succeeded) return CommandOutcome<RecordImportResponse>.Refused(read.Refusal!);
         var found = read.Value!;
 
+        if (found.Plan.ChangeSet.IsRefusedWhole && AlreadyApplied(request.ProjectPath, text, found.Plan))
+            return request.DraftName is null
+                ? CommandOutcome<RecordImportResponse>.Success(new RecordImportResponse(DryRun, found.Plan.Kind,
+                    CanonicalId.FromGuid(found.Plan.RecordGuid!.Value).Value, "unchanged", 0, 0, 0, 1, 1, [], [], AlreadyApplied: true))
+                : Refused(RefusalCodes.RecordImportNothingToStage, FailureReason.Refused,
+                    "The file was already applied: a Proposal made from this same file left the record as it is, so no Draft was made.",
+                    ("alreadyApplied", "true"));
+
         if (found.Plan.ChangeSet.IsRefusedWhole)
             return CommandOutcome<RecordImportResponse>.Refused(WholeFileRefusal(found));
 
@@ -122,7 +130,7 @@ public static partial class RecordImportCommand
                 if (Plan(cache, text, validate: false) is not { } again || again.Digest != found.Digest)
                     throw new RecordImportChangedException();
                 return found.Lowering;
-            });
+            }, RecordedEntry(text, found));
         if (!staged.Succeeded)
         {
             // A Draft this command made and could not fill is not left behind.

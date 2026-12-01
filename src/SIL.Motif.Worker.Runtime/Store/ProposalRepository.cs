@@ -1110,6 +1110,18 @@ public sealed class ProposalRepository : IProposalRepository
         }
     }
 
+    /// <summary>The Receipt JSON of every Receipt that recorded record files, read in one query that skips the others.</summary>
+    public IReadOnlyList<string> ListReceiptsWithRecordFiles()
+    {
+        using var connection = _database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT ReceiptJson FROM Receipts WHERE instr(ReceiptJson, '\"recordFiles\"') > 0;";
+        using var reader = command.ExecuteReader();
+        var found = new List<string>();
+        while (reader.Read()) found.Add(reader.GetString(0));
+        return found;
+    }
+
     // BEGIN IMMEDIATE takes the write lock first, so the busy handler applies.
     private void CommitAppliedReceipt(Receipt receipt)
     {

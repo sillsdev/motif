@@ -34,12 +34,12 @@ public static partial class ProposalCommands
     /// preview is compared with the project as the stage sees it, so it can refuse by throwing <see cref="RecordImportChangedException"/>.
     /// </summary>
     internal static CommandOutcome<RecordImportStaged> StageRecordImport(string projectPath, string draftName,
-        string recordFile, Func<LcmCache, RecordLowering> lower) =>
+        string recordFile, Func<LcmCache, RecordLowering> lower, JsonElement? recordImport = null) =>
         StageRecordImport(projectPath, draftName, JsonSerializer.SerializeToElement(new { recordFile }), lower,
             // The count travels with the Draft so a partial stage never reads as a plain success.
             lowering => JsonSerializer.SerializeToElement(new
             {
-                recordFile, refusedChanges = lowering.Refusals.Count + lowering.PlanRefusals.Count,
+                recordFile, recordImport, refusedChanges = lowering.Refusals.Count + lowering.PlanRefusals.Count,
             }));
 
     /// <summary>Stages with the Draft's recorded input and authored form chosen by the caller, as a folder import records its manifest.</summary>

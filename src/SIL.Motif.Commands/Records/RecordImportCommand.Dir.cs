@@ -134,6 +134,7 @@ public static partial class RecordImportCommand
         }
         if (!read.Succeeded) return CommandOutcome<RecordImportResponse>.Refused(read.Refusal!);
         var found = read.Value!;
+        MarkAlreadyApplied(request.ProjectPath, found);
         var ignored = listed.Value.Ignored;
 
         var pages = RowPageCount(found, request.RefusedOnly == true);
