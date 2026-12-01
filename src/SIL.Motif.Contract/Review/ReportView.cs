@@ -475,6 +475,10 @@ public sealed record Freshness(
     [property: JsonRequired] FreshnessRelation Relation,
     [property: JsonRequired] IReadOnlyList<string> Reasons) : IJsonOnDeserialized, IJsonOnSerializing
 {
+    /// <summary>What a reason means here, such as the parser paths probed and the fix for <c>parser-unavailable</c>; null when the reasons say it all.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Detail { get; init; }
+
     void IJsonOnDeserialized.OnDeserialized() => Validate();
     void IJsonOnSerializing.OnSerializing() => Validate();
 

@@ -1,3 +1,5 @@
+using SIL.Motif.Host.PanGloss;
+
 namespace SIL.Motif.Host.Parser;
 
 /// <summary>
@@ -76,6 +78,56 @@ public static class PanGlossExecutable
             Path.Combine(sibling, "rust", "target", "release", fileName),
             besideMotif,
         ];
+    }
+
+    /// <summary>The most paths <see cref="UnavailableMessage(string?)"/> names.</summary>
+    internal const int MaxProbedPaths = 5;
+
+    /// <summary>The fix a person can make when no launchable parser is found.</summary>
+    internal static string UnavailableFix =>
+        "Set " + PathVariable + " to the pangloss executable, or put " + FileName + " beside motif.";
+
+    /// <summary>
+    /// Why the parser is unavailable now: each path <see cref="TryLocate()"/> probed and why it was rejected
+    /// (missing, not executable or wrong architecture), then the fix. <paramref name="located"/> is the path
+    /// <see cref="TryLocate()"/> returned, which is probed alone because it is the one that was tried.
+    /// </summary>
+    public static string UnavailableMessage(string? located) => UnavailableMessage(located,
+        AmbientEnvironment.Get(PathVariable), AppContext.BaseDirectory, FileName, TryFindRepositoryRoot());
+
+    internal static string UnavailableMessage(string? located, string? configuredPath, string applicationDirectory,
+        string fileName, string? repositoryRoot)
+    {
+        var paths = !string.IsNullOrWhiteSpace(located)
+            ? [Path.GetFullPath(located)]
+            : ProbedPaths(configuredPath, applicationDirectory, fileName, repositoryRoot);
+        var probes = paths.Take(MaxProbedPaths)
+            .Select(path => path + " (" + (ParserIdentity.RejectionOf(path) ?? "not usable") + ")");
+        return "The parser is unavailable. Probed: " + string.Join("; ", probes) +
+               (paths.Count > MaxProbedPaths ? "; and " + (paths.Count - MaxProbedPaths) + " more" : "") + ". " +
+               UnavailableFix;
+    }
+
+    // Every concrete path TryLocate would look at, in its order; the beside-Motif path is kept inside the cap.
+    private static List<string> ProbedPaths(
+        string? configuredPath, string applicationDirectory, string fileName, string? repositoryRoot)
+    {
+        if (!string.IsNullOrWhiteSpace(configuredPath)) return [Path.GetFullPath(configuredPath)];
+        var paths = new List<string>();
+        if (repositoryRoot is not null)
+        {
+            var root = Path.Combine(repositoryRoot, "..", "PanGloss");
+            var dist = Path.Combine(root, "dist");
+            var pinned = PinnedVersion(repositoryRoot);
+            if (Directory.Exists(dist))
+                paths.AddRange(Directory.EnumerateDirectories(dist)
+                    .Where(version => pinned is null || Path.GetFileName(version) == "v" + pinned)
+                    .Select(version => Path.GetFullPath(Path.Combine(version, fileName))));
+            paths.Add(Path.GetFullPath(Path.Combine(root, "rust", "target", "release", fileName)));
+            if (paths.Count > MaxProbedPaths - 1) paths.RemoveRange(MaxProbedPaths - 1, paths.Count - (MaxProbedPaths - 1));
+        }
+        paths.Add(Path.GetFullPath(Path.Combine(applicationDirectory, fileName)));
+        return paths;
     }
 
     // PanGloss's managed release build copies to dist/v<version>; a plain cargo build leaves rust/target/release.

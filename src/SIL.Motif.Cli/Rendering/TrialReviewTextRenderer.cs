@@ -82,6 +82,7 @@ public static class TrialReviewTextRenderer
         text.AppendLine($"Trial {report.Pins.TrialJobId}; report {report.ReportId}; {report.Freshness.Relation}");
         if (report.Freshness.Reasons.Count > 0)
             text.AppendLine("Freshness: " + string.Join(", ", report.Freshness.Reasons));
+        if (report.Freshness.Detail is { } detail) text.AppendLine(detail);
         foreach (var section in report.Sections)
         {
             text.AppendLine(section.Label + ":");
