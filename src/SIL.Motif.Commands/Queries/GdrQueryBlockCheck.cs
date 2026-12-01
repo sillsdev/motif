@@ -51,12 +51,11 @@ public static class GdrQueryBlockCheck
                 findings.Add(new GdrSyncFinding(GdrSyncCodes.QueryNotNormalized,
                     $"{Place(source.Gdr, source.Section)}, query {query.Id}: the run line is not in NFC, the form Query matches in. Query composes the pattern and each corpus form to NFC before matching, so the count is the same, but a pattern that is decomposed (such as a Tamil two-part vowel sign as two code points) can be refused when it cannot be composed safely. Save the line composed (NFC).",
                     source.Gdr, source.Section, null, 1, [query.Id]));
-            var result = Describe(source, query, run, timeout, parserPath, projectPath, seams, abandoned, evidence, buildIndex) with { Expected = query.Expect?.Text };
+            var result = Describe(source, query, run, timeout, parserPath, projectPath, seams, abandoned, evidence, buildIndex) with { Expected = query.Expects.Count == 0 ? null : string.Join("; ", query.Expects.Select(e => e.Text)) };
             runs.Add(result);
-            if (result.Status == GdrQueryBlockStatus.Ok && query.Expect is { } expect && result.Rows is { } rows && CountMismatch(expect, rows, result.Complete != false))
-                findings.Add(new GdrSyncFinding(GdrSyncCodes.QueryCountMismatch,
-                    $"{Place(source.Gdr, source.Section)}, query {query.Id}: expected {expect}, found {(result.Complete == false ? "at least " : "")}{rows}. Check the pattern, the corpus and the parse; then fix the block's expect if the new count is right.",
-                    source.Gdr, source.Section, null, 1, [query.Id]));
+            if (result.Status == GdrQueryBlockStatus.Ok && result.Rows is { } rows)
+                foreach (var expectation in query.Expects)
+                    CheckExpectation(source, query, expectation, rows, result.Complete != false, run, timeout, parserPath, projectPath, seams, abandoned, buildIndex, findings);
             if (result.Status is GdrQueryBlockStatus.Ok or GdrQueryBlockStatus.Skipped) continue;
             var code = result.Status switch
             {
@@ -72,6 +71,53 @@ public static class GdrQueryBlockCheck
         if (abandoned.Count > 0) Task.WaitAll([.. abandoned.Select(task => task.ContinueWith(_ => { }, TaskScheduler.Default))], AbandonedGrace);
         return (runs, findings);
     }
+
+    // One expect line: counted over the block's rows, or over a narrowed second run when it has a where.
+    private static void CheckExpectation(GdrQueryBlockSource source, GuideQueryDefinition query, GuideExpectation expectation, long blockRows, bool blockComplete,
+        bool run, TimeSpan timeout, string? parserPath, string projectPath, Seams? seams, List<Task> abandoned, bool buildIndex, List<GdrSyncFinding> findings)
+    {
+        var rows = blockRows;
+        var complete = blockComplete;
+        IReadOnlyList<string> offenders = [];
+        var where = expectation.Where is null ? "" : " where " + expectation.Where;
+        if (expectation.Where is not null)
+        {
+            var narrowed = GuideExpectation.NarrowedRun(query.Run, expectation.Where);
+            if (narrowed is null)
+            {
+                findings.Add(Finding(GdrSyncCodes.QueryBlockInvalid, source, query,
+                    $"expect {expectation.Text}: the run line cannot take that predicate. Fix the block; it is advisory and nothing was blocked."));
+                return;
+            }
+            var kept = new Dictionary<string, GuideEvidenceResult>(StringComparer.Ordinal);
+            var narrowedRun = Describe(source, query with { Run = narrowed }, run, timeout, parserPath, projectPath, seams, abandoned, kept, buildIndex);
+            if (narrowedRun.Status != GdrQueryBlockStatus.Ok || narrowedRun.Rows is not { } narrowedRows)
+            {
+                var code = narrowedRun.Status == GdrQueryBlockStatus.Refused ? GdrSyncCodes.QueryBlockInvalid : GdrSyncCodes.QueryFailed;
+                findings.Add(Finding(code, source, query,
+                    $"expect {expectation.Text}: {(narrowedRun.Code is { } c ? c + ": " : "")}{narrowedRun.Message}" +
+                    (code == GdrSyncCodes.QueryBlockInvalid ? " Fix the block; it is advisory and nothing was blocked." : "")));
+                return;
+            }
+            rows = narrowedRows;
+            complete = narrowedRun.Complete != false;
+            if (kept.Values.FirstOrDefault()?.Response is { } response) offenders = [.. response.Rows.Take(OffenderLimit).Select(row => row.Form)];
+        }
+        var bound = expectation.Bound;
+        var found = (complete ? "" : "at least ") + rows;
+        var listed = offenders.Count > 0 && rows > 0 ? $" (first {offenders.Count}: {string.Join(", ", offenders)})" : "";
+        if (CountMismatch(bound, rows, complete))
+            findings.Add(Finding(GdrSyncCodes.QueryCountMismatch, source, query,
+                $"expected {bound.Text}{where}, found {found}{listed}. Check the pattern, the corpus and the parse; then fix the block's expect if the new count is right."));
+        else if (!complete && bound.IsUpperOnly)
+            findings.Add(Finding(GdrSyncCodes.QueryCountMismatch, source, query,
+                $"expected {bound.Text}{where}, unverifiable: the parse is incomplete, so words it did not finish could break the bound (found {found}). Build or finish the parse, then check again."));
+    }
+
+    private const int OffenderLimit = 5;
+
+    private static GdrSyncFinding Finding(string code, GdrQueryBlockSource source, GuideQueryDefinition query, string message) =>
+        new(code, $"{Place(source.Gdr, source.Section)}, query {query.Id}: {message}", source.Gdr, source.Section, null, 1, [query.Id]);
 
     // An incomplete parse is a lower bound, so it contradicts expect only when it already passes the maximum.
     private static bool CountMismatch(GuideExpectedCount expect, long rows, bool complete) =>
