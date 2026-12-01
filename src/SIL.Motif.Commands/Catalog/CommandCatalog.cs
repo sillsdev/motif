@@ -312,7 +312,7 @@ public static class CommandCatalog
         new CommandDescriptor("grammar read", typeof(GrammarReadRequest), typeof(GrammarReadResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("lexicon find", typeof(LexiconFindRequest), typeof(System.Text.Json.Nodes.JsonObject), CommandSurface.Released, AgentClass.Read)
             { ExposeAsAgentTool = false },
-        new CommandDescriptor("timing", typeof(TimingRequest), typeof(TimingResponse), CommandSurface.Released, AgentClass.Read),
+        new CommandDescriptor("query timing", typeof(TimingRequest), typeof(TimingResponse), CommandSurface.Released, AgentClass.Read),
         // motif_activity is the MCP rendering of this summary, with Proposals and jobs the file cannot hold.
         new CommandDescriptor("activity", typeof(ActivityRequest), typeof(ActivitySummary), CommandSurface.Released, AgentClass.Read)
             { ExposeAsAgentTool = false },
