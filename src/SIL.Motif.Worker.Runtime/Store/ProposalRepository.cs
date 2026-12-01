@@ -1110,12 +1110,12 @@ public sealed class ProposalRepository : IProposalRepository
         }
     }
 
-    /// <summary>The Receipt JSON of every Receipt that recorded record files, read in one query that skips the others.</summary>
+    /// <summary>The <c>recordFiles</c> array of every Receipt that recorded one, read in one query that returns only that array, not the whole Receipt.</summary>
     public IReadOnlyList<string> ListReceiptsWithRecordFiles()
     {
         using var connection = _database.OpenConnection();
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT ReceiptJson FROM Receipts WHERE instr(ReceiptJson, '\"recordFiles\"') > 0;";
+        command.CommandText = "SELECT json_extract(ReceiptJson, '$.recordFiles') FROM Receipts WHERE json_type(ReceiptJson, '$.recordFiles') = 'array';";
         using var reader = command.ExecuteReader();
         var found = new List<string>();
         while (reader.Read()) found.Add(reader.GetString(0));

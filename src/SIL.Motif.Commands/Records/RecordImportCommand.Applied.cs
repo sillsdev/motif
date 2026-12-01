@@ -25,6 +25,8 @@ public static partial class RecordImportCommand
         if (found.Plan.Kind is { } kind) entry["kind"] = kind;
         if (found.Plan.RecordGuid is { } record) entry["record"] = CanonicalId.FromGuid(record).Value;
         if (found.Plan.BaseVerdict == ProjectRecordBaseVerdict.Fresh) entry["status"] = UpdatedStatus;
+        var refused = found.Lowering.Refusals.Count + found.Lowering.PlanRefusals.Count;
+        if (refused > 0) entry["refusedChanges"] = refused;
         return JsonSerializer.SerializeToElement(new JsonObject { ["entries"] = new JsonArray(entry) });
     }
 
@@ -43,10 +45,11 @@ public static partial class RecordImportCommand
             if (composer.ValueKind != JsonValueKind.Object || !composer.TryGetProperty("composer", out var name) ||
                 name.GetString() != "RecordImport" || !composer.TryGetProperty("input", out var input) ||
                 !input.TryGetProperty("recordImport", out var summary) || !summary.TryGetProperty("entries", out var entries) ||
-                entries.ValueKind != JsonValueKind.Array) continue;
+                entries.ValueKind != JsonValueKind.Array || !RanOnlyItsOwnOperations(composer, input, envelope)) continue;
             foreach (var entry in entries.EnumerateArray())
             {
-                if (Text(entry, "status") != UpdatedStatus || Text(entry, "sha256") is not { } sha ||
+                if (entry.TryGetProperty("code", out _) || entry.TryGetProperty("refusedChanges", out _) ||
+                    Text(entry, "status") != UpdatedStatus || Text(entry, "sha256") is not { } sha ||
                     Text(entry, "kind") is not { } kind || Text(entry, "record") is not { } record ||
                     !CanonicalId.TryParse(record, out var id) || schemas.For(kind) is not { } tools) continue;
                 try
@@ -61,6 +64,20 @@ public static partial class RecordImportCommand
             }
         }
         return files.Count == 0 ? null : files;
+    }
+
+    /// <summary>
+    /// True when every operation the Proposal runs is one this import staged, unedited: the Draft was not given other
+    /// operations and none of the import's was removed or amended, so each file's edits are exactly what the file said.
+    /// </summary>
+    private static bool RanOnlyItsOwnOperations(JsonElement composer, JsonElement input, Proposal envelope)
+    {
+        if (Text(input, "operationsDigest") is not { } digest ||
+            !composer.TryGetProperty("operationIds", out var ids) || ids.ValueKind != JsonValueKind.Array) return false;
+        var own = ids.EnumerateArray().Where(id => id.ValueKind == JsonValueKind.String).Select(id => id.GetString()!).ToHashSet(StringComparer.Ordinal);
+        return envelope.Operations.Count == own.Count &&
+            envelope.Operations.All(operation => own.Contains(operation.OperationId.Value)) &&
+            ProposalCommands.OperationsDigest(envelope.Operations) == digest;
     }
 
     private static string? Text(JsonElement element, string property) =>
@@ -90,8 +107,8 @@ public static partial class RecordImportCommand
             try
             {
                 using var document = JsonDocument.Parse(json);
-                if (!document.RootElement.TryGetProperty("recordFiles", out var files) || files.ValueKind != JsonValueKind.Array) return;
-                foreach (var file in files.EnumerateArray())
+                if (document.RootElement.ValueKind != JsonValueKind.Array) return;
+                foreach (var file in document.RootElement.EnumerateArray())
                 {
                     if (Text(file, "sha256") is not { } sha || !wanted.Contains(sha) ||
                         Text(file, "record") is not { } record || Text(file, "post") is not { } post) continue;

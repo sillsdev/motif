@@ -1861,13 +1861,14 @@ public static partial class ProposalCommands
 
     /// <summary>Adds a record-import Proposal's saved file digests to its Receipt.</summary>
     private static SIL.Motif.Model.Receipts.Receipt WithRecordFiles(SIL.Motif.Model.Receipts.Receipt receipt,
-        SIL.Motif.Contract.Model.Proposal envelope, ProjectLocator project)
+        SIL.Motif.Contract.Model.Proposal envelope, LcmCache applied)
     {
         if (receipt.AlreadyApplied || envelope.Extensions?.GetRawText().Contains("\"RecordImport\"", StringComparison.Ordinal) != true)
             return receipt;
         try
         {
-            var files = ProjectReadCache.ReadSaved(project, (_, cache) => SIL.Motif.Commands.Records.RecordImportCommand.PostApplyFiles(cache, envelope));
+            // The cache Apply just saved holds the state the file reads back, so the project is not loaded a second time.
+            var files = SIL.Motif.Commands.Records.RecordImportCommand.PostApplyFiles(applied, envelope);
             return files is null ? receipt : receipt with { RecordFiles = files };
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
@@ -2420,7 +2421,7 @@ public static partial class ProposalCommands
                         throw new IOException("Injected receipt write failure.", unchecked((int)0x80070020));
                     if (IsTestTarget("MOTIF_TEST_BUSY_RECEIPT_WRITE_FOR", project.FullFwDataPath))
                         throw new Microsoft.Data.Sqlite.SqliteException("database is locked", 5);
-                    repository.RecordAppliedReceipt(WithRecordFiles(receipt, envelope, project));
+                    repository.RecordAppliedReceipt(WithRecordFiles(receipt, envelope, cache));
                 }
                 catch (Exception ex)
                 {
