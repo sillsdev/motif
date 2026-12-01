@@ -1,6 +1,7 @@
 using System.Text.Json;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Gdr;
@@ -19,19 +20,15 @@ public static class GdrEditCommands
     private const string DecisionsHeading = "### Decisions";
 
     /// <summary>
-    /// Reads the Markdown against the Baseline's section and stages every field it changes in one Draft save. When the Draft
+    /// Reads the Markdown against the Baseline's section, or the section the Draft adds, and stages every field it changes in one Draft save. When the Draft
     /// already holds staged edits of the section, the Markdown must come from the previewed text, so no staged work is lost.
     /// </summary>
     public static CommandOutcome<GdrEditResponse> Edit(GdrEditRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var shown = GdrQuery.Show(new GdrShowRequest(request.ProjectPath, request.Id));
-        if (!shown.Succeeded) return CommandOutcome<GdrEditResponse>.Refused(WithAddSectionHint(shown.Refusal!));
-        var named = string.IsNullOrWhiteSpace(request.Draft) ? null : request.Draft.Trim();
-        var current = GdrQuery.Show(new GdrShowRequest(request.ProjectPath, request.Id, AsOf: named ?? PendingChanges.DraftName));
-        if (!current.Succeeded && (named is not null || current.Refusal!.Code != "draft.not-found"))
-            return CommandOutcome<GdrEditResponse>.Refused(current.Refusal!);
-        return Stage(request.ProjectPath, shown.Value!, request.Markdown, request.Draft, current.Succeeded ? current.Value : null);
+        var resolved = Resolve(request.ProjectPath, request.Id, request.Draft);
+        if (!resolved.Succeeded) return CommandOutcome<GdrEditResponse>.Refused(resolved.Refusal!);
+        return Stage(request.ProjectPath, resolved.Value!.Base, request.Markdown, request.Draft, resolved.Value.Current);
     }
 
     /// <summary>Appends "A or B, I am choosing A, because ..." under the section's Decisions heading and stages the result.</summary>
@@ -41,21 +38,18 @@ public static class GdrEditCommands
         if (Entry(request) is not { } entry)
             return CommandOutcome<GdrEditResponse>.Refused(new Refusal(RefusalCodes.GdrDecisionInvalid, FailureReason.InvalidArgument,
                 "Give the option chosen, the option set aside and the reason, each on one line."));
-        var shown = GdrQuery.Show(new GdrShowRequest(request.ProjectPath, request.Id));
-        if (!shown.Succeeded) return CommandOutcome<GdrEditResponse>.Refused(WithAddSectionHint(shown.Refusal!));
-        if (BlockPart(request, shown.Value!, Path.GetFileNameWithoutExtension(request.ProjectPath)) is { } block)
+        var resolved = Resolve(request.ProjectPath, request.Id, request.Draft);
+        if (!resolved.Succeeded) return CommandOutcome<GdrEditResponse>.Refused(resolved.Refusal!);
+        var shown = resolved.Value!.Base;
+        if (BlockPart(request, shown, Path.GetFileNameWithoutExtension(request.ProjectPath)) is { } block)
             return CommandOutcome<GdrEditResponse>.Refused(new Refusal(RefusalCodes.GdrDecisionInvalid, FailureReason.InvalidArgument,
                 block.Message + EscapeHint + " Nothing was staged.", block.Facts()));
-        var named = string.IsNullOrWhiteSpace(request.Draft) ? null : request.Draft.Trim();
-        var current = GdrQuery.ShowWithOperations(new GdrShowRequest(request.ProjectPath, request.Id, AsOf: named ?? PendingChanges.DraftName));
-        if (!current.Succeeded && (named is not null || current.Refusal!.Code != "draft.not-found"))
-            return CommandOutcome<GdrEditResponse>.Refused(current.Refusal!);
-        var section = current.Succeeded ? current.Value!.Section : shown.Value!;
+        var section = resolved.Value.Current ?? shown;
         var body = new GdrMarkdownView(section, Path.GetFileNameWithoutExtension(request.ProjectPath)).Fields
             .Single(field => field.Name == "discussion").Body;
-        var staged = Stage(request.ProjectPath, shown.Value!, WithDecision(body, entry), request.Draft, null);
+        var staged = Stage(request.ProjectPath, shown, WithDecision(body, entry), request.Draft, null);
         if (!staged.Succeeded) return staged;
-        var unlinked = GdrDecisionLinks.Unlinked(section, current.Succeeded ? current.Value!.Operations : []);
+        var unlinked = GdrDecisionLinks.Unlinked(section, resolved.Value.Operations);
         return CommandOutcome<GdrEditResponse>.Success(staged.Value! with
         {
             UnlinkedProposalObjects = unlinked.Take(GdrUnlinkedObjects.Shown).ToArray(), UnlinkedProposalObjectCount = unlinked.Count,
@@ -137,19 +131,16 @@ public static class GdrEditCommands
                     $"Line {row.Row}: give the option chosen, the option set aside and the reason, each on one line."));
             if (!byGiven.TryGetValue(row.Section, out var id))
             {
-                var shown = GdrQuery.Show(new GdrShowRequest(request.ProjectPath, row.Section));
-                if (!shown.Succeeded) return CommandOutcome<GdrDecideBatchResponse>.Refused(WithRow(WithAddSectionHint(shown.Refusal!), row.Row));
-                id = shown.Value!.Record.Id;
+                var resolved = Resolve(request.ProjectPath, row.Section, request.Draft);
+                if (!resolved.Succeeded) return CommandOutcome<GdrDecideBatchResponse>.Refused(WithRow(resolved.Refusal!, row.Row));
+                id = resolved.Value!.Base.Record.Id;
                 byGiven[row.Section] = id;
                 if (!sections.ContainsKey(id))
                 {
-                    var current = GdrQuery.ShowWithOperations(new GdrShowRequest(request.ProjectPath, row.Section, AsOf: named ?? PendingChanges.DraftName));
-                    if (!current.Succeeded && (named is not null || current.Refusal!.Code != "draft.not-found"))
-                        return CommandOutcome<GdrDecideBatchResponse>.Refused(WithRow(current.Refusal!, row.Row));
-                    var section = current.Succeeded ? current.Value!.Section : shown.Value!;
+                    var section = resolved.Value.Current ?? resolved.Value.Base;
                     var body = new GdrMarkdownView(section, project).Fields.Single(field => field.Name == "discussion").Body;
-                    sections[id] = (shown.Value!, body, []);
-                    unlinkedBySection[id] = GdrDecisionLinks.Unlinked(section, current.Succeeded ? current.Value!.Operations : []);
+                    sections[id] = (resolved.Value.Base, body, []);
+                    unlinkedBySection[id] = GdrDecisionLinks.Unlinked(section, resolved.Value.Operations);
                 }
             }
             var (baseline, _, added) = sections[id];
@@ -365,7 +356,28 @@ public static class GdrEditCommands
 
     private static Refusal WithAddSectionHint(Refusal refusal) => refusal.Code != RefusalCodes.GdrNotFound ? refusal :
         new Refusal(refusal.Code, refusal.Reason, refusal.Message +
-            " Only sections in the Baseline can be edited. Add a new section with guide add (give its body with --from-file); a section added in a Draft can be edited only after that Draft is applied and a Baseline is captured with baseline capture.", refusal.Facts);
+            " Only sections in the Baseline or added earlier in this Draft can be edited. Add a new section with guide add (give its body with --from-file) in the same Draft; a section added in another Draft can be edited only after that Draft is applied and a Baseline is captured with baseline capture.", refusal.Facts);
+
+    /// <summary>A section to edit, with the Draft it is read through.</summary>
+    /// <param name="Base">The Baseline's section; for a section the Draft adds, the section as its add alone creates it.</param>
+    /// <param name="Current">The section with the Draft's edits laid over it; null when no Draft is there to read.</param>
+    /// <param name="Operations">The operations of the Draft the section was laid over.</param>
+    private sealed record ResolvedSection(GdrShowResponse Base, GdrShowResponse? Current, IReadOnlyList<OperationEnvelope> Operations);
+
+    // A section the target Draft adds is found first, then the Baseline.
+    private static CommandOutcome<ResolvedSection> Resolve(string projectPath, string id, string? draft)
+    {
+        var named = string.IsNullOrWhiteSpace(draft) ? null : draft.Trim();
+        var current = GdrQuery.ShowWithOperations(new GdrShowRequest(projectPath, id, AsOf: named ?? PendingChanges.DraftName));
+        if (current.Succeeded && current.Value!.StagedBase is { } added)
+            return CommandOutcome<ResolvedSection>.Success(new ResolvedSection(added, current.Value.Section, current.Value.Operations));
+        var shown = GdrQuery.Show(new GdrShowRequest(projectPath, id));
+        if (!shown.Succeeded) return CommandOutcome<ResolvedSection>.Refused(WithAddSectionHint(shown.Refusal!));
+        if (!current.Succeeded && (named is not null || current.Refusal!.Code != "draft.not-found"))
+            return CommandOutcome<ResolvedSection>.Refused(current.Refusal!);
+        return CommandOutcome<ResolvedSection>.Success(new ResolvedSection(shown.Value!,
+            current.Succeeded ? current.Value!.Section : null, current.Succeeded ? current.Value!.Operations : []));
+    }
 
     private static CommandOutcome<GdrEditResponse> Stage(string projectPath, GdrShowResponse shown, string markdown, string? draft,
         GdrShowResponse? staged)
