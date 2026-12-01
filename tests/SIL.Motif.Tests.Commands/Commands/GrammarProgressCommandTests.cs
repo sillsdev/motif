@@ -10,7 +10,7 @@ namespace SIL.Motif.Tests.Commands;
 
 public sealed class GrammarProgressCommandTests : IDisposable
 {
-    private static readonly DateTimeOffset BaselineSave = DateTimeOffset.Parse("2026-09-24T10:30:00Z");
+    private static readonly DateTimeOffset BaselineSave = DateTimeOffset.Parse("2026-09-24T10:00:00Z");
     private static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-09-25T10:45:00Z");
 
     private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.GrammarProgressCommandTests", Guid.NewGuid().ToString("N"));
@@ -59,11 +59,11 @@ public sealed class GrammarProgressCommandTests : IDisposable
             Assert.False(string.IsNullOrWhiteSpace(m.Definition));
             Assert.False(string.IsNullOrWhiteSpace(m.Source));
             Assert.Equal(m.Status == GrammarProgressStatus.Unavailable, m.Value is null);
-            Assert.Equal(m.Status == GrammarProgressStatus.Unavailable, m.Reason is not null);
+            Assert.Equal(m.Status != GrammarProgressStatus.Current, m.Reason is not null);
         });
         var coverage = Measure(response, "2");
         Assert.Equal("sha256:grammar", coverage.AsOf.Grammar);
-        Assert.Equal(Now.Subtract(DateTimeOffset.Parse("2026-09-24T10:45:00Z")).TotalSeconds, coverage.AsOf.AgeSeconds);
+        Assert.Equal((long)Now.Subtract(DateTimeOffset.Parse("2026-09-24T10:45:00Z")).TotalSeconds, coverage.AsOf.AgeSeconds);
     }
 
     [Fact]
