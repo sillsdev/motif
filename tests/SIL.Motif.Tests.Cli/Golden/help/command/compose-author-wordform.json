@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "compose-author-wordform",
+  "slug": "compose-author-wordform",
+  "title": "Author a wordform",
+  "description": "Stores one wordform by its form and writing system, the way FieldWorks does when a word is first parsed in a text, so a spelling or Disposition can be recorded for a corpus word the project lacks. Its identity and operation id come from the form and writing system alone, so the same intent composed on a scratch copy and on the project gives the same operation. A wordform the project already holds stages nothing. Only a person can Apply.",
+  "usage": [
+    "Usage: motif compose-author-wordform --draft \u003Cname\u003E --project \u003Cfwdata\u003E --intent \u0027\u003Cclosed intent JSON\u003E\u0027 [--json] [--cite-source \u003Ctext\u003E [--cite-locator \u003Ctext\u003E]]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/compose-author-wordform/"
+}

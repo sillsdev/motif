@@ -170,6 +170,7 @@ public sealed class ToolSurfaceTests
             "activity",
             "compose-add-example",
             "compose-add-exception-features",
+            "compose-author-wordform",
             "compose-delete-environment",
             "compose-delete-exception-feature",
             "compose-delete-inflection-class",
@@ -484,6 +485,7 @@ public sealed class ToolSurfaceTests
             "compose-edit-allomorph-condition",
             "order-allomorphs",
             "compose-author-text",
+            "compose-author-wordform",
             "compose-edit-analysis-decision",
         }.Order(StringComparer.Ordinal), verbs.Order(StringComparer.Ordinal));
         Assert.DoesNotContain("retire-allomorph", verbs);
