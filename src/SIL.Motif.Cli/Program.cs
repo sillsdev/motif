@@ -1247,9 +1247,9 @@ try
                     return RenderCommand(CommandOutcome<JobEnqueuedResponse>.Refused(queued.Refusal!), successAsJson: false);
                 if (queued.Value!.Touched is { } touched)
                     error.WriteLine(touched.Describe());
-                if (queued.Value!.Touched is { } touchedSection && flags.ContainsKey("wait"))
+                if (queued.Value!.Touched is { } touchedSection && flags.ContainsKey("wait") && !asJson)
                     error.Write(CommandTextRenderer.RenderTouched(touchedSection.Report(), header: false));
-                if (queued.Value!.TouchedSkipped is { } touchedSkipped)
+                if (queued.Value!.TouchedSkipped is { } touchedSkipped && flags.ContainsKey("verbose") && !asJson)
                     error.WriteLine(touchedSkipped);
                 if (queued.Value!.Siblings is { } siblingsNote)
                     error.WriteLine(siblingsNote);

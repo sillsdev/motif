@@ -35,12 +35,11 @@ public sealed record EnqueueTrialRequest(
 
     /// <summary>
     /// Adds to <see cref="Words"/> every attested word whose Baseline analysis uses an object the Proposal edits;
-    /// needs <see cref="Words"/>. A Trial that names words does this without being asked unless NoTouched is set;
-    /// asking makes a failure to find them an error.
+    /// needs <see cref="Words"/>.
     /// </summary>
     public bool Touched { get; init; }
 
-    /// <summary>Measures exactly the words given, with none added for the objects the Proposal edits.</summary>
+    /// <summary>Adds no touched words.</summary>
     public bool NoTouched { get; init; }
 
     /// <summary>

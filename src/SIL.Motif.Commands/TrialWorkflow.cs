@@ -95,7 +95,7 @@ public static class TrialWorkflow
             return (touched is null && siblings is null && touchedSkipped is null) || !enqueued.Succeeded ? enqueued
                 : CommandOutcome<TrialEnqueued>.Success(enqueued.Value! with
                 {
-                    Job = touched is null ? enqueued.Value!.Job : enqueued.Value!.Job with { Touched = touched.Report() },
+                    Job = enqueued.Value!.Job with { Touched = touched?.Report(), TouchedNotAddedReason = touchedSkipped },
                     Touched = touched, Siblings = siblings, TouchedSkipped = touchedSkipped,
                 });
         }));

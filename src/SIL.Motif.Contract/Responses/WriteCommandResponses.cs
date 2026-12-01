@@ -47,6 +47,9 @@ public sealed record JobEnqueuedResponse(string JobId, string Kind, string Proje
 {
     /// <summary>The words a Trial added because they use an edited object; null when the Trial added none.</summary>
     public TouchedReport? Touched { get; init; }
+
+    /// <summary>Why a Trial that was not asked for touched words added none; null when it added them or none were wanted.</summary>
+    public string? TouchedNotAddedReason { get; init; }
 }
 
 /// <summary>One object a Proposal edits and the attested words whose stored reading uses it.</summary>
