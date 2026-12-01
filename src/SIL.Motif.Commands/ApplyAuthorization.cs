@@ -201,6 +201,8 @@ internal static class ApplyAuthorization
             if (!trial.AssessmentIds.Values.Contains(candidate.AssessmentId, StringComparer.Ordinal)) continue;
             var job = jobs.Get(trial.JobId);
             if (job is null) continue;
+            // A before-parse served partly by an earlier run holds one Correctness record per run.
+            var parts = new List<AssessmentRecord>();
             foreach (var parseId in TrialJobInput.Parse(job.InputJson).BaselineAssessmentIds ?? [])
             {
                 var parse = assessments.GetHeader(parseId);
@@ -210,7 +212,11 @@ internal static class ApplyAuthorization
                     .FirstOrDefault(item => item.Selection.Sha256 == candidate.Selection.Sha256 &&
                         item.Selection.Words.SequenceEqual(candidate.Selection.Words, StringComparer.Ordinal));
                 if (header is not null) return assessments.Get(header.AssessmentId);
+                var sibling = assessments.ListByInvocationAndKind(parse.Invocation.InvocationId, AssessmentKinds.Correctness)
+                    .FirstOrDefault();
+                if (sibling is not null) parts.Add(assessments.Get(sibling.AssessmentId));
             }
+            if (parts.Count > 1 && Assess.BeforeEvidenceMerge.MergeCorrectness(parts, candidate) is { } merged) return merged;
         }
         return null;
     }

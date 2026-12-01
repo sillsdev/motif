@@ -343,9 +343,11 @@ public static class Trials
         var tokenJson = JsonSerializer.Serialize(sourceBaseline, MotifJson.CreateOptions());
         var rootAssessmentId = assessmentIds.GetValueOrDefault(AssessmentKinds.ParseTime);
         var trialAssessment = rootAssessmentId is null ? null : assessments.GetSelected(rootAssessmentId);
-        var baselineAssessment = (input.BaselineAssessmentIds ?? []).Select(context.GetBaselineAssessment)
-            .FirstOrDefault(record => record.Kind == AssessmentKinds.ParseTime && trialAssessment is not null &&
-                record.Assessor == trialAssessment.Assessor && Assess.BeforeAssessmentReuse.MatchesBaseline(database, record, trialAssessment));
+        var baselineAssessment = trialAssessment is null ? null : Assess.BeforeEvidenceMerge.Merge(
+            (input.BaselineAssessmentIds ?? []).Select(context.GetBaselineAssessment)
+                .Where(record => record.Kind == AssessmentKinds.ParseTime &&
+                    record.Assessor == trialAssessment.Assessor && Assess.BeforeAssessmentReuse.MatchesBaseline(database, record, trialAssessment))
+                .ToArray(), trialAssessment);
         // Each word's Baseline-side work rides beside the Proposal's, only when the two Assessments are comparable.
         var baselineWork = baselineAssessment is not null && trialAssessment is not null &&
             TrialWorkComparison.AreCompatible(baselineAssessment, trialAssessment, sameBaseline: true)

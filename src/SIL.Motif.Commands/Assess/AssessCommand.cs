@@ -333,6 +333,8 @@ public static class AssessCommand
             ObjectTimingNote? timingNote = null;
             IReadOnlyList<string> parsedWords = composition.Selection.Words;
             BeforeAssessmentReuse.ReuseDecision? reuseDecision = null;
+            IReadOnlyList<string> servedIds = [];
+            var servedRows = 0;
             var exportedCandidate = Path.GetDirectoryName(baseline.FwDataPath)!;
             IReadOnlyList<ProducedAssessment> produced;
             try
@@ -417,6 +419,57 @@ public static class AssessCommand
                             PerWordTimeLimitMs = limits.PerWordLimit is { } reusedLimit ? (long)reusedLimit.TotalMilliseconds : null,
                             PerWordParserWorkLimit = limits.PerWordParserWorkLimit,
                         });
+                }
+                // No stored run served every word: serve the words a stored run holds complete and parse only the rest.
+                if (reuseParserPath is not null && reuseDecision?.AssessmentId is null &&
+                    BeforeAssessmentReuse.FindPartial(database, assessments, baseline.Token, scope, baselineReader.Cache,
+                        reuseParserPath, cancellationToken) is { } partial)
+                {
+                    var casing = scope.Casing!;
+                    var unserved = composition.Selection.Words
+                        .Where(word => !casing.Expand([word]).Words.All(partial.ServedWords.Contains)).ToArray();
+                    if (unserved.Length < composition.Selection.Words.Count)
+                    {
+                        servedRows = scope.ParsedWords.Count(partial.ServedWords.Contains);
+                        servedIds = partial.AssessmentIds;
+                        if (unserved.Length > 0)
+                        {
+                            composition = composition with { Selection = SIL.Motif.Host.Corpus.Selection.Create(
+                                composition.Selection.Name, unserved, composition.Selection.Provenance) };
+                            scope = new AssessmentScope.Words(unserved, collected, limits.PerWordLimit,
+                                limits.PerWordParserWorkLimit) { Casing = casing };
+                            parsedWords = scope.ParsedWords;
+                        }
+                        else
+                        {
+                            try
+                            {
+                                var pruned = StorePruneCommand.RunHeld(database, project, admission ?? parseLease!,
+                                    standaloneAssessmentCount, managedRoot, cancellationToken,
+                                    byteBudget: ByteBudgetForTests.Value ?? StorePruneCommand.StoreBudgetBytes,
+                                    protectedAssessments: [.. servedIds, .. alsoProtect ?? []]);
+                                if (!pruned.Succeeded)
+                                    ProjectDiagnosticLog.Append(request.ProjectPath, "Assess reused evidence but could not prune old evidence.",
+                                        new InvalidOperationException(pruned.Refusal!.Message));
+                            }
+                            catch (Exception exception) when (exception is not OperationCanceledException)
+                            {
+                                ProjectDiagnosticLog.Append(request.ProjectPath, "Assess reused evidence but could not prune old evidence.", exception);
+                            }
+                            if (onDispatched is not null && assessments.GetHeader(servedIds[0])?.Invocation is { } servedInvocation &&
+                                BatchInvocationEvidence.ReadVerifiedWords(servedInvocation) is { } servedBatch)
+                                onDispatched(servedBatch, servedInvocation.ExecutableBytesSha256);
+                            return CommandOutcome<AssessCommandResponse>.Success(new AssessCommandResponse(
+                                baseline, composition.Projection, servedIds, string.Empty)
+                                {
+                                    Population = population,
+                                    ReusedEvidence = true,
+                                    ParseReuse = new ParseReuseReport(servedRows, 0, null),
+                                    PerWordTimeLimitMs = limits.PerWordLimit is { } servedLimit ? (long)servedLimit.TotalMilliseconds : null,
+                                    PerWordParserWorkLimit = limits.PerWordParserWorkLimit,
+                                });
+                        }
+                    }
                 }
                 var timeLimit = limits.PerWordLimit;
                 var latestWordProgress = new TrialWordProgress(0, parsedWords.Count, null);
@@ -769,10 +822,10 @@ public static class AssessCommand
                     }
                 }
 
-                var response = new AssessCommandResponse(baseline, composition.Projection, assessmentIds, summaryMarkdown)
+                var response = new AssessCommandResponse(baseline, composition.Projection, [.. assessmentIds, .. servedIds], summaryMarkdown)
                 {
                     ParseReuse = reuseParserPath is null ? null
-                        : new ParseReuseReport(0, parsedWords.Count, reuseDecision?.Refusal),
+                        : new ParseReuseReport(servedRows, parsedWords.Count, servedRows > 0 ? null : reuseDecision?.Refusal),
                     Words = words,
                     PerWordTimeLimitMs = scope.PerWordLimit is { } timeLimit ? (long)timeLimit.TotalMilliseconds : null,
                     PerWordParserWorkLimit = scope.PerWordParserWorkLimit,
@@ -814,7 +867,7 @@ public static class AssessCommand
                 {
                     var pruned = StorePruneCommand.RunHeld(database, project, admission ?? parseLease!, standaloneAssessmentCount, managedRoot,
                         cancellationToken, byteBudget: ByteBudgetForTests.Value ?? StorePruneCommand.StoreBudgetBytes,
-                        protectedAssessments: [.. assessmentIds, .. alsoProtect ?? []]);
+                        protectedAssessments: [.. assessmentIds, .. servedIds, .. alsoProtect ?? []]);
                     if (!pruned.Succeeded)
                         ProjectDiagnosticLog.Append(request.ProjectPath, "Assess saved its Assessment but could not prune old evidence.",
                             new InvalidOperationException(pruned.Refusal!.Message));
