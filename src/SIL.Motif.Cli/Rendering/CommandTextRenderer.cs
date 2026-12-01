@@ -1718,7 +1718,7 @@ public static class CommandTextRenderer
         text.AppendLine(r.Mode == "draft"
             ? $"Staged {r.OperationCount:N0} operation(s) from the {r.RecordKind} file in Draft {r.DraftName} ({r.ProposalId}); {r.RefusalCount:N0} change(s) refused and not staged. Nothing was applied."
             : $"Dry run of the {r.RecordKind} file: {r.ChangeCount:N0} change(s) lower to {r.OperationCount:N0} operation(s). Nothing was written.");
-        text.AppendLine($"  record: {r.RecordId}; base: {r.BaseVerdict}; refused: {r.RefusalCount:N0}");
+        text.AppendLine($"  record: {r.RecordId}; base: {r.BaseVerdict}{(r.AlreadyApplied == true ? " (already applied)" : "")}; refused: {r.RefusalCount:N0}");
         AppendImportTally(text, "changes by field", r.ChangesByField);
         AppendImportTally(text, "operations by kind", r.OperationsByKind);
         AppendImportTally(text, "refusals by code", r.RefusalsByCode);
