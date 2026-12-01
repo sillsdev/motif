@@ -1,0 +1,126 @@
+using System.Text.Json;
+using SIL.LCModel;
+using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Parsing;
+using SIL.Motif.Runner.Composers;
+using SIL.Motif.Runner.Operations;
+using SIL.Motif.Tests.Parser;
+using SIL.Motif.Tests.TestFixtures;
+using Xunit;
+using Xunit.Abstractions;
+using static SIL.Motif.Tests.Composers.AffixTestSupport;
+using static SIL.Motif.Tests.Composers.RealParserReadings;
+
+namespace SIL.Motif.Tests.Composers;
+
+/// <summary>
+/// "All classes except X" in FieldWorks terms: X stays top-level, the other classes become subclasses of one parent, an
+/// affix is restricted to the parent, and a default class under the parent keeps unclassed stems.
+/// </summary>
+[Collection(LcmCacheParallelCollections.Group3)]
+public sealed class InflectionClassParentTests(PristineProjectFixture pristine)
+{
+    private static JsonElement Json(object value) => JsonSerializer.SerializeToElement(value);
+
+    [Fact]
+    public void MovingClassesUnderAParentLowersToSubclassesAndKeepsStemsAndSubclasses()
+    {
+        using var cache = pristine.NewScratch();
+        var category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
+        var x = AddInflectionClass(cache, category, "X");
+        var a = AddInflectionClass(cache, category, "A");
+        var b = AddInflectionClass(cache, category, "B");
+        var parent = AddInflectionClass(cache, category, "P");
+        var stem = AddStem(cache, "mama", category, a);
+
+        var operations = EditInflectionClassParentComposer.Build(cache, new(a, parent));
+        Assert.Equal(MoInflClassMoveOperationKinds.MoveToOwner, Assert.Single(operations).Kind);
+        ApplyOps(cache, operations);
+        ApplyOps(cache, EditInflectionClassParentComposer.Build(cache, new(b, parent)));
+
+        var p = Get<IMoInflClass>(cache, parent);
+        Assert.Equivalent(new[] { a.ToGuid(), b.ToGuid() }, p.SubclassesOC.Select(c => c.Guid).ToArray());
+        Assert.Equal(category.ToGuid(), Get<IMoInflClass>(cache, x).Owner.Guid);
+        Assert.Equal(p.Guid, Get<IMoInflClass>(cache, a).Owner.Guid);
+        Assert.Equal(a.ToGuid(), Get<IMoStemMsa>(cache, stem.Msa).InflectionClassRA.Guid);
+
+        // A parent moves with its subclasses, never under itself or its own subclass, and back to the top level.
+        Assert.Throws<InvalidOperationException>(() => EditInflectionClassParentComposer.Build(cache, new(parent, a)));
+        Assert.Throws<InvalidOperationException>(() => EditInflectionClassParentComposer.Build(cache, new(parent, parent)));
+        Assert.Throws<InvalidOperationException>(() => EditInflectionClassParentComposer.Build(cache, new(a, parent)));
+        ApplyOps(cache, EditInflectionClassParentComposer.Build(cache, new(parent, x)));
+        Assert.Equal(2, Get<IMoInflClass>(cache, parent).SubclassesOC.Count);
+        ApplyOps(cache, EditInflectionClassParentComposer.Build(cache, new(a, null)));
+        Assert.Equal(category.ToGuid(), Get<IMoInflClass>(cache, a).Owner.Guid);
+    }
+
+    [Fact]
+    public void ExcludeIsRefusedNamingTheRecipeAndThePage()
+    {
+        var affix = Json(new { target = "x", expectedInflectionClasses = Array.Empty<string>(), exclude = new[] { "y" } });
+        var failure = Assert.Throws<ContractParseException>(() => EditAffixInflectionClassesIntentParser.Parse(affix));
+        Assert.Contains("compose-edit-inflection-class-parent", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("default class", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("docs/parser-help/workflow/inflection-classes-all-except.md", failure.Message, StringComparison.Ordinal);
+        var parent = Json(new { @class = "x", parent = (string?)null, excludeClasses = true });
+        Assert.Contains("compose-edit-affix-inflection-classes",
+            Assert.Throws<ContractParseException>(() => EditInflectionClassParentIntentParser.Parse(parent)).Message,
+            StringComparison.Ordinal);
+    }
+
+    private static IEnumerable<string> Warnings(SIL.Motif.Model.DryRun.DryRun dryRun) => dryRun.ExpectedEffects
+        .Where(effect => effect.Field == "dryRunWarning").Select(effect => effect.After["warning"]);
+
+    [Fact]
+    public void RestrictingAnAffixWarnsAboutUnclassedStemsUnlessADefaultIsSetOrInherited()
+    {
+        using var cache = pristine.NewScratch();
+        var noun = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
+        SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            Get<IPartOfSpeech>(cache, noun).Name.set_String(cache.DefaultAnalWs, "Noun"));
+        var cls = AddInflectionClass(cache, noun, "P");
+        var existing = cache.ServiceLocator.GetInstance<IMoStemMsaRepository>().AllInstances()
+            .Count(stem => stem.InflectionClassRA is null && stem.PartOfSpeechRA?.Guid == noun.ToGuid());
+        AddStem(cache, "mama", noun, cls);
+        AddStem(cache, "tata", noun);
+        AddStem(cache, "kiki", noun);
+        var (_, _, form) = AddInflectionalPrefix(cache, "ni", noun);
+        var restrict = EditAffixInflectionClassesComposer.Build(cache, new(form, [], [cls]));
+
+        var warning = Assert.Single(Warnings(ScratchDryRun.Of(cache, Proposal(restrict))));
+        Assert.StartsWith($"{existing + 2} unclassed stems of Noun cannot take ni", warning, StringComparison.Ordinal);
+        Assert.Contains("default inflection class", warning, StringComparison.Ordinal);
+
+        // With a default on the category the same Draft is clean.
+        ApplyOps(cache, EditPartOfSpeechInflectionClassDefaultComposer.Build(cache, new(noun, null, cls)));
+        Assert.Empty(Warnings(ScratchDryRun.Of(cache, Proposal(restrict))));
+
+        // Clearing it brings the warning back.
+        ApplyOps(cache, EditPartOfSpeechInflectionClassDefaultComposer.Build(cache, new(noun, cls, null)));
+        Assert.Single(Warnings(ScratchDryRun.Of(cache, Proposal(restrict))));
+    }
+
+    [Fact]
+    public void AnInheritedParentCategoryDefaultClearsTheWarning()
+    {
+        using var cache = pristine.NewScratch();
+        var parentPos = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
+        IPartOfSpeech child = null!;
+        SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            child = cache.ServiceLocator.GetInstance<IPartOfSpeechFactory>().Create();
+            Get<IPartOfSpeech>(cache, parentPos).SubPossibilitiesOS.Add(child);
+            child.Name.set_String(cache.DefaultAnalWs, "child");
+        });
+        var childId = Id(child);
+        var cls = AddInflectionClass(cache, parentPos, "P");
+        AddStem(cache, "tata", childId);
+        var (_, _, form) = AddInflectionalPrefix(cache, "ni", childId);
+        var restrict = EditAffixInflectionClassesComposer.Build(cache, new(form, [], [cls]));
+        Assert.Single(Warnings(ScratchDryRun.Of(cache, Proposal(restrict))));
+
+        ApplyOps(cache, EditPartOfSpeechInflectionClassDefaultComposer.Build(cache, new(parentPos, null, cls)));
+        Assert.Empty(Warnings(ScratchDryRun.Of(cache, Proposal(restrict))));
+    }
+}

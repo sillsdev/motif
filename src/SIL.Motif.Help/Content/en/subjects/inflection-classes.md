@@ -14,7 +14,8 @@ Inflection classes are groups of words that inflect the same way. A stem belongs
 2. `compose-edit-stem-inflection-class` sets or clears one stem's class.
 3. `compose-edit-part-of-speech-inflection-class-default` sets or clears a category's default class.
 4. `compose-edit-affix-inflection-classes` restricts an inflectional affix to certain classes, or removes the restriction.
-5. `compose-edit-derivational-affix-restriction` restricts a derivational affix to stems of one class (and optionally with certain exception features). A class on the form of a derivational affix is ignored by the parser.
+5. `compose-edit-inflection-class-parent` moves an existing class, with its subclasses, under a parent class or back to the top level. For "all classes except X", leave X top-level, move the rest under one parent, restrict the affix to the parent and set a default class under it; see `docs/parser-help/workflow/inflection-classes-all-except.md`.
+6. `compose-edit-derivational-affix-restriction` restricts a derivational affix to stems of one class (and optionally with certain exception features). A class on the form of a derivational affix is ignored by the parser.
 
 ## Pitfalls
 

@@ -1266,6 +1266,21 @@
     ],
     "redirect": "Use only if most stems of the category share one inflection class; otherwise set classes on stems with compose-edit-stem-inflection-class. A default never covers exceptions (guide feature-conditioned-slots)."
   },
+  "compose-edit-inflection-class-parent": {
+    "title": "Move an inflection class under a parent",
+    "description": "Moves an existing inflection class, with its subclasses, under another class of the same part of speech, or back to the top level, keeping its identity, stems and affix restrictions; Motif stages a Draft for a person to review and Apply. It is the FieldWorks way to say all classes except X: make X top-level, put the others under one parent, restrict the affix to the parent.",
+    "source": "Hand-written from the closed intent and composer contract.",
+    "fields": {
+      "draft": "Draft name.",
+      "class": "Id of the inflection class to move.",
+      "parent": "Id of the class that owns it afterwards, or null for the top level of its part of speech."
+    },
+    "goals": [
+      "Say every class except X by grouping the others under one parent",
+      "Flatten a subclass back to the top level"
+    ],
+    "redirect": "Use only to restructure classes that already exist; a new subclass is made by compose-author-inflection-class with parent."
+  },
   "compose-edit-phoneme": {
     "title": "Edit a phoneme's spellings",
     "description": "Stages new written representations for an existing phoneme, or respells one it has, so a multigraph such as ng, ts or dy is another way the same segment is written and never a second phoneme. It refuses a spelling another phoneme or boundary already has, and a respelling that an environment writes. Dry Run and Trial before a person Applies the Proposal.",
