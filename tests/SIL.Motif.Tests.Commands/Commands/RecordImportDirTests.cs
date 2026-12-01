@@ -26,6 +26,7 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
 
     public void Dispose()
     {
+        RecordImportCommand.BeforeStage = null;
         RecordImportCommand.FileReaderOverride = null;
         RecordImportCommand.ScratchProbe = null;
         RecordImportCommand.CapsOverride = null;

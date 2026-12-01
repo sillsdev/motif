@@ -44,8 +44,17 @@ public static partial class RecordImportCommand
         exception is InvalidOperationException or ArgumentException or KeyNotFoundException or FormatException
             or InvalidCastException or OverflowException or System.Text.Json.JsonException or ContractParseException;
 
-    /// <summary>Tests change the project between the preview and the stage by setting this.</summary>
-    internal static Action? BeforeStage { get; set; }
+    /// <summary>
+    /// Tests change the project between the preview and the stage by setting this. It is per call (the async-local
+    /// context of the test that set it), so a hook one test leaves set cannot run inside another test's import.
+    /// </summary>
+    internal static Action? BeforeStage
+    {
+        get => BeforeStageHook.Value;
+        set => BeforeStageHook.Value = value;
+    }
+
+    private static readonly AsyncLocal<Action?> BeforeStageHook = new();
 
     /// <summary>Tests make one file's operation fail unexpectedly by throwing from this.</summary>
     internal static Action<OperationEnvelope>? ScratchProbe { get; set; }
