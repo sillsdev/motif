@@ -163,22 +163,18 @@ public sealed class UserDataSweepTests : IDisposable
     }
 
     [Fact]
-    public void AnOldFlatSourceFileIsIgnoredAndDeletedEvenWhenAStoreNamesIt()
+    public void AnOldFlatSourceFileAgesOutUnderTheBudgetLikeAnyOtherEntry()
     {
-        var digest = new string('e', 64);
-        AddLiveProject("live", "run-referenced-0001", baselineDigest: digest);
         var directory = Path.Combine(Data, "assessment-sources");
         Directory.CreateDirectory(directory);
-        var flat = Path.Combine(directory, digest + ".fwdata");
+        var flat = Path.Combine(directory, new string('e', 64) + ".fwdata");
         File.WriteAllText(flat, "old flat source");
-        var snapshot = Path.Combine(directory, new string('f', 64) + ".json");
-        File.WriteAllText(snapshot, "{}");
+        File.SetLastWriteTimeUtc(flat, Now.UtcDateTime.AddDays(-30));
 
-        var result = Sweep();
-
+        Assert.True(File.Exists(flat));
+        Assert.Equal(0, Sweep().SourcesRemoved);
+        Assert.Equal(1, Sweep(new UserDataSweepOptions { BudgetBytes = 1 }).SourcesRemoved);
         Assert.False(File.Exists(flat));
-        Assert.True(File.Exists(snapshot));
-        Assert.Equal(1, result.SourcesRemoved);
     }
 
     /// <summary>A retained source: a flat snapshot file, or a project folder.</summary>

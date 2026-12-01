@@ -433,7 +433,7 @@ public sealed class ParsimonyCandidateEvidenceBuilder
                     candidateEvidence = reconstructedEvidence;
                     _loader.Save(candidate);
                     candidatePath = Path.GetFullPath(candidate.ProjectId.Path);
-                    candidateSourceSha256 = "sha256:" + Hash(File.ReadAllBytes(candidatePath));
+                    candidateSourceSha256 = SIL.Motif.Host.PanGloss.BatchInvocationEvidence.DigestSource(candidatePath);
                 }
                 else
                 {

@@ -85,7 +85,7 @@ public sealed class GrammarHealthSingleImportTests(PristineProjectFixture pristi
                 "combined-batch", CancellationToken.None));
             using var batchLease = newBatch.ArtifactLease;
             var evidence = Assert.IsType<BatchInvocationEvidence>(newBatch.BatchEvidence);
-            Assert.Equal(BatchInvocationEvidence.DigestFile(cache.ProjectId.Path), evidence.SourceBytesSha256);
+            Assert.Equal(BatchInvocationEvidence.DigestSource(cache.ProjectId.Path), evidence.SourceBytesSha256);
             Assert.Equal(File.ReadAllBytes(cache.ProjectId.Path), File.ReadAllBytes(evidence.SourcePath));
             Assert.False(File.Exists(newSnapshot));
             Assert.Equal(snapshotBytes, File.ReadAllBytes(evidence.ImportedSnapshotPath!));

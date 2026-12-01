@@ -1194,8 +1194,7 @@ public static class JobCommands
 
     private static string SourceDigest(string path)
     {
-        using var source = File.OpenRead(path);
-        return "sha256:" + Convert.ToHexStringLower(SHA256.HashData(source));
+        return SIL.Motif.Host.PanGloss.BatchInvocationEvidence.DigestSource(path);
     }
 
 

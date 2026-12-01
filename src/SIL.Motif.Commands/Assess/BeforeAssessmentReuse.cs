@@ -296,7 +296,7 @@ internal static class BeforeAssessmentReuse
     }
 
     private static bool EvidenceIntact(AssessmentRecord record, BatchInvocationEvidence invocation) =>
-        Matches(invocation.SourcePath, invocation.SourceBytesSha256) &&
+        MatchesSource(invocation.SourcePath, invocation.SourceBytesSha256) &&
         Matches(invocation.WordsPath, invocation.WordsSha256) &&
         Matches(invocation.TsvPath, invocation.TsvSha256) &&
         Matches(invocation.StandardErrorPath, invocation.StandardErrorSha256) &&

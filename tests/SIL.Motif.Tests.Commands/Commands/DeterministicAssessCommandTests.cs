@@ -78,7 +78,9 @@ public sealed class DeterministicAssessCommandTests : IDisposable
 
         Assert.True(first.Succeeded, first.Refusal?.Message);
         Assert.True(second.Succeeded, second.Refusal?.Message);
-        Assert.Empty(Directory.GetDirectories(Path.Combine(root, "assessment-sources")));
+        var sourceFolder = Assert.Single(Directory.GetDirectories(Path.Combine(root, "assessment-sources")));
+        Assert.True(File.Exists(Path.Combine(sourceFolder, "source.fwdata")));
+        Assert.NotEmpty(Directory.GetFiles(Path.Combine(sourceFolder, "WritingSystemStore"), "*.ldml"));
         var parseId = first.Value!.Measurements.Single(item => item.Kind == "ParseTime").AssessmentId;
         Assert.Equal([parseId], second.Value!.AssessmentIds);
         var fresh = AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None, limits);

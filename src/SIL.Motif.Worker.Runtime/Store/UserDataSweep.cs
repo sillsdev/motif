@@ -164,7 +164,6 @@ public sealed class UserDataSweep
         }
 
         var entries = new List<Entry>();
-        var legacySources = 0;
         foreach (var family in Families)
         {
             var directory = Path.Combine(_root, family);
@@ -173,17 +172,6 @@ public sealed class UserDataSweep
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (IsSidecar(path)) continue;
-                // A project source is a folder; an old flat .fwdata is never read, so it goes whether or not a store names it.
-                if (family == "assessment-sources" && (File.GetAttributes(path) & FileAttributes.Directory) == 0 &&
-                    path.EndsWith(".fwdata", StringComparison.OrdinalIgnoreCase))
-                {
-                    try { Delete(path); legacySources++; }
-                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-                    {
-                        failures.Add(path + ": " + exception.Message);
-                    }
-                    continue;
-                }
                 try { entries.Add(Describe(family, path, now)); }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 {
@@ -263,7 +251,7 @@ public sealed class UserDataSweep
             kept[reason] = kept.GetValueOrDefault(reason) + 1;
         }
         return new UserDataSweepResult(counts.GetValueOrDefault("assessment-runs"),
-            counts.GetValueOrDefault("assessment-sources") + legacySources, counts.GetValueOrDefault("baselines"), forgotten,
+            counts.GetValueOrDefault("assessment-sources"), counts.GetValueOrDefault("baselines"), forgotten,
             removedBytes, remaining, unreadable, failures, kept);
 
         void Remove(Entry entry)
