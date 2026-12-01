@@ -55,8 +55,8 @@ public sealed record GrammarWritingSystem(
 /// have been computed under.
 /// </para>
 /// <para>
-/// <b>Read-only, deliberately.</b> Motif reports writing systems and never edits them — see
-/// <see cref="EditingIsAFieldWorksJob"/>.
+/// <b>Read-only here, deliberately.</b> This inventory only reports; adding a vernacular writing system or
+/// choosing the default is a Proposal, and everything else is FieldWorks' job — see <see cref="WritingSystemEditingScope"/>.
 /// </para>
 /// </remarks>
 /// <param name="Digest">
@@ -72,12 +72,14 @@ public sealed record WritingSystemInventory(
     string Digest)
 {
     /// <summary>
-    /// Why there is no method here that changes anything, stated where someone looking for one will find it.
+    /// What Motif may change about a project's writing systems, and what stays a FieldWorks job, stated where someone
+    /// looking for a lever will find it. Nothing here changes anything.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>To change a project's writing systems, or their order, edit them in FieldWorks.</b> Motif does not
-    /// offer it and should not.
+    /// <b>To change a project's writing systems, edit them in FieldWorks.</b> Motif offers two Proposal operations
+    /// and no more: adding a vernacular writing system, and choosing which current one is the default (ADR 0014).
+    /// Renaming, removing, or any other reordering stays in FieldWorks.
     /// </para>
     /// <para>
     /// The reason is proportion rather than difficulty. Reordering the vernacular list changes the grammar,
@@ -88,15 +90,15 @@ public sealed record WritingSystemInventory(
     /// project's current state, Motif owns what a change did to it.
     /// </para>
     /// <para>
-    /// So a report may tell a reader that the vernacular order explains their result. Acting on that is a trip
-    /// to FieldWorks, and the report should say so rather than leaving them looking for a command that is
-    /// deliberately absent.
+    /// So a report may tell a reader that the vernacular order explains their result. Choosing the default is a
+    /// Proposal; any other change is a trip to FieldWorks, and the report should say so.
     /// </para>
     /// </remarks>
-    public const string EditingIsAFieldWorksJob =
-        "Writing systems are edited in FieldWorks, not in Motif. Their order decides which one the parser " +
-        "uses, so changing it changes the grammar — but it also changes how every multilingual field in the " +
-        "project displays, which is more than a grammar tool should reach.";
+    public const string WritingSystemEditingScope =
+        "Writing systems are edited in FieldWorks, apart from adding a vernacular one and choosing the default, " +
+        "which compose-add-vernacular-writing-system and compose-set-default-vernacular stage as a Proposal. " +
+        "Their order decides which one the parser uses, so changing it changes the grammar and how every " +
+        "multilingual field in the project displays.";
 
     /// <summary>The writing system the parser actually uses, or <c>null</c> if the project declares none.</summary>
     public GrammarWritingSystem? DefaultVernacular => Vernacular.FirstOrDefault();

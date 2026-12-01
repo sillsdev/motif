@@ -481,5 +481,8 @@
   "source.wordform-missing": {
     "why": "The wordform for that parser reading is not in the FieldWorks project, so its analysis cannot be added. Add the wordform first.",
     "source": "Hand-written from SourceApprovalComposers."
-  }
+  },
+  "forms-transduce.request-invalid": {"why": "Motif cannot run this conversion. Name the project, two different writing systems with --from and --to, an ICU converter id with --converter, and with --write a Draft with --draft.", "source": "Hand-written from the forms-transduce request check."},
+  "forms-transduce.unknown-converter": {"why": "The converter id is not an ICU transliterator this installation has. Use an id such as Tamil-Latin or Devanagari-Latin; a compound such as 'Tamil-Latin; Latin-ASCII' also works.", "source": "Hand-written from the forms-transduce converter check."},
+  "forms-transduce.writing-system-missing": {"why": "A writing system named is not one of the project's vernacular writing systems. Add the --to writing system with compose-add-vernacular-writing-system and Apply it before converting into it.", "source": "Hand-written from the forms-transduce writing-system check."}
 }

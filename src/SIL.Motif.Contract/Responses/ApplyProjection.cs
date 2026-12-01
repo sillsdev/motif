@@ -28,6 +28,10 @@ public sealed record ApplyProjection(
     [JsonPropertyName("beforeEvidence"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public BeforeEvidenceReport? BeforeEvidence { get; init; }
 
+    /// <summary>Whether the applied grammar is the grammar the Trial measured; absent when the Apply had no Trial after-evidence.</summary>
+    [JsonPropertyName("parity"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public GrammarParityReport? Parity { get; init; }
+
     /// <summary>The operation kinds in the applied Proposal.</summary>
     [JsonIgnore]
     public IReadOnlyList<string> OperationKinds { get; init; } = [];
@@ -59,4 +63,24 @@ public sealed record BeforeEvidenceReport(
     [property: JsonPropertyName("reason"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Reason = null)
 {
     public static BeforeEvidenceReport Unbound(string reason) => new(false, Reason: reason);
+}
+
+/// <summary>
+/// The applied project's grammar semantic digest beside the one the Trial's after-side grammar had. Equal digests mean
+/// the Trial's after-evidence is the live project's evidence, with no re-parse.
+/// </summary>
+/// <param name="TrialGrammarDigest">The semantic digest of the grammar the Trial parsed; null when it could not be read.</param>
+/// <param name="AppliedGrammarDigest">The semantic digest of the applied project.</param>
+/// <param name="Equal">True when both digests are present and the same.</param>
+/// <param name="Reason">Why the Trial's digest could not be measured; null otherwise.</param>
+/// <param name="DifferingObjects">Canonical ids that differ, at most 20, when the digests differ and the walk was cheap.</param>
+public sealed record GrammarParityReport(
+    [property: JsonPropertyName("trialGrammarDigest"), JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? TrialGrammarDigest,
+    [property: JsonPropertyName("appliedGrammarDigest"), JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? AppliedGrammarDigest,
+    [property: JsonPropertyName("equal")] bool Equal,
+    [property: JsonPropertyName("reason"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Reason = null,
+    [property: JsonPropertyName("differingObjects"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? DifferingObjects = null)
+{
+    /// <summary>The most differing objects listed.</summary>
+    public const int ObjectLimit = 20;
 }

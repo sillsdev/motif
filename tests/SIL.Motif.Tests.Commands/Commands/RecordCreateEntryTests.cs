@@ -206,7 +206,7 @@ public sealed class RecordCreateEntryTests(PristineProjectFixture pristine) : ID
     public static TheoryData<string> Shapes() => new()
     {
         "no-form", "no-morph-type", "no-form-text", "no-sense", "no-gloss", "no-sense-msa", "no-msa-category",
-        "variant-with-sense", "variant-no-type", "variant-no-component", "variant-two-components"
+        "variant-with-sense", "variant-no-type", "variant-no-component", "variant-two-components", "complex-no-component"
     };
 
     private static Action<RecordDocument> Break(string shape) => shape switch
@@ -231,6 +231,7 @@ public sealed class RecordCreateEntryTests(PristineProjectFixture pristine) : ID
             var components = (RecordList)Ref(d)["component-lexemes"]!;
             components.Add(components.Items[0]);
         },
+        "complex-no-component" => d => Ref(d)["component-lexemes"] = null,
         _ => _ => { },
     };
 
@@ -239,8 +240,9 @@ public sealed class RecordCreateEntryTests(PristineProjectFixture pristine) : ID
     public void ACreateThatIsNotTheShapeFieldWorksMakesIsRefusedWholeAndMakesNoDraft(string shape)
     {
         var seed = Seeded();
-        var variant = shape.StartsWith("variant", StringComparison.Ordinal);
-        var file = NewFile(seed, variant ? seed.Variant : seed.Main, Break(shape));
+        var template = shape.StartsWith("variant", StringComparison.Ordinal) ? seed.Variant
+            : shape.StartsWith("complex", StringComparison.Ordinal) ? seed.Complex : seed.Main;
+        var file = NewFile(seed, template, Break(shape));
 
         var outcome = RecordImportCommand.Run(new(seed.Project, file, DraftName));
 
@@ -256,6 +258,22 @@ public sealed class RecordCreateEntryTests(PristineProjectFixture pristine) : ID
     {
         var seed = Seeded();
         var file = NewFile(seed, seed.Complex, document => Ref(document)["show-complex-forms-in"] = Ref(document)["primary-lexemes"]);
+        var created = RecordFileReader.Read(File.ReadAllText(file), Exported(new FwDataProjectLoader().LoadCache(seed.Project), seed.Main).Schema.Schema,
+            default).Document!.Data.Guid!.Value;
+
+        StageFinalizeApply(seed.Project, file);
+
+        using var reopened = new FwDataProjectLoader().LoadCache(seed.Project);
+        var schema = ProjectRecordSchema.Generate(reopened, ProjectRecordSchema.LexiconEntryOverlay);
+        var exporter = new ProjectRecordExporter(reopened, schema);
+        Assert.Equal(Normalized(File.ReadAllText(file), schema, exporter), Normalized(exporter.Export(created).Text!, schema, exporter));
+    }
+
+    [Fact]
+    public void AComplexFormWithNoTypesIsStagedAppliedAndReadsBackAsTheFile()
+    {
+        var seed = Seeded();
+        var file = NewFile(seed, seed.Complex, document => Ref(document)["complex-entry-types"] = null);
         var created = RecordFileReader.Read(File.ReadAllText(file), Exported(new FwDataProjectLoader().LoadCache(seed.Project), seed.Main).Schema.Schema,
             default).Document!.Data.Guid!.Value;
 
@@ -336,7 +354,7 @@ public sealed class RecordCreateEntryTests(PristineProjectFixture pristine) : ID
             File.WriteAllText(file, RecordFileWriter.Write(document, schema.Schema));
         }
 
-        var dry = RecordImportCommand.Run(new(seed.Project, file));
+        var dry = RecordImportCommand.Run(new(seed.Project, file, null, null, Limit: 25));
 
         Assert.True(dry.Succeeded, dry.Refusal?.Message);
         Assert.True(dry.Value!.RefusalCount == 0, string.Join("; ", dry.Value.Refusals?.Select(row => row.Code + " " + row.Field + " " + row.Reason) ?? []));

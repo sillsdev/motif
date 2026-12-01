@@ -1,0 +1,138 @@
+using SIL.LCModel;
+using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Model;
+using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Model.Snapshot;
+using SIL.Motif.Runner.Apply;
+using SIL.Motif.Runner.Composers;
+using SIL.Motif.Tests.TestFixtures;
+using Xunit;
+
+namespace SIL.Motif.Tests.WritingSystems;
+
+/// <summary>A Proposal can add a vernacular writing system and make a current one the default (ADR 0014).</summary>
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
+public sealed class VernacularWritingSystemTests(PristineProjectFixture pristine) : IDisposable
+{
+    private readonly List<LcmCache> _caches = [];
+    private readonly List<string> _roots = [];
+
+    public void Dispose()
+    {
+        foreach (var cache in _caches.Where(cache => !cache.IsDisposed)) cache.Dispose();
+        foreach (var root in _roots.Where(Directory.Exists)) Directory.Delete(root, recursive: true);
+    }
+
+    private string NewRoot()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "SIL.Motif.Tests.VernWs", Guid.NewGuid().ToString("N"));
+        _roots.Add(root);
+        return root;
+    }
+
+    [Fact]
+    public void BothOperationsSurviveSavingAndReopeningTheProject()
+    {
+        var cache = pristine.NewScratch();
+        _caches.Add(cache);
+        var original = cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id;
+        Apply(cache, AddVernacularWritingSystemComposer.Build(cache, new("ta-Latn", "Tamil (phonemic)")));
+        Apply(cache, SetDefaultVernacularComposer.Build(cache, new("ta-Latn")));
+        new FwDataProjectLoader().Save(cache);
+
+        Assert.True(File.Exists(Path.Combine(
+            Path.GetDirectoryName(cache.ProjectId.Path)!, "WritingSystemStore", "ta-Latn.ldml")));
+        using var reopened = new ScratchCacheFactory().CreateFromFileCopy(cache.ProjectId.Path, NewRoot());
+        var systems = reopened.ServiceLocator.WritingSystems;
+        Assert.Equal("ta-Latn", systems.DefaultVernacularWritingSystem.Id);
+        Assert.Equal(["ta-Latn", original], systems.CurrentVernacularWritingSystems.Select(ws => ws.Id).Take(2));
+        Assert.Contains(systems.VernacularWritingSystems, ws => ws.Id == "ta-Latn");
+        Assert.Equal("Tamil (phonemic)", systems.VernacularWritingSystems.Single(ws => ws.Id == "ta-Latn").Language.Name);
+    }
+
+    [Fact]
+    public void ATagIsCanonicalisedSoTheReceiptAndLaterStepsAgree()
+    {
+        var cache = pristine.NewScratch();
+        _caches.Add(cache);
+        var add = Propose(AddVernacularWritingSystemComposer.Build(cache, new("ta-latn", null)));
+        var run = ScratchDryRun.Of(cache, add);
+        var effect = Assert.Single(run.ExpectedEffects);
+        Assert.Equal("ta-Latn", Assert.Single(effect.After).Key);
+        Assert.StartsWith("current@", effect.After["ta-Latn"], StringComparison.Ordinal);
+        ProposalApplier.Apply(cache, add, run.Anchor, "motif-tests");
+
+        Apply(cache, SetDefaultVernacularComposer.Build(cache, new("ta-latn")));
+        Assert.Equal("ta-Latn", cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id);
+    }
+
+    [Fact]
+    public void ANameForAWritingSystemThatExistsIsRefusedAndNeverRenames()
+    {
+        var cache = pristine.NewScratch();
+        _caches.Add(cache);
+        Apply(cache, AddVernacularWritingSystemComposer.Build(cache, new("ta-Latn", "Tamil (phonemic)")));
+
+        var rename = Propose(AddVernacularWritingSystemComposer.Build(cache, new("ta-Latn", "Something else")));
+        var failure = Assert.ThrowsAny<Exception>(() => ScratchDryRun.Of(cache, rename));
+        Assert.Contains("already exists", failure.ToString(), StringComparison.Ordinal);
+        Assert.Equal("Tamil (phonemic)", cache.ServiceLocator.WritingSystemManager.Get("ta-Latn").Language.Name);
+
+        var same = Propose(AddVernacularWritingSystemComposer.Build(cache, new("ta-Latn", "Tamil (phonemic)")));
+        ScratchDryRun.Of(cache, same);
+    }
+
+    private static void Apply(LcmCache cache, IReadOnlyList<OperationEnvelope> operations)
+    {
+        var proposal = Propose(operations);
+        ProposalApplier.Apply(cache, proposal, ScratchDryRun.Of(cache, proposal).Anchor, "motif-tests");
+    }
+
+    [Fact]
+    public void AddingAWritingSystemListsItLastAndSettingItDefaultMovesItFirst()
+    {
+        var cache = pristine.NewScratch();
+        _caches.Add(cache);
+        var original = cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id;
+
+        var add = Propose(AddVernacularWritingSystemComposer.Build(cache, new("ta-Latn", "Tamil (phonemic)")));
+        var addRun = ScratchDryRun.Of(cache, add);
+        var effect = Assert.Single(addRun.ExpectedEffects);
+        Assert.Equal(SnapshotFields.LangProjectWritingSystemVernacular, effect.Field);
+        Assert.Equal("absent", effect.Before["ta-Latn"]);
+        ProposalApplier.Apply(cache, add, addRun.Anchor, "motif-tests");
+
+        var current = () => cache.ServiceLocator.WritingSystems.CurrentVernacularWritingSystems.Select(ws => ws.Id).ToList();
+        Assert.Equal(original, current()[0]);
+        Assert.Equal("ta-Latn", current()[^1]);
+
+        var make = Propose(SetDefaultVernacularComposer.Build(cache, new("ta-Latn")));
+        var makeRun = ScratchDryRun.Of(cache, make);
+        Assert.Equal(original, makeRun.ExpectedEffects.Single().Before["default"]);
+        ProposalApplier.Apply(cache, make, makeRun.Anchor, "motif-tests");
+
+        Assert.Equal("ta-Latn", current()[0]);
+        Assert.Equal("ta-Latn", cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id);
+        Assert.Contains(original, current());
+    }
+
+    [Fact]
+    public void AnUnlistedWritingSystemCannotBeMadeTheDefault()
+    {
+        var cache = pristine.NewScratch();
+        _caches.Add(cache);
+        var proposal = Propose(SetDefaultVernacularComposer.Build(cache, new("zz-Latn")));
+        var failure = Assert.ThrowsAny<Exception>(() => ScratchDryRun.Of(cache, proposal));
+        Assert.Contains("add it first", failure.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("ta Latn")]
+    public void ABlankOrSpacedTagIsRefused(string tag) =>
+        Assert.ThrowsAny<Exception>(() => VernacularWritingSystemIntentParser.ParseAdd(
+            System.Text.Json.JsonSerializer.SerializeToElement(new { ws = tag })));
+
+    private static Proposal Propose(IReadOnlyList<OperationEnvelope> operations) =>
+        new(new Dictionary<string, string> { ["grammar"] = "1.0" }, CanonicalId.Mint(), null, operations);
+}

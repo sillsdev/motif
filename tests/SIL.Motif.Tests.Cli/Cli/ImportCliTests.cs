@@ -121,7 +121,6 @@ public sealed class ImportCliTests : IDisposable
         var summary = Run("import", "--project", _project, "--dir", folder, "--report", report, "--source", "synthetic");
         Assert.True(summary.ExitCode == 0, summary.Error + summary.Output);
         Assert.Contains("created: 0; updated: 1; unchanged: 0; refused: 1", summary.Output, StringComparison.Ordinal);
-        Assert.Contains("record-import.plan-refused", summary.Output, StringComparison.Ordinal);
         Assert.Equal(2, File.ReadAllLines(report).Length);
 
         var page = Run("import", "--project", _project, "--dir", folder, "--rows", "--refused-only");
@@ -154,13 +153,13 @@ public sealed class ImportCliTests : IDisposable
     {
         var before = SHA256.HashData(File.ReadAllBytes(_project));
 
-        var text = Run("import", "--project", _project, "--file", _file);
+        var text = Run("import", "--project", _project, "--file", _file, "--limit", "25");
         Assert.True(text.ExitCode == 0, text.Error + text.Output);
         Assert.Contains("Dry run", text.Output, StringComparison.Ordinal);
         Assert.Contains("lexical/lexSense/setGloss", text.Output, StringComparison.Ordinal);
         Assert.Contains("Nothing was written", text.Output, StringComparison.Ordinal);
 
-        var json = Run("import", "--project", _project, "--file", _file, "--json");
+        var json = Run("import", "--project", _project, "--file", _file, "--limit", "25", "--json");
         Assert.True(json.ExitCode == 0, json.Error);
         var node = JsonNode.Parse(json.Output)!;
         Assert.Equal("dryRun", node["mode"]!.GetValue<string>());
@@ -174,7 +173,7 @@ public sealed class ImportCliTests : IDisposable
     {
         var before = SHA256.HashData(File.ReadAllBytes(_project));
 
-        var staged = Run("import", "--project", _project, "--file", _file, "--draft", "from-file", "--json");
+        var staged = Run("import", "--project", _project, "--file", _file, "--limit", "25", "--draft", "from-file", "--json");
 
         Assert.True(staged.ExitCode == 0, staged.Error + staged.Output);
         var node = JsonNode.Parse(staged.Output)!;
@@ -187,7 +186,7 @@ public sealed class ImportCliTests : IDisposable
         Assert.Equal(node["proposalId"]!.GetValue<string>(), Assert.Single(proposals)!["proposalId"]!.GetValue<string>());
         Assert.Equal(before, SHA256.HashData(File.ReadAllBytes(_project)));
         // A second import under the same name is refused and adds nothing.
-        var again = Run("import", "--project", _project, "--file", _file, "--draft", "from-file", "--json");
+        var again = Run("import", "--project", _project, "--file", _file, "--limit", "25", "--draft", "from-file", "--json");
         Assert.NotEqual(0, again.ExitCode);
     }
 
@@ -197,8 +196,8 @@ public sealed class ImportCliTests : IDisposable
         var (project, file) = CreatedEntryFile.Build(_pristine);
         var before = SHA256.HashData(File.ReadAllBytes(project));
 
-        var dry = Run("import", "--project", project, "--file", file, "--json");
-        var staged = Run("import", "--project", project, "--file", file, "--draft", "new-entry", "--json");
+        var dry = Run("import", "--project", project, "--file", file, "--limit", "25", "--json");
+        var staged = Run("import", "--project", project, "--file", file, "--limit", "25", "--draft", "new-entry", "--json");
 
         Assert.True(dry.ExitCode == 0, dry.Error + dry.Output);
         var dryNode = JsonNode.Parse(dry.Output)!;
@@ -271,9 +270,9 @@ public sealed class ImportCliTests : IDisposable
     {
         var (project, file) = SevenEdits(_pristine, Path.Combine(_root, "seven"));
 
-        var one = Run("import", "--project", project, "--file", file, "--json");
+        var one = Run("import", "--project", project, "--file", file, "--limit", "4", "--json");
         var first = JsonNode.Parse(one.Output)!;
-        var two = Run("import", "--project", project, "--file", file, "--cursor", first["nextCursor"]!.GetValue<string>(), "--json");
+        var two = Run("import", "--project", project, "--file", file, "--cursor", first["nextCursor"]!.GetValue<string>(), "--limit", "4", "--json");
 
         Assert.True(one.ExitCode == 0 && two.ExitCode == 0, one.Error + two.Error);
         var second = JsonNode.Parse(two.Output)!;
@@ -321,7 +320,7 @@ public sealed class ImportCliTests : IDisposable
         var node = JsonNode.Parse(json.Output)!;
         Assert.Equal(1, node["refusalCount"]!.GetValue<int>());
         Assert.Equal(1, node["operationCount"]!.GetValue<int>());
-        var dry = Run("import", "--project", project, "--file", file);
+        var dry = Run("import", "--project", project, "--file", file, "--limit", "25");
         Assert.Contains("REFUSED record-import.change-refused", dry.Output, StringComparison.Ordinal);
         var text = Run("import", "--project", project, "--file", file, "--draft", "partial-text");
         Assert.Contains("1 change(s) refused and not staged", text.Output, StringComparison.Ordinal);

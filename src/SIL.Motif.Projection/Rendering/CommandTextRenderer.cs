@@ -484,6 +484,15 @@ public static class CommandTextRenderer
             AppendEffects(sb, projection.Effects);
         }
         sb.AppendLine($"  effectDigest: {projection.EffectDigest}");
+        if (projection.Parity is { } parity)
+        {
+            sb.AppendLine($"  grammar parity with the Trial: {(parity.Equal ? "equal" : "not equal")}");
+            sb.AppendLine($"    trialGrammarDigest: {parity.TrialGrammarDigest ?? "(unavailable)"}");
+            sb.AppendLine($"    appliedGrammarDigest: {parity.AppliedGrammarDigest ?? "(unavailable)"}");
+            if (parity.Reason is { } why) sb.AppendLine($"    reason: {why}");
+            if (parity.DifferingObjects is { Count: > 0 } differing)
+                sb.AppendLine($"    differing objects ({differing.Count} shown): {string.Join(", ", differing)}");
+        }
 
         if (projection.Readiness is { } readiness)
         {

@@ -368,7 +368,7 @@ try
 
     switch (verb)
     {
-        case var typedVerb when ProposalCommands.ComposerDescriptors.Any(composer => composer.Verb == typedVerb):
+        case var typedVerb when ProposalCommands.ComposerDescriptors.Any(composer => composer.Verb == typedVerb && composer.CliVerb):
             if (typedVerb == "compose-edit-text-notes" && flags.TryGetValue("notes-tsv", out var notesTsv))
             {
                 if (flags.ContainsKey("intent"))
@@ -463,7 +463,7 @@ try
                 flags.TryGetValue("draft", out var importDraft) && importDraft == "true" ||
                 flags.ContainsKey("strict") && !flags.ContainsKey("draft"))
                 return Usage(UsageLineFor("import"), asJson);
-            var (importWindow, importPagingRefusal) = PagingFlags.Read(flags, flags.ContainsKey("dir") ? RecordImportPaging.RowsPerPage : RecordImportPaging.PageSize);
+            var (importWindow, importPagingRefusal) = PagingFlags.Read(flags, RecordImportPaging.PageSize);
             if (importPagingRefusal is not null)
             {
                 result = RenderCommand(CommandOutcome<RecordImportResponse>.Refused(importPagingRefusal));
@@ -3197,6 +3197,20 @@ try
             var rejectionAt = flags.GetValueOrDefault("at");
             result = RunWithConsoleCancellation(token => RenderCommand(RejectionTraceQuery.Parse(
                 new ParseTraceRequest(rejectionProject, OutputText.Nfd(positionals[0]), rejectionAt, rejectionMax), token)));
+            break;
+        }
+
+        case "forms" when positionals.FirstOrDefault() == "transduce":
+        {
+            var transduceAllowed = new[] { "project", "from", "to", "converter", "overwrite", "write", "draft", "json" };
+            if (!flags.TryGetValue("project", out var transduceProject) || !flags.TryGetValue("from", out var transduceFrom) ||
+                !flags.TryGetValue("to", out var transduceTo) || !flags.TryGetValue("converter", out var transduceConverter) ||
+                flags.Keys.Any(flag => !transduceAllowed.Contains(flag)) || positionals.Count != 1 ||
+                transduceFrom == "true" || transduceTo == "true" || transduceConverter == "true" ||
+                flags.GetValueOrDefault("draft") == "true")
+                return Usage("Usage: motif " + UsageLineFor("forms transduce"), asJson);
+            result = RenderCommand(FormsTransduceCommand.Run(new FormsTransduceRequest(transduceProject, transduceFrom, transduceTo,
+                transduceConverter, flags.ContainsKey("overwrite"), flags.ContainsKey("write"), flags.GetValueOrDefault("draft"))));
             break;
         }
 

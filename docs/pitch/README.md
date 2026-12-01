@@ -25,6 +25,20 @@ From the repository root, rebuild them with `pwsh ./tools/Build-Media.ps1 -Only 
 Marp CLI through `npx`, fetched on first run, and needs Node.js plus Chrome, Edge or Chromium. HTML and
 PPTX files stay ignored. See [Marp CLI](https://github.com/marp-team/marp-cli).
 
+On Linux (and WSL) there is no Edge to find, so install a headless Chrome once, with no sudo:
+
+```bash
+mkdir -p ~/.cache/motif-pitch && cd ~/.cache/motif-pitch
+npm i @puppeteer/browsers yauzl        # yauzl lets it unzip when the machine has no `unzip`
+npx browsers install chrome-headless-shell@stable --path ~/.cache/motif-pitch
+```
+
+`build.ps1` then finds it under `~/.cache/motif-pitch`, or uses the `CHROME_PATH` environment variable if
+set, and passes it to Marp as `--browser-path`. Chrome also needs a few system libraries; on Ubuntu 26.04
+that is `sudo apt install libnss3 libnspr4 libasound2t64` (older releases call the last one `libasound2`).
+`ldd <browser> | grep "not found"` lists anything still missing. PDF pages can be checked with `pdftoppm -r 60 -png`
+(package `poppler-utils`).
+
 ## Files
 
 | Path | What it is |
@@ -66,7 +80,7 @@ geometry. To change one, edit its SVG in `diagrams/` directly.
 Most pages carry one figure from `figures/`. Each is a Claude Design artboard, kept verbatim from the canvas
 [Pitch image options](https://claude.ai/artifact/EjB9HVrNXq69gK6djdRjra), page *Deck figures (in use)*, where
 `figures/NAME.dc.html` is the artboard `fig-NAME`. The canvas's other pages hold the options that were not chosen. `figures/flourishing.dc.html`
-was written by hand in the same artboard shape and is not on the canvas yet. The Handoff figure's file names and sharing note have been refreshed in this checkout to match the product.
+was written by hand in the same artboard shape and is not on the canvas yet.
 
 A figure is a line of its own: `![](figures/tools.dc.html)`, with `wide` to span both columns of a `cols` page
 or `narrow` on a full-width page. `build.ps1` inlines the artboard's markup unscaled, so it is drawn at the size

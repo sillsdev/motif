@@ -30,6 +30,8 @@ Every Receipt records how the Proposal was applied, `person` or `autonomous`, an
 
 Apply is not available to MCP clients. The other Released paths are [Apply one Proposal](cmd:apply%20--proposal) and [Apply pending changes](cmd:apply%20--all-pending).
 
+After a Trialled Proposal is applied, Apply compares the applied project's grammar semantic digest, the one Baseline capture uses, with the digest of the grammar the Trial parsed. It reports `parity: { trialGrammarDigest, appliedGrammarDigest, equal }` in the JSON and text output. When `equal` is true, the Trial's after-evidence is the applied project's evidence by construction, so no `assess` is needed to prove it. When it is false, `differingObjects` lists up to 20 canonical ids that differ, or `reason` says why the Trial's grammar could not be read. `parity` is absent when the Apply had no Trial after-evidence.
+
 Apply does not report before/after project hashes. Its save check verifies the applied-log entry; the effect digest identifies the effects list.
 
 The summary shows at most ten warnings, each limited to 240 characters, with total and omitted counts. Complete warnings remain in the effects list. Effects files expire after seven days; a per-project 64 MiB budget may remove files older than one day sooner.
