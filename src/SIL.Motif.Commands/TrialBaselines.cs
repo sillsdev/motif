@@ -131,8 +131,8 @@ public static class TrialBaselines
         if (JobCommands.InvalidTrialWords(request) is { } invalid)
             return CommandOutcome<JobEnqueuedResponse>.Refused(invalid);
         if (request.BaselineAssessmentIds is not null)
-            return UnmeasuredDeclared(request) is { } unmeasured
-                ? CommandOutcome<JobEnqueuedResponse>.Refused(unmeasured)
+            return (BaselineMismatch(request) ?? UnmeasuredDeclared(request)) is { } unusable
+                ? CommandOutcome<JobEnqueuedResponse>.Refused(unusable)
                 : JobCommands.EnqueueTrialAdmitted(request, expectedParserPath, admission);
         return JobCommands.WithReviewInputLease(request, leased => EnqueueWithBaselineGuarded(leased, assess,
             onBaselineUnavailable, expectedParserPath, admission));
@@ -263,6 +263,29 @@ public static class TrialBaselines
             ReviewBeforePartial = partialRows.ToArray(),
             ReviewBeforeDispatches = dispatched.ToArray(),
         };
+    }
+
+    /// <summary>Supplied Baseline Assessments must have been measured on the project's current Baseline; null when each was.</summary>
+    internal static Refusal? BaselineMismatch(EnqueueTrialRequest request)
+    {
+        var checkedIds = ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
+        {
+            var current = new SIL.Motif.Worker.Baselines.BaselineRepository(database).GetCurrentEvidence(ProjectWorkspaceKey.Compute(project));
+            if (current is null) return CommandOutcome<SelectionPresent>.Success(new SelectionPresent());
+            var token = System.Text.Json.JsonSerializer.Serialize(current.Baseline.Token, SIL.Motif.Contract.MotifJson.CreateOptions());
+            var repository = new AssessmentRepository(database);
+            var stale = new List<string>();
+            foreach (var id in request.BaselineAssessmentIds!)
+            {
+                try { if (repository.Get(id).BaselineToken != token) stale.Add(id); }
+                catch (KeyNotFoundException) { }
+            }
+            return stale.Count == 0 ? CommandOutcome<SelectionPresent>.Success(new SelectionPresent())
+                : CommandOutcome<SelectionPresent>.Refused(new Refusal(RefusalCodes.JobBaselineAssessmentMismatch, FailureReason.InvalidArgument,
+                    "The supplied Baseline Assessment(s) " + string.Join(", ", stale.Take(10)) + (stale.Count > 10 ? ", ..." : "") +
+                    " were not measured on the project's current Baseline. Next: queue the Trial without supplied Baseline Assessments, or supply ones measured on the current Baseline."));
+        });
+        return checkedIds.Refusal;
     }
 
     /// <summary>Supplied Baseline Assessments fix the before words, so a declared word they do not hold cannot be measured; null when each is held.</summary>

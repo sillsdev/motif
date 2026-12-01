@@ -1145,9 +1145,9 @@ public sealed class TrialJobHandlerTests : IDisposable
         var capture = new TrialExportCapture(_database, ReviewInputArtifacts.Read(_database, reference), jobInput);
         AssessedWord Measured(string form) => new(form, "no-analysis", [])
             { Morphology = new ParseWordEvidence("pangloss.parse-analysis", 0, form, 1, false, false, false, [], []) };
-        capture.Before(null, [Measured("fresh")], []);
-        capture.Before(null, [Measured("reused")], []);
-        if (!leaveOneUnmeasured) capture.Before(null, [Measured("missing")], []);
+        capture.Before(null, [Measured("fresh")], [], retained: true);
+        capture.Before(null, [Measured("reused")], [], retained: true);
+        if (!leaveOneUnmeasured) capture.Before(null, [Measured("missing")], [], retained: true);
         capture.After(null, forms.Select(Measured), []);
         var jobId = Guid.NewGuid().ToString("N");
         capture.Publish(_database, jobId);
@@ -1155,6 +1155,69 @@ public sealed class TrialJobHandlerTests : IDisposable
         var export = Assert.IsType<TrialExportReceipt>(TrialExportArtifact.Read(_database, jobId));
         Assert.Equal(expected, export.ComparisonComplete);
         Assert.Equal(leaveOneUnmeasured ? 2 : 3, export.Denominators.Before.Finished);
+    }
+
+    private TrialExportReceipt PublishBeforeExport(Action<TrialExportCapture, Func<string, bool, AssessedWord>> before)
+    {
+        var proposalId = CanonicalId.Mint("proposal/");
+        var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "served row");
+        string[] forms = ["fresh", "reused", "missing"];
+        var cases = forms.Select(form => new ReviewPlannedCase("case-" + form, "word-" + form, form, null, null, [], [])).ToArray();
+        var inputs = new FrozenReviewInputs("project", proposalId.Value, "scope", "evidence", null, [], [], cases);
+        var reference = ReviewInputArtifacts.Store(_database, new(inputs, new Dictionary<string, byte[]>()) { Baseline = _token });
+        var jobInput = new TrialJobInput(proposalJson, null, ReviewInputs: reference)
+        {
+            ReviewBeforeDispatches = [new TrialBeforeDispatch(null, "sha256:" + new string('a', 64), JobWordLists.Store(_database, ["fresh"]))],
+        };
+        var capture = new TrialExportCapture(_database, ReviewInputArtifacts.Read(_database, reference), jobInput);
+        AssessedWord Measured(string form, bool timedOut) => new(form, "no-analysis", [])
+            { Morphology = new ParseWordEvidence("pangloss.parse-analysis", 0, form, 1, false, timedOut, false, [], []) };
+        before(capture, Measured);
+        capture.After(null, forms.Select(form => Measured(form, false)), []);
+        var jobId = Guid.NewGuid().ToString("N");
+        capture.Publish(_database, jobId);
+        return Assert.IsType<TrialExportReceipt>(TrialExportArtifact.Read(_database, jobId));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AReusedBeforeRowThatTimedOutIsDispatchedButNotFinished(bool flagOnMorphology)
+    {
+        var export = PublishBeforeExport((capture, measured) =>
+        {
+            capture.Before(null, [measured("fresh", false), measured("missing", false)], [], retained: true);
+            var timedOut = flagOnMorphology ? measured("reused", true) : measured("reused", false) with { Outcome = "timed-out" };
+            capture.Before(null, [timedOut], [], retained: true);
+        });
+        Assert.False(export.ComparisonComplete);
+        Assert.Equal(3, export.Denominators.Before.Dispatched);
+        Assert.Equal(2, export.Denominators.Before.Finished);
+    }
+
+    [Fact]
+    public void ABeforePartialRowStaysUnmarkedAsDispatched()
+    {
+        var export = PublishBeforeExport((capture, measured) =>
+        {
+            capture.Before(null, [measured("fresh", false), measured("missing", false)], [], retained: true);
+            capture.Before(null, [measured("reused", false)], [], retained: false);
+        });
+        Assert.False(export.ComparisonComplete);
+        Assert.Equal(2, export.Denominators.Before.Dispatched);
+        Assert.Equal(2, export.Denominators.Before.Finished);
+    }
+
+    [Fact]
+    public void AServedTimedOutRowDoesNotReplaceAFreshCompleteRowForTheSameWord()
+    {
+        var export = PublishBeforeExport((capture, measured) =>
+        {
+            capture.Before(null, [measured("fresh", false), measured("reused", false), measured("missing", false)], [], retained: true);
+            capture.Before(null, [measured("fresh", true)], [], retained: true);
+        });
+        Assert.True(export.ComparisonComplete);
+        Assert.Equal(3, export.Denominators.Before.Finished);
     }
 
     [Fact]

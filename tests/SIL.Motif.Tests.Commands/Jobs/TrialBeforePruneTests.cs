@@ -132,6 +132,27 @@ public sealed class TrialBeforePruneTests : IDisposable
         Assert.False(rows[neverDispatched].GetProperty("dispatched").GetBoolean());
     }
 
+    [Fact]
+    public void SuppliedBaselineAssessmentsMeasuredOnAnotherBaselineRefuseTheTrial()
+    {
+        var ids = Before(SeededProject.FirstForm, []);
+        var request = new EnqueueTrialRequest(_project.FwDataPath, "1.0", "proposal/x",
+            Words: [SeededProject.FirstForm], BaselineAssessmentIds: ids.ToArray());
+        Assert.Null(TrialBaselines.BaselineMismatch(request));
+
+        using (var database = ProjectMotifDatabase.Open(_project.FwDataPath))
+        using (var connection = database.OpenConnection())
+        using (var update = connection.CreateCommand())
+        {
+            update.CommandText = "UPDATE Assessments SET BaselineToken = 'other'";
+            Assert.True(update.ExecuteNonQuery() > 0);
+        }
+
+        var refused = TrialBaselines.BaselineMismatch(request);
+        Assert.Equal(SIL.Motif.Contract.Commands.RefusalCodes.JobBaselineAssessmentMismatch, refused!.Code);
+        Assert.Contains(ids[0], refused.Message);
+    }
+
     private IReadOnlyList<string> Before(string word, IReadOnlyCollection<string> earlier)
     {
         var assess = TrialBaselines.Assess(_project.FwDataPath, [word], _project.ManagedRoot, _parser,

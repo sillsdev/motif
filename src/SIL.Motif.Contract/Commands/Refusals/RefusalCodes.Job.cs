@@ -19,6 +19,8 @@ public static partial class RefusalCodes
     public const string JobInvalidId = "job.invalid-id";
     /// <summary>A job was asked to move before itself.</summary>
     public const string JobInvalidMove = "job.invalid-move";
+    /// <summary>A supplied Baseline Assessment was measured on a different Baseline than the project's current one.</summary>
+    public const string JobBaselineAssessmentMismatch = "job.baseline-assessment-mismatch";
     /// <summary>Trial words are blank or carry surrounding whitespace.</summary>
     public const string JobInvalidWords = "job.invalid-words";
     /// <summary>The job to move before is not an active job.</summary>

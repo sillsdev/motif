@@ -52,7 +52,7 @@ public sealed class TrialExportCapture
     internal void BindCandidate(string path) => _candidatePath = path;
 
     internal void Before(string? writingSystem, IEnumerable<AssessedWord> words, IEnumerable<BatchInvocationEvidence?> invocations,
-        bool retained = true)
+        bool retained)
     {
         var evidence = invocations.ToArray();
         if (!_before.HasExactDispatch(writingSystem))
@@ -105,7 +105,7 @@ public sealed class TrialExportCapture
         {
             var records = partition.AssessmentIds.Select(id => repository.Get(id)).ToArray();
             capture.Before(partition.WritingSystemId, records.SelectMany(item => item.Words ?? []),
-                records.Select(item => item.Invocation));
+                records.Select(item => item.Invocation), retained: true);
         }
         if (side == Side.Before) capture.BeforeInterrupted(code, message);
         else capture.AfterInterrupted(code, message);
@@ -354,7 +354,10 @@ public sealed class TrialExportCapture
             foreach (var word in words)
             {
                 var key = (writingSystem, word.Word);
-                if (word.Morphology is not null || !_observations.ContainsKey(key)) _observations[key] = word;
+                // Complete beats incomplete, and an earlier (fresh) row beats a later (served) one of equal standing.
+                if (!_observations.TryGetValue(key, out var held) || (word.Morphology is not null &&
+                    (held.Morphology is null || (!Complete(held) && Complete(word)))))
+                    _observations[key] = word;
                 if (word.LowercaseOf is { } original) AddExpansion(writingSystem, original, word.Word);
             }
         }

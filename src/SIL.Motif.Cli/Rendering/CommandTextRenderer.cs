@@ -775,7 +775,7 @@ public static class CommandTextRenderer
             : string.Empty) + (receipt.ComparisonComplete ? "Comparison complete" : "Comparison incomplete");
         var summary = $"{location}: {receipt.Path} ({receipt.Bytes:N0} bytes, {receipt.PublishMilliseconds:N0} ms to write and hash)\n" +
             $"Submitted: {counts.Submitted:N0}  Expanded: {counts.Expanded:N0}\n" +
-            $"Before: {counts.Before.Dispatched:N0} dispatched, {counts.Before.Finished:N0} finished\n" +
+            $"Before: {counts.Before.Dispatched:N0} dispatched or reused, {counts.Before.Finished:N0} finished\n" +
             $"After: {counts.After.Dispatched:N0} dispatched, {counts.After.Finished:N0} finished\n" + comparison;
         return receipt.Page is null ? summary : summary + "\n" + ProjectionJson.Serialize(receipt.Page);
     }
