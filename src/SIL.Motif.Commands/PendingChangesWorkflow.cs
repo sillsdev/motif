@@ -305,7 +305,7 @@ public static class PendingChangesWorkflow
             var canonical = CanonicalId.Parse(proposalId);
             var refusal = CheckTrial(database, project, canonical, parserPath);
             if (refusal is not null) return CommandOutcome<string>.Refused(refusal);
-            var trial = Trials.LatestFor(database, project, proposalId, parserPath)!;
+            var trial = Trials.GateTrialFor(database, project, proposalId, parserPath)!;
             var job = new JobRepository(database).Get(trial.JobId);
             if (job?.DryRunJson is null)
                 return CommandOutcome<string>.Refused(TrialMissing());
@@ -318,7 +318,7 @@ public static class PendingChangesWorkflow
 
     internal static Refusal? CheckTrial(MotifDatabase database, ProjectLocator project, CanonicalId canonical, string? parserPath)
     {
-        var trial = Trials.LatestFor(database, project, canonical.Value, parserPath);
+        var trial = Trials.GateTrialFor(database, project, canonical.Value, parserPath);
         if (trial is null || trial.Status != JobStatus.Completed) return TrialMissing();
         if (Trials.WorkingSetRefusal(trial, "apply this Proposal") is { } workingSet) return workingSet;
         return trial.Freshness == TrialFreshness.Current ? null : TrialStale();
