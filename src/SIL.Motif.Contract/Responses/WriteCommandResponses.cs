@@ -56,7 +56,8 @@ public sealed record JobEnqueuedResponse(string JobId, string Kind, string Proje
 /// <param name="Traced">False when the object could not be followed to words, so its word count means nothing.</param>
 /// <param name="Words">How many Baseline words use the object, before any cap.</param>
 /// <param name="Examples">The first of those words, in Baseline order, at most the example cap.</param>
-public sealed record TouchedObjectReport(string Id, string Kind, string? Name, bool Traced, int Words, IReadOnlyList<string> Examples);
+/// <param name="NotAdded">How many of its words the Trial left out because of the cap.</param>
+public sealed record TouchedObjectReport(string Id, string Kind, string? Name, bool Traced, int Words, IReadOnlyList<string> Examples, int NotAdded = 0);
 
 /// <summary>The touched words of a Trial as their own section: what was added, what was left out, and per edited object.</summary>
 /// <param name="Added">How many words the Trial added to the caller's list.</param>
@@ -66,4 +67,8 @@ public sealed record TouchedObjectReport(string Id, string Kind, string? Name, b
 /// <param name="AttestedWords">How many words the project's default Selection holds, or null when it is not known.</param>
 /// <param name="Objects">Each edited object, in the Proposal's order.</param>
 public sealed record TouchedReport(int Added, int Matched, int Cap, int BaselineWords, int? AttestedWords,
-    IReadOnlyList<TouchedObjectReport> Objects);
+    IReadOnlyList<TouchedObjectReport> Objects)
+{
+    /// <summary>What the match does not follow, so a reader does not take the section as the whole effect of the edits.</summary>
+    public string NotTraced { get; init; } = "";
+}

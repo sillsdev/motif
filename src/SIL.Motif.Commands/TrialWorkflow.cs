@@ -63,7 +63,8 @@ public static class TrialWorkflow
                 if (expanded.Succeeded) (request, touched) = (expanded.Value!.Request, expanded.Value.Touched);
                 // A Trial that did not ask for touched words is not refused because they cannot be found.
                 else if (request.Touched) return CommandOutcome<TrialEnqueued>.Refused(expanded.Refusal!);
-                else touchedSkipped = "touched: not added (" + expanded.Refusal!.Message + ")";
+                else if (expanded.Refusal!.Code != RefusalCodes.TrialTouchedNoObjects)
+                    touchedSkipped = "touched: not added (" + expanded.Refusal.Message + ")";
             }
             string? siblings = null;
             if (request.Siblings is not null)
@@ -122,7 +123,7 @@ public static class TrialWorkflow
 
     private static Refusal? TouchedNeedsWords(EnqueueTrialRequest request) =>
         request.Touched && request.NoTouched
-            ? new Refusal(RefusalCodes.TrialTouchedNeedsWords, FailureReason.InvalidArgument,
+            ? new Refusal(RefusalCodes.TrialTouchedContradiction, FailureReason.InvalidArgument,
                 "--touched and --no-touched contradict each other. Next: leave one of them out.")
             : request.Touched && (request.Words is not { Count: > 0 } || request.AllWords)
             ? new Refusal(RefusalCodes.TrialTouchedNeedsWords, FailureReason.InvalidArgument,
@@ -132,7 +133,8 @@ public static class TrialWorkflow
     // The touched words join the caller's own list, which keeps its order and comes first.
     private static CommandOutcome<ExpandedTrial> ExpandTouched(EnqueueTrialRequest request)
     {
-        var touched = TrialTouchedWords.Resolve(request.FwDataPath, request.ProductVersion, request.ProposalId);
+        var touched = TrialTouchedWords.Resolve(request.FwDataPath, request.ProductVersion, request.ProposalId,
+            request.Touched ? TrialTouchedWords.Cap : TrialTouchedWords.DefaultCap);
         if (!touched.Succeeded) return CommandOutcome<ExpandedTrial>.Refused(touched.Refusal!);
         var words = TrialTouchedWords.Merge(request.Words!, touched.Value!.Words);
         return CommandOutcome<ExpandedTrial>.Success(new ExpandedTrial(request with { Words = words }, touched.Value!));

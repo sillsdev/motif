@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using SIL.Motif.Commands;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Mcp;
+using Json.Schema;
 using Xunit;
 
 namespace SIL.Motif.Tests.Mcp;
@@ -34,5 +35,20 @@ public sealed class TrialTouchedReportTests
         Assert.Same(read, AgentTools.WithTouched(read, null));
         var refused = ToolOutcome.Refused("tool.invalid-argument", FailureReason.InvalidArgument, "no");
         Assert.Same(refused, AgentTools.WithTouched(refused, Touched));
+    }
+
+    [Fact]
+    public void ATouchedSectionBesideTheReportValidatesAgainstTheOutputSchema()
+    {
+        var empty = new SIL.Motif.Contract.Review.NoTrialResult("proposal/one", []);
+        var result = System.Text.Json.JsonSerializer.SerializeToNode<SIL.Motif.Contract.Review.TrialReviewResult>(empty,
+            SIL.Motif.Contract.Review.ReviewJson.Options)!;
+        var read = ToolOutcome.Ok(result.AsObject(), "Read the report.", "job-1");
+        var withSection = AgentTools.WithTouched(read, Touched);
+        var envelope = new JsonObject { ["ok"] = true, ["result"] = withSection.Value!.DeepClone() };
+        var schema = JsonSchema.FromText(TrialReviewTools.OutputSchema.ToJsonString());
+        using var document = System.Text.Json.JsonDocument.Parse(envelope.ToJsonString());
+        Assert.NotNull(envelope["result"]!["touched"]);
+        Assert.True(schema.Evaluate(document.RootElement).IsValid);
     }
 }

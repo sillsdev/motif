@@ -41,8 +41,10 @@ public static partial class RefusalCodes
     public const string TrialProposalGone = "trial.proposal-gone";
     /// <summary>A Motif update is being installed, so no Trial can be queued until it finishes.</summary>
     public const string TrialUpdateInProgress = "trial.update-in-progress";
-    /// <summary><c>--touched</c> was asked without a word list, or with all words, or with <c>--no-touched</c>, so there is no list to add the touched words to.</summary>
+    /// <summary><c>--touched</c> was asked without a word list, or with all words, so there is no list to add the touched words to.</summary>
     public const string TrialTouchedNeedsWords = "trial.touched-needs-words";
+    /// <summary>Both <c>--touched</c> and <c>--no-touched</c> were given.</summary>
+    public const string TrialTouchedContradiction = "trial.touched-contradiction";
     /// <summary><c>--touched</c> found no stored Baseline Assessment matching the current Baseline to read analyses from.</summary>
     public const string TrialTouchedNoBaseline = "trial.touched-no-baseline";
     /// <summary><c>--touched</c> found no edited object that reaches a word of the Baseline.</summary>

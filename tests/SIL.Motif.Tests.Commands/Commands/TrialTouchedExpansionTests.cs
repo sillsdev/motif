@@ -213,12 +213,30 @@ public sealed class TrialTouchedExpansionTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void AnUnaskedCapIsSplitRoundRobinAcrossTheEditedObjectsAndReportsWhatItCut()
+    {
+        var (cache, _, firstMsa, secondMsa, _) = Open();
+        using var _ = cache;
+        var words = Enumerable.Range(0, 10).Select(i => Word("f" + i, "x", info: firstMsa.Guid))
+            .Concat(Enumerable.Range(0, 10).Select(i => Word("s" + i, "x", info: secondMsa.Guid))).ToArray();
+        var touched = TrialTouchedWords.Find(ProposalOf(firstMsa.Guid, secondMsa.Guid), words, null, cache, cap: 6).Value!;
+        Assert.Equal(6, touched.Words.Count);
+        Assert.Equal(["f0", "f1", "f2", "s0", "s1", "s2"], touched.Words);
+        Assert.Equal(20, touched.Matched);
+        Assert.Equal([7, 7], touched.Objects.Select(edited => edited.NotAdded));
+        Assert.Equal(6, touched.Report().Cap);
+        Assert.Contains("--touched adds up to " + TrialTouchedWords.Cap, touched.Describe());
+        Assert.Contains("affix templates", touched.Describe());
+        Assert.Equal(TrialTouchedWords.NotTraced, touched.Report().NotTraced);
+    }
+
+    [Fact]
     public void TouchedAndNoTouchedTogetherAreRefused()
     {
         var refused = TrialWorkflow.Enqueue(
             new EnqueueTrialRequest("missing.fwdata", "0", "proposal/x", Words: ["a"]) { Touched = true, NoTouched = true },
             Path.GetTempPath(), null, BaselineMode.BestEffort, CancellationToken.None);
-        Assert.Equal(RefusalCodes.TrialTouchedNeedsWords, refused.Refusal!.Code);
+        Assert.Equal(RefusalCodes.TrialTouchedContradiction, refused.Refusal!.Code);
         Assert.Contains("--no-touched", refused.Refusal.Message);
     }
 }

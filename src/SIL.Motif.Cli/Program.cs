@@ -1248,7 +1248,7 @@ try
                 if (queued.Value!.Touched is { } touched)
                     error.WriteLine(touched.Describe());
                 if (queued.Value!.Touched is { } touchedSection && flags.ContainsKey("wait"))
-                    error.Write(CommandTextRenderer.RenderTouched(touchedSection.Report()));
+                    error.Write(CommandTextRenderer.RenderTouched(touchedSection.Report(), header: false));
                 if (queued.Value!.TouchedSkipped is { } touchedSkipped)
                     error.WriteLine(touchedSkipped);
                 if (queued.Value!.Siblings is { } siblingsNote)

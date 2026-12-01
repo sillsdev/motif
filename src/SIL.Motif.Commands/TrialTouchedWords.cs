@@ -42,7 +42,11 @@ public sealed record TouchedWords(IReadOnlyList<string> Words, int Matched, int 
     public IReadOnlyList<TouchedObjectReport> Objects { get; init; } = [];
 
     /// <summary>The touched words as their own section, for the CLI's and the MCP tool's JSON.</summary>
-    public TouchedReport Report() => new(Words.Count, Matched, TrialTouchedWords.Cap, BaselineWords, AttestedWords, Objects);
+    public TouchedReport Report() => new(Words.Count, Matched, AppliedCap, BaselineWords, AttestedWords, Objects)
+        { NotTraced = TrialTouchedWords.NotTraced };
+
+    /// <summary>The most words this Trial added: <see cref="TrialTouchedWords.Cap"/> when asked for, less when added by default.</summary>
+    public int AppliedCap { get; init; } = TrialTouchedWords.Cap;
 
     /// <summary>Matched words left out because the cap was reached.</summary>
     public int NotAdded => Matched - Words.Count;
@@ -51,9 +55,10 @@ public sealed record TouchedWords(IReadOnlyList<string> Words, int Matched, int 
     public string Describe()
     {
         var text = new System.Text.StringBuilder("touched: added " + Words.Count + " word(s) that use " + ObjectCount + " edited object(s)");
-        if (NotAdded > 0) text.Append("; " + NotAdded + " more matched and were not added (cap " + TrialTouchedWords.Cap + ")");
+        if (NotAdded > 0) text.Append("; " + NotAdded + " more matched and were not added (cap " + AppliedCap + (AppliedCap < TrialTouchedWords.Cap ? "; --touched adds up to " + TrialTouchedWords.Cap : "") + ")");
         text.Append("; matched against " + BaselineWords + " Baseline word(s)");
         if (AttestedWords is { } attested && BaselineWords < attested) text.Append(" of " + attested + " attested");
+        text.Append("; " + TrialTouchedWords.NotTraced);
         if (Unexpanded.Count > 0)
             text.Append("; not traced to words: " + string.Join(", ", Unexpanded.Select(target => target.Kind + " x" + target.Count)) +
                 ". The touched set may be incomplete; add --words for words these affect");
@@ -66,6 +71,13 @@ public static class TrialTouchedWords
 {
     /// <summary>The most touched words one Trial adds to its word list.</summary>
     public const int Cap = 500;
+
+    /// <summary>The most touched words a Trial adds when it was not asked to: it is split across the edited objects.</summary>
+    public const int DefaultCap = 100;
+
+    /// <summary>What the match does not follow, stated wherever the touched words are reported.</summary>
+    public const string NotTraced = "not followed: affix templates, a part of speech's own edits, exception (MPR) features, " +
+        "and words a rule newly parses that no stored analysis covers";
 
     private static CommandOutcome<TouchedWords> NoBaseline() => CommandOutcome<TouchedWords>.Refused(new Refusal(
         RefusalCodes.TrialTouchedNoBaseline, FailureReason.NotFound,
@@ -83,7 +95,7 @@ public static class TrialTouchedWords
     }
 
     /// <summary>Resolves the touched words of <paramref name="proposalId"/>.</summary>
-    public static CommandOutcome<TouchedWords> Resolve(string projectPath, string productVersion, string proposalId) =>
+    public static CommandOutcome<TouchedWords> Resolve(string projectPath, string productVersion, string proposalId, int cap = Cap) =>
         ProjectStoreCommand.Run(projectPath, productVersion, (database, project) =>
         {
             Proposal proposal;
@@ -100,7 +112,7 @@ public static class TrialTouchedWords
             var snapshot = current.Value!;
             if (snapshot.Assessment is not { } assessment || snapshot.Baseline is not { } baseline) return NoBaseline();
             using var reader = BaselineReadCache.Open(baseline.FwDataPath);
-            return Find(proposal, assessment.Words, snapshot.Selection?.Selection.Words.Count, reader.Cache);
+            return Find(proposal, assessment.Words, snapshot.Selection?.Selection.Words.Count, reader.Cache, cap);
         });
 
     /// <summary>The ids and segments one edited object reaches.</summary>
@@ -124,7 +136,7 @@ public static class TrialTouchedWords
     /// against them.
     /// </summary>
     internal static CommandOutcome<TouchedWords> Find(Proposal proposal, IReadOnlyList<AssessmentWordResult>? words,
-        int? attestedWords, LcmCache? cache)
+        int? attestedWords, LcmCache? cache, int cap = Cap)
     {
         if (words is null) return NoBaseline();
         var targets = new List<(Guid Id, string? Kind, string? Name, Reach Reach)>();
@@ -144,19 +156,21 @@ public static class TrialTouchedWords
                 "The Proposal edits no object that the Baseline's readings use, so no attested word is touched" +
                 (kinds.Length == 0 ? "" : " (not traced to words: " + string.Join(", ", kinds.Select(target => target.Kind + " x" + target.Count)) + ")") +
                 ". Next: name the words to measure with --words and leave --touched out."));
-        var matched = new HashSet<string>(StringComparer.Ordinal);
-        var objects = new List<TouchedObjectReport>();
+        var owned = new List<(Guid Id, string? Kind, string? Name, string[] Words)>();
         foreach (var (id, kind, name, reach) in targets)
-        {
-            var own = reach.IsEmpty ? [] : Match(words, reach);
-            matched.UnionWith(own);
-            objects.Add(new TouchedObjectReport(CanonicalId.FromGuid(id).Value, kind ?? cache!.ServiceLocator.ObjectRepository.GetObject(id).ClassName,
-                name, kind is null, own.Length, own.Take(ExampleCap).ToArray()));
-        }
-        var union = words.Select(word => word.Word).Distinct(StringComparer.Ordinal).Where(matched.Contains).ToArray();
-        return CommandOutcome<TouchedWords>.Success(new TouchedWords(union.Take(Cap).ToArray(), union.Length,
-            targets.Count(target => target.Kind is null))
-        { Unexpanded = kinds, BaselineWords = words.Count, AttestedWords = attestedWords, Objects = objects });
+            owned.Add((id, kind, name, reach.IsEmpty ? [] : Match(words, reach)));
+        var all = owned.SelectMany(own => own.Words).ToHashSet(StringComparer.Ordinal);
+        // Past the cap, the objects take turns, so the first edited object cannot fill the list alone.
+        var chosen = new HashSet<string>(StringComparer.Ordinal);
+        for (var round = 0; chosen.Count < Math.Min(cap, all.Count) && owned.Any(own => own.Words.Length > round); round++)
+            foreach (var own in owned)
+                if (round < own.Words.Length && chosen.Count < cap) chosen.Add(own.Words[round]);
+        var objects = owned.Select(own => new TouchedObjectReport(CanonicalId.FromGuid(own.Id).Value,
+            own.Kind ?? cache!.ServiceLocator.ObjectRepository.GetObject(own.Id).ClassName, own.Name, own.Kind is null,
+            own.Words.Length, own.Words.Take(ExampleCap).ToArray(), own.Words.Count(word => !chosen.Contains(word)))).ToArray();
+        var union = words.Select(word => word.Word).Distinct(StringComparer.Ordinal).Where(chosen.Contains).ToArray();
+        return CommandOutcome<TouchedWords>.Success(new TouchedWords(union, all.Count, targets.Count(target => target.Kind is null))
+        { Unexpanded = kinds, BaselineWords = words.Count, AttestedWords = attestedWords, Objects = objects, AppliedCap = cap });
     }
 
     /// <summary>The most example words one edited object lists.</summary>
