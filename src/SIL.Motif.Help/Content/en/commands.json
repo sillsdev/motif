@@ -661,7 +661,7 @@
       "conditioned-allomorphs",
       "stem-names"
     ],
-    "redirect": "Use only when one stem form must occur with several affixes that each supply a feature value, such as case; otherwise use compose-author-stem-name and compose-edit-stem-allomorph-stem-name for one stem, or environments for sound. Dry Run cannot parse a word, so try the stem plus suffix forms and the forms that must fail with a Trial."
+    "redirect": "Use only when one stem form must go with several case-style affixes; otherwise use compose-edit-stem-allomorph-stem-name for one stem, or environments for sound. Dry Run cannot parse words, so Trial the forms that must and must not parse."
   },
   "compose-author-text": {
     "title": "Author a text",
