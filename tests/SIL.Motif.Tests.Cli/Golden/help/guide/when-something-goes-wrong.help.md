@@ -8,7 +8,7 @@ For a problem report, choose **Report a Problem** in Settings (or **Report a pro
 
 Send feedback through [GitHub Issues](https://github.com/sillsdev/motif/issues). If you cannot use GitHub, copy the reviewed report and email it to [john_lambert@sil.org](mailto:john_lambert@sil.org). Review any local details before you share them.
 
-If Motif says the project store was made by a newer version, install the newer Motif. Or restore a backup made before the upgrade with `motif store restore`. Motif does not offer to delete a newer store. Motif upgrades an older store when you open the project, and it keeps the original as a `.schemaN.bak` file. Your FieldWorks project is not touched. See [Back up and upgrade the project store](guide:back-up-and-upgrade-the-store).
+If Motif says the project store was made by a newer version, install the newer Motif. Or restore a backup made before the upgrade with `motif store restore`. Motif does not offer to delete a newer store. Motif upgrades an older store when you open the project, and it keeps the original as a `.schemaN.bak` file. Your FieldWorks project is not touched. See [Back up the store, and what happens with an older store](guide:back-up-and-upgrade-the-store).
 
 If Motif says its file for this project is damaged, close every Motif window. Keep a copy of the matching `.motif.db` file beside the project's `.fwdata` file if support may need it. Remove only that Motif file, then reopen the project; changes not applied yet will be lost, but the FieldWorks project is unchanged. If you cannot confirm the file belongs to Motif, leave it in place and ask for help.
 
