@@ -5,10 +5,6 @@ namespace SIL.Motif.Commands.Requests;
 
 /// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
 /// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
-public sealed record EnqueueBaselineRefreshRequest(string FwDataPath, string ProductVersion);
-
-/// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
-/// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
 /// <param name="ProposalId">The exact canonical Proposal identity.</param>
 /// <param name="NoBackground">True queues no Parsimony Baseline bundle job when the Dry Run runs, so nothing commits after the command returns.</param>
 public sealed record EnqueueDryRunRequest(string FwDataPath, string ProductVersion, string ProposalId, bool NoBackground = false);
@@ -33,6 +29,9 @@ public sealed record EnqueueTrialRequest(
 {
     /// <summary>Words the author declares as intended losses before this Trial is queued.</summary>
     public IReadOnlyList<string>? ExpectedLosses { get; init; }
+
+    /// <summary>Gold words the author allows to gain a Reading, each as the word, a tab and the reason.</summary>
+    public IReadOnlyList<string>? ExpectedGoldDoubled { get; init; }
 
     /// <summary>
     /// Adds to <see cref="Words"/> every attested word whose Baseline analysis uses an object the Proposal edits;

@@ -5,6 +5,17 @@ namespace SIL.Motif.Tests.Contract.Query;
 
 public sealed class QueryRunLineTests
 {
+    // Issue 675: the Guide's variants list is a motif-query block over the variant-type column.
+    [Fact]
+    public void TheVariantsByTypeLineOfTheSpellingVariantsSectionParses()
+    {
+        Assert.True(QueryRunLine.TryParse(
+            "motif query forms --where kind=variant --group variant-type --examples 1000", out var record, out var refusal), refusal?.Message);
+        Assert.Equal([new QueryCondition("kind", "is", "variant")], record.Where);
+        Assert.Equal(["variant-type"], record.Group);
+        Assert.Equal((null, 1000), (record.AsOf, record.Examples));
+    }
+
     [Fact]
     public void TheAdrExampleParsesToTheSameRecordTheCliBuilds()
     {
@@ -48,9 +59,9 @@ public sealed class QueryRunLineTests
     {
         Assert.True(QueryRunLine.TryParseRun("motif query forms --as-of 42", out var query, out _));
         Assert.Equal("42", query.AsOf);
-        Assert.True(QueryRunLine.TryParseRun("motif group suffix --ending an --as-of baseline --parse-state fitting --limit 5 --page 2", out var group, out _));
-        Assert.Equal(("suffix", "an", "fitting", 5, 2, "baseline"),
-            (group.Group!.Kind, group.Group.Ending, group.Group.ParseState, group.Group.Limit, group.Group.Page, group.AsOf));
+        Assert.True(QueryRunLine.TryParseRun("motif group suffix --ending an --as-of baseline --parse-state fitting --limit 5 --cursor cDI", out var group, out _));
+        Assert.Equal(("suffix", "an", "fitting", 5, "cDI", "baseline"),
+            (group.Group!.Kind, group.Group.Ending, group.Group.ParseState, group.Group.Limit, group.Group.Cursor, group.AsOf));
     }
 
     [Fact]

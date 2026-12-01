@@ -37,11 +37,12 @@ public sealed class ProposalCompareReadTests(Xunit.Abstractions.ITestOutputHelpe
 
     private static SIL.Motif.Contract.Commands.CommandOutcome<ProposalComparison> Compare(ProjectLocator project,
         string[] ids, string? at = null, int? page = null, string? snapshot = null,
-        ProposalCompareReads.ApprovedLoader? approved = null, string[]? jobs = null) =>
-        ProposalCompareReads.Read(new(project.FullFwDataPath, ids, at, page, snapshot, jobs), approved ?? Approvals([]));
+        ProposalCompareReads.ApprovedLoader? approved = null, string[]? jobs = null, string? cursor = null) =>
+        ProposalCompareReads.Read(new(project.FullFwDataPath, ids,
+            at, cursor ?? (page is { } number ? ResultPaging.Cursor((number - 1) * CompareRowPage.Size) : null), snapshot, jobs), approved ?? Approvals([]));
 
-    private static ProposalCompareReads.ApprovedLoader Approvals(ApprovedAnalysisFact[] facts, string stamp = "stamp-1",
-        int skipped = 0) => (_, _, _) => CommandOutcome<ProposalCompareReads.ApprovedBasis>.Success(new(stamp, ApprovedReadingSet.From(facts, skipped)));
+    private static ProposalCompareReads.ApprovedLoader Approvals(ApprovedAnalysisFact[] facts, string stamp = "stamp-1") =>
+        (_, _, _) => CommandOutcome<ProposalCompareReads.ApprovedBasis>.Success(new(stamp, ApprovedReadingSet.From(facts)));
 
     private static int fact;
 
@@ -95,7 +96,7 @@ public sealed class ProposalCompareReadTests(Xunit.Abstractions.ITestOutputHelpe
             Assert.Equal([3, 0, 2, 1, 0], Counts(summary.Columns[1]));
             Assert.False(summary.Complete);
             Assert.Contains(summary.Limitations, item => item.Code == "not-measured" && item.Count == 2);
-            Assert.Equal(1, summary.Pages);
+            Assert.Null(summary.Page);
         });
     }
 
@@ -216,7 +217,7 @@ public sealed class ProposalCompareReadTests(Xunit.Abstractions.ITestOutputHelpe
             Assert.Equal("proposal.compare-proposals-invalid", Compare(project, [ids[0]]).Refusal?.Code);
             Assert.Equal("proposal.compare-proposals-invalid", Compare(project, [ids[0], ids[0]]).Refusal?.Code);
             Assert.Equal("proposal.compare-proposals-invalid", Compare(project, [ids[0], "nonsense"]).Refusal?.Code);
-            Assert.Equal("evidence.invalid-page", Compare(project, ids[..2], page: 0).Refusal?.Code);
+            Assert.Equal("paging.invalid", Compare(project, ids[..2], cursor: "0").Refusal?.Code);
         });
     }
 
@@ -230,15 +231,16 @@ public sealed class ProposalCompareReadTests(Xunit.Abstractions.ITestOutputHelpe
             var b = AddTrial(database, project, forms.Select(form => form with { After = [1] }));
             var first = Compare(project, [a, b], page: 1).Value!;
             var third = Compare(project, [a, b], page: 3).Value!;
-            var beyond = Compare(project, [a, b], page: 4);
-            Assert.Equal("evidence.invalid-page", beyond.Refusal?.Code);
+            var beyond = Compare(project, [a, b], page: 4).Value!;
+            Assert.Empty(beyond.Page!.Rows);
+            Assert.Null(beyond.Page.NextCursor);
 
             Assert.Equal(250, first.RowsTotal);
-            Assert.Equal(3, first.Pages);
             Assert.Equal(100, first.Page!.Rows.Count);
-            Assert.Equal(2, first.Page.NextPage);
+            Assert.Equal(ResultPaging.Cursor(100), first.Page.NextCursor);
             Assert.Equal(50, third.Page!.Rows.Count);
-            Assert.Null(third.Page.NextPage);
+            Assert.Null(third.Page.NextCursor);
+            Assert.Empty(Compare(project, [a, b], cursor: ResultPaging.Cursor(300)).Value!.Page!.Rows);
             Assert.Equal(forms.Select(form => "key/" + form.Form).Order(StringComparer.Ordinal),
                 Enumerable.Range(1, 3).SelectMany(page => Compare(project, [a, b], page: page).Value!.Page!.Rows)
                     .Select(row => row.FormKey));
@@ -290,14 +292,12 @@ public sealed class ProposalCompareReadTests(Xunit.Abstractions.ITestOutputHelpe
             var b = AddTrial(database, project, [F("f1", [1], []), F("f2", [1001], [3001]), F("f3", [4], [4]),
                 F("f4", [5], [5]), F("f5", [6], [])]);
             var loader = Approvals([Approved(1, "f1"), Approved(1001, "f2"), Approved(3, "f3"), Approved(5, "f4"),
-                Approved(6, "f5")], skipped: 2);
+                Approved(6, "f5")]);
 
             var summary = Compare(project, [a, b], page: 1, approved: loader).Value!;
 
             Assert.Equal([2, 1], [summary.Columns[0].ApprovedKept, summary.Columns[0].ApprovedLost]);
             Assert.Equal([2, 2], [summary.Columns[1].ApprovedKept, summary.Columns[1].ApprovedLost]);
-            Assert.Equal(2, summary.ApprovedSkippedOtherAgents);
-            Assert.Contains(summary.Limitations, item => item.Code == "approved-other-agents" && item.Count == 2);
             Assert.False(summary.Complete);
 
             var rows = summary.Page!.Rows;
@@ -397,6 +397,24 @@ public sealed class ProposalCompareReadTests(Xunit.Abstractions.ITestOutputHelpe
     }
 
     [Fact]
+    public void ABaselineReplacedBetweenPagesRefusesLaterPagesAsChangedNotExpired()
+    {
+        InStore((database, project) =>
+        {
+            var a = AddTrial(database, project, [F("f1", [1], [1])]);
+            var b = AddTrial(database, project, [F("f1", [1], [])]);
+            var first = Compare(project, [a, b], approved: Approvals([])).Value!;
+            ProposalCompareReads.ApprovedLoader replaced = (_, _, _) => CommandOutcome<ProposalCompareReads.ApprovedBasis>.Refused(
+                new Refusal(RefusalCodes.HandAnalysisSnapshotExpired, FailureReason.Refused, "gone"));
+
+            var later = Compare(project, [a, b], page: 1, snapshot: first.Snapshot, approved: replaced);
+
+            Assert.Equal("proposal.compare-snapshot-changed", later.Refusal?.Code);
+            Assert.Equal("hand-analysis.snapshot-expired", Compare(project, [a, b], approved: replaced).Refusal?.Code);
+        });
+    }
+
+    [Fact]
     public void WithoutAStoredBaselineTheDefaultLoaderRefusesAsExpired()
     {
         InStore((database, project) =>
@@ -464,6 +482,56 @@ public sealed class ProposalCompareReadTests(Xunit.Abstractions.ITestOutputHelpe
 
     private static string StoredJson(MotifDatabase database, string proposal) =>
         new SIL.Motif.Worker.Store.ProposalRepository(database).Get(CanonicalId.Parse(proposal)).ProposalJson!;
+
+    // A set matching nothing takes the full path; each run needs its own stamp, as the join is cached per stamp.
+    [Fact]
+    public void AnEmptyApprovedSetGivesTheSameComparisonAsASetNothingInTheExportMatches()
+    {
+        InStore((database, project) =>
+        {
+            var a = AddTrial(database, project, [F("f1", [1], [1, 2]), F("f2", [3], []), F("f3", [4], [4], complete: false),
+                F("f4", [], [5]), F("f5", [6], [6], dispatched: false), F("f6", [1], [1], ws: null)]);
+            var b = AddTrial(database, project, [F("f1", [1], []), F("f2", [3], [3]), F("f3", [4], [4]),
+                F("f4", [], []), F("f5", [6], [6]), F("f6", [1], [2], ws: null)]);
+
+            var early = Compare(project, [a, b], page: 1, approved: Approvals([], "stamp-empty")).Value!;
+            var full = Compare(project, [a, b], page: 1, approved: Approvals([Approved(777, "elsewhere")], "stamp-full")).Value!;
+
+            Assert.Equal(1, full.ApprovedTotal);
+            Assert.Equal(0, early.ApprovedTotal);
+            Assert.All(full.Columns.Concat(early.Columns), column => Assert.Equal([0, 0], [column.ApprovedKept, column.ApprovedLost]));
+            Assert.Equal(early.Columns.Select(Counts), full.Columns.Select(Counts));
+            Assert.Equal(early.Columns.Select(column => (column.Gained, column.Lost, column.Incomplete)),
+                full.Columns.Select(column => (column.Gained, column.Lost, column.Incomplete)));
+            Assert.Equal(early.Page!.Rows.Count, full.Page!.Rows.Count);
+            Assert.Equal(Json(early.Page.Rows), Json(full.Page.Rows));
+            Assert.Equal(early.Complete, full.Complete);
+            Assert.All(early.Page.Rows.SelectMany(row => row.Cells), cell =>
+            {
+                Assert.Empty(cell.ApprovedKeptIds);
+                Assert.Empty(cell.ApprovedLostIds);
+            });
+        });
+    }
+
+    // Deliberate: with nothing approved no signature is read, so a damaged one does not refuse.
+    [Fact]
+    public void AReadingWithoutASignatureOnlyRefusesTheComparisonWhenSomethingIsApproved()
+    {
+        InStore((database, project) =>
+        {
+            var a = AddTrial(database, project, [new FormSpec("f1", [1], [1]) { AfterReadingWithoutSignature = true }]);
+            var b = AddTrial(database, project, [F("f1", [1], [1])]);
+
+            var none = Compare(project, [a, b], page: 1, approved: Approvals([])).Value!;
+            Assert.Equal(1, none.Page!.Rows.Count(row => row.Form == "f1"));
+
+            var refused = Compare(project, [a, b], page: 1, approved: Approvals([Approved(1, "f1")], "stamp-signed"));
+            Assert.Equal("proposal.compare-trial-missing", refused.Refusal?.Code);
+        });
+    }
+
+    private static string Json<T>(T value) => System.Text.Json.JsonSerializer.Serialize(value, SIL.Motif.Contract.MotifJson.CreateOptions());
 
     [Fact]
     public void ApprovalsWithNoSignatureOrOnUnmeasuredFormsAreUncountedAndMakeTheComparisonIncomplete()
@@ -637,12 +705,12 @@ public sealed class ProposalCompareReadTests(Xunit.Abstractions.ITestOutputHelpe
             Assert.Equal(1, ProposalCompareReads.JoinsComputedFor(database.FullPath));
 
             timer.Restart();
-            for (var page = 1; page <= first.Pages; page++)
+            for (var page = 1; page <= 5; page++)
                 Assert.True(Compare(project, [a, b], page: page, snapshot: first.Snapshot).Succeeded);
             var pagesMs = timer.ElapsedMilliseconds;
 
             Assert.Equal(1, ProposalCompareReads.JoinsComputedFor(database.FullPath));
-            output.WriteLine($"forms={forms.Count} columns=2 pages={first.Pages} coldSummaryMs={coldMs} warmPagesMs={pagesMs} joins=1");
+            output.WriteLine($"forms={forms.Count} columns=2 pages=5 coldSummaryMs={coldMs} warmPagesMs={pagesMs} joins=1");
         });
     }
 }

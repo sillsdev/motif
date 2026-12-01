@@ -19,14 +19,17 @@ public static class ReadingDeltaClasses
     /// <summary>Keeps every Reading it had and gains more.</summary>
     public const string Doubled = "doubled";
 
+    /// <summary>An approved (gold) word that kept every Reading and gained an unapproved one; see <see cref="CompetingParse"/>.</summary>
+    public const string NewCompetingParse = CompetingParse.Name;
+
     /// <summary>A known non-word that parsed before the change and no longer parses.</summary>
     public const string Rejected = "stopped-negative";
 
     /// <summary>The classes a read shows by default.</summary>
-    public static readonly IReadOnlyList<string> Default = [Lost, Gained, Changed, Doubled];
+    public static readonly IReadOnlyList<string> Default = [Lost, Gained, Changed, Doubled, NewCompetingParse];
 
     /// <summary>Every class a read can show.</summary>
-    public static readonly IReadOnlyList<string> All = [Lost, Gained, Changed, Doubled, Rejected];
+    public static readonly IReadOnlyList<string> All = [Lost, Gained, Changed, Doubled, NewCompetingParse, Rejected];
 }
 
 /// <summary>One Reading by signature with the number of copies the parser emitted or stopped emitting.</summary>
@@ -42,8 +45,9 @@ public sealed record ReadingDeltaReading(string Id, long Count, JsonElement Sign
 /// <param name="AfterCount">The lexicon-backed Reading copies after it.</param>
 /// <param name="Retired">The Readings before minus after.</param>
 /// <param name="Added">The Readings after minus before.</param>
+/// <param name="SenseChanged">How many retired Readings pair with an added one that differs only in sense resolution; each pair is one change.</param>
 public sealed record ReadingDeltaWord(string Word, string CaseKey, long BeforeCount, long AfterCount,
-    IReadOnlyList<ReadingDeltaReading> Retired, IReadOnlyList<ReadingDeltaReading> Added);
+    IReadOnlyList<ReadingDeltaReading> Retired, IReadOnlyList<ReadingDeltaReading> Added, long SenseChanged);
 
 /// <summary>The ways a Trial's Reading changes can be grouped by cause.</summary>
 public static class ReadingDeltaGroupings
@@ -84,16 +88,18 @@ public sealed record ReadingDeltaGroup(string Key, string? Label, long Retired, 
 /// <summary>A page of cause groups, ordered by tokens then key.</summary>
 /// <param name="By">entry or slot.</param>
 /// <param name="Total">Every group, however many rows the page holds.</param>
-/// <param name="Offset">How many groups precede this page.</param>
 /// <param name="Rows">The page.</param>
-public sealed record ReadingDeltaGroups(string By, long Total, int Offset, IReadOnlyList<ReadingDeltaGroup> Rows);
+/// <param name="NextCursor">The cursor for the next page of groups, or null at the end.</param>
+public sealed record ReadingDeltaGroups(string By, long Total, IReadOnlyList<ReadingDeltaGroup> Rows,
+    string? NextCursor = null);
 
 /// <summary>One class of word: how many, and the page of rows the read asked for.</summary>
 /// <param name="Class">One of <see cref="ReadingDeltaClasses"/>.</param>
 /// <param name="Total">Every word of the class, however many rows the page holds.</param>
-/// <param name="Offset">How many rows precede this page.</param>
 /// <param name="Rows">The page, ordered by spelling.</param>
-public sealed record ReadingDeltaClass(string Class, long Total, int Offset, IReadOnlyList<ReadingDeltaWord> Rows);
+/// <param name="NextCursor">The cursor for the next page of this class, or null at the end.</param>
+public sealed record ReadingDeltaClass(string Class, long Total, IReadOnlyList<ReadingDeltaWord> Rows,
+    string? NextCursor = null);
 
 /// <summary>The counts over every measured form of a Trial.</summary>
 /// <param name="Measured">Forms measured on both sides with every Reading identified.</param>
@@ -106,8 +112,18 @@ public sealed record ReadingDeltaClass(string Class, long Total, int Offset, IRe
 /// <param name="RetiredReadings">Reading copies retired across every measured form.</param>
 /// <param name="AddedReadings">Reading copies added across every measured form.</param>
 /// <param name="Unmeasured">Forms left out because a side did not finish or a Reading has no complete identity.</param>
+/// <param name="SenseChanged">Retired and added Reading pairs that share entry, MSA and allomorph and differ only in sense resolution,
+/// as when a form that resolved to one sense now has several candidates. Each pair is one change, not a loss and a gain; the
+/// Readings stay in the retired and added counts and the manifests.</param>
 public sealed record ReadingDeltaCounts(long Measured, long ParsedBefore, long Lost, long Gained, long Changed,
-    long Doubled, long RejectedNegatives, long RetiredReadings, long AddedReadings, long Unmeasured);
+    long Doubled, long RejectedNegatives, long RetiredReadings, long AddedReadings, long Unmeasured, long SenseChanged)
+{
+    /// <summary>The Reading changes with each sense-resolution pair counted once.</summary>
+    public long ReadingChanges => RetiredReadings + AddedReadings - SenseChanged;
+
+    /// <summary>Approved (gold) words of the new-competing-parse class.</summary>
+    public long NewCompetingParse { get; init; }
+}
 
 /// <summary>Reading copies grouped by one object a manifest row names.</summary>
 /// <param name="Id">The entry, morphosyntactic analysis or allomorph.</param>
@@ -176,9 +192,10 @@ public sealed record ReadingDeltaInput(string Word, string CaseKey, bool Negativ
 /// <param name="Retired">Signature and copies before minus after, ordered as a manifest orders its rows.</param>
 /// <param name="Added">Signature and copies after minus before, ordered as a manifest orders its rows.</param>
 /// <param name="Classes">The classes the form belongs to.</param>
+/// <param name="SenseChanged">Retired and added copies that pair as one sense-resolution change.</param>
 public sealed record ReadingDeltaForm(string Word, string CaseKey, long BeforeCount, long AfterCount,
     IReadOnlyList<(ReadingSignature Signature, long Count)> Retired, IReadOnlyList<(ReadingSignature Signature, long Count)> Added,
-    IReadOnlySet<string> Classes);
+    IReadOnlySet<string> Classes, long SenseChanged = 0);
 
 /// <summary>Computes the Reading delta of measured forms; the one definition of lost, gained, changed and doubled.</summary>
 public static class ReadingDeltaBuilder
@@ -208,9 +225,48 @@ public static class ReadingDeltaBuilder
             if (beforeCount == 0 && afterCount > 0) classes.Add(ReadingDeltaClasses.Gained);
             if (beforeCount > 0 && afterCount > 0 && !before.Keys.Any(after.ContainsKey)) classes.Add(ReadingDeltaClasses.Changed);
             if (beforeCount > 0 && retired.Count == 0 && afterCount > beforeCount) classes.Add(ReadingDeltaClasses.Doubled);
-            result.Add(new ReadingDeltaForm(form.Word, form.CaseKey, beforeCount, afterCount, Ordered(retired), Ordered(added), classes));
+            result.Add(new ReadingDeltaForm(form.Word, form.CaseKey, beforeCount, afterCount, Ordered(retired), Ordered(added), classes,
+                SenseChangePairs(retired, added)));
         }
         return result;
+    }
+
+    /// <summary>Adds the new-competing-parse class to each approved word that gained an unapproved Reading.</summary>
+    /// <param name="forms">The computed deltas.</param>
+    /// <param name="goldWords">The approved (gold) words.</param>
+    /// <param name="comparer">How a word is matched against <paramref name="goldWords"/>.</param>
+    public static IReadOnlyList<ReadingDeltaForm> MarkCompetingParses(IReadOnlyList<ReadingDeltaForm> forms,
+        IReadOnlyCollection<string> goldWords, StringComparer comparer)
+    {
+        ArgumentNullException.ThrowIfNull(forms);
+        ArgumentNullException.ThrowIfNull(goldWords);
+        var folded = goldWords.Select(word => word.Normalize(System.Text.NormalizationForm.FormC)).ToHashSet(comparer);
+        return [.. forms.Select(form => folded.Contains(form.Word.Normalize(System.Text.NormalizationForm.FormC)) &&
+            CompetingParse.Gains(form)
+            ? form with { Classes = new HashSet<string>(form.Classes, StringComparer.Ordinal) { ReadingDeltaClasses.NewCompetingParse } }
+            : form)];
+    }
+
+    // Pairs by equal sense-free identity, one copy to one.
+    private static long SenseChangePairs(Dictionary<string, (ReadingSignature Signature, long Count)> retired,
+        Dictionary<string, (ReadingSignature Signature, long Count)> added)
+    {
+        var open = added.Values.Select(item => (item.Signature.SenseFree().Id, Count: item.Count)).ToList();
+        long pairs = 0;
+        foreach (var item in retired.Values.OrderBy(item => item.Signature.Id, StringComparer.Ordinal))
+        {
+            var left = item.Count;
+            var key = item.Signature.SenseFree().Id;
+            for (var index = 0; index < open.Count && left > 0; index++)
+            {
+                if (open[index].Id != key) continue;
+                var take = Math.Min(left, open[index].Count);
+                left -= take;
+                pairs += take;
+                open[index] = (key, open[index].Count - take);
+            }
+        }
+        return pairs;
     }
 
     private static Dictionary<string, (ReadingSignature Signature, long Count)> Tally(IEnumerable<ReadingCopy> readings)

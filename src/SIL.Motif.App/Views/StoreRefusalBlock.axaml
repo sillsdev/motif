@@ -6,26 +6,7 @@
              x:Class="SIL.Motif.App.Views.StoreRefusalBlock"
              x:DataType="vm:StoreRefusalBlockViewModel">
   <Border Classes="notice" IsVisible="{Binding HasRefusal}">
-    <StackPanel>
-      <views:RefusalBlock DataContext="{Binding Refusal}"
-                          StoreDeletionCommand="{Binding $parent[views:StoreRefusalBlock].((vm:StoreRefusalBlockViewModel)DataContext).DeleteStoreCommand}"
-                          AutomationProperties.Name="{x:Static app:MotifAppStrings.RefreshRefusalAccessibleName}" />
-      <Border x:Name="StoreDeletionQuestion" Classes="refusalConfirmation"
-              IsVisible="{Binding IsConfirmingStoreDeletion}">
-        <StackPanel Classes="refusal">
-          <TextBlock Classes="refusalTitle" Text="{x:Static app:MotifAppStrings.DeleteMotifsStore}" />
-          <views:CopyableTextBlock Text="{Binding Warning}" TextWrapping="Wrap" />
-          <StackPanel Classes="refusalActions" Orientation="Horizontal">
-            <Button Classes="Primary" Theme="{DynamicResource SolidButton}"
-                    Content="{x:Static app:MotifAppStrings.DeleteMotifsStoreAndReopen}"
-                    Command="{Binding ConfirmStoreDeletionCommand}"
-                    AutomationProperties.Name="{x:Static app:MotifAppStrings.StoreRefusalConfirmDeleteAccessibleName}" />
-            <Button Classes="refusalSecondary" Content="{x:Static app:MotifAppStrings.KeepMotifsStore}"
-                    Command="{Binding CancelStoreDeletionCommand}"
-                    AutomationProperties.Name="{x:Static app:MotifAppStrings.KeepMotifsStoreAccessibleName}" />
-          </StackPanel>
-        </StackPanel>
-      </Border>
-    </StackPanel>
+    <views:RefusalBlock DataContext="{Binding Refusal}"
+                        AutomationProperties.Name="{x:Static app:MotifAppStrings.RefreshRefusalAccessibleName}" />
   </Border>
 </UserControl>

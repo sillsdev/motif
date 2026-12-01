@@ -186,7 +186,7 @@ internal static class ParsimonyMeasureDispositionAcceptance
         await Task.CompletedTask;
     }
 
-    private static async Task<ParsimonyReportResponse> RefreshReportAsync(string projectPath, string workerRoot,
+    internal static async Task<ParsimonyReportResponse> RefreshReportAsync(string projectPath, string workerRoot,
         string measureId, IReadOnlyList<string>? assessmentWords)
     {
         var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), workerRoot);

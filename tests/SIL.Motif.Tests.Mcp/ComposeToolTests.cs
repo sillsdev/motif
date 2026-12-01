@@ -56,7 +56,7 @@ public sealed class ComposeToolTests
     [Fact]
     public void TheToolTakesProposalStepsAndRemoveAndIsOffUnlessAProfileSelectsIt()
     {
-        Assert.Equal(["project", "proposal", "remove", "steps"], Tool.ArgumentNames.Order(StringComparer.Ordinal));
+        Assert.Equal(["draft", "project", "remove", "steps"], Tool.ArgumentNames.Order(StringComparer.Ordinal));
         Assert.DoesNotContain(MotifMcpServer.Expose(ToolProfile.Builtin), exposed => exposed.Name == Tool.Name);
         var selected = new ToolProfile("compose", null, null, "concise", [new ToolSelection(Tool.Name, null, null, null)]);
         Assert.Contains(MotifMcpServer.Expose(selected), exposed => exposed.Name == Tool.Name);
@@ -76,7 +76,8 @@ public sealed class ComposeToolTests
             .Order(StringComparer.Ordinal).ToArray();
 
         Assert.Equal(registry, offeredBySteps);
-        string[] batchless = ["retire-allomorph", "retire-redundant-zero-affix", "compose-record-parsimony-disposition"];
+        string[] batchless = ["retire-allomorph", "retire-redundant-zero-affix", "compose-add-vernacular-writing-system",
+            "compose-set-default-vernacular", "compose-transduce-forms"];
         Assert.Equal(registry.Except(batchless), offeredByBatch);
         var step = Tool.InputSchema["properties"]!["steps"]!["items"]!["oneOf"]![0]!["properties"]!.AsObject();
         Assert.Equal(["as", "cite", "intent", "verb"], step.Select(pair => pair.Key).Order(StringComparer.Ordinal));

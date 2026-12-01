@@ -4,8 +4,6 @@
   "changeCount": 3,
   "operationCount": 9,
   "refusalCount": 0,
-  "page": 1,
-  "pageCount": 1,
   "operations": [],
   "refusals": [],
   "draftName": "import-dir-1",
@@ -18,7 +16,6 @@
     "refused": 0,
     "ignored": 0,
     "manifest": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
-    "firstRefused": [],
     "source": "synthetic",
     "revision": "r1",
     "licence": "CC0"

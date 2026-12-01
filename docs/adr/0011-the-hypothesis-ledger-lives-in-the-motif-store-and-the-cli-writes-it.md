@@ -33,7 +33,7 @@ human step: HumanOnly excludes MCP, and the Released surface needs no environmen
 
 Commands are `hypothesis add | test | decide | link | grade | answer | neighbours | report` and
 `list hypotheses`. Later writers call the command layer, not the tables.
-`HypothesisCommands.RecordTest` accepts `control_test.py --json` output; `HypothesisCommands.Neighbours`
+`HypothesisCommands.RecordTest` accepts a control.json of hit counts; `HypothesisCommands.Neighbours`
 returns `HasPassed` and `HasFailedAttempt` for the same-shape rule-attempt check before a batch of five
 objects. It does not introduce an MCP Apply route.
 

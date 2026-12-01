@@ -1,0 +1,43 @@
+{
+  "mode": "dryRun",
+  "recordKind": "lexiconEntry",
+  "recordId": "-AAAAAAAAAAAAAAAAAAAAAA",
+  "baseVerdict": "fresh",
+  "changeCount": 30,
+  "operationCount": 22,
+  "refusalCount": 3,
+  "operations": [],
+  "refusals": [],
+  "nextCursor": "cDA",
+  "changesByField": {
+    "items": [
+      {
+        "name": "gloss",
+        "count": 24
+      },
+      {
+        "name": "senseType",
+        "count": 6
+      }
+    ],
+    "omitted": 0
+  },
+  "operationsByKind": {
+    "items": [
+      {
+        "name": "lexical/lexSense/setGloss",
+        "count": 22
+      }
+    ],
+    "omitted": 0
+  },
+  "refusalsByCode": {
+    "items": [
+      {
+        "name": "record-import.field-uncovered",
+        "count": 3
+      }
+    ],
+    "omitted": 1
+  }
+}

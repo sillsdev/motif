@@ -6,8 +6,8 @@ namespace SIL.Motif.Worker.Jobs;
 
 /// <summary>
 /// Releases the Assessments, run directories and source copies of Trials a newer completed Trial of the same
-/// Proposal has replaced (ADR 0023). The latest Trial is never touched, so an un-applied Proposal keeps what its
-/// verdict, Apply and the gates read.
+/// Proposal has replaced, and the Trial evidence of closed Proposals (ADR 0023). The latest Trial of an open
+/// Proposal is never touched, so it keeps what its verdict, Apply and the gates read.
 /// </summary>
 internal static class SupersededTrialRetention
 {
@@ -25,16 +25,20 @@ internal static class SupersededTrialRetention
         ArgumentNullException.ThrowIfNull(lease);
         int removed;
         IReadOnlyList<string> invocations;
+        ClosedEvidenceEviction closed;
         using (var connection = database.OpenConnection())
         using (var transaction = connection.BeginTransaction())
         {
             removed = AssessmentRetention.SweepSupersededTrials(connection, transaction, lease, out invocations,
                 cancellationToken);
+            closed = ClosedProposalEvidence.Evict(connection, transaction, lease, []);
             transaction.Commit();
         }
+        if (closed.ExportKeys.Count > 0) ClosedProposalEvidence.SweepFiles(database, cancellationToken);
+        removed += closed.Assessments;
         if (removed == 0) return (0, 0);
         var cache = new StatsCacheStore(WorkspaceOwnership.Bootstrap(workerRoot), database.FullPath);
-        return (removed, cache.Reclaim(database, lease, invocations).Pruned);
+        return (removed, cache.Reclaim(database, lease, [.. invocations, .. closed.RemovedInvocations]).Pruned);
     }
 
     /// <summary>

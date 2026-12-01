@@ -25,7 +25,11 @@ public sealed record StorePruneRequest(string ProjectPath, long? ByteBudget = nu
 /// the surviving Assessments by the first reason that keeps them, and <c>RunDirectoriesKept</c> the project's run
 /// directories by reason. <c>SourcesRemoved</c>, <c>BaselinesRemoved</c>, <c>UserDataBytesRemoved</c>,
 /// <c>UserDataBytesKept</c> and <c>UserDataKept</c> describe the sweep of the per-user data folder that
-/// <c>store prune</c> runs afterwards (ADR 0023).
+/// <c>store prune</c> runs afterwards (ADR 0023). <c>ClosedProposalsEvicted</c> and <c>TrialJobsRemoved</c> count the closed
+/// Proposals whose Trial evidence was dropped and the Trial Jobs that went with it; <c>SidecarBytesRemoved</c> and
+/// <c>SidecarBytesKept</c> are the export, review-evidence and review-input files beside the store, and
+/// <c>SidecarOverBudget</c> says live evidence alone holds more than the sidecar target. <c>SchemaBackupsRemoved</c> counts
+/// the <c>.schemaN.bak</c> copies older upgrades left.
 /// </summary>
 public sealed record StorePruneResponse(int AssessmentsRemoved, long BytesBefore, long BytesAfter, bool CheckpointComplete,
     int InvocationDirectoriesRemoved = 0, int UnownedDirectoriesKept = 0, long UnownedBytesKept = 0,
@@ -33,7 +37,9 @@ public sealed record StorePruneResponse(int AssessmentsRemoved, long BytesBefore
     bool OverBudget = false, long ByteBudget = 0, long BytesInUse = 0,
     IReadOnlyDictionary<string, int>? AssessmentsKept = null, IReadOnlyDictionary<string, int>? RunDirectoriesKept = null,
     int SourcesRemoved = 0, int BaselinesRemoved = 0, long UserDataBytesRemoved = 0, long UserDataBytesKept = 0,
-    IReadOnlyDictionary<string, int>? UserDataKept = null);
+    IReadOnlyDictionary<string, int>? UserDataKept = null,
+    int ClosedProposalsEvicted = 0, int TrialJobsRemoved = 0, long SidecarBytesRemoved = 0, long SidecarBytesKept = 0,
+    bool SidecarOverBudget = false, int SchemaBackupsRemoved = 0, long SchemaBackupBytesRemoved = 0);
 
 /// <summary>Removes older unreferenced Assessments and reclaims their database pages.</summary>
 public static class StorePruneCommand
@@ -82,6 +88,7 @@ public static class StorePruneCommand
             int removed;
             IReadOnlyList<string> removedInvocations;
             IReadOnlyDictionary<string, int> kept;
+            ClosedEvidenceEviction closedEvicted;
             using (var transaction = connection.BeginTransaction())
             {
                 lease.EnsureHeld(connection, transaction);
@@ -95,10 +102,17 @@ public static class StorePruneCommand
                     cancellationToken, progress, byteBudget);
                 removed += AssessmentRetention.SweepSupersededTrials(connection, transaction, lease, out var supersededRuns);
                 removedInvocations = [.. removedInvocations, .. supersededRuns];
+                var closed = ClosedProposalEvidence.Evict(connection, transaction, lease, roots, fullPass: sweepUserData);
+                removed += closed.Assessments;
+                removedInvocations = [.. removedInvocations, .. closed.RemovedInvocations];
+                closedEvicted = closed;
                 ProposalDifferenceRetention.DropForClosedProposals(connection, transaction);
                 kept = AssessmentRetention.ExplainKept(connection, transaction, roots);
                 transaction.Commit();
             }
+            var sidecars = ClosedProposalEvidence.SweepFiles(database);
+            var schemaBackups = StoreBackupRetention.RemoveSchemaBackups(database.FullPath,
+                StoreBackups.BackupsRoot(database.FullPath, project), StoreBackups.PreUpgrade, MotifSchema.CurrentSchema);
             // A stopped sweep committed whole removals; the rest wait for the next prune, so skip the slow compaction.
             var stopped = cancellationToken.IsCancellationRequested;
             var root = managedRoot ?? RunnerOptions.ResolveRoot();
@@ -135,7 +149,9 @@ public static class StorePruneCommand
                 beforeCheckpoint && first && last && vacuumed, reclaimed.Pruned, reclaimed.UnownedCount,
                 reclaimed.UnownedBytes, reclaimed.SizeComplete, reclaimed.Parent, rewritten, inUse > byteBudget,
                 byteBudget, inUse, kept, reclaimed.Kept, swept?.SourcesRemoved ?? 0, swept?.BaselinesRemoved ?? 0,
-                swept?.BytesRemoved ?? 0, swept?.BytesKept ?? 0, swept?.Kept));
+                swept?.BytesRemoved ?? 0, swept?.BytesKept ?? 0, swept?.Kept, closedEvicted.Proposals, closedEvicted.Jobs,
+                sidecars.BytesRemoved, sidecars.BytesKept, sidecars.OverBudget, schemaBackups.Removed.Count,
+                schemaBackups.Bytes));
         }
         finally
         {

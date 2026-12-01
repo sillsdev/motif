@@ -125,6 +125,11 @@ public sealed record GdrShowResponse(GdrSummary Record, IReadOnlyList<GdrParagra
     public int Position { get; init; }
 }
 
+/// <summary>An object the Draft changes that a Grammar Guide section does not link.</summary>
+/// <param name="Id">The object's canonical id.</param>
+/// <param name="OperationKinds">The kinds of the Draft's operations on it, such as <c>lexicon/entry/set-lexeme-form</c>.</param>
+public sealed record GdrUnlinkedObject(string Id, IReadOnlyList<string> OperationKinds);
+
 /// <summary>What staging a Grammar Guide edit added to a Draft.</summary>
 /// <param name="DraftName">The Draft the edit is staged in.</param>
 /// <param name="Id">The section's canonical id.</param>
@@ -138,7 +143,44 @@ public sealed record GdrEditResponse(
 {
     /// <summary>The standard styles the Draft also creates; empty when the project had them all.</summary>
     public IReadOnlyList<string> StylesCreated { get; init; } = [];
+    /// <summary>
+    /// Set by <c>guide decide</c> only: the first objects the Draft changes when the section links none of them, so the
+    /// decision may be under the wrong heading; empty when the section links one, or the Draft changes no object. Capped at
+    /// <see cref="GdrUnlinkedObjects.Shown"/>; <see cref="UnlinkedProposalObjectCount"/> is the whole count.
+    /// </summary>
+    public IReadOnlyList<GdrUnlinkedObject> UnlinkedProposalObjects { get; init; } = [];
+    /// <summary>How many objects the Draft changes that the section does not link; zero unless it links none of them.</summary>
+    public int UnlinkedProposalObjectCount { get; init; }
 }
+
+/// <summary>The cap on the objects a <c>guide decide</c> response names.</summary>
+public static class GdrUnlinkedObjects
+{
+    public const int Shown = 10;
+}
+
+/// <summary>One decision of a batch as it is or would be written.</summary>
+/// <param name="Row">The line of the file it came from.</param>
+/// <param name="Abbreviation">The section's permanent <c>GDR-n</c> number.</param>
+/// <param name="Entry">The list item written under the section's Decisions heading.</param>
+/// <remarks>
+/// <see cref="UnlinkedProposalObjects"/> and <see cref="UnlinkedProposalObjectCount"/> are as on <see cref="GdrEditResponse"/>,
+/// for this row's section.
+/// </remarks>
+public sealed record GdrDecidedRow(int Row, string Abbreviation, string Entry)
+{
+    public IReadOnlyList<GdrUnlinkedObject> UnlinkedProposalObjects { get; init; } = [];
+    public int UnlinkedProposalObjectCount { get; init; }
+}
+
+/// <summary>What a batch of judgement calls staged, or, on a dry run, would stage.</summary>
+/// <param name="DraftName">The Draft they are staged in, or would be.</param>
+/// <param name="Staged">False on a dry run, which stages nothing.</param>
+/// <param name="Rows">Each row's result, in file order.</param>
+/// <param name="OperationCount">The Draft operations staged; zero on a dry run.</param>
+/// <param name="StylesCreated">The standard styles the Draft also creates; empty when the project had them all.</param>
+public sealed record GdrDecideBatchResponse(
+    string DraftName, bool Staged, IReadOnlyList<GdrDecidedRow> Rows, int OperationCount, IReadOnlyList<string> StylesCreated);
 
 /// <summary>What staging a new Grammar Guide item added to a Draft.</summary>
 /// <param name="DraftName">The Draft the item is staged in.</param>
@@ -155,5 +197,38 @@ public sealed record GdrAddResponse(
     int OperationCount, IReadOnlyList<string> Warnings)
 {
     /// <summary>The standard styles the Draft also creates; empty when the project had them all.</summary>
+    public IReadOnlyList<string> StylesCreated { get; init; } = [];
+}
+
+/// <summary>What staging a Grammar Guide section move added to a Draft.</summary>
+/// <param name="DraftName">The Draft the move is staged in.</param>
+/// <param name="Id">The section's canonical id, which the move keeps.</param>
+/// <param name="Abbreviation">The section's <c>GDR-n</c> number, which the move keeps.</param>
+/// <param name="ParentId">The canonical id of the parent it goes under, or null at the top of the list.</param>
+/// <param name="PreviousParentId">The canonical id of the parent it leaves, or null when it was at the top of the list.</param>
+/// <param name="OperationCount">The Draft operations staged for the move.</param>
+public sealed record GdrMoveResponse(
+    string DraftName, string Id, string Abbreviation, string? ParentId, string? PreviousParentId, int OperationCount);
+
+/// <summary>What refreshing one query block's saved table did.</summary>
+/// <param name="QueryId">The block's <c>id</c>.</param>
+/// <param name="Outcome"><c>saved</c> (staged), <c>unchanged</c> (the saved table already matches) or <c>skipped</c> (see <paramref name="Message"/>).</param>
+/// <param name="Message">Why a block was skipped, or the headline of what was saved.</param>
+/// <param name="RowsSaved">The rows in the table now; at most 10.</param>
+/// <param name="RowsInAll">The rows the query has in all; 0 when skipped.</param>
+public sealed record GdrRefreshedTable(string QueryId, string Outcome, string Message, int RowsSaved, long RowsInAll);
+
+/// <summary>One section's blocks as refreshed.</summary>
+public sealed record GdrRefreshedSection(string Id, string Abbreviation, IReadOnlyList<GdrRefreshedTable> Tables);
+
+/// <summary>What <c>guide refresh-tables</c> staged.</summary>
+/// <param name="DraftName">The Draft the tables are staged in; null when nothing was staged.</param>
+/// <param name="Sections">Each section with a query block, with its blocks.</param>
+/// <param name="OperationCount">The Draft operations staged.</param>
+/// <param name="Warnings">Findings that do not stop the refresh.</param>
+public sealed record GdrRefreshTablesResponse(
+    string? DraftName, IReadOnlyList<GdrRefreshedSection> Sections, int OperationCount, IReadOnlyList<string> Warnings)
+{
+    /// <summary>The FieldWorks standard styles the Draft also creates because the project lacks them.</summary>
     public IReadOnlyList<string> StylesCreated { get; init; } = [];
 }

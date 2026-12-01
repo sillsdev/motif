@@ -5,6 +5,22 @@ namespace SIL.Motif.Mcp;
 /// <summary>Builds the small JSON Schema objects a tool's input is declared with.</summary>
 internal static class Schema
 {
+    /// <summary>The snake_case argument name of a camelCase request or intent field: <c>analysisWs</c> is <c>analysis_ws</c>.</summary>
+    public static string Snake(string name) =>
+        System.Text.RegularExpressions.Regex.Replace(name, "(?<=[a-z0-9])([A-Z])", "_$1").ToLowerInvariant();
+
+    /// <summary>The camelCase request or intent field of a snake_case argument name: <c>analysis_ws</c> is <c>analysisWs</c>.</summary>
+    public static string Camel(string name) =>
+        System.Text.RegularExpressions.Regex.Replace(name, "_([a-z0-9])", match => match.Groups[1].Value.ToUpperInvariant());
+
+    /// <summary>A copy of <paramref name="arguments"/> with each top-level name in the camelCase a request or intent record reads.</summary>
+    public static JsonObject CamelKeys(JsonObject arguments)
+    {
+        var result = new JsonObject();
+        foreach (var (name, value) in arguments) result[Camel(name)] = value?.DeepClone();
+        return result;
+    }
+
     public static JsonObject Object(params (string Name, JsonObject Schema, bool Required)[] properties)
     {
         var props = new JsonObject();
@@ -54,11 +70,10 @@ internal static class Schema
         ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string" }, ["description"] = description,
     };
 
-    /// <summary>The <c>offset</c> and <c>all</c> properties that, with <c>limit</c>, page a long list.</summary>
+    /// <summary>The <c>cursor</c> property that, with <c>limit</c>, pages a long list.</summary>
     public static (string, JsonObject, bool)[] Paging() =>
     [
-        ("offset", Integer("How many rows to skip; a result that was cut names the offset of the next page as nextOffset.", 0, int.MaxValue), false),
-        ("all", Boolean("Return every row instead of one page; the page size is limit, or the default, without it."), false),
+        ("cursor", String("Opaque cursor from a previous response's nextCursor; omit for the first page."), false),
     ];
 
     /// <summary>The <c>detail</c> and <c>limit</c> properties every tool with a verbosity choice shares.</summary>

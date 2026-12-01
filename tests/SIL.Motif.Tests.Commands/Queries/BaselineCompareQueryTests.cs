@@ -65,7 +65,7 @@ public sealed class BaselineCompareQueryTests : IDisposable
 
         public List<string> Built { get; } = [];
 
-        public string Build(string grammarPath, IReadOnlyList<string> words, CancellationToken cancellationToken)
+        public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken)
         {
             var kind = File.ReadAllText(grammarPath);
             Built.Add(kind);
@@ -203,7 +203,7 @@ public sealed class BaselineCompareQueryTests : IDisposable
     {
         public string Identity { get; } = "failing-recording".PadRight(16, '0');
 
-        public string Build(string grammarPath, IReadOnlyList<string> words, CancellationToken cancellationToken)
+        public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken)
         {
             if (File.ReadAllText(grammarPath) == "missing") throw new RealizesIndexException("the baseline batch failed");
             var path = Path.Combine(Directory.CreateTempSubdirectory("recorded-compare").FullName, "analyses.jsonl");

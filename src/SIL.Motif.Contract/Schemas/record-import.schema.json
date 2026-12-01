@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "record-import.schema.json",
-  "description": "Record-file and record-folder import request and response, shared by the CLI import --file and --dir --json and the MCP motif_import_record tool. Null members are omitted. The serialized summary stays within 2048 bytes; the lists page.",
+  "description": "Record-file and record-folder import request and response, shared by the CLI import --file and --dir --json and the MCP motif_import_record tool. Null members are omitted. The first response is a counts-only summary within 2048 bytes; a request with a cursor or limit gets a page of whole entries within 32768 bytes.",
   "oneOf": [
     {
       "$ref": "#/$defs/Request"
@@ -30,9 +30,14 @@
           "type": "string",
           "minLength": 1
         },
-        "page": {
+        "cursor": {
+          "type": "string",
+          "minLength": 1
+        },
+        "limit": {
           "type": "integer",
-          "minimum": 1
+          "minimum": 1,
+          "maximum": 200
         },
         "strict": {
           "type": "boolean"
@@ -199,8 +204,7 @@
           "type": "string"
         },
         "reason": {
-          "type": "string",
-          "maxLength": 90
+          "type": "string"
         }
       }
     },
@@ -213,8 +217,6 @@
         "changeCount",
         "operationCount",
         "refusalCount",
-        "page",
-        "pageCount",
         "operations",
         "refusals"
       ],
@@ -251,24 +253,20 @@
           "type": "integer",
           "minimum": 0
         },
-        "page": {
-          "type": "integer",
-          "minimum": 1
-        },
-        "pageCount": {
-          "type": "integer",
-          "minimum": 1
+        "nextCursor": {
+          "type": "string",
+          "minLength": 1
         },
         "operations": {
           "type": "array",
-          "maxItems": 3,
+          "maxItems": 200,
           "items": {
             "$ref": "#/$defs/Operation"
           }
         },
         "refusals": {
           "type": "array",
-          "maxItems": 3,
+          "maxItems": 200,
           "items": {
             "$ref": "#/$defs/Refusal"
           }
@@ -281,7 +279,7 @@
         },
         "changes": {
           "type": "array",
-          "maxItems": 3,
+          "maxItems": 200,
           "items": {
             "$ref": "#/$defs/Change"
           }
@@ -295,6 +293,18 @@
           "items": {
             "$ref": "#/$defs/FileRow"
           }
+        },
+        "changesByField": {
+          "description": "Summary only: changes per field path.",
+          "$ref": "#/$defs/Tally"
+        },
+        "operationsByKind": {
+          "description": "Summary only: operations per kind.",
+          "$ref": "#/$defs/Tally"
+        },
+        "refusalsByCode": {
+          "description": "Summary only: refusals per code.",
+          "$ref": "#/$defs/Tally"
         }
       },
       "allOf": [
@@ -402,8 +412,7 @@
         "unchanged",
         "refused",
         "ignored",
-        "manifest",
-        "firstRefused"
+        "manifest"
       ],
       "properties": {
         "files": {
@@ -434,13 +443,6 @@
           "type": "string",
           "pattern": "^[0-9a-f]{64}$"
         },
-        "firstRefused": {
-          "type": "array",
-          "maxItems": 5,
-          "items": {
-            "$ref": "#/$defs/FileRow"
-          }
-        },
         "source": {
           "type": "string"
         },
@@ -449,6 +451,120 @@
         },
         "licence": {
           "type": "string"
+        },
+        "review": {
+          "$ref": "#/$defs/Review"
+        }
+      }
+    },
+    "Review": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "homographsRenumbered",
+        "backReferenced",
+        "batchEdges",
+        "firstHomographs",
+        "firstBackReferences"
+      ],
+      "properties": {
+        "homographsRenumbered": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "backReferenced": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "batchEdges": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "firstHomographs": {
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "entry",
+              "before",
+              "after"
+            ],
+            "properties": {
+              "entry": {
+                "type": "string"
+              },
+              "before": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "after": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        },
+        "firstBackReferences": {
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "entry",
+              "variants",
+              "complexForms"
+            ],
+            "properties": {
+              "entry": {
+                "type": "string"
+              },
+              "variants": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "complexForms": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    "Tally": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "items",
+        "omitted"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "count"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        "omitted": {
+          "type": "integer",
+          "minimum": 0
         }
       }
     }

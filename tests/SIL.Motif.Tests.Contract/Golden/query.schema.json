@@ -20,7 +20,8 @@
         "forms",
         "stems",
         "uses",
-        "objects"
+        "objects",
+        "wordforms"
       ],
       "description": "The source the rows come from."
     },
@@ -689,7 +690,7 @@
       },
       {
         "name": "variant-type",
-        "type": "text"
+        "type": "set"
       }
     ],
     "stems": [
@@ -863,6 +864,32 @@
       },
       {
         "name": "uses",
+        "type": "numeric"
+      }
+    ],
+    "wordforms": [
+      {
+        "name": "form",
+        "type": "text"
+      },
+      {
+        "name": "id",
+        "type": "text"
+      },
+      {
+        "name": "intended-form",
+        "type": "text"
+      },
+      {
+        "name": "note",
+        "type": "text"
+      },
+      {
+        "name": "spelling-status",
+        "type": "text"
+      },
+      {
+        "name": "tokens",
         "type": "numeric"
       }
     ]

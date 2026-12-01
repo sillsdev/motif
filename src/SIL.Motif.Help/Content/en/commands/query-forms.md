@@ -71,6 +71,22 @@ The JSON keeps the usual fields and adds `sides` (the usual `result.rows` repeat
 
 A side that was not read, is pending, or lacks the form is omitted from its row. A ready Proposal state also gives `trialId`. `mode` is `baseline`, `proposal` or `both`.
 
+## Variant entries by Variant Type
+
+A variant entry's FieldWorks Variant Types (Spelling Variant, Dialectal Variant, Free Variant) are the `variant-type` column of a `kind=variant` row when the query reads the Baseline (`--as-of baseline`, or a Guide `motif-query` block, which reads the Baseline itself). A variant with several types counts under each; one with none is `untyped`. `--examples 1000` is the most examples a group lists, so a type with more variants is cut there while its count stays exact:
+
+```powershell
+motif query forms --project "project.fwdata" --as-of baseline --where kind=variant --group variant-type --examples 1000 --json
+```
+
+## Wordforms and SpellingStatus
+
+`motif query wordforms` lists the wordforms of the Baseline, read from the project itself, so a mark made in FieldWorks counts. Columns: `form` (default vernacular writing system), `spelling-status` (`correct`, `incorrect` or `undecided`), `intended-form` and `note` (empty unless a mark made through [Decide an analysis](cmd:compose-edit-analysis-decision) recorded them), and `tokens`, its occurrences in the Texts. It takes selectors, `--group`, `--limit` and `--examples`. Ungrouped, it lists every matching wordform, and `--limit` keeps only the first n; `--examples` does not apply there. With `--group`, `--examples` is the number of example wordforms each group lists (up to 1000) and the group count stays exact. It works as a Guide `motif-query` block:
+
+```powershell
+motif query wordforms --project "project.fwdata" --where spelling-status=incorrect --json
+```
+
 ## Other sources
 
 | Source | One row per | Columns |

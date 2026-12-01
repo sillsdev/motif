@@ -77,8 +77,11 @@ public sealed class GdrScriptsRoundTripTests(PristineProjectFixture pristine) : 
         return path;
     }
 
-    // FieldWorks stores and shows text decomposed (NFD), so what comes back is the NFD of what went in.
+    // FieldWorks stores text decomposed (NFD), so what the project holds is the NFD of what went in.
     private static string D(string text) => text.Normalize(NormalizationForm.FormD);
+
+    // Motif shows text composed (NFC), as FieldWorks saves it, whichever form went in (ADR 0037).
+    private static string C(string text) => text.Normalize(NormalizationForm.FormC);
 
     private static void Same(string expected, string actual) =>
         Assert.True(expected == actual, "expected " + System.Text.Json.JsonSerializer.Serialize(expected) +
@@ -165,7 +168,7 @@ public sealed class GdrScriptsRoundTripTests(PristineProjectFixture pristine) : 
         Apply(path);
 
         // FieldWorks stores text decomposed, so it comes back as the NFD of what was written.
-        Same(D(markdown), await ShowAsync(path, "GDR-2"));
+        Same(C(markdown), await ShowAsync(path, "GDR-2"));
         var held = FromLcm(path, "GDR-2");
         Same(D(TamilTitle), held.Title);
         foreach (var conjunct in Conjuncts.Split(' '))
@@ -209,7 +212,7 @@ public sealed class GdrScriptsRoundTripTests(PristineProjectFixture pristine) : 
     }
 
     [Fact]
-    public async Task AnNfdFileRoundTripsByteExactWhileAnNfcFileComesBackDecomposed()
+    public async Task AnNfdFileIsHeldDecomposedAndShownComposed()
     {
         var path = Project();
         // Two-part Tamil vowel signs are the letters whose NFC and NFD forms differ.
@@ -224,7 +227,7 @@ public sealed class GdrScriptsRoundTripTests(PristineProjectFixture pristine) : 
         var held = FromLcm(path, "GDR-2");
         Same(nfd, held.Title);
         Same(nfd, held.Paragraphs.Single().Single().Split('|')[0]);
-        Same(markdown, await ShowAsync(path, "GDR-2"));
+        Same(C(markdown), await ShowAsync(path, "GDR-2"));
     }
 
     [Fact]
@@ -238,7 +241,7 @@ public sealed class GdrScriptsRoundTripTests(PristineProjectFixture pristine) : 
         await EditAsync(path, "GDR-2", markdown);
         Apply(path);
 
-        Same(D(markdown), await ShowAsync(path, "GDR-2"));
+        Same(C(markdown), await ShowAsync(path, "GDR-2"));
         var held = FromLcm(path, "GDR-2").Paragraphs;
         Assert.Equal(["مرحبا بالعالم|ar"], held[0]);
         Assert.Equal(["English |en", "كتاب|ar", " then |en", D("புத்தகம்") + "|ta", " and ASCII.|en"], held[1]);
@@ -264,7 +267,7 @@ public sealed class GdrScriptsRoundTripTests(PristineProjectFixture pristine) : 
         Assert.Equal(["Table Header", "Table Row", "Table Row"], held.Styles);
         Assert.Contains(D("புத்தகம்") + "|ta", held.Paragraphs[1]);
         Assert.Contains(D("வினைச்சொல்") + "|ta", held.Paragraphs[2]);
-        Same(D(markdown), await ShowAsync(path, "GDR-2"));
+        Same(C(markdown), await ShowAsync(path, "GDR-2"));
     }
 
     [Fact]
@@ -278,11 +281,48 @@ public sealed class GdrScriptsRoundTripTests(PristineProjectFixture pristine) : 
         await EditAsync(path, "GDR-2", markdown);
         Apply(path);
 
-        Same(D(markdown), await ShowAsync(path, "GDR-2"));
+        Same(C(markdown), await ShowAsync(path, "GDR-2"));
         var check = await CliProcess.RunAsync(_root, null, true, "guide", "check", "--project", path, "--json", "--autonomous");
         Assert.True(check.ExitCode == 0, check.Error + check.Output);
         Assert.DoesNotContain("fwmd.", check.Output, StringComparison.Ordinal);
         Assert.DoesNotContain("fwmd.", before.Output, StringComparison.Ordinal);
+    }
+
+    private string ProjectWithQueryBlock(string expect)
+    {
+        Directory.CreateDirectory(_root);
+        string path;
+        using (var cache = pristine.NewScratch())
+        {
+            SeededGdrs.Seed(cache);
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var record = SeededGdrs.Records(cache).PossibilitiesOS.Single(item => item.Abbreviation.get_String(cache.DefaultAnalWs).Text == "GDR-2");
+                record.DiscussionOA = cache.ServiceLocator.GetInstance<IStTextFactory>().Create();
+                foreach (var line in new[] { "```motif-query", "id: all", "title: All", "run: motif query forms", "expect: " + expect, "```" })
+                {
+                    var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
+                    record.DiscussionOA.ParagraphsOS.Add(paragraph);
+                    paragraph.Contents = TsStringUtils.MakeString(line, cache.DefaultAnalWs);
+                }
+            });
+            new FwDataProjectLoader().Save(cache);
+            path = cache.ProjectId.Path;
+        }
+        var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), _root);
+        Assert.True(captured.Succeeded, captured.Refusal?.Message);
+        return path;
+    }
+
+    [Fact]
+    public async Task GuideCheckExitsSevenWhenAQueryBlocksCountIsOutsideItsExpectAndZeroWhenItIsInside()
+    {
+        var failing = await CliProcess.RunAsync(_root, null, true, "guide", "check", "--project", ProjectWithQueryBlock(">=1000000"), "--json", "--autonomous");
+        Assert.True(failing.ExitCode == 7, failing.FailureDetails);
+        Assert.Contains("guide.query-count-mismatch", failing.Output, StringComparison.Ordinal);
+        var passing = await CliProcess.RunAsync(_root, null, true, "guide", "check", "--project", ProjectWithQueryBlock(">=0"), "--json", "--autonomous");
+        Assert.True(passing.ExitCode == 0, passing.FailureDetails);
+        Assert.DoesNotContain("guide.query-count-mismatch", passing.Output, StringComparison.Ordinal);
     }
 
     public void Dispose()

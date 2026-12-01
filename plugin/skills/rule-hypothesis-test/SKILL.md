@@ -8,44 +8,50 @@ description: >-
 
 # Rule hypothesis test
 
-A rule earns its place when its predictions beat chance on words nobody built it from. Chance is measured, not
-assumed: the same prediction is rerun with other letters, and the rule must clear every one of them. This is the
-smallest step of `grammar-discovery-loop`; that skill calls this one at its step 4.
+A rule earns its place when its predictions beat chance on words nobody built it from. Chance is measured: the
+same prediction is rerun with other letters, and the rule must clear every one of them. This is step 4 of
+`grammar-discovery-loop`. Counts come from `motif query`; the ledger records the result.
+
+## Known-language mode
+
+With a reference grammar, replace letter-swap controls with three inputs: a **citation** (grammar, page,
+statement), a **paradigm** the rule must generate, and **wrong-environment negatives** (check each against the
+corpus first; a negative can be a real word). The paradigm plus other predicted forms total at least 20, or the
+verdict is UNDECIDED at best. PASS means every cell is attested or cited, no negative is produced and the Trial
+shows 0 attested losses. Record it as in Completion, with the citation in `--command`.
 
 ## Inputs
 
-- The hypothesis record (statement, mechanism, falsifier; see `grammar-discovery-loop/references/hypothesis-record.md`).
-- **Held-out types**: whole NT books the discovery agents never read. Discovery types are the books mined.
+- The hypothesis record (`grammar-discovery-loop/references/hypothesis-record.md`).
+- **Held-out** and **discovery** word lists (`form<TAB>count`): whole NT books, mined or never read.
 - The stems the rule applies to, and the suffixes or contexts it fires in.
 
 ## Steps
 
-1. **Predict beyond the targets.** List the forms the rule generates for stems *other than* the ones that
-   suggested it. Done when at least 20 predicted forms exist, or the shortfall is recorded (the verdict is then
-   UNDECIDED at best).
-2. **Run the control test.** For a boundary change "stem-final X becomes Y before suffix S":
-   `python3 scripts/control_test.py --stems … --suffixes … --change X:Y --heldout … --discovery … --json`.
-   A hit is a predicted form attested in held-out and absent from discovery. The script reruns with 5 control
-   letters in place of Y (same class as Y, from the language's own letters; `--control-letters` overrides) and
-   prints rule hits, control hits, margin and a verdict. Exit code 0 PASS, 1 FAIL, 2 UNDECIDED. A rule that is not a
-   one-letter boundary change goes through the same count: write its predicted forms, write 5 controls that
-   change one thing (the letter, the environment, the suffix), and count held-out hits for each.
-3. **Add the Trial.** On a rig copy, run a Trial of the encoded rule: attested losses, new readings on words that
-   already parsed, work steps. Done when all three are reported; any attested loss is a FAIL until explained.
-4. **Read the margin** with [references/reading-results.md](references/reading-results.md) (thresholds, the
+1. **Predict beyond the targets.** List the forms the rule generates for stems other than the ones that
+   suggested it. Done when at least 20 exist, or the shortfall is recorded (UNDECIDED at best).
+2. **Count hits for the rule and each control.** A hit is a predicted form attested in held-out and absent from
+   discovery. Run the recipe in [references/count-hits.md](references/count-hits.md) once for the rule and once
+   for each of 5 control letters (same class as the target, from the language's own letters). A rule that is
+   not a one-letter change goes through the same count: 5 controls that change one thing each.
+3. **Add the Trial.** On a rig copy: `motif trial --project <p>.fwdata <proposalId> --words work.tsv --wait`, then
+   `motif proposal trial --project <p>.fwdata <proposalId> --detail failures`. Done when attested losses, new
+   readings on words that already parsed and work steps are reported; any attested loss is a FAIL until explained.
+4. **Read the margin** with [references/reading-results.md](references/reading-results.md) (thresholds,
    chance-match trap, minimum N), then write the verdict.
 
 ## Completion
 
 Exactly one verdict, with the numbers that produced it:
 
-- **PASS**: rule hits clear every control by the margin, Trial shows 0 attested losses.
-- **FAIL**: a control matches or beats the rule, or an attested loss stands. Record it; a failed rule attempt
-  is what permits a list for that shape.
-- **UNDECIDED**: below minimum N (20 attested hits) unless a control clearly beats the rule, or inside the margin. List the 5-10 word questions that would decide it
-  (word judgements and minimal pairs only; `grammar-discovery-loop` step 5 asks them).
+- **PASS**: rule hits at least 20 and at least twice the best control, Trial shows 0 attested losses.
+- **FAIL**: a control matches or beats the rule, or an attested loss stands. A failed rule attempt is what
+  permits a list for that shape.
+- **UNDECIDED**: under 20 attested hits unless a control clearly beats the rule, or inside the margin. List the
+  5-10 word questions that would decide it (`grammar-discovery-loop` step 5).
 
-Record the verdict before encoding anything: `python3 scripts/control_test.py … --json > control.json`, then
-`motif hypothesis test <H-n> --project <fwdata> --file control.json --command "<the script command>"` (add
-`trial_attested_losses`, `trial_new_readings` and `trial_work_steps` to the JSON from the Trial). The ledger refuses a PASS with
-fewer than 20 predicted forms or any attested loss.
+Record the verdict before encoding anything: write `control.json` as shown in
+[references/count-hits.md](references/count-hits.md), then
+`motif hypothesis test <H-n> --project <p>.fwdata --file control.json --command "<the queries you ran>"`.
+Refused with a PASS verdict: the ledger needs 20 predicted forms and `trial_attested_losses` of 0; record the
+numbers as UNDECIDED or FAIL, or fix the missing field and run it again.

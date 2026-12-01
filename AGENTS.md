@@ -267,6 +267,10 @@ For PR review, PR copy, review-comment responses, or Jira bug work, read
 they do not replace Motif's Proposal, Dry Run, or Assessment contracts.
 A known flake is quarantined when its issue is filed: `[Trait("Quarantine", "#NNN")]` (see the development workflow).
 
+Before you add, change, rename or remove a CLI verb, MCP tool, option or output shape, read
+[`agent-api-design`](.claude/skills/agent-api-design/SKILL.md): first check the call log (what are agents
+actually calling, and is that what was expected?), keep skills and Help in the same PR, no migrations, no legacy.
+
 **Landing:** before you enqueue, requeue or cancel anything in the merge queue, read
 [Landing through the merge queue](docs/development-workflow.md#landing-through-the-merge-queue). It holds the
 owner's standing orders, including that a Windows-only failure does not stop merging.
@@ -371,8 +375,10 @@ Help page at `src/SIL.Motif.Help/Content/en/commands/<slug>.md`. `HelpCatalogTes
 fails the suite when a Released command lacks any of them, so adding or promoting a command means writing them.
 Glossary terms live the same way in `terms.json` and `terms/`; the Guide lives in `src/SIL.Motif.Help/Content/en/guide/`.
 `./build.ps1` ends by running the built CLI's `help --all --json` in off mode and comparing it with
-the golden folder `tests/SIL.Motif.Tests.Cli/Golden/help/` (`_envelope.json` plus one `<kind>/<code>.json` file per Help entry, so concurrent branches touch different files), so a Help edit that leaves the golden stale fails the build in
+the golden folder `tests/SIL.Motif.Tests.Cli/Golden/help/` (`_envelope.json` plus, per Help entry, `<kind>/<code>.json` without its page and the page itself as raw Markdown in `<kind>/<code>.help.md`, so concurrent branches touch different files and different paragraphs of one page merge), so a Help edit that leaves the golden stale fails the build in
 seconds; after an intended edit, run `pwsh ./tools/Update-HelpGolden.ps1 -Configuration <Configuration>` and commit the diff. The xunit test `OffModeHelpAndReleasedCatalogMatchCurrentGolden` is the slower backstop for the same comparison.
+The MCP tool-list golden is one file per tool per profile, `tests/SIL.Motif.Tests.Mcp/Golden/tools/<profile>/<tool>.json`, plus `_index.json` naming the profile's tools in server order;
+after an intended tool or schema change run the Mcp tests with `MOTIF_UPDATE_GOLDEN=1` to rewrite it. Keep the entries of `commands.json` sorted by command name (`CommandsJsonKeepsItsEntriesSortedByOrdinalCommandName` fails otherwise).
 
 Help pages and Guide pages are plain CommonMark read by three readers — `motif help`, the window and the site —
 so they carry no front matter, MDX or HTML. Cross-links name codes, not URLs: `[text](cmd:assess)`,
@@ -426,7 +432,11 @@ site step and uploads bin/Release/media.
 13. Every LibLCM model member must be classified by a generated coverage inventory. Unclassified
     model changes fail CI.
 14. Semantic snapshots must follow LibLCM normalization conventions, including NFD for plain
-    Unicode and NFSC for rich strings.
+    Unicode and NFSC for rich strings. Text is NFD inside Motif (matching, keys, the parser, as in FieldWorks'
+    `ParserWorker`) and NFC at every boundary a person or agent sees (JSON, files Motif writes, display, as
+    FieldWorks saves `.fwdata`); input in either form is accepted and normalized before comparison. The one
+    output step is `OutputText` (`ProjectionJson`, `ReviewJson` and the CLI writer use it); never write a word
+    to a person or agent without it, and never change an internal key to NFC.
 15. The runner is storage-agnostic. Do not add Git, database, review, permission, or hosting logic.
 16. Do not vendor or submodule LibLCM. Use pinned packages with a documented local-package override.
 17. **Every ADR opens with one or two sentences a non-specialist can read**,

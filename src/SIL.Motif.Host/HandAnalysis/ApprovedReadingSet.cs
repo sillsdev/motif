@@ -30,27 +30,22 @@ public static class ApprovedUnsignedCause
 /// The human-approved analyses of one project state, matched on the sense-free Reading identity.
 /// </summary>
 /// <remarks>
-/// Approval is FieldWorks' own: <c>IWfiWordform.HumanApprovedAnalyses</c>, the analyses whose evaluation by the
-/// default user agent approves (liblcm <c>WfiWordform.AnalysesWithHumanEvaluation</c> and
-/// <c>WfiAnalysis.GetAgentOpinion</c>). <c>AnalysisGuessServices.IsHumanApproved</c> accepts any agent flagged human;
-/// an analysis approved only that way is not counted as approved and is reported in
-/// <see cref="SkippedOtherHumanAgentApprovals"/>. A parser reading cannot choose a sense, so approvals are found by
+/// An analysis is approved when an evaluation by the default user agent or by any other agent flagged human approves it,
+/// as <c>AnalysisGuessServices.IsHumanApproved</c> decides, so a project with several analysts reads every analyst's
+/// approvals. <c>IWfiWordform.HumanApprovedAnalyses</c> alone would see only the default user agent's. A parser reading
+/// cannot choose a sense, so approvals are found by
 /// <see cref="ReadingSignature.SenseFree"/> and kept by <see cref="ReadingSignature.ApprovalKept"/>.
 /// </remarks>
 public sealed class ApprovedReadingSet
 {
-    private const int SampleIds = 20;
     private readonly ILookup<string, ApprovedAnalysisFact> _bySenseFree;
     private readonly ILookup<Guid, ApprovedAnalysisFact> _byWordform;
     private readonly ILookup<Guid, ApprovedAnalysisFact> _byAnalysis;
 
-    private ApprovedReadingSet(ImmutableArray<ApprovedAnalysisFact> analyses, int wordforms, int skipped,
-        ImmutableArray<Guid> skippedSample)
+    private ApprovedReadingSet(ImmutableArray<ApprovedAnalysisFact> analyses, int wordforms)
     {
         Analyses = analyses;
         WordformCount = wordforms;
-        SkippedOtherHumanAgentApprovals = skipped;
-        SkippedSample = skippedSample;
         _byWordform = analyses.ToLookup(fact => fact.WordformId);
         _byAnalysis = analyses.ToLookup(fact => fact.AnalysisId);
         _bySenseFree = analyses.Where(fact => fact.Signature is not null)
@@ -61,12 +56,6 @@ public sealed class ApprovedReadingSet
     public ImmutableArray<ApprovedAnalysisFact> Analyses { get; }
 
     public int WordformCount { get; }
-
-    /// <summary>Analyses approved by another human agent but not by the default user agent; not counted as approved.</summary>
-    public int SkippedOtherHumanAgentApprovals { get; }
-
-    /// <summary>A bounded sample of the skipped analyses' ids.</summary>
-    public ImmutableArray<Guid> SkippedSample { get; }
 
     public int SignedCount => Analyses.Count(fact => fact.Signature is not null);
 
@@ -87,16 +76,15 @@ public sealed class ApprovedReadingSet
         foreach (var fact in Analyses)
             text.Append(fact.AnalysisId).Append('|').Append(fact.WordformId).Append('|')
                 .Append(fact.Signature?.Id ?? "-").Append('\n');
-        text.Append("skipped:").Append(SkippedOtherHumanAgentApprovals);
         return "sha256:" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())));
     }
 
     /// <summary>Builds a set from facts already read, for callers that hold the facts but not the open project.</summary>
-    public static ApprovedReadingSet From(IEnumerable<ApprovedAnalysisFact> analyses, int skippedOtherHumanAgentApprovals = 0)
+    public static ApprovedReadingSet From(IEnumerable<ApprovedAnalysisFact> analyses)
     {
         ArgumentNullException.ThrowIfNull(analyses);
         var facts = analyses.OrderBy(fact => fact.AnalysisId).ToImmutableArray();
-        return new(facts, facts.Select(fact => fact.WordformId).Distinct().Count(), skippedOtherHumanAgentApprovals, []);
+        return new(facts, facts.Select(fact => fact.WordformId).Distinct().Count());
     }
 
     /// <summary>Reads the approvals from an open project without changing it.</summary>
@@ -105,35 +93,35 @@ public sealed class ApprovedReadingSet
         ArgumentNullException.ThrowIfNull(cache);
         var userAgent = cache.LangProject.DefaultUserAgent;
         var facts = ImmutableArray.CreateBuilder<ApprovedAnalysisFact>();
-        var skipped = ImmutableArray.CreateBuilder<Guid>();
-        var skippedCount = 0;
         var wordforms = 0;
         foreach (var wordform in cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances())
         {
             ct.ThrowIfCancellationRequested();
             wordforms++;
             var forms = Forms(cache, wordform);
-            var approved = wordform.HumanApprovedAnalyses.ToHashSet();
-            foreach (var analysis in approved)
+            foreach (var analysis in wordform.AnalysesOC)
             {
-                var evaluation = analysis.EvaluationsRC.First(item => item.Owner == userAgent);
+                var evaluation = HumanApproval(analysis, userAgent);
+                if (evaluation is null) continue;
                 var signature = ReadingSignatureReader.Read(analysis);
                 var cause = signature is not null ? null
                     : analysis.MorphBundlesOS.Count == 0 ? ApprovedUnsignedCause.NoMorphBundles
                     : ApprovedUnsignedCause.UnverifiedBundle;
-                facts.Add(new(analysis.Guid, wordform.Guid, evaluation.Guid, userAgent.Guid, Bundles(analysis), signature, cause, forms));
-            }
-
-            foreach (var analysis in wordform.AnalysesOC.Where(item => !approved.Contains(item) &&
-                         item.EvaluationsRC.Any(evaluation => evaluation.Approves && evaluation.Owner is ICmAgent { Human: true } agent &&
-                                                              agent != userAgent)))
-            {
-                skippedCount++;
-                if (skipped.Count < SampleIds) skipped.Add(analysis.Guid);
+                facts.Add(new(analysis.Guid, wordform.Guid, evaluation.Guid, evaluation.Owner.Guid,
+                    Bundles(analysis), signature, cause, forms));
             }
         }
 
-        return new([.. facts.OrderBy(fact => fact.AnalysisId)], wordforms, skippedCount, skipped.ToImmutable());
+        return new([.. facts.OrderBy(fact => fact.AnalysisId)], wordforms);
+    }
+
+    // The default user agent's own opinion decides when it has one.
+    private static ICmAgentEvaluation? HumanApproval(IWfiAnalysis analysis, ICmAgent userAgent)
+    {
+        var own = analysis.EvaluationsRC.FirstOrDefault(item => item.Owner == userAgent);
+        if (own is not null) return own.Approves ? own : null;
+        return analysis.EvaluationsRC.Where(item => item.Approves && item.Owner is ICmAgent { Human: true })
+            .OrderBy(item => item.Guid).FirstOrDefault();
     }
 
     private static ImmutableDictionary<string, string> Forms(LcmCache cache, IWfiWordform wordform)

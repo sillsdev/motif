@@ -286,7 +286,7 @@ public static class HelpCommand
     {
         output.WriteLine("Start the MCP server");
         output.WriteLine("Starts Motif's MCP server over standard input and output for an assistant connection.");
-        output.WriteLine("Usage: motif mcp [--profile <file | shipped name>] [--activity-log <file.jsonl>]");
+        output.WriteLine("Usage: motif mcp [--profile <file | shipped name>]");
         output.WriteLine("Advanced AI mode is read when the server starts.");
         output.WriteLine("Read the current mode with 'motif settings advanced-ai'; use 'on' or 'off' to change it.");
         output.WriteLine("Expanded help: motif help mcp --full");
@@ -363,10 +363,12 @@ public static class HelpCommand
         output.WriteLine("stages it (add --draft <name> to ship it with a rule's Draft; check it with 'guide show <GDR-n> --as-of <name>').");
         output.WriteLine("Record a judgement call, \"A or B, I am choosing A, because ...\", with 'guide decide <GDR-n> --choosing A --over B --because <reason>';");
         output.WriteLine("each part is one line of inline Markdown, so a form is written [form]{.v} (escape a literal [ * _ ` < or \\ as \\[ \\* \\_ \\` \\< \\\\), and a heading, list or fence is refused.");
+        output.WriteLine("'guide move <GDR-n> [--parent <GDR-n>] [--after <GDR-n> | --before <GDR-n>]' moves a section with its subtree and keeps its number and id.");
         output.WriteLine("Only existing sections can be edited; 'guide add --title <text> [--parent <GDR-n>] [--after <GDR-n>] [--from-file <body.md>]' stages a new one.");
         output.WriteLine("'guide edit' and 'guide add' need Advanced AI mode ('motif settings advanced-ai on'); 'guide show' is a read and needs none; 'guide decide' needs --autonomous.");
         output.WriteLine("First time on a project: 'guide add --title <text>' (creates the list), apply the pending changes, 'baseline capture --project <fwdata>',");
         output.WriteLine("then 'guide check'. Guide reads show nothing until a Baseline is captured. The id of each new section is in the 'guide add --json' answer.");
+        output.WriteLine("A query block's saved table (a caption and at most ten rows, shown in FieldWorks) is written only by 'guide refresh-tables [<GDR-n>]' (Advanced AI); 'guide edit' keeps it as it is.");
         output.WriteLine("When the Draft already holds an edit of a section, start from 'guide show <GDR-n> --as-of <name> --format fw-md'.");
         output.WriteLine();
         output.WriteLine("Gate rule: Autonomous Apply needs a green Trial gate, except for a Proposal whose every operation edits a Grammar Guide");
@@ -415,6 +417,9 @@ public static class HelpCommand
 
     private static IReadOnlyList<string> UsageLines(string commandName)
     {
+        // A composer staged by another CLI command shows that command's usage: there is one CLI route.
+        if (SIL.Motif.Commands.ProposalCommands.ComposerDescriptors.SingleOrDefault(composer => composer.Verb == commandName)?.CliRoute is { } route)
+            return UsageLines(route);
         var exact = CliVerbCatalog.All.Where(verb => verb.CommandName == commandName).ToArray();
         var source = exact.Where(verb => verb.UsageLines.Count > 0).ToArray();
         if (source.Length == 0)

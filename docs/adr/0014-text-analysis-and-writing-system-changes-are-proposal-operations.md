@@ -52,6 +52,19 @@ The effect field is `writingSystems/langProject/characterClass`. Before/after va
 `get_IsWordForming`; do not infer it from the list alone. The before value binds the footprint and different
 writing-system state refuses Apply.
 
+Two sibling kinds change the vernacular list, both targeting the project root.
+`writingSystems/langProject/addVernacular` has the closed `after` `{ "ws": tag, "name": text? }`; it lists the writing
+system last among the current vernacular writing systems, creating its definition when the project lacks it, and leaves
+one already listed where it is. `name` names only a definition the operation creates; a different `name` for an existing
+writing system refuses rather than renaming it. Its slot is `(project, writingSystems/langProject/vernacular, "<ws>")`,
+its effect value `absent`, `listed` or `current@<index>`. `writingSystems/langProject/setDefaultVernacular` has `after`
+`{ "ws": tag }`; the writing system must already be a current vernacular one, and it moves to the front with the rest in
+their order. Its slot is `(project, writingSystems/langProject/defaultVernacular, "")` and its effect value is the first
+tag. FieldWorks does the same two things in Writing Systems (Add, Move Up). The composers are
+`compose-add-vernacular-writing-system` and `compose-set-default-vernacular`.
+
+Per ADR 0037 this follows FieldWorks' Writing Systems dialog (Add, Move Up).
+
 ### D4. Retokenize only paragraphs affected by an effective class change
 
 Inside the same Proposal unit of work, force-parse each paragraph with a run in the changed writing system that

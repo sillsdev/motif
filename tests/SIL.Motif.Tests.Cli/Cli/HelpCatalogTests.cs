@@ -127,6 +127,7 @@ public sealed class HelpCatalogTests
         ["compose-delete-phonological-rule"] = "removes an existing rule, a clean-up rather than a new encoding",
         ["compose-delete-exception-feature"] = "removes an unused exception feature, a clean-up rather than a grammar rule",
         ["compose-delete-environment"] = "removes an unused environment, a sound-inventory clean-up rather than a grammar rule",
+        ["compose-delete-inflection-class"] = "removes an unused inflection class, a clean-up rather than a grammar rule",
         ["compose-delete-natural-class"] = "removes an unused natural class, a sound-inventory clean-up rather than a grammar rule",
         ["compose-delete-text-segment-note"] = "removes a Note of a text segment, a text clean-up rather than a grammar rule",
         ["compose-move-example"] = "moves an example sentence to another sense, a lexical clean-up rather than a grammar rule",
@@ -140,7 +141,6 @@ public sealed class HelpCatalogTests
         ["compose-strip-variant-senses"] = "repairs existing variant entries rather than encoding a grammar rule",
         ["compose-author-variant-entry"] = "creates a variant entry rather than encoding a grammar rule",
         ["compose-merge-lexical-entries"] = "merges two entries into one, a lexical clean-up rather than a grammar rule",
-        ["compose-record-parsimony-disposition"] = "records a review decision about a Parsimony finding",
         ["compose-record-source-validated-decision"] = "records a decision a program made from cited sources, not a grammar rule",
         ["compose-add-source"] = "edits the project's Motif Sources list, not a grammar rule",
         ["compose-set-source-name"] = "edits the project's Motif Sources list, not a grammar rule",
@@ -187,6 +187,13 @@ public sealed class HelpCatalogTests
     {
         foreach (var composer in SIL.Motif.Commands.ProposalCommands.ComposerDescriptors)
         {
+            if (composer.CliRoute is { } route)
+            {
+                // One CLI route: the composer has no verb of its own and its Help shows the route's usage.
+                Assert.DoesNotContain(CliVerbCatalog.All, descriptor => descriptor.CommandName == composer.Verb);
+                Assert.Contains(CliVerbCatalog.All, descriptor => descriptor.CommandName == route);
+                continue;
+            }
             var verb = Assert.Single(CliVerbCatalog.All, descriptor => descriptor.CommandName == composer.Verb);
             Assert.StartsWith(composer.Verb + " --draft <name> --project <fwdata> --intent '<closed intent JSON>'",
                 Assert.Single(verb.UsageLines), StringComparison.Ordinal);
@@ -249,7 +256,7 @@ public sealed class HelpCatalogTests
                  {
                      "parsimony", "parsimony --wait", "parsimony show", "parsimony latest", "parsimony record-types",
                      "parsimony dispose", "parsimony revise", "parsimony retract",
-                     "compose-record-parsimony-disposition", "retire-allomorph",
+                     "retire-allomorph",
                      "retire-redundant-zero-affix",
                      "compose-author-phonological-rule",
                      "compose-author-affix-slot",
@@ -588,5 +595,16 @@ public sealed class HelpCatalogTests
             Assert.True(current > previous, $"The Help page is missing or misorders `{path}`.");
             previous = current;
         }
+    }
+
+    [Fact]
+    public void CommandsJsonKeepsItsEntriesSortedByOrdinalCommandName()
+    {
+        var repositoryRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", ".."));
+        var path = Path.Combine(repositoryRoot, "src", "SIL.Motif.Help", "Content", "en", "commands.json");
+        using var document = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
+        var names = document.RootElement.EnumerateObject().Select(property => property.Name).ToList();
+
+        Assert.Equal(names.Order(StringComparer.Ordinal), names);
     }
 }

@@ -13,7 +13,6 @@ namespace SIL.Motif.Mcp;
 internal static class TrialReviewTools
 {
     internal static readonly JsonObject OutputSchema = CreateOutputSchema();
-    internal static readonly JsonObject DifferenceSchema = CreateDifferenceSchema();
 
     private static readonly (string Member, string Name)[] ReadFields =
     [
@@ -33,7 +32,6 @@ internal static class TrialReviewTools
         (nameof(ReviewReadRequest.Side), "side"),
         (nameof(ReviewReadRequest.Cursor), "cursor"),
         (nameof(ReviewReadRequest.Limit), "limit"),
-        (nameof(ReviewReadRequest.Page), "page"),
     ];
 
     internal static IEnumerable<KeyValuePair<string, string?>> ReadFieldNames =>
@@ -46,17 +44,13 @@ internal static class TrialReviewTools
         var limit = fields.Single(field => field.Name == "limit").Schema;
         limit["minimum"] = ReviewReadRequest.MinimumPageSize;
         limit["maximum"] = ReviewReadRequest.MaximumPageSize;
-        var page = fields.Single(field => field.Name == "page").Schema;
-        page["description"] = "Page of the retirement signature rows of a saved report, filled to a byte bound. Default 1; see losses.retirementAttestation.pageCount.";
-        page["minimum"] = 1;
-        page["maximum"] = 1000000;
         return fields;
     }
 
     internal static bool HasReadSelectors(ToolArgs args) =>
         args.Has("latest") || args.Has("section") || args.Has("set") || args.Has("outcome") ||
         args.Has("flag") || args.Has("filter") || args.Has("word") || args.Has("case") || args.Has("trace") ||
-        args.Has("side") || args.Has("cursor") || args.Has("limit") || args.Has("page") || args.Optional("detail") is not (null or "summary");
+        args.Has("side") || args.Has("cursor") || args.Has("limit") || args.Optional("detail") is not (null or "summary");
 
     internal static ToolOutcome Read(ServerContext context, string proposal, ToolArgs args)
     {
@@ -97,7 +91,7 @@ internal static class TrialReviewTools
 
     private static ToolOutcome? ValidateInputs(ToolArgs args, bool refresh)
     {
-        if (args.Has("words") || args.Has("wordsFile") || args.Has("negative_words") ||
+        if (args.Has("words") || args.Has("words_file") || args.Has("negative_words") ||
             args.Has("review_sets") || args.Has("expect_loss") || args.Has("wait_seconds") || args.Has("wait_terminal"))
             return ToolOutcome.Refused("tool.invalid-argument", FailureReason.InvalidArgument, "Stored report reads cannot supply Trial inputs.");
         var job = args.Optional("job");
@@ -130,7 +124,7 @@ internal static class TrialReviewTools
             args.Optional("job"), args.Optional("report"), detail, args.Optional("section"), args.Optional("set"),
             Outcome: args.Optional("outcome"), Flag: flag, Filter: args.Optional("filter"), Word: args.Optional("word"),
             Case: args.Optional("case"), Trace: args.Flag("trace"), Side: side, Cursor: args.Optional("cursor"),
-            Limit: args.OptionalInt("limit"), Page: args.OptionalInt("page"), Latest: args.Flag("latest")));
+            Limit: args.OptionalInt("limit"), Latest: args.Flag("latest")));
     }
 
     internal static ToolOutcome ReadJob(ServerContext context, string proposal, string job)
@@ -140,34 +134,8 @@ internal static class TrialReviewTools
             : ToolOutcome.Refused(outcome.Refusal!);
     }
 
-    internal static ToolOutcome Difference(ServerContext context, ToolArgs args)
-    {
-        if (!args.Has("report"))
-        {
-            if (new[] { "proposal", "section", "set", "outcome", "flag", "filter", "word", "case", "side", "trace", "cursor" }.Any(args.Has))
-                return ToolOutcome.Refused("tool.invalid-argument", FailureReason.InvalidArgument, "Legacy Difference and report selectors are exclusive.");
-            return TrialResults.Read(context, args);
-        }
-        if (args.Has("difference") || args.Has("category") || args.Has("offset"))
-            return ToolOutcome.Refused("tool.invalid-argument", FailureReason.InvalidArgument, "Report and legacy Difference selectors are exclusive.");
-        return Read(context, args.Required("proposal"), args);
-    }
-
-    private static JsonObject CreateDifferenceSchema()
-    {
-        var schema = OutputSchema.DeepClone().AsObject();
-        var success = schema["oneOf"]![0]!.AsObject();
-        success["properties"]!["result"] = new JsonObject { ["oneOf"] = new JsonArray(
-            new JsonObject { ["$ref"] = "#/$defs/TrialReviewResult" },
-            new JsonObject { ["type"] = "object", ["required"] = new JsonArray("difference", "category", "total", "offset", "returned", "nextOffset", "items"),
-                ["properties"] = new JsonObject { ["difference"] = new JsonObject { ["type"] = "string" },
-                    ["category"] = new JsonObject { ["type"] = "string" }, ["total"] = new JsonObject { ["type"] = "integer" },
-                    ["offset"] = new JsonObject { ["type"] = "integer" }, ["returned"] = new JsonObject { ["type"] = "integer" },
-                    ["nextOffset"] = new JsonObject { ["type"] = new JsonArray("integer", "null") },
-                    ["items"] = new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "object" } } },
-                ["additionalProperties"] = false }) };
-        return schema;
-    }
+    internal static ToolOutcome Difference(ServerContext context, ToolArgs args) =>
+        Read(context, args.Required("proposal"), args);
 
     private static JsonObject CreateOutputSchema()
     {

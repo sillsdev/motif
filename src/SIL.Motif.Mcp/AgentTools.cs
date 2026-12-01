@@ -28,7 +28,7 @@ internal static class AgentTools
 {
     /// <summary>What the source-validated produce tool calls; a test replaces it to see the reference passed.</summary>
     internal static Func<ProposalDifferenceProduceRequest, string, CommandOutcome<ProposalDifferenceResponse>>
-        ProduceSourceValidatedDifference { get; set; } = ProposalDifferenceCommands.Produce;
+        ProduceDifference { get; set; } = ProposalDifferenceCommands.Produce;
 
     private static readonly (string, JsonObject, bool)[] NoArguments = [];
     private static readonly string[] BatchComposerVerbs =
@@ -138,7 +138,7 @@ internal static class AgentTools
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(WarningsCommand.Warnings(
                 new WarningsRequest(c.ProjectPath, a.Optional("kind"), a.Flag("left_out")))
-                .Map(warnings => a.Page(warnings, warnings.Window))))) { Requests = [typeof(WarningsRequest)] },
+                .Map(warnings => a.Page(warnings.Window))))) { Requests = [typeof(WarningsRequest)] },
 
         new("motif_check_grammar",
             string.Empty,
@@ -149,7 +149,7 @@ internal static class AgentTools
             true,
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(GrammarCheckQuery.Query(new GrammarCheckRequest(c.ProjectPath), ct)
-                .Map(check => a.Page(check, check.Window))))) { Requests = [typeof(GrammarCheckRequest)] },
+                .Map(check => a.Page(check.Window))))) { Requests = [typeof(GrammarCheckRequest)] },
 
         // Read
         new("motif_grammar",
@@ -161,7 +161,7 @@ internal static class AgentTools
                 ("query", Schema.String("Only objects whose name or abbreviation contains this text."), false),
                 ("exact", Schema.String("Only objects whose name or abbreviation equals this text, ignoring case."), false),
                 ("id", Schema.String("Only the object with this canonical id."), false),
-                ("offset", Schema.Integer("Items to skip; a result's nextOffset is the value for the next page.", 0, 100000), false),
+                ("cursor", Schema.String("Opaque cursor from a previous response's nextCursor; omit for the first page."), false),
                 ("at", Schema.String("What to read: 'baseline' (default) for the current Baseline, or a Proposal id for the grammar its latest Trial ran against, with the Proposal's edits applied. " +
                     "The result returns at, and for a Proposal also atLabel: the Trial's copy of the grammar, not the Baseline."), false),
                 ..Schema.Verbosity()]),
@@ -177,13 +177,13 @@ internal static class AgentTools
             Schema.Object([("query", Schema.String("Text the headword, a gloss or a form contains."), false),
                 ("exact", Schema.String("Only entries whose headword or a form equals this text, ignoring case; " +
                     "a bare 'zi' also finds the affix 'zi-' and exactNote says so, while 'zi-' finds only that prefix."), false),
-                ("morphType", Schema.StringArray("Only entries of these morph types, such as 'stem', 'root', 'prefix' or 'suffix'."), false),
+                ("morph_type", Schema.StringArray("Only entries of these morph types, such as 'stem', 'root', 'prefix' or 'suffix'."), false),
                 ("affix", Schema.Boolean("True keeps affix entries (prefix, suffix, infix, circumfix and the like); false keeps the rest."), false),
                 ("category", Schema.String("Only entries with an analysis in this category, by exact name or id."), false),
                 ("headword", Schema.String("Only entries whose headword starts with this text."), false),
-                ("headwordContains", Schema.String("Only entries whose headword contains this text."), false),
-                ("hasGloss", Schema.Boolean("True keeps entries with a gloss; false keeps those without one."), false),
-                ("offset", Schema.Integer("Entries to skip; a result's nextOffset is the value for the next page.", 0, 100000), false),
+                ("headword_contains", Schema.String("Only entries whose headword contains this text."), false),
+                ("has_gloss", Schema.Boolean("True keeps entries with a gloss; false keeps those without one."), false),
+                ("cursor", Schema.String("Opaque cursor from a previous response's nextCursor; omit for the first page."), false),
                 ("at", Schema.String("What to read: 'baseline' (default) for the current Baseline, or a Proposal id for the grammar its latest Trial ran against, with the Proposal's edits applied. " +
                     "The result returns at, and for a Proposal also atLabel: the Trial's copy of the grammar, not the Baseline."), false),
                 ..Schema.Verbosity()]),
@@ -228,7 +228,7 @@ internal static class AgentTools
                 ("detail", Schema.String("Return the summary or a page of Passages.", "summary", "passages"), false),
                 ("limit", Schema.Integer("Maximum Passage rows in a page; default 50.", 1, 200), false),
                 ("cursor", Schema.String("Continuation from the same Progress revision and scope."), false),
-                ("sinceRevision", Schema.String("Optional changed-reading checkpoint."), false)),
+                ("since_revision", Schema.String("Optional changed-reading checkpoint."), false)),
             true, true, false, true,
             (c, a, ct) => Task.FromResult(ReadProgress(c.ProjectPath, a)))
             { Requests = [typeof(ProgressRequest)], OutputSchema = ProgressToolSchema.Output },
@@ -276,8 +276,10 @@ internal static class AgentTools
             Schema.Object([("file", Schema.String("Path of the edited record file, exported from this project. Give this or dir."), false),
                 ("dir", Schema.String("A folder of *.fw.md record files, imported as one Proposal. Give this or file."), false),
                 ("draft", Schema.String("A new Draft name to stage the operations in. Leave it out for a dry run that writes nothing."), false),
-                ("page", Schema.Integer("Page of changes, operations and refusals to list. For dir, it lists that page of file rows, 200 to a page. Default 1.", 1, 100000), false),
-                ("refusedOnly", Schema.Boolean("With dir and page: list only the refused files."), false),
+                ("cursor", Schema.String("The nextCursor of the previous response. The first response is a counts-only summary whose nextCursor starts the first page of changes, operations and refusals. For dir, it lists the file rows from that page."), false),
+                ("limit", Schema.Integer("Asks for a page instead of the summary: how many changes, operations and refusals to return (default 25), or with dir and rows or cursor, how many file rows (default 25). Maximum 200; a page holds fewer when it would pass 32 KB.", 1, 200), false),
+                ("rows", Schema.Boolean("With dir: list the file rows, the first page, instead of only the summary."), false),
+                ("refused_only", Schema.Boolean("With dir and rows or cursor: list only the refused files."), false),
                 ("source", Schema.String("With dir: where the records came from, kept with the Proposal."), false),
                 ("revision", Schema.String("With dir: the revision of the source."), false),
                 ("licence", Schema.String("With dir: the licence of the source."), false),
@@ -292,8 +294,8 @@ internal static class AgentTools
             OutputSchema = RecordImportToolSchema.Output,
             FieldNames = new Dictionary<string, string?>
             {
-                ["FilePath"] = "file", ["DirPath"] = "dir", ["DraftName"] = "draft", ["Page"] = "page", ["Strict"] = "strict",
-                ["RefusedOnly"] = "refusedOnly", ["Source"] = "source", ["Revision"] = "revision", ["Licence"] = "licence", ["Rows"] = null, ["ReportPath"] = null,
+                ["FilePath"] = "file", ["DirPath"] = "dir", ["DraftName"] = "draft", ["Cursor"] = "cursor", ["Limit"] = "limit", ["Rows"] = "rows", ["Strict"] = "strict",
+                ["RefusedOnly"] = "refused_only", ["Source"] = "source", ["Revision"] = "revision", ["Licence"] = "licence", ["ReportPath"] = null,
             },
         },
 
@@ -301,7 +303,7 @@ internal static class AgentTools
             string.Empty,
             AgentClass.Read,
             Schema.Object([("out", Schema.String("Where to write: the file for one record, or the folder for all of them. Under the project's folder or the working directory; an existing file is not replaced."), true),
-                ("recordId", Schema.String("The GUID of the one record to export. Leave it out with all."), false),
+                ("record_id", Schema.String("The GUID of the one record to export. Leave it out with all."), false),
                 ("kind", Schema.String("The record kind. Default lexicon/entry.", "lexicon/entry", "notebook/record", "lists/item"), false),
                 ("all", Schema.Boolean("Export every root record of the kind, one file each."), false)]),
             false,
@@ -313,7 +315,7 @@ internal static class AgentTools
             Requests = [typeof(RecordExportRequest)],
             FieldNames = new Dictionary<string, string?>
             {
-                ["OutPath"] = "out", ["RecordId"] = "recordId", ["Kind"] = "kind", ["All"] = "all",
+                ["OutPath"] = "out", ["RecordId"] = "record_id", ["Kind"] = "kind", ["All"] = "all",
             },
         },
 
@@ -400,7 +402,7 @@ internal static class AgentTools
             Schema.Object(
                 ("draft", Schema.String("Draft name from motif_start_proposal."), true),
                 ("target", Schema.String("Canonical id, exact natural class name or abbreviation; names use NFD and ordinal case-insensitive equality, without trimming."), true),
-                ("expectedMembers", Schema.StringArray("Exact current phoneme ids in the class; copy all members[].id " +
+                ("expected_members", Schema.StringArray("Exact current phoneme ids in the class; copy all members[].id " +
                     "from a detailed motif_grammar natural_classes listing."), true),
                 ("members", Schema.StringArray("Requested distinct phoneme ids; the class must remain nonempty."), true)),
             false,
@@ -419,12 +421,12 @@ internal static class AgentTools
                 ("draft", Schema.String("Draft name from motif_start_proposal."), true),
                 ("source", Schema.String("Canonical id, exact name or abbreviation of the class users currently reference; names use NFD and ordinal case-insensitive equality, without trimming."), true),
                 ("replacement", Schema.String("Canonical id, exact name or abbreviation of the replacement class; names use NFD and ordinal case-insensitive equality, without trimming."), true),
-                ("replacementCreationOperation", Schema.String("Operation id returned by the class create earlier in this Draft."), true),
+                ("replacement_creation_operation", Schema.String("Operation id returned by the class create earlier in this Draft."), true),
                 ("environments", Schema.Array("Explicit environment users and their exact current typed contexts.",
                     Schema.Object(("target", Schema.String("Environment id or unique exact name; names use NFD and ordinal case-insensitive equality, without trimming."), true),
                         ("expectedLeft", NaturalClassRelinkContexts(), true),
                         ("expectedRight", NaturalClassRelinkContexts(), true))), true),
-                ("ruleContexts", Schema.StringArray("Explicit rewrite-rule context object ids using the source class."), true)),
+                ("rule_contexts", Schema.StringArray("Explicit rewrite-rule context object ids using the source class."), true)),
             false,
             false,
             false,
@@ -550,12 +552,12 @@ internal static class AgentTools
             Schema.Object(
                 ("draft", Schema.String("The draft name from motif_start_proposal."), true),
                 ("form", Schema.String("The lexeme form, without affix hyphens."), true),
-                ("formWs", Schema.String("Vernacular writing system tag of the form."), true),
-                ("morphType", Schema.String("Canonical id of the morph type, such as stem, root, prefix or suffix."), true),
+                ("form_ws", Schema.String("Vernacular writing system tag of the form."), true),
+                ("morph_type", Schema.String("Canonical id of the morph type, such as stem, root, prefix or suffix."), true),
                 ("gloss", Schema.String("The sense's gloss."), true),
-                ("analysisWs", Schema.String("Analysis writing system tag of the gloss and definition."), true),
+                ("analysis_ws", Schema.String("Analysis writing system tag of the gloss and definition."), true),
                 ("definition", Schema.String("Optional definition of the sense."), false),
-                ("inflectionClasses", Schema.StringArray("Affix only: canonical ids of the inflection classes of the stems this form attaches to; omit for no restriction."), false),
+                ("inflection_classes", Schema.StringArray("Affix only: canonical ids of the inflection classes of the stems this form attaches to; omit for no restriction."), false),
                 ("environments", Schema.StringArray("Canonical ids of the phonological environments this form occurs in; omit for any."), false),
                 ("msa", Schema.Object(
                     ("kind", Schema.String("Grammatical info (MSA) kind; must match the morph type.",
@@ -582,10 +584,10 @@ internal static class AgentTools
                 ("draft", Schema.String("The draft name from motif_start_proposal."), true),
                 ("entry", Schema.String("Canonical id of an existing entry, or one added earlier in this Draft."), true),
                 ("form", Schema.String("The alternate form, without affix hyphens."), true),
-                ("formWs", Schema.String("Vernacular writing system tag of the form."), true),
-                ("morphType", Schema.String("Canonical id of the morph type; stem-like for a stem entry, affix-like for an affix entry."), true),
+                ("form_ws", Schema.String("Vernacular writing system tag of the form."), true),
+                ("morph_type", Schema.String("Canonical id of the morph type; stem-like for a stem entry, affix-like for an affix entry."), true),
                 ("environments", Schema.StringArray("Canonical ids of the phonological environments this form occurs in; omit for any."), false),
-                ("inflectionClasses", Schema.StringArray("Affix entries only: canonical ids of the inflection classes of the stems this form attaches to; omit for no restriction."), false),
+                ("inflection_classes", Schema.StringArray("Affix entries only: canonical ids of the inflection classes of the stems this form attaches to; omit for no restriction."), false),
                 ("placement", Schema.Object(
                     ("after", Schema.String("Existing alternate form before the insertion gap."), false),
                     ("before", Schema.String("Existing alternate form after the insertion gap."), false)), false)),
@@ -707,8 +709,8 @@ internal static class AgentTools
                 ("target", Schema.String("Canonical id of the existing affix slot."), true),
                 ("expected_optional", Schema.Boolean("The optionality the project must currently have. Give with optional."), false),
                 ("optional", Schema.Boolean("The requested optionality. Give with expected_optional."), false),
-                ("writingSystem", Schema.String("Writing system of the slot name. Give with expectedName and name to rename."), false),
-                ("expectedName", Schema.String("The slot name the project must currently have."), false),
+                ("writing_system", Schema.String("Writing system of the slot name. Give with expected_name and name to rename."), false),
+                ("expected_name", Schema.String("The slot name the project must currently have."), false),
                 ("name", Schema.String("The requested slot name."), false)),
             false,
             false,
@@ -756,7 +758,7 @@ internal static class AgentTools
                 ("draft", Schema.String("The draft name from motif_start_proposal."), true),
                 ("target", Schema.String("Canonical id of the existing stem or affix allomorph."), true),
                 ("field", Schema.String("LibLCM condition field.", "phoneEnv", "position"), true),
-                ("expectedEnvironments", Schema.StringArray("Current environment ids; order matters only for position."), true),
+                ("expected_environments", Schema.StringArray("Current environment ids; order matters only for position."), true),
                 ("environments", Schema.StringArray("Requested environment ids; order matters only for position."), true)),
             false,
             false,
@@ -772,7 +774,7 @@ internal static class AgentTools
             Schema.Object(
                 ("draft", Schema.String("The draft name from motif_start_proposal."), true),
                 ("target", Schema.String("Canonical id of the owning lexical entry."), true),
-                ("expectedAlternates", Schema.StringArray("Current alternate-form ids in project order."), true),
+                ("expected_alternates", Schema.StringArray("Current alternate-form ids in project order."), true),
                 ("alternates", Schema.StringArray("Requested order of those same alternate forms."), true)),
             false,
             false,
@@ -789,7 +791,7 @@ internal static class AgentTools
                 ("draft", Schema.String("The draft name from motif_start_proposal."), true),
                 ("title", Schema.String("The Text's title, in NFD."), true),
                 ("ws", Schema.String("Writing system tag of the title, the paragraphs and every wordform form."), true),
-                ("analysisWs", Schema.String("Analysis writing system for Free Translation, Literal Translation and Notes; omitted uses the project's default."), false),
+                ("analysis_ws", Schema.String("Analysis writing system for Free Translation, Literal Translation and Notes; omitted uses the project's default."), false),
                 ("paragraphs", Schema.Array("Paragraphs in order; LibLCM determines segment and word boundaries from their text.",
                     Schema.Object(("segments", Schema.Array("Baseline pieces in reading order. Annotated pieces must each be exactly one FieldWorks segment.",
                         TextSegmentSchema()), true))), true)),
@@ -808,7 +810,7 @@ internal static class AgentTools
                 ("decision", Schema.String("The decision to record.", "approve", "disapprove", "unknown", "misspelled", "clear-misspelled", "add-reading"), true),
                 ("analysis", Schema.String("Id of a stored analysis; required for approve, disapprove and unknown."), false),
                 ("wordform", Schema.String("Id of a wordform; required for misspelled, clear-misspelled and add-reading."), false),
-                ("intendedForm", Schema.Object(
+                ("intended_form", Schema.Object(
                     ("form", Schema.String("The intended spelling."), true),
                     ("writingSystem", Schema.String("BCP 47 tag of the writing system the form is in."), true)), false),
                 ("note", Schema.String("Evidence note for misspelled and clear-misspelled."), false),
@@ -825,34 +827,6 @@ internal static class AgentTools
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeEditAnalysisDecision(new(
                 c.ProjectPath, c.ProductVersion, a.Required("draft"), a.IntentJson("decision", "analysis", "wordform", "morphs", "intendedForm", "note"))),
                 r => $"Draft now has {r.OperationCount} changes. Run motif_dry_run, revise, then Finalize; only a person can Apply."))) { Requests = [typeof(ComposeEditAnalysisDecisionRequest)] },
-        new("motif_record_parsimony_disposition",
-            ComposerTools.Describe("compose-record-parsimony-disposition"),
-            AgentClass.Draft,
-            Schema.Object([
-                ("draft", Schema.String("The draft name from motif_start_proposal."), true),
-                ("recordTypeId", Schema.String("Id of an existing possibility in the Notebook record type list."), true),
-                ("measureId", Schema.String("The registered Parsimony measure id."), true),
-                ("subject", JudgmentSubject(), true),
-                ("disposition", Schema.String("The proposed decision.", "fix", "keep", "ask", "defer"), true),
-                ("evidenceDigest", Schema.String("Canonical sha256 digest from the exact finding."), true),
-                ("evidenceContract", Schema.String("Versioned evidence contract for the finding."), true),
-                ("subjectCaption", Schema.String("Readable name for the exact finding subject."), true),
-                ("measureCaption", Schema.String("Readable name for the Parsimony measure."), true),
-                ("reason", Schema.String("Optional explanation, stored with the readable record."), false),
-                ("question", Schema.String("Required only when disposition is ask."), false),
-                ("reportId", Schema.String("Optional source Parsimony Report id."), false),
-            ]),
-            false,
-            false,
-            false,
-            true,
-            (c, a, ct) => Task.FromResult(ToolOutcome.From(
-                ProposalCommands.ComposeIntent(new(c.ProjectPath, c.ProductVersion,
-                    a.Required("draft"), "compose-record-parsimony-disposition", a.IntentJson("recordTypeId", "measureId",
-                        "subject", "disposition", "evidenceDigest", "evidenceContract", "subjectCaption", "measureCaption",
-                        "reason", "question", "reportId"))),
-                r => $"Draft now has {r.OperationCount} changes. A pending keep does not suppress findings; only a person can Apply."))),
-
         new("motif_parsimony_record_types",
             string.Empty,
             AgentClass.Read,
@@ -941,7 +915,7 @@ internal static class AgentTools
             AgentClass.Evaluate,
             Schema.Object([("action", Schema.String("Run, read or explicitly refresh a report.", "run", "read", "refresh-report"), false),
                 ("words", Schema.StringArray("Words to parse."), false),
-                ("wordsFile", Schema.String("Path to a UTF-8 word list."), false),
+                ("words_file", Schema.String("Path to a UTF-8 word list."), false),
                 ("negative_words", Schema.StringArray("Attested counterexamples that should not parse."), false),
                 ("review_sets", Schema.StringArray("Named review sets to include."), false),
                 ("expect_loss", Schema.StringArray("Words the change intends to lose, frozen when the Trial is queued. They are reported in the saved gate and do not make it a loss; any other lost word does. A resumed Trial cannot change them."), false),
@@ -962,7 +936,7 @@ internal static class AgentTools
                     ["Timeout"] = "wait_seconds", ["WaitForTerminal"] = "wait_terminal",
                     ["Scope"] = null, ["AllWords"] = null,
                     ["ExpectedDraftRevision"] = null, ["Limits"] = null, ["BaselineAssessmentIds"] = null,
-                    ["ReviewSetIds"] = null, ["ExpectedLosses"] = "expect_loss", ["NoBackground"] = "no_background",
+                    ["ReviewSetIds"] = null, ["ExpectedLosses"] = "expect_loss", ["ExpectedGoldDoubled"] = null, ["NoBackground"] = "no_background",
                     ["NoBaseSample"] = "no_base_sample", ["Touched"] = "touched", ["Siblings"] = null,
                     ["ProjectKey"] = null, ["EffectiveDetail"] = null, ["EffectiveSide"] = null,
                 } },
@@ -995,7 +969,7 @@ internal static class AgentTools
                 RejectionTraceQuery.Parse(new ParseTraceRequest(c.ProjectPath, a.Required("word"), a.Optional("at"),
                     a.OptionalInt("max_paths")), c.ParserPath, ct),
                 _ => "A path with attribution 'unknown' has no recorded stop; do not guess one. Fix the first named stop, then call motif_try_word.")))
-            { Requests = [typeof(ParseTraceRequest)], FieldNames = new Dictionary<string, string?> { ["Word"] = "word", ["At"] = "at", ["TimeoutMs"] = "timeoutMs", ["MaxWork"] = "maxWork", ["MaxPaths"] = "max_paths", ["ProjectPath"] = null } },
+            { Requests = [typeof(ParseTraceRequest)], FieldNames = new Dictionary<string, string?> { ["Word"] = "word", ["At"] = "at", ["TimeoutMs"] = "timeout_ms", ["MaxWork"] = "max_work", ["MaxPaths"] = "max_paths", ["ProjectPath"] = null } },
 
         new("motif_why_not",
             string.Empty,
@@ -1024,18 +998,18 @@ internal static class AgentTools
                 ("with", Schema.StringArray("Morphemes to generate with the root, in order, each named like the root. Only with morpheme."), false),
                 ("word", Schema.String("A word to parse; each of its analyses is generated from its own morphemes. Give this or morpheme."), false),
                 ("at", Schema.String("'baseline' (default) for the current Baseline, or a proposal id for that Draft or Proposal's latest Trial copy."), false),
-                ("timeoutMs", Schema.Integer("Deadline for each generate request in milliseconds, 1 to 240000; default 30000. Past it the result is incomplete with stopReason 'deadline'.", 1, 240000), false),
-                ("maxWork", Schema.Integer("Lowers PanGloss's generation work cap for each request; omitted leaves PanGloss's own cap. Past it the result is incomplete with stopReason 'work_limit'.", 1, int.MaxValue), false)]),
+                ("timeout_ms", Schema.Integer("Deadline for each generate request in milliseconds, 1 to 240000; default 30000. Past it the result is incomplete with stopReason 'deadline'.", 1, 240000), false),
+                ("max_work", Schema.Integer("Lowers PanGloss's generation work cap for each request; omitted leaves PanGloss's own cap. Past it the result is incomplete with stopReason 'work_limit'.", 1, int.MaxValue), false)]),
             true,
             true,
             false,
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(
                 FormsExplainQuery.Explain(new FormsExplainRequest(c.ProjectPath, a.Optional("morpheme"), a.List("with"),
-                    a.Optional("word"), a.Optional("at"), a.OptionalInt("timeoutMs"), a.OptionalInt("maxWork")), c.ParserPath, ct),
+                    a.Optional("word"), a.Optional("at"), a.OptionalInt("timeout_ms"), a.OptionalInt("max_work")), c.ParserPath, ct),
                 _ => "complete:false means PanGloss stopped at stopReason, so a missing form is not an impossible one; " +
                     "do not claim a form cannot occur from an incomplete result.")))
-            { Requests = [typeof(FormsExplainRequest)], FieldNames = new Dictionary<string, string?> { ["Morpheme"] = "morpheme", ["With"] = "with", ["Word"] = "word", ["At"] = "at", ["TimeoutMs"] = "timeoutMs", ["MaxWork"] = "maxWork", ["ProjectPath"] = null } },
+            { Requests = [typeof(FormsExplainRequest)], FieldNames = new Dictionary<string, string?> { ["Morpheme"] = "morpheme", ["With"] = "with", ["Word"] = "word", ["At"] = "at", ["TimeoutMs"] = "timeout_ms", ["MaxWork"] = "max_work", ["ProjectPath"] = null } },
 
         new("motif_why_lost",
             string.Empty,
@@ -1137,18 +1111,24 @@ internal static class AgentTools
             AgentClass.Read,
             Schema.Object([("proposal", Schema.String("A Draft name or Proposal id to show in full. Omit to list."), false),
                 ("include_set_aside", Schema.Boolean("Also list applied, rejected, superseded and deferred."), false),
+                ("status", Schema.String("List only Proposals in this status, open or closed.", ProposalStandingsCommand.Statuses.ToArray()), false),
                 ("current", Schema.Boolean("With proposal: also read the value each change's field holds in the saved project now, before any Trial."), false),
+                ("records", Schema.Boolean("With proposal: list a record import's files, one row each (path, record, kind, create or update, operations, batch edges), instead of its operations."), false),
+                ("sort", Schema.String("With records: order the rows by path (the default), kind or batch-edges."), false),
+                ("refused", Schema.Boolean("With records: list only the files the import refused."), false),
                 ..Schema.Paging(), ..Schema.Verbosity()]),
             true,
             true,
             true,
             true,
             (c, a, ct) => Task.FromResult(a.Optional("proposal") is { } id
-                ? ToolOutcome.From(ProposalCommands.Show(new ShowProposalRequest(c.ProjectPath, c.ProductVersion, id, a.Flag("current")))
-                    .Map(detail => a.HasPaging ? a.Page(detail, detail.Window) : detail.WithTotal()))
+                ? ToolOutcome.From(ProposalCommands.Show(new ShowProposalRequest(c.ProjectPath, c.ProductVersion, id, a.Flag("current"),
+                    a.Flag("records") || a.Optional("sort") is not null || a.Flag("refused")
+                        ? new ShowRecordGrouping(a.Optional("sort") ?? "path", a.Flag("refused")) : null))
+                    .Map(detail => a.HasPaging ? a.Page(detail.Window) : detail.WithTotal()))
                 : ToolOutcome.From(ProposalStandingsCommand.Read(
-                    new ProposalStandingsRequest(c.ProjectPath, a.Flag("include_set_aside")), c.JobParserPath)
-                    .Map(standings => a.Page(standings, standings.Window, SIL.Motif.Contract.Responses.ResultPaging.DefaultLimit))))) { Requests = [typeof(ProposalStandingsRequest), typeof(ShowProposalRequest)] },
+                    new ProposalStandingsRequest(c.ProjectPath, a.Flag("include_set_aside"), a.Optional("status")), c.JobParserPath)
+                    .Map(standings => a.Page(standings.Window, SIL.Motif.Contract.Responses.ResultPaging.DefaultLimit))))) { Requests = [typeof(ProposalStandingsRequest), typeof(ShowProposalRequest)] },
 
         new("motif_activity",
             string.Empty,
@@ -1170,10 +1150,10 @@ internal static class AgentTools
             { NeedsProject = false },
         new("motif_assess", string.Empty, AgentClass.Evaluate,
             Schema.Object([("words", Schema.StringArray("Words to assess; omit for the Default Selection."), false),
-                ("wordsFile", Schema.String("Path to a UTF-8 file with one word per line, or word, a tab, then a count, instead of words; counts are used only when the file is saved with the Selection."), false),
+                ("words_file", Schema.String("Path to a UTF-8 file with one word per line, or word, a tab, then a count, instead of words; counts are used only when the file is saved with the Selection."), false),
                 ("assessment", Schema.String(
                     "A stored Assessment id from an earlier result: page its words instead of measuring again."), false),
-                ("offset", Schema.Integer("Words to skip when paging. Default 0.", 0, 10000000), false),
+                ("cursor", Schema.String("Opaque cursor from a previous response's nextCursor; omit for the first page."), false),
                 ("no_background", Schema.Boolean("True runs any Baseline recapture in the foreground only: no Source index or Parsimony job is queued and no runner is woken, so nothing commits after the tool returns."), false),
                 ..Schema.Verbosity()]), false, false, true, true,
             (c, a, ct) => Task.Run(() => AssessWords(c, a, ct), ct))
@@ -1185,10 +1165,7 @@ internal static class AgentTools
                     ["Collect"] = null, ["NoBackground"] = "no_background",
                 } },
         new("motif_difference", string.Empty, AgentClass.Read,
-            Schema.Object(("difference", Schema.String("Stored legacy Difference id."), false),
-                ("category", Schema.String("Legacy Difference category.", TrialResults.Categories), false),
-                ("offset", Schema.Integer("Legacy rows to skip.", 0, 1000000), false),
-                ("proposal", Schema.String("Proposal for the report."), false),
+            Schema.Object(("proposal", Schema.String("Proposal for the report."), false),
                 ("report", Schema.String("Exact Trial report id."), false),
                 ("detail", Schema.String("Report disclosure level.", "summary", "failures", "full"), false),
                 ("section", Schema.String("Report section."), false),
@@ -1202,7 +1179,7 @@ internal static class AgentTools
                 ("trace", Schema.Boolean("Explicitly run or read a report-bound trace."), false),
                 ("cursor", Schema.String("Report page continuation."), false),
                 ("limit", Schema.Integer("Page size, maximum 200.", 1, 200), false)), false, false, false, true,
-            (c, a, ct) => Task.FromResult(TrialReviewTools.Difference(c, a))) { OutputSchema = TrialReviewTools.DifferenceSchema },
+            (c, a, ct) => Task.FromResult(TrialReviewTools.Difference(c, a))) { OutputSchema = TrialReviewTools.OutputSchema },
         new("motif_proposal_difference", string.Empty, AgentClass.Read,
             Schema.Object(("proposal", Schema.String("Proposal whose newest saved Difference to read; the response lists every " +
                     "Difference the Proposal has saved with its Text and reference."), false),
@@ -1218,52 +1195,41 @@ internal static class AgentTools
                 ("limitation", Schema.String("Limitation code that either side of a listed word must carry.",
                     Enum.GetValues<SIL.Motif.Contract.Responses.HumanAgreementLimitation>()
                         .Select(SIL.Motif.Worker.Store.ProposalDifferenceRepository.LimitationName).ToArray()), false),
-                ("word", Schema.String("One exact word to list; its places in the Text are returned a page at a time."), false),
-                ("occurrence_offset", Schema.Integer("Places of that word to skip.", 0, 1000000), false),
-                ("occurrence_limit", Schema.Integer("Places of that word per page, maximum 200.", 1, 200), false),
+                ("word", Schema.String("One exact word to list; cursor and limit then page its places in the Text."), false),
                 ("before_state", Schema.String("Approval state a listed word had before the Proposal.", ApprovalStates), false),
                 ("after_state", Schema.String("Approval state a listed word has after the Proposal.", ApprovalStates), false),
-                ("offset", Schema.Integer("Words to skip.", 0, 1000000), false),
+                ("cursor", Schema.String("Opaque cursor from a previous response's nextCursor; omit for the first page."), false),
                 ("limit", Schema.Integer("Page size, maximum 200.", 1, 200), false)), true, true, false, true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalDifferenceCommands.Show(new ProposalDifferenceShowRequest(
                 c.ProjectPath, a.Optional("proposal"), a.Optional("difference"), a.Flag("could_be_bad"), a.Optional("bucket"),
-                a.Optional("before_state"), a.Optional("after_state"), a.Int("offset", 0), a.Int("limit", 25),
-                a.Optional("limitation"), a.Optional("word"), a.OptionalInt("occurrence_offset"), a.OptionalInt("occurrence_limit"),
+                a.Optional("before_state"), a.Optional("after_state"), a.Optional("cursor"), a.Int("limit", 25),
+                a.Optional("limitation"), a.Optional("word"),
                 a.Optional("text"), a.Optional("reference"))))))
             { Requests = [typeof(ProposalDifferenceShowRequest)] },
         new("motif_difference_produce", string.Empty, AgentClass.Evaluate,
             Schema.Object(("proposal", Schema.String("Proposal whose completed Trial is compared."), true),
-                ("text", Schema.String("GUID of the Text whose recorded human decisions are compared."), true),
-                ("job", Schema.String("Completed Trial job id; omit for the newest completed Trial."), false)),
+                ("text", Schema.String("GUID of the Text whose recorded decisions are compared."), true),
+                ("job", Schema.String("Completed Trial job id; omit for the newest completed Trial."), false),
+                ("reference", Schema.String("Decisions to compare against: human (default) or those a program staged from cited sources.",
+                    [SIL.Motif.Contract.Requests.ProposalDifferenceReferences.Human,
+                     SIL.Motif.Contract.Requests.ProposalDifferenceReferences.SourceValidated]), false)),
             false, false, false, true,
-            (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalDifferenceCommands.Produce(
+            (c, a, ct) => Task.FromResult(ToolOutcome.From(ProduceDifference(
                 new ProposalDifferenceProduceRequest(c.ProjectPath, a.Required("proposal"), a.Required("text"),
-                    a.Optional("job"))))))
+                    a.Optional("job")),
+                a.Optional("reference") ?? SIL.Motif.Contract.Requests.ProposalDifferenceReferences.Human))))
             { Requests = [typeof(ProposalDifferenceProduceRequest)] },
-        new("motif_difference_produce_source_validated",
-            "Compare a Trial with source-validated decisions. Compares a completed Trial's parses with the decisions a " +
-            "named non-human agent staged from cited sources through Applied Proposals, never a person's, and saves " +
-            "the result. A Proposal keeps one Difference per Text and reference, so this sits beside a saved " +
-            "comparison against human decisions and replaces only an earlier source-validated one. It reads stored evidence, runs no parser and never blocks an Apply.",
-            AgentClass.Evaluate,
-            Schema.Object(("proposal", Schema.String("Proposal whose completed Trial is compared."), true),
-                ("text", Schema.String("GUID of the Text whose source-validated decisions are compared."), true),
-                ("job", Schema.String("Completed Trial job id; omit for the newest completed Trial."), false)),
-            false, false, false, true,
-            (c, a, ct) => Task.FromResult(ToolOutcome.From(ProduceSourceValidatedDifference(
-                new ProposalDifferenceProduceRequest(c.ProjectPath, a.Required("proposal"), a.Required("text"),
-                    a.Optional("job")), SIL.Motif.Contract.Requests.ProposalDifferenceReferences.SourceValidated)))),
         new("motif_decision_evidence", string.Empty, AgentClass.Read,
             Schema.Object(("subject", Schema.String(
                     "Wordform or analysis id to read the evidence for; omit to list records, counted by tier first."), false),
                 ("tier", Schema.String("When listing, only records of this tier.",
                     SIL.Motif.Contract.Model.DecisionEvidence.Tiers.ToArray()), false),
-                ("offset", Schema.Integer("Records to skip when listing.", 0, 1000000), false),
+                ("cursor", Schema.String("Opaque cursor from a previous response's nextCursor; omit for the first page."), false),
                 ("limit", Schema.Integer("Page size when listing, maximum 500.", 1, 500), false)), true, true, true, false,
             (c, a, ct) => Task.FromResult(a.Optional("subject") is { } subject
                 ? ToolOutcome.From(ProposalCommands.EvidenceShow(new EvidenceShowRequest(c.ProjectPath, c.ProductVersion, subject)))
                 : ToolOutcome.From(ProposalCommands.EvidenceList(new EvidenceListRequest(c.ProjectPath, c.ProductVersion,
-                    a.Optional("tier"), a.Int("offset", 0), a.Int("limit", 50))))))
+                    a.Optional("tier"), a.Optional("cursor"), a.Int("limit", 50))))))
             { Requests = [typeof(EvidenceShowRequest), typeof(EvidenceListRequest)] },
         ..ParsimonyTools.All,
     ];
@@ -1288,12 +1254,12 @@ internal static class AgentTools
             throw new ToolArgumentException("tool.invalid-argument", "Scope must contain valid fields and no unknown fields.");
         }
         if (scope is null) throw new ToolArgumentException("tool.invalid-argument", "A Progress scope is required.");
-        if (scope.Kind == "source" && scope.Source is not null && scope.Texts is null && arguments.Optional("sinceRevision") is null)
+        if (scope.Kind == "source" && scope.Source is not null && scope.Texts is null && arguments.Optional("since_revision") is null)
             return ToolOutcome.From(SourceProgressQuery.Query(project, scope.Source, arguments.Optional("detail") ?? "summary",
                 arguments.Int("limit", 50), arguments.Optional("cursor")));
         return ToolOutcome.From(ProgressQuery.Query(new ProgressRequest(project, scope,
             arguments.Optional("detail") ?? "summary", arguments.Int("limit", 50), arguments.Optional("cursor"),
-            arguments.Optional("sinceRevision"))));
+            arguments.Optional("since_revision"))));
     }
 
     private static string FeatureStructureIntent(ToolArgs a)
@@ -1329,10 +1295,10 @@ internal static class AgentTools
             ("direction", Schema.String("Rule scan direction or application mode.",
                 "left-to-right", "right-to-left", "simultaneous"), true),
             ("left", contexts.DeepClone().AsObject(), false),
-            ("leftSwitch", Switch("The phoneme or natural class that moves to the right switch position."), true),
+            ("left_switch", Switch("The phoneme or natural class that moves to the right switch position."), true),
             ("middle", Switch("The optional context between the switches, which stays in place."), false),
-            ("middleWith", Schema.String("Whether the middle belongs to the left or right switch; defaults to left.", "left", "right"), false),
-            ("rightSwitch", Switch("The phoneme or natural class that moves to the left switch position."), true),
+            ("middle_with", Schema.String("Whether the middle belongs to the left or right switch; defaults to left.", "left", "right"), false),
+            ("right_switch", Switch("The phoneme or natural class that moves to the left switch position."), true),
             ("right", contexts.DeepClone().AsObject(), false),
             ("placement", placement, false));
     }
@@ -1376,17 +1342,17 @@ internal static class AgentTools
                 "left-to-right", "right-to-left", "simultaneous"), true),
             ("input", changedItems.DeepClone().AsObject(), true),
             ("output", outputItems, false),
-            ("rightHandSides", outcomes, false),
+            ("right_hand_sides", outcomes, false),
             ("left", contexts.DeepClone().AsObject(), false),
             ("right", contexts.DeepClone().AsObject(), false),
-            ("inputCategories", Schema.Array("Single-outcome shorthand only: part-of-speech ids (with their subcategories) the rule applies to, Black 6.1.2.2.1; FieldWorks stores required categories only. Use inputCategories inside rightHandSides for several outcomes.", Schema.String("Category id.")), false),
+            ("input_categories", Schema.Array("Single-outcome shorthand only: part-of-speech ids (with their subcategories) the rule applies to, Black 6.1.2.2.1; FieldWorks stores required categories only. Use inputCategories inside rightHandSides for several outcomes.", Schema.String("Category id.")), false),
             ("placement", Schema.Object(("after", Schema.String("Adjacent existing rule before the insertion gap."), false),
                 ("before", Schema.String("Adjacent existing rule after the insertion gap."), false)), false));
         schema["oneOf"] = new JsonArray(
-            new JsonObject { ["required"] = new JsonArray("output"), ["not"] = new JsonObject { ["required"] = new JsonArray("rightHandSides") } },
-            new JsonObject { ["required"] = new JsonArray("rightHandSides"), ["not"] = new JsonObject
+            new JsonObject { ["required"] = new JsonArray("output"), ["not"] = new JsonObject { ["required"] = new JsonArray("right_hand_sides") } },
+            new JsonObject { ["required"] = new JsonArray("right_hand_sides"), ["not"] = new JsonObject
                 { ["anyOf"] = new JsonArray(new JsonObject { ["required"] = new JsonArray("output") },
-                    new JsonObject { ["required"] = new JsonArray("left") }, new JsonObject { ["required"] = new JsonArray("right") }, new JsonObject { ["required"] = new JsonArray("inputCategories") }) } });
+                    new JsonObject { ["required"] = new JsonArray("left") }, new JsonObject { ["required"] = new JsonArray("right") }, new JsonObject { ["required"] = new JsonArray("input_categories") }) } });
         return schema;
     }
 
@@ -1465,7 +1431,7 @@ internal static class AgentTools
             ["oneOf"] = branches,
         };
         return Schema.Object(
-            ("proposal", Schema.String("Name of the Draft from motif_start_proposal."), true),
+            ("draft", Schema.String("Name of the Draft from motif_start_proposal."), true),
             ("steps", Schema.Array("Composing steps, applied in order; each sees the project as the earlier ones left it. " +
                 "One step and many are the same call.", step), true),
             ("remove", Schema.Array("Operation ids to remove from the Draft first, in the same all-or-nothing save.",
@@ -1490,7 +1456,7 @@ internal static class AgentTools
             throw new ToolArgumentException("tool.invalid-argument",
                 "Every step must use one of the ordinary grammar composer verbs. " + string.Join(" ", refusals));
         foreach (var step in steps)
-            if (SourceAiGuard.Check(arguments.Required("proposal"), step!["verb"]!.GetValue<string>()) is { } needsProposal)
+            if (SourceAiGuard.Check(arguments.Required("draft"), step!["verb"]!.GetValue<string>()) is { } needsProposal)
                 return ToolOutcome.Refused(needsProposal);
         IReadOnlyList<ComposeStepRequest> parsed;
         try
@@ -1502,7 +1468,7 @@ internal static class AgentTools
             throw new ToolArgumentException("tool.invalid-argument", exception.Message);
         }
         return ToolOutcome.From(ProposalCommands.Compose(new(context.ProjectPath, context.ProductVersion,
-                arguments.Required("proposal"), parsed, arguments.List("remove"))),
+                arguments.Required("draft"), parsed, arguments.List("remove"))),
             result => $"Draft now has {result.OperationCount} changes from {result.Intents.Count} steps. " +
                 AdvisoryNote(result) + "Dry Run the Draft, then Finalize for a person to Apply.");
     }
@@ -1599,9 +1565,19 @@ internal static class AgentTools
             canonical["required"] = new JsonArray(required.Select(value =>
                 (JsonNode?)JsonValue.Create(CanonicalIntentName(value!.GetValue<string>()))).ToArray());
         if (canonical["items"] is JsonObject items) canonical["items"] = CanonicalizeSchema(items);
-        if (canonical["oneOf"] is JsonArray oneOf)
-            canonical["oneOf"] = new JsonArray(oneOf.Select(value =>
-                (JsonNode?)CanonicalizeSchema(value!.AsObject())).ToArray());
+        foreach (var keyword in new[] { "oneOf", "anyOf", "allOf" })
+            if (canonical[keyword] is JsonArray branches)
+                canonical[keyword] = new JsonArray(branches.Select(value =>
+                    (JsonNode?)CanonicalizeSchema(value!.AsObject())).ToArray());
+        if (canonical["not"] is JsonObject not) canonical["not"] = CanonicalizeSchema(not);
+        if (canonical["dependentRequired"] is JsonObject dependent)
+        {
+            var renamed = new JsonObject();
+            foreach (var (name, others) in dependent)
+                renamed[CanonicalIntentName(name)] = new JsonArray(others!.AsArray()
+                    .Select(other => (JsonNode)CanonicalIntentName(other!.GetValue<string>())).ToArray());
+            canonical["dependentRequired"] = renamed;
+        }
         return canonical;
     }
 
@@ -1635,7 +1611,7 @@ internal static class AgentTools
         if (RecordImportCommand.RefuseOutsideAgentRoots(context.ProjectPath, path, Directory.GetCurrentDirectory(), forWrite: true) is { } refusal)
             return ToolOutcome.Refused(refusal);
         return ToolOutcome.From(RecordExportCommand.Run(new RecordExportRequest(
-            context.ProjectPath, path, args.Optional("recordId"), args.Optional("kind"), args.OptionalBoolean("all") ?? false)));
+            context.ProjectPath, path, args.Optional("record_id"), args.Optional("kind"), args.OptionalBoolean("all") ?? false)));
     }
 
     private static ToolOutcome ImportRecord(ServerContext context, ToolArgs args)
@@ -1647,12 +1623,11 @@ internal static class AgentTools
                 "Give --file or --dir, not both.", new Dictionary<string, string>()));
         if (RecordImportCommand.RefuseOutsideAgentRoots(context.ProjectPath, (file ?? dir)!, Directory.GetCurrentDirectory()) is { } refusal)
             return ToolOutcome.Refused(refusal);
-        var page = args.OptionalInt("page");
         return ToolOutcome.From(RecordImportCommand.Run(new RecordImportRequest(
-            context.ProjectPath, file, args.Optional("draft"), page ?? 1,
-            args.OptionalBoolean("strict") ?? false, dir, dir is not null && page is not null ? true : null,
-            args.OptionalBoolean("refusedOnly") == true ? true : null, null, args.Optional("source"),
-            args.Optional("revision"), args.Optional("licence"))));
+            context.ProjectPath, file, args.Optional("draft"), args.Optional("cursor"),
+            args.OptionalBoolean("strict") ?? false, dir, dir is not null && (args.Has("cursor") || args.OptionalBoolean("rows") == true) ? true : null,
+            args.OptionalBoolean("refused_only") == true ? true : null, null, args.Optional("source"),
+            args.Optional("revision"), args.Optional("licence"), args.OptionalInt("limit"))));
     }
 
     private static ToolOutcome StartProposal(ServerContext context, ToolArgs args)
@@ -1759,7 +1734,7 @@ internal static class AgentTools
             return ToolOutcome.Refused("grammar-read.invalid-request", FailureReason.InvalidArgument,
                 "An id is read on its own; drop the exact form and name query.");
         var detailed = args.Optional("detail") == "detailed";
-        var offset = args.Int("offset", 0);
+        var offset = args.Offset();
         var limit = args.Int("limit", 25);
         var outcome = BaselineReads.ReadAt(context.ProjectPath, args.Optional("at"), cache => kind is null
             ? GrammarReader.Summary(cache) : GrammarReader.Page(GrammarReader.Read(cache, kind, args.Optional("query"),
@@ -1767,18 +1742,18 @@ internal static class AgentTools
         return ToolOutcome.From(outcome, kind is null
             ? "Pick a kind and call motif_grammar again to list it, or motif_lexicon for stems and affixes."
             : "Use these ids in changes. For detailed natural classes, pass each members[].id unchanged as " +
-                "expectedMembers when editing. Page on with offset=nextOffset while a result has one.");
+                "expectedMembers when editing. Page on with cursor=nextCursor while a result has one.");
     }
 
     private static ToolOutcome ReadLexicon(ServerContext context, ToolArgs args)
     {
         var detailed = args.Optional("detail") == "detailed";
-        var filter = new LexiconFilter(args.Optional("query"), args.List("morphType"), args.OptionalBoolean("affix"),
-            args.Optional("category"), args.Optional("headword"), args.Optional("headwordContains"),
-            args.OptionalBoolean("hasGloss"), args.Optional("exact"));
-        var outcome = BaselineReads.ReadLexicon(context.ProjectPath, filter, args.Int("limit", 25), args.Int("offset", 0), detailed,
+        var filter = new LexiconFilter(args.Optional("query"), args.List("morph_type"), args.OptionalBoolean("affix"),
+            args.Optional("category"), args.Optional("headword"), args.Optional("headword_contains"),
+            args.OptionalBoolean("has_gloss"), args.Optional("exact"));
+        var outcome = BaselineReads.ReadLexicon(context.ProjectPath, filter, args.Int("limit", 25), args.Offset(), detailed,
             args.Optional("at"));
-        return ToolOutcome.From(outcome, "Narrow with morphType, affix, category or headword, or page on with offset. " +
+        return ToolOutcome.From(outcome, "Narrow with morphType, affix, category or headword, or page on with cursor. " +
             "Concise entries carry the entry and sense ids changes need; detail=detailed adds allomorphs and grammatical info.");
     }
 
@@ -1815,7 +1790,7 @@ internal static class AgentTools
         if (args.OptionalBoolean("expected_optional") is { } expectedOptional) intent["expectedOptional"] = expectedOptional;
         if (args.OptionalBoolean("optional") is { } optional) intent["optional"] = optional;
         foreach (var field in new[] { "writingSystem", "expectedName", "name" })
-            if (args.Optional(field) is { } text) intent[field] = text;
+            if (args.Optional(Schema.Snake(field)) is { } text) intent[field] = text;
         return intent.ToJsonString();
     }
 
@@ -1890,10 +1865,10 @@ internal static class AgentTools
     private static ToolOutcome AssessWords(ServerContext context, ToolArgs args, CancellationToken cancellation)
     {
         var detailed = args.Optional("detail") == "detailed";
-        var offset = args.Int("offset", 0);
+        var offset = args.Offset();
         var limit = args.Int("limit", 25);
         var stored = args.Optional("assessment");
-        var named = WordListFile.Resolve(args.List("words"), args.Optional("wordsFile"));
+        var named = WordListFile.Resolve(args.List("words"), args.Optional("words_file"));
         if (!named.Succeeded) return ToolOutcome.Refused(named.Refusal!);
         if (stored is not null)
         {
@@ -1937,7 +1912,7 @@ internal static class AgentTools
 
     private static string AssessNext(string? assessment, int offset, int limit) => assessment is null
         ? "Read the counts first; narrow the word list to see the rest."
-        : $"Read more words with motif_assess assessment={assessment} offset={offset + limit} limit={limit}; " +
+        : $"Read more words with motif_assess assessment={assessment} cursor={SIL.Motif.Contract.Responses.ResultPaging.Cursor(offset + limit)} limit={limit}; " +
           "detail=detailed adds each word's readings for that page.";
 
     private static async Task<ToolOutcome> Trial(ServerContext context, ToolArgs args, CancellationToken cancellation)
@@ -1952,13 +1927,13 @@ internal static class AgentTools
         var waitForTerminal = args.Flag("wait_terminal");
         var wait = TimeSpan.FromSeconds(Math.Clamp(args.Int("wait_seconds", 40), 1, 300));
         var job = args.Optional("job");
-        if (job is not null && (args.Has("words") || args.Has("wordsFile") || args.Has("negative_words") || args.Has("review_sets") || args.Has("expect_loss") || args.Has("no_background") || args.Has("no_base_sample") || args.Has("touched")))
+        if (job is not null && (args.Has("words") || args.Has("words_file") || args.Has("negative_words") || args.Has("review_sets") || args.Has("expect_loss") || args.Has("no_background") || args.Has("no_base_sample") || args.Has("touched")))
             return ToolOutcome.Refused("tool.invalid-argument", FailureReason.InvalidArgument, "A resumed Trial cannot change its inputs.");
         TouchedWords? touched = null;
         if (job is null)
         {
             var negatives = args.List("negative_words");
-            var named = WordListFile.Resolve(args.List("words"), args.Optional("wordsFile"));
+            var named = WordListFile.Resolve(args.List("words"), args.Optional("words_file"));
             if (!named.Succeeded) return ToolOutcome.Refused(named.Refusal!);
             var noBaseSample = args.Flag("no_base_sample");
             if (noBaseSample && negatives.Count > 0)

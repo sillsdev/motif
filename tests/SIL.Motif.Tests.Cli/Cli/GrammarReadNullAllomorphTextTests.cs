@@ -13,7 +13,7 @@ public sealed class GrammarReadNullAllomorphTextTests
     {
         var lexeme = new GrammarFormRead("form/one", form, "qaa", kind, "suffix", "type/one", []);
         var entry = new GrammarLexicalEntryRead("entry/one", form, "suffix", "type/one", lexeme, [], []);
-        return GrammarReadTextRenderer.Render(new GrammarReadResponse(GrammarReadKind.lexical_entry, 1, 0, 10, [entry]));
+        return GrammarReadTextRenderer.Render(new GrammarReadResponse(GrammarReadKind.lexical_entry, 1, 10, [entry]));
     }
 
     [Fact]
@@ -23,4 +23,22 @@ public sealed class GrammarReadNullAllomorphTextTests
     [Fact]
     public void AStemFormOfTheSameTextIsShownPlainly() =>
         Assert.DoesNotContain("null allomorph", Render("∅", "MoStemAllomorph"), StringComparison.Ordinal);
+}
+
+public sealed class GrammarReadAffixTemplateTextTests
+{
+    [Fact]
+    public void ATemplateRendersItsSlotsInOrderWithTheirAffixes()
+    {
+        var affix = new GrammarSlotAffixRead("entry/one", "ni-", "prefix", "msa/one", null);
+        var template = new GrammarAffixTemplateRead("tpl/one", "VerbFinite", null, true,
+            [new GrammarAffixSlotRead("slot/one", "Subject", false, [affix])],
+            [new GrammarAffixSlotRead("slot/two", "Tense", true, [])]);
+
+        var text = GrammarReadTextRenderer.Render(new GrammarReadResponse(GrammarReadKind.affix_template, 1, 10, [template]));
+
+        Assert.Contains("VerbFinite  tpl/one  final", text, StringComparison.Ordinal);
+        Assert.True(text.IndexOf("Prefix slot: Subject", StringComparison.Ordinal) < text.IndexOf("Suffix slot: Tense", StringComparison.Ordinal));
+        Assert.Contains("Affix: ni-  entry/one  msa msa/one", text, StringComparison.Ordinal);
+    }
 }

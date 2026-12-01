@@ -18,4 +18,4 @@ The Proposal's id and its new status, `rejected`. In the window, **Decline** on 
 
 ## Related commands
 
-See [Reopen a Proposal](cmd:reopen%20--proposal) and [Delete a closed Proposal](cmd:delete%20--proposal).
+See `motif reopen --proposal` and [Delete a closed Proposal](cmd:delete%20--proposal).

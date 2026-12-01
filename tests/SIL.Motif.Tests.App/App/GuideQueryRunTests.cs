@@ -57,6 +57,35 @@ public sealed class GuideQueryRunTests
         Assert.NotEmpty(why!);
     }
 
+    private static QueryItem WordformItem(string form, string status) => new(form, new Dictionary<string, string[]>
+        { ["form"] = [form], ["spelling-status"] = [status], ["intended-form"] = ["x"], ["note"] = [], ["tokens"] = ["2"] });
+
+    [Fact]
+    public void AWordformsAnswerRendersItsRowsAndAnEmptyOneRendersAnEmptyList()
+    {
+        var some = new FormsQueryResponse("", "", "", false, 0, new QueryResult([], [], []) { Items = [WordformItem("baha", "incorrect")] })
+            { Source = QuerySources.Wordforms };
+        var (run, problem) = GuideQueryRun.From(some);
+        Assert.Null(problem);
+        var word = run!.Rows.Single().Baseline!;
+        Assert.Equal(("baha", "incorrect", "x", 2L), (word.Form, word.Kind, word.Base, word.Tokens));
+
+        var (empty, why) = GuideQueryRun.From(some with { Result = new QueryResult([], [], []) { Items = [] } });
+        Assert.Null(why);
+        Assert.Empty(empty!.Rows);
+    }
+
+    [Fact]
+    public void AnItemsAnswerFromAnotherSourceIsNotRenderedAsWordforms()
+    {
+        var stems = new FormsQueryResponse("", "", "", false, 0, new QueryResult([], [], []) { Items = [WordformItem("baha", "incorrect")] });
+
+        var (run, problem) = GuideQueryRun.From(stems);
+
+        Assert.Null(run);
+        Assert.NotEmpty(problem!);
+    }
+
     [Fact]
     public void AnUnknownParseStateIsKeptAsItIs()
     {

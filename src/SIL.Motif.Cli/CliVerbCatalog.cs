@@ -28,7 +28,7 @@ public static class CliVerbCatalog
     {
         new CliVerbDescriptor("Project", "query", "query pairs", new[] { "query pairs --corpus <words.tsv|folder> --differ suffix|prefix [--x <regex>] [--having <x1,x2>] [--segments <file>] [--fold-case] [--split-hyphens] [--max-x <1-12>] [--limit <n>] [--examples <n>] [--json]" }),
         new CliVerbDescriptor("Project", "query", "query values", new[] { "query values --values classes (--project <fwdata> | --grammar <path>) [--verbose] [--json]" }),
-        new CliVerbDescriptor("Project", "query", "query corpus forms", new[] { "query corpus forms --corpus <words.tsv|folder> (forms where <expression> | forms --where <expression> | forms --query-json <file|->) [--grammar <path>] [--project <fwdata>] [--thorough] [--segments <file>] [--fold-case] [--split-hyphens] [--limit <n>] [--segment-test engine|identity] [--group-by cause|parse.state|readings|shape] [--sum tokens] [--sample <n>] [--seed <n>] [--write-words <file>] [--with-counts] [--force] [--what-if-retire <ids>] [--count-by morph-seq] [--adjacent] [--by-morph] [--twin <template>] [--baseline-grammar <path>] [--json]" }),
+        new CliVerbDescriptor("Project", "query", "query corpus forms", new[] { "query corpus forms --corpus <words.tsv|folder> (forms where <expression> | forms --where <expression> | forms --query-json <file|->) [--grammar <path>] [--project <fwdata>] [--thorough] [--segments <file>] [--fold-case] [--split-hyphens] [--limit <n>] [--segment-test engine|identity] [--group-by cause|parse.state|readings|shape] [--sum tokens] [--sample <n>] [--seed <n>] [--write-words <file>] [--with-counts] [--force] [--what-if-retire <ids>] [--count-by morph-seq] [--adjacent] [--by-morph] [--twin <template>] [--baseline-grammar <path>] [--approved <file>] [--json]" }),
         new CliVerbDescriptor("Project", "query", "query forms", new[] { "query forms --project <fwdata> [--where <selector>] [--group <columns>] [--min-count <n>] [--distinct <column>] [--fold <set>] [--examples <n>] [--ids] [--raw-letters] [--segment-test engine|identity] [--trial <id>] [--limit <n>] [--as-of baseline|<proposalId> [--sides both] [--sort [baseline.|proposal.]<column>[:desc]]] [--json] OR motif query --project <fwdata> --query-json <file|-> [--json] OR motif query --schema OR motif query stems --project <fwdata> --change <from>><to> --affixes <list> [--at final|initial] [--wordset <ids>] [--discovery <ids>] [--heldout <ids>] [--score tolerance,reliability,control,split,size] [--exception <selector>] [--members <file>] [--context <selector>] [--unit msa|stem] [--controls <n>] [--control-letters <list>] [--test-result] [--where <selector>] [--group <columns>] [--examples <n>] [--json] OR motif query <stems|uses|objects> --project <fwdata> [--where <selector>] [--group <columns>] [--min-count <n>] [--distinct <column>] [--fold <set>] [--examples <n>] [--ids] [--raw-letters] [--trial <id>] [--json] OR motif query evidence <stems|forms> --project <fwdata> (--where <selector> | --members <file>) [--change <from>><to> --affixes <list> --wordset <ids>] [--examples <n>] [--json] OR motif query saved <measure-id> --project <fwdata> [--examples <n>] [--trial <id>] [--json]" }),
         new CliVerbDescriptor("Commands", "open", "open", new[] { "open <fwdata> [--json]" }),
         new CliVerbDescriptor("Project", "hand-analysis", "hand-analysis check",
@@ -45,8 +45,13 @@ public static class CliVerbCatalog
             new[] { "guide edit --project <fwdata> <GDR-n> --from-file <file.md | -> [--draft <name>] [--json]" }),
         new CliVerbDescriptor("Project", "guide", "guide add",
             new[] { "guide add --project <fwdata> --title <text> [--parent <GDR-n>] [--after <GDR-n>] [--from-file <file.md | ->] [--ws <tag>] [--draft <name>] [--json]" }),
+        new CliVerbDescriptor("Project", "guide", "guide move",
+            new[] { "guide move --project <fwdata> <GDR-n> [--parent <GDR-n>] [--after <GDR-n> | --before <GDR-n>] [--draft <name>] [--json]" }),
+        new CliVerbDescriptor("Project", "guide", "guide refresh-tables",
+            new[] { "guide refresh-tables --project <fwdata> [<GDR-n>] [--query <id>] [--draft <name>] [--json]" }),
         new CliVerbDescriptor("Project", "guide", "guide decide",
-            new[] { "guide decide --project <fwdata> <GDR-n> --choosing <A> --over <B> --because <reason> [--draft <name>] [--json]" }),
+            new[] { "guide decide --project <fwdata> <GDR-n> --choosing <A> --over <B> --because <reason> [--draft <name>] [--json]",
+                "guide decide --project <fwdata> --from <file.jsonl|-> [--dry-run] [--draft <name>] [--json]" }),
         new CliVerbDescriptor("Project", "guide", "guide check",
             new[] { "guide check --project <fwdata> [--no-run | --build] [--timeout <seconds>] [--json]" }),
         new CliVerbDescriptor("Project", "source", "source list",
@@ -111,17 +116,17 @@ public static class CliVerbCatalog
         new CliVerbDescriptor("Project", "phonology-examples", "phonology-examples save",
             new[] { "phonology-examples save --project <fwdata> --file <examples.json> [--json]" }),
         new CliVerbDescriptor("Project", "phonology-examples", "phonology-examples list",
-            new[] { "phonology-examples list --project <fwdata> [--page-size <n>] " +
-                "[--continuation <cursor-json>] [--json]" }),
+            new[] { "phonology-examples list --project <fwdata> [--limit <1-100>] " +
+                "[--cursor <c>] [--json]" }),
         new CliVerbDescriptor("Project", "phonology-examples", "phonology-examples show",
-            new[] { "phonology-examples show --project <fwdata> <revisionId> [--page-size <n>] " +
-                "[--continuation <cursor-json>] [--json]" }),
+            new[] { "phonology-examples show --project <fwdata> <revisionId> [--limit <1-100>] " +
+                "[--cursor <c>] [--json]" }),
         new CliVerbDescriptor("Project", "phonology-examples", "phonology-examples check",
             new[] { "phonology-examples check --project <fwdata> <revisionId> [--work-cap <n>] " +
                 "[--timeout-ms <ms>] [--wait] [--wait-timeout-ms <ms>] [--json]" }),
         new CliVerbDescriptor("Project", "phonology-examples", "phonology-examples results",
-            new[] { "phonology-examples results --project <fwdata> <assessmentId> [--page-size <n>] " +
-                "[--continuation <cursor-json>] [--json]",
+            new[] { "phonology-examples results --project <fwdata> <assessmentId> [--limit <1-100>] " +
+                "[--cursor <c>] [--json]",
                 "phonology-examples results --project <fwdata> <assessmentId> --example <exampleId> " +
                 "[--out <path.json>] [--json]" }),
         new CliVerbDescriptor(
@@ -138,8 +143,8 @@ public static class CliVerbCatalog
         new CliVerbDescriptor("Commands", "import", "import",
             new[]
             {
-                "import --project <fwdata> --file <path> [--draft <name> [--strict]] [--page <n>] [--json]",
-                "import --project <fwdata> --dir <folder> [--draft <name> [--strict]] [--page <n> [--refused-only]] " +
+                "import --project <fwdata> --file <path> [--draft <name> [--strict]] [--cursor <c>] [--limit <n>] [--json]",
+                "import --project <fwdata> --dir <folder> [--draft <name> [--strict]] [--rows [--cursor <c>] [--limit <n>] [--refused-only]] " +
                 "[--report <file.jsonl>] [--source <text>] [--revision <text>] [--licence <text>] [--json]",
             }),
         new CliVerbDescriptor("Commands", "record export", "record export",
@@ -178,123 +183,117 @@ public static class CliVerbCatalog
             new[]
             {
                 "add-set-gloss --project <fwdata> --draft <name> --target <canonicalId> --ws <wsTag> " +
-                "--text <text> [--depends-on <opId>[,<opId>...]] [--cite-source <text> [--cite-locator <text>]]",
+                "--text <text> [--depends-on <opId>[,<opId>...]] [--cite-source <text> [--cite-locator <text>]] [--json]",
             }),
         new CliVerbDescriptor(
             "Commands", "add-delete-lexeme-form", "add-delete-lexeme-form",
-            new[] { "add-delete-lexeme-form --project <fwdata> --draft <name> --target <canonicalId>" }),
+            new[] { "add-delete-lexeme-form --project <fwdata> --draft <name> --target <canonicalId> [--json]" }),
         new CliVerbDescriptor(
             "Commands", "compose-author-lexeme-form", "compose-author-lexeme-form",
             new[]
             {
                 "compose-author-lexeme-form --draft <name> --project <fwdata> --intent " +
-                "'{\"entry\":...,\"morphType\":...,\"ws\":...,\"text\":...}'",
+                "'{\"entry\":...,\"morphType\":...,\"ws\":...,\"text\":...}' [--json]",
             }),
         new CliVerbDescriptor(
             "Commands", "compose-author-feature-structure", "compose-author-feature-structure",
             new[]
             {
-                "compose-author-feature-structure --draft <name> --project <fwdata> --intent '{\"msa\":...}'",
+                "compose-author-feature-structure --draft <name> --project <fwdata> --intent '{\"msa\":...}' [--json]",
             }),
         new CliVerbDescriptor("Commands", "compose-author-phoneme", "compose-author-phoneme",
-            new[] { "compose-author-phoneme --draft <name> --project <fwdata> --intent '<closed intent JSON>'" }),
+            new[] { "compose-author-phoneme --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json]" }),
         new CliVerbDescriptor("Commands", "compose-author-natural-class", "compose-author-natural-class",
-            new[] { "compose-author-natural-class --draft <name> --project <fwdata> --intent '<closed intent JSON>'" }),
+            new[] { "compose-author-natural-class --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json]" }),
         new CliVerbDescriptor("Commands", "compose-author-environment", "compose-author-environment",
-            new[] { "compose-author-environment --draft <name> --project <fwdata> --intent '<closed intent JSON>'" }),
+            new[] { "compose-author-environment --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json]" }),
         new CliVerbDescriptor("Commands", "compose-author-phonological-rule", "compose-author-phonological-rule",
-            new[] { "compose-author-phonological-rule --draft <name> --project <fwdata> --intent '<closed intent JSON>'" }),
+            new[] { "compose-author-phonological-rule --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json]" }),
         new CliVerbDescriptor("Commands", "compose-author-metathesis-rule", "compose-author-metathesis-rule",
-            new[] { "compose-author-metathesis-rule --draft <name> --project <fwdata> --intent '<closed intent JSON>'" }),
+            new[] { "compose-author-metathesis-rule --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json]" }),
         new CliVerbDescriptor("Commands", "compose-author-part-of-speech", "compose-author-part-of-speech",
-            new[] { "compose-author-part-of-speech --draft <name> --project <fwdata> --intent '<closed intent JSON>'" }),
+            new[] { "compose-author-part-of-speech --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json]" }),
         new CliVerbDescriptor("Commands", "compose-author-inflection-feature", "compose-author-inflection-feature",
-            new[] { "compose-author-inflection-feature --draft <name> --project <fwdata> --intent '<closed intent JSON>'" }),
+            new[] { "compose-author-inflection-feature --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json]" }),
         new CliVerbDescriptor("Commands", "compose-author-inflection-class", "compose-author-inflection-class",
-            new[] { "compose-author-inflection-class --draft <name> --project <fwdata> --intent '<closed intent JSON>'" }),
+            new[] { "compose-author-inflection-class --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json]" }),
         new CliVerbDescriptor("Commands", "compose-author-stem-name", "compose-author-stem-name",
-            new[] { "compose-author-stem-name --draft <name> --project <fwdata> --intent '<closed intent JSON>'" }),
+            new[] { "compose-author-stem-name --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json]" }),
         new CliVerbDescriptor("Commands", "compose-author-lexical-entry", "compose-author-lexical-entry",
-            new[] { "compose-author-lexical-entry --draft <name> --project <fwdata> --intent '<closed intent JSON>'" }),
+            new[] { "compose-author-lexical-entry --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json]" }),
         new CliVerbDescriptor("Commands", "compose-author-alternate-form", "compose-author-alternate-form",
-            new[] { "compose-author-alternate-form --draft <name> --project <fwdata> --intent '<closed intent JSON>'" }),
+            new[] { "compose-author-alternate-form --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json]" }),
         new CliVerbDescriptor("Commands", "compose-author-affix-slot", "compose-author-affix-slot",
-            new[] { "compose-author-affix-slot --draft <name> --project <fwdata> --intent '<closed intent JSON>'" }),
+            new[] { "compose-author-affix-slot --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json]" }),
         new CliVerbDescriptor("Commands", "compose-author-affix-template", "compose-author-affix-template",
-            new[] { "compose-author-affix-template --draft <name> --project <fwdata> --intent '<closed intent JSON>'" }),
+            new[] { "compose-author-affix-template --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json]" }),
         new CliVerbDescriptor("Commands", "compose-edit-adhoc-prohibition", "compose-edit-adhoc-prohibition",
-            new[] { "compose-edit-adhoc-prohibition --draft <name> --project <fwdata> --intent '<closed intent JSON>'" }),
+            new[] { "compose-edit-adhoc-prohibition --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json]" }),
         new CliVerbDescriptor("Commands", "compose-edit-affix-slot", "compose-edit-affix-slot",
-            new[] { "compose-edit-affix-slot --draft <name> --project <fwdata> --intent '<closed intent JSON>'" }),
+            new[] { "compose-edit-affix-slot --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json]" }),
         new CliVerbDescriptor("Commands", "compose-edit-affix-template", "compose-edit-affix-template",
-            new[] { "compose-edit-affix-template --draft <name> --project <fwdata> --intent '<closed intent JSON>'" }),
+            new[] { "compose-edit-affix-template --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json]" }),
         new CliVerbDescriptor("Commands", "compose-edit-inflectional-affix", "compose-edit-inflectional-affix",
-            new[] { "compose-edit-inflectional-affix --draft <name> --project <fwdata> --intent '<closed intent JSON>'" }),
+            new[] { "compose-edit-inflectional-affix --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json]" }),
         new CliVerbDescriptor("Commands", "compose-edit-allomorph-condition", "compose-edit-allomorph-condition",
-            new[] { "compose-edit-allomorph-condition --draft <name> --project <fwdata> --intent '<closed intent JSON>'" }),
+            new[] { "compose-edit-allomorph-condition --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json]" }),
         new CliVerbDescriptor("Commands", "compose-edit-natural-class", "compose-edit-natural-class",
-            new[] { "compose-edit-natural-class --draft <name> --project <fwdata> --intent '<closed intent JSON>'" }),
+            new[] { "compose-edit-natural-class --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json]" }),
         new CliVerbDescriptor("Commands", "compose-relink-natural-class", "compose-relink-natural-class",
-            new[] { "compose-relink-natural-class --draft <name> --project <fwdata> --intent '<closed intent JSON>'" }),
+            new[] { "compose-relink-natural-class --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json]" }),
         new CliVerbDescriptor("Commands", "compose-author-text", "compose-author-text",
-            new[] { "compose-author-text --draft <name> --project <fwdata> --intent '<closed intent JSON>'" }),
+            new[] { "compose-author-text --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json]" }),
         new CliVerbDescriptor("Commands", "compose-edit-analysis-decision", "compose-edit-analysis-decision",
-            new[] { "compose-edit-analysis-decision --draft <name> --project <fwdata> --intent '<closed intent JSON>'" }),
+            new[] { "compose-edit-analysis-decision --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json]" }),
         new CliVerbDescriptor("Commands", "order-allomorphs", "order-allomorphs",
-            new[] { "order-allomorphs --draft <name> --project <fwdata> --intent '<closed intent JSON>'" }),
+            new[] { "order-allomorphs --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json]" }),
         new CliVerbDescriptor("Commands", "compose-batch", "compose-batch",
             new[] { "compose-batch --draft <name> --project <fwdata> --intents <file.json> [--json]" }),
         new CliVerbDescriptor("Commands", "compose", "compose",
-            new[] { "compose --proposal <name> --project <fwdata> --steps '<json array>' [--remove <id>[,<id>...]] [--json]" }),
+            new[] { "compose --draft <name> --project <fwdata> --steps '<json array>' [--remove <id>[,<id>...]] [--json]" }),
         new CliVerbDescriptor(
             "Commands", "promote-gloss", "promote-gloss",
             new[]
             {
                 "promote-gloss --project <fwdata> --draft <name> --target <canonicalId> --ws <wsTag> " +
-                "--text <text> --corpus <corpusId> [--document <docId>]",
+                "--text <text> --corpus <corpusId> [--document <docId>] [--json]",
             }),
         new CliVerbDescriptor(
-            "Commands", "label", "label", new[] { "label --project <fwdata> --draft <name> <text>" }),
+            "Commands", "label", "label", new[] { "label --project <fwdata> --draft <name> <text> [--json]" }),
         new CliVerbDescriptor(
-            "Commands", "finalize", "finalize", new[] { "finalize --project <fwdata> --draft <name>" }),
+            "Commands", "finalize", "finalize", new[] { "finalize --project <fwdata> --draft <name> [--json]" }),
         new CliVerbDescriptor(
             "Commands", "discard-draft", "discard-draft",
-            new[] { "discard-draft --project <fwdata> --draft <name> [--revision <r>]" }),
+            new[] { "discard-draft --project <fwdata> --draft <name> [--revision <r>] [--json]" }),
         new CliVerbDescriptor(
             "Commands", "discard-empty-drafts", "discard-empty-drafts",
-            new[] { "discard-empty-drafts --project <fwdata> [--prefix <text>]" }),
-        new CliVerbDescriptor(
-            "Commands", "reopen", "reopen", new[] { "reopen --project <fwdata> --draft <name> <proposalId>" }),
+            new[] { "discard-empty-drafts --project <fwdata> [--prefix <text>] [--json]" }),
         new CliVerbDescriptor(
             "Commands", "duplicate", "duplicate",
-            new[] { "duplicate --project <fwdata> --draft <newName> <proposalId>" }),
+            new[] { "duplicate --project <fwdata> --draft <newName> <proposalId> [--json]" }),
         new CliVerbDescriptor(
             "Commands", "remove-operations", "remove-operations",
             new[]
             {
                 "remove-operations --project <fwdata> --draft <name> <operationId> [<operationId>...] " +
-                "[--force]",
+                "[--force] [--json]",
             }),
         new CliVerbDescriptor(
             "Commands", "split", "split",
             new[]
             {
                 "split --project <fwdata> <proposalId> <draftName>=<opId>[,<opId>...] " +
-                "[<draftName>=<opId>[,<opId>...] ...] [--force]",
+                "[<draftName>=<opId>[,<opId>...] ...] [--force] [--json]",
             }),
         new CliVerbDescriptor(
-            "Commands", "defer", "defer", new[] { "defer --project <fwdata> <proposalId>" }),
+            "Commands", "defer", "defer", new[] { "defer --project <fwdata> <proposalId> [--json]" }),
         new CliVerbDescriptor(
-            "Commands", "undefer", "undefer", new[] { "undefer --project <fwdata> <proposalId>" }),
-        new CliVerbDescriptor(
-            "Commands", "reject", "reject", new[] { "reject --project <fwdata> <proposalId>" }),
+            "Commands", "undefer", "undefer", new[] { "undefer --project <fwdata> <proposalId> [--json]" }),
         new CliVerbDescriptor(
             "Commands", "supersede", "supersede",
-            new[] { "supersede --project <fwdata> <proposalId> <supersededByProposalId>" }),
+            new[] { "supersede --project <fwdata> <proposalId> <supersededByProposalId> [--json]" }),
         new CliVerbDescriptor(
-            "Commands", "list", "list", new[] { "list --project <fwdata> [--all | --status <status>] [--limit <1-200>] [--offset <n> | --page <N>] [--json]" }),
-        new CliVerbDescriptor(
-            "Commands", "show", "show", new[] { "show --project <fwdata> <proposalId|draftName> [--current] [--limit <1-200>] [--offset <n> | --page <N> | --all] [--json]" }),
+            "Commands", "show", "show", new[] { "show --project <fwdata> <proposalId|draftName> [--current | --records [--sort path|kind|batch-edges] [--refused]] [--limit <1-200>] [--cursor <c>] [--json]" }),
         new CliVerbDescriptor(
             "Commands", "preflight", "preflight",
             new[] { "preflight --project <fwdata> <proposalId> [--json]" }),
@@ -306,13 +305,13 @@ public static class CliVerbCatalog
             new[] { "dry-run --project <fwdata> <proposalId> --wait [--wait-terminal] [--wait-timeout-ms <ms>] [--no-background] [--effects] [--json]" }),
         new CliVerbDescriptor(
             "Commands", "trial", "trial",
-            new[] { "trial --project <fwdata> <proposalId> [--scope <name>] [--words <file>|--all-words] [--touched] [--siblings --corpus-types <file> [--siblings-max <n>] [--siblings-pattern <regex>]|--no-siblings] [--no-base-sample] [--review-set <ids>|none] [--wait [--wait-terminal] [--wait-timeout-ms <ms>] [--no-background] [--expect-loss <file>] [--verbose]] [--json]" }),
+            new[] { "trial --project <fwdata> <proposalId> [--scope <name>] [--words <file>|--all-words] [--touched] [--siblings --corpus-types <file> [--siblings-max <n>] [--siblings-pattern <regex>]|--no-siblings] [--no-base-sample] [--review-set <ids>|none] [--wait [--wait-terminal] [--wait-timeout-ms <ms>] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--verbose]] [--json]" }),
         new CliVerbDescriptor(
             "Commands", "trial", "trial --wait",
             new[]
             {
                 "trial --project <fwdata> <proposalId> [--scope <name>] [--words <file>|--all-words] [--touched] [--siblings --corpus-types <file> [--siblings-max <n>] [--siblings-pattern <regex>]|--no-siblings] [--no-base-sample] --wait " +
-                "[--wait-terminal] [--wait-timeout-ms <ms>] [--no-background] [--expect-loss <file>] [--verbose] [--json]",
+                "[--wait-terminal] [--wait-timeout-ms <ms>] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--verbose] [--json]",
             }),
         new CliVerbDescriptor(
             "Commands", "trial", "trial --pending",
@@ -333,9 +332,13 @@ public static class CliVerbCatalog
         new CliVerbDescriptor("Commands", "evidence show", "evidence show",
             new[] { "evidence show <subject> --project <fwdata> [--json]" }),
         new CliVerbDescriptor("Commands", "evidence list", "evidence list",
-            new[] { "evidence list --project <fwdata> [--tier <tier>] [--offset <n>] [--limit <n>] [--json]" }),
+            new[] { "evidence list --project <fwdata> [--tier <tier>] [--cursor <c>] [--limit <n>] [--json]" }),
         new CliVerbDescriptor("Commands", "evidence export", "evidence export",
-            new[] { "evidence export --project <fwdata> [--out <path.json>] [--tier <tier>] [--page-size <n>] [--json]" }),
+            new[] { "evidence export --project <fwdata> [--out <path.json>] [--tier <tier>] [--limit <1-500>] [--json]" }),
+
+        new CliVerbDescriptor(
+            "Commands", "id", "id convert",
+            new[] { "id convert <id>... [--json]" }),
 
         new CliVerbDescriptor(
             "Configuration", "config", "config show",
@@ -428,10 +431,11 @@ public static class CliVerbCatalog
                 "assess <project> [--texts <guid,guid>] [--all-wordforms] [--words <file>] " +
                 "[--retry-failed] [--retry-work-over <parser-work>] [--retry-source-assessment <id>] " +
                 "[--replaces <assessment-id>] [--full-object-timing] " +
-                "[--collect <name>[,<name>...]] [--time-limit-ms <ms>] [--parser-work-limit <work|unbounded>] [--max-seconds <seconds>] [--summary [--offset <n>] [--limit <n>]] [--no-background] [--json]",
+                "[--collect <name>[,<name>...]] [--time-limit-ms <ms>] [--parser-work-limit <work|unbounded>] [--max-seconds <seconds>] [--summary [--cursor <c>] [--limit <n>]] [--no-background] [--json]",
                 "The default per-word limit is 20,000,000 parser work.",
+                "--all-wordforms measures the project's wordform inventory, the same words trial --all-words measures: every wordform with a vernacular spelling, whether or not a Text uses it. A Trial without --all-words measures its listed words plus the configured review word sets, so its count can differ from the inventory. Both report their population (name, count, source); a long inventory run is bounded by --max-seconds.",
                 "--collect names the collectors for this run and wins over the project's .motif.toml collect, which wins over the built-in default; ParseTime is always collected.",
-                "Reaching the parser work limit is a stop at the work limit, the same on every computer. --time-limit-ms is only a safety net, in milliseconds on this computer; --max-seconds is the whole run's time budget.",
+                "Reaching the parser work limit is a stop at the work limit, the same on every computer. --time-limit-ms is the per-word limit (per-word-limit-ms in .motif.toml, perWordLimitMs in stored selections), only a safety net, in milliseconds on this computer; --max-seconds is the whole run's time budget.",
             }),
 
         new CliVerbDescriptor(
@@ -470,12 +474,6 @@ public static class CliVerbCatalog
             "Project", "setup", "setup skip",
             new[] { "setup skip --project <fwdata> [--json]" }),
         new CliVerbDescriptor(
-            "Project", "store", "store upgrade",
-            new[] { "store upgrade --project <fwdata> [--dry-run] [--json]", "store upgrade --source <old.db> --out <new.db> [--json]" }),
-        new CliVerbDescriptor(
-            "Project", "store", "store delete-refused",
-            new[] { "store delete-refused --project <fwdata> [--json]" }),
-        new CliVerbDescriptor(
             "Project", "store", "store relocate",
             new[] { "store relocate --project <fwdata> --confirm \"" + SIL.Motif.Commands.StoreRelocateCommand.ConfirmationPhrase + "\" [--match-by-name] [--json]" }),
         new CliVerbDescriptor(
@@ -497,19 +495,20 @@ public static class CliVerbCatalog
             "Project", "overview", "overview",
             new[] { "overview --project <fwdata> [--proposal <id>] [--json]" }),
         new CliVerbDescriptor("Commands", "group", "group",
-            new[] { "group <suffix|prefix> --project <fwdata> (--ending <text> | --start <text> | --pattern <regex>) [--parse-state parsed|unparsed|approved|all] [--limit <1-200>] [--page <N>] [--min-stem <N>] [--fold <set>] [--as-of baseline|<proposalId>] [--format table|json] [--json]" }),
+            new[] { "group <suffix|prefix> --project <fwdata> (--ending <text> | --start <text> | --pattern <regex>) [--parse-state parsed|unparsed|approved|all] [--limit <1-200>] [--cursor <c>] [--min-stem <N>] [--fold <set>] [--as-of baseline|<proposalId>] [--format table|json] [--json]" }),
         new CliVerbDescriptor("Commands", "proposal compare", "proposal compare",
-            new[] { "proposal compare <proposalId> <proposalId> [<proposalId>...] --project <fwdata> [--at <digest>] [--job <jobId>]... [--page <N> --snapshot <token>] [--json]" }),
+            new[] { "proposal compare <proposalId> <proposalId> [<proposalId>...] --project <fwdata> [--at <digest>] [--job <jobId>]... [--cursor <c> | --limit <n>] [--snapshot <token>] [--json]" }),
         new CliVerbDescriptor("Commands", "proposal trial delta", "proposal trial delta",
-            new[] { "proposal trial delta --project <fwdata> (--job <jobId> | --proposal <id>) [--classes lost,gained,changed,doubled,stopped-negative] [--group-by entry|slot] [--write-manifests <dir> [--alias-created true|false] [--keep-case]] [--expect-retired <file>] [--expect-added <file>] [--max-doubled <n>] [--max-doubled-frac <0-1>] [--write-receipt <file>] [--limit <1-200>] [--offset <n> | --page <N>] [--json]" }),
+            new[] { "proposal trial delta --project <fwdata> (--job <jobId> | --proposal <id>) [--classes lost,gained,changed,doubled,new-competing-parse,stopped-negative] [--group-by entry|slot] [--write-manifests <dir> [--alias-created true|false] [--keep-case]] [--expect-retired <file>] [--expect-added <file>] [--max-doubled <n>] [--max-doubled-frac <0-1>] [--expect-gold-doubled <file>] [--write-receipt <file>] [--limit <1-200>] [--cursor <cursor>] [--json]" }),
         new CliVerbDescriptor("Commands", "proposal trial export", "proposal trial export",
-            new[] { "proposal trial export <jobId> --project <fwdata> [--at <digest>] [--page <N>] [--json]" }),
+            new[] { "proposal trial export <jobId> --project <fwdata> [--at <digest>] [--cursor <c>] [--limit <n>] [--json]" }),
         new CliVerbDescriptor("Commands", "proposal trial", "proposal trial",
-            new[] { "proposal trial --project <fwdata> <proposalId> [--job <id>|--report <id>] [--detail summary|failures|full] [--section <id>] [--page <N>] [--json]",
+            new[] { "proposal trial --project <fwdata> <proposalId> [--job <id>|--report <id>] [--detail summary|failures|full] [--section <id>] [--flag <id>] [--cursor <c>] [--limit <n>] [--json]",
+                "proposal trial --project <fwdata> <proposalId> [--job <id>|--report <id>] --out <rows.jsonl> [--json]",
                 "proposal trial --project <fwdata> <proposalId> --latest [--json]" }),
         new CliVerbDescriptor(
             "Project", "warnings", "warnings",
-            new[] { "warnings --project <fwdata> [--proposal <id>] [--kind <code>] [--left-out] [--limit <1-200>] [--offset <n> | --page <N> | --all] [--json]" }),
+            new[] { "warnings --project <fwdata> [--proposal <id>] [--kind <code>] [--left-out] [--limit <1-200>] [--cursor <c>] [--json]" }),
         new CliVerbDescriptor(
             "Project", "difference", "difference produce",
             new[] { "difference produce --project <fwdata> --proposal <id> --text <guid> [--job <id>] [--reference human|source-validated] [--json]" }),
@@ -519,18 +518,18 @@ public static class CliVerbCatalog
             {
                 "difference show --project <fwdata> (--proposal <id> [--text <guid>] [--reference human|source-validated] | " +
                 "--difference <id>) [--could-be-bad] " +
-                "[--bucket <code>] [--limitation <code>] [--before <state>] [--after <state>] [--offset <n>] [--limit <n>] " +
-                "[--word <word> [--occurrence-offset <n>] [--occurrence-limit <n>]] [--json]",
+                "[--bucket <code>] [--limitation <code>] [--before <state>] [--after <state>] [--cursor <c>] [--limit <n>] " +
+                "[--word <word>] [--json]",
             }),
         new CliVerbDescriptor(
             "Project", "grammar", "grammar check",
-            new[] { "grammar check --project <fwdata> [--stored-analyses budget|all|off] [--limit <1-200>] [--offset <n> | --page <N> | --all] [--json]" }),
+            new[] { "grammar check --project <fwdata> [--stored-analyses budget|all|off] [--limit <1-200>] [--cursor <c>] [--json]" }),
         new CliVerbDescriptor(
             "Project", "grammar", "grammar read",
             new[]
             {
-                "grammar read --project <fwdata> --kind <phoneme|natural_class|environment|part_of_speech|inflection_feature|lexical_entry|phonological_rule> " +
-                "[--id <canonicalId> | --query <text> | --exact <form>] [--morph-type <name>[,<name>]] [--at baseline|<proposalId>] [--limit <1-100>] [--offset <n> | --page <N>] [--json]",
+                "grammar read --project <fwdata> --kind <phoneme|natural_class|environment|part_of_speech|inflection_feature|lexical_entry|phonological_rule|affix_template> " +
+                "[--id <canonicalId> | --query <text> | --exact <form>] [--morph-type <name>[,<name>]] [--at baseline|<proposalId>] [--limit <1-100>] [--cursor <c>] [--json]",
             }),
         new CliVerbDescriptor(
             "Project", "lexicon", "lexicon find",
@@ -540,7 +539,7 @@ public static class CliVerbCatalog
                 "[--environment <text>] [--stem-name <name|id>] [--used-by <slot|template>] [--detail] " +
                 "[--morph-type <name>[,<name>]] [--affix [true|false]] [--category <name|id>] [--headword <prefix>] [--headword-contains <text>] " +
                 "[--has-gloss [true|false]] [--id-format canonical|guid] [--at baseline|<proposalId>] [--limit <1-200>] " +
-                "[--offset <n> | --page <N> | --all] [--json]",
+                "[--cursor <c>] [--json]",
                 "lexicon find --project <fwdata> --batch <file|-> [--at baseline|<proposalId>]",
                 "A batch file holds one JSON object per line, keyed by the flag names above (\"form-regex\", \"suffix\", \"class\", \"limit\"...); the Baseline is opened once and each line answers as one JSON line.",
             }),
@@ -553,7 +552,7 @@ public static class CliVerbCatalog
             }),
         new CliVerbDescriptor(
             "Project", "activity", "activity",
-            new[] { "activity --log <file.jsonl> [--json]" }),
+            new[] { "activity --log <file.jsonl|folder> [--json]" }),
         new CliVerbDescriptor(
             "Project", "uses", "uses",
             new[]
@@ -607,11 +606,14 @@ public static class CliVerbCatalog
                 "PanGloss recorded and the Proposal operations that overlap the earlier form (not a cause), or that nothing was recorded.",
             }),
         new CliVerbDescriptor(
-            "Trace", "generate", "generate",
+            "Trace", "generate", "generate --batch",
             new[]
             {
-                "generate <root> --project <fwdata> --trace [--at <baseline|proposal-id>] [--json]",
-                "The forms PanGloss generates from one root alone, with the rules that made each; the same as forms explain <root>.",
+                "generate --batch <rows.jsonl> --project <fwdata> --out <rows-out.jsonl> [--at <baseline|proposal-id>] [--timeout-ms <n>] [--max-work <n>] [--json]",
+                "Exact synthesis for many cells in one PanGloss run. Each input line is {\"id\":\"r1\",\"entry\":\"<entry guid or Motif id, or entry:msa>\"," +
+                "\"sense\":\"<sense id>\",\"cell\":[\"<affix>\",...]}: an entry or a sense, and a cell of affix names (an array of arrays is one cell each).",
+                "--out receives one row per root analysis and cell: every surface with the entry, analysis and allomorph ids and the rules that fired, or none with its cause.",
+                "Stdout is a bounded summary: counts per status and cause, the first none and error rows, and the out path. A missing surface is never read as impossible: a row a cap stopped says so.",
             }),
         new CliVerbDescriptor(
             "Trace", "forms", "forms explain",
@@ -624,6 +626,16 @@ public static class CliVerbCatalog
                 "explains each analysis from its own morphemes. A root is an entry guid or Motif id, entry:msa, or a form in the",
                 "lexicon. Each request has a deadline of 30000 ms (--timeout-ms) and PanGloss's own work cap unless --max-work lowers it.",
                 "Says when a cap stopped the generation, so a missing form is never read as an impossible one.",
+            }),
+
+        new CliVerbDescriptor(
+            "Trace", "forms", "forms transduce",
+            new[]
+            {
+                "forms transduce --from <ws> --to <ws> --converter <icu-id> --project <fwdata> [--overwrite] [--write --draft <name>] [--json]",
+                "Fills the --to writing system's forms from the --from forms with an ICU transliterator such as Tamil-Latin, once, as FieldWorks' Bulk Edit,",
+                "Transduce does: lexeme forms, allomorphs, phoneme codes and wordforms. Without --write it only counts what it would fill, skip (the target already",
+                "holds text, kept unless --overwrite, or already equals the result) and fail (the converter gave nothing). --write stages the writes in the Draft; a person Applies.",
             }),
 
         new CliVerbDescriptor(
@@ -642,20 +654,20 @@ public static class CliVerbCatalog
                 "--tokeniser-version <v> [--uri <url>] [--licence <text>] [--tokeniser-notes <text>] " +
                 "[--may-derive true|false] [--may-redistribute true|false] " +
                 "[--may-use-commercially true|false] [--requires-attribution true|false] " +
-                "[--licence-basis <text>]",
+                "[--licence-basis <text>] [--json]",
             }),
         new CliVerbDescriptor(
             "Corpus", "add-document", "add-document",
             new[]
             {
                 "add-document --project <fwdata> --corpus <id> --doc <id> --source <file-or-url> " +
-                "[--title <text>] [--licence <text>] [--may-derive true|false] [--licence-basis <text>]",
+                "[--title <text>] [--licence <text>] [--may-derive true|false] [--licence-basis <text>] [--json]",
             }),
         new CliVerbDescriptor(
             "Corpus", "add-corpus-bundle", "add-corpus-bundle",
             new[]
             {
-                "add-corpus-bundle --project <fwdata> --bundle <path>   (the handoff a fetching tool writes)",
+                "add-corpus-bundle --project <fwdata> --bundle <path> [--json]   (the handoff a fetching tool writes)",
             }),
         new CliVerbDescriptor("Corpus", "corpus-paste", "corpus-paste",
             new[] { "corpus-paste --project <fwdata> --corpus <id> --doc <id> --title <title> --text <text> [--licence <text>] [--json]" }),
@@ -671,9 +683,6 @@ public static class CliVerbCatalog
             "Corpus", "show-corpus", "show-corpus",
             new[] { "show-corpus --project <fwdata> <corpusId> [--json]" }),
 
-        new CliVerbDescriptor(
-            "Jobs", "baseline-refresh", "baseline-refresh",
-            new[] { "baseline-refresh --project <fwdata>" }),
         new CliVerbDescriptor(
             "Jobs", "jobs", "jobs wait", new[] { "jobs wait <jobId> --project <fwdata> [--wait-terminal] [--wait-timeout-ms <ms>] [--json]" }),
         new CliVerbDescriptor(
@@ -697,13 +706,13 @@ public static class CliVerbCatalog
             }),
         new CliVerbDescriptor(
             "Commands", "proposals", "proposals",
-            new[] { "proposals --project <fwdata> [--include-set-aside] [--json]" }),
+            new[] { "proposals --project <fwdata> [--include-set-aside | --status <status>] [--json]" }),
         new CliVerbDescriptor("Commands", "delete", "delete --proposal",
             new[] { "delete --proposal <id> --project <fwdata> [--json]" }),
         new CliVerbDescriptor("Commands", "reject", "reject --proposal",
             new[] { "reject --proposal <id> --project <fwdata> [--json]" }),
         new CliVerbDescriptor("Commands", "reopen", "reopen --proposal",
-            new[] { "reopen --proposal <id> --project <fwdata> [--json]" }),
+            new[] { "reopen --proposal <id> --project <fwdata> [--draft <name>] [--json]" }),
         new CliVerbDescriptor("Commands", "withdraw", "withdraw",
             new[] { "withdraw --proposal <id> --project <fwdata> [--json]" }),
         new CliVerbDescriptor("Commands", "proposal", "proposal review",
@@ -730,11 +739,11 @@ public static class CliVerbCatalog
         new CliVerbDescriptor("Commands", "proposal", "proposal picture show",
             new[] { "proposal picture show <proposalId> [<pictureId> --out <path>] --project <fwdata> [--json]" }),
         new CliVerbDescriptor("Commands", "list", "list requests",
-            new[] { "list requests --project <fwdata> [--status open|answered] [--offset <n>] [--limit <n>] [--json]" }),
+            new[] { "list requests --project <fwdata> [--status open|answered] [--cursor <c>] [--limit <n>] [--json]" }),
         new CliVerbDescriptor("Commands", "hypothesis", "hypothesis add",
             new[] { "hypothesis add --project <fwdata> --file <hypothesis.json> [--json]" }),
         new CliVerbDescriptor("Commands", "hypothesis", "hypothesis test",
-            new[] { "hypothesis test <H-n> --project <fwdata> --file <control-test.json> [--command <text>] [--json]" }),
+            new[] { "hypothesis test <H-n> --project <fwdata> --file <control.json> [--command <text>] [--json]" }),
         new CliVerbDescriptor("Commands", "hypothesis", "hypothesis decide",
             new[]
             {
@@ -760,7 +769,7 @@ public static class CliVerbCatalog
         new CliVerbDescriptor("Commands", "hypothesis", "hypothesis report",
             new[] { "hypothesis report --project <fwdata> --kind decisions|questions [--json]" }),
         new CliVerbDescriptor("Commands", "list", "list hypotheses",
-            new[] { "list hypotheses --project <fwdata> [--id <H-n> | --status proposed|passed|failed|superseded] [--offset <n>] [--limit <n>] [--json]" }),
+            new[] { "list hypotheses --project <fwdata> [--id <H-n> | --status proposed|passed|failed|superseded] [--cursor <c>] [--limit <n>] [--json]" }),
         new CliVerbDescriptor("Commands", "wordform", "wordform dispose",
             new[] { "wordform dispose <form>... --project <fwdata> --as name|loan|other-language|abbreviation|numeral|non-word|misspelling " +
                 "--evidence <text> [--intended <form>] [--replace] [--by <name>] [--json]" }),
@@ -772,7 +781,7 @@ public static class CliVerbCatalog
         new CliVerbDescriptor("Commands", "disposition", "disposition show",
             new[] { "disposition show <form> --project <fwdata> [--json]" }),
         new CliVerbDescriptor("Commands", "disposition", "disposition list",
-            new[] { "disposition list --project <fwdata> [--as <category>] [--limit <1-200>] [--page <N>] [--format table|json] [--json]" }),
+            new[] { "disposition list --project <fwdata> [--as <category>] [--limit <1-200>] [--cursor <c>] [--format table|json] [--json]" }),
         new CliVerbDescriptor("Commands", "request", "request create",
             new[]
             {
@@ -791,16 +800,16 @@ public static class CliVerbCatalog
             }),
         new CliVerbDescriptor("Commands", "apply", "apply --proposal",
             new[] { "apply --proposal <id> --project <fwdata> [--revision <r>] [--receipt <file>] [--autonomous] [--message <text>] [--note] [--no-background] [--effects] [--json]" }),
-    }.Concat(SIL.Motif.Commands.ProposalCommands.ComposerDescriptors.Select(composer =>
+    }.Concat(SIL.Motif.Commands.ProposalCommands.ComposerDescriptors.Where(composer => composer.CliVerb).Select(composer =>
         new CliVerbDescriptor("Commands", composer.Verb, composer.Verb, new[] { ComposerUsage(composer.Verb) })))
         .ToArray());
 
     /// <summary>The usage text every typed composer verb shares, before the citation options.</summary>
     internal static string ComposerUsage(string verb) => verb == "compose-set-entry-attribution"
-        ? verb + " --draft <name> --project <fwdata> --intent '<closed intent JSON>', or --entries-file <file> --tag '<source>@<revision> <licence>' [--analysis-ws <tag>] in place of --intent"
+        ? verb + " --draft <name> --project <fwdata> --intent '<closed intent JSON>', or --entries-file <file> --tag '<source>@<revision> <licence>' [--analysis-ws <tag>] in place of --intent [--json]"
         : verb == "compose-edit-text-notes"
-        ? verb + " --draft <name> --project <fwdata> --intent '<closed intent JSON>', or --notes-tsv <file> [--analysis-ws <tag>] in place of --intent"
-        : verb + " --draft <name> --project <fwdata> --intent '<closed intent JSON>'";
+        ? verb + " --draft <name> --project <fwdata> --intent '<closed intent JSON>', or --notes-tsv <file> [--analysis-ws <tag>] in place of --intent [--json]"
+        : verb + " --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json]";
 
     private static IReadOnlyList<CliVerbDescriptor> AddCitationOptions(
         IReadOnlyList<CliVerbDescriptor> descriptors) => descriptors.Select(descriptor =>

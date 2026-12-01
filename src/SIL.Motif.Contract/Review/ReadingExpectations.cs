@@ -12,7 +12,16 @@ public static class ReadingExpectationStates
     /// <summary>The words that kept every old Reading and gained more exceed a cap.</summary>
     public const string DoubledOverCap = "doubled-over-cap";
 
-    /// <summary>The Trial cannot be held to the expectations: a form was not measured, none was, or it predates the current Proposal revision or Baseline.</summary>
+    /// <summary>
+    /// A declared gold, negative or control set failed: a gold word lost its Readings, a negative newly parses or gained a
+    /// Reading, or a control changed. The manifests and the doubled caps may still hold.
+    /// </summary>
+    public const string GateFailed = "gate-failed";
+
+    /// <summary>
+    /// The Trial cannot be held to the expectations: a form was not measured, none was, its measured words omit a declared
+    /// gate, manifest or sibling word, or it predates the current Proposal revision or Baseline.
+    /// </summary>
     public const string Unmeasured = "unmeasured";
 }
 
@@ -25,6 +34,47 @@ public static class ReadingExpectationKinds
     /// <summary>The added Readings of a word, held against <c>--expect-added</c>.</summary>
     public const string Added = "added";
 }
+
+/// <summary>The words one declared set names that the Trial did not measure.</summary>
+/// <param name="Set">A declared gate word set's id, <c>expect-retired</c>, <c>expect-added</c> or <c>siblings</c>.</param>
+/// <param name="Missing">How many of its words the Trial did not measure.</param>
+/// <param name="Words">Up to twenty of them, ordered by spelling.</param>
+public sealed record ReadingCoverageGap(string Set, long Missing, IReadOnlyList<string> Words);
+
+/// <summary>The words of one declared gate set that failed (or were waived) for one reason.</summary>
+/// <param name="Kind">
+/// <c>lost</c>, <c>changed</c> or <c>partial-loss</c> (gold); <c>newly-parsing</c> or <c>reading-added</c> (negative);
+/// <c>reading-retired</c> or <c>reading-added</c> (control); <c>lost-waived</c> and <c>newly-rejected</c> do not fail the set.
+/// </param>
+/// <param name="Blocks">Whether the finding makes the set fail.</param>
+/// <param name="Count">How many words, however many are listed.</param>
+/// <param name="Words">Up to fifty of them, ordered by spelling.</param>
+public sealed record ReadingGateFinding(string Kind, bool Blocks, long Count, IReadOnlyList<string> Words);
+
+/// <summary>How one declared gate set fared; the role is gold (<c>reference</c>, <c>regression</c>), <c>negative</c> or <c>control</c>.</summary>
+/// <param name="Id">The set's id.</param>
+/// <param name="Role">The set's declared role.</param>
+/// <param name="Words">The words the set names.</param>
+/// <param name="State"><c>green</c> or <c>failed</c>.</param>
+/// <param name="Findings">What failed or was waived, ordered by kind; empty when the set is clean.</param>
+public sealed record ReadingGateSet(string Id, string Role, long Words, string State, IReadOnlyList<ReadingGateFinding> Findings);
+
+/// <summary>The losses the Trial declared as intended, and which of them the measurement used.</summary>
+/// <param name="Declared">The words named as intended losses when the Trial was queued.</param>
+/// <param name="Waived">The declared words that lost every Reading in a gold set, and so were not held against it.</param>
+/// <param name="Unused">The declared words that lost nothing, or are in no gold set; they waive nothing.</param>
+public sealed record ReadingIntendedLosses(IReadOnlyList<string> Declared, IReadOnlyList<string> Waived, IReadOnlyList<string> Unused);
+
+/// <summary>
+/// Draft manifests offered when the state is not green only because Readings changed. They enumerate the whole measured
+/// delta; they are offered only when passing them back as the expectations would make the state green.
+/// </summary>
+/// <param name="Note">That they are drafts, not accepted.</param>
+/// <param name="Retired">The retired draft file.</param>
+/// <param name="Added">The added draft file.</param>
+/// <param name="NewlyRejectedNegatives">Known non-words that stopped parsing: they need no row and no waiver.</param>
+public sealed record ReadingDraftManifests(string Note, ReadingManifestSummary Retired, ReadingManifestSummary Added,
+    IReadOnlyList<string> NewlyRejectedNegatives);
 
 /// <summary>One word whose Readings differ from a manifest.</summary>
 /// <param name="Kind">retired or added.</param>
@@ -43,7 +93,7 @@ public sealed record ReadingExpectationMismatch(string Kind, string Word, IReadO
 /// <param name="Reason">Why the state is not green, or null when it is.</param>
 /// <param name="MismatchedWords">Measured words whose retired or added Readings differ from a manifest, per manifest.</param>
 /// <param name="Mismatches">The first rows of those words, ordered by kind then spelling.</param>
-/// <param name="ManifestWordsNotMeasured">Manifest words the Trial did not measure; they are ignored, as the lane gate ignores them.</param>
+/// <param name="ManifestWordsNotMeasured">Manifest words the Trial did not measure; each one makes the state unmeasured.</param>
 /// <param name="Doubled">Words that parsed before, kept every old Reading and gained more.</param>
 /// <param name="DoubledSample">Up to twenty of them, ordered by spelling.</param>
 /// <param name="DoubledParsedBefore">The measured words that parsed before the change, the denominator of the fraction cap.</param>
@@ -52,4 +102,35 @@ public sealed record ReadingExpectationMismatch(string Kind, string Word, IReadO
 /// <param name="DoubledOverCap">Whether either cap was exceeded.</param>
 public sealed record ReadingExpectationResult(string State, string? Reason, long MismatchedWords,
     IReadOnlyList<ReadingExpectationMismatch> Mismatches, long ManifestWordsNotMeasured, long Doubled,
-    IReadOnlyList<string> DoubledSample, long DoubledParsedBefore, long? MaxDoubled, double? MaxDoubledFrac, bool DoubledOverCap);
+    IReadOnlyList<string> DoubledSample, long DoubledParsedBefore, long? MaxDoubled, double? MaxDoubledFrac, bool DoubledOverCap)
+{
+    /// <summary>The distinct words the Trial measured, whatever put them in its list.</summary>
+    public long TrialWordCount { get; init; }
+
+    /// <summary>
+    /// What put words in the Trial's list: <c>explicit-words</c> (<c>--words</c>), <c>word-sets</c> (declared review sets),
+    /// <c>siblings</c>, <c>all-words</c>, and <c>proposal-touched</c> for the rest (<c>--touched</c> or a Selection).
+    /// </summary>
+    public IReadOnlyList<string> TrialWordSources { get; init; } = [];
+
+    /// <summary>
+    /// The declared words the Trial did not measure, by set: each declared gate word set, the manifests and the siblings.
+    /// Empty when the Trial covers all of them.
+    /// </summary>
+    public IReadOnlyList<ReadingCoverageGap> Uncovered { get; init; } = [];
+
+    /// <summary>The project's declared gold, negative and control sets, each held to the delta; empty when none is declared.</summary>
+    public IReadOnlyList<ReadingGateSet> Sets { get; init; } = [];
+
+    /// <summary>The intended losses the Trial declared and which of them waived a word; null when it declared none.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ReadingIntendedLosses? IntendedLosses { get; init; }
+
+    /// <summary>The gold words declared as allowed to gain a Reading, which of them a gold word used, and which waive nothing; null when none was declared. Unused words do not block.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ReadingIntendedLosses? GoldDoubled { get; init; }
+
+    /// <summary>Draft manifests for review, present only when the read was asked to write them and they would pass.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ReadingDraftManifests? Drafts { get; init; }
+}

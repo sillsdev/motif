@@ -24,6 +24,15 @@ public static class ProposalCompareExports
 
         /// <summary>Real Reading signatures for the after side, replacing the numbered ones when set.</summary>
         public IReadOnlyList<ReadingSignature>? AfterSignatures { get; init; }
+
+        /// <summary>Gives the after side one retained reading whose signature is missing, as a damaged export would.</summary>
+        public bool AfterReadingWithoutSignature { get; init; }
+
+        /// <summary>Marks the after side as the phoneme inventory rejecting the word: a finished side with no reading, as the parser reports an invalid shape.</summary>
+        public bool AfterInventoryRejected { get; init; }
+
+        /// <summary>Marks the before side as an invalid shape whose evidence was unusable: unfinished, with the <c>invalid-shape</c> cause.</summary>
+        public bool BeforeInvalidShape { get; init; }
     }
 
     /// <summary>Records the project's current Baseline as the one <see cref="AddTrial"/> measures with the same fill.</summary>
@@ -45,7 +54,8 @@ public static class ProposalCompareExports
         string? proposalId = null, char baseline = 'a', int minute = 0, bool completed = true,
         string? sample = null, string? wordListDigest = null, int second = 0, string? jobId = null,
         string? parserBefore = null, string? parserAfter = null, IReadOnlyList<object>? operations = null,
-        IReadOnlyList<string>? siblings = null, string siblingPattern = "per-form")
+        IReadOnlyList<string>? siblings = null, string siblingPattern = "per-form", IReadOnlyList<string>? expectedLosses = null,
+        IReadOnlyList<string>? expectedGoldDoubled = null)
     {
         proposalId ??= CanonicalId.Mint("proposal/").Value;
         jobId ??= "job/" + Guid.NewGuid().ToString("D");
@@ -56,7 +66,7 @@ public static class ProposalCompareExports
             proposalId, operations = operations ?? (IReadOnlyList<object>)Array.Empty<object>(),
         });
         var input = new TrialJobInput(proposalJson, null) {
-            Sample = sample, WordListDigest = wordListDigest,
+            Sample = sample, WordListDigest = wordListDigest, ExpectedLosses = expectedLosses, ExpectedGoldDoubled = expectedGoldDoubled,
             Siblings = siblings is null ? null : new TrialSiblingsInput(JobWordLists.Store(database, siblings), siblingPattern, 42, 1000,
                 ["ish"], "abc", siblings.Count + 3, 2),
         };
@@ -75,7 +85,7 @@ public static class ProposalCompareExports
         var list = forms.ToList();
         var words = list.Select((spec, index) => new TrialExportWord("case/" + index, spec.WritingSystemId, spec.Form, [],
             [new TrialExportForm(spec.Form, "key/" + spec.Form, "submitted", TrialExportStatus.Accepted, "ok", [],
-                Side(spec, spec.Before, spec.BeforeSignatures), Side(spec, spec.After, spec.AfterSignatures), [])],
+                Side(spec, spec.Before, spec.BeforeSignatures, invalidShape: spec.BeforeInvalidShape), Side(spec, spec.After, spec.AfterSignatures, spec.AfterReadingWithoutSignature, inventoryRejected: spec.AfterInventoryRejected), [])],
             TrialExportStatus.Accepted, "ok", [])).ToArray();
         var digest = BaselineDigest(baseline);
         var provenance = new TrialExportProvenance(null, proposalId, "revision-" + proposalId[^6..],
@@ -110,10 +120,16 @@ public static class ProposalCompareExports
             target = CanonicalId.FromGuid(Guid.NewGuid()).Value, after = new { ws = "en", text = "changed" } } },
     });
 
-    private static TrialExportSide Side(FormSpec spec, int[] readings, IReadOnlyList<ReadingSignature>? signatures) =>
-        new("complete", spec.Dispatched, spec.Complete, TrialExportStatus.Accepted, "ok", [],
+    private static TrialExportSide Side(FormSpec spec, int[] readings, IReadOnlyList<ReadingSignature>? signatures,
+        bool withoutSignature = false, bool inventoryRejected = false, bool invalidShape = false) =>
+        new("complete", spec.Dispatched, !invalidShape && spec.Complete,
+            inventoryRejected ? TrialExportStatus.Skipped : invalidShape ? TrialExportStatus.InvalidEvidence : TrialExportStatus.Accepted,
+            inventoryRejected ? "inventory-rejected" : invalidShape ? "invalid-evidence" : "ok",
+            invalidShape ? [new("invalid-evidence", ["The parser could not segment the word."]), new("invalid-shape", ["The parser could not segment the word."])] : [],
             (signatures ?? [.. (readings ?? []).Select(Signature)]).Select(signature => new TrialExportReading(signature.Id, signature,
-                ReadingAcceptance.LexiconBacked, [])).ToArray());
+                ReadingAcceptance.LexiconBacked, []))
+            .Concat(withoutSignature ? [new TrialExportReading(ReadingId(999), null!, ReadingAcceptance.LexiconBacked, [])] : [])
+            .ToArray());
 
     /// <summary>
     /// The Reading for a number. The entry is <c>number % 1000</c>; <c>number / 1000</c> picks the sense: 0 unresolved,

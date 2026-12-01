@@ -26,7 +26,7 @@ public sealed record DryRunJobCompletion(
             completion.SourceBaseline.Token != completion.BaselineToken ||
             string.IsNullOrWhiteSpace(completion.CapturedUtc) ||
             completion.Freshness is not ("current" or "known-old" or "currentness-not-checked"))
-            throw new InvalidDataException("This stored Dry Run lacks content and Baseline evidence. Delete the Motif store and let Motif recreate it.");
+            throw new InvalidDataException("This stored Dry Run lacks content and Baseline evidence. Restore a backup with `motif store restore <backup-dir> --project <fwdata>`.");
         completion.SourceBaseline.Validate();
         return completion;
     }

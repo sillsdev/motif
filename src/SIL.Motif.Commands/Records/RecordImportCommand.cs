@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using SIL.LCModel;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
@@ -36,10 +37,8 @@ public static partial class RecordImportCommand
         ArgumentNullException.ThrowIfNull(request);
         if ((request.FilePath is null) == (request.DirPath is null))
             return Refused(RefusalCodes.RecordImportFileOrDir, FailureReason.InvalidArgument, "Give --file or --dir, not both.");
-        if (request.DirPath is not null) return RunDir(request);
-        if (request.Page < 1)
-            return Refused(RefusalCodes.RecordImportInvalidPage, FailureReason.InvalidArgument,
-                "The page must be a whole number from 1.", ("page", request.Page.ToString()));
+        if (request.DirPath is not null) return SplitDirResponse(RunDir(request), request);
+        if (PagingRefusal(request, RecordImportPaging.PageSize) is { } paging) return CommandOutcome<RecordImportResponse>.Refused(paging);
         if (request.Strict && request.DraftName is null)
             return Refused(RefusalCodes.RecordImportStrictNeedsDraft, FailureReason.InvalidArgument,
                 "Strict applies to staging, so it needs a Draft name.");
@@ -82,7 +81,7 @@ public static partial class RecordImportCommand
         if (found.Plan.ChangeSet.IsRefusedWhole && AlreadyApplied(request.ProjectPath, text, found.Plan))
             return request.DraftName is null
                 ? CommandOutcome<RecordImportResponse>.Success(new RecordImportResponse(DryRun, found.Plan.Kind,
-                    CanonicalId.FromGuid(found.Plan.RecordGuid!.Value).Value, "unchanged", 0, 0, 0, 1, 1, [], [], AlreadyApplied: true))
+                    CanonicalId.FromGuid(found.Plan.RecordGuid!.Value).Value, "unchanged", 0, 0, 0, [], [], AlreadyApplied: true))
                 : Refused(RefusalCodes.RecordImportNothingToStage, FailureReason.Refused,
                     "The file was already applied: a Proposal made from this same file left the record as it is, so no Draft was made.",
                     ("alreadyApplied", "true"));
@@ -93,15 +92,8 @@ public static partial class RecordImportCommand
         if (found.Lowering.WholeFile is { } shape)
             return CommandOutcome<RecordImportResponse>.Refused(WholeCreateRefusal(found, shape));
 
-        var pages = PageCount(found.Lowering.Operations.Count, Refusals(found, found.Lowering).Count,
-            found.Plan.ChangeSet.Changes.Count);
-        if (request.Page > pages)
-            return Refused(RefusalCodes.RecordImportInvalidPage, FailureReason.InvalidArgument,
-                $"The file has {pages} page(s); page {request.Page} does not exist.",
-                ("page", request.Page.ToString()), ("pageCount", pages.ToString()));
-
         if (request.DraftName is null)
-            return CommandOutcome<RecordImportResponse>.Success(Summarize(found, found.Lowering, DryRun, request.Page, null, null));
+            return CommandOutcome<RecordImportResponse>.Success(Summarize(found, found.Lowering, DryRun, request, null, null));
 
         if (found.Plan.BaseVerdict == ProjectRecordBaseVerdict.New)
         {
@@ -130,7 +122,7 @@ public static partial class RecordImportCommand
                 if (Plan(cache, text, validate: false) is not { } again || again.Digest != found.Digest)
                     throw new RecordImportChangedException();
                 return found.Lowering;
-            }, RecordedEntry(text, found));
+            }, found.Plan.Kind == RecordImportProvenance.LexiconKind, RecordedEntry(text, found));
         if (!staged.Succeeded)
         {
             // A Draft this command made and could not fill is not left behind.
@@ -146,22 +138,54 @@ public static partial class RecordImportCommand
                 staged.Refusal.Message + " The empty Draft '" + request.DraftName + "' could not be discarded; discard it with discard-draft.",
                 facts));
         }
-        return CommandOutcome<RecordImportResponse>.Success(Summarize(found, staged.Value!.Lowering, DraftMode, request.Page,
+        return CommandOutcome<RecordImportResponse>.Success(Summarize(found, staged.Value!.Lowering, DraftMode, request,
             created.Value!.DraftName, created.Value.ProposalId));
+    }
+
+    /// <summary>A folder's summary lists no rows; a row page holds fewer rows, not shorter ones, to fit.</summary>
+    private static CommandOutcome<RecordImportResponse> SplitDirResponse(CommandOutcome<RecordImportResponse> outcome, RecordImportRequest request)
+    {
+        if (!outcome.Succeeded || outcome.Value!.Dir is null) return outcome;
+        var response = outcome.Value;
+        if (response.Files is { } rows)
+        {
+            var start = request.CursorOffset();
+            var listed = rows.Count;
+            while (listed > 1 && ProjectionJson.ToUtf8Bytes(response with { Files = rows.Take(listed).ToList() }).Length > RecordImportPaging.PageBytes)
+                listed--;
+            if (listed < rows.Count)
+                response = response with { Files = rows.Take(listed).ToList(), NextCursor = ResultPaging.Cursor(start + listed) };
+        }
+        return CommandOutcome<RecordImportResponse>.Success(response);
     }
 
     /// <summary>A planned file, what would be staged, and a digest taken before any refusal.</summary>
     private sealed record Planned(ProjectRecordSchemaResult Schema, ProjectRecordPlan Plan, RecordLowering Lowering, string Digest);
 
-    private static Planned? Plan(LcmCache cache, string text, bool validate, SchemaSet? schemas = null)
+    private static Planned? Plan(LcmCache cache, string text, bool validate, SchemaSet? schemas = null, RecordBatch? batch = null,
+        IReadOnlyDictionary<Guid, string>? batchClasses = null, Parsed? parsed = null)
     {
         var name = KindName(text);
         if (name is null) return null;
         if ((schemas ?? new SchemaSet(cache)).For(name) is not { } resolved) return null;
-        var plan = resolved.Importer.Plan(text, resolved.Catalog);
+        resolved.Importer.Batch = batch;
+        resolved.Lowerer.BatchClasses = batchClasses;
+        var plan = resolved.Importer.Plan(parsed?.Read ?? ReadFile(resolved.Importer, text), resolved.Catalog);
         var full = resolved.Lowerer.Lower(cache, plan);
         return new(resolved.Schema, plan, validate ? ValidateOnScratch(cache, plan, full) : full, Digest(full.Operations));
     }
+
+    /// <summary>A test sets a one-element array here to count the record files its own call read; per call, so parallel collections do not mix counts.</summary>
+    internal static readonly AsyncLocal<int[]?> FileReads = new();
+
+    private static RecordFileRead ReadFile(ProjectRecordImporter importer, string text, bool guessOwn = false)
+    {
+        if (FileReads.Value is { } reads) Interlocked.Increment(ref reads[0]);
+        return importer.Read(text, guessOwn);
+    }
+
+    /// <summary>A folder file as first read; read again if a link missed the batch.</summary>
+    private sealed record Parsed(RecordFileRead Read, bool Complete);
 
     /// <summary>What one record kind needs to plan and lower a file.</summary>
     private sealed record KindTools(ProjectRecordSchemaResult Schema, ProjectRecordImporter Importer,
@@ -232,8 +256,14 @@ public static partial class RecordImportCommand
     internal const string CreateNotLowered =
         "The file plans a new record of a kind whose creation is not yet lowered to operations, so nothing was staged. Use the dry run to check the file.";
 
-    /// <summary>Tests replace the pending scan to make the store unreadable.</summary>
-    internal static Func<string, Guid, CommandOutcome<PendingScan>>? PendingScanOverride { get; set; }
+    /// <summary>Tests replace the pending scan to make the store unreadable, for their own async flow only.</summary>
+    internal static Func<string, Guid, CommandOutcome<PendingScan>>? PendingScanOverride
+    {
+        get => _pendingScanOverride.Value;
+        set => _pendingScanOverride.Value = value;
+    }
+
+    private static readonly AsyncLocal<Func<string, Guid, CommandOutcome<PendingScan>>?> _pendingScanOverride = new();
 
     /// <summary>The first open Draft or Proposal that names the entity id.</summary>
     private static CommandOutcome<PendingScan> ScanPending(string projectPath, Guid guid)
@@ -275,59 +305,93 @@ public static partial class RecordImportCommand
             RecordRefusalKind.GuidRetired => new Refusal(RefusalCodes.RecordImportGuidRetired, FailureReason.Refused, message, facts),
             RecordRefusalKind.CreateComputedField => new Refusal(RefusalCodes.RecordImportCreateComputedField, FailureReason.Refused, message, facts),
             RecordRefusalKind.CreateReservedField => new Refusal(RefusalCodes.RecordImportCreateReservedField, FailureReason.Refused, message, facts),
+            RecordRefusalKind.ReferenceToDeleted => new Refusal(RefusalCodes.RecordImportReferenceToDeleted, FailureReason.Refused, message, facts),
             _ => new Refusal(RefusalCodes.RecordImportPlanRefused, FailureReason.Refused, message, facts),
         };
     }
 
-    private static List<RecordImportRefusal> Refusals(Planned found, RecordLowering lowering)
+    private static List<RecordImportRefusal> Refusals(Planned found, RecordLowering lowering, int length = int.MaxValue)
     {
         var rows = new List<RecordImportRefusal>();
         foreach (var refusal in found.Plan.ChangeSet.Refusals)
-            rows.Add(new(RefusalCodes.RecordImportChangeRefused, null, Clip(refusal.Field),
+            rows.Add(new(refusal.Kind == RecordRefusalKind.ReferenceToDeleted ? RefusalCodes.RecordImportReferenceToDeleted : RefusalCodes.RecordImportChangeRefused, null, refusal.Field,
                 refusal.ObjectGuid is { } guid ? CanonicalId.FromGuid(guid).Value : null,
-                Clip(refusal.Kind + ": " + refusal.Reason)));
+                refusal.Kind + ": " + refusal.Reason));
         foreach (var refusal in lowering.Refusals)
-            rows.Add(new(refusal.Code, Clip(refusal.Class), Clip(refusal.Field),
-                refusal.ObjectGuid is { } guid ? CanonicalId.FromGuid(guid).Value : null, Clip(refusal.Reason)));
+            rows.Add(new(refusal.Code, refusal.Class, refusal.Field,
+                refusal.ObjectGuid is { } guid ? CanonicalId.FromGuid(guid).Value : null, refusal.Reason));
         return rows;
     }
 
-    private static RecordImportResponse Summarize(Planned found, RecordLowering lowering, string mode, int page,
+    /// <summary>The refusal for a bad cursor or limit, or null.</summary>
+    private static Refusal? PagingRefusal(RecordImportRequest request, int defaultLimit)
+    {
+        var limit = request.Limit ?? defaultLimit;
+        if (request.DirPath is not null && request.Limit is not null && request.Rows != true && request.Cursor is null)
+            return new Refusal(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument, "A folder import lists file rows only with rows, so give rows with limit.");
+        if (request.CursorOffset() < 0)
+            return new Refusal(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument, "The cursor must be the nextCursor a previous page returned.");
+        if (!ResultPaging.IsValid(0, limit))
+            return new Refusal(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument, $"Use a limit from 1 to {ResultPaging.MaxLimit}.");
+        return null;
+    }
+
+    /// <summary>The counts-only summary, or with a cursor or limit a page of whole entries.</summary>
+    private static RecordImportResponse Summarize(Planned found, RecordLowering lowering, string mode, RecordImportRequest request,
         string? draftName, string? proposalId)
     {
         var refusals = Refusals(found, lowering);
         var operations = lowering.Operations;
-        var size = RecordImportPaging.PageSize;
         var changes = found.Plan.ChangeSet.Changes;
-        var pageCount = PageCount(operations.Count, refusals.Count, changes.Count);
-        var pageOperations = operations.Skip((page - 1) * size).Take(size).ToList();
-        var pageRefusals = refusals.Skip((page - 1) * size).Take(size).ToList();
-        var pageChanges = changes.Skip((page - 1) * size).Take(size).ToList();
-        // Text is shortened until the response fits, so long or non-ASCII names stay within 2 KB.
-        for (var length = RecordImportPaging.TextLength; ; length /= 2)
+        var record = found.Plan.RecordGuid is { } guid ? CanonicalId.FromGuid(guid).Value : null;
+        var verdict = found.Plan.BaseVerdict.ToString().ToLowerInvariant();
+        var longest = Math.Max(Math.Max(operations.Count, refusals.Count), changes.Count);
+        if (request.Cursor is null && request.Limit is null)
+            return SummaryOf(mode, found.Plan.Kind, record, verdict, changes, operations, refusals, draftName, proposalId,
+                longest > 0 ? ResultPaging.Cursor(0) : null);
+
+        var start = request.CursorOffset();
+        var size = request.Limit ?? RecordImportPaging.PageSize;
+        for (var count = Math.Min(size, Math.Max(1, longest - start)); ; count--)
         {
-            var response = new RecordImportResponse(mode, found.Plan.Kind,
-                found.Plan.RecordGuid is { } record ? CanonicalId.FromGuid(record).Value : null,
-                found.Plan.BaseVerdict.ToString().ToLowerInvariant(), found.Plan.ChangeSet.Changes.Count, operations.Count,
-                refusals.Count, page, pageCount,
-                pageOperations.Select(operation => new RecordImportOperation(operation.OperationId.Value,
-                    Clip(operation.Kind, length)!, operation.Target?.Value)).ToList(),
-                pageRefusals.Select(row => row with { Class = Clip(row.Class, length), Field = Clip(row.Field, length)!,
-                    Reason = Clip(row.Reason, length)! }).ToList(), draftName, proposalId,
-                pageChanges.Select((change, offset) => ChangeRow(change, length,
-                    lowering.RefusedChanges?.GetValueOrDefault((page - 1) * size + offset))).ToList());
-            if (length <= 1 || ProjectionJson.ToUtf8Bytes(response).Length <= RecordImportPaging.SummaryBytes)
-                return response;
+            var response = new RecordImportResponse(mode, found.Plan.Kind, record, verdict, changes.Count, operations.Count, refusals.Count,
+                operations.Skip(start).Take(count).Select(operation => new RecordImportOperation(operation.OperationId.Value,
+                    operation.Kind, operation.Target?.Value)).ToList(),
+                refusals.Skip(start).Take(count).ToList(), draftName, proposalId,
+                changes.Skip(start).Take(count).Select((change, offset) => ChangeRow(change,
+                    lowering.RefusedChanges?.GetValueOrDefault(start + offset))).ToList(),
+                null, null, null, ResultPaging.NextCursor(start, Math.Min(count, Math.Max(0, longest - start)), longest));
+            if (count <= 1 || ProjectionJson.ToUtf8Bytes(response).Length <= RecordImportPaging.PageBytes) return response;
         }
     }
 
-    private static int PageCount(int operations, int refusals, int changes) =>
-        Math.Max(1, (Math.Max(Math.Max(operations, refusals), changes) + RecordImportPaging.PageSize - 1) / RecordImportPaging.PageSize);
+    /// <summary>The summary, with the tallies cut until it fits 2 KB.</summary>
+    private static RecordImportResponse SummaryOf(string mode, string? kind, string? record, string verdict,
+        IReadOnlyList<RecordChange> changes, IReadOnlyList<OperationEnvelope> operations, IReadOnlyList<RecordImportRefusal> refusals,
+        string? draftName, string? proposalId, string? firstPage)
+    {
+        var byField = changes.GroupBy(change => change.Field, StringComparer.Ordinal).Select(group => (group.Key, group.Count())).ToList();
+        var byKind = operations.GroupBy(operation => operation.Kind, StringComparer.Ordinal).Select(group => (group.Key, group.Count())).ToList();
+        var byCode = refusals.GroupBy(refusal => refusal.Code, StringComparer.Ordinal).Select(group => (group.Key, group.Count())).ToList();
+        for (var listed = 12; ; listed = listed > 1 ? listed / 2 : 0)
+            for (var length = RecordImportPaging.TextLength; length >= 1; length /= 3)
+            {
+                var response = new RecordImportResponse(mode, kind, record, verdict, changes.Count, operations.Count, refusals.Count,
+                    [], [], Clip(draftName, length), proposalId, null, null, null, null, firstPage,
+                    Tally(byField, listed, length), Tally(byKind, listed, length), Tally(byCode, listed, length));
+                if (listed == 0 || ProjectionJson.ToUtf8Bytes(response).Length <= RecordImportPaging.SummaryBytes) return response;
+            }
+    }
 
-    private static RecordImportChange ChangeRow(RecordChange change, int length, string? refusalCode) =>
-        new(change.Kind.ToString(), Clip(change.ObjectType, length), Clip(change.Field, length)!,
+    private static RecordImportTally Tally(List<(string Name, int Count)> counts, int listed, int length) =>
+        new(counts.OrderByDescending(item => item.Count).ThenBy(item => item.Name, StringComparer.Ordinal).Take(listed)
+            .Select(item => new RecordImportCount(Clip(item.Name, length)!, item.Count)).ToList(),
+            Math.Max(0, counts.Count - listed));
+
+    private static RecordImportChange ChangeRow(RecordChange change, string? refusalCode) =>
+        new(change.Kind.ToString(), change.ObjectType, change.Field,
             change.ObjectGuid is { } guid ? CanonicalId.FromGuid(guid).Value : null,
-            Clip(change.WritingSystem, length), Clip(change.Old, length), Clip(change.New, length),
+            change.WritingSystem, change.Old, change.New,
             refusalCode is null ? "staged" : "refused", refusalCode);
 
     /// <summary>Returns a refusal for an agent path that leaves the allowed roots.</summary>
@@ -376,8 +440,6 @@ public static partial class RecordImportCommand
         }
         return current;
     }
-
-    private static string Clip(string? text) => Clip(text ?? "", RecordImportPaging.TextLength) ?? "";
 
     private static string? Clip(string? text, int length)
     {

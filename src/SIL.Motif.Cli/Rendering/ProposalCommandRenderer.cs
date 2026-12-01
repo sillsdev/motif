@@ -54,6 +54,7 @@ public static class ProposalCommandRenderer
             DecisionEvidenceShowResponse r => RenderEvidenceShow(r),
             DecisionEvidenceListResponse r => RenderEvidenceList(r),
             DecisionEvidenceExportSummary r => RenderEvidenceExport(r),
+            TrialReportRowsSummary r => $"Wrote {r.Rows} row(s) ({r.RetirementRows} retirement, {r.Rows - r.RetirementRows - r.WitnessRows} loss, {r.WitnessRows} witness; {r.Bytes} bytes, sha256 {r.Sha256}) to {r.Path}; attestation {(!r.HasAttestation ? "absent" : r.Complete ? "complete" : "incomplete: " + string.Join(", ", r.Limitations))}.{Environment.NewLine}",
             DraftCreatedResponse r => RenderDraftCreated(r),
             SetGlossAddedResponse r => RenderSetGlossAdded(r),
             DeleteLexemeFormAddedResponse r => RenderDeleteLexemeFormAdded(r),
@@ -107,8 +108,9 @@ public static class ProposalCommandRenderer
         var text = new StringBuilder();
         text.AppendLine($"{response.Total} source-validated record(s) in {response.AppliedProposals} Applied Proposal(s):");
         foreach (var (tier, count) in response.TierCounts) text.AppendLine($"  {tier}: {count}");
-        text.AppendLine($"Showing {response.Rows.Count} from offset {response.Offset}.");
+        text.AppendLine($"Showing {response.Rows.Count} of {response.Total}.");
         foreach (var row in response.Rows) AppendEvidenceRow(text, row);
+        if (response.NextCursor is { } next) text.AppendLine($"More: --cursor {next}");
         return text.ToString();
     }
 
@@ -148,7 +150,7 @@ public static class ProposalCommandRenderer
     {
         if (asJson)
         {
-            var envelope = new FailureEnvelope(
+            var envelope = CliNext.Envelope(
                 refusal.Reason, RefusalText.Bound(refusal.Message), refusal.Facts.Count > 0 ? RefusalText.Bound(refusal.Facts) : null,
                 refusal.Code, refusal.ParserDiagnostic);
             return new CommandResult(
@@ -229,7 +231,8 @@ public static class ProposalCommandRenderer
             return $"This decision is already recorded; nothing was staged in draft '{r.DraftName}'.{Environment.NewLine}";
         var sb = new StringBuilder();
         sb.AppendLine(
-            $"Composed '{r.ComposerName}' against draft '{r.DraftName}': {r.Operations.Count} operation(s) added.");
+            $"Composed '{r.ComposerName}' against draft '{r.DraftName}': {r.OperationTotal ?? r.Operations.Count} operation(s) added." +
+            (r.OperationTotal is not null ? $" The first {r.Operations.Count} are listed." : ""));
         foreach (var op in r.Operations)
             sb.AppendLine(op.EntityId is { Length: > 0 } created
                 ? $"  {op.OperationId}  ({op.Kind}) creates {created}"
@@ -242,6 +245,18 @@ public static class ProposalCommandRenderer
             if (others.Length > 0) sb.AppendLine("The changed slot is used by:");
             foreach (var item in others)
                 sb.AppendLine($"  {item.Kind}: {item.Name} ({item.Id})");
+        }
+        if (r.NewlyMetRules is { Count: > 0 } newlyMet)
+        {
+            sb.AppendLine("Rules the merged phoneme newly meets (the source phoneme never met them):");
+            foreach (var rule in newlyMet)
+                sb.AppendLine($"  {rule.RuleName} ({rule.RuleId}): {string.Join("; ", rule.Where)}");
+        }
+        if (r.UncheckedRules is { Count: > 0 } unchecked_)
+        {
+            sb.AppendLine("Rules not checked (feature-based classes; see #649):");
+            foreach (var rule in unchecked_)
+                sb.AppendLine($"  {rule.RuleName} ({rule.RuleId}): {rule.Reason}");
         }
         sb.AppendLine($"Draft now has {r.OperationCount} operation(s).");
         return sb.ToString();

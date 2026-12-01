@@ -58,15 +58,13 @@ FieldWorks Markdown is a strict profile of Pandoc Markdown. Each point links to 
 
 - `Parse` returns findings for any text. Input past Markdig's depth limit is a `fwmd.syntax.too-deep` finding and its lines are kept as
   plain text.
-- **Table limit.** A table too big for Markdig is one `fwmd.syntax.too-deep` finding on `Parse` and divs on `ToMarkdown`, never an
-  exception (the numbers are in [Limits](../formats/fieldworks-markdown.md#limits)).
+- **Table size.** A table has no size limit: Markdig 1.x reads a pipe table of 20,000 rows as quickly as a short one.
 - A table whose header cells are all empty is written as divs, because Pandoc reads such a header as no header.
 - **Table styles.** `MarkdownStyleNames.TableHeader` and `TableRow` have no default. Without them a pipe table is an
   `fwmd.syntax.unsupported-markup` finding and table-style paragraphs are written as divs ([Tables](../formats/tables.md)).
 - A raw tab in a table cell is `fwmd.table.tab-in-cell`.
-- **Markdig's own slow paths** are not guarded by the library: a run of `[a](` repeated tens of thousands of times is quadratic, reading a
-  table of about 4,000 rows takes seconds, and a list nested a thousand levels deep is slow before it reaches the depth limit. A host that
-  reads untrusted text should bound its size. The writer's own paths (many ampersands, many table rows) are linear.
+- **Markdig's own slow paths** are not guarded by the library: a run of `[a](` repeated tens of thousands of times is quadratic, and a list nested a thousand levels deep is slow before it reaches the depth limit. A host that
+  reads untrusted text should bound its size. The writer's own paths (many ampersands, many table rows) are linear, and so is reading a table: 20,000 rows take under a second.
 
 ## Record files (ADR 0032)
 
@@ -99,7 +97,7 @@ record reader places them in the file.
 
 ## net48 binding redirects
 
-Markdig.Signed 0.37.0 brings System.Memory 4.5.5 (assembly version 4.0.1.2), System.Buffers (4.0.3.0) and
+Markdig.Signed 1.4.0 brings System.Memory 4.6.3 (assembly version 4.0.5.0), System.Buffers (4.0.3.0) and
 System.Runtime.CompilerServices.Unsafe (4.0.4.1). A net48 host needs a binding redirect to those versions for each. The `app.config` of
 `tests/SIL.TextEditing.Markdown.Tests` is the model. FieldWorks has them already.
 

@@ -111,7 +111,7 @@ public static class AssessCommand
             new StatsCacheStore(ownership, Path.ChangeExtension(Path.GetFullPath(request.ProjectPath), ".motif.db")), invoker),
             onPartial, onDispatched);
         return RunCore(request, managedRoot, assessor, invoker, onProgress, cancellationToken, admission, limits, recordBudgetStop,
-            reuseBefore ? parserPath : null, writingSystemId, alsoProtect, onDispatched, requireExplicitRefresh);
+            reuseBefore ? parserPath : null, writingSystemId, alsoProtect, onDispatched, requireExplicitRefresh, parserPath);
     }
 
     /// <summary>
@@ -127,10 +127,12 @@ public static class AssessCommand
     /// <summary>Measures within a caller-owned admission for this project, shared with its later parsing.</summary>
     internal static CommandOutcome<AssessCommandResponse> RunAdmitted(
         AssessRequest request, string managedRoot, IAssessor assessor, IPanGlossInvoker invoker,
-        Action<AssessmentProgress>? onProgress, CancellationToken cancellationToken, ProjectParseLease admission)
+        Action<AssessmentProgress>? onProgress, CancellationToken cancellationToken, ProjectParseLease admission,
+        string? limitParserPath = null)
     {
         ArgumentNullException.ThrowIfNull(admission);
-        return RunCore(request, managedRoot, assessor, invoker, onProgress, cancellationToken, admission);
+        return RunCore(request, managedRoot, assessor, invoker, onProgress, cancellationToken, admission,
+            limitParserPath: limitParserPath);
     }
 
     private static CommandOutcome<AssessCommandResponse> RunCore(
@@ -138,13 +140,14 @@ public static class AssessCommand
         Action<AssessmentProgress>? onProgress, CancellationToken cancellationToken, ProjectParseLease? admission,
         TrialLimits? frozenLimits = null, bool recordBudgetStop = true, string? reuseParserPath = null, string? writingSystemId = null,
         IReadOnlyCollection<string>? alsoProtect = null, Action<IReadOnlyList<string>, string?>? onDispatched = null,
-        bool requireExplicitRefresh = false)
+        bool requireExplicitRefresh = false, string? limitParserPath = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         try
         {
             return RunMeasured(request, managedRoot, assessor, invoker, onProgress, cancellationToken, admission,
-                frozenLimits, recordBudgetStop, reuseParserPath, writingSystemId, alsoProtect, onDispatched, requireExplicitRefresh);
+                frozenLimits, recordBudgetStop, reuseParserPath, writingSystemId, alsoProtect, onDispatched, requireExplicitRefresh,
+                limitParserPath);
         }
         // Memory pressure is no corruption: nothing was saved, and a cheaper run is the cure.
         catch (OutOfMemoryException)
@@ -159,7 +162,7 @@ public static class AssessCommand
         Action<AssessmentProgress>? onProgress, CancellationToken cancellationToken, ProjectParseLease? admission,
         TrialLimits? frozenLimits, bool recordBudgetStop, string? reuseParserPath, string? writingSystemId,
         IReadOnlyCollection<string>? alsoProtect, Action<IReadOnlyList<string>, string?>? onDispatched,
-        bool requireExplicitRefresh)
+        bool requireExplicitRefresh, string? limitParserPath)
     {
         ArgumentNullException.ThrowIfNull(assessor);
         ArgumentNullException.ThrowIfNull(invoker);
@@ -273,7 +276,8 @@ public static class AssessCommand
                 if (saved is null)
                     return CommandOutcome<AssessCommandResponse>.Refused(new Refusal(
                         "selection.default-missing", FailureReason.Refused,
-                        "No default Selection is saved for this project. Save one with `motif selection set-default` first."));
+                        WordPopulation.NoDefaultSelectionMessage(
+                            "`--all-wordforms` for the wordform inventory, `--texts <guid,...>` or `--words <file>`")));
                 namedSelection = saved.Name;
                 // A saved limit equal to the default counts as unset, so the project's [parser] work-limit applies.
                 defaultLimits = SelectionLimitPolicy.FollowingProject(saved.Limits, configured.PerWordParserWorkLimit);
@@ -301,6 +305,9 @@ public static class AssessCommand
                     composition = composition with { Selection = composition.Selection with { Name = namedSelection } };
             }
 
+            var population = WordPopulation.ForAssess(
+                namedSelection, composition.Selection.Words.Count, composition.Projection.Provenance);
+
             if (request.FullObjectTimingDetail && (request.Selection is null ||
                 composition.Selection.Words.Count > AssessmentScopeConfiguration.DefaultTimingDetailWords))
                 return CommandOutcome<AssessCommandResponse>.Refused(new Refusal(
@@ -325,6 +332,7 @@ public static class AssessCommand
             AssessmentScope.Words scope;
             ObjectTimingNote? timingNote = null;
             IReadOnlyList<string> parsedWords = composition.Selection.Words;
+            BeforeAssessmentReuse.ReuseDecision? reuseDecision = null;
             var exportedCandidate = Path.GetDirectoryName(baseline.FwDataPath)!;
             IReadOnlyList<ProducedAssessment> produced;
             try
@@ -374,14 +382,15 @@ public static class AssessCommand
                     : SelectionLimitPolicy.WithWorkLimit(defaultLimits, parserWorkLimit);
                 var limits = frozenLimits ?? (request.PerWordLimitMs is { } ms
                     ? new TrialLimits(TimeSpan.FromMilliseconds(ms), parserWorkLimit)
-                    : ParseRunLimits.Resolve(policy, ParseRunLimits.ReadRate(assessments)));
+                    : ParseRunLimits.ForRun(database, baseline.Token, policy, limitParserPath).Limits);
                 scope = new AssessmentScope.Words(composition.Selection.Words, collected,
                     limits.PerWordLimit, limits.PerWordParserWorkLimit)
                 { Casing = LowercasePass.ForCache(baselineReader.Cache, writingSystemId) };
                 // The lowercase wordforms are rows of their own, so every per-word context and total covers them.
                 parsedWords = scope.ParsedWords;
-                if (reuseParserPath is not null && BeforeAssessmentReuse.Find(database, assessments, baseline.Token,
-                        composition.Selection, scope, baselineReader.Cache, reuseParserPath, cancellationToken) is { } reused)
+                reuseDecision = reuseParserPath is null ? null : BeforeAssessmentReuse.Find(database, assessments, baseline.Token,
+                    composition.Selection, scope, baselineReader.Cache, reuseParserPath, cancellationToken);
+                if (reuseDecision?.AssessmentId is { } reused)
                 {
                     try
                     {
@@ -400,7 +409,14 @@ public static class AssessCommand
                         BatchInvocationEvidence.ReadVerifiedWords(invocation) is { } batchWords)
                         onDispatched(batchWords, invocation.ExecutableBytesSha256);
                     return CommandOutcome<AssessCommandResponse>.Success(new AssessCommandResponse(
-                        baseline, composition.Projection, [reused], string.Empty) { ReusedEvidence = true });
+                        baseline, composition.Projection, [reused], string.Empty)
+                        {
+                            Population = population,
+                            ReusedEvidence = true,
+                            ParseReuse = new ParseReuseReport(parsedWords.Count, 0, null),
+                            PerWordTimeLimitMs = limits.PerWordLimit is { } reusedLimit ? (long)reusedLimit.TotalMilliseconds : null,
+                            PerWordParserWorkLimit = limits.PerWordParserWorkLimit,
+                        });
                 }
                 var timeLimit = limits.PerWordLimit;
                 var latestWordProgress = new TrialWordProgress(0, parsedWords.Count, null);
@@ -755,7 +771,11 @@ public static class AssessCommand
 
                 var response = new AssessCommandResponse(baseline, composition.Projection, assessmentIds, summaryMarkdown)
                 {
+                    ParseReuse = reuseParserPath is null ? null
+                        : new ParseReuseReport(0, parsedWords.Count, reuseDecision?.Refusal),
                     Words = words,
+                    PerWordTimeLimitMs = scope.PerWordLimit is { } timeLimit ? (long)timeLimit.TotalMilliseconds : null,
+                    PerWordParserWorkLimit = scope.PerWordParserWorkLimit,
                     CompletionSummary = completionSummary,
                     GrammarWarnings = grammarWarnings,
                     CorrectnessStatus = words.Any(word => word.Correctness is not null)
@@ -773,6 +793,7 @@ public static class AssessCommand
                             "An Assessment is missing its invocation evidence."))).ToArray(),
                     InvocationId = invocation.InvocationId,
                     SelectionDescriptor = composition.Descriptor,
+                    Population = population,
                     ObjectTimingNote = timingNote,
                 };
                 onProgress?.Invoke(new AssessmentProgress(

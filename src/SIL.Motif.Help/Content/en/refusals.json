@@ -1,8 +1,6 @@
 {
   "source.index-missing": {"why": "Set the Source folder and capture the saved project to queue indexing.", "source": "Hand-written from the Source Passage read contract."},
   "source.index-stale": {"why": "Capture the saved project and wait for Source indexing to finish.", "source": "Hand-written from the Source Passage read contract."},
-  "source.passage-limit-invalid": {"why": "Choose a page size from 1 to 200.", "source": "Hand-written from the Source Passage read contract."},
-  "source.passage-cursor-invalid": {"why": "Start at the first page for this project, Source and Passage.", "source": "Hand-written from the Source Passage read contract."},
   "source.generation-changed": {"why": "Start at the first page of the current generation.", "source": "Hand-written from the Source Passage read contract."},
   "baseline.missing": {
     "why": "No Baseline exists for this project, so there is nothing to compare against. Capture one first.",
@@ -169,7 +167,7 @@
     "source": "Hand-written from the Motif store binding rules."
   },
   "store.other-version": {
-    "why": "Motif's data for this project was made by another version of Motif, so this version cannot read it. If the refusal names an older schema (storeUpgradable), Motif upgrades it on open, after taking a backup it names; if you see this on a read, run motif store upgrade --project; never delete it. If it names a newer store (storeNewer), Motif will not reset or delete it: tell the linguist to install the newer Motif or restore a pre-upgrade backup with motif store restore. Do not retry.",
+    "why": "Motif's data for this project was made by another version of Motif, so this version cannot read it. If the refusal names an older schema (storeUpgradable), Motif upgrades it on open, after taking a backup it names; if you see this on a read, the store's format is not supported by this build; never delete it. If it names a newer store (storeNewer), Motif will not reset or delete it: tell the linguist to install the newer Motif or restore a pre-upgrade backup with motif store restore. Do not retry.",
     "source": "Hand-written from the Motif MCP refusal advice."
   },
   "store.upgrade-failed": {
@@ -368,6 +366,10 @@
     "why": "Every category must be a part of speech in this project. Read the project's parts of speech and compose the edit again.",
     "source": "Hand-written from the Motif MCP refusal advice."
   },
+  "rule-notation.context-in-use": {
+    "why": "A context this change deletes is also used by another object since the change was composed. Nothing was deleted; read the rule again and compose the change again.",
+    "source": "Hand-written from the Motif record import refusal advice."
+  },
   "clitic-attachment.stale-source": {
     "why": "The clitic's Attaches to Categories changed after this edit was composed. Read the current set and compose the edit again.",
     "source": "Hand-written from the Motif MCP refusal advice."
@@ -479,5 +481,8 @@
   "source.wordform-missing": {
     "why": "The wordform for that parser reading is not in the FieldWorks project, so its analysis cannot be added. Add the wordform first.",
     "source": "Hand-written from SourceApprovalComposers."
-  }
+  },
+  "forms-transduce.request-invalid": {"why": "Motif cannot run this conversion. Name the project, two different writing systems with --from and --to, an ICU converter id with --converter, and with --write a Draft with --draft.", "source": "Hand-written from the forms-transduce request check."},
+  "forms-transduce.unknown-converter": {"why": "The converter id is not an ICU transliterator this installation has. Use an id such as Tamil-Latin or Devanagari-Latin; a compound such as 'Tamil-Latin; Latin-ASCII' also works.", "source": "Hand-written from the forms-transduce converter check."},
+  "forms-transduce.writing-system-missing": {"why": "A writing system named is not one of the project's vernacular writing systems. Add the --to writing system with compose-add-vernacular-writing-system and Apply it before converting into it.", "source": "Hand-written from the forms-transduce writing-system check."}
 }

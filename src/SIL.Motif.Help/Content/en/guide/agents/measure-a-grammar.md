@@ -43,4 +43,4 @@ motif grammar check --project "C:\Projects\Sena.fwdata" --json
 motif warnings --project "C:\Projects\Sena.fwdata" --json
 ```
 
-`warnings` reads findings already stored for that Baseline; it does not rerun the check. Without a Baseline, `grammar check` refuses and tells you to run `motif baseline capture --project <fwdata>`. Use **Working with jobs** for commands that enqueue background work.
+`warnings` reads findings already stored for that Baseline; it does not rerun the check. Without a Baseline, `grammar check` refuses and tells you to run `motif baseline capture --project <fwdata>`. See [Working with jobs](guide:agents/work-with-jobs) for commands that queue background work.

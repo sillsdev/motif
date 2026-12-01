@@ -60,9 +60,12 @@ public static class ProposalCompareReads
     internal static CommandOutcome<ProposalComparison> Read(CompareProposalsRequest request, ApprovedLoader? loader)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (request.Page is < 1)
-            return Refuse(RefusalCodes.EvidenceInvalidPage, FailureReason.InvalidArgument,
-                "The comparison page must be a positive integer.");
+        if (request.CursorOffset() < 0)
+            return Refuse(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument,
+                "The cursor must be the nextCursor a previous page returned.");
+        if (!ResultPaging.IsValid(0, request.Limit ?? CompareRowPage.Size))
+            return Refuse(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument,
+                $"Use a limit from 1 to {ResultPaging.MaxLimit}.");
         var ids = new List<CanonicalId>();
         foreach (var text in request.ProposalIds ?? [])
         {
@@ -94,7 +97,7 @@ public static class ProposalCompareReads
         ApprovedLoader loadApproved)
     {
         var at = request.At;
-        var page = request.Page;
+        var paged = request.Cursor is not null || request.Limit is not null;
         var requestedSnapshot = request.Snapshot;
         var pins = PinJobs(database, project, ids, request.Jobs, out var pinRefusal);
         if (pinRefusal is not null) return CommandOutcome<ProposalComparison>.Refused(pinRefusal);
@@ -140,7 +143,10 @@ public static class ProposalCompareReads
         var semantic = Semantic(database, columns[0].Receipt);
         var loaded = loadApproved(database, project, semantic);
         if (!loaded.Succeeded)
-            return CommandOutcome<ProposalComparison>.Refused(loaded.Refusal!);
+            return requestedSnapshot is not null && loaded.Refusal!.Code == RefusalCodes.HandAnalysisSnapshotExpired
+                ? Refuse(RefusalCodes.ProposalCompareSnapshotChanged, FailureReason.Refused,
+                    "A newer Trial or a changed set of approved analyses has replaced what this comparison was read from. Read the summary again.")
+                : CommandOutcome<ProposalComparison>.Refused(loaded.Refusal!);
         var approved = loaded.Value!;
         var snapshot = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(
             string.Join('\n', columns.Select(column => column.Receipt.JobId).Append(approved.StampId)))))[..12];
@@ -154,19 +160,15 @@ public static class ProposalCompareReads
         if (freshness.Stale > 0) limitations.Add(new(CompareLimitation.TrialStale, freshness.Stale));
         if (freshness.Superseded > 0) limitations.Add(new(CompareLimitation.TrialSuperseded, freshness.Superseded));
         var rows = join.Rows;
-        var pages = (rows.Count + CompareRowPage.Size - 1) / CompareRowPage.Size;
         var summary = new ProposalComparison(1, ProposalComparison.TrialBeforeAfter, snapshot, join.Columns, join.FormsCompared,
-            join.Diverging, rows.Count, pages, limitations.Count == 0, limitations, approved.Set.SkippedOtherHumanAgentApprovals,
+            join.Diverging, rows.Count, limitations.Count == 0, limitations,
             approved.Set.Analyses.Length, join.Uncounted);
-        if (page > Math.Max(pages, 1))
-            return Refuse(RefusalCodes.EvidenceInvalidPage, FailureReason.InvalidArgument,
-                $"The comparison has {Math.Max(pages, 1)} page(s); page {page} does not exist.");
-        if (page is { } number)
-            summary = summary with
-            {
-                Page = new CompareRowPage(number, number < pages ? number + 1 : null,
-                    rows.Skip((number - 1) * CompareRowPage.Size).Take(CompareRowPage.Size).ToArray()),
-            };
+        if (paged)
+        {
+            var start = request.CursorOffset();
+            var shown = rows.Skip(start).Take(request.Limit ?? CompareRowPage.Size).ToArray();
+            summary = summary with { Page = new CompareRowPage(ResultPaging.NextCursor(start, shown.Length, rows.Count), shown) };
+        }
         return CommandOutcome<ProposalComparison>.Success(summary);
     }
 
@@ -310,8 +312,6 @@ public static class ProposalCompareReads
         var incomplete = columns.Where((column, index) =>
             !column.Receipt.ComparisonComplete || summaryColumns[index].Incomplete > 0).Count();
         if (incomplete > 0) limitations.Add(new(CompareLimitation.IncompleteTrial, incomplete));
-        if (approved.SkippedOtherHumanAgentApprovals > 0)
-            limitations.Add(new(CompareLimitation.ApprovedOtherAgents, columns.Count));
         if (uncounted > 0) limitations.Add(new(CompareLimitation.ApprovedUncounted, columns.Count));
         if (ParserVersions(database, columns) is { } parser) limitations.Add(parser);
         return new Join(summaryColumns, forms.Count, diverging, rows, limitations, uncounted);
@@ -342,27 +342,22 @@ public static class ProposalCompareReads
         Dictionary<(string Ws, string Key), FormAccumulator> forms, ApprovedReadingSet approved,
         HashSet<(string Ws, string Form)> measured)
     {
-        for (var number = 1; number <= receipt.Pages; number++)
+        TrialExportArtifact.ForEachWord(database, receipt.JobId, word =>
         {
-            var words = TrialExportArtifact.Read(database, receipt.JobId, page: number)?.Page?.Words
-                ?? throw new InvalidDataException("A retained Trial export page is missing.");
-            foreach (var word in words)
+            var ws = word.TryGetProperty("writingSystemId", out var wsValue) && wsValue.ValueKind == JsonValueKind.String
+                ? wsValue.GetString()! : "";
+            foreach (var form in word.GetProperty("expandedForms").EnumerateArray())
             {
-                var ws = word.TryGetProperty("writingSystemId", out var wsValue) && wsValue.ValueKind == JsonValueKind.String
-                    ? wsValue.GetString()! : "";
-                foreach (var form in word.GetProperty("expandedForms").EnumerateArray())
-                {
-                    var key = form.GetProperty("formKey").GetString()!;
-                    if (!forms.TryGetValue((ws, key), out var accumulator))
-                        forms[(ws, key)] = accumulator = new FormAccumulator(ws.Length == 0 ? null : ws,
-                            form.GetProperty("form").GetString()!, key, width);
-                    var text = form.GetProperty("form").GetString()!.Normalize(NormalizationForm.FormD);
-                    var cell = ReadCell(form, approved, ws, text);
-                    if (cell.Measured && ws.Length > 0) measured.Add((ws, text));
-                    accumulator.Cells[column] = accumulator.Cells[column] is { } existing ? existing.Merge(cell) : cell;
-                }
+                var key = form.GetProperty("formKey").GetString()!;
+                if (!forms.TryGetValue((ws, key), out var accumulator))
+                    forms[(ws, key)] = accumulator = new FormAccumulator(ws.Length == 0 ? null : ws,
+                        form.GetProperty("form").GetString()!, key, width);
+                var text = form.GetProperty("form").GetString()!.Normalize(NormalizationForm.FormD);
+                var cell = ReadCell(form, approved, ws, text);
+                if (cell.Measured && ws.Length > 0) measured.Add((ws, text));
+                accumulator.Cells[column] = accumulator.Cells[column] is { } existing ? existing.Merge(cell) : cell;
             }
-        }
+        });
     }
 
     private static Cell ReadCell(JsonElement form, ApprovedReadingSet approved, string ws, string formText)
@@ -378,7 +373,7 @@ public static class ProposalCompareReads
             .Concat(form.GetProperty("lostReadingIds").EnumerateArray().Select(item => item.GetString()!))
             .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
         var complete = before.GetProperty("complete").GetBoolean() && after.GetProperty("complete").GetBoolean();
-        var (kept, lostApproved) = ws.Length == 0 ? ([], []) : Approvals(approved, ws, formText, before, after, complete);
+        var (kept, lostApproved) = ws.Length == 0 || approved.Analyses.IsEmpty ? ([], []) : Approvals(approved, ws, formText, before, after, complete);
         return gained.Length == 0 && lost.Length == 0 && complete && kept.Length == 0 && lostApproved.Length == 0
             ? Unchanged : new Cell(true, complete, gained, lost) { Kept = kept, LostApproved = lostApproved };
     }
@@ -403,7 +398,7 @@ public static class ProposalCompareReads
 
     private static List<ReadingSignature> Signatures(JsonElement readings) =>
         [.. readings.EnumerateArray().Select(reading =>
-            JsonSerializer.Deserialize<ReadingSignature>(reading.GetProperty("signature").GetRawText())
+            reading.GetProperty("signature").Deserialize<ReadingSignature>()
                 ?? throw new InvalidDataException("A retained Trial reading has no signature."))];
 
     private static HashSet<string> Ids(JsonElement readings) =>

@@ -2596,10 +2596,6 @@ Never included unless you tick it in the preview: local details, which may conta
     <value>Expert environment notation</value>
     <comment>Accessible name (read aloud by screen readers) of a collapsible section on the Expert view of the Try a Word trace: "Expert environment notation". Not visible on screen.</comment>
   </data>
-  <data name="MotifApp.DeleteMotifsStoreAndReopen" xml:space="preserve">
-    <value>Delete Motif's Store and Reopen</value>
-    <comment>Button or command label on the refusal block.</comment>
-  </data>
   <data name="MotifApp.FatalGrammarIssuesAccessibleName" xml:space="preserve">
     <value>Fatal grammar issues</value>
     <comment>Accessible name (read aloud by screen readers) of a control on the refusal notice: "Fatal grammar issues". Not visible on screen.</comment>
@@ -2607,10 +2603,6 @@ Never included unless you tick it in the preview: local details, which may conta
   <data name="MotifApp.ReviewAProblemReportAccessibleName" xml:space="preserve">
     <value>Review a problem report</value>
     <comment>Accessible name (read aloud by screen readers) of a control on the refusal notice: "Review a problem report". Not visible on screen.</comment>
-  </data>
-  <data name="MotifApp.RefusalDeleteStoreAccessibleName" xml:space="preserve">
-    <value>Delete Motif's store and reopen the project</value>
-    <comment>Accessible name (read aloud by screen readers) of a control on the refusal notice: "Delete Motif's store and reopen the project". Not visible on screen.</comment>
   </data>
   <data name="MotifApp.RefusalDetailsAccessibleName" xml:space="preserve">
     <value>Refusal details</value>
@@ -2620,25 +2612,9 @@ Never included unless you tick it in the preview: local details, which may conta
     <value>Original refusal details</value>
     <comment>Accessible name (read aloud by screen readers) of a control on the refusal notice: "Original refusal details". Not visible on screen.</comment>
   </data>
-  <data name="MotifApp.DeleteMotifsStore" xml:space="preserve">
-    <value>Delete Motif's Store?</value>
-    <comment>Question heading of the confirmation shown before Motif deletes its own store (its working file for the project) after it was refused; FieldWorks data is not touched.</comment>
-  </data>
-  <data name="MotifApp.KeepMotifsStore" xml:space="preserve">
-    <value>Keep Motif's Store</value>
-    <comment>Button or command label on the store refusal block.</comment>
-  </data>
   <data name="MotifApp.RefreshRefusalAccessibleName" xml:space="preserve">
     <value>Refresh refusal</value>
     <comment>Accessible name (read aloud by screen readers) of a control on the notice about a Motif store that cannot be opened: "Refresh refusal". Not visible on screen.</comment>
-  </data>
-  <data name="MotifApp.StoreRefusalConfirmDeleteAccessibleName" xml:space="preserve">
-    <value>Confirm deleting Motif's store and reopening the project</value>
-    <comment>Accessible name (read aloud by screen readers) of a control on the notice about a Motif store that cannot be opened: "Confirm deleting Motif's store and reopening the project". Not visible on screen.</comment>
-  </data>
-  <data name="MotifApp.KeepMotifsStoreAccessibleName" xml:space="preserve">
-    <value>Keep Motif's store</value>
-    <comment>Accessible name (read aloud by screen readers) of a control on the notice about a Motif store that cannot be opened: "Keep Motif's store". Not visible on screen.</comment>
   </data>
   <data name="MotifApp.FieldWorksHoldsNoAnalysisForThisWord" xml:space="preserve">
     <value>FieldWorks holds no analysis for this word.</value>
@@ -4096,10 +4072,6 @@ Never included unless you tick it in the preview: local details, which may conta
     <value>Event</value>
     <comment>Name used for a parser trace step whose kind was not recorded.</comment>
   </data>
-  <data name="MotifApp.StoreDeletionWarning" xml:space="preserve">
-    <value>Changes not applied yet are lost. Your FieldWorks project is not touched.</value>
-    <comment>Warning shown before Motif discards its own store. Motif keeps changes it has not applied to FieldWorks yet in that store.</comment>
-  </data>
   <data name="MotifApp.TrialNotTriedSentence" xml:space="preserve">
     <value>Not tried yet. Try it to see what it does to the numbers.</value>
     <comment>Sentence on the context bar and a word card for a Proposal that has not been tried yet.</comment>
@@ -4181,7 +4153,7 @@ Never included unless you tick it in the preview: local details, which may conta
     <comment>Sentence the window shows when a read found an older Motif store that a normal open upgrades. FieldWorks is a product name.</comment>
   </data>
   <data name="MotifApp.RefusalStoreFromOtherVersion" xml:space="preserve">
-    <value>Motif cannot open this store. Delete it and reopen the project to continue. Changes not applied yet are lost; your FieldWorks project is not touched.</value>
+    <value>Motif cannot open this store because another version of Motif made it. Your FieldWorks project is not touched. Run motif store restore &lt;backup-folder&gt; --project &lt;project&gt; to bring back the backup taken before the upgrade.</value>
     <comment>Sentence the window shows for a refusal about a Motif store written by another version of Motif. PanGloss is the parser product name; FieldWorks is a product name; .motif.db and .fwdata are file extensions.</comment>
   </data>
   <data name="MotifApp.RefusalTextStyleUnknown" xml:space="preserve">
@@ -4956,10 +4928,6 @@ Never included unless you tick it in the preview: local details, which may conta
   <data name="MotifApp.RefusalDetailsGrammarIssuesTitle" xml:space="preserve">
     <value>Details · grammar issues</value>
     <comment>Title of the folded details of a refusal that carries grammar issues found by the parser. The dot separates the two parts.</comment>
-  </data>
-  <data name="MotifApp.RefusalStoreOtherVersionHeading" xml:space="preserve">
-    <value>This Motif Store Is from Another Version</value>
-    <comment>Heading above the refusal sentence when Motif's store was written by another version of Motif.</comment>
   </data>
   <data name="MotifApp.StatisticsColumnKind" xml:space="preserve">
     <value>Kind</value>
@@ -5991,14 +5959,6 @@ Never included unless you tick it in the preview: local details, which may conta
   <data name="MotifApp.TraceAvailabilityNotRecorded" xml:space="preserve">
     <value>availability not recorded</value>
     <comment>Try a Word analysis when its availability was not recorded.</comment>
-  </data>
-  <data name="MotifApp.TraceMorphemesFormat" xml:space="preserve">
-    <value>Morphemes: {0}</value>
-    <comment>Try a Word analysis line listing the parser's morphemes. {0} is the morphemes joined by plus signs.</comment>
-  </data>
-  <data name="MotifApp.TraceParserMorphemesTipFormat" xml:space="preserve">
-    <value>The parser's morphemes: {0}</value>
-    <comment>Try a Word tooltip on an analysis surface form. {0} is the parser's morpheme string.</comment>
   </data>
   <data name="MotifApp.TraceAnalysisNumberFormat" xml:space="preserve">
     <value>Analysis {0}</value>
@@ -7772,6 +7732,10 @@ Never included unless you tick it in the preview: local details, which may conta
   <data name="MotifApp.GuideQueryRun" xml:space="preserve"><value>Run</value></data>
   <data name="MotifApp.GuideQueryEdit" xml:space="preserve"><value>Edit Query</value></data>
   <data name="MotifApp.GuideQuerySave" xml:space="preserve"><value>Save Query</value></data>
+  <data name="MotifApp.GuideQuerySaveTable" xml:space="preserve"><value>Save Table</value></data>
+  <data name="MotifApp.GuideQueryTableSavedFormat" xml:space="preserve"><value>Staged a table of {0} of {1} rows in the pending changes. Apply them and it shows in FieldWorks.</value></data>
+  <data name="MotifApp.GuideQueryTableNotSavedFormat" xml:space="preserve"><value>The table was not saved: {0}</value></data>
+  <data name="MotifApp.GuideQueryTableUnchanged" xml:space="preserve"><value>The saved table already matches this result, so nothing was staged.</value></data>
   <data name="MotifApp.GuideQueryCancel" xml:space="preserve"><value>Cancel Edit</value></data>
   <data name="MotifApp.GuideQueryDraftName" xml:space="preserve"><value>Query text</value></data>
   <data name="MotifApp.GuideQueryRunning" xml:space="preserve"><value>Running the query.</value></data>

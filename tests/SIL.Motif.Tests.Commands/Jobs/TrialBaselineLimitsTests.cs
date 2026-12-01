@@ -124,6 +124,8 @@ public sealed class TrialBaselineLimitsTests : IDisposable
 
         Assert.False(queued.Succeeded);
         Assert.Equal("selection.default-missing", queued.Refusal!.Code);
+        Assert.Contains("`motif selection set-default`", queued.Refusal.Message);
+        Assert.Contains("--all-words", queued.Refusal.Message);
         Assert.DoesNotContain("batch", FakeParser.Invocations(_parser));
     }
 

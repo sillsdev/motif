@@ -37,16 +37,20 @@ internal static class TrialReceiptFile
             text.Append(rows is null ? "-" : string.Join('\n', rows.Where(line => !string.IsNullOrWhiteSpace(line)))).Append('\u001f');
         }
         text.Append(expectations.MaxDoubled?.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append('\u001f');
-        text.Append(expectations.MaxDoubledFrac?.ToString("R", System.Globalization.CultureInfo.InvariantCulture));
+        text.Append(expectations.MaxDoubledFrac?.ToString("R", System.Globalization.CultureInfo.InvariantCulture)).Append('\u001f');
+        if (expectations.GoldDoubledRows is { } waivers)
+            text.Append(string.Join('\n', waivers.Where(line => !string.IsNullOrWhiteSpace(line))));
         return Hex(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())));
     }
 
     /// <summary>Builds the receipt of a green Trial, with its digest set.</summary>
     internal static TrialReceipt Build(string proposalId, string intentDigest, string baselineDigest, string jobId,
-        TrialExpectations expectations, ReadingDeltaCounts counts)
+        TrialExpectations expectations, ReadingDeltaCounts counts, string gateSetsDigest, IReadOnlyList<TrialReceiptSet> sets,
+        IReadOnlyList<string> waivedLosses, IReadOnlyList<string> waivedGoldDoubled)
     {
         var receipt = new TrialReceipt(TrialReceipt.Version, proposalId, intentDigest, baselineDigest, jobId, GateCodeDigest,
-            ExpectationsDigest(expectations), ReadingExpectationStates.Green, counts.Measured, counts.Doubled, "");
+            ExpectationsDigest(expectations), ReadingExpectationStates.Green, counts.Measured, counts.Doubled, gateSetsDigest,
+            sets, waivedLosses, waivedGoldDoubled, "");
         return Seal(receipt);
     }
 
@@ -105,10 +109,16 @@ internal static class TrialReceiptFile
             var job = new JobRepository(database).Get(receipt.TrialJobId);
             if (job is null || !string.Equals(Trials.ProposalOf(job), record.ProposalId.Value, StringComparison.Ordinal))
                 return Stale($"its Trial {receipt.TrialJobId} is gone or belongs to another Proposal.");
+            var (sets, problem) = TrialCoverage.Resolve(database, project);
+            if (problem is not null) return Stale("the declared gate cannot be read now: " + problem);
+            var gateNow = TrialCoverage.GateDigest(sets, TrialCoverage.SampledSiblings(database, job));
+            if (!string.Equals(receipt.GateSetsDigest, gateNow, StringComparison.Ordinal))
+                return Stale("the declared gate word sets or the sampled siblings differ from those it was written for; " +
+                    "a manifest, Selection or [gate] setting changed after it.");
             return null;
         }
         catch (Exception exception) when (exception is JsonException or InvalidDataException or KeyNotFoundException or
-            ArgumentException or InvalidOperationException)
+            ArgumentException or InvalidOperationException or IOException or UnauthorizedAccessException)
         {
             return Stale("the current revision or Baseline could not be read: " + exception.Message);
         }

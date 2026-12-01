@@ -20,16 +20,8 @@ internal static class RefusalMapper
     private static readonly HelpCatalog Help = HelpCatalog.Load();
     private static readonly Lazy<ExposurePolicy> DefaultPolicy = new(() => ExposurePolicy.ForExposed(
         MotifMcpServer.Expose(ToolProfile.Builtin)));
-
-    private static readonly IReadOnlyDictionary<FailureReason, string> ReasonHints = new Dictionary<FailureReason, string>
-    {
-        [FailureReason.InvalidArgument] = "Fix the argument the message names and call again.",
-        [FailureReason.NotFound] = "Check the id or name against what the read tools return, then call again.",
-        [FailureReason.Refused] = "Do not repeat this call unchanged. Read the message and change what it names.",
-        [FailureReason.Cancelled] = "The work was cancelled. Call again if it is still wanted.",
-        [FailureReason.Busy] = "Motif is busy. Wait a few seconds and repeat the same call.",
-        [FailureReason.StoreInconsistent] = "Motif's stored data for this project is damaged. Stop and tell the linguist.",
-    };
+    private static readonly Lazy<ExposurePolicy> FullPolicy = new(() => ExposurePolicy.ForExposed(
+        MotifMcpServer.Expose(ToolProfile.Load("full"))));
 
     /// <summary>
     /// The <c>Next:</c> advice for a refusal: the registry's Help sentence naming what is missing, then the next
@@ -42,16 +34,16 @@ internal static class RefusalMapper
     {
         var policy = exposed is null ? DefaultPolicy.Value : ExposurePolicy.ForExposed(exposed);
         var outcomeHelp = RefusalCatalog.WaitOutcomeHelp(refusal);
-        var hint = outcomeHelp is not null ? Help.RefusalWhy(outcomeHelp) ?? ReasonHints[refusal.Reason] :
+        var hint = outcomeHelp is not null ? Help.RefusalWhy(outcomeHelp) ?? RefusalCatalog.ReasonHint(refusal.Reason) :
             RefusalCatalog.Specs.GetValueOrDefault(refusal.Code)?.Next is { } step
             && Help.RefusalWhy(refusal.Code) is { } why
                 ? why + RenderStep(step, refusal, policy, callerArgs)
-                : ReasonHints[refusal.Reason];
+                : RefusalCatalog.ReasonHint(refusal.Reason);
         foreach (var (key, value) in refusal.Facts) hint = hint.Replace("{" + key + "}", value, StringComparison.Ordinal);
         return hint;
     }
 
-    // A command with no tool in the active profile is the person's to run, never a bare CLI line for the agent.
+    // A tool only in the full profile gets the CLI verb and the switch; a command no tool reaches is the person's.
     internal static string RenderStep(NextStep step, Refusal refusal, ExposurePolicy policy, JsonObject? callerArgs)
     {
         if (step.Command == NextStep.AskPerson) return string.Empty;
@@ -63,6 +55,9 @@ internal static class RefusalMapper
         if (policy.Resolve(step.Command) is CommandExposure.Tool tool)
             return " Call `" + tool.ToolName + "`" + SetClauses(values, tool.Selector) + ".";
         var flags = string.Concat(values.Select(pair => " --" + pair.Key.Replace('_', '-') + " " + (pair.Value ?? "<" + pair.Key + ">")));
+        if (FullPolicy.Value.Resolve(step.Command) is CommandExposure.Tool hidden)
+            return " Run `motif " + step.Command + flags + "`, or restart with `motif mcp --profile full` to call `" +
+                hidden.ToolName + "`, which the active profile does not load.";
         return " Ask the person to run `motif " + step.Command + flags + "`.";
     }
 

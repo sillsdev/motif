@@ -104,7 +104,7 @@ public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine
         var before = Directory.EnumerateFiles(Path.GetDirectoryName(project)!, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal)
             .Select(path => path + ":" + new FileInfo(path).Length).ToList();
 
-        var outcome = RecordImportCommand.Run(new(project, file));
+        var outcome = RecordImportCommand.Run(new(project, file, null, null, Limit: 25));
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         var response = outcome.Value!;
@@ -178,7 +178,7 @@ public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine
     {
         var (project, file, _) = Fixture(Guid.Parse("0a1b2c3d-4e5f-1a7b-8c9d-0e1f2a3b4c5d"));
 
-        var outcome = RecordImportCommand.Run(new(project, file));
+        var outcome = RecordImportCommand.Run(new(project, file, null, null, Limit: 25));
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(RefusalCodes.RecordImportGuidInvalid, outcome.Refusal!.Code);
@@ -190,7 +190,7 @@ public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine
         var (project, file, _) = Fixture(withBase: true);
         // The file keeps its base, so it is an edit of a record the project does not have.
 
-        var outcome = RecordImportCommand.Run(new(project, file));
+        var outcome = RecordImportCommand.Run(new(project, file, null, null, Limit: 25));
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(RefusalCodes.RecordImportRecordGone, outcome.Refusal!.Code);

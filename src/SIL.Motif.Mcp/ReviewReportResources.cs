@@ -90,8 +90,8 @@ internal static class ReviewReportResources
         });
         if (!outcome.Succeeded) throw Invalid(outcome.Refusal!.Message);
         var result = outcome.Value!;
-        var json = result is TrialReviewResult trial ? JsonSerializer.Serialize(trial, ReviewJson.Options)
-            : JsonSerializer.Serialize(result, result.GetType(), ReviewJson.Options);
+        var json = result is TrialReviewResult trial ? JsonSerializer.Serialize(trial, ReviewJson.Output)
+            : JsonSerializer.Serialize(result, result.GetType(), ReviewJson.Output);
         return new ReadResourceResult { Contents = [new TextResourceContents { Uri = uri, MimeType = "application/json", Text = json }] };
     }
 

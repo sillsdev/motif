@@ -20,7 +20,7 @@ public sealed record StoreBackupRetentionPolicy(int MaxCount, long MaxBytes)
 /// <remarks>
 /// Candidates are the folders this class's naming makes (<c>pre-upgrade-schema&lt;N&gt;-&lt;stamp&gt;[-n]</c>) and, for a
 /// project store, the <c>&lt;store&gt;.schema&lt;N&gt;.bak[n]</c> files older upgrades left beside it; together they count
-/// toward one cap. A backup the person took with <c>motif store backup</c>, a pre-reset or pre-restore folder, and
+/// toward one cap. A backup the person took with <c>motif store backup</c>, a pre-restore folder, and
 /// anything else is never touched, nor is a name that does not match exactly (ASCII digits, in range). Never evicted: the
 /// backup the running upgrade just made, the newest folder that has its receipt, and any backup of a NEWER store than this
 /// build understands (not counted). When those protected backups alone exceed a cap, the cap is exceeded.
@@ -81,6 +81,34 @@ public static class StoreBackupRetention
         return removed;
     }
 
+    /// <summary>
+    /// Deletes the <c>&lt;store&gt;.schema&lt;N&gt;.bak[n]</c> files, with their <c>-wal</c> and <c>-shm</c> parts, that older
+    /// upgrades left beside <paramref name="storePath"/>, but only those a verified pre-upgrade backup folder under
+    /// <paramref name="root"/> of the same or a newer schema now covers. A copy of a newer schema, a copy marked
+    /// <see cref="UnverifiedMarker"/> and a copy no verified folder covers stay: it may be the only pre-upgrade copy.
+    /// </summary>
+    /// <returns>The files removed and the bytes they held.</returns>
+    public static (IReadOnlyList<string> Removed, long Bytes) RemoveSchemaBackups(string storePath, string root,
+        string reason, int currentSchema)
+    {
+        var removed = new List<string>();
+        long bytes = 0;
+        var covered = -1;
+        if (Directory.Exists(root))
+            foreach (var directory in Directory.EnumerateDirectories(root))
+                if (Describe(directory, reason, currentSchema) is { Newer: false, HasReceipt: true } folder &&
+                    !IsReparsePoint(directory))
+                    covered = Math.Max(covered, folder.Schema);
+        foreach (var candidate in Siblings(storePath, currentSchema).Where(sibling => sibling.Schema <= covered).ToArray())
+        {
+            try { candidate.Delete(); }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { continue; }
+            removed.Add(candidate.Path);
+            bytes += candidate.Bytes;
+        }
+        return (removed, bytes);
+    }
+
     private static IEnumerable<Candidate> Siblings(string storePath, int currentSchema)
     {
         var full = Path.GetFullPath(storePath);
@@ -106,7 +134,7 @@ public static class StoreBackupRetention
             var n = match.Groups["n"].Value.Length > 0 &&
                 int.TryParse(match.Groups["n"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) ? parsed : 1;
             yield return new Candidate(file, written.ToString("yyyyMMdd'T'HHmmssfff'Z'", CultureInfo.InvariantCulture), n, bytes,
-                false, false, IsFile: true);
+                false, false, IsFile: true, Schema: schema);
         }
     }
 
@@ -129,7 +157,7 @@ public static class StoreBackupRetention
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
         return new Candidate(System.IO.Path.GetFullPath(directory), match.Groups["stamp"].Value, n, bytes, hasReceipt,
-            schema > currentSchema);
+            schema > currentSchema, Schema: schema);
     }
 
     private static int? ReceiptSchema(string receipt)
@@ -149,7 +177,8 @@ public static class StoreBackupRetention
     private static bool IsReparsePoint(string directory) =>
         (File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0;
 
-    private sealed record Candidate(string Path, string Stamp, int N, long Bytes, bool HasReceipt, bool Newer, bool IsFile = false)
+    private sealed record Candidate(string Path, string Stamp, int N, long Bytes, bool HasReceipt, bool Newer, bool IsFile = false,
+        int Schema = 0)
     {
         public void Delete()
         {

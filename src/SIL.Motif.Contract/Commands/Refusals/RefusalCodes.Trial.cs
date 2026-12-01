@@ -9,9 +9,15 @@ public static partial class RefusalCodes
     public const string TrialNothingPending = "trial.nothing-pending";
     /// <summary>The Baseline changed after the Trial's review inputs were captured.</summary>
     public const string TrialReviewBaselineChanged = "trial.review-baseline-changed";
+    /// <summary>The <c>--out</c> file of a Trial's rows could not be written.</summary>
+    public const string TrialRowsOutUnwritable = "trial.rows-out-unwritable";
+    /// <summary>A loss flag's word rows are partial, unavailable or short of the report's count, so <c>--out</c> writes no file.</summary>
+    public const string TrialLossListIncomplete = "trial.loss-list-incomplete";
+    /// <summary>The retained export's cases are missing, short or unreadable, so <c>--out</c> writes no witness rows and no file.</summary>
+    public const string TrialWitnessListIncomplete = "trial.witness-list-incomplete";
     /// <summary>The exact Trial has no readable retained evidence export.</summary>
     public const string TrialExportUnavailable = "trial.export-unavailable";
-    /// <summary>A Reading delta request names no Trial, two Trials, an unknown class or a bad page.</summary>
+    /// <summary>A Reading delta request names no Trial, two Trials or an unknown class.</summary>
     public const string TrialDeltaRequestInvalid = "trial.delta-request-invalid";
     /// <summary>A grouping the Reading identity cannot support (rule), or one the Baseline cannot name (slot without a readable project).</summary>
     public const string TrialDeltaGroupUnsupported = "trial.delta-group-unsupported";
@@ -19,6 +25,8 @@ public static partial class RefusalCodes
     public const string TrialDeltaIncomplete = "trial.delta-incomplete";
     /// <summary>A manifest file could not be written to the requested directory.</summary>
     public const string TrialDeltaManifestUnwritable = "trial.delta-manifest-unwritable";
+    /// <summary>The Trial was queued with an expect-gold-doubled line that is not a word, a tab and a reason.</summary>
+    public const string TrialGoldDoubledWaiversUnreadable = "trial.gold-doubled-waivers-unreadable";
     /// <summary>The Trial's frozen review inputs could not be captured or read.</summary>
     public const string TrialReviewInputUnavailable = "trial.review-input-unavailable";
     /// <summary>A Trial without the base sample was asked for with no word list, or with options that contradict it.</summary>

@@ -15,8 +15,11 @@ public static class QuerySources
     /// <summary>The source of grammar objects with their use counts.</summary>
     public const string Objects = "objects";
 
+    /// <summary>The source of the project's wordforms, with their current SpellingStatus, read from the Baseline.</summary>
+    public const string Wordforms = "wordforms";
+
     /// <summary>Every source name.</summary>
-    public static IReadOnlyList<string> All { get; } = [Forms, Stems, Uses, Objects];
+    public static IReadOnlyList<string> All { get; } = [Forms, Stems, Uses, Objects, Wordforms];
 
     /// <summary>The stored columns of a stems, uses or objects row, in storage order.</summary>
     public static IReadOnlyList<string> StoredColumns(string source) => source switch
@@ -24,6 +27,7 @@ public static class QuerySources
         Stems => ["form", "entry", "category", "features", "gloss", "msa-count", "alternates"],
         Uses => ["target-kind", "target", "user-kind", "user", "role", "effect"],
         Objects => ["class", "label", "uses", "applied", "carriers", "users", "key"],
+        Wordforms => ["form", "spelling-status", "intended-form", "note", "tokens"],
         _ => throw new ArgumentException("Unknown query source."),
     };
 
@@ -50,7 +54,7 @@ public static class QuerySources
 
     internal static bool IsNumeric(string source, string column) => column switch
     {
-        "tokens" => source == Forms,
+        "tokens" => source is Forms or Wordforms,
         "syllables" => IsTextSource(source),
         "msa-count" or "alternates" => source == Stems,
         "uses" or "applied" or "carriers" or "users" => source == Objects,
@@ -72,7 +76,7 @@ public static class QuerySources
             IsNumeric(source, name) ? "numeric" : (source == Forms ? FormQuery.IsFormSet(name) : IsStoredSet(source, name)) ? "set" : "text"))];
     }
 
-    internal static string SortColumn(string source) => source switch { Stems => "form", Uses => "target", _ => "label" };
+    internal static string SortColumn(string source) => source switch { Stems => "form", Uses => "target", Wordforms => "form", _ => "label" };
 }
 
 /// <summary>The segments of one text, tokenised with the project's grapheme table, and the columns derived from them.</summary>

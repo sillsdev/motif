@@ -102,7 +102,7 @@
       { "text": "a", "ws": "en", "props": { "s133": "Hyperlink" }, "objData": "\u0004https://x.org/ " },
       { "text": "b", "ws": "ceb", "props": { "s133": "Hyperlink" }, "objData": "\u0004 https://x.org/" }
     ] } ],
-    "canonical": "[a](<>){url=\"https://x.org/ \"}[b](<>){.v url=\"&#x20;https://x.org/\"}\n"
+    "canonical": "[a](<>){url=\"https://x.org/&#xA0;\"}[b](<>){.v url=\"&#x20;https://x.org/\"}\n"
   },
   {
     "name": "form D keeps the field when the GUID has no path, with the query before the fragment",

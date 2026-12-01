@@ -60,6 +60,13 @@ public sealed class GroupQueryCommandTests(PristineProjectFixture pristine)
         Assert.Equal(3, pattern.Value!.Groups);
     }
 
+    [Fact]
+    public void APatternThatCannotBeComposedIsRefusedByItsOwnCodeNotAsAnInvalidRequest()
+    {
+        var outcome = GroupQueryCommand.Run(new GroupRequest(Fixture(), "suffix", Pattern: "(?<stem>.+)\u0BC6(\u0BBE)"));
+        Assert.Equal(RefusalCodes.QueryPatternNotNormalizable, outcome.Refusal?.Code);
+    }
+
     private static List<string> Snapshot(string folder) =>
         [.. Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal).Select(file =>
             $"{Path.GetRelativePath(folder, file)} {File.GetLastWriteTimeUtc(file).Ticks} {Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(file)))}")];
@@ -83,8 +90,8 @@ public sealed class GroupQueryCommandTests(PristineProjectFixture pristine)
         Assert.Equal(RefusalCodes.GroupRequestInvalid, both.Refusal!.Code);
         var none = GroupQueryCommand.Run(new GroupRequest(project, "suffix"));
         Assert.Equal(RefusalCodes.GroupRequestInvalid, none.Refusal!.Code);
-        var page = GroupQueryCommand.Run(new GroupRequest(project, "suffix", Ending: "an", Page: 9));
-        Assert.Equal(RefusalCodes.GroupRequestInvalid, page.Refusal!.Code);
+        var page = GroupQueryCommand.Run(new GroupRequest(project, "suffix", Ending: "an", Cursor: "9"));
+        Assert.Equal(RefusalCodes.PagingInvalid, page.Refusal!.Code);
     }
 
     [Fact]

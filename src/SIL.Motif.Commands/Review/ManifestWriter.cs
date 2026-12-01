@@ -13,7 +13,7 @@ internal static class ManifestWriter
     /// that is the intended result and needs no waiver. Every other measured form with a change gets its full delta.
     /// </summary>
     internal static IReadOnlyList<ReadingManifestSummary> Write(string directory, IReadOnlyList<ReadingDeltaForm> forms,
-        IReadOnlyDictionary<string, string>? aliases, bool keepCase)
+        IReadOnlyDictionary<string, string>? aliases, bool keepCase, string filePrefix = "")
     {
         Directory.CreateDirectory(directory);
         var included = forms.Where(form => !form.Classes.Contains(ReadingDeltaClasses.Rejected))
@@ -21,8 +21,8 @@ internal static class ManifestWriter
             .GroupBy(form => form.Word, StringComparer.Ordinal).Select(group => group.First()).ToArray();
         return
         [
-            One(directory, ReadingManifestFormat.RetiredFile, "retired", included, form => form.Retired, aliases),
-            One(directory, ReadingManifestFormat.AddedFile, "added", included, form => form.Added, aliases),
+            One(directory, filePrefix + ReadingManifestFormat.RetiredFile, "retired", included, form => form.Retired, aliases),
+            One(directory, filePrefix + ReadingManifestFormat.AddedFile, "added", included, form => form.Added, aliases),
         ];
     }
 

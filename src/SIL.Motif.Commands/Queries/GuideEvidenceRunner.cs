@@ -80,12 +80,19 @@ public static class GuideEvidenceRunner
         return projectPath is null ? result : result with { BaselineId = BaselineIdOf(projectPath) };
     }
 
+    /// <summary>The folder a run line's relative paths resolve against: the project file's folder, or the path itself when it is a folder.</summary>
+    public static string BaseDirectoryOf(string projectPath)
+    {
+        ArgumentNullException.ThrowIfNull(projectPath);
+        return Directory.Exists(projectPath) ? projectPath : Path.GetDirectoryName(Path.GetFullPath(projectPath)) ?? ".";
+    }
+
     /// <summary>The project's current Baseline id (the bundle digest of its recorded Baseline token), or null when it has none; read-only.</summary>
     public static string? BaselineIdOf(string projectPath) =>
         CurrentBaselineQuery.Query(new CurrentBaselineRequest(projectPath)) is { Succeeded: true, Value: { } baseline } ? baseline.Token?.BundleDigest : null;
 
     internal static GuideEvidenceResult Evaluate(string runLine, string baseDirectory,
-        string? parserPath, CancellationToken cancellationToken, IRealizesIndexBuilder? indexBuilder, string? cacheRoot, bool allowIndexBuild = false)
+        string? parserPath, CancellationToken cancellationToken, IRealizesIndexBuilder? indexBuilder, string? cacheRoot, bool allowIndexBuild = false, CatalogRead? read = null)
     {
         ArgumentNullException.ThrowIfNull(runLine);
         ArgumentNullException.ThrowIfNull(baseDirectory);
@@ -101,7 +108,7 @@ public static class GuideEvidenceRunner
         CommandOutcome<CorpusFormsResponse> outcome;
         try
         {
-            outcome = CorpusQueryCommand.Forms(request, parserPath, cancellationToken, indexBuilder, cacheRoot, allowIndexBuild: allowIndexBuild, phases: phases);
+            outcome = CorpusQueryCommand.Forms(request, parserPath, cancellationToken, indexBuilder, cacheRoot, allowIndexBuild: allowIndexBuild, phases: phases, read: read);
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception exception)

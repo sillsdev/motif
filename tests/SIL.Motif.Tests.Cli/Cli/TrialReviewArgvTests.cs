@@ -308,7 +308,8 @@ public sealed class TrialReviewArgvTests
     private static (string Project, string Proposal, string Job, string Root) SeedTrial(
         Func<string, (TrialReviewObservation[] Before, TrialReviewObservation[] After)> observe, string[] words,
         ReviewAssertion[]? assertions = null, string[]? expectedLosses = null, bool declaredGate = false,
-        GainGatePolicy? gainGate = null, string[]? blockOn = null, bool addsObject = false)
+        GainGatePolicy? gainGate = null, string[]? blockOn = null, bool addsObject = false, bool recordImport = false, bool publishExport = true,
+        IReadOnlySet<string>? nonExplicit = null, string[]? expectedGoldDoubled = null)
     {
         var root = Path.Combine(Path.GetTempPath(), "motif-cli-review-job-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -324,7 +325,7 @@ public sealed class TrialReviewArgvTests
                 words.Select(word => new ReviewPlannedCase("case-" + word, "key-" + word, word, "ws", null,
                     declaredGate ? [new ReviewMembership("gold", "case-" + word, "regression", 1, null, null, [])] : [], assertions ?? [])).ToArray())
             {
-                GainGate = gainGate, ParsimonyBlockOn = blockOn,
+                GainGate = gainGate, ParsimonyBlockOn = blockOn, RecordImport = recordImport,
                 DeclaredGate = declaredGate ? new TrialGateDeclaration("policy", "scope",
                     [new TrialGateSet("gold", "source", "members", "expectations")]) : null,
             };
@@ -341,10 +342,12 @@ public sealed class TrialReviewArgvTests
             var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference);
             var inputNode = JsonSerializer.SerializeToNode(input, MotifJson.CreateOptions())!.AsObject();
             inputNode["expectedLosses"] = JsonSerializer.SerializeToNode(expectedLosses);
+            if (expectedGoldDoubled is not null) inputNode["expectedGoldDoubled"] = JsonSerializer.SerializeToNode(expectedGoldDoubled);
             new JobRepository(database).RecordInterrupted(job, key, "trial", inputNode.ToJsonString(),
                 "{}", "2026-01-01T00:00:00Z", JobStatus.Failed);
             var (before, after) = observe("");
             TrialReviewEvidence.Save(database, new TrialReviewLedger(job, reference, before, after, []));
+            if (publishExport) SIL.Motif.Tests.TestFixtures.TrialExportSeed.Publish(database, job, proposal, words, nonExplicit);
             return CommandOutcome<string>.Success("seeded");
         });
         Assert.True(seeded.Succeeded, seeded.Refusal?.Message);
@@ -412,7 +415,7 @@ public sealed class TrialReviewArgvTests
     [InlineData(true, false)]
     [InlineData(false, true)]
     [InlineData(true, true)]
-    public void StoredLossNamesSurviveDetailBudgetAndKeepTheTrialsExpectedLosses(bool expected, bool incomplete)
+    public void StoredLossNamesSurviveALargeReportAndKeepTheTrialsExpectedLosses(bool expected, bool incomplete)
     {
         var words = Enumerable.Range(0, 5100).Select(index => "word-" + index.ToString("D4")).ToArray();
         var lost = words.Take(7).ToArray();
@@ -426,7 +429,7 @@ public sealed class TrialReviewArgvTests
             var read = TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job);
             Assert.True(read.Succeeded, read.Refusal?.Message);
             var waited = Assert.IsType<AvailableTrialResult>(read.Value);
-            Assert.Equal(DetailAvailability.Unavailable, waited.Report.DetailAvailability);
+            Assert.Equal(DetailAvailability.Available, waited.Report.DetailAvailability);
             Assert.Equal(7, waited.Gate!.LostWords);
             Assert.Equal(expected ? incomplete ? TrialGateState.Unmeasured : TrialGateState.Green : TrialGateState.Loss, waited.Gate.State);
             Assert.Equal(lost, expected ? waited.Gate.ExpectedLosses : waited.Gate.UnexpectedLosses);
@@ -549,15 +552,18 @@ public sealed class TrialReviewArgvTests
         finally { Directory.Delete(seed.Root, recursive: true); }
     }
 
-    [Fact]
-    public void RetirementRowsPageByByteBoundWithoutRefusalAndEveryPageReachesTheWholeMultiset()
+    [Theory]
+    [InlineData(0, null)]
+    [InlineData(300, "200")]
+    public void RetirementRowsPageByLimitOrByteBoundWithoutRefusalAndEveryPageReachesTheWholeMultiset(int padding, string? limit)
     {
+        string[] limitArgs = limit is null ? [] : ["--limit", limit];
         var reader = new SIL.Motif.Host.PanGloss.ReadingSignatureReader(null);
         var a = reader.Capture(new ParseAnalysis([new ParseMorph(Form, Msa, null, null)]))
             with { MorphemeAcceptance = [ReadingAcceptance.LexiconBacked] };
         ParseWordEvidence Parsed(string word, params ParseAnalysis[] readings) =>
             new("fieldworks-parse-analysis/v1", 0, word, 0, false, false, false, readings, []);
-        var words = Enumerable.Range(0, 150).Select(index => "w" + index.ToString("D4")).ToArray();
+        var words = Enumerable.Range(0, 150).Select(index => "w" + index.ToString("D4") + new string('x', padding)).ToArray();
         var seed = SeedTrial(_ => (
             words.Select(word => new TrialReviewObservation("case-" + word, word, "analysed", Parsed(word, a))).ToArray(),
             words.Select(word => new TrialReviewObservation("case-" + word, word, "no-analysis", Parsed(word))).ToArray()), words,
@@ -565,36 +571,296 @@ public sealed class TrialReviewArgvTests
         try
         {
             Assert.True(TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job).Succeeded);
-            var firstRead = RunTrialJson(seed.Project, seed.Proposal);
+            var firstRead = RunTrialJson(seed.Project, seed.Proposal, limitArgs);
             var first = firstRead.GetProperty("report").GetProperty("losses");
             var attestation = first.GetProperty("retirementAttestation");
             Assert.True(attestation.GetProperty("complete").GetBoolean());
             Assert.Equal(150, attestation.GetProperty("rowCount").GetInt64());
             Assert.Equal(150, attestation.GetProperty("lostCopies").GetInt64());
-            var pages = attestation.GetProperty("pageCount").GetInt64();
-            Assert.True(pages > 1, "150 signature rows must not all travel inline.");
-            Assert.Equal(1, attestation.GetProperty("page").GetInt64());
+            Assert.NotEqual(JsonValueKind.Null, attestation.GetProperty("nextCursor").ValueKind);
             var seen = new List<string>();
-            for (var page = 1; page <= pages; page++)
+            var read = firstRead;
+            var reads = 1;
+            while (true)
             {
-                var read = page == 1 ? firstRead : RunTrialJson(seed.Project, seed.Proposal, "--page", page.ToString());
-                var rows = read.GetProperty("report").GetProperty("losses").GetProperty("newlyLostReadings").EnumerateArray().ToArray();
-                Assert.Equal(page, read.GetProperty("report").GetProperty("losses").GetProperty("retirementAttestation")
-                    .GetProperty("page").GetInt64());
-                Assert.InRange(rows.Sum(row => row.GetRawText().Length), 1, 20_000);
+                var losses = read.GetProperty("report").GetProperty("losses");
+                var rows = losses.GetProperty("newlyLostReadings").EnumerateArray().ToArray();
+                Assert.InRange(rows.Sum(row => row.GetRawText().Length), 1, 16 * 1024);
+                if (limit is not null) Assert.True(rows.Length < 200 && rows.Length > 1, "The byte bound ends the page before the limit.");
                 seen.AddRange(rows.Select(row => row.GetProperty("word").GetString()!));
+                var cursor = losses.GetProperty("retirementAttestation");
+                if (!cursor.TryGetProperty("nextCursor", out var next) || next.ValueKind == JsonValueKind.Null) break;
+                read = RunTrialJson(seed.Project, seed.Proposal, ["--cursor", next.GetString()!, .. limitArgs]);
+                reads++;
             }
+            Assert.True(reads > 1, "150 signature rows must not all travel inline.");
             Assert.Equal(words, seen);
             using var output = new StringWriter();
             using var error = new StringWriter();
-            var beyond = SIL.Motif.Cli.Program.Run(["proposal", "trial", "--project", seed.Project, seed.Proposal, "--page",
-                (pages + 1).ToString(), "--json"], output, error,
+            var beyond = SIL.Motif.Cli.Program.Run(["proposal", "trial", "--project", seed.Project, seed.Proposal, "--cursor",
+                "not-a-cursor", "--json"], output, error,
                 new Dictionary<string, string?>(StringComparer.Ordinal), static (_, _) => { });
             Assert.NotEqual(0, beyond);
-            Assert.Contains("difference.invalid-page", output.ToString() + error);
-            var saved = Assert.IsType<AvailableTrialResult>(
-                TrialReviewReads.ReadStored(seed.Project, new ReviewReadRequest("project", seed.Proposal)).Value);
-            Assert.Contains("page 1 of " + pages, SIL.Motif.Cli.Rendering.TrialReviewTextRenderer.Render(saved));
+            Assert.Contains("nextCursor a previous page returned", output.ToString() + error);
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    [Fact]
+    public void OutWritesEveryRetirementRowInOneCallExactlyAsTheCursorPagesReturnThem()
+    {
+        var reader = new SIL.Motif.Host.PanGloss.ReadingSignatureReader(null);
+        var a = reader.Capture(new ParseAnalysis([new ParseMorph(Form, Msa, null, null)]))
+            with { MorphemeAcceptance = [ReadingAcceptance.LexiconBacked] };
+        ParseWordEvidence Parsed(string word, params ParseAnalysis[] readings) =>
+            new("fieldworks-parse-analysis/v1", 0, word, 0, false, false, false, readings, []);
+        var words = Enumerable.Range(0, 150).Select(index => "w" + index.ToString("D4") + new string('x', 300)).ToArray();
+        var seed = SeedTrial(_ => (
+            words.Select(word => new TrialReviewObservation("case-" + word, word, "analysed", Parsed(word, a))).ToArray(),
+            words.Select(word => new TrialReviewObservation("case-" + word, word, "no-analysis", Parsed(word))).ToArray()), words,
+            expectedLosses: words);
+        try
+        {
+            Assert.True(TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job).Succeeded);
+            var paged = new List<string>();
+            var read = RunTrialJson(seed.Project, seed.Proposal, "--limit", "7");
+            while (true)
+            {
+                var losses = read.GetProperty("report").GetProperty("losses");
+                paged.AddRange(losses.GetProperty("newlyLostReadings").EnumerateArray().Select(row => row.GetRawText()));
+                if (!losses.GetProperty("retirementAttestation").TryGetProperty("nextCursor", out var next) ||
+                    next.ValueKind == JsonValueKind.Null) break;
+                read = RunTrialJson(seed.Project, seed.Proposal, "--limit", "7", "--cursor", next.GetString()!);
+            }
+            var file = Path.Combine(seed.Root, "rows.jsonl");
+            using var output = new StringWriter();
+            using var error = new StringWriter();
+            var code = SIL.Motif.Cli.Program.Run(["proposal", "trial", "--project", seed.Project, seed.Proposal, "--out", file,
+                "--json"], output, error, new Dictionary<string, string?>(StringComparer.Ordinal), static (_, _) => { });
+            Assert.Equal(0, code);
+            var lines = File.ReadAllLines(file);
+            var parsed = lines.Select(line => JsonDocument.Parse(line).RootElement).ToArray();
+            Assert.Equal(paged, parsed.Where(line => line.GetProperty("kind").GetString() == "retirement")
+                .Select(line => line.GetProperty("row").GetRawText()));
+            Assert.Equal(150, parsed.Count(line => line.GetProperty("kind").GetString() == "retirement"));
+            var pagedLosses = new List<string>();
+            string? lossCursor = null;
+            do
+            {
+                var lossPage = RunTrialJson(seed.Project, seed.Proposal, ["--detail", "full", "--section", "wordforms",
+                    "--flag", "new-word-failures", "--limit", "40", .. lossCursor is null ? [] : new[] { "--cursor", lossCursor }])
+                    .GetProperty("report").GetProperty("page");
+                pagedLosses.AddRange(lossPage.GetProperty("items").EnumerateArray().Select(row => row.GetRawText()));
+                lossCursor = lossPage.GetProperty("nextCursor").GetString();
+            } while (lossCursor is not null);
+            Assert.NotEmpty(pagedLosses);
+            Assert.Equal(pagedLosses, parsed.Where(line => line.GetProperty("kind").GetString() == "loss" &&
+                line.GetProperty("flag").GetString() == "new-word-failures").Select(line => line.GetProperty("row").GetRawText()));
+            using var summary = JsonDocument.Parse(output.ToString());
+            var witnesses = parsed.Where(line => line.GetProperty("kind").GetString() == "witness").Select(line => line.GetProperty("row")).ToArray();
+            Assert.Equal(words.Length, witnesses.Length);
+            Assert.Equal(Enumerable.Range(1, words.Length), witnesses.Select(row => row.GetProperty("explicitInput").GetProperty("ordinal").GetInt32()));
+            Assert.Equal(words, witnesses.Select(row => row.GetProperty("explicitInput").GetProperty("submittedForm").GetString()));
+            Assert.Equal(parsed.Length - witnesses.Length, parsed.TakeWhile(line => line.GetProperty("kind").GetString() != "witness").Count());
+            Assert.Equal(words.Length, summary.RootElement.GetProperty("witnessRows").GetInt32());
+            Assert.Equal(seed.Job, summary.RootElement.GetProperty("trialJobId").GetString());
+            Assert.Equal(lines.Length, summary.RootElement.GetProperty("rows").GetInt32());
+            Assert.Equal(pagedLosses.Count, summary.RootElement.GetProperty("lossLists").EnumerateArray().First(list => list.GetProperty("flag").GetString() == "new-word-failures").GetProperty("written").GetInt32());
+            Assert.Equal(new FileInfo(file).Length, summary.RootElement.GetProperty("bytes").GetInt64());
+            Assert.Equal(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(file))).ToLowerInvariant(),
+                summary.RootElement.GetProperty("sha256").GetString());
+            Assert.True(summary.RootElement.GetProperty("complete").GetBoolean());
+            using var refused = new StringWriter();
+            Assert.NotEqual(0, SIL.Motif.Cli.Program.Run(["proposal", "trial", "--project", seed.Project, seed.Proposal, "--out", file,
+                "--limit", "5", "--json"], refused, new StringWriter(), new Dictionary<string, string?>(StringComparer.Ordinal),
+                static (_, _) => { }));
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    [Theory]
+    [InlineData("partial", "new-word-failures")]
+    [InlineData("unavailable", "new-word-failures")]
+    [InlineData("failure", "confirmed-readings-lost")]
+    [InlineData("short", "new-word-failures")]
+    [InlineData("non-word-row", "new-word-failures")]
+    public void OutRefusesAndWritesNoFileWhenALossListIsNotWhole(string scenario, string flag)
+    {
+        var reader = new SIL.Motif.Host.PanGloss.ReadingSignatureReader(null);
+        var a = reader.Capture(new ParseAnalysis([new ParseMorph(Form, Msa, null, null)]))
+            with { MorphemeAcceptance = [ReadingAcceptance.LexiconBacked] };
+        ParseWordEvidence Parsed(string word, params ParseAnalysis[] readings) =>
+            new("fieldworks-parse-analysis/v1", 0, word, 0, false, false, false, readings, []);
+        var words = Enumerable.Range(0, 5).Select(index => "w" + index).ToArray();
+        var seed = SeedTrial(_ => (
+            words.Select(word => new TrialReviewObservation("case-" + word, word, "analysed", Parsed(word, a))).ToArray(),
+            words.Select(word => new TrialReviewObservation("case-" + word, word, "no-analysis", Parsed(word))).ToArray()), words,
+            expectedLosses: words);
+        try
+        {
+            Assert.True(TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job).Succeeded);
+            var file = Path.Combine(seed.Root, "kept.jsonl");
+            File.WriteAllText(file, "KEEP");
+            CommandOutcome<TrialReviewResult> Intercept(ReviewReadRequest request, CommandOutcome<TrialReviewResult> real)
+            {
+                if (request.Flag is not { } requested || Wire(requested) != flag) return real;
+                if (scenario == "failure")
+                    return CommandOutcome<TrialReviewResult>.Refused(new Refusal(RefusalCodes.TrialProposalGone, FailureReason.NotFound, "gone mid-walk"));
+                var page = ((AvailableTrialResult)real.Value!).Report.Page!;
+                page = scenario switch
+                {
+                    "partial" => page with { ListAvailability = ListAvailability.Partial },
+                    "unavailable" => page with { ListAvailability = ListAvailability.Unavailable, TotalMatching = null, Items = [] },
+                    "non-word-row" => page with { Items = page.Items.Select(_ => (ReviewRow)new NotAWordRow()).ToArray() },
+                    _ => page with { Items = page.Items.Take(1).ToArray() },
+                };
+                return CommandOutcome<TrialReviewResult>.Success(new AvailableTrialResult(((AvailableTrialResult)real.Value!).Report with { Page = page }));
+            }
+            var outcome = TrialReportRowsExport.Write(seed.Project, new ReviewReadRequest("project", seed.Proposal, seed.Job), file,
+                Intercept);
+            Assert.False(outcome.Succeeded);
+            Assert.Equal(scenario == "failure" ? RefusalCodes.TrialProposalGone : RefusalCodes.TrialLossListIncomplete, outcome.Refusal!.Code);
+            if (scenario != "failure")
+            {
+                Assert.Contains(flag, outcome.Refusal.Message);
+                Assert.Contains(scenario switch
+                {
+                    "short" => "listAvailability complete, 1 of 5",
+                    "non-word-row" => "listAvailability complete, 0 of 5",
+                    _ => "listAvailability " + scenario,
+                }, outcome.Refusal.Message);
+            }
+            Assert.Equal("KEEP", File.ReadAllText(file));
+            Assert.Equal([file], Directory.GetFiles(seed.Root).Where(path => path.Contains("kept")));
+            Assert.DoesNotContain(Directory.GetFiles(seed.Root), path => path.EndsWith(".tmp", StringComparison.Ordinal));
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    [Theory]
+    [InlineData("missing-page")]
+    [InlineData("short-page")]
+    [InlineData("short-final-page")]
+    [InlineData("other-export-on-page-two")]
+    [InlineData("premature-end")]
+    public void OutRefusesAndWritesNoFileWhenTheWitnessListIsNotWhole(string scenario)
+    {
+        var words = Enumerable.Range(0, 450).Select(index => "w" + index.ToString("D4")).ToArray();
+        var seed = SeedTrial(_ => ([], []), words);
+        try
+        {
+            Assert.True(TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job).Succeeded);
+            var file = Path.Combine(seed.Root, "kept.jsonl");
+            File.WriteAllText(file, "KEEP");
+            var calls = 0;
+            TrialExportReceipt? Intercept(TrialExportReceipt page)
+            {
+                calls++;
+                return scenario switch
+                {
+                    "missing-page" when calls == 2 => null,
+                    "short-page" when calls == 2 => page with { Page = page.Page! with { Words = page.Page.Words.Take(10).ToArray() } },
+                    "short-final-page" when calls == 3 => page with { Page = page.Page! with { Words = page.Page.Words.Take(49).ToArray(), NextCursor = null } },
+                    "other-export-on-page-two" when calls == 2 => page with { Sha256 = "sha256:" + new string('b', 64) },
+                    "premature-end" when calls == 1 => page with { Page = page.Page! with { NextCursor = null } },
+                    _ => page,
+                };
+            }
+            var outcome = TrialReportRowsExport.Write(seed.Project, new ReviewReadRequest("project", seed.Proposal, seed.Job), file,
+                interceptPage: null, interceptWitnessPage: Intercept);
+            Assert.False(outcome.Succeeded);
+            Assert.Equal(RefusalCodes.TrialWitnessListIncomplete, outcome.Refusal!.Code);
+            Assert.Contains("no file was written", outcome.Refusal.Message);
+            Assert.Equal("KEEP", File.ReadAllText(file));
+            Assert.Equal([file], Directory.GetFiles(seed.Root).Where(path => path.Contains("kept")));
+            Assert.DoesNotContain(Directory.GetFiles(seed.Root), path => path.EndsWith(".tmp", StringComparison.Ordinal));
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    [Fact]
+    public void OutRefusesWhenTheTrialRetainedNoExport()
+    {
+        var seed = SeedTrial(_ => ([], []), ["word"], publishExport: false);
+        try
+        {
+            Assert.True(TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job).Succeeded);
+            var file = Path.Combine(seed.Root, "kept.jsonl");
+            File.WriteAllText(file, "KEEP");
+            var outcome = TrialReportRowsExport.Write(seed.Project, new ReviewReadRequest("project", seed.Proposal, seed.Job), file);
+            Assert.Equal(RefusalCodes.TrialWitnessListIncomplete, outcome.Refusal!.Code);
+            Assert.Equal("KEEP", File.ReadAllText(file));
+            Assert.DoesNotContain(Directory.GetFiles(seed.Root), path => path.EndsWith(".tmp", StringComparison.Ordinal));
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    [Fact]
+    public void OutWritesAWitnessRowWithoutExplicitInputForANonExplicitCase()
+    {
+        var seed = SeedTrial(_ => ([], []), ["aa", "bb", "cc"], nonExplicit: new HashSet<string> { "bb" });
+        try
+        {
+            Assert.True(TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job).Succeeded);
+            var file = Path.Combine(seed.Root, "rows.jsonl");
+            var outcome = TrialReportRowsExport.Write(seed.Project, new ReviewReadRequest("project", seed.Proposal, seed.Job), file);
+            Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+            var rows = File.ReadAllLines(file).Select(line => JsonDocument.Parse(line).RootElement)
+                .Where(line => line.GetProperty("kind").GetString() == "witness").Select(line => line.GetProperty("row")).ToArray();
+            Assert.Equal(3, rows.Length);
+            Assert.Equal([true, false, true], rows.Select(row => row.TryGetProperty("explicitInput", out var input) && input.ValueKind == JsonValueKind.Object));
+            Assert.Equal(1, rows[0].GetProperty("explicitInput").GetProperty("ordinal").GetInt32());
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    [Fact]
+    public void OutInAMissingDirectoryRefusesAsUnwritableAndLeavesNothingBehind()
+    {
+        var seed = SeedTrial(_ => ([new("case-word", "word", "analysed", Analysed("word"))],
+            [new("case-word", "word", "analysed", Analysed("word"))]), ["word"]);
+        try
+        {
+            Assert.True(TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job).Succeeded);
+            var file = Path.Combine(seed.Root, "no-such-directory", "rows.jsonl");
+            using var output = new StringWriter();
+            using var error = new StringWriter();
+            var code = SIL.Motif.Cli.Program.Run(["proposal", "trial", "--project", seed.Project, seed.Proposal, "--out", file,
+                "--json"], output, error, new Dictionary<string, string?>(StringComparer.Ordinal), static (_, _) => { });
+            Assert.NotEqual(0, code);
+            Assert.Contains("trial.rows-out-unwritable", output.ToString() + error);
+            Assert.False(Directory.Exists(Path.GetDirectoryName(file)));
+            Assert.DoesNotContain(Directory.GetFiles(seed.Root, "*", SearchOption.AllDirectories), path => path.EndsWith(".tmp", StringComparison.Ordinal));
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    private sealed record NotAWordRow : ReviewRow;
+
+    private static string Wire(ReviewFlagId flag) => JsonSerializer.Serialize(flag, ReviewJson.Options).Trim('"');
+
+    [Fact]
+    public void OutOnACleanTrialStillListsBothLossFlagsWithNoRows()
+    {
+        var seed = SeedTrial(_ => ([new("case-word", "word", "analysed", Analysed("word"))],
+            [new("case-word", "word", "analysed", Analysed("word"))]), ["word"]);
+        try
+        {
+            Assert.True(TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job).Succeeded);
+            var file = Path.Combine(seed.Root, "clean.jsonl");
+            using var output = new StringWriter();
+            var code = SIL.Motif.Cli.Program.Run(["proposal", "trial", "--project", seed.Project, seed.Proposal, "--out", file,
+                "--json"], output, new StringWriter(), new Dictionary<string, string?>(StringComparer.Ordinal), static (_, _) => { });
+            Assert.Equal(0, code);
+            using var summary = JsonDocument.Parse(output.ToString());
+            var lists = summary.RootElement.GetProperty("lossLists").EnumerateArray().ToArray();
+            Assert.Equal(["new-word-failures", "confirmed-readings-lost"], lists.Select(list => list.GetProperty("flag").GetString()));
+            Assert.All(lists, list =>
+            {
+                Assert.Equal(0, list.GetProperty("totalMatching").GetInt64());
+                Assert.Equal(0, list.GetProperty("written").GetInt32());
+            });
+            Assert.DoesNotContain(File.ReadAllLines(file), line => line.Contains("\"kind\":\"loss\""));
         }
         finally { Directory.Delete(seed.Root, recursive: true); }
     }
@@ -624,6 +890,27 @@ public sealed class TrialReviewArgvTests
     }
 
     [Theory]
+    [InlineData(false, GainOutcome.UnderThreshold, true)]
+    [InlineData(true, GainOutcome.RecordImport, false)]
+    public void ARecordImportIsExemptFromTheGainHoldButNotFromALostWord(bool recordImport, GainOutcome outcome, bool hold)
+    {
+        var seed = SeedTrial(_ => ([new("case-word", "word", "analysed", Analysed("word"))],
+            [new("case-word", "word", "no-analysis", NoAnalysis("word"))]), ["word"],
+            gainGate: new GainGatePolicy(GainGateMode.Hold, 1.5), addsObject: true, recordImport: recordImport);
+        try
+        {
+            var read = TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job);
+            Assert.True(read.Succeeded, read.Refusal?.Message);
+            var result = Assert.IsType<AvailableTrialResult>(read.Value);
+            Assert.Equal(outcome, result.Report.Summary.Gains!.Gate.Outcome);
+            Assert.Equal(hold, result.Report.Summary.Gains.Gate.Hold);
+            Assert.Equal(TrialGateState.Loss, result.Gate!.State);
+            Assert.Equal(1, result.Gate.LostWords);
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    [Theory]
     [InlineData(1, true, false, true)]
     [InlineData(5100, true, false, true)]
     [InlineData(1, false, false, true)]
@@ -647,7 +934,7 @@ public sealed class TrialReviewArgvTests
             var result = Assert.IsType<AvailableTrialResult>(read.Value);
             var held = attested && !reviewed;
             Assert.Equal(held ? TrialGateState.Unmeasured : TrialGateState.Green, result.Gate!.State);
-            if (count == 5100) Assert.Equal(DetailAvailability.Unavailable, result.Report.DetailAvailability);
+            if (count == 5100) Assert.Equal(DetailAvailability.Available, result.Report.DetailAvailability);
             var saved = TrialReviewReads.ReadStored(seed.Project, new ReviewReadRequest("", seed.Proposal));
             var available = Assert.IsType<AvailableTrialResult>(saved.Value);
             using var json = JsonDocument.Parse(JsonSerializer.Serialize(available, ReviewJson.Options));
@@ -662,6 +949,118 @@ public sealed class TrialReviewArgvTests
             }
         }
         finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    [Fact]
+    public void AWaivedHeldWordLeavesHeldWordsAndTheGateGreenAndIsListedWithItsReason()
+    {
+        const string word = "word";
+        var first = AnalysedAs(word, Form, signed: true);
+        var second = AnalysedAs(word, OtherForm, signed: true).Analyses[0];
+        ReviewAssertion[] approval = [Approved(Form)];
+        TrialReviewObservation Observe(ParseWordEvidence evidence) => new("case-" + word, word, "analysed", evidence);
+        foreach (var waiver in new[] { null, new[] { word + "\tthe new suffix doubles it on purpose" } })
+        {
+            var seed = SeedTrial(_ => ([Observe(first)], [Observe(first with { Analyses = [first.Analyses[0], second] })]), [word],
+                approval, expectedGoldDoubled: waiver);
+            try
+            {
+                var read = TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job);
+                Assert.True(read.Succeeded, read.Refusal?.Message);
+                var result = Assert.IsType<AvailableTrialResult>(read.Value);
+                var report = result.Report;
+                if (waiver is null)
+                {
+                    Assert.Equal(TrialGateState.Unmeasured, result.Gate!.State);
+                    Assert.Equal([word], report.HeldWords);
+                    Assert.Null(report.HeldWaivedWords);
+                }
+                else
+                {
+                    Assert.Equal(TrialGateState.Green, result.Gate!.State);
+                    Assert.Empty(report.HeldWords!);
+                    Assert.Equal(waiver, report.HeldWaivedWords);
+                    Assert.Contains("the new suffix", SIL.Motif.Cli.Rendering.TrialReviewTextRenderer.Render(result));
+                }
+            }
+            finally { Directory.Delete(seed.Root, recursive: true); }
+        }
+    }
+
+    [Fact]
+    public void AGoldWordWithNoApprovalThatDoublesIsHeldAtTheTrialAsAtTheDelta()
+    {
+        const string word = "word";
+        var first = AnalysedAs(word, Form, signed: true);
+        var second = AnalysedAs(word, OtherForm, signed: true).Analyses[0];
+        var seed = SeedTrial(_ => ([new("case-" + word, word, "analysed", first)],
+            [new("case-" + word, word, "analysed", first with { Analyses = [first.Analyses[0], second] })]), [word], declaredGate: true);
+        try
+        {
+            var read = TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job);
+            Assert.True(read.Succeeded, read.Refusal?.Message);
+            Assert.Equal([word], Assert.IsType<AvailableTrialResult>(read.Value).Report.HeldWords);
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    [Fact]
+    public void AnUnreadableQueuedGoldDoubledWaiverRefusesThePublishedReport()
+    {
+        const string word = "word";
+        var seed = SeedTrial(_ => ([new("case-" + word, word, "analysed", Analysed(word))],
+            [new("case-" + word, word, "analysed", Analysed(word))]), [word], expectedGoldDoubled: [word]);
+        try
+        {
+            var read = TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job);
+            Assert.False(read.Succeeded);
+            Assert.Equal(SIL.Motif.Contract.Commands.RefusalCodes.TrialGoldDoubledWaiversUnreadable, read.Refusal?.Code);
+            Assert.Equal(SIL.Motif.Contract.Responses.FailureReason.InvalidArgument, read.Refusal?.Reason);
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    [Fact]
+    public void AGoldWordThatGainsItsFirstParseIsNotHeld()
+    {
+        const string word = "word";
+        var first = AnalysedAs(word, Form, signed: true);
+        var second = AnalysedAs(word, OtherForm, signed: true).Analyses[0];
+        var seed = SeedTrial(_ => ([new("case-" + word, word, "no-analysis", NoAnalysis(word))],
+            [new("case-" + word, word, "analysed", first with { Analyses = [first.Analyses[0], second] })]), [word], [Approved(Form)]);
+        try
+        {
+            var read = TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job);
+            Assert.True(read.Succeeded, read.Refusal?.Message);
+            Assert.Empty(Assert.IsType<AvailableTrialResult>(read.Value).Report.HeldWords!);
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    [Fact]
+    public void ExpectGoldDoubledNeedsWaitAndEveryLineNeedsAReason()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "motif-gold-doubled-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var file = Path.Combine(dir, "doubled.txt");
+            File.WriteAllText(file, "word\n");
+            foreach (var (args, expected) in new[]
+                     {
+                         (new[] { "trial", "--project", "absent.fwdata", "proposal", "--expect-gold-doubled", file }, "--expect-gold-doubled needs --wait"),
+                         (new[] { "trial", "--project", "absent.fwdata", "proposal", "--wait", "--expect-gold-doubled", file }, "reason is required"),
+                     })
+            {
+                using var output = new StringWriter();
+                using var error = new StringWriter();
+                var exitCode = SIL.Motif.Cli.Program.Run(args, output, error, new Dictionary<string, string?>(StringComparer.Ordinal),
+                    static (_, _) => { });
+                Assert.Equal(1, exitCode);
+                Assert.Contains(expected, error.ToString() + output.ToString());
+            }
+        }
+        finally { Directory.Delete(dir, recursive: true); }
     }
 
     [Theory]
@@ -710,7 +1109,7 @@ public sealed class TrialReviewArgvTests
     [InlineData("capped", "work-limit")]
     [InlineData("memory-capped", "memory-limit")]
     [InlineData("skipped", null)]
-    public void AttributedStopsWithoutMorphologySurviveTheDetailBudget(string outcome, string? reason)
+    public void AttributedStopsWithoutMorphologySurviveALargeReport(string outcome, string? reason)
     {
         var words = Enumerable.Range(0, 5100).Select(index => "word-" + index.ToString("D4")).ToArray();
         var seed = SeedTrial(_ => (
@@ -723,7 +1122,7 @@ public sealed class TrialReviewArgvTests
             var read = TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job);
             Assert.True(read.Succeeded, read.Refusal?.Message);
             var result = Assert.IsType<AvailableTrialResult>(read.Value);
-            Assert.Equal(DetailAvailability.Unavailable, result.Report.DetailAvailability);
+            Assert.Equal(DetailAvailability.Available, result.Report.DetailAvailability);
             var stopped = Assert.Single(result.Report.StoppedWords!);
             Assert.Equal(words[1], stopped.Word);
             Assert.Equal(outcome, stopped.Outcome);
