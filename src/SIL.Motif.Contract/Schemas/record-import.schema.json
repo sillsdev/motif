@@ -305,6 +305,10 @@
         "refusalsByCode": {
           "description": "Summary only: refusals per code.",
           "$ref": "#/$defs/Tally"
+        },
+        "alreadyApplied": {
+          "description": "True for an update file whose edits an applied Proposal made from this same file text already made; baseVerdict is then unchanged.",
+          "type": "boolean"
         }
       },
       "allOf": [

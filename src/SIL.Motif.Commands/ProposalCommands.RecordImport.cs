@@ -20,6 +20,20 @@ public sealed record RecordImportStaged(ComposedOperationsResponse Composed, Rec
 
 public static partial class ProposalCommands
 {
+    /// <summary>A hash of the operations in order, as a stage records it and Apply compares it, so an edited or removed operation changes it.</summary>
+    internal static string OperationsDigest(IEnumerable<OperationEnvelope> operations)
+    {
+        var hash = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+        foreach (var operation in operations.OrderBy(operation => operation.OperationId.Value, StringComparer.Ordinal))
+        {
+            // The composer words the rationale after the stage, so it is not part of what the file lowered to.
+            var node = JsonSerializer.SerializeToNode(operation)!.AsObject();
+            node.Remove("Rationale");
+            hash.AppendData(System.Text.Encoding.UTF8.GetBytes(node.ToJsonString()));
+        }
+        return Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
+    }
+
     /// <summary>An edit under an operation's own id is no longer the import's work, so the import stops listing it.</summary>
     internal static void DropRecordImportMark(DraftDocument draft, string operationId)
     {
@@ -72,12 +86,12 @@ public static partial class ProposalCommands
     /// preview is compared with the project as the stage sees it, so it can refuse by throwing <see cref="RecordImportChangedException"/>.
     /// </summary>
     internal static CommandOutcome<RecordImportStaged> StageRecordImport(string projectPath, string draftName,
-        string recordFile, Func<LcmCache, RecordLowering> lower, bool lexicon) =>
+        string recordFile, Func<LcmCache, RecordLowering> lower, bool lexicon, JsonElement? recordImport = null) =>
         StageRecordImport(projectPath, draftName, JsonSerializer.SerializeToElement(new { recordFile }), (cache, _) => lower(cache),
             // The count travels with the Draft so a partial stage never reads as a plain success.
             lowering => JsonSerializer.SerializeToElement(new
             {
-                recordFile, refusedChanges = lowering.Refusals.Count + lowering.PlanRefusals.Count, lexicon,
+                recordFile, recordImport, refusedChanges = lowering.Refusals.Count + lowering.PlanRefusals.Count, lexicon,
             }));
 
     /// <summary>Stages with the Draft's recorded input and authored form chosen by the caller, as a folder import records its manifest.</summary>
@@ -94,7 +108,9 @@ public static partial class ProposalCommands
                     new(null, RecordImportProvenance.ComposerName, (cache, _) =>
                     {
                         lowering = lower(cache, untouched);
-                        return (input(lowering), lowering.Operations);
+                        var recorded = JsonNode.Parse(input(lowering).GetRawText())!.AsObject();
+                        recorded["operationsDigest"] = OperationsDigest(lowering.Operations);
+                        return (JsonSerializer.SerializeToElement(recorded), lowering.Operations);
                     }, Authored: authored),
                     // The empty step makes the batch validate the last operation against the scratch project.
                     new(null, "Validate", (_, _) => (JsonSerializer.SerializeToElement(new { }), Array.Empty<OperationEnvelope>())),

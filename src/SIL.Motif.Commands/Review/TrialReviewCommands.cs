@@ -41,7 +41,10 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
             return trace.Succeeded ? CommandOutcome<TrialReviewResult>.Success(new AvailableTrialResult(
                 available.Report with { Trace = traced }) { Gate = available.Gate }) : CommandOutcome<TrialReviewResult>.Refused(trace.Refusal!);
         }
+        // An unqualified read shows the gate Trial; --latest and an explicit job id keep the Trial they name.
         var job = request.ReportId is null ? SelectJob(request.ProjectKey, request.ProposalId, request.JobId) : null;
+        if (job is not null && request.JobId is null && !request.Latest &&
+            Trials.SelectGateJob(_database, request.ProjectKey, request.ProposalId) is { } gateJob) job = gateJob;
         if (request.ReportId is null && job is null)
             return request.Latest ? BoundLatest(NoTrial(request.ProposalId))
                 : CommandOutcome<TrialReviewResult>.Success(NoTrial(request.ProposalId));
@@ -134,7 +137,9 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
         report = report with { Links = links, Gate = report.Gate ?? new TrialGate(TrialGateState.Unmeasured,
             "The saved report has no compact named gate evidence. Use refresh-report to rebuild from exact retained evidence, or rerun the Trial.",
             0, [], [], []) };
-        return CommandOutcome<TrialReviewResult>.Success(new AvailableTrialResult(report) { Gate = report.Gate });
+        var workingSet = Trials.NewerWorkingSetJob(_database, request.ProjectKey, request.ProposalId, report.Pins.TrialJobId);
+        return CommandOutcome<TrialReviewResult>.Success(new AvailableTrialResult(report)
+            { Gate = report.Gate, LatestWorkingSetTrial = workingSet?.JobId });
     }
 
     private static ReadTarget Resource(string project, string report, string name, string? suffix) => new(TargetKind.Resource,
@@ -400,7 +405,16 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
         Func<string, string?>? currentIntent = null, Func<BaselineToken?>? currentBaseline = null)
     {
         var reasons = new List<string>();
-        try { newest ??= SelectJob(pins.ProjectKey, pins.ProposalId, null); }
+        try
+        {
+            // A gating Trial is displaced only by a newer gating Trial of its own Proposal.
+            var pinned = SelectJob(pins.ProjectKey, pins.ProposalId, pins.TrialJobId);
+            // A pin naming no Trial of this Proposal in this project is stale, not classified.
+            if (pinned is null) reasons.Add("newer-trial");
+            newest = pinned is not null && !TrialSampleKind.IsWorkingSet(TrialJobInput.Parse(pinned.InputJson).Sample)
+                ? Trials.SelectGateJob(_database, pins.ProjectKey, pins.ProposalId) ?? newest
+                : newest ?? SelectJob(pins.ProjectKey, pins.ProposalId, null);
+        }
         catch (Exception exception) when (Trials.IsUnreadableStoredProposal(exception) || exception is ArgumentException) { }
         var unknown = newest is null || newest.Status != JobStatus.Completed;
         if (newest is not null && newest.JobId != pins.TrialJobId) reasons.Add("newer-trial");

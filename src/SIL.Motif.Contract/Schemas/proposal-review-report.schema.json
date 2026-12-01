@@ -3726,6 +3726,9 @@
         },
         "gate": {
           "$ref": "#/$defs/TrialGate"
+        },
+        "latestWorkingSetTrial": {
+          "type": "string"
         }
       },
       "required": [

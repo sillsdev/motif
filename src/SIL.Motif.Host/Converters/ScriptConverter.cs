@@ -29,14 +29,29 @@ public sealed class UnknownConverterException : Exception
 public sealed class ScriptConverter : IDisposable
 {
     private readonly object _gate = new();
-    private readonly Transliterator _transliterator;
+    private readonly Transliterator? _transliterator;
+    private readonly IcuRuleTransliterator? _rules;
     private readonly Normalizer2 _nfc;
 
-    private ScriptConverter(string id, Transliterator transliterator, Normalizer2 nfc)
+    private ScriptConverter(string id, Transliterator? transliterator, IcuRuleTransliterator? rules, Normalizer2 nfc)
     {
         Id = id;
         _transliterator = transliterator;
+        _rules = rules;
         _nfc = nfc;
+    }
+
+    /// <summary>
+    /// Compiles ICU transform rules, as FieldWorks' EncConverters "ICU Transliterator" does with custom rules. The rules may
+    /// begin with a built-in transform such as <c>::Tamil-Latin;</c> and follow it with rules of their own.
+    /// </summary>
+    /// <exception cref="ConverterRulesException">The rules do not compile.</exception>
+    public static ScriptConverter OpenRules(string rules)
+    {
+        if (string.IsNullOrWhiteSpace(rules)) throw new ConverterRulesException("The converter rules are empty.", 0, 0);
+        FwDataProjectLoader.Init();
+        return new ScriptConverter(SIL.Motif.Runner.Composers.TransduceFormsIntent.RulesLabel(rules), null, IcuRuleTransliterator.Open(rules),
+            Normalizer2.GetInstance(null, "nfc", Normalizer2.Mode.COMPOSE));
     }
 
     /// <summary>The transliterator id this converter runs.</summary>
@@ -52,7 +67,7 @@ public sealed class ScriptConverter : IDisposable
         try
         {
             // Init has staged the ICU data; a static initialiser could run before it.
-            return new ScriptConverter(trimmed, Transliterator.CreateInstance(trimmed),
+            return new ScriptConverter(trimmed, Transliterator.CreateInstance(trimmed), null,
                 Normalizer2.GetInstance(null, "nfc", Normalizer2.Mode.COMPOSE));
         }
         catch (Exception exception) when (exception is not UnknownConverterException)
@@ -67,13 +82,13 @@ public sealed class ScriptConverter : IDisposable
         if (string.IsNullOrEmpty(text)) return string.Empty;
         var input = _nfc.Normalize(text);
         string output;
-        lock (_gate) output = _transliterator.Transliterate(input);
+        lock (_gate) output = _rules is not null ? _rules.Transliterate(input) : _transliterator!.Transliterate(input);
         return _nfc.Normalize(output);
     }
 
     /// <inheritdoc />
     public void Dispose()
     {
-        lock (_gate) _transliterator.Dispose();
+        lock (_gate) { _transliterator?.Dispose(); _rules?.Dispose(); }
     }
 }

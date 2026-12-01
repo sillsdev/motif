@@ -24,6 +24,7 @@ public sealed record FormsTransduceExample(string Kind, string Source, string Re
 /// <param name="Skipped">Forms skipped in all kinds.</param>
 /// <param name="Failed">Forms that failed in all kinds.</param>
 /// <param name="ByKind">The counts by kind of form.</param>
+/// <param name="RulesSha256">The SHA-256 of the converter rules text, or null when the converter is an ICU id.</param>
 /// <param name="Examples">At most 20 of each outcome of each kind; no response lists every form.</param>
 public sealed record FormsTransduceResponse(
     string From,
@@ -35,4 +36,5 @@ public sealed record FormsTransduceResponse(
     int Skipped,
     int Failed,
     IReadOnlyList<FormsTransduceKindCounts> ByKind,
-    IReadOnlyList<FormsTransduceExample> Examples);
+    IReadOnlyList<FormsTransduceExample> Examples,
+    string? RulesSha256 = null);

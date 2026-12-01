@@ -110,6 +110,7 @@ public sealed record RecordImportDirSummary(int Files, int Created, int Updated,
 /// <param name="Changes">This page of the changes the file makes, with the record, field and whole old and new value of each; null in the summary.</param>
 /// <param name="Dir">For a folder import, the counts and the first refused files; the fields above then hold totals and <c>baseVerdict</c> is <c>not-checked</c>.</param>
 /// <param name="Files">For a folder import asked for by page, that page of file rows.</param>
+/// <param name="AlreadyApplied">True when the file is an update whose edits an applied Proposal made from this same file text already made, so <c>baseVerdict</c> is <c>unchanged</c>.</param>
 /// <param name="ReportRows">For a folder import given a report path, every file row, for the host to write to that file; never serialized.</param>
 /// <param name="NextCursor">The cursor for the next page of the longest list (or of the file rows), or null at the end. The summary's is the cursor of the first page.</param>
 /// <param name="ChangesByField">In the summary, how many changes name each field; null on a page.</param>
@@ -134,4 +135,5 @@ public sealed record RecordImportResponse(
     string? NextCursor = null,
     RecordImportTally? ChangesByField = null,
     RecordImportTally? OperationsByKind = null,
-    RecordImportTally? RefusalsByCode = null);
+    RecordImportTally? RefusalsByCode = null,
+    bool? AlreadyApplied = null);

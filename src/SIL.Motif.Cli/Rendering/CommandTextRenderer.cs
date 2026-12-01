@@ -1161,6 +1161,7 @@ public static class CommandTextRenderer
         sb.AppendLine(r.Written
             ? $"Staged {r.Filled} writes of '{r.To}' from '{r.From}' with {r.Converter} in Draft '{r.Draft}'; Finish it, Dry Run, Trial and Apply."
             : $"Dry run: {r.Filled} forms of '{r.To}' would be filled from '{r.From}' with {r.Converter}; nothing was written (add --write --draft <name>).");
+        if (r.RulesSha256 is not null) sb.AppendLine($"  converter rules sha256 {r.RulesSha256}");
         sb.AppendLine($"  filled {r.Filled}, skipped {r.Skipped}, failed {r.Failed}");
         foreach (var kind in r.ByKind)
             sb.AppendLine($"  {kind.Kind}: filled {kind.Filled}, skipped {kind.Skipped}, failed {kind.Failed}");
@@ -1717,7 +1718,7 @@ public static class CommandTextRenderer
         text.AppendLine(r.Mode == "draft"
             ? $"Staged {r.OperationCount:N0} operation(s) from the {r.RecordKind} file in Draft {r.DraftName} ({r.ProposalId}); {r.RefusalCount:N0} change(s) refused and not staged. Nothing was applied."
             : $"Dry run of the {r.RecordKind} file: {r.ChangeCount:N0} change(s) lower to {r.OperationCount:N0} operation(s). Nothing was written.");
-        text.AppendLine($"  record: {r.RecordId}; base: {r.BaseVerdict}; refused: {r.RefusalCount:N0}");
+        text.AppendLine($"  record: {r.RecordId}; base: {r.BaseVerdict}{(r.AlreadyApplied == true ? " (already applied)" : "")}; refused: {r.RefusalCount:N0}");
         AppendImportTally(text, "changes by field", r.ChangesByField);
         AppendImportTally(text, "operations by kind", r.OperationsByKind);
         AppendImportTally(text, "refusals by code", r.RefusalsByCode);

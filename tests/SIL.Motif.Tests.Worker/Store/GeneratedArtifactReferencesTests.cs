@@ -1266,7 +1266,10 @@ public sealed class GeneratedArtifactReferencesTests : IDisposable
         var receiptDigest = Digest('d');
         var receipt = new Receipt(proposalId, receiptDigest, false, "baseline note", "applied", [], Digest('e'),
             new AppliedLogEntry(proposalId.ToGuid(), 2, "2026-01-01T00:00:00Z", "user", "d".PadLeft(64, 'd'),
-                "applied proposal"));
+                "applied proposal"))
+        {
+            RecordFiles = [new AppliedRecordFile(Digest('h'), CanonicalId.Mint("entry/").Value, Digest('i'))],
+        };
         using (var connection = database.OpenConnection())
         using (var transaction = connection.BeginTransaction())
         {

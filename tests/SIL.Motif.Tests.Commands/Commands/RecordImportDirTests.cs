@@ -275,8 +275,29 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
         Assert.Equal(1, strict.Value!.Dir!.Unchanged);
     }
 
+    private static void ApplyDraft(Seed seed, string draft)
+    {
+        DraftRationale.Author(seed.Project, draft, "Import records", "The records were edited and imported.");
+        var finalized = ProposalCommands.Finalize(new(seed.Project, Version, draft));
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+        var dryRun = DryRunJobRunner.Run(seed.Project, Version, finalized.Value!.ProposalId);
+        Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);
+        var applied = ProposalCommands.Apply(new(seed.Project, Version, finalized.Value.ProposalId, Force: true));
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+    }
+
+    /// <summary>Changes a value the record file cannot show, which still changes the record's base.</summary>
+    private static void EditWhatTheFileCannotShow(Seed seed, Guid entry)
+    {
+        var loader = new FwDataProjectLoader();
+        using var cache = loader.LoadCache(seed.Project);
+        var target = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(entry);
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => target.DateModified = target.DateModified.AddDays(1));
+        loader.Save(cache);
+    }
+
     [Fact]
-    public void ImportingTheFolderAgainAfterApplyingItReadsCreatesAsUnchangedAndTheUpdateAsStale()
+    public void ImportingTheFolderAgainAfterApplyingItReadsCreatesAndTheUpdateAsUnchanged()
     {
         var seed = Seeded(3);
         for (var index = 0; index < 2; index++) WriteFile(seed, seed.Entries[0], $"create{index}.fw.md", asNew: true);
@@ -284,19 +305,188 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
         var staged = RecordImportCommand.Run(Dry(seed, "apply-me"));
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         Assert.Equal((2, 1), (staged.Value!.Dir!.Created, staged.Value.Dir.Updated));
-        DraftRationale.Author(seed.Project, "apply-me", "Import a folder", "The folder holds two new entries and one edit.");
-        var finalized = ProposalCommands.Finalize(new(seed.Project, Version, "apply-me"));
-        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
-        var dryRun = DryRunJobRunner.Run(seed.Project, Version, finalized.Value!.ProposalId);
-        Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);
-        var applied = ProposalCommands.Apply(new(seed.Project, Version, finalized.Value.ProposalId, Force: true));
-        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+        ApplyDraft(seed, "apply-me");
 
         var again = RecordImportCommand.Run(Dry(seed));
 
         Assert.True(again.Succeeded, again.Refusal?.Message);
-        Assert.Equal((3, 0, 0, 2, 1), (again.Value!.Dir!.Files, again.Value.Dir.Created, again.Value.Dir.Updated, again.Value.Dir.Unchanged, again.Value.Dir.Refused));
-        Assert.Equal("stale", AllRows(seed, Dry(seed))["update.fw.md"].BaseVerdict);
+        Assert.Equal((3, 0, 0, 3, 0), (again.Value!.Dir!.Files, again.Value.Dir.Created, again.Value.Dir.Updated, again.Value.Dir.Unchanged, again.Value.Dir.Refused));
+        var row = AllRows(seed, Dry(seed))["update.fw.md"];
+        Assert.Equal(("unchanged", "unchanged", "already applied", null), (row.Status, row.BaseVerdict, row.Reason, row.Code));
+        Assert.True(RecordImportCommand.Run(Dry(seed, "strict-again", strict: true)).Refusal is { Code: RefusalCodes.RecordImportNothingToStage });
+    }
+
+    [Fact]
+    public void AnAppliedUpdateFileStaysStaleWhenTheRecordChangedInAValueTheFileCannotShow()
+    {
+        var seed = Seeded(2);
+        WriteFile(seed, seed.Entries[0], "update.fw.md", Regloss);
+        Assert.True(RecordImportCommand.Run(Dry(seed, "apply-me")).Succeeded);
+        ApplyDraft(seed, "apply-me");
+        EditWhatTheFileCannotShow(seed, seed.Entries[0]);
+
+        var again = AllRows(seed, Dry(seed))["update.fw.md"];
+
+        Assert.Equal(("refused", "stale", RefusalCodes.RecordImportPlanRefused), (again.Status, again.BaseVerdict, again.Code));
+    }
+
+    [Fact]
+    public void AnotherFileTextForTheSameRecordStaysStaleAfterTheFirstWasApplied()
+    {
+        var seed = Seeded(2);
+        var other = WriteFile(seed, seed.Entries[0], "other.fw.md", document =>
+        {
+            var sense = (RecordObject)((RecordList)document.Data["senses"]!).Items[0];
+            ((RecordAlternatives)sense["gloss"]!).Add("en", new RecordScalar("zzdifferent"));
+        });
+        var elsewhere = Path.Combine(_root, "elsewhere", "other.fw.md");
+        Directory.CreateDirectory(Path.GetDirectoryName(elsewhere)!);
+        File.Move(other, elsewhere);
+        WriteFile(seed, seed.Entries[0], "update.fw.md", Regloss);
+        Assert.True(RecordImportCommand.Run(Dry(seed, "apply-me")).Succeeded);
+        ApplyDraft(seed, "apply-me");
+
+        var rows = RecordImportCommand.Run(new(seed.Project, null, null, null, false, Path.GetDirectoryName(elsewhere), true));
+
+        Assert.True(rows.Succeeded, rows.Refusal?.Message);
+        var row = Assert.Single(rows.Value!.Files!);
+        Assert.Equal(("refused", "stale"), (row.Status, row.BaseVerdict));
+    }
+
+    private static RecordScalar LinkToNothing()
+    {
+        var id = Guid.NewGuid().ToString("D");
+        return new("[zzitem](/objects/" + id + "){.name guid=" + id + "}");
+    }
+
+    // One change applies and one is refused.
+    private string WriteHalfRefused(Seed seed, string name)
+    {
+        var loader = new FwDataProjectLoader();
+        using (var cache = loader.LoadCache(seed.Project))
+        {
+            var target = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(seed.Entries[0]);
+            var msa = target.MorphoSyntaxAnalysesOC.First();
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var sense = cache.ServiceLocator.GetInstance<ILexSenseFactory>().Create();
+                target.SensesOS.Add(sense);
+                sense.MorphoSyntaxAnalysisRA = msa;
+                sense.Gloss.set_String(cache.DefaultAnalWs, "zzsecond");
+            });
+            loader.Save(cache);
+        }
+        return WriteFile(seed, seed.Entries[0], name, document =>
+        {
+            Regloss(document);
+            var senses = ((RecordList)document.Data["senses"]!).Items;
+            ((RecordObject)senses[^1]).Set("status", LinkToNothing());
+        });
+    }
+
+    private static void AssertNoRowReadsAlreadyApplied(IEnumerable<RecordImportFileRow> rows) =>
+        Assert.DoesNotContain(rows, row => row.Reason == "already applied");
+
+    [Fact]
+    public void AFolderWithARefusedChangeStillReadsStaleAfterItsApplyAndStrictRefusesIt()
+    {
+        var seed = Seeded(2);
+        WriteHalfRefused(seed, "update.fw.md");
+        var staged = RecordImportCommand.Run(Dry(seed, "apply-me"));
+        Assert.True(staged.Succeeded, staged.Refusal?.Message);
+        ApplyDraft(seed, "apply-me");
+
+        var rows = AllRows(seed, Dry(seed));
+
+        AssertNoRowReadsAlreadyApplied(rows.Values);
+        Assert.Equal(("refused", "stale"), (rows["update.fw.md"].Status, rows["update.fw.md"].BaseVerdict));
+        Assert.Equal(RefusalCodes.RecordImportStrictRefused, RecordImportCommand.Run(Dry(seed, "strict-again", strict: true)).Refusal!.Code);
+    }
+
+    [Fact]
+    public void ASingleFileWithARefusedChangeStillReadsStaleAfterItsApply()
+    {
+        var seed = Seeded(2);
+        var file = WriteHalfRefused(seed, "one.fw.md");
+        Assert.True(RecordImportCommand.Run(new(seed.Project, file, "single")).Succeeded);
+        ApplyDraft(seed, "single");
+
+        var again = RecordImportCommand.Run(new(seed.Project, file, null));
+
+        Assert.Equal(RefusalCodes.RecordImportPlanRefused, again.Refusal!.Code);
+    }
+
+    [Fact]
+    public void ARemovedOperationLeavesTheAppliedFolderStale()
+    {
+        var seed = Seeded(3);
+        WriteFile(seed, seed.Entries[0], "a.fw.md", Regloss);
+        WriteFile(seed, seed.Entries[1], "b.fw.md", Regloss);
+        Assert.True(RecordImportCommand.Run(Dry(seed, "apply-me")).Succeeded);
+        var operations = ProposalCommands.Show(new(seed.Project, Version, "apply-me")).Value!.Operations;
+        Assert.True(operations.Count >= 2);
+        var removed = ProposalCommands.RemoveOperations(new RemoveOperationsRequest(seed.Project, Version, "apply-me",
+            [operations[0].OperationId], Force: true));
+        Assert.True(removed.Succeeded, removed.Refusal?.Message);
+        ApplyDraft(seed, "apply-me");
+
+        var rows = AllRows(seed, Dry(seed));
+
+        AssertNoRowReadsAlreadyApplied(rows.Values);
+        Assert.Equal(0, RecordImportCommand.Run(Dry(seed)).Value!.Dir!.Unchanged);
+    }
+
+    [Theory]
+    [InlineData("en", "zzamended")]
+    [InlineData("fr", "zzextra")]
+    public void AnAmendedOrExtendedDraftLeavesTheAppliedFileStale(string ws, string text)
+    {
+        var seed = Seeded(2);
+        var file = WriteFile(seed, seed.Entries[0], "one.fw.md", Regloss);
+        Assert.True(RecordImportCommand.Run(new(seed.Project, file, "single")).Succeeded);
+        var gloss = ProposalCommands.Show(new(seed.Project, Version, "single")).Value!.Operations
+            .First(operation => operation.Kind == SIL.Motif.Runner.Operations.LexicalSenseOperationKinds.SetGloss);
+        var added = ProposalCommands.AddSetGloss(new AddSetGlossRequest(seed.Project, Version, "single", gloss.Target!, ws, text));
+        Assert.True(added.Succeeded, added.Refusal?.Message);
+        ApplyDraft(seed, "single");
+
+        var again = RecordImportCommand.Run(new(seed.Project, file, null));
+
+        Assert.Equal(RefusalCodes.RecordImportPlanRefused, again.Refusal!.Code);
+    }
+
+    [Fact]
+    public void ASingleFileDraftReimportedWithDirAfterItsApplyReadsAlreadyApplied()
+    {
+        var seed = Seeded(2);
+        var file = WriteFile(seed, seed.Entries[0], "update.fw.md", Regloss);
+        Assert.True(RecordImportCommand.Run(new(seed.Project, file, "single")).Succeeded);
+        ApplyDraft(seed, "single");
+
+        var row = AllRows(seed, Dry(seed))["update.fw.md"];
+
+        Assert.Equal(("unchanged", "already applied"), (row.Status, row.Reason));
+    }
+
+    [Fact]
+    public void ASingleFileImportedAgainAfterItsApplyReadsUnchangedAndAlreadyApplied()
+    {
+        var seed = Seeded(2);
+        var file = WriteFile(seed, seed.Entries[0], "one.fw.md", Regloss);
+        var staged = RecordImportCommand.Run(new(seed.Project, file, "single"));
+        Assert.True(staged.Succeeded, staged.Refusal?.Message);
+        ApplyDraft(seed, "single");
+
+        var again = RecordImportCommand.Run(new(seed.Project, file, null));
+
+        Assert.True(again.Succeeded, again.Refusal?.Message);
+        Assert.Equal(("unchanged", true, 0), (again.Value!.BaseVerdict, again.Value.AlreadyApplied, again.Value.OperationCount));
+        Assert.Equal(RefusalCodes.RecordImportNothingToStage,
+            RecordImportCommand.Run(new(seed.Project, file, "single-again")).Refusal!.Code);
+
+        EditWhatTheFileCannotShow(seed, seed.Entries[0]);
+        var stale = RecordImportCommand.Run(new(seed.Project, file, null));
+        Assert.Equal(RefusalCodes.RecordImportPlanRefused, stale.Refusal!.Code);
     }
 
     [Fact]

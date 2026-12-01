@@ -8,6 +8,7 @@ public static partial class RefusalCatalog
     [
         Spec(RefusalCodes.FormsTransduceRequestInvalid, FailureReason.InvalidArgument),
         Spec(RefusalCodes.FormsTransduceUnknownConverter, FailureReason.InvalidArgument),
+        Spec(RefusalCodes.FormsTransduceRulesInvalid, FailureReason.InvalidArgument),
         Spec(RefusalCodes.FormsTransduceWritingSystemMissing, FailureReason.NotFound),
     ];
 }
