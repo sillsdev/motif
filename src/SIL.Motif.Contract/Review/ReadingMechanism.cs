@@ -1,0 +1,90 @@
+using SIL.Motif.Contract.HandAnalysis;
+
+namespace SIL.Motif.Contract.Review;
+
+/// <summary>
+/// The mechanism classes a manifest row carries: why a Reading was retired or added, read from the retired and added
+/// Readings of one form. FieldWorks names the parts, not the changes: its parser files a Reading as a WfiAnalysis whose
+/// ordered morph bundles must match in count and, bundle by bundle, in form, MSA and inflection type
+/// (FieldWorks Src/LexText/ParserCore/ParseResult.cs:109-134, ParseFiler.cs:263-300), so the classes here name which of
+/// those parts moved.
+/// </summary>
+public static class ReadingMechanisms
+{
+    /// <summary>One or more morphemes of the retired Reading are gone from the added one, which keeps the rest unchanged.</summary>
+    public const string GhostCollapse = "ghost-collapse";
+
+    /// <summary>Same segmentation and entries, a different MSA on at least one morpheme.</summary>
+    public const string MsaRetarget = "msa-retarget";
+
+    /// <summary>The morphemes belong to different entries, or the segmentation changed in a way that is not a collapse.</summary>
+    public const string Reanalysis = "reanalysis";
+
+    /// <summary>Same entries and MSAs, a different allomorph (form) on at least one morpheme.</summary>
+    public const string AllomorphChange = "allomorph-change";
+
+    /// <summary>Same entries, MSAs and allomorphs, a different inflection type on at least one morpheme.</summary>
+    public const string InflectionTypeChange = "inflection-type-change";
+
+    /// <summary>The row fits no class above; it is never guessed.</summary>
+    public const string Unclassified = "unclassified";
+
+    /// <summary>Every class, in the order a summary lists them.</summary>
+    public static readonly IReadOnlyList<string> All =
+        [GhostCollapse, MsaRetarget, Reanalysis, AllomorphChange, InflectionTypeChange, Unclassified];
+
+    /// <summary>Classifies a retired Reading against the added Reading it was swapped for.</summary>
+    /// <param name="retired">The Reading that stopped parsing.</param>
+    /// <param name="added">The Reading that started parsing.</param>
+    /// <returns>One of <see cref="All"/>.</returns>
+    public static string Classify(ReadingSignature retired, ReadingSignature added)
+    {
+        ArgumentNullException.ThrowIfNull(retired);
+        ArgumentNullException.ThrowIfNull(added);
+        var before = retired.Morphemes;
+        var after = added.Morphemes;
+        if (before.Length == after.Length)
+        {
+            if (before.Zip(after).Any(pair => pair.First.EntryId != pair.Second.EntryId)) return Reanalysis;
+            if (before.Zip(after).Any(pair => pair.First.MsaId != pair.Second.MsaId)) return MsaRetarget;
+            if (before.Zip(after).Any(pair => pair.First.AllomorphId != pair.Second.AllomorphId)) return AllomorphChange;
+            if (before.Zip(after).Any(pair => pair.First.InflectionTypeId != pair.Second.InflectionTypeId)) return InflectionTypeChange;
+            return Unclassified;
+        }
+        if (IsSubsequence(after, before)) return GhostCollapse;
+        if (IsSubsequence(before, after)) return Unclassified;
+        return Reanalysis;
+    }
+
+    /// <summary>Classifies each Reading of one side against the closest Reading of the other side.</summary>
+    /// <param name="side">The Readings to classify.</param>
+    /// <param name="other">The other side's Readings of the same form.</param>
+    /// <param name="sideIsRetired">Whether <paramref name="side"/> is the retired one.</param>
+    /// <returns>A class for each Reading of <paramref name="side"/>, in order; unclassified when the other side is empty.</returns>
+    public static IReadOnlyList<string> ClassifyAgainst(IReadOnlyList<ReadingSignature> side,
+        IReadOnlyList<ReadingSignature> other, bool sideIsRetired) =>
+        [.. side.Select(reading => other
+            .Select(candidate => (Mechanism: sideIsRetired ? Classify(reading, candidate) : Classify(candidate, reading),
+                Distance: Differences(reading, candidate)))
+            .OrderBy(item => item.Mechanism == Unclassified).ThenBy(item => item.Distance).ThenBy(item => Array.IndexOf([.. All], item.Mechanism))
+            .Select(item => item.Mechanism).DefaultIfEmpty(Unclassified).First())];
+
+    private static int Differences(ReadingSignature left, ReadingSignature right) =>
+        Math.Abs(left.Morphemes.Length - right.Morphemes.Length) * 4 + left.Morphemes.Zip(right.Morphemes)
+            .Count(pair => pair.First.EntryId != pair.Second.EntryId || pair.First.MsaId != pair.Second.MsaId ||
+                pair.First.AllomorphId != pair.Second.AllomorphId || pair.First.InflectionTypeId != pair.Second.InflectionTypeId);
+
+    // Whether the shorter Reading is the longer one with morphemes removed.
+    private static bool IsSubsequence(System.Collections.Immutable.ImmutableArray<ReadingMorpheme> shorter,
+        System.Collections.Immutable.ImmutableArray<ReadingMorpheme> longer)
+    {
+        var next = 0;
+        foreach (var morpheme in longer)
+            if (next < shorter.Length && Same(shorter[next], morpheme)) next++;
+        return next == shorter.Length;
+    }
+
+    private static bool Same(ReadingMorpheme left, ReadingMorpheme right) =>
+        left.EntryId == right.EntryId && left.MsaId == right.MsaId && left.AllomorphId == right.AllomorphId &&
+        left.InflectionTypeId == right.InflectionTypeId;
+}

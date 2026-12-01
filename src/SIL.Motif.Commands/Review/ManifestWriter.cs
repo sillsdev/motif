@@ -21,8 +21,8 @@ internal static class ManifestWriter
             .GroupBy(form => form.Word, StringComparer.Ordinal).Select(group => group.First()).ToArray();
         return
         [
-            One(directory, filePrefix + ReadingManifestFormat.RetiredFile, "retired", included, form => form.Retired, aliases),
-            One(directory, filePrefix + ReadingManifestFormat.AddedFile, "added", included, form => form.Added, aliases),
+            One(directory, filePrefix + ReadingManifestFormat.RetiredFile, "retired", included, form => form.Retired, form => form.Added, true, aliases),
+            One(directory, filePrefix + ReadingManifestFormat.AddedFile, "added", included, form => form.Added, form => form.Retired, false, aliases),
         ];
     }
 
@@ -31,19 +31,27 @@ internal static class ManifestWriter
 
     private static ReadingManifestSummary One(string directory, string file, string kind, IEnumerable<ReadingDeltaForm> forms,
         Func<ReadingDeltaForm, IReadOnlyList<(SIL.Motif.Contract.HandAnalysis.ReadingSignature Signature, long Count)>> pick,
-        IReadOnlyDictionary<string, string>? aliases)
+        Func<ReadingDeltaForm, IReadOnlyList<(SIL.Motif.Contract.HandAnalysis.ReadingSignature Signature, long Count)>> pickOther,
+        bool isRetired, IReadOnlyDictionary<string, string>? aliases)
     {
         string A(string id) => aliases is not null && aliases.TryGetValue(id, out var label) ? label : id;
         var text = new StringBuilder();
         long rows = 0, readings = 0;
         var groups = Levels.ToDictionary(level => level,
             _ => new Dictionary<string, (long Readings, HashSet<string> Words)>(StringComparer.Ordinal), StringComparer.Ordinal);
+        var mechanisms = ReadingMechanisms.All.ToDictionary(name => name, _ => (Rows: 0L, Readings: 0L), StringComparer.Ordinal);
         foreach (var form in forms)
-            foreach (var (signature, count) in pick(form).OrderBy(item => ReadingManifestFormat.Key(item.Signature, aliases), StringComparer.Ordinal))
+        {
+            var ordered = pick(form).OrderBy(item => ReadingManifestFormat.Key(item.Signature, aliases), StringComparer.Ordinal).ToArray();
+            var classes = ReadingMechanisms.ClassifyAgainst([.. ordered.Select(item => item.Signature)],
+                [.. pickOther(form).Select(item => item.Signature)], isRetired);
+            for (var row = 0; row < ordered.Length; row++)
             {
-                text.Append(ReadingManifestFormat.Row(form.Word, signature, count, aliases)).Append('\n');
+                var (signature, count) = ordered[row];
+                text.Append(ReadingManifestFormat.Row(form.Word, signature, count, aliases, classes[row])).Append('\n');
                 rows++;
                 readings += count;
+                mechanisms[classes[row]] = (mechanisms[classes[row]].Rows + 1, mechanisms[classes[row]].Readings + count);
                 foreach (var morpheme in signature.Morphemes)
                     foreach (var (level, id) in new[] { (Levels[0], morpheme.EntryId), (Levels[1], morpheme.MsaId), (Levels[2], morpheme.AllomorphId) })
                     {
@@ -55,6 +63,7 @@ internal static class ManifestWriter
                         group[named] = (found.Readings + count, found.Words);
                     }
             }
+        }
         var path = Path.GetFullPath(Path.Combine(directory, file));
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
@@ -67,6 +76,7 @@ internal static class ManifestWriter
             [.. pair.Value.OrderByDescending(item => item.Value.Readings).ThenBy(item => item.Key, StringComparer.Ordinal)
                 .Select(item => new ReadingDeltaObject(item.Key, item.Value.Readings, item.Value.Words.Count))],
             StringComparer.Ordinal);
-        return new ReadingManifestSummary(kind, path, rows, readings, byObject);
+        return new ReadingManifestSummary(kind, path, rows, readings, byObject,
+            [.. mechanisms.Select(item => new ReadingMechanismCount(item.Key, item.Value.Rows, item.Value.Readings))]);
     }
 }

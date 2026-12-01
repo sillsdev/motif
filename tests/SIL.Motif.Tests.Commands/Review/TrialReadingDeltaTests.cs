@@ -389,12 +389,45 @@ public sealed partial class TrialReadingDeltaTests
         Assert.True(result.Succeeded, result.Refusal?.Message);
         var retired = File.ReadAllLines(Path.Combine(directory, "expect-retired.jsonl"));
         Assert.Equal(["changed", "lost", "partial"], retired.Select(line => line[10..line.IndexOf('"', 10)]));
-        Assert.Equal(ReadingManifestFormat.Row("partial", Sig(7), 1), retired[2]);
-        Assert.EndsWith("\"count\": 1}", retired[2]);
+        Assert.Equal(ReadingManifestFormat.Row("partial", Sig(7), 1, null, ReadingMechanisms.Unclassified), retired[2]);
+        Assert.EndsWith("\"count\": 1, \"mechanism\": \"unclassified\"}", retired[2]);
         Assert.Single(File.ReadAllLines(Path.Combine(directory, "expect-added.jsonl")));
         Assert.Equal(3, result.Value!.Manifests[0].Rows);
         Assert.Equal(1, result.Value.Manifests[1].Rows);
         Assert.All(retired, line => Assert.True(ReadingManifestFormat.TryParseRow(line, out _, out _, out _)));
+    }
+
+    private static ReadingSignature Chain(params int[] entries) => new([.. entries.Select((entry, index) => new ReadingMorpheme(
+        Id(entry), Id(900001), [], ReadingSenseStatus.Resolved, Id(entry + 100 + (entry >= 500 ? 1 : 0)), Id(entry + 200), null,
+        index == 0, null, []))]);
+
+    [Fact]
+    public void EveryManifestRowCarriesItsMechanismAndTheSummaryCountsEachClass()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        ReadingSignature Msa(int msa) => new([new ReadingMorpheme(Id(1), Id(900001), [], ReadingSenseStatus.Resolved, Id(msa), Id(201), null, true, null, [])]);
+        ProposalCompareExports.FormSpec Swap(string form, ReadingSignature before, ReadingSignature after) =>
+            new(form, [], []) { BeforeSignatures = [before], AfterSignatures = [after] };
+        var proposal = Publish(fixture.Project,
+            Swap("collapse", Chain(1, 2, 3), Chain(1, 3)), Swap("retarget", Msa(101), Msa(102)),
+            Swap("reanalysis", Chain(1, 2), Chain(1, 4)), Form("lost", [9], []));
+        var directory = Path.Combine(fixture.Root, "mechanisms");
+
+        var result = TrialReadingDelta.ReadAndWrite(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), directory);
+
+        Assert.True(result.Succeeded, result.Refusal?.Message);
+        string Mechanism(string file, string word) => System.Text.Json.JsonDocument.Parse(Rows(directory, file)
+            .Single(line => line.StartsWith("{\"word\": \"" + word + "\"", StringComparison.Ordinal))).RootElement.GetProperty("mechanism").GetString()!;
+        Assert.Equal("ghost-collapse", Mechanism("expect-retired.jsonl", "collapse"));
+        Assert.Equal("ghost-collapse", Mechanism("expect-added.jsonl", "collapse"));
+        Assert.Equal("msa-retarget", Mechanism("expect-retired.jsonl", "retarget"));
+        Assert.Equal("reanalysis", Mechanism("expect-added.jsonl", "reanalysis"));
+        Assert.Equal("unclassified", Mechanism("expect-retired.jsonl", "lost"));
+        var retired = result.Value!.Manifests[0].ByMechanism;
+        Assert.Equal(ReadingMechanisms.All, retired.Select(item => item.Mechanism));
+        Assert.Equal([1L, 1L, 1L, 0L, 0L, 1L], retired.Select(item => item.Rows));
+        Assert.Equal(4, retired.Sum(item => item.Readings));
+        Assert.All(Rows(directory, "expect-retired.jsonl"), line => Assert.True(ReadingManifestFormat.TryParseRow(line, out _, out _, out _)));
     }
 
     [Fact]
