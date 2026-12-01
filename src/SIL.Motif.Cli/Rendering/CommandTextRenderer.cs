@@ -778,10 +778,14 @@ public static class CommandTextRenderer
         return receipt.Page is null ? summary : summary + "\n" + ProjectionJson.Serialize(receipt.Page);
     }
 
+    private static string PopulationLine(WordPopulation population) =>
+        $"{population.Name}, {population.Count:N0} word(s); source: {population.Source}";
+
     private static string RenderTrial(TrialRecord trial)
     {
         var text = new StringBuilder();
         text.AppendLine($"Trial {trial.JobId}: {trial.Status} ({trial.Freshness})");
+        if (trial.Population is { } population) text.AppendLine("Population: " + PopulationLine(population));
         if ((trial.Work?.PerWordParserWorkLimit ?? trial.Limits?.PerWordParserWorkLimit) is { } workLimit)
             text.AppendLine("Parser work limit: " + (workLimit.Work is { } limit
                 ? limit.ToString("N0", CultureInfo.CurrentCulture) + " per word." : "none."));
@@ -1492,6 +1496,7 @@ public static class CommandTextRenderer
         text.AppendLine("  Last save: " + response.Baseline.SourceLastWriteUtc.ToString("O") +
             "  (as of FieldWorks' last save)");
         text.AppendLine("  Selection: " + response.Selection.Words.Count + " word(s)");
+        if (response.Population is { } population) text.AppendLine("  Population: " + PopulationLine(population));
         if (AssessSummary.Scope(response) is { } scope) text.AppendLine("  Scope: " + scope);
         foreach (var entry in response.Selection.Provenance)
             text.AppendLine("    " + entry.Source + ": " + entry.Count);

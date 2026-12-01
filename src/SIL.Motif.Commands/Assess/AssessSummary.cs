@@ -30,6 +30,7 @@ public static class AssessSummary
             response.Measurements,
             response.TimingOverrideAssessmentIds, response.CompletionSummary, response.CorrectnessStatus,
             response.GrammarWarnings, response.ObjectTimingNote, response.PerWordTimeLimitMs, response.PerWordParserWorkLimit,
+            response.Population,
         })!.AsObject();
         result["words"] = DetailedWords(response.Words);
         result["costComparison"] = new JsonObject { ["state"] = "unavailable", ["reason"] = "No paired Assessment was selected." };
@@ -46,7 +47,7 @@ public static class AssessSummary
             trial.Words, trial.AllWords, trial.Limits, trial.Status, trial.CompletedUtc, trial.Freshness,
             trial.Label, trial.GrammarCheckId, trial.Work, trial.GrammarCheckWarning, trial.DroppedGrammar,
             trial.Clean, trial.WordScope, trial.Standing, trial.DroppedGrammarNotChecked,
-            trial.Sample, trial.SampleWords, trial.WordListDigest,
+            trial.Sample, trial.SampleWords, trial.WordListDigest, trial.Population,
         })!.AsObject();
         result["wordResults"] = DetailedWords(trial.WordResults);
         return result;
@@ -61,6 +62,7 @@ public static class AssessSummary
         if (Scope(response) is { } scope) page["scope"] = scope;
         if (response.PerWordTimeLimitMs is { } timeLimitMs) page["perWordTimeLimitMs"] = timeLimitMs;
         page["perWordParserWorkLimit"] = ProjectionJson.ToNode(response.PerWordParserWorkLimit);
+        if (response.Population is { } population) page["population"] = ProjectionJson.ToNode(population);
         return page;
     }
 

@@ -371,12 +371,15 @@ public static class Trials
         catch (KeyNotFoundException) { label = null; }
 
         var allWords = completion?.AllWords ?? input.AllWords;
+        var wordScope = allWords ? TrialWordScope.AllWords
+            : input.Words is null && input.WordList is null ? TrialWordScope.DefaultSelection
+                : TrialWordScope.ChosenWords;
+        var measuredWords = trialAssessment?.Selection.Words.Count ?? words.Length;
         return new TrialRecord(job.JobId, proposalId, intentDigest, sourceBaseline, dryRun, assessmentIds,
             words, allWords, input.Limits, job.Status, completedUtc, freshness)
         {
-            WordScope = allWords ? TrialWordScope.AllWords
-                : input.Words is null && input.WordList is null ? TrialWordScope.DefaultSelection
-                    : TrialWordScope.ChosenWords,
+            WordScope = wordScope,
+            Population = WordPopulation.ForTrial(wordScope, TrialSampleKind.IsWorkingSet(input.Sample), measuredWords),
             Label = label,
             Sample = TrialSampleKind.IsWorkingSet(input.Sample) ? TrialSampleKind.WorkingSet : TrialSampleKind.Stratified,
             SampleWords = input.SampleWords,

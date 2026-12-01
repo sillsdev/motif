@@ -17,6 +17,8 @@ public sealed record AssessCommandResponse(
     public string InvocationId { get; init; } = string.Empty;
     /// <summary>The complete caller request and resolved Selection provenance for this result.</summary>
     public SelectionDescriptor? SelectionDescriptor { get; init; }
+    /// <summary>The population this run measured: its name, word count and source, as a Trial reports its own.</summary>
+    public WordPopulation? Population { get; init; }
     /// <summary>The per-word time safety net, in milliseconds, this run measured under; null when it had none.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? PerWordTimeLimitMs { get; init; }

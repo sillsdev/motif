@@ -276,7 +276,8 @@ public static class AssessCommand
                 if (saved is null)
                     return CommandOutcome<AssessCommandResponse>.Refused(new Refusal(
                         "selection.default-missing", FailureReason.Refused,
-                        "No default Selection is saved for this project. Save one with `motif selection set-default` first."));
+                        WordPopulation.NoDefaultSelectionMessage(
+                            "`--all-wordforms` for the wordform inventory, `--texts <guid,...>` or `--words <file>`")));
                 namedSelection = saved.Name;
                 // A saved limit equal to the default counts as unset, so the project's [parser] work-limit applies.
                 defaultLimits = SelectionLimitPolicy.FollowingProject(saved.Limits, configured.PerWordParserWorkLimit);
@@ -303,6 +304,9 @@ public static class AssessCommand
                 if (namedSelection is not null)
                     composition = composition with { Selection = composition.Selection with { Name = namedSelection } };
             }
+
+            var population = WordPopulation.ForAssess(
+                namedSelection, composition.Selection.Words.Count, composition.Projection.Provenance);
 
             if (request.FullObjectTimingDetail && (request.Selection is null ||
                 composition.Selection.Words.Count > AssessmentScopeConfiguration.DefaultTimingDetailWords))
@@ -407,6 +411,7 @@ public static class AssessCommand
                     return CommandOutcome<AssessCommandResponse>.Success(new AssessCommandResponse(
                         baseline, composition.Projection, [reused], string.Empty)
                         {
+                            Population = population,
                             ReusedEvidence = true,
                             ParseReuse = new ParseReuseReport(parsedWords.Count, 0, null),
                             PerWordTimeLimitMs = limits.PerWordLimit is { } reusedLimit ? (long)reusedLimit.TotalMilliseconds : null,
@@ -788,6 +793,7 @@ public static class AssessCommand
                             "An Assessment is missing its invocation evidence."))).ToArray(),
                     InvocationId = invocation.InvocationId,
                     SelectionDescriptor = composition.Descriptor,
+                    Population = population,
                     ObjectTimingNote = timingNote,
                 };
                 onProgress?.Invoke(new AssessmentProgress(

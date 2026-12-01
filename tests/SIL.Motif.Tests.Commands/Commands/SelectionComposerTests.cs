@@ -89,6 +89,37 @@ public sealed class SelectionComposerTests : IDisposable
     }
 
     [Fact]
+    public void AllWordformsMeasuresTheInventoryEvenWhenTextsUseFewerWordforms()
+    {
+        SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            var factory = _cache.ServiceLocator.GetInstance<IWfiWordformFactory>();
+            foreach (var form in new[] { "unusedone", "unusedtwo", "unusedthree" })
+                factory.Create(SIL.LCModel.Core.Text.TsStringUtils.MakeString(form, _cache.DefaultVernWs));
+        });
+        var inventory = WordQueryResolver.Resolve(WordQueryResolver.AllWordformsQueryText, _cache);
+
+        var fromTexts = SelectionComposer.Compose(_cache, NoSources with { TextIds = [_text.TextId] }, NewRepository());
+        var all = SelectionComposer.Compose(_cache, NoSources with { AllWordforms = true }, NewRepository());
+
+        Assert.True(fromTexts.Succeeded && all.Succeeded);
+        Assert.True(fromTexts.Value!.Selection.Words.Count < all.Value!.Selection.Words.Count);
+        Assert.Equal(inventory.Count, all.Value.Selection.Words.Count);
+        var population = WordPopulation.ForAssess(null, all.Value.Selection.Words.Count, all.Value.Projection.Provenance);
+        Assert.Equal(new WordPopulation("all wordforms", inventory.Count, population.Source), population);
+        Assert.Contains("wordform inventory", population.Source);
+    }
+
+    [Fact]
+    public void TheNoDefaultSelectionRefusalNamesTheVerbThatSetsOneAndTheAlternative()
+    {
+        var message = WordPopulation.NoDefaultSelectionMessage("`--all-wordforms` for the wordform inventory");
+
+        Assert.Contains("`motif selection set-default`", message);
+        Assert.Contains("--all-wordforms", message);
+    }
+
+    [Fact]
     public void TextsSourceContributesOnlyTheChosenTextsWordforms()
     {
         var outcome = SelectionComposer.Compose(

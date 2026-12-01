@@ -63,7 +63,7 @@ public static class SelectionComposer
         var words = new List<string>();
 
         if (request.AllWordforms)
-            Contribute(provenance, words, "all-wordforms", LcmWordformCorpus.ExtractForms(cache));
+            Contribute(provenance, words, "all-wordforms", WordQueryResolver.Resolve(WordQueryResolver.AllWordformsQueryText, cache));
 
         var textIds = request.TextIds
             .Distinct()

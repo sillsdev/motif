@@ -81,6 +81,9 @@ public sealed record TrialRecord(
     DateTimeOffset? CompletedUtc,
     TrialFreshness Freshness)
 {
+    /// <summary>The population this Trial measured: its name, word count and source, as an Assess reports its own.</summary>
+    public WordPopulation? Population { get; init; }
+
     /// <summary>The Proposal label at read time, or <see langword="null"/> when it has no label.</summary>
     public string? Label { get; init; }
 
