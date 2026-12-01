@@ -427,9 +427,10 @@
       "Create the feature a sound rule will exclude"
     ],
     "guides": [
-      "suffix-prefix-slots"
+      "suffix-prefix-slots",
+      "mechanism-ladder"
     ],
-    "redirect": "Use only if an affix, rule or compound must be limited to an arbitrary set of stems; otherwise use an inflection class for a declension or conjugation, or a category. A feature for one stem is a stem list (guide suffix-prefix-slots)."
+    "redirect": "Use only if an affix, rule or compound must be limited to an arbitrary set of stems; otherwise use an inflection class for a declension or conjugation, or a category. A feature for one stem is a stem list (guide suffix-prefix-slots, mechanism-ladder)."
   },
   "compose-author-feature-structure": {
     "title": "Author grammatical features",
@@ -631,9 +632,10 @@
       "Add a stem name for a set of feature conditions"
     ],
     "guides": [
-      "conditioned-allomorphs"
+      "conditioned-allomorphs",
+      "stem-names"
     ],
-    "redirect": "Use only if a stem's form depends on the word's inflection features, such as a past-tense stem; otherwise use environments for sound, or an inflection class for stem groups. Attach it with compose-edit-stem-allomorph-stem-name (guide conditioned-allomorphs)."
+    "redirect": "Use only if a stem's form depends on the word's inflection features, such as a past-tense stem; otherwise use environments for sound, or an inflection class for stem groups. Attach it with compose-edit-stem-allomorph-stem-name (guide stem-names, conditioned-allomorphs)."
   },
   "compose-author-text": {
     "title": "Author a text",
@@ -1159,9 +1161,10 @@
       "Mark the stems a sound rule must skip"
     ],
     "guides": [
-      "suffix-prefix-slots"
+      "suffix-prefix-slots",
+      "mechanism-ladder"
     ],
-    "redirect": "Use only if one stem, clitic or inflectional affix carries an arbitrary restriction; otherwise use an inflection class, or compose-edit-derivational-affix-restriction for derivation. Many stems: compose-tag-stems-by-query (guide suffix-prefix-slots)."
+    "redirect": "Use only if one stem, clitic or inflectional affix carries an arbitrary restriction; otherwise use an inflection class, or compose-edit-derivational-affix-restriction for derivation. Many stems: compose-tag-stems-by-query (guide suffix-prefix-slots, mechanism-ladder)."
   },
   "compose-edit-gloss": {
     "title": "Edit Gloss",
@@ -1402,9 +1405,10 @@
       "Clear the stem name from a variant"
     ],
     "guides": [
-      "conditioned-allomorphs"
+      "conditioned-allomorphs",
+      "stem-names"
     ],
-    "redirect": "Use only if one stem form occurs only with certain inflection features; otherwise use environments for sound-conditioned forms, or a phonological rule for a regular change (guide conditioned-allomorphs)."
+    "redirect": "Use only if one stem form occurs only with certain inflection features; otherwise use environments for sound-conditioned forms, or a phonological rule for a regular change (guide stem-names, conditioned-allomorphs)."
   },
   "compose-edit-stem-inflection-class": {
     "title": "Set a stem's class",

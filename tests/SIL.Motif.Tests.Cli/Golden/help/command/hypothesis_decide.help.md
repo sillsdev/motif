@@ -12,4 +12,5 @@ motif hypothesis decide H-12 --project <fwdata> --status passed --decision "Rule
 
 ## Related commands
 
+- Mechanisms are ranked in the [mechanism ladder](guide:encoding/mechanism-ladder).
 - [Check a change's neighbours](cmd:hypothesis%20neighbours) is the check that runs before any new object.

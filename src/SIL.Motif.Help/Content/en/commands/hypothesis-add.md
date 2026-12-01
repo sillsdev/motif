@@ -12,4 +12,5 @@ The file is JSON with snake_case names that match the hypothesis record: `statem
 
 ## Related commands
 
+- The mechanism field names a rung of the [mechanism ladder](guide:encoding/mechanism-ladder); read it before choosing one.
 - [Check a change's neighbours](cmd:hypothesis%20neighbours) is the check that runs before any new object.

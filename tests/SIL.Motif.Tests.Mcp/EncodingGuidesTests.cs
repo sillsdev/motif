@@ -1,4 +1,5 @@
 using System.IO.Pipelines;
+using System.Text.RegularExpressions;
 using System.Text.Json;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
@@ -136,6 +137,58 @@ public sealed class EncodingGuidesTests
             Assert.Equal(EncodingGuides.UriPrefix + topic, value.GetProperty("uri").GetString());
             Assert.Equal(EncodingGuides.ReadTopic(topic), value.GetProperty("guide").GetString());
         }
+    }
+
+    // A quotation or line range that Black's file does not bear out is a wrong citation.
+    [Theory]
+    [InlineData("mechanism-ladder")]
+    [InlineData("stem-names")]
+    public void ABlackGuideQuotesAndCitesHisTextAsWritten(string topic)
+    {
+        Assert.Contains(topic, EncodingGuides.Topics);
+        var lines = File.ReadAllLines(Path.Combine(FindRepoRoot(),
+            "docs", "parser-help", "workflow", "sources", "black-flex-conceptual-intro-fulltext.txt"));
+        var source = Normalize(string.Join(' ', lines));
+        var guide = EncodingGuides.ReadTopic(topic);
+
+        var quotes = Regex.Matches(guide, "\"([^\"]{20,})\"").Select(match => match.Groups[1].Value).ToArray();
+        Assert.NotEmpty(quotes);
+        foreach (var quote in quotes)
+            Assert.Contains(Normalize(quote), source, StringComparison.Ordinal);
+
+        var ranges = Regex.Matches(guide, @"lines? (\d+)(?:-(\d+))?").ToArray();
+        Assert.NotEmpty(ranges);
+        foreach (var range in ranges)
+        {
+            var first = int.Parse(range.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+            var last = range.Groups[2].Success
+                ? int.Parse(range.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture) : first;
+            Assert.InRange(first, 1, last);
+            Assert.True(last <= lines.Length, $"'{range.Value}' is past the end of Black's text.");
+        }
+    }
+
+    [Fact]
+    public void TheLadderListsSixRungsAndTheTwoPagesLinkEachOther()
+    {
+        var ladder = EncodingGuides.ReadTopic("mechanism-ladder");
+
+        for (var rung = 1; rung <= 6; rung++)
+            Assert.Contains($"\n{rung}. **", ladder, StringComparison.Ordinal);
+        Assert.Contains("(guide:encoding/stem-names)", ladder, StringComparison.Ordinal);
+        Assert.Contains("(guide:encoding/mechanism-ladder)", EncodingGuides.ReadTopic("stem-names"), StringComparison.Ordinal);
+    }
+
+    private static string Normalize(string text) =>
+        Regex.Replace(text.Replace('\u201C', '"').Replace('\u201D', '"').Replace('\u2019', '\'')
+            .Replace("- ", "-"), @"\s+", " ").Trim().ToLowerInvariant();
+
+    private static string FindRepoRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Motif.sln")))
+            directory = directory.Parent;
+        return directory?.FullName ?? throw new InvalidOperationException("Could not find Motif.sln.");
     }
 
     [Fact]
