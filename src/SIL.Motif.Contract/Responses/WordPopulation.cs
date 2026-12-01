@@ -8,10 +8,13 @@ namespace SIL.Motif.Contract.Responses;
 /// how many words it holds, and where those words came from. Assess and Trial both build it here.
 /// </summary>
 /// <param name="Name">A short label such as <c>all wordforms</c>, <c>default Selection</c> or <c>working set</c>.</param>
-/// <param name="Count">The distinct words measured.</param>
+/// <param name="Count">The distinct words measured; null while a Trial has not yet measured them, never a guess.</param>
 /// <param name="Source">Where the words came from, in the words a lane would use to reproduce the population.</param>
-public sealed record WordPopulation(string Name, int Count, string Source)
+public sealed record WordPopulation(string Name, int? Count, string Source)
 {
+    /// <summary><c>measured</c> once the words were measured, <c>pending</c> while a queued or running Trial has not resolved them.</summary>
+    public string State => Count is null ? "pending" : "measured";
+
     /// <summary>The source text of the project's wordform inventory, which both verbs resolve through one query.</summary>
     public const string WordformInventorySource =
         "the project's wordform inventory (every wordform with a vernacular spelling, not only those in Texts)";
@@ -37,11 +40,22 @@ public sealed record WordPopulation(string Name, int Count, string Source)
         return new WordPopulation(name, count, sources.Length == 0 ? "no source" : string.Join("; ", sources));
     }
 
+    /// <summary>
+    /// The distinct words a finished Trial measured across all its ParseTime Assessments, so review partitions are
+    /// covered; null when the Trial has not finished or has no such Assessment.
+    /// </summary>
+    public static int? MeasuredUnion(bool completed, IEnumerable<IReadOnlyList<string>> selections)
+    {
+        var parts = selections.ToArray();
+        return completed && parts.Length > 0
+            ? parts.SelectMany(words => words).Distinct(System.StringComparer.Ordinal).Count() : null;
+    }
+
     /// <summary>The population a Trial measured, from its recorded scope and sample kind.</summary>
     /// <param name="scope">How the Trial's words were chosen.</param>
     /// <param name="workingSet">True when no review word set was added to the caller's words.</param>
-    /// <param name="count">The distinct words measured.</param>
-    public static WordPopulation ForTrial(TrialWordScope scope, bool workingSet, int count) => scope switch
+    /// <param name="count">The distinct words the Trial's Assessments measured, or null while it has not finished.</param>
+    public static WordPopulation ForTrial(TrialWordScope scope, bool workingSet, int? count) => scope switch
     {
         TrialWordScope.AllWords => new WordPopulation("all wordforms", count, WordformInventorySource),
         TrialWordScope.DefaultSelection => new WordPopulation("default Selection", count, "the saved default Selection"),

@@ -374,7 +374,9 @@ public static class Trials
         var wordScope = allWords ? TrialWordScope.AllWords
             : input.Words is null && input.WordList is null ? TrialWordScope.DefaultSelection
                 : TrialWordScope.ChosenWords;
-        var measuredWords = trialAssessment?.Selection.Words.Count ?? words.Length;
+        // Null until the Trial finishes; then the union of its ParseTime Selections, partitions included.
+        int? measuredWords = WordPopulation.MeasuredUnion(completed,
+            rows.Where(record => record.Kind == AssessmentKinds.ParseTime).Select(record => record.Selection.Words));
         return new TrialRecord(job.JobId, proposalId, intentDigest, sourceBaseline, dryRun, assessmentIds,
             words, allWords, input.Limits, job.Status, completedUtc, freshness)
         {

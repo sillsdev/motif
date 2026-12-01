@@ -111,12 +111,36 @@ public sealed class SelectionComposerTests : IDisposable
     }
 
     [Fact]
-    public void TheNoDefaultSelectionRefusalNamesTheVerbThatSetsOneAndTheAlternative()
+    public void ForTrialReportsNoCountUntilTheTrialHasMeasuredItsWords()
     {
-        var message = WordPopulation.NoDefaultSelectionMessage("`--all-wordforms` for the wordform inventory");
+        var queued = WordPopulation.ForTrial(TrialWordScope.AllWords, false, WordPopulation.MeasuredUnion(false, [["a", "b"]]));
+        Assert.Null(queued.Count);
+        Assert.Equal("pending", queued.State);
+        Assert.Equal("all wordforms", queued.Name);
 
-        Assert.Contains("`motif selection set-default`", message);
-        Assert.Contains("--all-wordforms", message);
+        var done = WordPopulation.ForTrial(TrialWordScope.ChosenWords, false, WordPopulation.MeasuredUnion(true, [["a", "b"]]));
+        Assert.Equal(2, done.Count);
+        Assert.Equal("measured", done.State);
+        Assert.Equal("Trial sample", done.Name);
+        Assert.Equal("working set", WordPopulation.ForTrial(TrialWordScope.ChosenWords, true, 3).Name);
+        Assert.Equal("default Selection", WordPopulation.ForTrial(TrialWordScope.DefaultSelection, false, 3).Name);
+    }
+
+    [Fact]
+    public void ForTrialCountsThePartitionUnionOnceNotTheirSum()
+    {
+        IReadOnlyList<string>[] partitions = [["a", "b", "c"], ["c", "d"], ["a"]];
+
+        Assert.Equal(4, WordPopulation.MeasuredUnion(true, partitions));
+        Assert.Null(WordPopulation.MeasuredUnion(true, []));
+    }
+
+    [Fact]
+    public void SelectionCreateDeduplicatesSoTheComposedCountIsDistinct()
+    {
+        var selection = Selection.Create("x", ["b", "a", "b", "a"]);
+
+        Assert.Equal(["a", "b"], selection.Words);
     }
 
     [Fact]
