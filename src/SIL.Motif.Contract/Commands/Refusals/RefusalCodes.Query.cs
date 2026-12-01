@@ -41,6 +41,8 @@ public static partial class RefusalCodes
     public const string QueryRetireIdUnknown = "query.retire-id-unknown";
     /// <summary><c>--what-if-draft</c> named a Draft or Proposal the project's store does not hold, or the store could not be read.</summary>
     public const string QueryDraftUnreadable = "query.what-if-draft-unreadable";
+    /// <summary><c>--what-if-draft</c> met an operation (a derivational affix's category or class retarget, or a reparent, category or class retarget whose project structure it cannot read) that the stored corpus parse cannot cost soundly. The operation is refused in its row and a Trial parse answers it.</summary>
+    public const string QueryDraftOperationNeedsTrial = "query.what-if-draft-operation-needs-trial";
     /// <summary><c>realizes(M, possible)</c> or <c>generated</c> needs PanGloss to answer the effects or generate call and it could not.</summary>
     public const string QueryRealizesGrammarUnavailable = "query.realizes-grammar-unavailable";
     /// <summary><c>realizes(M, possible)</c> or <c>generated</c> asks PanGloss about one morpheme, so it needs the entry and analysis ids, not one id or a bare form.</summary>

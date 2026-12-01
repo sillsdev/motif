@@ -393,7 +393,7 @@ public static class CorpusQueryCommand
             if (readings is not null && wantsDraft && draftCatalog is not null)
             {
                 IReadOnlyList<StructuralWord> all = [];
-                draftReport = StructuralWhatIf.Run(request.WhatIfDraft!, draftSteps!, draftCatalog, draftStructure, readings, [.. matchedRows.Select(row => (row.Form, row.Tokens))],
+                draftReport = StructuralWhatIf.Run(request.WhatIfDraft!, draftSteps!, draftStructure, readings, [.. matchedRows.Select(row => (row.Form, row.Tokens))],
                     readingsReport!.Complete, limit, sink: found => all = found);
                 if (request.Out is { } outPath)
                 {
