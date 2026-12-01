@@ -44,6 +44,7 @@ internal static class ReadingCauseGrouping
         {
             Tally(by, form, form.Retired, source, groups, retired: true);
             Tally(by, form, form.Added, source, groups, retired: false);
+            Tally(by, form, [.. (form.SenseChanges ?? []).Select(item => (item.After, item.Count))], source, groups, retired: null);
         }
         var rows = groups.Select(pair => pair.Value.ToGroup(pair.Key, source))
             .OrderByDescending(group => group.Tokens).ThenBy(group => group.Key, StringComparer.Ordinal).ToArray();
@@ -53,7 +54,7 @@ internal static class ReadingCauseGrouping
     }
 
     private static void Tally(string by, ReadingDeltaForm form, IReadOnlyList<(ReadingSignature Signature, long Count)> readings,
-        IReadingCauseSource source, Dictionary<string, Accumulator> groups, bool retired)
+        IReadingCauseSource source, Dictionary<string, Accumulator> groups, bool? retired)
     {
         foreach (var (signature, count) in readings)
             foreach (var key in Causes(by, signature, source))
@@ -94,17 +95,17 @@ internal static class ReadingCauseGrouping
     {
         // Folded spelling to its first-seen spelling and token count, so case variants count once.
         private readonly Dictionary<string, (string Word, long Tokens)> _words = new(StringComparer.Ordinal);
-        private long _retired, _added;
+        private long _retired, _added, _senseChanged;
 
         public string? Label { get; } = label;
 
-        public void Add(string word, long count, bool retired, IReadingCauseSource source)
+        public void Add(string word, long count, bool? retired, IReadingCauseSource source)
         {
-            if (retired) _retired += count; else _added += count;
+            if (retired is null) _senseChanged += count; else if (retired.Value) _retired += count; else _added += count;
             if (!_words.ContainsKey(Fold(word))) _words[Fold(word)] = (word, source.Tokens(word));
         }
 
-        public ReadingDeltaGroup ToGroup(string key, IReadingCauseSource source) => new(key, Label, _retired, _added,
+        public ReadingDeltaGroup ToGroup(string key, IReadingCauseSource source) => new(key, Label, _retired, _added, _senseChanged,
             _words.Count, _words.Values.Sum(item => item.Tokens),
             [.. _words.Values.OrderByDescending(item => item.Tokens).ThenBy(item => item.Word, StringComparer.Ordinal)
                 .Take(Samples).Select(item => item.Word)]);
