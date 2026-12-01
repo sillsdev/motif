@@ -1,0 +1,8 @@
+{
+  "kind": "guide",
+  "code": "encoding/stem-names",
+  "slug": "encoding/stem-names",
+  "title": "Stem names: a stem form chosen by the word\u0027s inflection features",
+  "description": "A stem takes one shape in some grammatical contexts and another in the rest, and sound does not explain which. Black\u0027s example is Orizaba Nahuatl, where the root is neki in the present but nek in the past, pluperfect, durative and special aspectuals; \u0022this truncation of the final vowel does not appear to be phonologically conditioned. Rather, it is conditioned by the inflectional features of the word itself\u0022 (section 3.7.1, lines 3635-3665 of docs/parser-help/workflow/sources/black-flex-conceptual-intro-fulltext.txt). Black\u0027s text calls the tool a Stem Allomorph Label and notes the literature calls it a stem name (lines 3667-3669); Motif says stem name. This page is where it sits on the mechanism ladder, rung 3. Use an environment instead when sound conditions the shape.",
+  "url": "https://motif-docs.pages.dev/guide/encoding/stem-names/"
+}

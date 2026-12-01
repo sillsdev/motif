@@ -23,6 +23,11 @@ public static class StatsCacheLock
                 directory = current;
                 break;
             }
+            else if (string.Equals(current.Parent.Name, "assessment-sources", StringComparison.OrdinalIgnoreCase))
+            {
+                directory = current.Parent;
+                break;
+            }
         var owner = string.Equals(directory.Name, "assessment-sources", StringComparison.OrdinalIgnoreCase)
             ? CreateSharedSourceLock(directory.FullName, exclusive: false) : Create(directory.FullName);
         try

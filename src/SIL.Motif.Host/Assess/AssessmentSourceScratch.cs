@@ -22,8 +22,8 @@ public sealed class AssessmentSourceScratch : IDisposable
         var scratch = new AssessmentSourceScratch(Directory.CreateTempSubdirectory("motif-assessment-source-").FullName);
         try
         {
-            File.Copy(source, scratch.Path);
-            if (BatchInvocationEvidence.DigestFile(scratch.Path) != digest)
+            AssessmentSourceFolders.Copy(source, scratch.Path);
+            if (BatchInvocationEvidence.DigestSource(scratch.Path) != digest)
                 throw new InvalidDataException("The isolated Assessment source does not match its recorded bytes.");
             return scratch;
         }

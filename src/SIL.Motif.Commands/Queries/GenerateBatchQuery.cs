@@ -96,7 +96,7 @@ public static class GenerateBatchQuery
             }
             if (planned.TooMany) return Invalid($"The batch has more than {MaxLines.ToString(CultureInfo.InvariantCulture)} lines.");
 
-            var grammarHash = BatchInvocationEvidence.DigestFile(grammarPath);
+            var grammarHash = BatchInvocationEvidence.DigestSource(grammarPath);
             return Generate(request, invoker, parserVersion, grammarPath, grammarHash, resolved.Value.TracedAgainst, planned,
                 cancellationToken);
         });

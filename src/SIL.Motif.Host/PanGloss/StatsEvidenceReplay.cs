@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Assess;
 using System.Security.Cryptography;
 
 namespace SIL.Motif.Host.PanGloss;
@@ -38,10 +39,10 @@ public sealed class StatsEvidenceReplay : IDisposable
         var replay = new StatsEvidenceReplay(Directory.CreateTempSubdirectory("motif-stats-replay-").FullName);
         try
         {
-            string sourceDigest;
             using (StatsCacheLock.AcquireForFile(evidence.SourcePath, cancellationToken))
-                sourceDigest = CopyAndDigest(evidence.SourcePath, replay.GrammarPath);
-            if (!string.Equals(sourceDigest, evidence.SourceBytesSha256, StringComparison.Ordinal))
+                AssessmentSourceFolders.Copy(evidence.SourcePath, replay.GrammarPath);
+            if (!string.Equals(BatchInvocationEvidence.DigestSource(replay.GrammarPath), evidence.SourceBytesSha256,
+                    StringComparison.Ordinal))
                 throw new InvalidDataException("The retained source bytes do not match the recorded Assessment.");
             if (cachePath is null) return replay;
             string statsDigest;

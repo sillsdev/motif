@@ -183,5 +183,5 @@ internal sealed class DryRunJobHandler
         [property: JsonPropertyName("anchor")] BoundDryRunAnchor Anchor);
 
     private static string SourceDigest(string fwDataPath) =>
-        "sha256:" + Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(fwDataPath)));
+        SIL.Motif.Host.PanGloss.BatchInvocationEvidence.DigestSource(fwDataPath);
 }

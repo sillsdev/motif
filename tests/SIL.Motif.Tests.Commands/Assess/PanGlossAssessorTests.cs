@@ -53,7 +53,7 @@ public sealed class PanGlossAssessorTests : IDisposable
         var statistics = produced[1];
         var evidence = Assert.IsType<BatchInvocationEvidence>(timing.Invocation);
         Assert.Equal(evidence, statistics.Invocation);
-        Assert.Equal(BatchInvocationEvidence.DigestFile(evidence.SourcePath), timing.GrammarSourceSha256);
+        Assert.Equal(BatchInvocationEvidence.DigestSource(evidence.SourcePath), timing.GrammarSourceSha256);
         Assert.Equal(new SIL.Motif.Contract.Assess.ParserWorkLimit(123), evidence.PerWordParserWorkLimit);
         Assert.Equal(700, evidence.PerWordTimeoutMs);
         Assert.Equal(PanGlossCpuBudget.DefaultBatchThreadCount, evidence.Threads);
@@ -70,7 +70,7 @@ public sealed class PanGlossAssessorTests : IDisposable
         Assert.Equal("motifa", Assert.Single(raw.Analysis.Words).Word);
         var cache = Assert.IsType<AssessmentRaw.FileCache>(statistics.Raw);
         Assert.Equal(BatchInvocationEvidence.DigestFile(cache.Path), cache.Digest);
-        Assert.Equal(_paths.SharedArtifactDirectory, Path.GetDirectoryName(evidence.SourcePath));
+        Assert.Equal(_paths.SharedArtifactDirectory, Path.GetDirectoryName(Path.GetDirectoryName(evidence.SourcePath)));
         Assert.Equal(Path.GetDirectoryName(evidence.TsvPath), Path.GetDirectoryName(cache.Path));
     }
 
@@ -447,7 +447,7 @@ public sealed class PanGlossAssessorTests : IDisposable
         var assessor = new PanGlossAssessor(_paths, invoker, path =>
         {
             Assert.False(File.Exists(path + ".lock"), "The source cache is still open while its bytes are hashed.");
-            return BatchInvocationEvidence.DigestFile(path);
+            return BatchInvocationEvidence.DigestSource(path);
         });
 
         var produced = await assessor.ProduceAsync(
@@ -455,7 +455,7 @@ public sealed class PanGlossAssessorTests : IDisposable
 
         var correctness = Assert.Single(produced);
         Assert.Equal(AssessmentKind.Correctness, correctness.Kind);
-        Assert.Equal(BatchInvocationEvidence.DigestFile(correctness.Invocation!.SourcePath),
+        Assert.Equal(BatchInvocationEvidence.DigestSource(correctness.Invocation!.SourcePath),
             correctness.GrammarSourceSha256);
     }
 

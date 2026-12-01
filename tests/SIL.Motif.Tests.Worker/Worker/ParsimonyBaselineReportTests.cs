@@ -3000,6 +3000,10 @@ public sealed class ParsimonyBaselineReportTests : IDisposable
         {
             hashes.AddOrUpdate(Path.GetFileName(path), 1, (_, count) => count + 1);
             return BatchInvocationEvidence.DigestFile(path);
+        }, path =>
+        {
+            hashes.AddOrUpdate(Path.GetFileName(path), 1, (_, count) => count + 1);
+            return BatchInvocationEvidence.DigestSource(path);
         });
         var handler = new ParsimonyJobHandler(_database, _baselines, _projectKey, _project,
             new RunnerOptions { Root = Path.Combine(_root, "worker"), ParserPath = parserPath }, invoker, null,

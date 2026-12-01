@@ -434,6 +434,23 @@ public sealed class HelpCatalog
     private static string? ReadPage(string locale, HelpEntryKind kind, string code) =>
         ReadResource($"help/{locale}/{KindFolder(kind)}/{CreateSlug(code)}.md");
 
+    /// <summary>The names of the shipped example files, each the file name without its extension, such as <c>tamil-words</c>.</summary>
+    public static IReadOnlyList<string> ExampleNames() =>
+        Assembly.GetExecutingAssembly().GetManifestResourceNames()
+            .Select(ManifestResourceLookup.NormalizeName)
+            .Where(name => name.StartsWith("help/en/examples/", StringComparison.Ordinal))
+            .Select(name => Path.GetFileNameWithoutExtension(name))
+            .Order(StringComparer.Ordinal).ToArray();
+
+    /// <summary>The full text of a shipped example file by name, or null when none has that name.</summary>
+    public static string? ReadExample(string name)
+    {
+        var file = Assembly.GetExecutingAssembly().GetManifestResourceNames().Select(ManifestResourceLookup.NormalizeName)
+            .FirstOrDefault(resource => resource.StartsWith("help/en/examples/", StringComparison.Ordinal) &&
+                                        string.Equals(Path.GetFileNameWithoutExtension(resource), name, StringComparison.Ordinal));
+        return file is null ? null : ReadResource(file);
+    }
+
     private static string? ReadResource(string logicalName)
     {
         var assembly = Assembly.GetExecutingAssembly();

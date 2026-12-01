@@ -152,7 +152,7 @@ internal static class BeforeAssessmentReuse
                     closest ??= "the stored scope differs";
                     continue;
                 }
-                if (!Matches(invocation.SourcePath, invocation.SourceBytesSha256) ||
+                if (!MatchesSource(invocation.SourcePath, invocation.SourceBytesSha256) ||
                     !Matches(invocation.WordsPath, invocation.WordsSha256) ||
                     !Matches(invocation.TsvPath, invocation.TsvSha256) ||
                     !Matches(invocation.StandardErrorPath, invocation.StandardErrorSha256) ||
@@ -296,7 +296,7 @@ internal static class BeforeAssessmentReuse
     }
 
     private static bool EvidenceIntact(AssessmentRecord record, BatchInvocationEvidence invocation) =>
-        Matches(invocation.SourcePath, invocation.SourceBytesSha256) &&
+        MatchesSource(invocation.SourcePath, invocation.SourceBytesSha256) &&
         Matches(invocation.WordsPath, invocation.WordsSha256) &&
         Matches(invocation.TsvPath, invocation.TsvSha256) &&
         Matches(invocation.StandardErrorPath, invocation.StandardErrorSha256) &&
@@ -332,6 +332,10 @@ internal static class BeforeAssessmentReuse
             !record.Selection.Words.SequenceEqual(selection.Words, StringComparer.Ordinal))
             ? "covers a different word list" : null;
     }
+
+    private static bool MatchesSource(string? path, string? digest) =>
+        !string.IsNullOrWhiteSpace(path) && !string.IsNullOrWhiteSpace(digest) && File.Exists(path) &&
+        BatchInvocationEvidence.DigestSource(path) == digest;
 
     private static bool Matches(string? path, string? digest) =>
         !string.IsNullOrWhiteSpace(path) && !string.IsNullOrWhiteSpace(digest) &&

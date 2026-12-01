@@ -48,6 +48,12 @@
       "parity": {
         "appliedGrammarDigest": "\u003Cstring\u003E",
         "equal": "\u003Ctrue\u003E",
+        "excluded": [
+          "\u003Cstring\u003E",
+          "\u003Cstring\u003E",
+          "\u003Cstring\u003E",
+          "\u003Cstring\u003E"
+        ],
         "trialGrammarDigest": "\u003Cstring\u003E"
       },
       "proposalId": "\u003Cstring\u003E",

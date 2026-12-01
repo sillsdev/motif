@@ -18,6 +18,7 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.AssessParserMemoryLimit, FailureReason.Refused,
             NextStep.PersonStep()),
         Spec(RefusalCodes.AssessUnavailable, FailureReason.Refused),
+        Spec(RefusalCodes.PanGlossSlotsBusy, FailureReason.Refused, NextStep.Repeat()),
         Spec(RefusalCodes.AssessParserUnavailable, FailureReason.Refused,
             NextStep.PersonStep()),
         Spec(RefusalCodes.AssessTimingDetailSelection, FailureReason.InvalidArgument,

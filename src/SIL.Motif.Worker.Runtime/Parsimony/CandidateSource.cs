@@ -70,7 +70,7 @@ public sealed record ParsimonyCandidateSource(JobRecord Job, DryRunJobInput DryR
         if (current is null || current.Token != completion.BaselineToken)
             throw new InvalidDataException("The Baseline changed after this Trial. Run the Trial again.");
         var source = new DryRunSourceBinding(current.Token, current.RootDirectory, current.FwDataPath,
-            "sha256:" + Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(current.FwDataPath))));
+            SIL.Motif.Host.PanGloss.BatchInvocationEvidence.DigestSource(current.FwDataPath));
         source.Validate();
         var input = new DryRunJobInput(DryRunJobInput.CurrentSchemaVersion,
             FrozenProposalRevision.Create(trial.ProposalJson), trial.Prerequisites ?? [], source);

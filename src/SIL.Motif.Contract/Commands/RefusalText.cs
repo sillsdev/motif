@@ -18,6 +18,12 @@ public static class RefusalText
     /// <summary>The most characters of a refusal message or fact value a <c>--json</c> failure carries.</summary>
     public const int JsonLimit = 16000;
 
+    /// <summary>
+    /// Fact keys whose value is JSON text (a list), written into <c>detail</c> as that JSON and never cut, so a refusal can name
+    /// every item it covers.
+    /// </summary>
+    public static readonly IReadOnlySet<string> JsonDetailKeys = new HashSet<string>(StringComparer.Ordinal) { "environments" };
+
     private const string NextMarker = "Next:";
 
     /// <summary>The message cut to about <paramref name="limit"/> characters, middle first, keeping its Next: tail.</summary>
@@ -30,9 +36,9 @@ public static class RefusalText
 
     /// <summary>The facts with every value cut to <paramref name="limit"/> characters.</summary>
     public static IReadOnlyDictionary<string, string> Bound(IReadOnlyDictionary<string, string> facts, int limit = JsonLimit) =>
-        facts.Values.All(value => value.Length <= limit)
+        facts.All(pair => pair.Value.Length <= limit || JsonDetailKeys.Contains(pair.Key))
             ? facts
-            : facts.ToDictionary(pair => pair.Key, pair => Bound(pair.Value, limit), StringComparer.Ordinal);
+            : facts.ToDictionary(pair => pair.Key, pair => JsonDetailKeys.Contains(pair.Key) ? pair.Value : Bound(pair.Value, limit), StringComparer.Ordinal);
 
     private static string Cut(string text, int limit, string hint, bool seekNext = true)
     {

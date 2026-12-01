@@ -59,7 +59,7 @@ public static class CorpusQueryCommand
         CancellationToken cancellationToken,
         IRealizesIndexBuilder? indexBuilder = null, string? cacheRoot = null, Action<string>? notice = null, MorphCatalog? catalog = null,
         IRealizesGrammar? realizesGrammar = null, Func<MorphItem, string?>? entryOfForm = null, bool allowIndexBuild = true,
-        IDictionary<string, double>? phases = null, CatalogRead? read = null)
+        IDictionary<string, double>? phases = null, CatalogRead? read = null, StructuralInputs? structural = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (!allowIndexBuild)
@@ -101,11 +101,16 @@ public static class CorpusQueryCommand
             else if (FormsMorphemeResolver.TryGuid(text, out var guid)) retire.Add(new ReadingTarget("id", guid));
             else return Invalid($"what-if-retire takes entry:<id>, msa:<id> or form:<id>, or a bare id, not '{text}'.");
         }
-        var readingsOnly = wantsCauses || wantsMorphSeqs || request.WhatIfRetire is { Count: > 0 };
+        var wantsDraft = request.WhatIfDraft is not null;
+        if (wantsDraft && (string.IsNullOrWhiteSpace(request.WhatIfDraft) || request.WhatIfRetire is not null)) return Invalid("what-if-draft names a Draft or Proposal and is not combined with what-if-retire.");
+        if (request.Out is not null && (!wantsDraft || string.IsNullOrWhiteSpace(request.Out))) return Invalid("out names a file and goes with what-if-draft.");
+        if (wantsDraft && structural?.Steps is null && string.IsNullOrWhiteSpace(request.ProjectPath)) return Invalid("what-if-draft reads the Draft from the project: give --project <fwdata>.");
+        var readingsOnly = wantsCauses || wantsMorphSeqs || wantsDraft || request.WhatIfRetire is { Count: > 0 };
         if (request.WhatIfRetire is { Count: 0 }) return Invalid("what-if-retire needs at least one id.");
         if ((request.Where is null) == (request.QueryJson is null) && !((readingsOnly || groupsColumns is not null || request.BaselineGrammarPath is not null || request.Approved is not null || request.Sum is not null || request.Sample is not null || request.WriteWords is not null) && request.Where is null && request.QueryJson is null))
             return Invalid("Give the query as --where <expression> or as --query-json, one of the two.");
         if (limit < 1) return Invalid("limit is a positive whole number.");
+        IReadOnlyList<DraftStep>? draftSteps = structural?.Steps;
         ApprovedReadingsFile.Content? approvedWords = null;
         try
         {
@@ -166,11 +171,17 @@ public static class CorpusQueryCommand
                 return CommandOutcome<CorpusFormsResponse>.Refused(ReadingsRefusals.NeedsGrammar("--group-by readings").Refusal);
             if ((readingsOnly || OnlyViaLowering.UsesReadings(where) || MorphSeqLowering.Has(where)) && string.IsNullOrWhiteSpace(request.GrammarPath))
                 return CommandOutcome<CorpusFormsResponse>.Refused(ReadingsRefusals.NeedsGrammar(
-                    wantsCauses ? "--group-by cause" : wantsMorphSeqs ? "--count-by morph-seq" : readingsOnly ? "--what-if-retire" : MorphSeqLowering.Has(where) ? "morph and seq" : "readings and only-via").Refusal);
+                    wantsCauses ? "--group-by cause" : wantsMorphSeqs ? "--count-by morph-seq" : wantsDraft ? "--what-if-draft" : readingsOnly ? "--what-if-retire" : MorphSeqLowering.Has(where) ? "morph and seq" : "readings and only-via").Refusal);
         }
         catch (QueryRefusalException refused)
         {
             return CommandOutcome<CorpusFormsResponse>.Refused(refused.Refusal);
+        }
+        if (wantsDraft && draftSteps is null)
+        {
+            var stepsRead = DraftSteps.Read(request.ProjectPath!, request.WhatIfDraft!);
+            if (!stepsRead.Succeeded) return CommandOutcome<CorpusFormsResponse>.Refused(stepsRead.Refusal!);
+            draftSteps = stepsRead.Value!;
         }
         CorpusWordList corpus;
         IReadOnlyList<CorpusSourceInfo> sources;
@@ -213,12 +224,14 @@ public static class CorpusQueryCommand
         var comparing = request.BaselineGrammarPath is not null;
         var usesReadings = comparing || approvedWords is not null || readingsOnly || OnlyViaLowering.UsesReadings(where) || liveState || groupsRead || seqItems.Count > 0 || twinParse;
         MorphSeqPlan? seqPlan = null;
+        StructureMap? draftStructure = null;
+        MorphCatalog? draftCatalog = null;
         if (usesReadings)
         {
             try
             {
                 var needsEntries = OnlyViaLowering.Find(where).Select(via => new ReadingTarget(via.Kind, via.Id)).Concat(retire).Where(target => target.Kind == "entry").ToList();
-                var needsClasses = wantsCauses || approvedWords is not null || retire.Count > 0 || OnlyViaLowering.Find(where).Count > 0 || seqItems.Any(item => item.NeedsProject);
+                var needsClasses = wantsCauses || wantsDraft || approvedWords is not null || retire.Count > 0 || OnlyViaLowering.Find(where).Count > 0 || seqItems.Any(item => item.NeedsProject);
                 string? catalogFailure = null;
                 var loaded = catalog;
                 var formEntries = new Dictionary<string, string?>(StringComparer.Ordinal);
@@ -237,6 +250,16 @@ public static class CorpusQueryCommand
                 if (wantsCauses && loaded is null) throw ReadingsIdRefusals.CausesNeedProject(catalogFailure);
                 if (needsEntries.Count > 0 && loaded is null) throw ReadingsRefusals.NeedsProject(needsEntries[0], catalogFailure);
                 var catalogUsed = loaded;
+                draftCatalog = loaded;
+                if (wantsDraft && catalogUsed is null) throw new QueryRefusalException(new Refusal(RefusalCodes.QueryReadingsNeedsProject, FailureReason.InvalidArgument,
+                    "--what-if-draft follows the Draft's objects through the project's lexicon, which could not be read. Pass --project <fwdata>." + (catalogFailure is null ? "" : " " + catalogFailure)));
+                if (wantsDraft)
+                {
+                    string? structureFailure = null;
+                    draftStructure = structural?.Structure ?? (string.IsNullOrWhiteSpace(request.ProjectPath) ? null : StructureMap.Load(request.ProjectPath, out structureFailure));
+                    if (draftStructure is null && structureFailure is not null)
+                        throw new QueryRefusalException(new Refusal(RefusalCodes.QueryDraftUnreadable, FailureReason.InvalidArgument, structureFailure));
+                }
                 // A bare id is an entry when the project says so, else an analysis or a form id: both are exact.
                 for (var at = 0; at < retire.Count; at++)
                     if (retire[at].Kind == "id" && catalogUsed is not null && catalogUsed.HasEntry(retire[at].Id)) retire[at] = retire[at] with { Kind = "entry" };
@@ -366,13 +389,27 @@ public static class CorpusQueryCommand
                 whatIf = Retirement.Estimate(readings, [.. matchedRows.Select(row => (row.Form, row.Tokens))], retire, readingsReport!.Complete, limit);
                 if (unparsedRetire.Count > 0) whatIf = whatIf with { Note = whatIf.Note + "; " + ReadingSetRetire.UnparsedNote(unparsedRetire) };
             }
+            StructuralWhatIfReport? draftReport = null;
+            if (readings is not null && wantsDraft && draftCatalog is not null)
+            {
+                IReadOnlyList<StructuralWord> all = [];
+                draftReport = StructuralWhatIf.Run(request.WhatIfDraft!, draftSteps!, draftCatalog, draftStructure, readings, [.. matchedRows.Select(row => (row.Form, row.Tokens))],
+                    readingsReport!.Complete, limit, sink: found => all = found);
+                if (request.Out is { } outPath)
+                {
+                    try { if (!StructuralWhatIf.Write(outPath, all, request.Force)) return OutExists(outPath); }
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                    { return Invalid($"out: '{outPath}' cannot be written: {exception.Message}"); }
+                    draftReport = draftReport with { Written = new StructuralWordsWritten(outPath, all.Count) };
+                }
+            }
             ApprovedReport? approvedReport = null;
             if (readings is not null && approvedWords is not null)
                 approvedReport = ApprovedReadingsComparison.Compare(approvedWords, corpus, readings, readingsReport!.Complete);
             Phase("query", queryStart);
             return CommandOutcome<CorpusFormsResponse>.Success(new CorpusFormsResponse(CorpusFormsResponse.SchemaName, summary,
                 printed is null ? null : QueryExprText.Print(printed), matched, [.. rows.Take(limit)], phon is { Ran: true } ? phon.Report : null,
-                realizes?.Sets, readingsReport, causes, whatIf, groups, totals, sample, written, morphSeqs, byMorph, baselineReport, approvedReport));
+                realizes?.Sets, readingsReport, causes, whatIf, groups, totals, sample, written, morphSeqs, byMorph, baselineReport, approvedReport, draftReport));
         }
         catch (QueryRefusalException refused)
         {
@@ -439,6 +476,10 @@ public static class CorpusQueryCommand
                 [.. pair.Value.OrderByDescending(row => row.Tokens).ThenBy(row => row.Form, StringComparer.Ordinal).Take(5).Select(row => row.Form)]))
             .OrderByDescending(group => group.Tokens).ThenBy(group => group.Morpheme, StringComparer.Ordinal)];
     }
+
+    private static CommandOutcome<CorpusFormsResponse> OutExists(string path) =>
+        CommandOutcome<CorpusFormsResponse>.Refused(new Refusal(RefusalCodes.QueryWriteWordsExists, FailureReason.InvalidArgument,
+            $"out: '{path}' exists; nothing was written. Give --force to overwrite it or name another file."));
 
     private static CommandOutcome<CorpusFormsResponse> WriteWordsExists(string path) =>
         CommandOutcome<CorpusFormsResponse>.Refused(new Refusal(RefusalCodes.QueryWriteWordsExists, FailureReason.InvalidArgument,

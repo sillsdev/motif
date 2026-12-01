@@ -104,7 +104,7 @@ public sealed class RetirementReviewQueryTests(PristineProjectFixture pristine) 
         var intent = JsonDocument.Parse(AllomorphRetirementCodec.ToJson(RetirementIntent())).RootElement.Clone();
         var token = new SIL.Motif.Contract.Baselines.BaselineToken("project", Digest, "1", "2026-10-09T00:00:00Z", Digest);
         var source = new DryRunSourceBinding(token, baselineDirectory, baselinePath,
-            "sha256:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(baselinePath))));
+            SIL.Motif.Host.PanGloss.BatchInvocationEvidence.DigestSource(baselinePath));
         using (var database = MotifDatabase.OpenOwned(ProjectDatabaseCatalog.DatabasePathFor(project), project,
                    MotifSchema.CurrentSchema, new Version(1, 0)))
         {

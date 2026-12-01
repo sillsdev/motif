@@ -43,6 +43,7 @@ public sealed class CorpusRunLineTests
     [InlineData("forms where 'parse.state = none' --write-words out.tsv", "write-words")]
     [InlineData("forms --write-words out.tsv --with-counts --force", "write-words")]
     [InlineData("forms where 'readings > 1' --force", "force")]
+    [InlineData("forms where 'readings > 1' --out affected.tsv", "out")]
     public void AnythingThatWritesIsRefusedAsNotReadOnly(string tail, string flag)
     {
         Assert.False(QueryRunLine.TryParseRun(Base + tail, out _, out var refusal));
@@ -52,6 +53,7 @@ public sealed class CorpusRunLineTests
 
     [Theory]
     [InlineData("forms where 'readings > 1' --what-if-retire entry:1")]
+    [InlineData("forms --what-if-draft merge-classes --project p.fwdata")]
     [InlineData("forms --query-json -")]
     [InlineData("forms where 'readings > 1' --frobnicate x")]
     [InlineData("forms where 'readings > 1' --limit many")]
