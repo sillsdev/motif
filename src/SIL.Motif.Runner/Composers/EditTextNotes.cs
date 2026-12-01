@@ -15,8 +15,11 @@ namespace SIL.Motif.Runner.Composers;
 /// </summary>
 public sealed record EditTextNote(string Text, int? Segment, string? Word, string Note, string? At = null);
 
-/// <summary>The Note edits and the analysis writing system they are written in; omitted uses the project's default.</summary>
-public sealed record EditTextNotesIntent(IReadOnlyList<EditTextNote> Edits, string? AnalysisWritingSystem = null);
+/// <summary>
+/// The Note edits and the analysis writing system they are written in; omitted uses the project's default.
+/// <c>NormalizedEdits</c> counts the edits whose Text, word or Note arrived as other than NFD and was converted.
+/// </summary>
+public sealed record EditTextNotesIntent(IReadOnlyList<EditTextNote> Edits, string? AnalysisWritingSystem = null, int NormalizedEdits = 0);
 
 /// <summary>Reads a closed intent <c>{ "analysisWs"?, "edits": [ { "text", "segment" | "word", "note", "at"? } ] }</c>.</summary>
 public static class EditTextNotesIntentParser
@@ -31,14 +34,20 @@ public static class EditTextNotesIntentParser
             throw Refuse("'analysisWs' must name a writing system.");
         var edits = new List<EditTextNote>();
         var problems = new List<string>();
+        var normalized = 0;
         foreach (var (edit, index) in SoundSystemIntentParsing.Array(authored, "edits").Select((edit, index) => (edit, index + 1)))
         {
-            try { edits.Add(Edit(edit, index)); }
+            try
+            {
+                var (parsed, changed) = Edit(edit, index);
+                edits.Add(parsed);
+                if (changed) normalized++;
+            }
             catch (ContractParseException failure) { problems.Add(Strip(failure.Message)); }
         }
         if (problems.Count > 0) throw Refuse(Summarize(problems));
         if (edits.Count == 0) throw Refuse("'edits' needs at least one edit.");
-        return new EditTextNotesIntent(edits, analysisWs);
+        return new EditTextNotesIntent(edits, analysisWs, normalized);
     }
 
     /// <summary>The exact first line a TSV file may start with; matched case-insensitively and then skipped.</summary>
@@ -67,11 +76,11 @@ public static class EditTextNotesIntentParser
                 continue;
             }
             var at = $"line {lineNumber}";
-            var bad = cells.Select((cell, column) => (cell, column)).Where(c => !IsCleanCell(c.cell))
-                .Select(c => new[] { "Text", "Locator", "Note" }[c.column]).ToArray();
+            var bad = cells.Select((cell, column) => (cell, column)).Select(c => (Edge: EdgeSpace(c.cell), Name: new[] { "Text", "Locator", "Note" }[c.column]))
+                .Where(c => c.Edge is not null).Select(c => $"{c.Name} has a space at the {c.Edge}").ToArray();
             if (bad.Length > 0)
             {
-                problems.Add($"{at}: {string.Join(", ", bad)} must be NFD without edge spaces.");
+                problems.Add($"{at}: {string.Join(", ", bad)}; remove it.");
                 continue;
             }
             var text = cells[0];
@@ -84,7 +93,9 @@ public static class EditTextNotesIntentParser
         return JsonSerializer.SerializeToElement(analysisWs is null ? new { edits } : (object)new { analysisWs, edits });
     }
 
-    private static bool IsCleanCell(string cell) => cell == cell.Trim() && cell.IsNormalized(NormalizationForm.FormD);
+    /// <summary>"start" or "end" for edge white space, else null.</summary>
+    private static string? EdgeSpace(string text) =>
+        text.Length > 0 && char.IsWhiteSpace(text[0]) ? "start" : text.Length > 0 && char.IsWhiteSpace(text[^1]) ? "end" : null;
 
     internal static string Summarize(IReadOnlyList<string> problems, int shown = 20) =>
         $"{problems.Count} problem(s):\n  " + string.Join("\n  ", problems.Take(shown)) +
@@ -93,27 +104,35 @@ public static class EditTextNotesIntentParser
     private static string Strip(string message) => message.StartsWith($"'{ConstructName}': ", StringComparison.Ordinal)
         ? message[($"'{ConstructName}': ").Length..] : message;
 
-    private static EditTextNote Edit(JsonElement edit, int index)
+    private static (EditTextNote Edit, bool Normalized) Edit(JsonElement edit, int index)
     {
         SoundSystemIntentParsing.Object(edit, ConstructName + $" edit {index}", "text", "segment", "word", "note", "at");
         var at = edit.TryGetProperty("at", out _) ? SoundSystemIntentParsing.Text(edit, "at") : null;
         var label = $"edit {index}" + (at is null ? string.Empty : $" ({at})");
-        var text = Nfd(SoundSystemIntentParsing.Text(edit, "text"), "text", label);
-        var note = Nfd(SoundSystemIntentParsing.Text(edit, "note"), "note", label);
+        var changed = false;
+        var text = Nfd(SoundSystemIntentParsing.Text(edit, "text"), "text", label, ref changed);
+        var note = Nfd(SoundSystemIntentParsing.Text(edit, "note"), "note", label, ref changed);
         var hasSegment = edit.TryGetProperty("segment", out var segment);
         var hasWord = edit.TryGetProperty("word", out _);
         if (hasSegment == hasWord) throw Refuse($"{label} names exactly one of 'segment' or 'word'.");
-        if (hasWord) return new EditTextNote(text, null, Nfd(SoundSystemIntentParsing.Text(edit, "word"), "word", label), note, at);
+        if (hasWord)
+        {
+            var word = Nfd(SoundSystemIntentParsing.Text(edit, "word"), "word", label, ref changed);
+            return (new EditTextNote(text, null, word, note, at), changed);
+        }
         if (segment.ValueKind != JsonValueKind.Number || !segment.TryGetInt32(out var number) || number < 1)
             throw Refuse($"{label}: 'segment' must be a whole number from 1.");
-        return new EditTextNote(text, number, null, note, at);
+        return (new EditTextNote(text, number, null, note, at), changed);
     }
 
-    private static string Nfd(string text, string field, string label)
+    /// <summary>Converts to NFD.</summary>
+    private static string Nfd(string text, string field, string label, ref bool changed)
     {
-        if (string.IsNullOrWhiteSpace(text) || text != text.Trim() || !text.IsNormalized(NormalizationForm.FormD))
-            throw Refuse($"{label}: '{field}' must be a nonblank NFD string without edge spaces.");
-        return text;
+        if (string.IsNullOrWhiteSpace(text)) throw Refuse($"{label}: '{field}' must not be blank.");
+        if (EdgeSpace(text) is { } edge) throw Refuse($"{label}: '{field}' has a space at the {edge}; remove it.");
+        if (text.IsNormalized(NormalizationForm.FormD)) return text;
+        changed = true;
+        return text.Normalize(NormalizationForm.FormD);
     }
 
     private static ContractParseException Refuse(string message) => new($"'{ConstructName}': {message}");
@@ -126,6 +145,9 @@ public static class EditTextNotesIntentParser
 public static class EditTextNotesComposer
 {
     private const string ConstructName = "EditTextNotes";
+
+    /// <summary>The kind the related object carries when the composer converted input to NFD.</summary>
+    public const string NormalizedKind = "notes-normalized";
 
     public static IReadOnlyList<OperationEnvelope> Build(LcmCache cache, EditTextNotesIntent intent, Func<CanonicalId>? mintId = null)
     {

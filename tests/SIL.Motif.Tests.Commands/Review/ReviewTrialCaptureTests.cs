@@ -36,6 +36,34 @@ namespace SIL.Motif.Tests.Commands.Review;
 public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
 {
     [Fact]
+    public void ADefaultSelectionTrialMeasuresItsDeclaredWordsBesideTheSelection()
+    {
+        string path;
+        using (var cache = pristine.NewScratch())
+        {
+            new FwDataProjectLoader().Save(cache);
+            path = cache.ProjectId.Path;
+        }
+        var root = Directory.CreateTempSubdirectory("motif-review-declared-default-").FullName;
+        try
+        {
+            Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
+            var draft = SIL.Motif.Commands.ProposalCommands.New(new(path, "1.0", "capture-declared", null));
+            Assert.True(draft.Succeeded, draft.Refusal?.Message);
+            var request = new EnqueueTrialRequest(path, "1.0", draft.Value!.ProposalId)
+                { ExpectedLosses = ["declaredgamma"], ExpectedGoldDoubled = ["declareddelta\treason"] };
+            var frozen = SIL.Motif.Commands.JobCommands.FreezeTrialProposal(request);
+            Assert.True(frozen.Succeeded, frozen.Refusal?.Message);
+            var captured = ReviewTrialCapture.Capture(frozen.Value!, null, null);
+            Assert.True(captured.Succeeded, captured.Refusal?.Message);
+            Assert.Contains("declaredgamma", captured.Value!.Words!);
+            Assert.Contains("declareddelta", captured.Value.Words!);
+            Assert.Equal(captured.Value.Words!.Count, captured.Value.Words.Distinct(StringComparer.Ordinal).Count());
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public void ChangedDraftCannotQueueCapturedInputsOrPassTheAtomicInsertCheck()
     {
         string path;

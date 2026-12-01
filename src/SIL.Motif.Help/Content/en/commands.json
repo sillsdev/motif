@@ -3020,6 +3020,11 @@
     "description": "Ends the background runner that holds a project's store open, or the one for the current worker root, so a stuck queue can proceed. Jobs it was running are taken back by the next runner.",
     "source": "Hand-written from the runner holder and stop behavior."
   },
+  "workset build": {
+    "title": "Build a hypothesis working set",
+    "description": "Builds the word list one hypothesis is tested on: its predicted forms, control swaps, siblings and a seeded sample of words that already parse, capped at 500 by default. It reads and never writes.",
+    "source": "Authored from the typed command contract."
+  },
   "writing-systems": {
     "title": "Show writing systems",
     "description": "Reads fonts, features, direction and style sizes from the current Baseline, in FieldWorks writing-system order. Change these settings in FieldWorks, then capture a new Baseline to read them here.",

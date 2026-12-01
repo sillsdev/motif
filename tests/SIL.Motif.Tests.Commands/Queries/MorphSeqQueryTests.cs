@@ -333,6 +333,16 @@ public sealed class MorphSeqQueryTests : IDisposable
     }
 
     [Fact]
+    public void AnAllomorphTheProjectHoldsButNoParseCarriesRealizesNoWordsInsteadOfBeingRefused()
+    {
+        var outcome = Run($"realizes({Absent}, attested)", project: null, byMorph: true, catalog: Catalog().WithAllomorphs([Absent]));
+        Assert.Null(outcome.Refusal);
+        Assert.Empty(Matched(outcome));
+        Assert.Contains("carried by no corpus parse", outcome.Value!.Realizes!.SelectMany(set => set.Reasons).Select(reason => reason.Detail).Single());
+        Assert.Equal(RefusalCodes.QueryRealizesIdUnknown, Run($"realizes({Id(8)}, attested)", project: null, catalog: Catalog().WithAllomorphs([Absent])).Refusal!.Code);
+    }
+
+    [Fact]
     public void AStemsFileLineThatIsRefusedNamesItsLineNumberEvenAfterBlankCommentAndDuplicateLines()
     {
         var stems = Stems("# the stems", Root, "", Root, Id(8));

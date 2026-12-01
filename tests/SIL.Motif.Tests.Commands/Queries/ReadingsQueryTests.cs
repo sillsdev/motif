@@ -274,6 +274,31 @@ public sealed class ReadingsQueryTests(PristineProjectFixture pristine) : IDispo
     }
 
     [Fact]
+    public void AnAllomorphTheProjectHoldsButNoParseCarriesAnswersZeroWithTheNote()
+    {
+        var unparsed = "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee";
+        var catalog = Catalog().WithAllomorphs([unparsed]);
+        foreach (var id in new[] { unparsed, $"form:{unparsed}" })
+        {
+            var outcome = Run(null, retire: [id], catalog: catalog);
+            Assert.Null(outcome.Refusal);
+            var what = outcome.Value!.WhatIf!;
+            Assert.Equal(new TypesTokens(0, 0), what.Affected);
+            Assert.Equal(new TypesTokens(0, 0), what.Lost);
+            Assert.Empty(what.Words);
+            Assert.Contains("carried by no corpus parse", what.Note);
+        }
+        var idleMsa = "dddddddd-dddd-dddd-dddd-dddddddddddd";
+        var withIdle = MorphCatalog.From(new (string, string, string, string?)[] { (Root, Entries[0], MorphKinds.Stem, "root"), (idleMsa, Entries[5], MorphKinds.Stem, null) });
+        var bareMsa = Run(null, retire: [idleMsa], catalog: withIdle);
+        Assert.Null(bareMsa.Refusal);
+        Assert.Contains(idleMsa, bareMsa.Value!.WhatIf!.Note);
+        var parsed = Run(null, retire: [Fused], catalog: catalog).Value!.WhatIf!;
+        Assert.DoesNotContain("carried by no corpus parse", parsed.Note);
+        Assert.Equal(1, parsed.Affected.Types);
+    }
+
+    [Fact]
     public void AnEntryIdTheProjectKnowsRetiresItsAnalysesBareOrNamed()
     {
         var named = Run(null, retire: [$"entry:{Entries[2]}"], catalog: Catalog()).Value!.WhatIf!;
