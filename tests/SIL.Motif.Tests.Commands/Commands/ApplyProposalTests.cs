@@ -124,8 +124,10 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine, Xunit.Ab
 
         var json = JsonSerializer.SerializeToElement(applied.Value.Receipt, SIL.Motif.Contract.MotifJson.CreateOptions())
             .GetProperty("parity");
-        Assert.Equal(["trialGrammarDigest", "appliedGrammarDigest", "equal"],
+        Assert.Equal(["trialGrammarDigest", "appliedGrammarDigest", "equal", "excluded"],
             json.EnumerateObject().Select(property => property.Name).ToArray());
+        Assert.Equal(GrammarParityReport.ExcludedFromDigest.ToArray(),
+            json.GetProperty("excluded").EnumerateArray().Select(item => item.GetString()!).ToArray());
         Assert.True(json.GetProperty("equal").GetBoolean());
     }
 

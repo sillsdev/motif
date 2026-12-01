@@ -7,6 +7,9 @@ using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Model.Snapshot;
 using SIL.Motif.Runner.Apply;
 using SIL.Motif.Runner.Composers;
+using SIL.LCModel.Core.WritingSystems;
+using SIL.WritingSystems;
+using SIL.Motif.Tests.Composers;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -167,6 +170,81 @@ public sealed class VernacularWritingSystemTests(PristineProjectFixture pristine
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             cache.LangProject.DateCreated = cache.LangProject.DateCreated.AddDays(-1));
         Assert.Equal(before, BaselineSemanticDigest.Compute(cache));
+    }
+
+    private static void EditDefaultVernacularSet(LcmCache cache, string set, Action<CharacterSetDefinition> edit)
+    {
+        var ws = cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem;
+        if (!ws.CharacterSets.TryGet(set, out var found))
+        {
+            found = new CharacterSetDefinition(set);
+            ws.CharacterSets.Add(found);
+        }
+        edit(found);
+    }
+
+    [Theory]
+    [InlineData("main")]
+    [InlineData("punctuation")]
+    public void EditingTheDefaultVernacularExemplarCharactersChangesTheBaselineDigest(string set)
+    {
+        var cache = pristine.NewScratch();
+        _caches.Add(cache);
+        var before = BaselineSemanticDigest.Compute(cache);
+        EditDefaultVernacularSet(cache, set, found => found.Characters.Add("\u01B6"));
+        var added = BaselineSemanticDigest.Compute(cache);
+        Assert.NotEqual(before, added);
+        EditDefaultVernacularSet(cache, set, found => found.Characters.Remove("\u01B6"));
+        Assert.Equal(before, BaselineSemanticDigest.Compute(cache));
+    }
+
+    [Fact]
+    public void ExemplarCharactersAreNormalisedSoTheirFormAndOrderDoNotMoveTheDigest()
+    {
+        var cache = pristine.NewScratch();
+        _caches.Add(cache);
+        EditDefaultVernacularSet(cache, "main", found => { found.Characters.Add("\u00E9"); found.Characters.Add("\u01B6"); });
+        var composed = BaselineSemanticDigest.Compute(cache);
+        EditDefaultVernacularSet(cache, "main", found =>
+        {
+            found.Characters.Clear();
+            found.Characters.Add("\u01B6");
+            found.Characters.Add("e\u0301");
+        });
+        Assert.Equal(composed, BaselineSemanticDigest.Compute(cache));
+    }
+
+    [Fact]
+    public void ListingAnotherVernacularWritingSystemChangesTheBaselineDigestWithoutChangingTheDefault()
+    {
+        var cache = pristine.NewScratch();
+        _caches.Add(cache);
+        var before = BaselineSemanticDigest.Compute(cache);
+        Apply(cache, AddVernacularWritingSystemComposer.Build(cache, new("ta-Latn", "Tamil (phonemic)")));
+        Assert.NotEqual(before, BaselineSemanticDigest.Compute(cache));
+    }
+
+    [Fact]
+    public void ASetAffixMaxAppsProposalMovesTheBaselineDigest()
+    {
+        var cache = pristine.NewScratch();
+        _caches.Add(cache);
+        var category = CanonicalId.FromGuid(cache.LangProject.PartsOfSpeechOA.PossibilitiesOS[0].Guid);
+        var msa = AffixTestSupport.AddInflectionalPrefix(cache, "mi", category).Msa;
+        var before = BaselineSemanticDigest.Compute(cache);
+        Apply(cache, SetAffixMaxAppsComposer.Build(cache, new(msa, 1, 2)));
+        Assert.NotEqual(before, BaselineSemanticDigest.Compute(cache));
+    }
+
+    [Fact]
+    public void ASetDefaultVernacularProposalMovesTheBaselineDigest()
+    {
+        var cache = pristine.NewScratch();
+        _caches.Add(cache);
+        Apply(cache, AddVernacularWritingSystemComposer.Build(cache, new("ta-Latn", "Tamil (phonemic)")));
+        var before = BaselineSemanticDigest.Compute(cache);
+        Apply(cache, SetDefaultVernacularComposer.Build(cache, new("ta-Latn")));
+        Assert.NotEqual(before, BaselineSemanticDigest.Compute(cache));
     }
 
     private static Proposal Propose(IReadOnlyList<OperationEnvelope> operations) =>
