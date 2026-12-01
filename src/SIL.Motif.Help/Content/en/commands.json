@@ -1509,7 +1509,7 @@
   },
   "compose-merge-phoneme": {
     "title": "Merge a phoneme into another",
-    "description": "Stages a merge of one phoneme into another, the FieldWorks way of one phoneme with several codes: the first phoneme's codes in every writing system join the second's (a spelling the second already has in a writing system is dropped there), natural classes, rule and affix process contexts that name the first now name the second, and the first phoneme is removed. Environments keep their text and stay valid. It refuses a spelling a third phoneme has. Dry Run and Trial before a person Applies the Proposal.",
+    "description": "Stages a merge of one phoneme into another, the FieldWorks way of one phoneme with several codes: the codes of the first phoneme join those of the second in every writing system (a spelling the second already has in a writing system is dropped there), and natural classes, rule contexts and affix steps that name the first now name the second. The first phoneme is removed, and environments keep their text and stay valid. Dry Run and Trial before a person Applies the Proposal.",
     "source": "Authored from the typed command contract.",
     "fields": {
       "draft": "Draft name.",
@@ -1526,24 +1526,7 @@
       "conditioned-allomorphs"
     ],
     "redirect": "Use only if the language has no contrast between the two phonemes; otherwise keep both, since the contrast cannot be recovered from the words afterwards (guides nasal-assimilation, conditioned-allomorphs)."
-  },  "compose-retire-phoneme": {
-    "title": "Remove a phoneme nothing uses",
-    "description": "Stages the removal of a phoneme and its codes when no environment, natural class, rule or affix process uses it; an environment whose text writes one of its codes counts. Otherwise it refuses and lists every user (kind, id, text). Dry Run and Trial before a person Applies the Proposal.",
-    "source": "Authored from the typed command contract.",
-    "fields": {
-      "draft": "Draft name.",
-      "phoneme": "Id of the phoneme to remove."
-    },
-    "goals": [
-      "Delete a phoneme the language does not have",
-      "Remove the pulli phoneme after its environments are rewritten"
-    ],
-    "guides": [
-      "workflow"
-    ],
-    "redirect": "Use only for a phoneme nothing uses; to fold a used phoneme into another use compose-merge-phoneme, and to edit its spellings use compose-edit-phoneme."
   },
-
   "compose-move-example": {
     "title": "Move an example",
     "description": "Moves one example sentence, with its translations, from its sense to another sense, which may belong to another entry, keeping its identity. It refuses an example that any other object refers to, a move to the sense that already owns it, an unknown example or sense, and a neighbour that is not an example of the target sense. Motif stages a Draft for a person to review and Apply.",
@@ -1719,6 +1702,23 @@
       "Retire a duplicate word boundary marker"
     ],
     "redirect": "Use only if the duplicate boundary marker is unused; otherwise repoint its users with compose-merge-boundary-markers."
+  },
+  "compose-retire-phoneme": {
+    "title": "Remove a phoneme nothing uses",
+    "description": "Stages the removal of a phoneme and its codes when no environment, natural class, rule or affix process uses it; an environment whose text writes one of its codes counts. Otherwise it refuses and lists every user (kind, id, text). Dry Run and Trial before a person Applies the Proposal.",
+    "source": "Authored from the typed command contract.",
+    "fields": {
+      "draft": "Draft name.",
+      "phoneme": "Id of the phoneme to remove."
+    },
+    "goals": [
+      "Delete a phoneme the language does not have",
+      "Remove the pulli phoneme after its environments are rewritten"
+    ],
+    "guides": [
+      "workflow"
+    ],
+    "redirect": "Use only when nothing uses the phoneme; otherwise fold it into another with compose-merge-phoneme, or repoint its users first."
   },
   "compose-rewrite-environments": {
     "title": "Rewrite environments",

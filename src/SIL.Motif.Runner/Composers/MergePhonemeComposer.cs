@@ -135,7 +135,7 @@ public static class MergePhonemeComposer
             var moved = new List<(int, string)>();
             var dropped = new List<(int, string)>();
             foreach (var ws in code.Representation.AvailableWritingSystemIds.OrderBy(ws => ws == cache.DefaultVernWs ? 0 : 1).ThenBy(ws => ws))
-                if (code.Representation.get_String(ws)?.Text is { Length: > 0 } text)
+                if (code.Representation.get_String(ws)?.Text is { } text && PhonemeUsers.Key(text).Length > 0)
                     (seen.Add((ws, PhonemeUsers.Key(text))) ? moved : dropped).Add((ws, text));
             if (moved.Count + dropped.Count > 0) plans.Add(new(moved, dropped));
         }

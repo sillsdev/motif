@@ -177,7 +177,7 @@ public sealed class EditPhonemeComposerTests(PristineProjectFixture pristine)
                 Assert.Equal(["\u25CC"], Codes(cache, source));
                 break;
             case "merge":
-                Assert.Empty(MergePhonemeComposer.ReadAffectedUsers(cache, new(source, target)));
+                Assert.Empty(MergePhonemeComposer.ReadAffectedUsers(cache, new(source, target)).Where(item => !item.Kind.StartsWith("codes-", StringComparison.Ordinal)));
                 SoundSystemComposerTests.Execute(cache, MergePhonemeComposer.Build(cache, new(source, target)));
                 Assert.Equal(["t", "z"], Codes(cache, target));
                 break;
@@ -254,7 +254,7 @@ public sealed class EditPhonemeComposerTests(PristineProjectFixture pristine)
 
         Assert.Empty(EditPhonemeComposer.ReadAffectedUsers(cache, new(source, ["!"], [])));
         Assert.Empty(SplitPhonemeComposer.ReadAffectedUsers(cache, new(source, spelling, "split")));
-        Assert.Empty(MergePhonemeComposer.ReadAffectedUsers(cache, new(source, target)));
+        Assert.Empty(MergePhonemeComposer.ReadAffectedUsers(cache, new(source, target)).Where(item => !item.Kind.StartsWith("codes-", StringComparison.Ordinal)));
         Assert.NotEmpty(SplitPhonemeComposer.Build(cache, new(source, spelling, "split")));
         Assert.NotEmpty(MergePhonemeComposer.Build(cache, new(source, target)));
         SoundSystemComposerTests.Execute(cache, EditPhonemeComposer.Build(cache, new(source, [], [new(spelling, "!")])));

@@ -120,7 +120,7 @@ public sealed class MergeAndRetirePhonemeUsersTests(PristineProjectFixture prist
         Assert.Contains(users, item => item.Kind == "natural-class" && item.Id == Id(f.Class).Value);
         Assert.Contains(users, item => item.Kind == "rule" && item.Id == Id(f.Rule).Value);
         Assert.Contains(users, item => item.Kind == MergePhonemeComposer.CodesDroppedKind
-            && item.Where!.Contains("ta-Latn: ā"));
+            && item.Where!.Contains("ta-Latn: \u0101"));
         Assert.Contains(users, item => item.Kind == MergePhonemeComposer.CodesMovedKind
             && item.Where!.Contains($"{cache.WritingSystemFactory.GetStrFromWs(f.Script)}: {SignScript}"));
     }

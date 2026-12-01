@@ -1,6 +1,6 @@
 {
   "name": "motif_retire_phoneme",
-  "description": "Remove a phoneme nothing uses. Research first: motif_guide topic workflow; check best practice. Use only for a phoneme nothing uses; to fold a used phoneme into another use compose-merge-phoneme, and to edit its spellings use compose-edit-phoneme. Stages the removal of a phoneme and its codes when no environment, natural class, rule or affix process uses it; an environment whose text writes one of its codes counts. Otherwise it refuses and lists every user (kind, id, text). Dry Run and Trial before a person Applies the Proposal.\nCommand: compose-retire-phoneme. Agent class: Draft.",
+  "description": "Remove a phoneme nothing uses. Research first: motif_guide topic workflow; check best practice. Use only when nothing uses the phoneme; otherwise fold it into another with compose-merge-phoneme, or repoint its users first. Stages the removal of a phoneme and its codes when no environment, natural class, rule or affix process uses it; an environment whose text writes one of its codes counts. Otherwise it refuses and lists every user (kind, id, text). Dry Run and Trial before a person Applies the Proposal.\nCommand: compose-retire-phoneme. Agent class: Draft.",
   "inputSchema": {
     "type": "object",
     "properties": {
