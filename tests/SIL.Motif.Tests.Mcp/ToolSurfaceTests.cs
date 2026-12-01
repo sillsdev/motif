@@ -211,9 +211,6 @@ public sealed class ToolSurfaceTests
             "store prune",
             "store relocate",
             "store restore",
-            "wordform dispose",
-            "wordform dispose --from-file",
-            "wordform undispose",
             "worker stop",
         }, optedOut);
 
@@ -251,7 +248,7 @@ public sealed class ToolSurfaceTests
             command.Name is not ("store backup" or "store restore") &&
             command.Name != "project tag" && command.Name != "proposal trial" && command.Name != "generate --batch" && command.Name != "forms transduce" &&
             command.Name != "store artifacts" && command.Name != "store prune" && command.Name != "store relocate" &&
-            command.Name is not ("wordform dispose" or "wordform dispose --from-file" or "wordform undispose" or "worker stop") &&
+            command.Name != "worker stop" &&
             command.Name is not ("hypothesis neighbours" or "hypothesis report" or "lexicon find" or "list hypotheses")), command =>
             Assert.True(command.ExposeAsAgentTool));
         Assert.DoesNotContain(AgentTools.All, tool => tool.Name == "motif_activity" && tool.Requests.Count > 0);

@@ -1155,6 +1155,25 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void AJsonDetailFactIsAParsedArrayInTheStructuredContent()
+    {
+        var refusal = new SIL.Motif.Contract.Commands.Refusal("draft.invalid",
+            SIL.Motif.Contract.Responses.FailureReason.Refused, "Two refused.", new Dictionary<string, string>
+            {
+                ["items"] = "[{\"index\":1,\"reason\":\"a\"},{\"index\":3,\"reason\":\"b\"}]",
+                ["environments"] = "[{\"id\":\"e1\"}]",
+                ["draftName"] = "[not json detail]",
+            });
+
+        var facts = RefusalMapper.ToResult(refusal).StructuredContent!.Value.GetProperty("facts");
+
+        Assert.Equal(JsonValueKind.Array, facts.GetProperty("items").ValueKind);
+        Assert.Equal(3, facts.GetProperty("items")[1].GetProperty("index").GetInt32());
+        Assert.Equal("e1", facts.GetProperty("environments")[0].GetProperty("id").GetString());
+        Assert.Equal(JsonValueKind.String, facts.GetProperty("draftName").ValueKind);
+    }
+
+    [Fact]
     public void AnOverlongRefusalIsBoundedInTheModelTextAndTheStructuredContent()
     {
         var message = new string('m', 30_000) + " Next: ask the person.";

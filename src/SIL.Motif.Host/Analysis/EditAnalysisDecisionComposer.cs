@@ -43,7 +43,7 @@ public static class EditAnalysisDecisionComposer
             var detail = new Dictionary<string, string>();
             if (intent.Note is { } clearNote) detail["note"] = clearNote;
             var evidence = DecisionEvidence.Create("undecided", null, detail, null);
-            return [new OperationEnvelope(CanonicalId.Mint(), WfiWordformSpellingStatusOperationKinds.ClearSpellingStatus,
+            return [new OperationEnvelope(DecisionOperationId("clear-misspelled", wordform, detail), WfiWordformSpellingStatusOperationKinds.ClearSpellingStatus,
                 target: wordform, after: JsonSerializer.SerializeToElement(new { }),
                 provenance: [evidence.ToProvenanceEntry()])];
         }
@@ -80,6 +80,11 @@ public static class EditAnalysisDecisionComposer
 
     private const int IncorrectStatus = 2;
 
+    // Derived from the decision and its evidence, so a replay of the intent agrees.
+    private static CanonicalId DecisionOperationId(string role, CanonicalId wordform, Dictionary<string, string> detail) =>
+        DerivedIdentity.Derive($"decision-{role}-operation", wordform.Value,
+            JsonSerializer.Serialize(detail.OrderBy(pair => pair.Key, StringComparer.Ordinal).ToArray()));
+
     // A word-level misspelling: the status, with the intended form and note as the operation's evidence.
     private static OperationEnvelope Misspelled(LcmCache cache, EditAnalysisDecisionIntent intent, CanonicalId wordformId)
     {
@@ -103,7 +108,7 @@ public static class EditAnalysisDecisionComposer
         };
         if (intent.Note is { } note) detail["note"] = note;
         var evidence = DecisionEvidence.Create("misspelled", null, detail, null);
-        return new OperationEnvelope(CanonicalId.Mint(), WfiWordformSpellingStatusOperationKinds.SetSpellingStatus,
+        return new OperationEnvelope(DecisionOperationId("misspelled", wordformId, detail), WfiWordformSpellingStatusOperationKinds.SetSpellingStatus,
             target: wordformId, after: JsonSerializer.SerializeToElement(new { value = IncorrectStatus }),
             provenance: [evidence.ToProvenanceEntry()]);
     }

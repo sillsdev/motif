@@ -70,6 +70,23 @@ public static class GdrSyncChecker
         return sources;
     }
 
+    /// <summary>The ids of every object a Guide paragraph links to. It reads text only.</summary>
+    public static IReadOnlySet<Guid> LinkedObjects(LcmCache cache)
+    {
+        ArgumentNullException.ThrowIfNull(cache);
+        var vernacular = cache.ServiceLocator.WritingSystems.VernacularWritingSystems.Select(ws => ws.Handle).ToHashSet();
+        return GdrReader.ReadStructure(cache).SelectMany(record => Sections(record, vernacular))
+            .SelectMany(section => section.Paragraphs).SelectMany(paragraph => paragraph.Links).ToHashSet();
+    }
+
+    /// <summary>Whether a Guide link names <paramref name="item"/> or an object that owns it, as the Guide check counts coverage.</summary>
+    public static bool IsLinked(ICmObject item, IReadOnlySet<Guid> linked)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        ArgumentNullException.ThrowIfNull(linked);
+        return IsCovered(item, linked);
+    }
+
     /// <summary>Checks the records of <paramref name="cache"/>.</summary>
     public static GdrCheckResponse Check(LcmCache cache, IGdrExampleEvidence evidence, IReadOnlyList<GdrLedgerLink> ledger)
     {
@@ -268,7 +285,7 @@ public static class GdrSyncChecker
     }
 
     // A link to an owner covers what it owns: an entry its processes, a category its templates.
-    private static bool IsCovered(ICmObject item, HashSet<Guid> linked)
+    private static bool IsCovered(ICmObject item, IReadOnlySet<Guid> linked)
     {
         for (var at = item; at is not null; at = at.Owner)
         {

@@ -1,6 +1,6 @@
 {
   "name": "motif_compose_batch",
-  "description": "Compose many intents. Research first: motif_guide topic workflow; check best practice. Use only if one grammar question needs several intents in one Draft; otherwise call the typed composer. A forEach repeating one change over many stems usually belongs in an inflection class, phonological rule, natural class or stem name (guide workflow). Stages every intent in a JSON file in one Draft with one project load, through the same checks as each composing command alone. If any intent is refused nothing is added, and a label and a Rationale are still required before Finalize. The report lists the first 25 operations and says how to read the rest with show; only a person can Apply.\nCommand: compose-batch. Agent class: Draft.\nDraftName: The name of the Draft being authored.\nIntentsJson: {\u0022intents\u0022:[{\u0022verb\u0022:\u0022compose-author-phoneme\u0022,\u0022intent\u0022:{...},\u0022citation\u0022:{\u0022source\u0022:\u0022Grammar\u0022,\u0022locator\u0022:\u0022\u00A7 3\u0022}}, ...]}: each entry names a composing verb, carries exactly the closed intent that verb\u0027s --intent takes, and may include one citation beside that intent.\nBaseDirectory: The folder a forEachtargetsFile path is read from, normally the folder of the batch file; the a targetsFile is refused when absent, as over MCP, where callers pass targets inline.",
+  "description": "Compose many intents. Research first: motif_guide topic workflow; check best practice. Use only if one grammar question needs several intents in one Draft; otherwise call the typed composer. A forEach repeating one change over many stems usually belongs in an inflection class, phonological rule, natural class or stem name (guide workflow). Stages every intent in a JSON file in one Draft with one project load, through the same checks as each composing command alone. If any intent is refused nothing is added and every refused intent is listed; --validate checks the batch without saving. A label and a Rationale are still required before Finalize, and only a person can Apply.\nCommand: compose-batch. Agent class: Draft.\nDraftName: The name of the Draft being authored.\nIntentsJson: {\u0022intents\u0022:[{\u0022verb\u0022:\u0022compose-author-phoneme\u0022,\u0022intent\u0022:{...},\u0022citation\u0022:{\u0022source\u0022:\u0022Grammar\u0022,\u0022locator\u0022:\u0022\u00A7 3\u0022}}, ...]}: each entry names a composing verb, carries exactly the closed intent that verb\u0027s --intent takes, and may include one citation beside that intent.\nBaseDirectory: The folder a forEachtargetsFile path is read from, normally the folder of the batch file; the a targetsFile is refused when absent, as over MCP, where callers pass targets inline.\nValidateOnly: Compose every item against the Draft and report every refusal, but save nothing: the Draft is left as it was.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -9411,6 +9411,10 @@
           ]
         },
         "description": "Semantic composer intents for one Draft. Referenced entity ids must come from earlier completed calls or batches; declare operation ordering and dependencies in the intents."
+      },
+      "validate": {
+        "type": "boolean",
+        "description": "Use only to check a batch before staging it: set validate: true to compose every intent and list every refusal in facts.items without saving anything; otherwise omit it and the batch is staged."
       },
       "project": {
         "type": "string",

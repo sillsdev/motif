@@ -24,6 +24,7 @@ using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Records;
 using SIL.Motif.Commands.Workset;
+using SIL.Motif.Commands.Grammar;
 using SIL.Motif.Commands.Review;
 using SIL.Motif.Contract.Canonicalization;
 using SIL.Motif.Contract;
@@ -594,13 +595,13 @@ try
             if (!flags.TryGetValue("draft", out var batchDraft) ||
                 !flags.TryGetValue("project", out var batchProject) ||
                 !flags.TryGetValue("intents", out var batchFile))
-                return Usage("Usage: motif compose-batch --draft <name> --project <fwdata> --intents <file.json> [--json]",
+                return Usage("Usage: motif compose-batch --draft <name> --project <fwdata> --intents <file.json> [--validate] [--json]",
                     asJson);
             if (!File.Exists(batchFile))
                 return Usage($"The --intents file '{batchFile}' does not exist.", asJson);
             result = RenderProposal(ProposalCommands.ComposeBatch(new ComposeBatchRequest(
                 batchProject, CliProductVersion(), batchDraft, File.ReadAllText(batchFile),
-                Path.GetDirectoryName(Path.GetFullPath(batchFile)))));
+                Path.GetDirectoryName(Path.GetFullPath(batchFile)), flags.ContainsKey("validate"))));
             break;
 
         case "compose":
@@ -1963,6 +1964,31 @@ try
             break;
         }
 
+        case "inventory":
+        {
+            if (positionals.Count != 0 || !flags.TryGetValue("project", out var inventoryProject) ||
+                flags.Keys.Any(flag => flag is not ("project" or "kind" or "limit" or "cursor" or "json" or "autonomous")) ||
+                flags.TryGetValue("kind", out var inventoryKind) && inventoryKind == "true")
+                return Usage(UsageLineFor("inventory"), asJson);
+            int? inventoryLimit = null;
+            string? inventoryCursor = null;
+            if (flags.TryGetValue("limit", out var inventoryLimitText))
+            {
+                if (!int.TryParse(inventoryLimitText, NumberStyles.None, CultureInfo.InvariantCulture, out var inventoryLimitNumber) || inventoryLimitNumber < 1)
+                    return PagingUsage(PagingFlags.LimitMessage);
+                inventoryLimit = inventoryLimitNumber;
+            }
+            if (flags.TryGetValue("cursor", out var inventoryCursorText))
+            {
+                if (inventoryCursorText == "true" || !ResultPaging.TryOffset(inventoryCursorText, out _))
+                    return PagingUsage(PagingFlags.CursorMessage);
+                inventoryCursor = inventoryCursorText;
+            }
+            result = RenderCommand(InventoryQuery.Query(new InventoryRequest(inventoryProject,
+                flags.GetValueOrDefault("kind"), inventoryLimit, inventoryCursor)));
+            break;
+        }
+
         case "workset":
         {
             if (positionals is not ["build"] || !flags.TryGetValue("project", out var worksetProject) ||
@@ -3163,6 +3189,14 @@ try
                 }
                 break;
             }
+            if (positionals.Count == 1 && positionals[0] == "progress")
+            {
+                if (flags.Keys.Any(name => name is not ("project" or "json")) ||
+                    !flags.TryGetValue("project", out var grammarProgressProject))
+                    return Usage(UsageLineFor("grammar progress"), asJson);
+                result = RenderCommand(GrammarProgressCommand.Run(new GrammarProgressRequest(grammarProgressProject)));
+                break;
+            }
             if (positionals.Count != 1 || positionals[0] != "check" ||
                 !flags.TryGetValue("project", out var grammarProject))
                 return Usage(UsageLineFor("grammar check"), asJson);
@@ -4214,7 +4248,7 @@ static (Dictionary<string, string> Flags, List<string> Positionals, IReadOnlyLis
         if (token.StartsWith("--", StringComparison.Ordinal))
         {
             var name = token[2..];
-            if (name is "latest" or "wait-terminal" or "word-results" or "refresh-report" or "trace" or "md" or "apply" or "bulk" or "effects" or "no-background" or "no-base-sample" or "touched" or "no-touched" or "siblings" or "no-siblings" or "verbose" or "replace" or "skip-refused" or "current" or "tokens" or "strict" or "fold-case" or "split-hyphens" or "thorough" or "no-wait" or "with-counts" or "no-run" or "build")
+            if (name is "latest" or "wait-terminal" or "word-results" or "refresh-report" or "trace" or "md" or "apply" or "bulk" or "effects" or "no-background" or "no-base-sample" or "touched" or "no-touched" or "siblings" or "no-siblings" or "verbose" or "replace" or "skip-refused" or "current" or "tokens" or "strict" or "fold-case" or "split-hyphens" or "thorough" or "no-wait" or "with-counts" or "no-run" or "build" or "validate")
             {
                 flags[name] = "true";
                 continue;

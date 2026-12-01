@@ -1,0 +1,248 @@
+using System.Globalization;
+using System.Text.Json;
+using SIL.Motif.Commands.Queries;
+using SIL.Motif.Commands.Review;
+using SIL.Motif.Contract.Assess;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Projects;
+using SIL.Motif.Contract.Requests;
+using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host.Assess;
+using SIL.Motif.Host.Store;
+using SIL.Motif.Worker.Baselines;
+using SIL.Motif.Worker.Store;
+
+namespace SIL.Motif.Commands.Grammar;
+
+/// <summary>
+/// <c>grammar progress</c>: where the grammar of a project stands, as one row per measure, each stating its definition, its
+/// source and the grammar and age of the data it reads. It reads the stored corpus parse, the declared gold and negative sets,
+/// the Trial and Apply records and the lexicon, and writes nothing and runs no parser. A measure whose source is missing is
+/// unavailable with the reason, and one measured before the project was last saved says it is stale and how old.
+/// </summary>
+/// <remarks>
+/// The measures are the ordered <c>Rows</c> of <see cref="Run(GrammarProgressRequest, DateTimeOffset, Func{ProjectLocator, BaselineRecord?, long, StructureDebt}?)"/>;
+/// a measure added later, such as a may-parse screen over the whole corpus, is one more row there and changes no shape.
+/// </remarks>
+public static class GrammarProgressCommand
+{
+    /// <summary>How many applied Proposals the process measures look back over.</summary>
+    internal const int LastApplied = 10;
+
+    private static readonly JsonSerializerOptions ValueOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+
+    /// <summary>Reads the progress measures of the project.</summary>
+    public static CommandOutcome<GrammarProgressResponse> Run(GrammarProgressRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return Run(request, DateTimeOffset.UtcNow, null);
+    }
+
+    internal static CommandOutcome<GrammarProgressResponse> Run(GrammarProgressRequest request, DateTimeOffset now,
+        Func<ProjectLocator, BaselineRecord?, long, StructureDebt>? structureSource)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return ProjectStoreCommand.ReadExisting(request.ProjectPath,
+            CommandOutcome<GrammarProgressResponse>.Refused(BaselineMissingRefusal.ForProject(request.ProjectPath)),
+            (database, project) =>
+            {
+                var current = CurrentEvidenceQuery.ReadCurrentEvidence(database, project, includeResolvedReadings: false,
+                    includeWordContext: false);
+                if (!current.Succeeded) return CommandOutcome<GrammarProgressResponse>.Refused(current.Refusal!);
+                var evidence = current.Value!;
+                var rows = new List<GrammarProgressMeasure>();
+                rows.AddRange(ParseMeasures(database, project, evidence, now));
+                rows.Add(StructureDebtRow(project, evidence, now, structureSource));
+                rows.AddRange(ProcessMeasures(database, project, now));
+                return CommandOutcome<GrammarProgressResponse>.Success(new GrammarProgressResponse(
+                    GrammarProgressSchema.Id, evidence.ProjectName, rows));
+            });
+    }
+
+    private static JsonElement? Json(object value) => JsonSerializer.SerializeToElement(value, ValueOptions);
+
+    private static GrammarProgressMeasure Row(string id, string name, string definition, string source, GrammarProgressAsOf asOf,
+        MeasureResult result, string status, string? staleReason) => result.Value is null
+        ? new GrammarProgressMeasure(id, name, GrammarProgressStatus.Unavailable, null, definition, source, asOf, result.Unavailable)
+        : new GrammarProgressMeasure(id, name, status, Json(result.Value), definition, source, asOf,
+            status == GrammarProgressStatus.Stale ? staleReason : null);
+
+    private static long Age(DateTimeOffset now, DateTimeOffset then) => Math.Max(0, (long)(now - then).TotalSeconds);
+
+    private const string GateSetsNow =
+        " The gate word sets are read as declared now, while the parse was measured earlier, so the two may not describe the same sets.";
+
+    private const string ParseSource = "The stored corpus parse: the Assessment recorded for the current Baseline over the default Selection";
+
+    private static IEnumerable<GrammarProgressMeasure> ParseMeasures(MotifDatabase database, ProjectLocator project,
+        CurrentEvidenceSnapshot evidence, DateTimeOffset now)
+    {
+        var assessment = evidence.MatchingAssessment;
+        var token = evidence.Baseline?.Token;
+        var measured = assessment is null ? (DateTimeOffset?)null
+            : DateTimeOffset.Parse(assessment.SavedUtc, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
+        var asOf = new GrammarProgressAsOf(assessment is null ? "no stored parse" : $"stored parse {assessment.AssessmentId}",
+            assessment?.GrammarSourceSha256, token?.BundleDigest, token?.SemanticSnapshotDigest, measured, measured is { } at ? Age(now, at) : null);
+        var stale = evidence.Freshness == EvidenceFreshness.Stale;
+        var status = stale ? GrammarProgressStatus.Stale : GrammarProgressStatus.Current;
+        var staleReason = stale
+            ? $"The project was saved after the Baseline this parse read, so it describes the grammar as it stood {FormatAge(asOf.AgeSeconds)} ago. " +
+              "Capture a new Baseline and assess to measure the grammar now."
+            : null;
+
+        string? missing = evidence.Baseline is null
+            ? "The project has no Baseline. Run: motif baseline capture --project <fwdata>, then assess."
+            : evidence.Selection is null
+                ? "The project has no default Selection. Choose Texts, then assess."
+                : assessment is null
+                    ? "No stored parse matches the current Baseline and default Selection. Run: motif assess --project <fwdata>."
+                    : null;
+
+        StoredParse? parse = null;
+        if (missing is null)
+        {
+            var words = evidence.Selection!.Selection.Words;
+            var tokens = evidence.Selection.RankCounts;
+            var limits = ReadLimits(assessment!);
+            parse = new StoredParse(evidence.Selection.Selection.Name, evidence.Selection.Selection.Sha256, words,
+                tokens.Count == 0 ? null : tokens, evidence.EffectiveWords.Where(word => word.LowercaseOf is null)
+                    .GroupBy(word => word.Word, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.Last(), StringComparer.Ordinal),
+                limits.Time, limits.Work);
+        }
+
+        var grammar = assessment?.GrammarSourceSha256 ?? "";
+        IReadOnlyList<GateWords> sets = [];
+        string? gateProblem = null;
+        if (parse is not null)
+        {
+            var (resolved, problem) = TrialCoverage.Resolve(database, project);
+            sets = [.. resolved.Select(set => new GateWords(set.Id, set.Role, set.Words))];
+            gateProblem = problem;
+        }
+
+        MeasureResult Of(Func<StoredParse, MeasureResult> measure) => parse is null ? MeasureResult.None(missing!) : measure(parse);
+        GrammarProgressMeasure Make(string id, string name, string definition, string source, Func<StoredParse, MeasureResult> measure,
+            bool readsGateSets = false) =>
+            Row(id, name, definition, source, asOf, Of(measure), status,
+                readsGateSets && staleReason is not null ? staleReason + GateSetsNow : staleReason);
+
+        yield return Make("1", "Token coverage",
+            "Corpus tokens whose word type the grammar parsed, over tokens of types whose search completed.",
+            ParseSource + "; tokens are the Selection's place counts.", p => GrammarProgressMeasures.TokenCoverage(p, grammar));
+        yield return Make("2", "Type coverage",
+            "Word types the grammar parsed, over word types whose search completed (GrammarCoverageFigure).",
+            ParseSource + ".", p => GrammarProgressMeasures.TypeCoverage(p, grammar));
+        yield return Make("3", "Coverage per frequency band",
+            "Type and token coverage within words that occur 1, 2-4, 5-19, 20-99 and 100 or more times.",
+            ParseSource + "; places are the Selection's place counts.", p => GrammarProgressMeasures.BandCoverage(p, grammar));
+        yield return Make("7a", "Gold acceptance",
+            "Declared gold words (reference and regression review word sets) that the stored parse parses, over those it measured.",
+            ParseSource + ", and the project's declared gate word sets.", p => GrammarProgressMeasures.GoldAcceptance(p, sets, gateProblem), readsGateSets: true);
+        yield return Make("7b", "Approved readings matched on the top 500",
+            "Among the 500 most used words, those with an approved reading whose parse is exactly the approved readings, over those with one.",
+            ParseSource + "; the project's approvals as recorded with each stored word.", GrammarProgressMeasures.ApprovedStrictShare);
+        yield return Make("8", "Negatives accepted",
+            "Declared negative words (negative review word sets) that the stored parse parses, which it should not.",
+            ParseSource + ", and the project's declared gate word sets.", p => GrammarProgressMeasures.NegativesAccepted(p, sets, gateProblem), readsGateSets: true);
+        yield return Make("9", "Doubled share",
+            "Parsed word types with two or more readings, over parsed word types, split into homographs and junk where approvals tell them apart.",
+            ParseSource + "; each word's readings and their grades.", GrammarProgressMeasures.DoubledShare);
+        yield return Make("11a", "Parser work, 95th percentile",
+            "The 95th percentile of PanGloss parser work over word types whose stored row recorded it.",
+            ParseSource + "; parser work per word.", GrammarProgressMeasures.WorkP95);
+        yield return Make("11b", "Words at the work cap",
+            "Word types whose search stopped at the per-word parser work limit.",
+            ParseSource + "; the outcome of each word.", GrammarProgressMeasures.WordsAtWorkCap);
+    }
+
+    private static (long? Time, long? Work) ReadLimits(AssessmentRecord assessment)
+    {
+        try
+        {
+            var scope = ScopeCodec.ReadTrial(assessment.ScopeJson, "grammar progress");
+            return (scope.PerWordLimit is { } limit ? (long)limit.TotalMilliseconds : null, scope.PerWordParserWorkLimit?.Work);
+        }
+        catch (Exception exception) when (exception is ReportRefusalException or JsonException or InvalidOperationException)
+        {
+            return (null, null);
+        }
+    }
+
+    private static string FormatAge(long? seconds) => seconds is not { } total ? "an unknown time"
+        : total >= 86_400 ? $"{total / 86_400} days" : total >= 3_600 ? $"{total / 3_600} hours" : $"{total / 60} minutes";
+
+    private static GrammarProgressMeasure StructureDebtRow(ProjectLocator project, CurrentEvidenceSnapshot evidence, DateTimeOffset now,
+        Func<ProjectLocator, BaselineRecord?, long, StructureDebt>? structureSource)
+    {
+        const string definition = "Ad hoc prohibitions, duplicate analyses (MSAs) within an entry, alternate forms listed per entry, and stems with no inflection class where an affix is restricted by class.";
+        const string source = "The lexicon and morphological data of the project, read through LibLCM from the saved project.";
+        DateTimeOffset? saved = evidence.LastFieldWorksSaveUtc;
+        var asOf = new GrammarProgressAsOf("the saved project", null, null, null, saved, saved is { } at ? Age(now, at) : null);
+        try
+        {
+            var ticks = File.GetLastWriteTimeUtc(project.FullFwDataPath).Ticks;
+            var debt = structureSource is not null ? structureSource(project, evidence.Baseline, ticks)
+                : ProjectReadCache.ReadCurrent(project, evidence.Baseline, ticks, (cache, _) => GrammarStructureDebtReader.Read(cache));
+            return Row("10", "Structure debt", definition, source, asOf, MeasureResult.Of(debt), GrammarProgressStatus.Current, null);
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException
+            or UnauthorizedAccessException or ProjectSavingException or ProjectBaselineBusyException
+            or SIL.LCModel.LcmFileLockedException or SIL.Motif.Projection.ProjectWritingSystemsUnavailableException)
+        {
+            return Row("10", "Structure debt", definition, source, asOf,
+                MeasureResult.None("The saved project could not be read: " + exception.Message), GrammarProgressStatus.Current, null);
+        }
+    }
+
+    private sealed record LaunchValue(int Applied, int WithLaunch, double? MedianSeconds, double? MedianHours, string Basis);
+
+    private static IEnumerable<GrammarProgressMeasure> ProcessMeasures(MotifDatabase database, ProjectLocator project, DateTimeOffset now)
+    {
+        const string source = "The project store's Apply records (AppliedIndex) and Trial jobs.";
+        var applied = new List<(string Proposal, DateTimeOffset At)>();
+        using (var connection = database.OpenConnection())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT ProposalId, AppliedUtc FROM AppliedIndex ORDER BY AppliedUtc DESC, ProposalId DESC LIMIT $n;";
+            command.Parameters.AddWithValue("$n", LastApplied);
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+                applied.Add((reader.GetString(0), DateTimeOffset.Parse(reader.GetString(1), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind)));
+        }
+        var newest = applied.Count == 0 ? (DateTimeOffset?)null : applied.Max(item => item.At);
+        var asOf = new GrammarProgressAsOf("Apply records and Trial jobs", null, null, null, newest, newest is { } at ? Age(now, at) : null);
+
+        yield return Row("12", "Words gained per applied Proposal",
+            "The median, over the last 10 applied Proposals, of the words that parsed after and not before.",
+            source, asOf,
+            MeasureResult.None("Not recorded. A Trial keeps the words it measured and the ids of its Assessments, not the words it gained; the gain is derived " +
+                "by reading each Trial's Reading delta, and a working-set Trial measures a sample, not the corpus, so no per-Proposal corpus gain can be read from the records."),
+            GrammarProgressStatus.Current, null);
+
+        var launches = new List<double>();
+        foreach (var (proposal, appliedAt) in applied)
+        {
+            var jobs = Trials.JobsFor(database, project, CanonicalId.Parse(proposal));
+            var first = jobs.Select(job => DateTimeOffset.Parse(job.CreatedUtc, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind))
+                .Where(created => created <= appliedAt).OrderBy(created => created).Cast<DateTimeOffset?>().FirstOrDefault();
+            if (first is { } launched) launches.Add((appliedAt - launched).TotalSeconds);
+        }
+        var result = applied.Count == 0 ? MeasureResult.None("No Proposal has been applied in this project.")
+            : launches.Count == 0 ? MeasureResult.None($"None of the last {applied.Count} applied Proposals has a Trial job on record to count from; " +
+                "the Trial evidence of older applied Proposals is evicted from the store.")
+            : MeasureResult.Of(Median(applied.Count, launches));
+        yield return Row("13", "Launch to applied",
+            "The median time, over the last 10 applied Proposals that still have a Trial job, from its first Trial job to the Apply.",
+            source, asOf, result, GrammarProgressStatus.Current, null);
+    }
+
+    private static LaunchValue Median(int applied, List<double> seconds)
+    {
+        seconds.Sort();
+        var mid = seconds.Count / 2;
+        var median = seconds.Count % 2 == 1 ? seconds[mid] : (seconds[mid - 1] + seconds[mid]) / 2;
+        return new LaunchValue(applied, seconds.Count, Math.Round(median, 1), Math.Round(median / 3600, 2),
+            "From the first Trial job created for the Proposal to its Apply. Waits on locks are inside the span, not separated.");
+    }
+}

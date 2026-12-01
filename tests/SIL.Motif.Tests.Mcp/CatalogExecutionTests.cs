@@ -87,9 +87,9 @@ public sealed class CatalogExecutionTests
         foreach (var name in new[] { "wordform dispose", "wordform dispose --from-file", "wordform undispose" })
         {
             var writer = CommandCatalog.All.Single(item => item.Name == name);
-            Assert.Equal(AgentClass.HumanOnly, writer.Agent);
-            Assert.False(writer.IsAgentTool);
-            Assert.DoesNotContain(AgentTools.All, tool => tool.Requests.Contains(writer.RequestType));
+            Assert.Equal(AgentClass.Draft, writer.Agent);
+            Assert.True(writer.IsAgentTool);
+            Assert.Contains(AgentTools.All, tool => tool.Requests.Contains(writer.RequestType));
         }
     }
 

@@ -357,9 +357,23 @@ public static class HelpCommand
         output.WriteLine("A query block's saved table (a caption and at most ten rows, shown in FieldWorks) is written only by 'guide refresh-tables [<GDR-n>]'; 'guide edit' keeps it as it is.");
         output.WriteLine("When the Draft already holds an edit of a section, start from 'guide show <GDR-n> --as-of <name> --format fw-md'.");
         output.WriteLine();
+        output.WriteLine("Guide verbs, one example each (every one takes --project <fwdata>; 'guide list' and 'guide check' are reads):");
+        output.WriteLine("  guide list                                   the sections in the Baseline");
+        output.WriteLine("  guide check                                  what is out of step with the grammar");
+        output.WriteLine("  guide show GDR-4 --format fw-md              one section as FieldWorks Markdown; add --as-of <draft> to preview a Draft");
+        output.WriteLine("  guide add --title \"Verb endings\" --parent GDR-2 --from-file body.md");
+        output.WriteLine("  guide edit GDR-4 --from-file GDR-4.md --draft <name>");
+        output.WriteLine("  guide decide GDR-4 --choosing \"-ng\" --over \"-ngo\" --because \"only after vowels\"");
+        output.WriteLine("  guide move GDR-4 --parent GDR-2 --after GDR-1");
+        output.WriteLine("  guide refresh-tables GDR-4                   stage the saved tables of the query blocks");
+        output.WriteLine("Only guide show, add, edit, move and refresh-tables are MCP tools; guide list, check and decide are CLI only.");
+        output.WriteLine();
         output.WriteLine("Gate rule: Autonomous Apply needs a green Trial gate, except for a Proposal whose every operation edits a Grammar Guide");
-        output.WriteLine("section or the Note of a Text segment. Those change no grammar and no lexicon, so no word can be lost and the Trial is exempt.");
-        output.WriteLine("Add any other operation to the Proposal and the gate applies to all of it.");
+        output.WriteLine("section (add, move, edit, decide, refresh-tables, and the style a body needs) or the Note of a Text segment");
+        output.WriteLine("(compose-edit-text-notes). Those change no grammar and no lexicon, so no word can be lost. For such a Proposal Apply needs");
+        output.WriteLine("no Trial, no declared [gate] and no receipt, and still needs --message. Add any other operation, even a Guide section's");
+        output.WriteLine("abbreviation, and the gate applies to the whole Proposal: 'apply.trial-gate' or 'apply.gate-undeclared' on a Guide-only");
+        output.WriteLine("Proposal means it holds another operation, so read 'proposal show'.");
         output.WriteLine("Use 'motif help <command> --full' for one command.");
     }
 

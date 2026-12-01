@@ -89,8 +89,15 @@ internal static class RefusalMapper
             ["reason"] = refusal.Reason.ToString(),
             ["message"] = RefusalText.Bound(refusal.Message),
             ["facts"] = new JsonObject(RefusalText.Bound(refusal.Facts).Select(pair =>
-                new KeyValuePair<string, JsonNode?>(pair.Key, pair.Value))),
+                new KeyValuePair<string, JsonNode?>(pair.Key,
+                    RefusalText.JsonDetailKeys.Contains(pair.Key) && TryParseJson(pair.Value) is { } parsed ? parsed : pair.Value))),
             ["next"] = NextFor(refusal, exposed, callerArgs),
         }),
     };
+
+    private static JsonNode? TryParseJson(string text)
+    {
+        try { return JsonNode.Parse(text); }
+        catch (JsonException) { return null; }
+    }
 }
