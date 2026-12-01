@@ -262,6 +262,7 @@ public sealed class TrialExportCapture
             row.Outcome == "skipped" ? (TrialExportStatus.Skipped, "not-measured") :
             (TrialExportStatus.InvalidEvidence, "invalid-evidence");
         var causes = new List<TrialExportCause> { new(reason, ReviewCaseClassifier.InvalidDetails(morphology)) };
+        if (morphology is { InvalidShape: true }) causes.Add(new("invalid-shape", ["The parser could not segment the word with the phoneme inventory."]));
         if (morphology?.Refusal is { } refusal && refusal.Code != reason)
             causes.Add(new(refusal.Code, [refusal.Reason]));
         return new(row.Outcome, true, false, status, reason, causes, readings);
