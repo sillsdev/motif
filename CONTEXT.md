@@ -766,6 +766,12 @@ a Corpus Screen switched to cannot parse. They belong to the Proposal and leave 
 it added them to the Regression Selection.
 _Avoid_: sample, Trial sample
 
+**Loss cover**:
+The smallest set of a Trial's lost words that together carry every grammar object the Proposal lost, chosen by
+taking, at each step, the word that carries the most objects not yet carried (then the more frequent word). A Trial
+lists every lost word, highest value first, and states its loss cover as a suggestion for the Regression Selection.
+_Avoid_: coverage, full coverage (coverage means words that parse)
+
 **Corpus Screen**:
 A check of every wordform in the project's Texts for which may parse. The FST screen answers *may parse*, *cannot
 parse* or *undecided*, and never rejects a word that parses; the interim full parse is exact and answers *parses*,
