@@ -683,7 +683,9 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
         Assert.Equal(1000, items.GetArrayLength());
         Assert.Equal("1002", refused.Refusal.Facts["itemCount"]);
         Assert.Equal("2", refused.Refusal.Facts["itemsOmitted"]);
-        Assert.True(refused.Refusal.Message.Length < 1500, refused.Refusal.Message.Length.ToString());
+        Assert.Contains("1002 problems found", refused.Refusal.Message);
+        Assert.Contains("the first 3", refused.Refusal.Message);
+        Assert.DoesNotContain("Intent 3 (not-a-verb)", refused.Refusal.Message);
     }
 
     [Fact]
