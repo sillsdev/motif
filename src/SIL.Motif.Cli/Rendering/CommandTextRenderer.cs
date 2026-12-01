@@ -742,8 +742,6 @@ public static class CommandTextRenderer
                 $"{column.Unchanged:N0} unchanged, {column.NotMeasured:N0} not measured, {column.Incomplete:N0} incomplete; " +
                 $"approved: {column.ApprovedKept:N0} kept, {column.ApprovedLost:N0} lost\n");
         }
-        if (comparison.ApprovedSkippedOtherAgents > 0)
-            text.Append($"{comparison.ApprovedSkippedOtherAgents:N0} analyses approved only by another human agent are not counted as approved.\n");
         text.Append($"Approved analyses: {comparison.ApprovedTotal:N0}; {comparison.ApprovedUncounted:N0} counted in no column.\n");
         text.Append(comparison.Complete ? "Comparison complete" :
             "Comparison incomplete: " + string.Join(", ", comparison.Limitations.Select(RenderLimitation)));

@@ -9,9 +9,8 @@ namespace SIL.Motif.Contract.Responses;
 /// retained Trial before/after evidence of each Proposal; the approved counts compare the project's human-approved
 /// analyses with those same Trial readings. <c>Snapshot</c> is a digest of the exact Trial job IDs and the approved
 /// analyses' snapshot read, in column order; pass it back with a page.
-/// <c>ApprovedSkippedOtherAgents</c> counts analyses approved only by a human agent other than the default user agent;
-/// they are not counted as approved. <c>ApprovedTotal</c> is every approved analysis of the Baseline
-/// (<c>IWfiWordform.HumanApprovedAnalyses</c>); <c>ApprovedUncounted</c> is those no column can count, because the analysis
+/// <c>ApprovedTotal</c> is every analysis a human agent approves in the Baseline, the default user agent or another
+/// analyst; <c>ApprovedUncounted</c> is those no column can count, because the analysis
 /// has no Reading identity or no Trial measured its word on both sides.
 /// </summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
@@ -25,7 +24,6 @@ public sealed record ProposalComparison(
     [property: JsonRequired] int RowsTotal,
     [property: JsonRequired] bool Complete,
     [property: JsonRequired] IReadOnlyList<CompareLimitation> Limitations,
-    [property: JsonRequired] int ApprovedSkippedOtherAgents,
     [property: JsonRequired] int ApprovedTotal,
     [property: JsonRequired] int ApprovedUncounted)
 {
@@ -164,9 +162,6 @@ public sealed record CompareLimitation([property: JsonRequired] string Code, [pr
 
     /// <summary>Some Trials stopped early, so their gains and losses are partial.</summary>
     public const string IncompleteTrial = "incomplete-trial";
-
-    /// <summary>Some approved analyses were left out of the approved counts because only another human agent approved them.</summary>
-    public const string ApprovedOtherAgents = "approved-other-agents";
 
     /// <summary>Some approved analyses count in no column: they have no Reading identity, or no Trial measured their word.</summary>
     public const string ApprovedUncounted = "approved-uncounted";
