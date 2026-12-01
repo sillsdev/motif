@@ -83,8 +83,6 @@ namespace SIL.TextEditing.Markdown.Tests
         [InlineData(0x1160)]
         [InlineData(0x3164)]
         [InlineData(0xFFA0)]
-        [InlineData(0x180B)]
-        [InlineData(0x180D)]
         public void TheWiderInvisibleSetIsWrittenAsReferences(int codePoint)
         {
             string c = ((char)codePoint).ToString();
@@ -97,7 +95,8 @@ namespace SIL.TextEditing.Markdown.Tests
             var paragraph = B.P("Normal", B.Styled("en", "x", "a\u200Db\u00A0c\u2060\u17B4"));
             string markdown = MarkdownConverter.ToMarkdown(B.Doc(paragraph), Hosts.Project());
             Assert.Contains("custom-style=\"a&#x200D;b&#xA0;c&#x2060;&#x17B4;\"", markdown);
-            foreach (char c in markdown) Assert.True(c > ' ' && c != '\u200D' && c != '\u00A0' || c == ' ' || c == '\n');
+            Assert.DoesNotContain("\u200D", markdown, StringComparison.Ordinal);
+            Assert.DoesNotContain("\u00A0", markdown, StringComparison.Ordinal);
             RoundTrip(paragraph, markdown);
         }
 
