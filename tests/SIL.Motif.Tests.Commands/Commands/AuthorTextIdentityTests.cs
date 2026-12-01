@@ -137,7 +137,7 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
     }
 
     [Fact]
-    public void ARepeatNamesTheTextAsAlreadyAuthoredAndAnEditedTextIsRefusedNamingTheDifference()
+    public void ARepeatNamesTheTextAsAlreadyAuthored()
     {
         var (path, ws) = Prepare();
         const string draft = "held";
@@ -150,8 +150,47 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
         Assert.True(again.Succeeded, again.Refusal?.Message);
         var held = Assert.Single(again.Value!.RelatedObjects!);
         Assert.StartsWith("already authored: Held title ", held.Name, StringComparison.Ordinal);
+    }
 
-        var proposal = LoadProposal(path, draft);
+    [Fact]
+    public void ATextEditedInFieldWorksSinceIsRefusedNamingTheDifference() =>
+        AssertRefusedAfterEditing("notes differ", (cache, text) =>
+        {
+            var analysis = cache.DefaultAnalWs;
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                ((IStTxtPara)text.ContentsOA!.ParagraphsOS[0]).SegmentsOS[0].NotesOS[0].Content
+                    .set_String(analysis, TsStringUtils.MakeString("changed", analysis)));
+        });
+
+    [Fact]
+    public void ANoteChangedInASecondWritingSystemIsRefused() =>
+        AssertRefusedAfterEditing("another writing system", (cache, text) =>
+        {
+            var vernacular = cache.DefaultVernWs;
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                ((IStTxtPara)text.ContentsOA!.ParagraphsOS[0]).SegmentsOS[0].NotesOS[0].Content
+                    .set_String(vernacular, TsStringUtils.MakeString("extra", vernacular)));
+        });
+
+    [Fact]
+    public void ASegmentSplitInFieldWorksIsRefused() =>
+        AssertRefusedAfterEditing("segments", (cache, text) =>
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var paragraph = (IStTxtPara)text.ContentsOA!.ParagraphsOS[0];
+                var extra = cache.ServiceLocator.GetInstance<ISegmentFactory>().Create();
+                paragraph.SegmentsOS.Add(extra);
+            }));
+
+    // Authors and applies a Text, lets the test change it as FieldWorks could, then composes the same intent again.
+    private void AssertRefusedAfterEditing(string expected, Action<LcmCache, IText> edit)
+    {
+        var (path, ws) = Prepare();
+        Assert.True(ProposalCommands.New(new(path, Version, "held", "Synthetic held")).Succeeded);
+        var intent = Text(ws, "Held title", "novaform kitu", "a note");
+        Assert.True(Compose(path, "held", TextVerb, intent).Succeeded);
+        var proposal = LoadProposal(path, "held");
+        var id = proposal.Operations.Single(operation => operation.Kind == LangProjectTextsOperationKinds.Create).EntityId!.Value;
         using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
         {
             using (var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCache(path), "held"))
@@ -159,12 +198,7 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
                 var dry = ProposalDryRunner.Run(scratch, proposal);
                 ProposalApplier.Apply(cache, proposal, dry.Anchor, "tester");
             }
-            var stored = (IText)cache.ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(
-                SIL.Motif.Contract.Ids.CanonicalId.Parse(held.Id).ToGuid());
-            var analysis = cache.DefaultAnalWs;
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-                ((IStTxtPara)stored.ContentsOA!.ParagraphsOS[0]).SegmentsOS[0].NotesOS[0].Content
-                    .set_String(analysis, TsStringUtils.MakeString("changed", analysis)));
+            edit(cache, (IText)cache.ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(id.ToGuid()));
             new FwDataProjectLoader().Save(cache);
         }
 
@@ -172,7 +206,7 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
         var refused = ProposalCommands.ComposeAuthorText(new(path, Version, "later", JsonSerializer.Serialize(intent)));
         Assert.False(refused.Succeeded);
         Assert.Contains("Held title", refused.Refusal!.Message, StringComparison.Ordinal);
-        Assert.Contains("notes differ", refused.Refusal.Message, StringComparison.Ordinal);
+        Assert.Contains(expected, refused.Refusal.Message, StringComparison.Ordinal);
     }
 
     [Fact]
