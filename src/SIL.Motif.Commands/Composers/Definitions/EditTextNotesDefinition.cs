@@ -1,6 +1,8 @@
 using System.Text.Json;
+using SIL.LCModel;
 using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Runner.Composers;
 
 namespace SIL.Motif.Commands;
@@ -31,4 +33,9 @@ internal sealed class EditTextNotesDefinition : ComposerDefinition<EditTextNotes
     /// <inheritdoc />
     public override IReadOnlyList<OperationEnvelope> Lower(ComposeContext context, EditTextNotesIntent intent) =>
         EditTextNotesComposer.Build(context.Cache, intent, context.MintId);
+
+    /// <inheritdoc />
+    public override IReadOnlyList<ComposedRelatedObject>? RelatedObjects(LcmCache cache, EditTextNotesIntent intent) =>
+        intent.NormalizedEdits == 0 ? null : [new(EditTextNotesComposer.NormalizedKind, "nfd",
+            $"Normalized {intent.NormalizedEdits} of {intent.Edits.Count} edit(s) to NFD (canonical equivalence); the Notes are stored as NFD.")];
 }

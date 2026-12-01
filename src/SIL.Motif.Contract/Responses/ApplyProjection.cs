@@ -35,6 +35,13 @@ public sealed record ApplyProjection(
     [JsonPropertyName("waivedLosses"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? WaivedLosses { get; init; }
 
+    /// <summary>
+    /// The declared sets an Autonomous Apply used, read from the gate Trial's saved report and never from Apply's own flags;
+    /// absent when the Trial declared none.
+    /// </summary>
+    [JsonPropertyName("declaredSets"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DeclaredSetsEcho? DeclaredSets { get; init; }
+
     /// <summary>Whether the applied grammar is the grammar the Trial measured; absent when the Apply had no Trial after-evidence.</summary>
     [JsonPropertyName("parity"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public GrammarParityReport? Parity { get; init; }
@@ -91,3 +98,12 @@ public sealed record GrammarParityReport(
     /// <summary>The most differing objects listed.</summary>
     public const int ObjectLimit = 20;
 }
+
+/// <summary>The declared sets an Apply used, as recorded on the gate Trial, with a digest over them.</summary>
+/// <param name="ReportId">The saved Trial report whose gate was judged.</param>
+/// <param name="ReportDigest">That report's digest.</param>
+/// <param name="ExpectedLosses">The words declared as intended losses.</param>
+/// <param name="GoldDoubled">The gold words declared as allowed to gain a Reading, each as the word, a tab and the reason.</param>
+/// <param name="Digest">A digest of the report digest and both sets; the same value is saved in the Receipt.</param>
+public sealed record DeclaredSetsEcho(string ReportId, string ReportDigest, IReadOnlyList<string> ExpectedLosses,
+    IReadOnlyList<string> GoldDoubled, string Digest);

@@ -1427,6 +1427,30 @@ public sealed class TrialReviewArgvTests
         Assert.Contains("--expect-loss needs --wait", error.ToString() + output.ToString());
     }
 
+    [Theory]
+    [InlineData("--expect-loss")]
+    [InlineData("--expect-gold-doubled")]
+    [InlineData("--expect-gold-lost")]
+    [InlineData("--expect-retired")]
+    [InlineData("--expect-added")]
+    [InlineData("--max-doubled")]
+    [InlineData("--max-doubled-frac")]
+    public void ApplyRefusesARemovedDeclaredSetFlagAndNamesTheTrialReplacement(string flag)
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var exitCode = SIL.Motif.Cli.Program.Run(
+            ["apply", "proposal", "--project", "absent.fwdata", flag, "expected.txt", "--autonomous", "--message", "x"], output, error,
+            new Dictionary<string, string?>(StringComparer.Ordinal), static (_, _) => { });
+
+        var text = error.ToString() + output.ToString();
+        Assert.Equal(1, exitCode);
+        Assert.Contains($"apply takes no {flag}", text);
+        Assert.Contains("Declare on the Trial", text);
+        Assert.Contains("proposal trial", text);
+        Assert.Contains("--refresh-report --expect-loss", text);
+    }
+
     [Fact]
     public void AListedExpectedLossIsReportedAndDoesNotFailTheGate()
     {

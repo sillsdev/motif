@@ -241,7 +241,9 @@ public static class ProposalCommandRenderer
         {
             foreach (var direction in related.Where(item => item.Kind == DerivationDirection.Kind))
                 sb.AppendLine($"Derivation: {direction.Name}");
-            var others = related.Where(item => item.Kind != DerivationDirection.Kind).ToArray();
+            foreach (var normalized in related.Where(item => item.Kind == EditTextNotesComposer.NormalizedKind))
+                sb.AppendLine(normalized.Name);
+            var others = related.Where(item => item.Kind != DerivationDirection.Kind && item.Kind != EditTextNotesComposer.NormalizedKind).ToArray();
             if (others.Length > 0) sb.AppendLine("The changed slot is used by:");
             foreach (var item in others)
                 sb.AppendLine($"  {item.Kind}: {item.Name} ({item.Id})");

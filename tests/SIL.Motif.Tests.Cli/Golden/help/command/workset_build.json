@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "workset build",
+  "slug": "workset-build",
+  "title": "Build a hypothesis working set",
+  "description": "Builds the word list one hypothesis is tested on: its predicted forms, control swaps, siblings and a seeded sample of words that already parse, capped at 500 by default. It reads and never writes.",
+  "usage": [
+    "Usage: motif workset build --project \u003Cfwdata\u003E --hypothesis \u003CH-n\u003E [--max \u003C1-5000\u003E] [--sanity \u003C0-1000\u003E] [--seed \u003Cn\u003E] [--out \u003Cwords.tsv\u003E] [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/workset-build/"
+}

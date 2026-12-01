@@ -37,7 +37,7 @@ public static partial class RefusalCodes
     public const string QueryReadingsNeedsGrammar = "query.readings-needs-grammar";
     /// <summary>A readings query named an entry, and only a project's lexicon says which entry owns a morph's analysis.</summary>
     public const string QueryReadingsNeedsProject = "query.readings-needs-project";
-    /// <summary><c>only-via</c> or <c>--what-if-retire</c> named an id that no morph of the corpus parse and no entry of the project carries, so it would silently match nothing.</summary>
+    /// <summary><c>only-via</c> or <c>--what-if-retire</c> named an id that no morph of the corpus parse and no entry, analysis or allomorph of the project carries, so it would silently match nothing.</summary>
     public const string QueryRetireIdUnknown = "query.retire-id-unknown";
     /// <summary><c>realizes(M, possible)</c> or <c>generated</c> needs PanGloss to answer the effects or generate call and it could not.</summary>
     public const string QueryRealizesGrammarUnavailable = "query.realizes-grammar-unavailable";

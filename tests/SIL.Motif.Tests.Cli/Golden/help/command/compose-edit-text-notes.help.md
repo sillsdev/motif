@@ -7,7 +7,7 @@ motif compose-edit-text-notes --project language.fwdata --draft my-draft \
   --intent '{"edits":[{"text":"Tracking","word":"balay","note":"loan: Spanish"},{"text":"Tracking","segment":12,"note":"proper name"}]}'
 ```
 
-`segment` is the 1-based number of the segment counted across all paragraphs of the Text. `word` is a form in NFD; it must occur in exactly one segment of that Text, otherwise the edit is refused and names the segment numbers to choose from. Two edits for one segment are refused. Notes are written in `analysisWs` when given, otherwise in the project's default analysis writing system.
+`segment` is the 1-based number of the segment counted across all paragraphs of the Text. `word` is a form that must occur in exactly one segment of that Text, otherwise the edit is refused and names the segment numbers to choose from. Two edits for one segment are refused. `text`, `word` and the Note may be NFC or NFD; all are normalised to NFD, and the response reports how many edits were normalised. A value with a space at its start or end is refused, naming the start or end and the edit number or file line. Notes are written in `analysisWs` when given, otherwise in the project's default analysis writing system.
 
 For thousands of edits, use one intent with many edits, not one intent per edit; either put the intent in a file and give a tab-separated file, or use a single `compose-batch` entry whose intent holds all the edits. Thousands of separate intents are slow, because each one is composed on its own.
 
