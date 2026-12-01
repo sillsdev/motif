@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using SIL.Motif.Contract.Commands;
 
@@ -76,9 +77,43 @@ public sealed record FailureEnvelope
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Next { get; }
 
+    /// <summary>The refusal's facts. A value under a key in <see cref="RefusalText.JsonDetailKeys"/> is JSON text and is written as that JSON (an array), whole.</summary>
     [JsonPropertyOrder(5)]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonConverter(typeof(DetailConverter))]
     public IReadOnlyDictionary<string, string>? Detail { get; }
+
+    private sealed class DetailConverter : JsonConverter<IReadOnlyDictionary<string, string>>
+    {
+        public override IReadOnlyDictionary<string, string>? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            var result = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (reader.TokenType != JsonTokenType.StartObject) throw new JsonException("detail must be an object.");
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+            {
+                var key = reader.GetString()!;
+                reader.Read();
+                result[key] = reader.TokenType == JsonTokenType.String ? reader.GetString()! : JsonDocument.ParseValue(ref reader).RootElement.GetRawText();
+            }
+            return result;
+        }
+
+        public override void Write(Utf8JsonWriter writer, IReadOnlyDictionary<string, string> value, JsonSerializerOptions options)
+        {
+            writer.WriteStartObject();
+            foreach (var (key, text) in value)
+            {
+                writer.WritePropertyName(key);
+                if (RefusalText.JsonDetailKeys.Contains(key))
+                {
+                    using var document = JsonDocument.Parse(text);
+                    document.RootElement.WriteTo(writer);
+                }
+                else writer.WriteStringValue(text);
+            }
+            writer.WriteEndObject();
+        }
+    }
 
     /// <summary>Fatal grammar issues and raw parser output, retained for humans and machine readers.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

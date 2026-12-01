@@ -4,6 +4,9 @@ using SIL.LCModel;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Responses;
+using SIL.Motif.Runner.Execution;
 using SIL.Motif.Runner.Operations;
 
 namespace SIL.Motif.Runner.Composers;
@@ -16,7 +19,8 @@ namespace SIL.Motif.Runner.Composers;
 /// </summary>
 /// <param name="From">The language tag whose phoneme codes the environments are written in.</param>
 /// <param name="To">The language tag whose phoneme codes they become; it must be the default vernacular writing system.</param>
-public sealed record RewriteEnvironmentsIntent(string From, string To);
+/// <param name="Drop">Literal codes of <paramref name="From"/> deleted from every environment during the rewrite, for a code that has no phonemic segment.</param>
+public sealed record RewriteEnvironmentsIntent(string From, string To, IReadOnlyList<string>? Drop = null);
 
 /// <summary>What one environment would do.</summary>
 /// <param name="Environment">The environment.</param>
@@ -24,7 +28,8 @@ public sealed record RewriteEnvironmentsIntent(string From, string To);
 /// <param name="New">The rewritten string, or null when nothing is staged.</param>
 /// <param name="Outcome"><c>rewritten</c>, <c>unchanged</c> (no literal is in the old writing system) or <c>refused</c>.</param>
 /// <param name="Reason">Why it was refused: names the offending substring or phoneme.</param>
-public sealed record EnvironmentRewrite(CanonicalId Environment, string Old, string? New, string Outcome, string? Reason);
+/// <param name="Dropped">How many dropped codes were deleted from this environment.</param>
+public sealed record EnvironmentRewrite(CanonicalId Environment, string Old, string? New, string Outcome, string? Reason, int Dropped = 0);
 
 /// <summary>The environment rewrites, and the writes for those that change.</summary>
 /// <param name="Operations">One string write per rewritten environment.</param>
@@ -41,15 +46,28 @@ public sealed record RewriteEnvironmentsPlan(IReadOnlyList<OperationEnvelope> Op
 /// <summary>Parses the closed JSON intent of the environment rewrite.</summary>
 public static class RewriteEnvironmentsIntentParser
 {
-    /// <summary>Reads <c>from</c> and <c>to</c>.</summary>
+    /// <summary>Reads <c>from</c>, <c>to</c> and the optional <c>drop</c> list.</summary>
     public static RewriteEnvironmentsIntent Parse(JsonElement authored)
     {
-        SoundSystemIntentParsing.Object(authored, "RewriteEnvironments", "from", "to");
+        SoundSystemIntentParsing.Object(authored, "RewriteEnvironments", "from", "to", "drop");
         var from = VernacularWritingSystemPayload.Canonical(SoundSystemIntentParsing.Text(authored, "from"));
         var to = VernacularWritingSystemPayload.Canonical(SoundSystemIntentParsing.Text(authored, "to"));
         if (string.Equals(from, to, StringComparison.Ordinal))
             throw new ContractParseException("'RewriteEnvironments': 'from' and 'to' must be different writing systems.");
-        return new(from, to);
+        var drop = new List<string>();
+        if (authored.TryGetProperty("drop", out var listed))
+        {
+            if (listed.ValueKind != JsonValueKind.Array)
+                throw new ContractParseException("'RewriteEnvironments': 'drop' must be an array of literal codes.");
+            foreach (var item in listed.EnumerateArray())
+            {
+                var code = item.ValueKind == JsonValueKind.String ? item.GetString()!.Normalize(NormalizationForm.FormD).Trim() : "";
+                if (code.Length == 0 || code.Any(char.IsWhiteSpace) || code.IndexOfAny(['#', '[', ']', '_', '/']) >= 0)
+                    throw new ContractParseException("'RewriteEnvironments': each 'drop' entry must be one literal phoneme code, not empty and not notation.");
+                if (!drop.Contains(code)) drop.Add(code);
+            }
+        }
+        return new(from, to, drop);
     }
 }
 
@@ -95,6 +113,11 @@ public static class PhonemeEnvironmentSegmenter
     /// <summary>The first code of the phoneme in the writing system, or null.</summary>
     public static string? FirstCode(IPhPhoneme phoneme, int ws) =>
         phoneme.CodesOS.Select(code => Spelling(code, ws)).FirstOrDefault(code => code is not null);
+
+    /// <summary>Whether any phoneme has the spelling as a code in the writing system.</summary>
+    public static bool HasCode(LcmCache cache, int ws, string spelling) =>
+        SoundSystemAuthoring.FirstSet(cache).PhonemesOC.SelectMany(phoneme => phoneme.CodesOS)
+            .Any(code => string.Equals(Spelling(code, ws), spelling, StringComparison.Ordinal));
 
     private static string? Spelling(IPhCode code, int ws)
     {
@@ -166,6 +189,12 @@ public static class RewriteEnvironmentsComposer
     /// <summary>Refusal name: the target writing system is not the default vernacular one.</summary>
     public const string NotDefault = "environment-rewrite-not-default";
 
+    /// <summary>Refusal name: a code to drop is no phoneme's code in the old writing system.</summary>
+    public const string UnknownDrop = "environment-drop-unknown-code";
+
+    /// <summary>The refusal reason for an environment whose side would be left empty by the drop.</summary>
+    public const string EmptyContext = "dropping leaves an empty context";
+
     /// <summary>Plans the writes without changing the project.</summary>
     public static RewriteEnvironmentsPlan Plan(LcmCache cache, RewriteEnvironmentsIntent intent)
     {
@@ -179,6 +208,12 @@ public static class RewriteEnvironmentsComposer
             throw new InvalidOperationException(
                 $"{NotDefault}: '{intent.To}' is not the default vernacular writing system, and an environment string is stored in the " +
                 "default one; fill the phoneme codes, make it the default with compose-set-default-vernacular earlier in the same Draft (or Apply it), then rewrite.");
+        var drop = intent.Drop ?? [];
+        foreach (var code in drop)
+            if (!PhonemeEnvironmentSegmenter.HasCode(cache, oldWs, code))
+                throw new InvalidOperationException(
+                    $"{UnknownDrop}: '{code}' is not a code of any phoneme in '{intent.From}', so it cannot be dropped; " +
+                    "drop only a code a phoneme has there.");
         var index = PhonemeEnvironmentSegmenter.Index(cache, oldWs, newWs);
         var builder = new SoundSystemAuthoring.Builder(null,
             $"Rewrites the literal segments of each environment from the `{intent.From}` codes to the `{intent.To}` codes, " +
@@ -194,12 +229,31 @@ public static class RewriteEnvironmentsComposer
             var segmented = PhonemeEnvironmentSegmenter.Segment(cache, current, index);
             string? failure = segmented.Error is { } error ? $"'{current}' {error}" : null;
             var all = segmented.Left.Concat(segmented.Right).ToArray();
+            var dropped = 0;
+            if (failure is null && drop.Count > 0)
+            {
+                bool Dropped(PhonemeEnvironmentSegmenter.Piece piece) => piece.Kind == "phoneme" && drop.Contains(piece.Text);
+                var emptied = new List<string>();
+                IReadOnlyList<PhonemeEnvironmentSegmenter.Piece> Keep(IReadOnlyList<PhonemeEnvironmentSegmenter.Piece> side, string name)
+                {
+                    var kept = side.Where(piece => !Dropped(piece)).ToArray();
+                    dropped += side.Count - kept.Length;
+                    if (kept.Length < side.Count && !kept.Any(piece => piece.Kind is "phoneme" or "class" or "unmatched")) emptied.Add(name);
+                    return kept;
+                }
+                segmented = new(Keep(segmented.Left, "left"), Keep(segmented.Right, "right"), null);
+                var unmatched = all.FirstOrDefault(piece => piece.Kind == "unmatched");
+                all = segmented.Left.Concat(segmented.Right).Concat(unmatched is null ? [] : [unmatched]).ToArray();
+                if (emptied.Count > 0 && unmatched is null)
+                    failure = $"{EmptyContext}: the {string.Join(" and ", emptied)} side of '{current}' has nothing but boundaries left once " +
+                              string.Join(", ", drop.Select(code => $"'{code}'")) + " is dropped; no context is guessed";
+            }
             if (failure is null)
             {
                 var bad = all.FirstOrDefault(piece => piece.Kind == "unmatched");
                 if (bad is not null) failure = $"holds '{bad.Text}', which is not a code of any phoneme in '{intent.From}' or '{intent.To}', a [class] or '#' (optional parentheses and '+' cannot be rewritten)";
             }
-            if (failure is null && !all.Any(piece => piece is { Kind: "phoneme", IsOld: true }))
+            if (failure is null && dropped == 0 && !all.Any(piece => piece is { Kind: "phoneme", IsOld: true }))
             {
                 results.Add(new(id, current, null, "unchanged", null));
                 continue;
@@ -226,7 +280,7 @@ public static class RewriteEnvironmentsComposer
                         ws = cache.WritingSystemFactory.GetStrFromWs(newWs), text = pattern,
                         left = AuthorEnvironmentComposer.ContextPayload(left), right = AuthorEnvironmentComposer.ContextPayload(right),
                     });
-                    results.Add(new(id, current, pattern, "rewritten", null));
+                    results.Add(new(id, current, pattern, "rewritten", null, dropped));
                     continue;
                 }
                 catch (Exception exception) when (exception is InvalidOperationException or KeyNotFoundException)
@@ -234,7 +288,7 @@ public static class RewriteEnvironmentsComposer
                     failure = $"cannot be rewritten ({exception.Message})";
                 }
             }
-            results.Add(new(id, current, null, "refused", $"environment {id.Value} {failure}"));
+            results.Add(new(id, current, null, "refused", $"environment {id.Value} {failure}", dropped));
         }
         return new(builder.Operations, results);
     }
@@ -245,10 +299,15 @@ public static class RewriteEnvironmentsComposer
         var plan = Plan(cache, intent);
         var refused = plan.Refused.ToArray();
         if (refused.Length > 0)
-            throw new InvalidOperationException($"{Refused}: {refused.Length} environment(s) cannot be rewritten without guessing: " +
-                string.Join("; ", refused.Take(20).Select(item => item.Reason)) + (refused.Length > 20 ? "; ..." : "") + ". Nothing is staged.");
+            throw new EnvironmentRewriteRefusal(refused);
         return plan.Operations;
     }
+
+    /// <summary>The environments a drop changed, with the count of codes removed from each, for the compose response.</summary>
+    public static IReadOnlyList<ComposedRelatedObject> DropCounts(LcmCache cache, RewriteEnvironmentsIntent intent) =>
+        Plan(cache, intent).Environments.Where(item => item.Dropped > 0 && item.Outcome == "rewritten")
+            .Select(item => new ComposedRelatedObject("environment-drops", item.Environment.Value,
+                $"dropped {item.Dropped} code(s)", [item.Old, item.New!])).ToArray();
 
     private static List<EnvironmentContext> Contexts(IReadOnlyList<PhonemeEnvironmentSegmenter.Piece> pieces, IEnumerable<IPhNaturalClass> classes)
     {
@@ -268,4 +327,30 @@ public static class RewriteEnvironmentsComposer
             }
         return contexts;
     }
+}
+
+/// <summary>
+/// The refusal for environments that cannot be rewritten. The message names the count and the first few; the facts carry
+/// every environment (id, text, reason) as JSON under <c>environments</c>, which the failure envelope writes as <c>detail.environments[]</c>.
+/// </summary>
+public sealed class EnvironmentRewriteRefusal : ProposalRefusalException
+{
+    private const int Named = 3;
+
+    internal EnvironmentRewriteRefusal(IReadOnlyList<EnvironmentRewrite> refused)
+        : base("draft.invalid", FailureReason.Refused, Describe(refused), FactsOf(refused))
+    {
+    }
+
+    private static string Describe(IReadOnlyList<EnvironmentRewrite> refused) =>
+        $"{RewriteEnvironmentsComposer.Refused}: {refused.Count} environment(s) cannot be rewritten without guessing" +
+        (refused.Count > Named ? $"; the first {Named}: " : ": ") +
+        string.Join("; ", refused.Take(Named).Select(item => item.Reason)) +
+        (refused.Count > Named ? $"; every one of the {refused.Count} is in detail.environments" : "") + ". Nothing is staged.";
+
+    private static Dictionary<string, string> FactsOf(IReadOnlyList<EnvironmentRewrite> refused) => new(StringComparer.Ordinal)
+    {
+        ["environmentCount"] = refused.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        ["environments"] = JsonSerializer.Serialize(refused.Select(item => new { id = item.Environment.Value, text = item.Old, reason = item.Reason })),
+    };
 }
