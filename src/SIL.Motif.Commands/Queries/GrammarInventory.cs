@@ -52,7 +52,7 @@ internal sealed class GrammarInventory
             slotCount += slots;
             templateCount += category.AffixTemplatesOS.Count;
             templateRows.Add(new InventoryRow(Name(cache, category.Name, "unnamed part of speech"), null,
-                category.AffixTemplatesOS.Count, Id(category), $"{slots} slots"));
+                category.AffixTemplatesOS.Count, Id(category), $"{slots} slot(s)"));
         }
 
         var stems = StemsByClass(cache);
@@ -63,7 +63,7 @@ internal sealed class GrammarInventory
                 Name(cache, pair.category.Name, "unnamed part of speech"),
                 stems.GetValueOrDefault(pair.item.Guid), Id(pair.item), null))
             .OrderBy(row => row.Count).ThenBy(row => row.Group, StringComparer.Ordinal)
-            .ThenBy(row => row.Name, StringComparer.Ordinal).ToArray();
+            .ThenBy(row => row.Name, StringComparer.Ordinal).ThenBy(row => row.Id, StringComparer.Ordinal).ToArray();
 
         var number = 0;
         var prohibitions = (morphology?.AdhocCoProhibitionsOC ?? Enumerable.Empty<IMoAdhocProhib>())
@@ -128,7 +128,8 @@ internal sealed class GrammarInventory
             wholeWordRows.Length);
         var kinds = new Dictionary<string, IReadOnlyList<InventoryRow>>(StringComparer.Ordinal)
         {
-            [TemplatesKind] = templateRows.OrderByDescending(row => row.Count).ThenBy(row => row.Name, StringComparer.Ordinal).ToArray(),
+            [TemplatesKind] = templateRows.OrderByDescending(row => row.Count).ThenBy(row => row.Name, StringComparer.Ordinal)
+                .ThenBy(row => row.Id, StringComparer.Ordinal).ToArray(),
             [InflectionClassesKind] = classRows,
             [ProhibitionsKind] = prohibitionRows,
             [GlossesKind] = glossRows,

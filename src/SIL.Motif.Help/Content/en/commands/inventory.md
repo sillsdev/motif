@@ -1,6 +1,6 @@
 # Count the grammar
 
-Run `motif inventory --project <fwdata>` to count what the current Baseline's grammar holds, without scanning the project file. Every count is read from a FieldWorks object collection, the way `grammar check` reads its advisories, from Motif's saved copy of the project. The MCP tool `motif_inventory` takes `project`, `kind`, `limit` and `cursor`. It reads and never writes.
+Run `motif inventory --project <fwdata>` to count what the last captured Baseline's grammar holds, not a Draft or the live project, without scanning the project file. Every count is read from a FieldWorks object collection, the way `grammar check` reads its advisories, from Motif's saved copy of the project. The MCP tool `motif_inventory` takes `project`, `kind`, `limit` and `cursor`. It reads and never writes.
 
 The summary is counts only and stays under 2 KB however large the grammar is:
 
@@ -14,9 +14,9 @@ The summary is counts only and stays under 2 KB however large the grammar is:
 
 `--kind <name>` lists the rows behind one count, 25 rows by default and at most 200 with `--limit`; `--cursor` continues from the previous listing's `nextCursor`. The kinds are `templates` (one row per part of speech with its template count and slots), `inflection-classes` (stems per class, fewest first), `prohibitions` (members and whether a Guide section links it), `glosses` (glosses on more than one entry), `alternates` (listed stem alternates per environment) and `whole-word-environments` (allomorphs that use each). The summary lists each kind with its row total.
 
-The Baseline is the one `grammar check` reads. With no Baseline the command refuses with `baseline.missing`; an unknown kind refuses with `inventory.unknown-kind`.
+The response names the Baseline it counted (`baseline.digest` and `baseline.capturedUtc`); the Baseline is the one `grammar check` reads. With no Baseline the command refuses with `baseline.missing`; an unknown kind refuses with `inventory.unknown-kind`.
 
-`--json` returns `{counts, kinds: [{name, rows}], listing: {name, total, returned, nextCursor, rows: [{name, group, count, id, note}]}}`; `listing` is absent for the summary.
+`--json` returns `{counts, baseline: {digest, capturedUtc}, kinds: [{name, rows}], listing: {name, total, returned, nextCursor, rows: [{name, group, count, id, note}]}}`; `listing` is absent for the summary.
 
 ## Example
 

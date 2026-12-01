@@ -49,7 +49,8 @@ public static class InventoryQuery
                 var window = ResultPaging.Window(rows, offset, limit);
                 detail = new InventoryListing(kind, rows.Count, window.Count, ResultPaging.NextCursor(offset, window.Count, rows.Count), window);
             }
-            return CommandOutcome<InventoryResponse>.Success(new InventoryResponse(inventory.Counts, kinds, detail));
+            return CommandOutcome<InventoryResponse>.Success(new InventoryResponse(inventory.Counts,
+                new InventoryBaseline(baseline.Token.BundleDigest ?? "", baseline.PublishedUtc), kinds, detail));
         });
     }
 

@@ -13,7 +13,8 @@ internal static class InventoryText
         var c = inventory.Counts;
         void Line(string label, int value, string? note = null) =>
             text.Append(CultureInfo.InvariantCulture, $"  {label}: {value:N0}{(note is null ? "" : "  " + note)}\n");
-        text.Append("Grammar inventory (current Baseline)\n");
+        text.Append(CultureInfo.InvariantCulture,
+            $"Grammar inventory of the last captured Baseline {inventory.Baseline.Digest} ({inventory.Baseline.CapturedUtc:u})\n");
         Line("parts of speech", c.PartsOfSpeech);
         Line("templates", c.Templates, $"on {c.PartsOfSpeechWithTemplates:N0} parts of speech, {c.Slots:N0} slots");
         Line("inflection classes", c.InflectionClasses, $"{c.OneMemberInflectionClasses:N0} with one stem");

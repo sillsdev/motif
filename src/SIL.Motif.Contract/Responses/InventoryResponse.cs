@@ -6,14 +6,24 @@ namespace SIL.Motif.Contract.Responses;
 /// What the current Baseline's grammar holds. The summary is counts only and always present; a kind adds the rows behind
 /// one count, so the summary stays small however large the grammar is.
 /// </summary>
+/// <param name="Baseline">Which Baseline was counted: the last captured one, never a Draft.</param>
 /// <param name="Counts">Every count, each read from a FieldWorks object collection.</param>
 /// <param name="Kinds">The kinds a caller may ask for, each with its row total.</param>
 /// <param name="Listing">The rows of the kind asked for, or null for the summary.</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record InventoryResponse(
     [property: JsonRequired] InventoryCounts Counts,
+    [property: JsonRequired] InventoryBaseline Baseline,
     [property: JsonRequired] IReadOnlyList<InventoryKindSummary> Kinds,
     InventoryListing? Listing = null);
+
+/// <summary>The Baseline an inventory counted.</summary>
+/// <param name="Digest">The Baseline's bundle digest, which names it.</param>
+/// <param name="CapturedUtc">When the Baseline was captured.</param>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record InventoryBaseline(
+    [property: JsonRequired] string Digest,
+    [property: JsonRequired] DateTimeOffset CapturedUtc);
 
 /// <summary>The counts of one Baseline grammar. A name says what is counted; none carries project data.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]

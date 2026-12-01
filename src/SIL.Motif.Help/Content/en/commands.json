@@ -2391,7 +2391,7 @@
   },
   "inventory": {
     "title": "Count the grammar",
-    "description": "Counts what the current Baseline's grammar holds, read from FieldWorks' own objects: templates and slots, inflection classes and one-member classes, natural classes, phonological rules, features, ad hoc prohibitions and how many a Guide section links, entries per gloss, listed stem alternates per environment, and environments that spell a whole word. The summary is counts only and stays under 2 KB; --page lists the rows behind one count. It reads and never writes.",
+    "description": "Counts what the last captured Baseline's grammar holds (not a Draft), and names that Baseline, read from FieldWorks' own objects: templates and slots, inflection classes and one-member classes, natural classes, phonological rules, features, ad hoc prohibitions and how many a Guide section links, entries per gloss, listed stem alternates per environment, and environments that spell a whole word. The summary is counts only and stays under 2 KB; --page lists the rows behind one count. It reads and never writes.",
     "source": "Authored from the typed command contract."
   },
   "jobs assessments": {

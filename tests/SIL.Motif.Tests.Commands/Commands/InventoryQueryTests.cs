@@ -67,12 +67,16 @@ public sealed class InventoryQueryTests(PristineProjectFixture pristine) : IDisp
         paragraph.Contents = builder.GetString();
     }
 
-    private void Capture()
+    private void Capture(Action<LcmCache>? extra = null)
     {
         Directory.CreateDirectory(_root);
         using (var cache = pristine.NewScratch())
         {
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => Seed(cache));
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                Seed(cache);
+                extra?.Invoke(cache);
+            });
             new FwDataProjectLoader().Save(cache);
             _path = cache.ProjectId.Path;
         }
@@ -222,7 +226,7 @@ public sealed class InventoryQueryTests(PristineProjectFixture pristine) : IDisp
         InventoryListing Listing(string name) => InventoryQuery.Query(new InventoryRequest(_path, name)).Value!.Listing!;
 
         Assert.Equal([2, 1], Listing("templates").Rows.Select(row => row.Count));
-        Assert.Equal(["2 slots", "1 slots"], Listing("templates").Rows.Select(row => row.Note));
+        Assert.Equal(["2 slot(s)", "1 slot(s)"], Listing("templates").Rows.Select(row => row.Note));
         Assert.Equal([0, 1, 2], Listing("inflection-classes").Rows.Select(row => row.Count));
         Assert.Equal(["in a Guide section", "no Guide section", "no Guide section"],
             Listing("prohibitions").Rows.Select(row => row.Note).Order(StringComparer.Ordinal));
@@ -231,6 +235,45 @@ public sealed class InventoryQueryTests(PristineProjectFixture pristine) : IDisp
         Assert.Equal([2], Listing("alternates").Rows.Select(row => row.Count));
         Assert.Equal([0], Listing("whole-word-environments").Rows.Select(row => row.Count));
         Assert.Equal(["/ # k a _ #"], Listing("whole-word-environments").Rows.Select(row => row.Name));
+    }
+
+    [Fact]
+    public void TwoClassesWithOneNameAndGroupPageInIdOrderWhateverTheirEnumerationOrder()
+    {
+        Capture(cache =>
+        {
+            var noun = cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.OfType<IPartOfSpeech>().Single();
+            for (var index = 0; index < 3; index++)
+            {
+                var twin = cache.ServiceLocator.GetInstance<IMoInflClassFactory>().Create();
+                noun.InflectionClassesOC.Add(twin);
+                twin.Name.set_String(cache.DefaultAnalWs, "Twin");
+            }
+        });
+
+        var ids = new List<string>();
+        string? cursor = null;
+        do
+        {
+            var window = InventoryQuery.Query(new InventoryRequest(_path, "inflection-classes", Limit: 1, Cursor: cursor)).Value!.Listing!;
+            ids.AddRange(window.Rows.Where(row => row.Name == "Twin").Select(row => row.Id!));
+            cursor = window.NextCursor;
+        }
+        while (cursor is not null);
+
+        Assert.Equal(3, ids.Count);
+        Assert.Equal(ids.Order(StringComparer.Ordinal), ids);
+    }
+
+    [Fact]
+    public void TheSummaryNamesTheBaselineItCounted()
+    {
+        Capture();
+
+        var baseline = InventoryQuery.Query(new InventoryRequest(_path)).Value!.Baseline;
+
+        Assert.False(string.IsNullOrEmpty(baseline.Digest));
+        Assert.True(baseline.CapturedUtc > DateTimeOffset.UtcNow.AddHours(-1));
     }
 
     [Fact]
