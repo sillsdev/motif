@@ -32,6 +32,7 @@ There is no Advanced AI mode and no AI Handoff. They are removed with no aliases
 ## Grammar Guide
 
 - A Guide section can hold a `motif-query` block whose run line is a read-only `motif query corpus forms` line, shown as a table. A block can declare `expect:` with a number, a range or a bound, and `guide check` reports a count outside it as `guide.query-count-mismatch` (exit code 7). `guide check --build` builds the parse indexes the blocks need.
+- A `motif-query` block's `expect:` takes `none`, `exactly N`, `at least N` and `at most N` beside the symbol bounds, may end in `where <query predicate>` to count only the rows it keeps, and may repeat; each line is its own assertion, and a failing `where` lists up to five of the words it counted. A `none` or `at most` bound over an incomplete parse is reported as unverifiable.
 
 ## Trials
 

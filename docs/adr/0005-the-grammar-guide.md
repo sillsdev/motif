@@ -44,9 +44,10 @@ A section or Proposal may hold many queries, and one query may be shown several 
 A query is a fenced block tagged `motif-query`. Each line is `key: value`; the keys are `id` (unique in the section,
 lowercase letters, digits and hyphens), `title` (one plain-language line saying what the query groups), `run`
 (exactly one read-only `motif` command, without `--project`, which the renderer supplies), `columns` (optional,
-comma-separated result columns to show), `sort` (optional, a column, then `asc` or `desc`) and `expect` (optional, the
-count the query should answer with: `127`, a range `100..150` or a bound `>=1`; `guide check` reports a count outside it as
-`guide.query-count-mismatch`).
+comma-separated result columns to show), `sort` (optional, a column, then `asc` or `desc`) and `expect` (optional and repeatable, each line its own assertion: the
+count the query should answer with, as `none`, `127`, `exactly 127`, a range `100..150`, `at least 100`, `at most 5` or a symbol bound such as `>=1`, then
+optionally `where` and a query predicate that narrows the rows before they are counted; `guide check` reports a count outside it as
+`guide.query-count-mismatch`, and a `none` or `at most` bound that an incomplete parse cannot prove as `unverifiable`).
 
 ````text
 ```motif-query

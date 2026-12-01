@@ -124,6 +124,88 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
         finally { Directory.Delete(folder, true); }
     }
 
+    private static GdrQueryBlockSource ExpectingAll(params string[] expects)
+    {
+        var parsed = GuideQueryBlocks.Parse($"```motif-query\nid: q\ntitle: q\nrun: {Corpus}\n{string.Join("\n", expects.Select(e => "expect: " + e))}\n```");
+        return new GdrQueryBlockSource("GDR-1", "Forms", Assert.Single(parsed.Queries), parsed.Diagnostics);
+    }
+
+    private static IReadOnlyList<GdrSyncFinding> CheckWith(bool capped, params string[] expects)
+    {
+        var folder = Directory.CreateTempSubdirectory("gdr-check-where").FullName;
+        try
+        {
+            var recorded = RecordedIndex(folder, capped);
+            return GdrQueryBlockCheck.Check([ExpectingAll(expects)], Path.Combine(folder, "p.fwdata"), true, TimeSpan.FromSeconds(30), null,
+                (line, baseDirectory, token) => GuideEvidenceRunner.Evaluate(line, baseDirectory, null, token, recorded.Builder, recorded.CacheRoot)).Findings;
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    // The gdr7 cases (a-e): a block that could not say "at least N" or "none" passed while it undercounted.
+    [Fact]
+    public void GdrCaseA_AnAtLeastBoundFailsWhenTheCountFallsShortOfIt()
+    {
+        var finding = Assert.Single(CheckWith(false, "at least 100"));
+        Assert.Equal(GdrSyncCodes.QueryCountMismatch, finding.Code);
+        Assert.Contains("expected at least 100, found 2", finding.Message, StringComparison.Ordinal);
+        Assert.Empty(CheckWith(false, "at least 2"));
+    }
+
+    [Fact]
+    public void GdrCaseB_ANoneWhereNamesTheWordsThatBreakIt()
+    {
+        var finding = Assert.Single(CheckWith(false, "none where form ~ \"pa\""));
+        Assert.Equal(GdrSyncCodes.QueryCountMismatch, finding.Code);
+        Assert.Contains("expected none where form ~ \"pa\", found 1 (first 1: pair)", finding.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GdrCaseC_ANoneWhereThatNoRowBreaksPasses() => Assert.Empty(CheckWith(false, "none where form ~ \"zz\""));
+
+    [Fact]
+    public void GdrCaseD_ANoneOverAnIncompleteParseIsUnverifiableNeverAPass()
+    {
+        var finding = Assert.Single(CheckWith(true, "none where form ~ \"zz\""));
+        Assert.Equal(GdrSyncCodes.QueryCountMismatch, finding.Code);
+        Assert.Contains("unverifiable", finding.Message, StringComparison.Ordinal);
+        Assert.Contains("expected none where form ~ \"zz\"", finding.Message, StringComparison.Ordinal);
+        Assert.Empty(CheckWith(true, "at least 1", "at least 1 where form ~ \"so\""));
+    }
+
+    [Fact]
+    public void GdrCaseE_AWhereNamingAColumnTheAnswerLacksIsAnInvalidBlockFinding()
+    {
+        var finding = Assert.Single(CheckWith(false, "none where nosuchcolumn = 1"));
+        Assert.Equal(GdrSyncCodes.QueryBlockInvalid, finding.Code);
+        Assert.Contains("expect none where nosuchcolumn = 1", finding.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EveryExpectLineIsReportedOnItsOwnAndTheRunListsThemAll()
+    {
+        var findings = CheckWith(false, "at least 100", "none where form ~ \"pa\"", "exactly 2", "at least 1 where form ~ \"so\"");
+        Assert.Equal(2, findings.Count);
+        Assert.Contains("expected at least 100", findings[0].Message, StringComparison.Ordinal);
+        Assert.Contains("expected none where", findings[1].Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnIncompleteParseKeepsAnUpperBoundFailureWhenTheLowerBoundAlreadyBreaksIt()
+    {
+        var finding = Assert.Single(CheckWith(true, "none where form ~ \"pa\""));
+        Assert.Contains("found at least 1", finding.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("unverifiable", finding.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("none", true)]
+    [InlineData("at most 1", true)]
+    [InlineData("at most 2", false)]
+    [InlineData("exactly 2", false)]
+    public void WordBoundsFollowTheSameRulesAsTheSymbolBounds(string expect, bool mismatch) =>
+        Assert.Equal(mismatch ? 1 : 0, CheckWith(false, expect).Count);
+
     [Fact]
     public void ARefusedOrFailedBlockWithAnExpectedCountGivesItsOwnFindingAndNoMismatch()
     {
@@ -139,11 +221,11 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
     public void ABadExpectPassesThroughTheCheckAsAnInvalidBlockFindingAndTheBlockStillRuns()
     {
         var source = Expecting("many");
-        Assert.Null(source.Query!.Expect);
+        Assert.Empty(source.Query!.Expects);
         var result = GdrQueryBlockCheck.Check([source], "p.fwdata", false, TimeSpan.FromSeconds(5), null);
         var finding = Assert.Single(result.Findings);
         Assert.Equal(GdrSyncCodes.QueryBlockInvalid, finding.Code);
-        Assert.Contains("expect is a count", finding.Message, StringComparison.Ordinal);
+        Assert.Contains("expect is none, a count", finding.Message, StringComparison.Ordinal);
     }
 
     [Fact]

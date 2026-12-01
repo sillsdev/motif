@@ -24,9 +24,13 @@ public enum GuideShowKind
     List,
 }
 
-/// <summary>One <c>motif-query</c> block; <see cref="Expect"/> is null when the block declares no count.</summary>
+/// <summary>One <c>motif-query</c> block; <see cref="Expects"/> is empty when the block declares no expectation.</summary>
 public sealed record GuideQueryDefinition(string Id, string Title, string Run, IReadOnlyList<string> Columns, GuideSort? Sort,
-    GuideBlockSpan Span, GuideExpectedCount? Expect = null);
+    GuideBlockSpan Span, IReadOnlyList<GuideExpectation>? Expectations = null)
+{
+    /// <summary>The block's <c>expect</c> lines, each an independent assertion, in order.</summary>
+    public IReadOnlyList<GuideExpectation> Expects => Expectations ?? [];
+}
 
 /// <summary>One <c>motif-show</c> block; <see cref="Limit"/> and <see cref="Columns"/> are null when the block leaves them out.</summary>
 public sealed record GuideShowDirective(string Query, GuideShowKind Show, int? Limit, IReadOnlyList<string>? Columns,
@@ -41,7 +45,7 @@ public enum GuideBlockDiagnosticKind
     MalformedLine,
     /// <summary>A key the block kind does not define; the block is otherwise kept.</summary>
     UnknownField,
-    /// <summary>A key appears twice in one block; the first value is kept.</summary>
+    /// <summary>A key other than the repeatable <c>expect</c> appears twice in one block; the first value is kept.</summary>
     DuplicateField,
     /// <summary>A required key is absent or empty.</summary>
     MissingField,
@@ -167,7 +171,8 @@ public static class GuideQueryBlocks
     private static void ParseQuery(string markdown, List<Line> body, int firstLine, GuideBlockSpan span,
         List<GuideQueryDefinition> queries, List<GuideBlockDiagnostic> diagnostics, HashSet<string> seen)
     {
-        var fields = ReadFields(markdown, body, firstLine, span, QueryKeys, diagnostics);
+        var expectLines = new List<(string Value, int Line)>();
+        var fields = ReadFields(markdown, body, firstLine, span, QueryKeys, diagnostics, expectLines);
         string Value(string key) => fields.TryGetValue(key, out var field) ? field.Value : "";
         int LineOf(string key) => fields.TryGetValue(key, out var field) ? field.Line : span.StartLine;
         foreach (var key in new[] { "id", "run" })
@@ -196,12 +201,24 @@ public static class GuideQueryBlocks
             else diagnostics.Add(new(GuideBlockDiagnosticKind.MalformedField, "sort is a column, then asc or desc.", span, LineOf("sort"), "sort"));
             if (corpus is not null && sort is not null) ReportUnknown(corpus, [sort.Column], "sort", span, LineOf("sort"), diagnostics);
         }
-        GuideExpectedCount? expect = null;
-        if (fields.ContainsKey("expect") && !GuideExpectedCount.TryParse(Value("expect"), out expect))
-            diagnostics.Add(new(GuideBlockDiagnosticKind.MalformedField,
-                "expect is a count (127), a range (100..150) or a bound (>=1, >1, <=5, <5).", span, LineOf("expect"), "expect"));
+        var expects = new List<GuideExpectation>();
+        foreach (var (text, line) in expectLines)
+        {
+            if (!GuideExpectation.TryParse(text, out var expectation, out var problem) || expectation is null)
+            {
+                diagnostics.Add(new(GuideBlockDiagnosticKind.MalformedField, problem!, span, line, "expect"));
+                continue;
+            }
+            if (expectation.Where is not null && run.Length > 0 && corpus is null)
+                diagnostics.Add(new(GuideBlockDiagnosticKind.MalformedField,
+                    "expect ... where counts the rows of a motif query corpus forms line; this block's run line is not one.", span, line, "expect"));
+            else if (expectation.Where is not null && corpus?.GroupBy is not null)
+                diagnostics.Add(new(GuideBlockDiagnosticKind.MalformedField,
+                    "expect ... where cannot narrow a block that groups its rows (--group-by).", span, line, "expect"));
+            else expects.Add(expectation);
+        }
         if (id.Length > 0 || run.Length > 0)
-            queries.Add(new GuideQueryDefinition(id, Value("title"), run, Split(Value("columns")), sort, span, expect));
+            queries.Add(new GuideQueryDefinition(id, Value("title"), run, Split(Value("columns")), sort, span, expects));
     }
 
     // A column a v2 corpus query cannot show is a diagnostic on the block, never a crash at render.
@@ -248,7 +265,7 @@ public static class GuideQueryBlocks
     }
 
     private static Dictionary<string, (string Value, int Line)> ReadFields(string markdown, List<Line> body, int firstLine,
-        GuideBlockSpan span, string[] keys, List<GuideBlockDiagnostic> diagnostics)
+        GuideBlockSpan span, string[] keys, List<GuideBlockDiagnostic> diagnostics, List<(string Value, int Line)>? repeatable = null)
     {
         var fields = new Dictionary<string, (string, int)>(StringComparer.Ordinal);
         for (var i = 0; i < body.Count; i++)
@@ -266,6 +283,11 @@ public static class GuideQueryBlocks
             var value = text[(colon + 1)..].Trim();
             if (!keys.Contains(key))
                 diagnostics.Add(new(GuideBlockDiagnosticKind.UnknownField, $"The key \"{key}\" is not used here.", span, line, key));
+            else if (repeatable is not null && key == "expect")
+            {
+                repeatable.Add((value, line));
+                fields.TryAdd(key, (value, line));
+            }
             else if (!fields.TryAdd(key, (value, line)))
                 diagnostics.Add(new(GuideBlockDiagnosticKind.DuplicateField, $"The key \"{key}\" appears twice.", span, line, key));
         }
