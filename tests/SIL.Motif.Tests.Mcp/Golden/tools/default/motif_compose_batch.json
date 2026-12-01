@@ -9414,7 +9414,7 @@
       },
       "validate": {
         "type": "boolean",
-        "description": "Compose every intent and report every refusal without saving anything; the Draft is left as it was."
+        "description": "Use only to check a batch before staging it: set validate: true to compose every intent and list every refusal in facts.items without saving anything; otherwise omit it and the batch is staged."
       },
       "project": {
         "type": "string",
