@@ -156,9 +156,8 @@ public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine
     public void WhenTheOtherDraftsCannotBeReadTheStageIsRefusedAsUncheckedNotSkipped()
     {
         var (project, file, _) = Fixture();
-        RecordImportCommand.PendingScanOverride = (_, _) => CommandOutcome<RecordImportCommand.PendingScan>.Refused(
-            new Refusal("store.busy", FailureReason.Refused, "busy", new Dictionary<string, string>()));
-        try
+        using (RecordImportCommand.PendingScanOverride.Set((_, _) => CommandOutcome<RecordImportCommand.PendingScan>.Refused(
+            new Refusal("store.busy", FailureReason.Refused, "busy", new Dictionary<string, string>()))))
         {
             var outcome = RecordImportCommand.Run(new(project, file, "later"));
 
@@ -166,10 +165,6 @@ public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine
             Assert.Equal(RefusalCodes.RecordImportGuidPendingUnchecked, outcome.Refusal!.Code);
             Assert.Equal("store.busy", outcome.Refusal.Facts["storeRefusal"]);
             Assert.Equal(0, DraftCount(project));
-        }
-        finally
-        {
-            RecordImportCommand.PendingScanOverride = null;
         }
     }
 

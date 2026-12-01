@@ -61,22 +61,32 @@ public static class ProjectStoreCommand
     /// <summary>Counts the stores a flow opened and the time they took, for the pre-queue receipt.</summary>
     internal sealed class OpenTally
     {
-        private int _opened;
+        private readonly List<string> _reasons = [];
         private int _shared;
         private long _openTicks;
 
-        internal void Opened(long ticks)
+        internal void Opened(long ticks, string reason)
         {
-            Interlocked.Increment(ref _opened);
-            Interlocked.Add(ref _openTicks, ticks);
+            lock (_reasons)
+            {
+                _reasons.Add(reason);
+                _openTicks += ticks;
+            }
         }
 
         internal void Shared() => Interlocked.Increment(ref _shared);
 
-        internal int Opens => Volatile.Read(ref _opened);
+        internal int Opens
+        {
+            get { lock (_reasons) return _reasons.Count; }
+        }
 
-        internal string Describe() => string.Create(CultureInfo.InvariantCulture,
-            $"store opens {Opens} in {TimeSpan.FromTicks(Volatile.Read(ref _openTicks) * TimeSpan.TicksPerSecond / System.Diagnostics.Stopwatch.Frequency).TotalSeconds:0.000} s, shared {Volatile.Read(ref _shared)}");
+        internal string Describe()
+        {
+            lock (_reasons)
+                return string.Create(CultureInfo.InvariantCulture,
+                    $"store opens {_reasons.Count} in {TimeSpan.FromTicks(_openTicks * TimeSpan.TicksPerSecond / System.Diagnostics.Stopwatch.Frequency).TotalSeconds:0.000} s, shared {Volatile.Read(ref _shared)}; opened: {string.Join("; ", _reasons)}");
+        }
     }
 
     private sealed record ActiveStore(string FullFwDataPath, Version WorkerVersion, MotifDatabase Database, ProjectLocator Project)
@@ -90,6 +100,16 @@ public static class ProjectStoreCommand
     }
 
     private static readonly AsyncLocal<ActiveStore?> Active = new();
+
+    // Why a run opened its own store, for the pre-queue receipt.
+    private static string OpenReason(bool plain, bool share, bool retain, TimeSpan? patience, ProjectLocator project,
+        string productVersion) =>
+        (!plain ? retain ? "retained session" : patience is not null ? "custom patience" : "custom clock"
+            : Active.Value is not { } active ? share ? "outermost run" : "no enclosing shared run"
+            : active.Closed ? "enclosing run closed"
+            : !string.Equals(active.FullFwDataPath, project.FullFwDataPath, StringComparison.Ordinal) ? "another project"
+            : active.WorkerVersion != ParseVersion(productVersion) ? "other worker version"
+            : "unexplained") + " (thread " + Environment.CurrentManagedThreadId + ")";
     private static readonly AsyncLocal<OpenTally?> Tally = new();
 
     /// <summary>Starts counting this flow's store opens.</summary>
@@ -229,7 +249,8 @@ public static class ProjectStoreCommand
         try
         {
             database = catalog.OpenOwned(project, ownershipPatience, timeProvider);
-            Tally.Value?.Opened(System.Diagnostics.Stopwatch.GetTimestamp() - openStarted);
+            Tally.Value?.Opened(System.Diagnostics.Stopwatch.GetTimestamp() - openStarted,
+                OpenReason(plain, share, retainDatabase, ownershipPatience, project, productVersion));
         }
         catch (MotifStoreLockException exception)
         {

@@ -142,6 +142,7 @@ internal static class TrialReviewTools
         using var stream = typeof(ReviewJson).Assembly.GetManifestResourceStream("SIL.Motif.Contract.Schemas.proposal-review-report.schema.json")
             ?? throw new InvalidOperationException("Review schema is missing.");
         var contract = JsonNode.Parse(stream)!.AsObject();
+        AddTouched(contract["$defs"]!.AsObject());
         return new JsonObject
         {
             ["$schema"] = "https://json-schema.org/draft/2020-12/schema",
@@ -158,5 +159,39 @@ internal static class TrialReviewTools
                         ["message"] = new JsonObject { ["type"] = "string" }, ["facts"] = new JsonObject { ["type"] = "object" },
                         ["next"] = new JsonObject { ["type"] = "string" } }, ["additionalProperties"] = false })
         };
+    }
+
+    // The touched words a Trial added ride beside the report; they are the tool's, not the stored report's.
+    private static void AddTouched(JsonObject defs)
+    {
+        static JsonObject Type(string name) => new() { ["type"] = name };
+        static JsonObject Nullable(string name) => new() { ["type"] = new JsonArray(name, "null") };
+        defs["TouchedObject"] = new JsonObject
+        {
+            ["type"] = "object",
+            ["properties"] = new JsonObject
+            {
+                ["id"] = Type("string"), ["kind"] = Type("string"), ["name"] = Nullable("string"), ["traced"] = Type("boolean"),
+                ["words"] = Type("integer"), ["examples"] = new JsonObject { ["type"] = "array", ["items"] = Type("string") },
+                ["notAdded"] = Type("integer"),
+            },
+            ["required"] = new JsonArray("id", "kind", "traced", "words", "examples", "notAdded"),
+            ["additionalProperties"] = false,
+        };
+        defs["TouchedReport"] = new JsonObject
+        {
+            ["type"] = "object",
+            ["properties"] = new JsonObject
+            {
+                ["added"] = Type("integer"), ["matched"] = Type("integer"), ["cap"] = Type("integer"),
+                ["baselineWords"] = Type("integer"), ["attestedWords"] = Nullable("integer"),
+                ["objects"] = new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["$ref"] = "#/$defs/TouchedObject" } },
+                ["notTraced"] = Type("string"),
+            },
+            ["required"] = new JsonArray("added", "matched", "cap", "baselineWords", "objects", "notTraced"),
+            ["additionalProperties"] = false,
+        };
+        foreach (var name in new[] { "NoTrialResult", "PendingTrialResult", "TrialJobResult", "AvailableTrialResult" })
+            defs[name]!["properties"]!["touched"] = new JsonObject { ["$ref"] = "#/$defs/TouchedReport" };
     }
 }

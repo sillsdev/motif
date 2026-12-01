@@ -26,7 +26,7 @@ public sealed record UnexpandedTarget(string Kind, int Count);
 /// </summary>
 /// <param name="Words">The matched words, in Baseline order, at most <see cref="TrialTouchedWords.Cap"/>.</param>
 /// <param name="Matched">Every word that matched, before the cap.</param>
-/// <param name="ObjectCount">How many allomorph and grammatical-info ids the edits resolved to.</param>
+/// <param name="ObjectCount">How many of the Proposal's edited objects the match followed to words.</param>
 public sealed record TouchedWords(IReadOnlyList<string> Words, int Matched, int ObjectCount)
 {
     /// <summary>Targets the match could not follow to words, by kind; each is a way the touched set may be incomplete.</summary>
@@ -38,6 +38,16 @@ public sealed record TouchedWords(IReadOnlyList<string> Words, int Matched, int 
     /// <summary>How many words the project's default Selection holds, or null when it is not known.</summary>
     public int? AttestedWords { get; init; }
 
+    /// <summary>Each edited object and the words that use it, in the Proposal's order.</summary>
+    public IReadOnlyList<TouchedObjectReport> Objects { get; init; } = [];
+
+    /// <summary>The touched words as their own section, for the CLI's and the MCP tool's JSON.</summary>
+    public TouchedReport Report() => new(Words.Count, Matched, AppliedCap, BaselineWords, AttestedWords, Objects)
+        { NotTraced = TrialTouchedWords.NotTraced };
+
+    /// <summary>The most words this Trial added: <see cref="TrialTouchedWords.Cap"/> when asked for, less when added by default.</summary>
+    public int AppliedCap { get; init; } = TrialTouchedWords.Cap;
+
     /// <summary>Matched words left out because the cap was reached.</summary>
     public int NotAdded => Matched - Words.Count;
 
@@ -45,9 +55,10 @@ public sealed record TouchedWords(IReadOnlyList<string> Words, int Matched, int 
     public string Describe()
     {
         var text = new System.Text.StringBuilder("touched: added " + Words.Count + " word(s) that use " + ObjectCount + " edited object(s)");
-        if (NotAdded > 0) text.Append("; " + NotAdded + " more matched and were not added (cap " + TrialTouchedWords.Cap + ")");
+        if (NotAdded > 0) text.Append("; " + NotAdded + " more matched and were not added (cap " + AppliedCap + (AppliedCap < TrialTouchedWords.Cap ? "; --touched adds up to " + TrialTouchedWords.Cap : "") + ")");
         text.Append("; matched against " + BaselineWords + " Baseline word(s)");
         if (AttestedWords is { } attested && BaselineWords < attested) text.Append(" of " + attested + " attested");
+        text.Append("; " + TrialTouchedWords.NotTraced);
         if (Unexpanded.Count > 0)
             text.Append("; not traced to words: " + string.Join(", ", Unexpanded.Select(target => target.Kind + " x" + target.Count)) +
                 ". The touched set may be incomplete; add --words for words these affect");
@@ -60,6 +71,13 @@ public static class TrialTouchedWords
 {
     /// <summary>The most touched words one Trial adds to its word list.</summary>
     public const int Cap = 500;
+
+    /// <summary>The most touched words a Trial adds when it was not asked to: it is split across the edited objects.</summary>
+    public const int DefaultCap = 100;
+
+    /// <summary>What the match does not follow, stated wherever the touched words are reported.</summary>
+    public const string NotTraced = "not followed: affix templates, a part of speech's own edits, exception (MPR) features, " +
+        "and words a rule newly parses that no stored analysis covers";
 
     private static CommandOutcome<TouchedWords> NoBaseline() => CommandOutcome<TouchedWords>.Refused(new Refusal(
         RefusalCodes.TrialTouchedNoBaseline, FailureReason.NotFound,
@@ -77,7 +95,7 @@ public static class TrialTouchedWords
     }
 
     /// <summary>Resolves the touched words of <paramref name="proposalId"/>.</summary>
-    public static CommandOutcome<TouchedWords> Resolve(string projectPath, string productVersion, string proposalId) =>
+    public static CommandOutcome<TouchedWords> Resolve(string projectPath, string productVersion, string proposalId, int cap = Cap) =>
         ProjectStoreCommand.Run(projectPath, productVersion, (database, project) =>
         {
             Proposal proposal;
@@ -94,41 +112,81 @@ public static class TrialTouchedWords
             var snapshot = current.Value!;
             if (snapshot.Assessment is not { } assessment || snapshot.Baseline is not { } baseline) return NoBaseline();
             using var reader = BaselineReadCache.Open(baseline.FwDataPath);
-            return Find(proposal, assessment.Words, snapshot.Selection?.Selection.Words.Count, reader.Cache);
+            return Find(proposal, assessment.Words, snapshot.Selection?.Selection.Words.Count, reader.Cache, cap);
         });
 
-    /// <summary>
-    /// Follows the Proposal's targets through <paramref name="cache"/> to allomorph and grammatical-info ids, then
-    /// matches <paramref name="words"/> (null when no Baseline Assessment matches) against them.
-    /// </summary>
-    internal static CommandOutcome<TouchedWords> Find(Proposal proposal, IReadOnlyList<AssessmentWordResult>? words,
-        int? attestedWords, LcmCache? cache)
+    /// <summary>The ids and segments one edited object reaches.</summary>
+    internal sealed class Reach
     {
-        if (words is null) return NoBaseline();
-        var morphIds = new HashSet<Guid>();
-        var infoIds = new HashSet<Guid>();
-        var unexpanded = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var id in TouchedIds(proposal))
-            if (Expand(cache!, id, morphIds, infoIds) is { } kind) unexpanded[kind] = unexpanded.GetValueOrDefault(kind) + 1;
-        var kinds = unexpanded.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => new UnexpandedTarget(pair.Key, pair.Value)).ToArray();
-        if (morphIds.Count + infoIds.Count == 0)
-            return CommandOutcome<TouchedWords>.Refused(new Refusal(RefusalCodes.TrialTouchedNoObjects,
-                FailureReason.NotFound,
-                "The Proposal edits no allomorph, entry or sense that the Baseline holds, so no attested word is touched" +
-                (kinds.Length == 0 ? "" : " (not traced to words: " + string.Join(", ", kinds.Select(target => target.Kind + " x" + target.Count)) + ")") +
-                ". Next: name the words to measure with --words and leave --touched out."));
-        var matched = Match(words, morphIds, infoIds);
-        return CommandOutcome<TouchedWords>.Success(new TouchedWords(matched.Take(Cap).ToArray(), matched.Length,
-            morphIds.Count + infoIds.Count) { Unexpanded = kinds, BaselineWords = words.Count, AttestedWords = attestedWords });
+        /// <summary>Allomorphs the object is, or whose use of the object changes.</summary>
+        public HashSet<Guid> Morphs { get; } = [];
+
+        /// <summary>Grammatical infos (MSAs) the object is, or whose use of the object changes.</summary>
+        public HashSet<Guid> Infos { get; } = [];
+
+        /// <summary>The spellings of the phonemes a phonological rule reads; a rule has no id a reading stores.</summary>
+        public HashSet<string> Segments { get; } = new(StringComparer.Ordinal);
+
+        public bool IsEmpty => Morphs.Count + Infos.Count + Segments.Count == 0;
     }
 
-    /// <summary>The words with a non-Disapproved stored analysis that uses one of the ids, in order, once each.</summary>
-    internal static string[] Match(IEnumerable<AssessmentWordResult> words, HashSet<Guid> morphIds, HashSet<Guid> infoIds) =>
+    /// <summary>
+    /// Follows each of the Proposal's targets through <paramref name="cache"/> to the allomorph, grammatical-info and
+    /// segment sets it reaches, then matches <paramref name="words"/> (null when no Baseline Assessment matches)
+    /// against them.
+    /// </summary>
+    internal static CommandOutcome<TouchedWords> Find(Proposal proposal, IReadOnlyList<AssessmentWordResult>? words,
+        int? attestedWords, LcmCache? cache, int cap = Cap)
+    {
+        if (words is null) return NoBaseline();
+        var targets = new List<(Guid Id, string? Kind, string? Name, Reach Reach)>();
+        var unexpanded = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var id in TouchedIds(proposal))
+        {
+            var reach = new Reach();
+            var kind = Expand(cache!, id, reach);
+            if (kind is not null) unexpanded[kind] = unexpanded.GetValueOrDefault(kind) + 1;
+            var name = kind == "not in Baseline" ? null : cache!.ServiceLocator.ObjectRepository.GetObject(id).ShortName;
+            targets.Add((id, kind, name, reach));
+        }
+        var kinds = unexpanded.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => new UnexpandedTarget(pair.Key, pair.Value)).ToArray();
+        if (targets.All(target => target.Reach.IsEmpty))
+            return CommandOutcome<TouchedWords>.Refused(new Refusal(RefusalCodes.TrialTouchedNoObjects,
+                FailureReason.NotFound,
+                "The Proposal edits no object that the Baseline's readings use, so no attested word is touched" +
+                (kinds.Length == 0 ? "" : " (not traced to words: " + string.Join(", ", kinds.Select(target => target.Kind + " x" + target.Count)) + ")") +
+                ". Next: name the words to measure with --words and leave --touched out."));
+        var owned = new List<(Guid Id, string? Kind, string? Name, string[] Words)>();
+        foreach (var (id, kind, name, reach) in targets)
+            owned.Add((id, kind, name, reach.IsEmpty ? [] : Match(words, reach)));
+        var all = owned.SelectMany(own => own.Words).ToHashSet(StringComparer.Ordinal);
+        // Past the cap, the objects take turns, so the first edited object cannot fill the list alone.
+        var chosen = new HashSet<string>(StringComparer.Ordinal);
+        for (var round = 0; chosen.Count < Math.Min(cap, all.Count) && owned.Any(own => own.Words.Length > round); round++)
+            foreach (var own in owned)
+                if (round < own.Words.Length && chosen.Count < cap) chosen.Add(own.Words[round]);
+        var objects = owned.Select(own => new TouchedObjectReport(CanonicalId.FromGuid(own.Id).Value,
+            own.Kind ?? cache!.ServiceLocator.ObjectRepository.GetObject(own.Id).ClassName, own.Name, own.Kind is null,
+            own.Words.Length, own.Words.Take(ExampleCap).ToArray(), own.Words.Count(word => !chosen.Contains(word)))).ToArray();
+        var union = words.Select(word => word.Word).Distinct(StringComparer.Ordinal).Where(chosen.Contains).ToArray();
+        return CommandOutcome<TouchedWords>.Success(new TouchedWords(union, all.Count, targets.Count(target => target.Kind is null))
+        { Unexpanded = kinds, BaselineWords = words.Count, AttestedWords = attestedWords, Objects = objects, AppliedCap = cap });
+    }
+
+    /// <summary>The most example words one edited object lists.</summary>
+    public const int ExampleCap = 10;
+
+    /// <summary>The words with a non-Disapproved stored analysis that uses what <paramref name="reach"/> names, in order, once each.</summary>
+    internal static string[] Match(IEnumerable<AssessmentWordResult> words, Reach reach) =>
         [.. words.Where(word => word.StoredAnalyses
             .Where(analysis => analysis.StoredAnalysisOpinion != ReadingGrade.Disapproved)
             .SelectMany(analysis => analysis.Morphs).Any(morph =>
-                Has(morphIds, morph.AllomorphId) || Has(infoIds, morph.GrammaticalInfoId)))
+                Has(reach.Morphs, morph.AllomorphId) || Has(reach.Infos, morph.GrammaticalInfoId) || ReadsSegment(reach.Segments, morph.Form)))
             .Select(word => word.Word).Distinct(StringComparer.Ordinal)];
+
+    private static bool ReadsSegment(HashSet<string> segments, string? form) =>
+        segments.Count > 0 && form is { Length: > 0 } &&
+        segments.Any(segment => form.Normalize(System.Text.NormalizationForm.FormC).Contains(segment, StringComparison.Ordinal));
 
     /// <summary>The caller's words first and in their order, then the touched words not already among them.</summary>
     internal static string[] Merge(IEnumerable<string> callerWords, IEnumerable<string> touched) =>
@@ -158,29 +216,136 @@ public static class TrialTouchedWords
 
     private static bool Has(HashSet<Guid> ids, string? text) => text is not null && Guid.TryParse(text, out var id) && ids.Contains(id);
 
-    /// <summary>Adds the ids the object stands for; returns the object's kind when it cannot be followed to words.</summary>
-    internal static string? Expand(LcmCache cache, Guid id, HashSet<Guid> morphs, HashSet<Guid> infos)
+    /// <summary>
+    /// Adds what the object reaches to <paramref name="reach"/>; returns the object's kind when it cannot be followed to
+    /// words. The mapping is Hermit Crab's own, as FieldWorks' HCLoader reads it (ADR 0037), with a stored reading's
+    /// morph naming the allomorph and the MSA: an inflection class and its subclasses are MPR features on the stem MSA
+    /// (HCLoader.cs:746, GetInflClass 2674), on allomorphs (1106, 1164) and on a derivational MSA's from and to sides
+    /// (996-1004); a slot is the MSA's SlotsRC (938, 1031); a feature is a feature structure owned by an MSA
+    /// (758, 982, 990, 1037); a phonological rule applies on the stratum to any word whose shape its segments match
+    /// (LoadRewriteRule 2052, LoadPatternNode 2367), so it reaches the words whose morph forms spell those segments.
+    /// </summary>
+    internal static string? Expand(LcmCache cache, Guid id, Reach reach)
     {
         if (!cache.ServiceLocator.ObjectRepository.TryGetObject(id, out var found)) return "not in Baseline";
         switch (found)
         {
-            case ILexEntry entry: AddEntry(entry, morphs, infos); return null;
+            case ILexEntry entry: AddEntry(entry, reach); return null;
             case ILexSense sense:
-                if (sense.MorphoSyntaxAnalysisRA is { } msa) infos.Add(msa.Guid);
+                if (sense.MorphoSyntaxAnalysisRA is { } msa) reach.Infos.Add(msa.Guid);
                 return null;
-            case IMoForm form: morphs.Add(form.Guid); return null;
-            case IMoMorphSynAnalysis analysis: infos.Add(analysis.Guid); return null;
+            case IMoForm form: reach.Morphs.Add(form.Guid); return null;
+            case IMoMorphSynAnalysis analysis: reach.Infos.Add(analysis.Guid); return null;
             case IPhEnvironment environment:
-                foreach (var form in environment.ReferringObjects.OfType<IMoForm>()) morphs.Add(form.Guid);
+                foreach (var form in environment.ReferringObjects.OfType<IMoForm>()) reach.Morphs.Add(form.Guid);
                 return null;
+            case IMoInflClass inflClass: AddInflClass(cache, inflClass, reach); return null;
+            case IMoInflAffixSlot slot:
+                foreach (var affix in slot.ReferringObjects.OfType<IMoInflAffMsa>()) reach.Infos.Add(affix.Guid);
+                return null;
+            case IFsFeatDefn or IFsSymFeatVal: return AddFeature(found, reach) ? null : found.ClassName;
+            case IPhSegmentRule rule: return AddRule(cache, rule, reach) ? null : found.ClassName;
             default: return found.ClassName;
         }
     }
 
-    private static void AddEntry(ILexEntry entry, HashSet<Guid> morphs, HashSet<Guid> infos)
+    private static void AddEntry(ILexEntry entry, Reach reach)
     {
-        if (entry.LexemeFormOA is { } lexeme) morphs.Add(lexeme.Guid);
-        foreach (var alternate in entry.AlternateFormsOS) morphs.Add(alternate.Guid);
-        foreach (var msa in entry.MorphoSyntaxAnalysesOC) infos.Add(msa.Guid);
+        if (entry.LexemeFormOA is { } lexeme) reach.Morphs.Add(lexeme.Guid);
+        foreach (var alternate in entry.AlternateFormsOS) reach.Morphs.Add(alternate.Guid);
+        foreach (var msa in entry.MorphoSyntaxAnalysesOC) reach.Infos.Add(msa.Guid);
     }
+
+    // A referenced class stands for its subclasses too (LoadAllInflClasses), so ancestors count.
+    private static void AddInflClass(LcmCache cache, IMoInflClass edited, Reach reach)
+    {
+        var classes = new HashSet<IMoInflClass>();
+        void Down(IMoInflClass inflClass)
+        {
+            if (!classes.Add(inflClass)) return;
+            foreach (var subclass in inflClass.SubclassesOC) Down(subclass);
+        }
+        Down(edited);
+        for (var parent = edited.Owner as IMoInflClass; parent is not null; parent = parent.Owner as IMoInflClass) classes.Add(parent);
+        foreach (var inflClass in classes)
+            foreach (var referrer in inflClass.ReferringObjects)
+            {
+                if (referrer is IMoMorphSynAnalysis analysis) reach.Infos.Add(analysis.Guid);
+                else if (referrer is IMoForm form) reach.Morphs.Add(form.Guid);
+            }
+        foreach (var stem in cache.ServiceLocator.GetInstance<IMoStemMsaRepository>().AllInstances()
+            .Where(stem => stem.InflectionClassRA is null))
+        {
+            var pos = stem.PartOfSpeechRA;
+            while (pos is not null && pos.DefaultInflectionClassRA is null) pos = pos.Owner as IPartOfSpeech;
+            if (pos?.DefaultInflectionClassRA is { } fallback && classes.Contains(fallback)) reach.Infos.Add(stem.Guid);
+        }
+    }
+
+    // Only a feature structure an MSA owns reaches a reading; a phoneme's features do not.
+    private static bool AddFeature(ICmObject feature, Reach reach)
+    {
+        var before = reach.Infos.Count;
+        foreach (var referrer in feature.ReferringObjects)
+            if (referrer.OwnerOfClass<IMoMorphSynAnalysis>() is { } owner) reach.Infos.Add(owner.Guid);
+        return reach.Infos.Count > before;
+    }
+
+    private static bool AddRule(LcmCache cache, IPhSegmentRule rule, Reach reach)
+    {
+        var contexts = new List<IPhPhonContext>();
+        var input = new List<IPhPhonContext>();
+        switch (rule)
+        {
+            case IPhRegularRule regular:
+                input.AddRange(regular.StrucDescOS);
+                foreach (var side in regular.RightHandSidesOS)
+                {
+                    if (side.LeftContextOA is { } left) contexts.Add(left);
+                    if (side.RightContextOA is { } right) contexts.Add(right);
+                }
+                break;
+            case IPhMetathesisRule metathesis:
+                input.AddRange(metathesis.StrucDescOS);
+                break;
+        }
+        // A rule that reads nothing it rewrites (an epenthesis) fires on its environment instead.
+        var read = input.Count > 0 ? input : contexts;
+        var phonemes = new HashSet<IPhPhoneme>();
+        foreach (var context in read) CollectPhonemes(cache, context, phonemes);
+        foreach (var phoneme in phonemes)
+            foreach (var code in phoneme.CodesOS)
+                if (WritingSystemTextReader.First(cache, code.Representation).Text is { Length: > 0 } text)
+                    reach.Segments.Add(text.Normalize(System.Text.NormalizationForm.FormC));
+        return reach.Segments.Count > 0;
+    }
+
+    private static void CollectPhonemes(LcmCache cache, IPhPhonContext context, HashSet<IPhPhoneme> phonemes)
+    {
+        switch (context)
+        {
+            case IPhSequenceContext sequence:
+                foreach (var member in sequence.MembersRS) CollectPhonemes(cache, member, phonemes);
+                break;
+            case IPhIterationContext iteration:
+                if (iteration.MemberRA is { } repeated) CollectPhonemes(cache, repeated, phonemes);
+                break;
+            case IPhSimpleContextSeg { FeatureStructureRA: { } phoneme }:
+                phonemes.Add(phoneme);
+                break;
+            case IPhSimpleContextNC { FeatureStructureRA: { } naturalClass }:
+                if (naturalClass is IPhNCSegments segments)
+                    foreach (var phoneme in segments.SegmentsRC) phonemes.Add(phoneme);
+                else if (naturalClass is IPhNCFeatures features)
+                    foreach (var set in cache.LangProject.PhonologicalDataOA.PhonemeSetsOS)
+                        foreach (var phoneme in set.PhonemesOC.Where(candidate => HasFeatures(candidate.FeaturesOA, features.FeaturesOA)))
+                            phonemes.Add(phoneme);
+                break;
+        }
+    }
+
+    private static bool HasFeatures(IFsFeatStruc? have, IFsFeatStruc? want) =>
+        want is null || want.FeatureSpecsOC.OfType<IFsClosedValue>().All(spec =>
+            have is not null && have.FeatureSpecsOC.OfType<IFsClosedValue>().Any(candidate =>
+                candidate.FeatureRA == spec.FeatureRA && candidate.ValueRA == spec.ValueRA));
 }

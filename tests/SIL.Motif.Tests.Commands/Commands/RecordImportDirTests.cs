@@ -26,9 +26,6 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
 
     public void Dispose()
     {
-        RecordImportCommand.FileReaderOverride = null;
-        RecordImportCommand.ScratchProbe = null;
-        RecordImportCommand.CapsOverride = null;
         try { Directory.Delete(_root, recursive: true); }
         catch (IOException) { }
     }
@@ -126,15 +123,18 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
         File.WriteAllText(Path.Combine(Folder, "notarecord.fw.md"), "just text\n");
         File.WriteAllText(Path.Combine(Folder, "readme.txt"), "ignored");
         File.WriteAllText(Path.Combine(Folder, ".hidden.fw.md"), "hidden");
-        RecordImportCommand.FileReaderOverride = path =>
-            Path.GetFileName(path) == "unreadable.fw.md" ? throw new IOException("locked") : File.ReadAllText(path);
         return seed;
     }
+
+    /// <summary>Makes <c>unreadable.fw.md</c> fail to read until the returned scope is disposed.</summary>
+    private static IDisposable UnreadableFileLocked() => RecordImportCommand.FileReaderOverride.Set(path =>
+        Path.GetFileName(path) == "unreadable.fw.md" ? throw new IOException("locked") : File.ReadAllText(path));
 
     [Fact]
     public void AFolderOfMixedFilesGivesOneRowEachAndStagesNothingInADryRun()
     {
         var seed = MixedFolder();
+        using var locked = UnreadableFileLocked();
 
         var outcome = RecordImportCommand.Run(Dry(seed));
 
@@ -161,6 +161,7 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
     public void ARefusedFileDoesNotBlockTheRestAndTheStagedDraftHoldsTheOthers()
     {
         var seed = MixedFolder();
+        using var locked = UnreadableFileLocked();
         var dry = RecordImportCommand.Run(Dry(seed)).Value!;
 
         var staged = RecordImportCommand.Run(Dry(seed, "dir-1"));
@@ -184,12 +185,13 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
     {
         var seed = Seeded(3);
         WriteFile(seed, seed.Entries[0], "good.fw.md", Regloss);
+        using var reading = RecordImportCommand.FileReaderOverride.Set(kind != "unreadable" ? null :
+            path => Path.GetFileName(path) == "bad.fw.md" ? throw new IOException("x") : File.ReadAllText(path));
         switch (kind)
         {
             case "stale": WriteFile(seed, seed.Entries[1], "bad.fw.md", document => { Regloss(document); document.Base = "0000"; }); break;
             case "unreadable":
                 WriteFile(seed, seed.Entries[1], "bad.fw.md");
-                RecordImportCommand.FileReaderOverride = path => Path.GetFileName(path) == "bad.fw.md" ? throw new IOException("x") : File.ReadAllText(path);
                 break;
             case "notarecord": File.WriteAllText(Path.Combine(Folder, "bad.fw.md"), "nothing\n"); break;
             default:
@@ -225,10 +227,10 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
         WriteFile(seed, seed.Entries[0], "a.fw.md", Gloss("zzfirst"));
         WriteFile(seed, seed.Entries[1], "b.fw.md", Gloss("zzboom"));
         WriteFile(seed, seed.Entries[2], "c.fw.md", Gloss("zzthird"));
-        RecordImportCommand.ScratchProbe = operation =>
+        using var probing = RecordImportCommand.ScratchProbe.Set(operation =>
         {
             if (operation.After?.GetRawText().Contains("zzboom", StringComparison.Ordinal) == true) throw new NotSupportedException("boom");
-        };
+        });
 
         var rows = AllRows(seed, Dry(seed));
 
@@ -553,6 +555,7 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
     public void RowPagesAreBoundedAndARefusedOnlyPageListsJustTheRefusedRows()
     {
         var seed = MixedFolder();
+        using var locked = UnreadableFileLocked();
 
         var beyond = RecordImportCommand.Run(Dry(seed, cursor: ResultPaging.Cursor(200), rows: true));
         var refused = RecordImportCommand.Run(Dry(seed, rows: true, refusedOnly: true));
@@ -609,6 +612,7 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
     public void TheReportRowsAreReturnedForTheHostAndAnExistingReportFileIsNotReplaced()
     {
         var seed = MixedFolder();
+        using var locked = UnreadableFileLocked();
         var report = Path.Combine(_root, "report.jsonl");
 
         var outcome = RecordImportCommand.Run(Dry(seed, report: report));
@@ -640,6 +644,7 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
     public void ShowGroupsAStagedFolderByRecordWithSortAndRefusedFilter()
     {
         var seed = MixedFolder();
+        using var locked = UnreadableFileLocked();
         Assert.True(RecordImportCommand.Run(Dry(seed, "grouped")).Succeeded);
 
         var plain = ProposalCommands.Show(new(seed.Project, Version, "grouped")).Value!;
@@ -666,6 +671,7 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
     public void ShowByRecordRefusesAProposalThatIsNotARecordImportAndAnUnknownOrder()
     {
         var seed = MixedFolder();
+        using var locked = UnreadableFileLocked();
         Assert.True(RecordImportCommand.Run(Dry(seed, "grouped")).Succeeded);
         Assert.True(ProposalCommands.New(new(seed.Project, Version, "plain", "Not an import")).Succeeded);
 
@@ -711,10 +717,11 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
         var seed = Seeded(3);
         for (var index = 0; index < 3; index++) WriteFile(seed, seed.Entries[index], $"u{index}.fw.md", Regloss);
 
-        RecordImportCommand.CapsOverride = (3, 1000);
-        var atLimit = RecordImportCommand.Run(Dry(seed));
-        RecordImportCommand.CapsOverride = (2, 1000);
-        var over = RecordImportCommand.Run(Dry(seed));
+        CommandOutcome<RecordImportResponse> atLimit, over;
+        using (RecordImportCommand.CapsOverride.Set(new(3, 1000)))
+            atLimit = RecordImportCommand.Run(Dry(seed));
+        using (RecordImportCommand.CapsOverride.Set(new(2, 1000)))
+            over = RecordImportCommand.Run(Dry(seed));
 
         Assert.True(atLimit.Succeeded, atLimit.Refusal?.Message);
         Assert.Equal(3, atLimit.Value!.Dir!.Files);
@@ -730,11 +737,14 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
         var operations = RecordImportCommand.Run(Dry(seed)).Value!.OperationCount;
         Assert.True(operations > 1);
 
-        RecordImportCommand.CapsOverride = (1000, operations - 1);
-        var over = RecordImportCommand.Run(Dry(seed));
-        var overStaged = RecordImportCommand.Run(Dry(seed, "capped"));
-        RecordImportCommand.CapsOverride = (1000, operations);
-        var atLimit = RecordImportCommand.Run(Dry(seed, "capped"));
+        CommandOutcome<RecordImportResponse> over, overStaged, atLimit;
+        using (RecordImportCommand.CapsOverride.Set(new(1000, operations - 1)))
+        {
+            over = RecordImportCommand.Run(Dry(seed));
+            overStaged = RecordImportCommand.Run(Dry(seed, "capped"));
+        }
+        using (RecordImportCommand.CapsOverride.Set(new(1000, operations)))
+            atLimit = RecordImportCommand.Run(Dry(seed, "capped"));
 
         Assert.Equal(RefusalCodes.RecordImportBatchTooLarge, over.Refusal!.Code);
         Assert.Equal((operations.ToString(), (operations - 1).ToString(), "operations"),
@@ -775,7 +785,7 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
         WriteFile(seed, seed.Entries[0], "create0.fw.md", asNew: true);
         WriteFile(seed, seed.Entries[1], "update1.fw.md", Regloss);
         var replans = new int[1];
-        RecordImportCommand.DigestReplans.Value = replans;
+        using var counting = RecordImportCommand.DigestReplans.Set(replans);
 
         var staged = RecordImportCommand.Run(Dry(seed, "dir-same"));
 
@@ -789,7 +799,7 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
     {
         var seed = Seeded(3);
         WriteFile(seed, seed.Entries[1], "update1.fw.md", Regloss);
-        RecordImportCommand.BeforeStage = () => ChangeGloss(seed.Project, seed.Entries[1], "changedlater");
+        using var racing = RecordImportCommand.BeforeStage.Set(() => ChangeGloss(seed.Project, seed.Entries[1], "changedlater"));
 
         var outcome = RecordImportCommand.Run(Dry(seed, "dir-raced"));
 
@@ -803,9 +813,9 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
     {
         var seed = Seeded(3);
         WriteFile(seed, seed.Entries[1], "update1.fw.md", Regloss);
-        RecordImportCommand.BeforeStage = () => ChangeGloss(seed.Project, seed.Entries[2], "elsewhere");
+        using var racing = RecordImportCommand.BeforeStage.Set(() => ChangeGloss(seed.Project, seed.Entries[2], "elsewhere"));
         var replans = new int[1];
-        RecordImportCommand.DigestReplans.Value = replans;
+        using var counting = RecordImportCommand.DigestReplans.Set(replans);
 
         var outcome = RecordImportCommand.Run(Dry(seed, "dir-elsewhere"));
 
