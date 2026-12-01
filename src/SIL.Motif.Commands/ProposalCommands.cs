@@ -1758,28 +1758,35 @@ public static partial class ProposalCommands
             if (lease is null) return CommandOutcome<ApplyProjection>.Refused(ProjectApplyLease.Busy(request.FwDataPath));
             outcome = ApplyWithinLease(request);
         }
-        if (outcome.Succeeded && request.NoBackground) BuildSourceIndexInForeground(request.FwDataPath, request.ProductVersion);
+        if (outcome.Succeeded && request.NoBackground)
+            outcome = CommandOutcome<ApplyProjection>.Success(
+                WithSourceIndexNote(outcome.Value!, request.FwDataPath, request.ProductVersion));
         return outcome;
     }
 
     /// <summary>
     /// Finishes the Source index a foreground-only Apply left pending, after the Apply lease is released because the build
-    /// reads the project beside it. A failed build leaves the index pending-foreground and never fails the Apply.
+    /// reads the project beside it. A failed build leaves the index pending-foreground and is named in the result note;
+    /// the Apply still succeeded.
     /// </summary>
-    internal static void BuildSourceIndexInForeground(string fwDataPath, string productVersion)
+    internal static ApplyProjection WithSourceIndexNote(ApplyProjection projection, string fwDataPath, string productVersion)
     {
+        string? failure;
         try
         {
-            ProjectStoreCommand.Run(fwDataPath, productVersion, (database, _) =>
-            {
-                SIL.Motif.Worker.Sources.SourceIndexRefresh.BuildInForeground(database);
-                return CommandOutcome<string>.Success("");
-            });
+            failure = ProjectStoreCommand.Run(fwDataPath, productVersion, (database, _) =>
+                CommandOutcome<string>.Success(
+                    SIL.Motif.Worker.Sources.SourceIndexRefresh.BuildInForeground(database) ?? "")).Value;
         }
         catch (Exception exception)
         {
-            ProjectDiagnosticLog.Append(fwDataPath, "Apply completed, but its Source index could not be built in the foreground.", exception);
+            failure = exception.Message;
         }
+        if (string.IsNullOrEmpty(failure)) return projection;
+        ProjectDiagnosticLog.Append(fwDataPath, "Apply completed, but its Source index could not be built in the foreground.", new InvalidOperationException(failure));
+        return projection with { ResultNote = projection.ResultNote + " Apply completed, but the Source index could not be " +
+            "built in the foreground and stays pending-foreground. The apply succeeded. Finish this stage with " +
+            "`motif baseline capture --project \"" + fwDataPath + "\"`." };
     }
 
     internal static CommandOutcome<ApplyProjection> ApplyWithinLease(ApplyRequest request) =>

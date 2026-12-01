@@ -1482,6 +1482,7 @@ public static class CommandTextRenderer
             : "  A new Baseline was captured and published.");
         if (response.RegistrationFailure is not null)
             text.AppendLine("  Warning: " + response.RegistrationFailure.Message);
+        if (response.SourceIndexNote is not null) text.AppendLine("  Warning: " + response.SourceIndexNote);
         return text.ToString();
     }
 

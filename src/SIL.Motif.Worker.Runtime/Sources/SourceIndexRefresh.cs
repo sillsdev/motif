@@ -56,17 +56,33 @@ public static class SourceIndexRefresh
         return true;
     }
 
+    /// <summary>Lets a test make the foreground build fail or throw; null runs the real build.</summary>
+    internal static AsyncLocal<Func<JobOutcome>?> ForegroundBuildForTest { get; } = new();
+
     /// <summary>
     /// Builds the Source index inside a foreground-only command, so nothing is queued and nothing commits after it returns.
-    /// A build that fails or throws queues no retry and leaves the index deferred (pending-foreground) for a default-mode command.
+    /// Returns null when the index is ready. A build that fails or throws queues no retry, leaves the index deferred
+    /// (pending-foreground) for a default-mode command, and returns why; it never throws, so the command that already
+    /// did its work can still report success.
     /// </summary>
-    public static void BuildInForeground(MotifDatabase database, IReadOnlyList<SourceListEntry>? sources = null,
+    public static string? BuildInForeground(MotifDatabase database, IReadOnlyList<SourceListEntry>? sources = null,
         CancellationToken cancellationToken = default)
     {
-        MarkPending(database, sources);
-        var completed = false;
-        try { completed = Run(database, cancellationToken, foreground: true).Status == JobStatus.Completed; }
-        finally { if (!completed) MarkPending(database, sources); }
+        string? failure = null;
+        try
+        {
+            MarkPending(database, sources);
+            var outcome = (ForegroundBuildForTest.Value ?? (() => Run(database, cancellationToken, foreground: true)))();
+            if (outcome.Status != JobStatus.Completed) failure = outcome.ResultJson ?? outcome.Status.ToString();
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            failure = exception.Message;
+        }
+        if (failure is null) return null;
+        try { MarkPending(database, sources); }
+        catch (Exception exception) when (exception is not OperationCanceledException) { failure += "; " + exception.Message; }
+        return failure;
     }
 
     /// <summary>

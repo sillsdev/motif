@@ -136,8 +136,10 @@ public static class PendingChangesWorkflow
             HoldLeaseForTest(target.ProjectPath);
             outcome = ApplyLeased(target, cancellationToken, dryRunTimeout, runnerLauncher);
         }
-        if (outcome.Succeeded && target.NoBackground)
-            ProposalCommands.BuildSourceIndexInForeground(target.ProjectPath, MotifProductVersion.CurrentText);
+        if (outcome.Succeeded && target.NoBackground && outcome.Value!.Receipt is { } receipt)
+            outcome = CommandOutcome<ApplyPendingResult>.Success(ApplyPendingResult.AppliedWith(
+                ProposalCommands.WithSourceIndexNote(receipt, target.ProjectPath, MotifProductVersion.CurrentText),
+                outcome.Value.Summary));
         return outcome;
     }
 
