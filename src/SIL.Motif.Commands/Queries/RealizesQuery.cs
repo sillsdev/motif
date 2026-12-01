@@ -46,10 +46,11 @@ internal sealed class RealizesRun(QueryExpr? lowered, IReadOnlyList<RealizesResu
 /// <param name="Grammar">Makes the resident grammar the <c>possible</c> and <c>generated</c> tiers ask; a test replays recordings here.</param>
 /// <param name="Thorough">Whether the planner takes three test roots per environment instead of two.</param>
 /// <param name="NoWait">Refuse at once, naming the holder, when another query is building the index.</param>
+/// <param name="IsAllomorph">Whether the project holds an allomorph with this id, asked only for an id no parse carries; null when there is no project to ask.</param>
 /// <param name="EntryMsas">The analyses of an entry id, when the caller already holds the project catalog; null reads them from the project.</param>
 internal sealed record RealizesContext(CorpusWordList Corpus, string? GrammarPath, string? ProjectPath, bool FoldCase,
     Func<IRealizesIndexBuilder> IndexBuilder, string CacheRoot, Action<string> Notice,
-    Func<IRealizesGrammar>? Grammar = null, bool Thorough = false, Func<string, IReadOnlyList<string>?>? EntryMsas = null, bool NoWait = false);
+    Func<IRealizesGrammar>? Grammar = null, bool Thorough = false, Func<string, IReadOnlyList<string>?>? EntryMsas = null, bool NoWait = false, Func<string, bool>? IsAllomorph = null);
 
 /// <summary>
 /// Resolves each <c>realizes</c> predicate of a query and compiles its variant set to a corpus search. The tier sources are the
@@ -143,10 +144,13 @@ internal static class RealizesQuery
                     finding.Add($"none of the {parse.Parsed} parsed word types has an analysis that contains it");
                 }
                 var merged = Merge(parts, resolved is not null);
-                if (merged.Forms.Count == 0 && target.AnyId is { } anyId && resolved is null && !IndexCarries(index?.Index, anyId))
+                var unparsedAllomorph = merged.Forms.Count == 0 && target.AnyId is { } known && resolved is null && !IndexCarries(index?.Index, known)
+                    && context.IsAllomorph?.Invoke(known) == true;
+                if (merged.Forms.Count == 0 && target.AnyId is { } anyId && resolved is null && !IndexCarries(index?.Index, anyId) && !unparsedAllomorph)
                     throw RealizesRefusals.IdUnknown(node.Morpheme, anyId, read is not null || context.EntryMsas is not null);
-                if (merged.Forms.Count == 0 && listed?.Contains(node) == true)
+                if (merged.Forms.Count == 0 && (unparsedAllomorph || listed?.Contains(node) == true))
                 {
+                    if (unparsedAllomorph) { finding.Clear(); finding.Add("carried by no corpus parse"); }
                     var absent = new RealizesResult(RealizesResult.SchemaName, Describe(resolved, target, text), node.Tier, false,
                         [new RealizesReason(RealizesLowering.AbsentReason, string.Join("; ", finding))], null, [],
                         RealizesPatternCompiler.Pattern([], merged.Anchor), report);

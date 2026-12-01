@@ -48,6 +48,9 @@ internal sealed class FwdataLexicon
     /// <summary>Every analysis of every entry.</summary>
     public IReadOnlyList<LexiconAnalysis> Analyses { get; private init; } = [];
 
+    /// <summary>The id of every allomorph of the project, whether or not any parse carries it.</summary>
+    public IReadOnlySet<string> Allomorphs { get; private init; } = new HashSet<string>();
+
     /// <summary>The forms of the entries; null unless they were asked for.</summary>
     public LexiconForms? Forms { get; private init; }
 
@@ -87,6 +90,7 @@ internal sealed class FwdataLexicon
         var senses = new Dictionary<string, RawSense>(StringComparer.OrdinalIgnoreCase);
         var forms = new Dictionary<string, RawForm>(StringComparer.OrdinalIgnoreCase);
         var affixMarks = new Dictionary<string, (string Prefix, string Postfix)>(StringComparer.OrdinalIgnoreCase);
+        var allomorphs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var analysisWss = new List<string>();
         var allAnalysisWss = new List<string>();
         var vernacularWss = new List<string>();
@@ -157,6 +161,7 @@ internal sealed class FwdataLexicon
                 }
                 default:
                     if (cls.StartsWith("Mo", StringComparison.Ordinal) && cls.EndsWith("Msa", StringComparison.Ordinal)) msaClass[guid] = cls;
+                    if (cls.StartsWith("Mo", StringComparison.Ordinal) && (cls.EndsWith("Allomorph", StringComparison.Ordinal) || cls == "MoAffixProcess")) allomorphs.Add(guid);
                     if (withForms && cls.StartsWith("Mo", StringComparison.Ordinal) && (cls.EndsWith("Allomorph", StringComparison.Ordinal) || cls == "MoAffixProcess"))
                     {
                         var form = new RawForm();
@@ -187,11 +192,11 @@ internal sealed class FwdataLexicon
                 rows.Add(new LexiconAnalysis(msa, entry.Guid, MorphCatalog.KindOf(msaClass.GetValueOrDefault(msa) ?? ""), sense is null ? null : GlossOf(sense.Gloss, analysisWss)));
             }
         }
-        var lexicon = new FwdataLexicon { Analyses = rows };
+        var lexicon = new FwdataLexicon { Analyses = rows, Allomorphs = allomorphs };
         if (!withForms) return lexicon;
         var known = entries.Select(entry => new LexiconEntry(entry.Guid, HeadWordOf(entry, forms, affixMarks, vernacularWss),
             FormsOf(entry, forms), [.. entry.Msas.Select(msa => (msa, msaClass.GetValueOrDefault(msa) ?? ""))])).ToList();
-        return new FwdataLexicon { Analyses = rows, Forms = new LexiconForms(known, KnownIds(objectIds!)) };
+        return new FwdataLexicon { Analyses = rows, Allomorphs = allomorphs, Forms = new LexiconForms(known, KnownIds(objectIds!)) };
     }
 
     // LibLCM hands back text in NFD, and the file holds NFC.
