@@ -22,13 +22,13 @@ internal static class ReviewReportRetention
         using (var command = connection.CreateCommand())
         {
             command.Transaction = transaction;
-            command.CommandText = """
+            command.CommandText = $"""
                 WITH latest AS (
-                  SELECT ProposalId, MAX(CreatedUtc) AS Newest FROM ReviewReports WHERE ProposalId != $proposal GROUP BY ProposalId
+                  SELECT ProposalId, MAX({ReviewReportRepository.JudgedAtSql()}) AS Newest FROM ReviewReports WHERE ProposalId != $proposal GROUP BY ProposalId
                   ORDER BY Newest DESC LIMIT $keep)
                 SELECT r.ReportId,r.ProposalId,r.DetailBytes FROM ReviewReports r
                 WHERE r.ProposalId != $proposal AND r.DetailAvailable=1
-                  AND NOT EXISTS (SELECT 1 FROM latest l WHERE l.ProposalId=r.ProposalId AND l.Newest=r.CreatedUtc)
+                  AND NOT EXISTS (SELECT 1 FROM latest l WHERE l.ProposalId=r.ProposalId AND l.Newest={ReviewReportRepository.JudgedAtSql("r")})
                 ORDER BY r.CreatedUtc,r.ReportId;
                 """;
             command.Parameters.AddWithValue("$keep", ProtectedRecentProposals - 1);

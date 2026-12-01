@@ -19,9 +19,9 @@ public static partial class RecordImportCommand
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
 
     /// <summary>A single-file Draft's record of its file, shaped like a folder's manifest entries.</summary>
-    private static JsonElement RecordedEntry(string text, Planned found)
+    private static JsonElement RecordedEntry(string path, string text, Planned found)
     {
-        var entry = new JsonObject { ["sha256"] = Sha(text) };
+        var entry = new JsonObject { ["sha256"] = Sha(text), ["path"] = path, ["operations"] = found.Lowering.Operations.Count };
         if (found.Plan.Kind is { } kind) entry["kind"] = kind;
         if (found.Plan.RecordGuid is { } record) entry["record"] = CanonicalId.FromGuid(record).Value;
         if (found.Plan.BaseVerdict == ProjectRecordBaseVerdict.Fresh) entry["status"] = UpdatedStatus;
@@ -44,7 +44,8 @@ public static partial class RecordImportCommand
         {
             if (composer.ValueKind != JsonValueKind.Object || !composer.TryGetProperty("composer", out var name) ||
                 name.GetString() != "RecordImport" || !composer.TryGetProperty("input", out var input) ||
-                !input.TryGetProperty("recordImport", out var summary) || !summary.TryGetProperty("entries", out var entries) ||
+                !input.TryGetProperty("recordImport", out var summary) || summary.ValueKind != JsonValueKind.Object ||
+                !summary.TryGetProperty("entries", out var entries) ||
                 entries.ValueKind != JsonValueKind.Array || !RanOnlyItsOwnOperations(composer, input, envelope)) continue;
             foreach (var entry in entries.EnumerateArray())
             {

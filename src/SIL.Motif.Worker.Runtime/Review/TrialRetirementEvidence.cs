@@ -17,6 +17,8 @@ internal sealed class TrialRetirementEvidence(IEnumerable<string> waivedWords)
     private readonly HashSet<string> _measured = new(StringComparer.Ordinal);
     private readonly HashSet<string> _limitations = new(StringComparer.Ordinal);
     private readonly List<TrialLostReading> _rows = [];
+    private readonly Dictionary<string, int> _wordCases = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, HashSet<string>> _wordLimitations = new(StringComparer.Ordinal);
     private long _cases;
 
     private static string Key(string word) => word.Normalize(NormalizationForm.FormC);
@@ -28,12 +30,19 @@ internal sealed class TrialRetirementEvidence(IEnumerable<string> waivedWords)
         if (!_waived.Contains(word)) return;
         _measured.Add(word);
         _cases++;
-        if (!Measured(item.Before) || !Measured(item.After)) { _limitations.Add("case-incomplete"); return; }
+        _wordCases[word] = _wordCases.GetValueOrDefault(word) + 1;
+        void Limit(string code)
+        {
+            _limitations.Add(code);
+            if (!_wordLimitations.TryGetValue(word, out var own)) _wordLimitations[word] = own = new HashSet<string>(StringComparer.Ordinal);
+            own.Add(code);
+        }
+        if (!Measured(item.Before) || !Measured(item.After)) { Limit("case-incomplete"); return; }
         var old = Readings(item.Before, before, item.Word);
         var current = Readings(item.After, after, item.Word);
         if (old.Any(reading => reading.Signature is null) || current.Any(reading => reading.Signature is null))
         {
-            _limitations.Add("reading-signature-unavailable");
+            Limit("reading-signature-unavailable");
             return;
         }
         var remaining = current.Count(reading => TrialExportCapture.Acceptance(TrialExportCapture.MorphemeAcceptance(reading)) ==
@@ -54,6 +63,13 @@ internal sealed class TrialRetirementEvidence(IEnumerable<string> waivedWords)
             { Signature = sample.Signature, Count = lost, RemainingReadingCount = remaining });
         }
     }
+
+    /// <summary>How many planned cases of this spelling were measured; 0 when none was.</summary>
+    internal int CasesOf(string word) => _wordCases.GetValueOrDefault(Key(word));
+
+    /// <summary>Why this spelling's retirement rows cannot be relied on; empty when they can.</summary>
+    internal IReadOnlyCollection<string> LimitationsOf(string word) =>
+        _wordLimitations.TryGetValue(Key(word), out var own) ? own : [];
 
     internal IReadOnlyList<TrialLostReading> Rows => _rows.OrderBy(row => Key(row.Word), StringComparer.Ordinal)
         .ThenBy(row => row.CaseKey, StringComparer.Ordinal).ThenBy(row => row.ReadingIdentity, StringComparer.Ordinal).ToArray();

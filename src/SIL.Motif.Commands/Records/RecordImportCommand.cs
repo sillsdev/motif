@@ -122,7 +122,7 @@ public static partial class RecordImportCommand
                 if (Plan(cache, text, validate: false) is not { } again || again.Digest != found.Digest)
                     throw new RecordImportChangedException();
                 return found.Lowering;
-            }, found.Plan.Kind == RecordImportProvenance.LexiconKind, RecordedEntry(text, found));
+            }, found.Plan.Kind == RecordImportProvenance.LexiconKind, RecordedEntry(Path.GetFileName(request.FilePath!), text, found));
         if (!staged.Succeeded)
         {
             // A Draft this command made and could not fill is not left behind.

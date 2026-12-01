@@ -253,6 +253,14 @@ public sealed record ReportView(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<TrialStoppedWord>? StoppedWords { get; init; }
 
+    /// <summary>Intended losses declared after the Trial, kept apart from the list the Trial was queued with; null when none were.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TrialLossDeclarations? LossDeclarations { get; init; }
+
+    /// <summary>When this report was last produced again from its retained evidence and so made the one Apply judges; null when it never was. <c>CreatedUtc</c> is never overwritten.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? JudgedUtc { get; init; }
+
     void IJsonOnDeserialized.OnDeserialized() => Validate();
     void IJsonOnSerializing.OnSerializing() => Validate();
 
@@ -1528,3 +1536,21 @@ public sealed record ParsimonyEvidencePin(
             throw new JsonException("Invalid ParsimonyEvidencePin.");
     }
 }
+
+/// <summary>
+/// The intended losses a report was judged with, split by when the author declared them. A start-time word excuses every
+/// loss of that word; an after-the-Trial line excuses a word only when the evidence shows it lost all its Readings
+/// (a bare <c>word</c>) or lost exactly the Readings named (<c>word</c>, TAB, analysis id).
+/// </summary>
+/// <param name="StartTime">The words the Trial was queued with, from <c>--expect-loss</c>.</param>
+/// <param name="AfterTrial">The lines declared after the Trial, as given.</param>
+/// <param name="AfterTrialExcused">The words of <paramref name="AfterTrial"/> that the retained evidence let through.</param>
+/// <param name="AfterTrialRefused">Each declared word the evidence did not let through, as word, TAB, reason.</param>
+/// <param name="DeclaredUtc">When the after-the-Trial declaration was first made.</param>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record TrialLossDeclarations(
+    [property: JsonRequired] IReadOnlyList<string> StartTime,
+    [property: JsonRequired] IReadOnlyList<string> AfterTrial,
+    [property: JsonRequired] IReadOnlyList<string> AfterTrialExcused,
+    [property: JsonRequired] IReadOnlyList<string> AfterTrialRefused,
+    [property: JsonRequired] string DeclaredUtc);

@@ -216,7 +216,7 @@ public sealed class JobRunnerHostOwnershipTests
             var key = ProjectWorkspaceKey.Compute(project);
             known.Record(key, path, DateTimeOffset.UtcNow);
             var activity = new WorkerRuntime.SweepActivity();
-            var empty = await WorkerRuntime.SweepOnceAsync(known, runtimes, exiting.ProjectLanes,
+            var empty = await SweepRun.ToEndAsync(known, runtimes, exiting.ProjectLanes,
                 new RunnerOptions { Root = root }, new FakeInvoker(), "retiring-owner",
                 CancellationToken.None, activity);
             Assert.Null(empty.JobId);

@@ -2191,6 +2191,17 @@ try
                 break;
             }
             var refresh = flags.ContainsKey("refresh-report");
+            IReadOnlyList<string>? declaredLosses = null;
+            if (flags.TryGetValue("expect-loss", out var declaredLossPath))
+            {
+                if (!refresh)
+                    return Usage("--expect-loss on a saved Trial needs --refresh-report, which rebuilds the gate from the retained evidence.", asJson);
+                // Each line is a word, or a word, TAB and analysis id naming a Reading; WordListFile would drop the id.
+                if (declaredLossPath == "true" || !File.Exists(declaredLossPath))
+                    return Usage("--expect-loss names a file of word or word<TAB>analysisId lines that exists.", asJson);
+                declaredLosses = File.ReadAllLines(declaredLossPath).Where(line => !string.IsNullOrWhiteSpace(line)).ToArray();
+                if (declaredLosses.Count == 0) return Usage("--expect-loss names a file with at least one word.", asJson);
+            }
             if (refresh && (reviewRequest.Latest || reviewRequest.Section is not null || reviewRequest.Set is not null || reviewRequest.Outcome is not null ||
                 reviewRequest.Flag is not null || reviewRequest.Filter is not null || reviewRequest.Word is not null || reviewRequest.Case is not null ||
                 reviewRequest.Trace || reviewRequest.Side is not null || reviewRequest.Cursor is not null || reviewRequest.Limit is not null ||
@@ -2203,7 +2214,7 @@ try
                 var commands = new TrialReviewCommands(database, JobRunnerLaunchOptions.ResolveParserPath());
                 var key = ProjectWorkspaceKey.Compute(project);
                 return refresh ? commands.ProduceAsync(new ReviewProduceRequest(key, positionals[1], reviewRequest.JobId,
-                        reviewRequest.ReportId)).GetAwaiter().GetResult() : commands.Read(reviewRequest with { ProjectKey = key });
+                        reviewRequest.ReportId, declaredLosses)).GetAwaiter().GetResult() : commands.Read(reviewRequest with { ProjectKey = key });
             });
             result = RenderCommand(reviewRead);
             break;
@@ -4114,7 +4125,7 @@ static (Dictionary<string, string> Flags, List<string> Positionals, IReadOnlyLis
         if (token.StartsWith("--", StringComparison.Ordinal))
         {
             var name = token[2..];
-            if (name is "latest" or "wait-terminal" or "word-results" or "refresh-report" or "trace" or "md" or "apply" or "bulk" or "effects" or "no-background" or "no-base-sample" or "touched" or "siblings" or "no-siblings" or "verbose" or "replace" or "skip-refused" or "current" or "tokens" or "strict" or "fold-case" or "split-hyphens" or "thorough" or "with-counts" or "no-run" or "build")
+            if (name is "latest" or "wait-terminal" or "word-results" or "refresh-report" or "trace" or "md" or "apply" or "bulk" or "effects" or "no-background" or "no-base-sample" or "touched" or "siblings" or "no-siblings" or "verbose" or "replace" or "skip-refused" or "current" or "tokens" or "strict" or "fold-case" or "split-hyphens" or "thorough" or "no-wait" or "with-counts" or "no-run" or "build")
             {
                 flags[name] = "true";
                 continue;
