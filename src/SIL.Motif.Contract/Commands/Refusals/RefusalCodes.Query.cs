@@ -52,6 +52,8 @@ public static partial class RefusalCodes
     public const string QueryCorpusUnreadable = "query.corpus-unreadable";
     /// <summary>A Guide block asked for a parse index that is not built; a render never builds one, so the block says which command does.</summary>
     public const string QueryParseIndexCold = "query.parse-index-cold";
+    /// <summary>Another query holds the build of the parse index this query needs and is stuck, or <c>--no-wait</c> was given; the message names the holder.</summary>
+    public const string QueryParseIndexBusy = "query.parse-index-busy";
     /// <summary>A corpus query option is out of range or its pattern is not a valid regular expression.</summary>
     public const string QueryCorpusInvalid = "query.corpus-invalid";
     /// <summary><c>--write-words</c> names a file that exists and <c>--force</c> was not given; nothing was written.</summary>
