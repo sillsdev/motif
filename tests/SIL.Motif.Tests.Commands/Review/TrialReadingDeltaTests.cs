@@ -206,6 +206,55 @@ public sealed partial class TrialReadingDeltaTests
         return proposal;
     }
 
+    private static string TrialWithForms(ReviewAcceptanceFixture fixture, ProposalCompareExports.FormSpec[] forms, string[] sampled)
+    {
+        var proposal = "";
+        var result = ProjectStoreCommand.Run<string>(fixture.Project, MotifProductVersion.CurrentText, (database, located) =>
+        {
+            proposal = ProposalCompareExports.AddTrial(database, located, forms, siblings: sampled);
+            ProposalCompareExports.RecordCurrentBaseline(database, located);
+            return CommandOutcome<string>.Success("");
+        });
+        Assert.True(result.Succeeded, result.Refusal?.Message);
+        return proposal;
+    }
+
+    [Fact]
+    public void AnUnsegmentableSiblingIsSkippedAndReportedAndTheRestAreGated()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        var proposal = TrialWithForms(fixture,
+        [
+            Form("gold", [1], [1]), Form("kuish", [2], [2]),
+            Form("ku'ish", [], []) with { AfterInventoryRejected = true },
+            Form("ku'ishi", [], []) with { BeforeInvalidShape = true, AfterInventoryRejected = true },
+        ], ["kuish", "ku'ish", "ku'ishi"]);
+
+        var delta = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), new TrialExpectations([], [])).Value!;
+
+        Assert.True(delta.Expectations!.State == ReadingExpectationStates.Green, delta.Expectations.Reason);
+        var siblings = delta.Siblings!;
+        Assert.Equal(1, siblings.Sampled);
+        Assert.Equal(1, siblings.Measured);
+        Assert.Equal(0, siblings.Lost);
+        Assert.Equal([("ku'ish", "inventory-rejected"), ("ku'ishi", "inventory-rejected")],
+            siblings.SkippedSiblings!.Select(item => (item.Word, item.Reason)));
+        Assert.DoesNotContain("siblings-unmeasured", delta.Limitations);
+    }
+
+    [Fact]
+    public void ASiblingThatLostItsReadingToTheInventoryIsALossNotASkip()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        var proposal = TrialWithForms(fixture,
+            [Form("gold", [1], [1]), Form("ku'ish", [2], []) with { AfterInventoryRejected = true }], ["ku'ish"]);
+
+        var delta = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), new TrialExpectations([], [])).Value!;
+
+        Assert.Null(delta.Siblings!.SkippedSiblings);
+        Assert.Equal(1, delta.Siblings.Lost);
+    }
+
     [Fact]
     public void ASampledSiblingTheTrialDidNotMeasureMakesTheExpectationsUnmeasuredNotGreen()
     {
