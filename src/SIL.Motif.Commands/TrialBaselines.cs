@@ -236,7 +236,7 @@ public static class TrialBaselines
                 refusal ??= reuse.Refusal;
             }
             assessmentIds.AddRange(before.Value!.AssessmentIds);
-            baselines.Add(new(partition.WritingSystemId, partition.CaseKeys, before.Value.AssessmentIds));
+            baselines.Add(new(partition.WritingSystemId, partition.CaseKeys, before.Value.AssessmentIds, before.Value.ServedAssessmentIds));
         }
         return JobCommands.EnqueueTrialAdmitted(ReleasedRead(request with
         {
@@ -265,25 +265,30 @@ public static class TrialBaselines
         };
     }
 
-    /// <summary>Supplied Baseline Assessments must have been measured on the project's current Baseline; null when each was.</summary>
+    /// <summary>Supplied Baseline Assessments must stand for the current Baseline, by the semantic identity reuse uses; null when each does.</summary>
     internal static Refusal? BaselineMismatch(EnqueueTrialRequest request)
     {
+        const string Next = " Next: rerun the before side for the current Baseline, or omit the Baseline Assessment ids so the Trial measures it.";
         var checkedIds = ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
         {
+            CommandOutcome<SelectionPresent> Refuse(string fact) => CommandOutcome<SelectionPresent>.Refused(
+                new Refusal(RefusalCodes.JobBaselineAssessmentMismatch, FailureReason.Refused, fact + Next));
             var current = new SIL.Motif.Worker.Baselines.BaselineRepository(database).GetCurrentEvidence(ProjectWorkspaceKey.Compute(project));
-            if (current is null) return CommandOutcome<SelectionPresent>.Success(new SelectionPresent());
-            var token = System.Text.Json.JsonSerializer.Serialize(current.Baseline.Token, SIL.Motif.Contract.MotifJson.CreateOptions());
+            if (current is null) return Refuse("The project has no current Baseline, so the supplied Baseline Assessments cannot be matched to one.");
             var repository = new AssessmentRepository(database);
+            var bindings = new SIL.Motif.Worker.Store.BeforeAssessmentBindingRepository(database);
             var stale = new List<string>();
             foreach (var id in request.BaselineAssessmentIds!)
             {
-                try { if (repository.Get(id).BaselineToken != token) stale.Add(id); }
-                catch (KeyNotFoundException) { }
+                AssessmentRecord record;
+                try { record = repository.Get(id); }
+                catch (KeyNotFoundException) { continue; }
+                try { if (!bindings.MatchesBaseline(record, current.Baseline.Token)) stale.Add(id); }
+                catch (Exception exception) when (exception is System.Text.Json.JsonException or ArgumentException) { stale.Add(id); }
             }
             return stale.Count == 0 ? CommandOutcome<SelectionPresent>.Success(new SelectionPresent())
-                : CommandOutcome<SelectionPresent>.Refused(new Refusal(RefusalCodes.JobBaselineAssessmentMismatch, FailureReason.InvalidArgument,
-                    "The supplied Baseline Assessment(s) " + string.Join(", ", stale.Take(10)) + (stale.Count > 10 ? ", ..." : "") +
-                    " were not measured on the project's current Baseline. Next: queue the Trial without supplied Baseline Assessments, or supply ones measured on the current Baseline."));
+                : Refuse("The supplied Baseline Assessment(s) " + string.Join(", ", stale.Take(10)) + (stale.Count > 10 ? ", ..." : "") +
+                    " were not measured on the current Baseline's grammar, or their Baseline could not be read.");
         });
         return checkedIds.Refusal;
     }

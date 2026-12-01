@@ -52,7 +52,7 @@ public sealed class TrialExportCapture
     internal void BindCandidate(string path) => _candidatePath = path;
 
     internal void Before(string? writingSystem, IEnumerable<AssessedWord> words, IEnumerable<BatchInvocationEvidence?> invocations,
-        bool retained)
+        bool retained, bool fresh)
     {
         var evidence = invocations.ToArray();
         if (!_before.HasExactDispatch(writingSystem))
@@ -62,11 +62,23 @@ public sealed class TrialExportCapture
         var observed = words.ToArray();
         // Words held by a retained Assessment of this Baseline were measured though this Trial never dispatched them.
         if (retained) _before.MarkMeasured(writingSystem, observed.Where(word => word.Morphology is not null).Select(word => word.Word));
-        _before.Add(writingSystem, observed, evidence);
+        _before.Add(writingSystem, observed, evidence, fresh);
+    }
+
+    /// <summary>Adds a partition's Baseline Assessments, marking the ones an earlier run measured as served.</summary>
+    internal void BeforePartition(ReviewBaselinePartition partition, Func<string, AssessmentRecord> get)
+    {
+        var served = partition.ServedAssessmentIds?.ToHashSet(StringComparer.Ordinal) ?? [];
+        foreach (var group in partition.AssessmentIds.GroupBy(served.Contains))
+        {
+            var records = group.Select(get).ToArray();
+            Before(partition.WritingSystemId, records.SelectMany(item => item.Words ?? []),
+                records.Select(item => item.Invocation), retained: true, fresh: !group.Key);
+        }
     }
 
     internal void After(string? writingSystem, IEnumerable<AssessedWord> words, IEnumerable<BatchInvocationEvidence?> invocations) =>
-        _after.Add(writingSystem, words, invocations);
+        _after.Add(writingSystem, words, invocations, fresh: true);
 
     internal void PlanAfter(string? writingSystem, IReadOnlyList<string> words, LowercasePass? casing)
     {
@@ -87,8 +99,8 @@ public sealed class TrialExportCapture
         foreach (var row in observations)
         {
             if (!planned.TryGetValue(row.CaseKey, out var item)) continue;
-            Before(item.WritingSystemId, row.Morphology is null ? [] : [PartialWord(row.Morphology) with { Outcome = row.Outcome }], [], retained: false);
-            Before(item.WritingSystemId, row.ExpandedForms?.Select(form => PartialWord(form) with { LowercaseOf = item.Word }) ?? [], [], retained: false);
+            Before(item.WritingSystemId, row.Morphology is null ? [] : [PartialWord(row.Morphology) with { Outcome = row.Outcome }], [], retained: false, fresh: true);
+            Before(item.WritingSystemId, row.ExpandedForms?.Select(form => PartialWord(form) with { LowercaseOf = item.Word }) ?? [], [], retained: false, fresh: true);
         }
     }
 
@@ -103,9 +115,7 @@ public sealed class TrialExportCapture
         var repository = new AssessmentRepository(database);
         foreach (var partition in input.ReviewBaselines ?? [])
         {
-            var records = partition.AssessmentIds.Select(id => repository.Get(id)).ToArray();
-            capture.Before(partition.WritingSystemId, records.SelectMany(item => item.Words ?? []),
-                records.Select(item => item.Invocation), retained: true);
+            capture.BeforePartition(partition, repository.Get);
         }
         if (side == Side.Before) capture.BeforeInterrupted(code, message);
         else capture.AfterInterrupted(code, message);
@@ -299,6 +309,7 @@ public sealed class TrialExportCapture
     private sealed class SideEvidence
     {
         private readonly Dictionary<(string? WritingSystem, string Word), AssessedWord> _observations = new();
+        private readonly HashSet<(string? WritingSystem, string Word)> _freshRows = new();
         private readonly Dictionary<(string? WritingSystem, string Word), HashSet<string>> _expansions = new();
         private readonly HashSet<(string? WritingSystem, string Form)> _dispatched = new();
         private readonly HashSet<string?> _partitionsWithDispatch = new(StringComparer.Ordinal);
@@ -343,7 +354,7 @@ public sealed class TrialExportCapture
         internal IEnumerable<string> Expansions(ReviewPlannedCase item) =>
             _expansions.TryGetValue((item.WritingSystemId, item.Word), out var forms) ? forms.Order(StringComparer.Ordinal) : [];
 
-        internal void Add(string? writingSystem, IEnumerable<AssessedWord> words, IEnumerable<BatchInvocationEvidence?> invocations)
+        internal void Add(string? writingSystem, IEnumerable<AssessedWord> words, IEnumerable<BatchInvocationEvidence?> invocations, bool fresh)
         {
             foreach (var invocation in invocations)
             {
@@ -354,13 +365,19 @@ public sealed class TrialExportCapture
             foreach (var word in words)
             {
                 var key = (writingSystem, word.Word);
-                // Complete beats incomplete, and an earlier (fresh) row beats a later (served) one of equal standing.
-                if (!_observations.TryGetValue(key, out var held) || (word.Morphology is not null &&
-                    (held.Morphology is null || (!Complete(held) && Complete(word)))))
+                // Precedence: complete beats incomplete, then this Trial's own row beats a served one, then the later row wins.
+                if (!_observations.TryGetValue(key, out var held) ||
+                    (word.Morphology is not null && (held.Morphology is null || Outranks(word, fresh, held, _freshRows.Contains(key)))))
+                {
                     _observations[key] = word;
+                    if (fresh) _freshRows.Add(key); else _freshRows.Remove(key);
+                }
                 if (word.LowercaseOf is { } original) AddExpansion(writingSystem, original, word.Word);
             }
         }
+
+        private static bool Outranks(AssessedWord word, bool fresh, AssessedWord held, bool heldFresh) =>
+            (Complete(word), fresh).CompareTo((Complete(held), heldFresh)) >= 0;
 
         internal void AddExpansion(string? writingSystem, string word, string form)
         {

@@ -18,7 +18,7 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.JobAssessmentsInconsistent, FailureReason.StoreInconsistent),
         Spec(RefusalCodes.JobDryRunIncomplete, FailureReason.Refused,
             Command("dry-run", Caller("project"))),
-        Spec(RefusalCodes.JobBaselineAssessmentMismatch, FailureReason.InvalidArgument),
+        Spec(RefusalCodes.JobBaselineAssessmentMismatch, FailureReason.Refused),
         Spec(RefusalCodes.JobInvalidId, FailureReason.InvalidArgument),
         Spec(RefusalCodes.JobInvalidMove, FailureReason.InvalidArgument),
         Spec(RefusalCodes.JobInvalidWords, FailureReason.InvalidArgument),

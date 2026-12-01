@@ -1145,9 +1145,9 @@ public sealed class TrialJobHandlerTests : IDisposable
         var capture = new TrialExportCapture(_database, ReviewInputArtifacts.Read(_database, reference), jobInput);
         AssessedWord Measured(string form) => new(form, "no-analysis", [])
             { Morphology = new ParseWordEvidence("pangloss.parse-analysis", 0, form, 1, false, false, false, [], []) };
-        capture.Before(null, [Measured("fresh")], [], retained: true);
-        capture.Before(null, [Measured("reused")], [], retained: true);
-        if (!leaveOneUnmeasured) capture.Before(null, [Measured("missing")], [], retained: true);
+        capture.Before(null, [Measured("fresh")], [], retained: true, fresh: true);
+        capture.Before(null, [Measured("reused")], [], retained: true, fresh: false);
+        if (!leaveOneUnmeasured) capture.Before(null, [Measured("missing")], [], retained: true, fresh: true);
         capture.After(null, forms.Select(Measured), []);
         var jobId = Guid.NewGuid().ToString("N");
         capture.Publish(_database, jobId);
@@ -1186,9 +1186,9 @@ public sealed class TrialJobHandlerTests : IDisposable
     {
         var export = PublishBeforeExport((capture, measured) =>
         {
-            capture.Before(null, [measured("fresh", false), measured("missing", false)], [], retained: true);
+            capture.Before(null, [measured("fresh", false), measured("missing", false)], [], retained: true, fresh: true);
             var timedOut = flagOnMorphology ? measured("reused", true) : measured("reused", false) with { Outcome = "timed-out" };
-            capture.Before(null, [timedOut], [], retained: true);
+            capture.Before(null, [timedOut], [], retained: true, fresh: false);
         });
         Assert.False(export.ComparisonComplete);
         Assert.Equal(3, export.Denominators.Before.Dispatched);
@@ -1200,8 +1200,8 @@ public sealed class TrialJobHandlerTests : IDisposable
     {
         var export = PublishBeforeExport((capture, measured) =>
         {
-            capture.Before(null, [measured("fresh", false), measured("missing", false)], [], retained: true);
-            capture.Before(null, [measured("reused", false)], [], retained: false);
+            capture.Before(null, [measured("fresh", false), measured("missing", false)], [], retained: true, fresh: true);
+            capture.Before(null, [measured("reused", false)], [], retained: false, fresh: true);
         });
         Assert.False(export.ComparisonComplete);
         Assert.Equal(2, export.Denominators.Before.Dispatched);
@@ -1213,11 +1213,56 @@ public sealed class TrialJobHandlerTests : IDisposable
     {
         var export = PublishBeforeExport((capture, measured) =>
         {
-            capture.Before(null, [measured("fresh", false), measured("reused", false), measured("missing", false)], [], retained: true);
-            capture.Before(null, [measured("fresh", true)], [], retained: true);
+            capture.Before(null, [measured("fresh", false), measured("reused", false), measured("missing", false)], [], retained: true, fresh: true);
+            capture.Before(null, [measured("fresh", true)], [], retained: true, fresh: false);
         });
         Assert.True(export.ComparisonComplete);
         Assert.Equal(3, export.Denominators.Before.Finished);
+    }
+
+    private TrialExportCapture BareCapture()
+    {
+        var proposalId = CanonicalId.Mint("proposal/");
+        var cases = new[] { new ReviewPlannedCase("case-w", "word-w", "w", null, null, [], []) };
+        var inputs = new FrozenReviewInputs("project", proposalId.Value, "scope", "evidence", null, [], [], cases);
+        var reference = ReviewInputArtifacts.Store(_database, new(inputs, new Dictionary<string, byte[]>()) { Baseline = _token });
+        return new TrialExportCapture(_database, ReviewInputArtifacts.Read(_database, reference),
+            new TrialJobInput(BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "precedence"), null, ReviewInputs: reference));
+    }
+
+    private static AssessedWord Row(int elapsed, bool timedOut) => new("w", "no-analysis", [])
+        { Morphology = new ParseWordEvidence("pangloss.parse-analysis", 0, "w", elapsed, false, timedOut, false, [], []) };
+
+    // Rows arrive in order as (elapsed, timedOut, fresh); the kept row is named by its elapsed value.
+    [Theory]
+    [InlineData("1,c,f;2,c,s", 1)]
+    [InlineData("1,c,s;2,c,f", 2)]
+    [InlineData("1,c,f;2,c,f", 2)]
+    [InlineData("1,c,s;2,c,s", 2)]
+    [InlineData("1,t,f;2,t,s", 1)]
+    [InlineData("1,t,s;2,t,f", 2)]
+    [InlineData("1,t,f;2,t,f", 2)]
+    [InlineData("1,t,f;2,c,s", 2)]
+    [InlineData("1,c,f;2,t,f", 1)]
+    public void ABeforeRowIsKeptByCompletenessThenFreshnessThenArrival(string rows, int expected)
+    {
+        var capture = BareCapture();
+        foreach (var row in rows.Split(';').Select(item => item.Split(',')))
+            capture.Before(null, [Row(int.Parse(row[0]), row[1] == "t")], [], retained: true, fresh: row[2] == "f");
+        Assert.Equal(expected, capture.Morphology(true, null, "w")!.ElapsedMs);
+    }
+
+    [Theory]
+    [InlineData("1,c;2,c", 2)]
+    [InlineData("1,c;2,t", 1)]
+    [InlineData("1,t;2,t", 2)]
+    [InlineData("1,t;2,c", 2)]
+    public void AnAfterRowIsKeptByCompletenessThenArrival(string rows, int expected)
+    {
+        var capture = BareCapture();
+        foreach (var row in rows.Split(';').Select(item => item.Split(',')))
+            capture.After(null, [Row(int.Parse(row[0]), row[1] == "t")], []);
+        Assert.Equal(expected, capture.Morphology(false, null, "w")!.ElapsedMs);
     }
 
     [Fact]

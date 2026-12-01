@@ -132,25 +132,63 @@ public sealed class TrialBeforePruneTests : IDisposable
         Assert.False(rows[neverDispatched].GetProperty("dispatched").GetBoolean());
     }
 
+    private string Refusal(IReadOnlyList<string> ids) =>
+        TrialBaselines.EnqueueWithBaseline(new EnqueueTrialRequest(_project.FwDataPath, "1.0", "proposal/x",
+            Words: [SeededProject.FirstForm], BaselineAssessmentIds: ids.ToArray()),
+            (_, _, _, _, _, _) => throw new InvalidOperationException("must not assess")).Refusal?.Code ?? "";
+
+    private void SetStoredToken(Func<SIL.Motif.Contract.Baselines.BaselineToken?, string> token)
+    {
+        using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
+        var current = new SIL.Motif.Worker.Baselines.BaselineRepository(database)
+            .GetCurrentEvidence(SIL.Motif.Worker.Projects.ProjectWorkspaceKey.Compute(new SIL.Motif.Contract.Projects.ProjectLocator(Path.GetFullPath(_project.FwDataPath), Path.GetFileNameWithoutExtension(_project.FwDataPath))))?.Baseline.Token;
+        using var connection = database.OpenConnection();
+        using var update = connection.CreateCommand();
+        update.CommandText = "UPDATE Assessments SET BaselineToken = $token";
+        update.Parameters.AddWithValue("$token", token(current));
+        Assert.True(update.ExecuteNonQuery() > 0);
+    }
+
+    private static string Json(SIL.Motif.Contract.Baselines.BaselineToken token) =>
+        System.Text.Json.JsonSerializer.Serialize(token, SIL.Motif.Contract.MotifJson.CreateOptions());
+
     [Fact]
-    public void SuppliedBaselineAssessmentsMeasuredOnAnotherBaselineRefuseTheTrial()
+    public void SuppliedAssessmentsFromARecapturedBaselineWithTheSameSemanticsAreAccepted()
     {
         var ids = Before(SeededProject.FirstForm, []);
-        var request = new EnqueueTrialRequest(_project.FwDataPath, "1.0", "proposal/x",
-            Words: [SeededProject.FirstForm], BaselineAssessmentIds: ids.ToArray());
-        Assert.Null(TrialBaselines.BaselineMismatch(request));
+        SetStoredToken(token => Json(new(token!.ProjectIdentity, token.SemanticSnapshotDigest, token.ProjectionVersion,
+            "2030-01-01T00:00:00Z", "sha256:" + new string('b', 64))));
+        Assert.NotEqual(SIL.Motif.Contract.Commands.RefusalCodes.JobBaselineAssessmentMismatch, Refusal(ids));
+    }
 
+    [Fact]
+    public void SuppliedAssessmentsMeasuredOnADifferentGrammarRefuseTheTrial()
+    {
+        var ids = Before(SeededProject.FirstForm, []);
+        SetStoredToken(token => Json(new(token!.ProjectIdentity, "sha256:" + new string('c', 64), token.ProjectionVersion,
+            token.CapturedUtc, token.BundleDigest)));
+        Assert.Equal(SIL.Motif.Contract.Commands.RefusalCodes.JobBaselineAssessmentMismatch, Refusal(ids));
+    }
+
+    [Fact]
+    public void SuppliedAssessmentsWithAnUnreadableTokenRefuseTheTrial()
+    {
+        var ids = Before(SeededProject.FirstForm, []);
+        SetStoredToken(_ => "other");
+        Assert.Equal(SIL.Motif.Contract.Commands.RefusalCodes.JobBaselineAssessmentMismatch, Refusal(ids));
+    }
+
+    [Fact]
+    public void SuppliedAssessmentsRefuseTheTrialWhenTheProjectHasNoBaseline()
+    {
         using (var database = ProjectMotifDatabase.Open(_project.FwDataPath))
         using (var connection = database.OpenConnection())
-        using (var update = connection.CreateCommand())
+        using (var delete = connection.CreateCommand())
         {
-            update.CommandText = "UPDATE Assessments SET BaselineToken = 'other'";
-            Assert.True(update.ExecuteNonQuery() > 0);
+            delete.CommandText = "DELETE FROM Baselines";
+            delete.ExecuteNonQuery();
         }
-
-        var refused = TrialBaselines.BaselineMismatch(request);
-        Assert.Equal(SIL.Motif.Contract.Commands.RefusalCodes.JobBaselineAssessmentMismatch, refused!.Code);
-        Assert.Contains(ids[0], refused.Message);
+        Assert.Equal(SIL.Motif.Contract.Commands.RefusalCodes.JobBaselineAssessmentMismatch, Refusal(["assessment/none"]));
     }
 
     private IReadOnlyList<string> Before(string word, IReadOnlyCollection<string> earlier)
