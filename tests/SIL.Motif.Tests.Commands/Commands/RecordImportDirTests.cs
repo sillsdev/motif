@@ -344,7 +344,7 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
         Assert.True(RecordImportCommand.Run(Dry(seed, "apply-me")).Succeeded);
         ApplyDraft(seed, "apply-me");
 
-        var rows = RecordImportCommand.Run(new(seed.Project, null, null, 1, false, Path.GetDirectoryName(elsewhere), true));
+        var rows = RecordImportCommand.Run(new(seed.Project, null, null, null, false, Path.GetDirectoryName(elsewhere), true));
 
         Assert.True(rows.Succeeded, rows.Refusal?.Message);
         var row = Assert.Single(rows.Value!.Files!);
@@ -356,19 +356,19 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
     {
         var seed = Seeded(2);
         var file = WriteFile(seed, seed.Entries[0], "one.fw.md", Regloss);
-        var staged = RecordImportCommand.Run(new(seed.Project, file, "single", 1, false));
+        var staged = RecordImportCommand.Run(new(seed.Project, file, "single"));
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         ApplyDraft(seed, "single");
 
-        var again = RecordImportCommand.Run(new(seed.Project, file, null, 1, false));
+        var again = RecordImportCommand.Run(new(seed.Project, file, null));
 
         Assert.True(again.Succeeded, again.Refusal?.Message);
         Assert.Equal(("unchanged", true, 0), (again.Value!.BaseVerdict, again.Value.AlreadyApplied, again.Value.OperationCount));
         Assert.Equal(RefusalCodes.RecordImportNothingToStage,
-            RecordImportCommand.Run(new(seed.Project, file, "single-again", 1, false)).Refusal!.Code);
+            RecordImportCommand.Run(new(seed.Project, file, "single-again")).Refusal!.Code);
 
         EditWhatTheFileCannotShow(seed, seed.Entries[0]);
-        var stale = RecordImportCommand.Run(new(seed.Project, file, null, 1, false));
+        var stale = RecordImportCommand.Run(new(seed.Project, file, null));
         Assert.Equal(RefusalCodes.RecordImportPlanRefused, stale.Refusal!.Code);
     }
 
