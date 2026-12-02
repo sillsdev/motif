@@ -105,7 +105,7 @@ public sealed class ReportCommandsTests : IDisposable
     }
 
     [Fact]
-    public void ACoverageReport_IsComputedStoredAndReadableWithNoAssessorAnywhereInTheProcess()
+    public void ACoverageReport_IsComputedFromTheAssessmentAndStoresNothing()
     {
         using var culture = new CultureScope(CultureInfo.GetCultureInfo("en-US"));
         var assessmentId = RecordAssessment("ParseTime", ("motifa", true), ("motifb", false));
@@ -117,11 +117,7 @@ public sealed class ReportCommandsTests : IDisposable
         Assert.Equal("coverage", response.Kind);
         Assert.Contains("50.0%", response.Text, StringComparison.Ordinal);
 
-        // Read the stored row back through a fresh handle, bypassing ReportCommands and any Assessor.
-        var stored = ReadStoredReport(response.ReportId);
-        Assert.NotNull(stored);
-        Assert.Equal("coverage", stored!.Kind);
-        Assert.Contains("50.0%", stored.RenderedText, StringComparison.Ordinal);
+        Assert.Null(LatestStoredReport("coverage"));
     }
 
     [Theory]
@@ -194,12 +190,12 @@ public sealed class ReportCommandsTests : IDisposable
         return assessmentId;
     }
 
-    private ReportRecord? ReadStoredReport(string reportId)
+    private ReportRecord? LatestStoredReport(string kind)
     {
         ReportRecord? stored = null;
         var result = ProjectStoreCommand.Run<string>(_project, ProductVersion, (database, _) =>
         {
-            stored = new ReportRepository(database).Get(reportId);
+            stored = new ReportRepository(database).GetLatest(kind);
             return CommandOutcome<string>.Success(string.Empty);
         });
         Assert.True(result.Succeeded);

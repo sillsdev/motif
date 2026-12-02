@@ -20,11 +20,12 @@ namespace SIL.Motif.Tests.Mcp;
 public sealed class TrialReviewResourceTests
 {
     [Fact]
-    public async Task TheDifferenceToolReadsReportsOnlyAndTraceIsEffectful()
+    public async Task TheDifferenceToolOnlyReadsSavedReportsAndTakesNoTrace()
     {
         var tool = AgentTools.All.Single(item => item.Name == "motif_difference");
-        Assert.False(tool.ReadOnly);
-        Assert.False(tool.Idempotent);
+        Assert.True(tool.ReadOnly);
+        Assert.True(tool.Idempotent);
+        Assert.DoesNotContain("trace", tool.ArgumentNames);
         Assert.NotNull(tool.OutputSchema);
         Assert.DoesNotContain("difference", tool.ArgumentNames);
         Assert.DoesNotContain("category", tool.ArgumentNames);
@@ -94,7 +95,7 @@ public sealed class TrialReviewResourceTests
             Assert.Equal(2, ReviewReportResources.Templates(allowDrillDown: false).ResourceTemplates.Count);
             var word = Read(prefix + "/cases/case-a", root);
             Assert.Equal("case-a", word.GetProperty("row").GetProperty("caseKey").GetString());
-            Assert.Equal("motif_difference", word.GetProperty("traceRequest").GetProperty("tool").GetString());
+            Assert.Equal("motif_trial", word.GetProperty("traceRequest").GetProperty("tool").GetString());
             var memberships = Read(prefix + "/cases/case-a/memberships", root);
             Assert.Equal(JsonValueKind.Array, memberships.GetProperty("items").ValueKind);
             var trace = Read(prefix + "/traces/" + new string('a', 64), root);

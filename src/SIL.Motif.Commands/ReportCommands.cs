@@ -1,11 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.Json;
 using SIL.Motif.Commands.Requests;
-using SIL.Motif.Contract;
 using SIL.Motif.Contract.Commands;
-using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Worker.Store;
@@ -22,9 +19,8 @@ namespace SIL.Motif.Commands;
 /// Assessor — every kind registered so far renders from an Assessment's own stored rows, and needs none.
 /// </para>
 /// <para>
-/// A computed report is stored the moment it is produced (<see cref="ReportRecord.RenderedText"/>), so a
-/// later reader of that row never has to ask an Assessor — whose binary may by then be gone — to read
-/// yesterday's evidence again.
+/// <c>report</c> is a Read verb: it opens the project store read-only and stores nothing, so a repeat call changes
+/// no byte of either store. The rendering is a function of the stored Assessment, which is retained.
 /// </para>
 /// </remarks>
 public static class ReportCommands
@@ -44,7 +40,7 @@ public static class ReportCommands
             Catalog.All.Select(producer => new ReportKindResponse(producer.Kind, producer.Description)).ToArray()));
 
     /// <summary>
-    /// Computes one report kind from its declared input family, stores the rendering, and returns it. Refuses, naming
+    /// Computes one report kind from its declared input family and returns the rendering; nothing is stored. Refuses, naming
     /// the reason, when the kind is unregistered (pinned by `AskingForAKindOutsideTheRegistry_Refuses`) or
     /// the Assessment was not collected in a way the kind can report from (pinned by
     /// `ACorrectnessReportOverAParseTimeAssessment_RefusesNamingTheReason`).
@@ -73,42 +69,8 @@ public static class ReportCommands
                 // An unregistered kind is refused below with the same message every other path gives.
             }
         }
-        // A store that is not current cannot hold the Assessment, so refuse before opening.
-        if (ProjectStoreCommand.RefuseUnlessStoreIsCurrent(request.FwDataPath, _ =>
-            {
-                try
-                {
-                    Catalog.Resolve(request.Kind);
-                }
-                catch (KeyNotFoundException exception)
-                {
-                    return CommandOutcome<ReportResponse>.Refused(new Refusal(
-                        "report.invalid-kind", FailureReason.InvalidArgument, exception.Message,
-                        Fact(("kind", request.Kind))));
-                }
-                return CommandOutcome<ReportResponse>.Refused(new Refusal(
-                    "report.assessment-not-found", FailureReason.NotFound,
-                    "The Assessment to report on was not found in this project.",
-                    Fact(("assessmentId", request.AssessmentId))));
-            },
-            (database, _) =>
-            {
-                if (request.AssessmentId is null) return null;
-                try
-                {
-                    new AssessmentRepository(database).Get(request.AssessmentId);
-                    return null;
-                }
-                catch (Exception exception) when (exception is KeyNotFoundException or ArgumentException)
-                {
-                    return CommandOutcome<ReportResponse>.Refused(new Refusal(
-                        "report.assessment-not-found",
-                        exception is KeyNotFoundException ? FailureReason.NotFound : FailureReason.InvalidArgument,
-                        exception.Message, Fact(("assessmentId", request.AssessmentId))));
-                }
-            }) is { } refused)
-            return refused;
-        return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, _) =>
+        var absent = CommandOutcome<ReportResponse>.Refused(AbsentRefusal(request));
+        return ProjectStoreCommand.ReadExisting(request.FwDataPath, absent, (database, _) =>
         {
             IReportProducer producer;
             try
@@ -162,24 +124,8 @@ public static class ReportCommands
             if (record is null)
                 throw new InvalidOperationException("A Report producer returned without stored Assessment material.");
 
-            var reportId = CanonicalId.Mint("report/").Value;
-            var reportJson = JsonSerializer.Serialize(
-                new { kind = rendered.Kind, assessmentId = request.AssessmentId, text = rendered.Text,
-                    grammarExportFormat = record.Invocation?.GrammarExportFormat },
-                MotifJson.CreateOptions());
-            var evidenceJson = JsonSerializer.Serialize(new
-            {
-                assessmentId = request.AssessmentId,
-                selectionSha256 = record.Selection.Sha256,
-                grammarSourceSha256 = record.GrammarSourceSha256,
-                grammarExportFormat = record.Invocation?.GrammarExportFormat,
-            }, MotifJson.CreateOptions());
-            new ReportRepository(database).Save(new ReportRecord(
-                reportId, record.ProposalId, request.AssessmentId, reportJson, evidenceJson, rendered.Kind,
-                rendered.Text));
-
             return CommandOutcome<ReportResponse>.Success(
-                new ReportResponse(reportId, request.AssessmentId, rendered.Kind, rendered.Text)
+                new ReportResponse(request.AssessmentId, rendered.Kind, rendered.Text)
                 {
                     GrammarExportFormat = record.Invocation?.GrammarExportFormat,
                     TotalSearches = rendered.TotalSearches,
@@ -187,6 +133,23 @@ public static class ReportCommands
                     SelectionWords = record.Words?.Select(word => word.Word).ToArray() ?? Array.Empty<string>(),
                 });
         });
+    }
+
+    // A missing store holds no Assessment; an unregistered kind is refused first, as it is everywhere else.
+    private static Refusal AbsentRefusal(ProduceReportRequest request)
+    {
+        try
+        {
+            Catalog.Resolve(request.Kind);
+        }
+        catch (KeyNotFoundException exception)
+        {
+            return new Refusal("report.invalid-kind", FailureReason.InvalidArgument, exception.Message,
+                Fact(("kind", request.Kind)));
+        }
+        return new Refusal("report.assessment-not-found", FailureReason.NotFound,
+            "The Assessment to report on was not found in this project.",
+            Fact(("assessmentId", request.AssessmentId)));
     }
 
     private static Dictionary<string, string> Fact(params (string Key, string? Value)[] entries)

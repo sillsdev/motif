@@ -202,7 +202,7 @@ internal static class ParsimonyTools
 
         new("motif_parsimony_view",
             string.Empty,
-            AgentClass.Read,
+            AgentClass.Evaluate,
             Schema.Object(
                 ("bundle_id", Schema.String("Exact Parsimony bundle id."), true),
                 ("view", Schema.String("Exact fixed view code.", ParsimonyViewCatalog.All.Select(view => view.Code).ToArray()), true),

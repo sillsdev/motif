@@ -109,8 +109,8 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
                         if (request.Side is not null)
                             word = word with { Readings = repository.ReadChildren(new ReviewChildPageRequest(request.ProjectKey,
                                 new ReviewReportId(reportId), "readings", cases[0], Limit: request.Limit ?? 50) { Side = request.Side }) };
-                        word = word with { TraceRequest = new ReadTarget(TargetKind.Tool, "Trace this case", null, "motif_difference",
-                            new ReadArguments(Proposal: request.ProposalId, Report: reportId, Detail: DetailLevel.Full,
+                        word = word with { TraceRequest = new ReadTarget(TargetKind.Tool, "Trace this case", null, "motif_trial",
+                            new ReadArguments(Proposal: request.ProposalId, Action: "read", Report: reportId, Detail: DetailLevel.Full,
                                 Case: cases[0], Trace: true)) };
                         report = report with { Word = word };
                     }

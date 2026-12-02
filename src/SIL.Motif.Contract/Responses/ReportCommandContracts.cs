@@ -13,8 +13,8 @@ public sealed record ReportKindResponse(string Kind, string Description);
 /// <summary>The <c>report --list-kinds</c> report: every kind that may be asked for.</summary>
 public sealed record ReportKindListResponse(IReadOnlyList<ReportKindResponse> Kinds);
 
-/// <summary>One computed and stored Report, as <c>report</c> prints it.</summary>
-public sealed record ReportResponse(string ReportId, string? AssessmentId, string Kind, string Text)
+/// <summary>One computed Report, as <c>report</c> prints it.</summary>
+public sealed record ReportResponse(string? AssessmentId, string Kind, string Text)
 {
     /// <summary>The grammar staging contract, or null for older evidence.</summary>
     public GrammarExportFormat? GrammarExportFormat { get; init; }
