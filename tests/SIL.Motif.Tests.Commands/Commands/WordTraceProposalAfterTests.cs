@@ -1,12 +1,27 @@
 using System.Text.Json;
 using SIL.LCModel;
+using SIL.LCModel.DomainServices;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Queries;
+using SIL.Motif.Commands.Requests;
+using SIL.Motif.Contract.Baselines;
+using SIL.Motif.Contract.Canonicalization;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Jobs;
+using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Runner.DryRun;
+using SIL.Motif.Runner.Execution;
+using SIL.Motif.Worker.Baselines;
+using SIL.Motif.Worker.Jobs;
+using SIL.Motif.Worker.Projects;
+using SIL.Motif.Worker.Store;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Tests.TestFixtures;
+using SIL.Motif.Tests.Parser;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
@@ -112,4 +127,216 @@ public sealed class WordTraceProposalAfterTests(PristineProjectFixture pristine)
     [InlineData(TrialFreshness.Incomplete, false)]
     public void OnlyATrialThatStillDescribesTheProposalSuppliesTheCopy(TrialFreshness freshness, bool usable) =>
         Assert.Equal(usable, ProposalAfterGrammar.TrialCopyDescribesProposal(freshness));
+
+    private sealed record Facts(string IntentDigest, BaselineToken Baseline, BaselineRecord Current,
+        IReadOnlyList<FrozenProposalRevision> Prerequisites);
+
+    private static Facts ReadFacts(string path, string proposalId)
+    {
+        var outcome = ProjectStoreCommand.Run<Facts>(path, Version, (database, project) =>
+        {
+            var record = new ProposalRepository(database).Get(CanonicalId.Parse(proposalId));
+            var proposal = ProposalJsonParser.Parse(JobCommands.CanonicalProposalJson(record));
+            var current = new BaselineRepository(database).GetCurrentPublished(ProjectWorkspaceKey.Compute(project))!;
+            return CommandOutcome<Facts>.Success(new Facts(IntentDigest.Compute(proposal), current.Token, current,
+                new ProposalRepository(database).FreezePrerequisites(proposal)));
+        });
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        return outcome.Value!;
+    }
+
+    private TrialRecord TrialOf(Facts facts, TrialFreshness freshness, string? intentDigest = null, BaselineToken? baseline = null) =>
+        new("trial-1", "proposal/x", intentDigest ?? facts.IntentDigest, baseline ?? facts.Baseline, null,
+            new Dictionary<string, string>(), [], false, null, JobStatus.Completed, DateTimeOffset.UtcNow, freshness);
+
+    private ProposalAfterGrammar.TrialCopyLookup LookupOf(TrialRecord? trial,
+        IReadOnlyList<FrozenProposalRevision>? recorded, bool keepsCopy = true)
+    {
+        var copy = Path.Combine(_root, "trial-copy", "p.fwdata");
+        Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+        File.WriteAllText(copy, "trial copy");
+        return new(trial, recorded, _ => keepsCopy ? copy : null);
+    }
+
+    private ProposalAfterGrammar.TrialCopyLookup LookupWithPriorPrerequisite(TrialRecord trial) =>
+        LookupOf(trial, [new FrozenProposalRevision("proposal/older", "sha256:old", "{}", "sha256:content")]);
+
+    private static CommandOutcome<ProposalAfterGrammar> ResolveWith(string path, string proposalId, Facts facts,
+        ProposalAfterGrammar.TrialCopyLookup lookup, CancellationToken token = default)
+    {
+        return ProjectStoreCommand.Run<ProposalAfterGrammar>(path, Version, (database, located) =>
+            ProposalAfterGrammar.Resolve(database, facts.Current, located, proposalId, lookup, token));
+    }
+
+    [Fact]
+    public void ACurrentTrialCopyIsTheGrammarTraced()
+    {
+        var (path, proposalId) = ProjectWithAProposalThatAddsAWord();
+        var facts = ReadFacts(path, proposalId);
+
+        var outcome = ResolveWith(path, proposalId, facts, LookupOf(TrialOf(facts, TrialFreshness.Current), []));
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        using var after = outcome.Value!;
+        Assert.True(after.IsTrialCopy);
+        Assert.EndsWith("p.fwdata", after.FwDataPath, StringComparison.Ordinal);
+        Assert.Contains("Trial copy of Trial trial-1", after.BuiltFrom, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AParserChangeDoesNotHideAChangedPrerequisiteSoTheStaleCopyIsNotUsed()
+    {
+        var (path, proposalId) = ProjectWithAProposalThatAddsAWord();
+        var facts = ReadFacts(path, proposalId);
+        var trial = TrialOf(facts, TrialFreshness.ParserChanged);
+
+        var outcome = ResolveWith(path, proposalId, facts, LookupWithPriorPrerequisite(trial));
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        using var after = outcome.Value!;
+        Assert.False(after.IsTrialCopy);
+        Assert.Contains("different prerequisites", after.BuiltFrom, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ADraftEditedAfterItsTrialDoesNotUseTheTrialCopy()
+    {
+        var (path, proposalId) = ProjectWithAProposalThatAddsAWord();
+        var facts = ReadFacts(path, proposalId);
+
+        var outcome = ResolveWith(path, proposalId, facts,
+            LookupOf(TrialOf(facts, TrialFreshness.Unknown, intentDigest: "sha256:earlier"), []));
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        using var after = outcome.Value!;
+        Assert.False(after.IsTrialCopy);
+        Assert.Contains("earlier version of the Proposal", after.BuiltFrom, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ATrialThatKeptNoCopyOrRanOnAnEarlierBaselineDoesNotSupplyOne()
+    {
+        var (path, proposalId) = ProjectWithAProposalThatAddsAWord();
+        var facts = ReadFacts(path, proposalId);
+        var moved = new BaselineToken(facts.Baseline.ProjectIdentity, "sha256:" + new string('a', 64),
+            facts.Baseline.ProjectionVersion, facts.Baseline.CapturedUtc, facts.Baseline.BundleDigest);
+
+        Assert.Contains("kept no copy", ProposalAfterGrammar.WhyNotTrialCopy(
+            LookupOf(TrialOf(facts, TrialFreshness.Current), [], keepsCopy: false), facts.IntentDigest, facts.Baseline, [])!);
+        Assert.Contains("earlier Baseline", ProposalAfterGrammar.WhyNotTrialCopy(
+            LookupOf(TrialOf(facts, TrialFreshness.Current, baseline: moved), []), facts.IntentDigest, facts.Baseline, [])!);
+        Assert.Contains("cannot be read", ProposalAfterGrammar.WhyNotTrialCopy(
+            LookupOf(TrialOf(facts, TrialFreshness.Current), null), facts.IntentDigest, facts.Baseline, [])!);
+        Assert.Null(ProposalAfterGrammar.WhyNotTrialCopy(
+            LookupOf(TrialOf(facts, TrialFreshness.Current), []), facts.IntentDigest, facts.Baseline, []));
+    }
+
+    [Fact]
+    public void ACancelledResolveLeavesNoScratchCopyBehind()
+    {
+        var (path, proposalId) = ProjectWithAProposalThatAddsAWord();
+        var facts = ReadFacts(path, proposalId);
+        var root = Path.Combine(Path.GetTempPath(), "SIL.Motif.TraceAfter");
+        var before = Directory.Exists(root) ? Directory.GetDirectories(root).Length : 0;
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+
+        Assert.ThrowsAny<OperationCanceledException>(() =>
+            ResolveWith(path, proposalId, facts, LookupOf(null, null), cancelled.Token));
+
+        Assert.Equal(before, Directory.Exists(root) ? Directory.GetDirectories(root).Length : 0);
+    }
+
+    [Fact]
+    public void ACancelledTokenStopsTheDryRunBeforeItAppliesAnything()
+    {
+        var (path, proposalId) = ProjectWithAProposalThatAddsAWord();
+        var proposal = ProjectStoreCommand.Run<Contract.Model.Proposal>(path, Version, (database, _) =>
+            CommandOutcome<Contract.Model.Proposal>.Success(ProposalJsonParser.Parse(
+                JobCommands.CanonicalProposalJson(new ProposalRepository(database).Get(CanonicalId.Parse(proposalId)))))).Value!;
+        using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCache(path), "cancelled dry run");
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+
+        Assert.ThrowsAny<OperationCanceledException>(() => ProposalDryRunner.Run(scratch,
+            PrerequisiteExecutionPlan.CreateFromFrozen(proposal, [], []), cancellationToken: cancelled.Token));
+    }
+}
+
+/// <summary>Pins <c>trace --proposal</c> against the real parser: a Proposal that adds a form changes the reading.</summary>
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
+public sealed class WordTraceProposalAfterParserTests(PristineProjectFixture pristine) : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.WordTraceProposalAfterParserTests", Guid.NewGuid().ToString("N"));
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_root, recursive: true); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    [RealParserFact]
+    public void AProposalThatAddsAnAlternateFormParsesTheWordOnlyAfterIt()
+    {
+        Directory.CreateDirectory(_root);
+        string path;
+        string ws;
+        string entryId;
+        using (var cache = pristine.NewScratch())
+        {
+            RealParserProject.PrepareForParsing(cache, "b", "a", "g", "o", "u");
+            ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
+            SIL.LCModel.ILexEntry? entry = null;
+            SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var category = cache.ServiceLocator.GetInstance<SIL.LCModel.IPartOfSpeechFactory>().Create();
+                cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.Add(category);
+                category.Name.set_String(cache.DefaultAnalWs, "Synthetic noun");
+                var slot = cache.ServiceLocator.GetInstance<SIL.LCModel.IMoInflAffixSlotFactory>().Create();
+                category.AffixSlotsOC.Add(slot);
+                slot.Optional = true;
+                var template = cache.ServiceLocator.GetInstance<SIL.LCModel.IMoInflAffixTemplateFactory>().Create();
+                category.AffixTemplatesOS.Add(template);
+                template.Final = true;
+                template.PrefixSlotsRS.Add(slot);
+                entry = cache.ServiceLocator.GetInstance<SIL.LCModel.ILexEntryFactory>().Create(
+                    cache.ServiceLocator.GetInstance<SIL.LCModel.IMoMorphTypeRepository>().GetObject(
+                        SIL.LCModel.MoMorphTypeTags.kguidMorphStem),
+                    SIL.LCModel.Core.Text.TsStringUtils.MakeString("bago", cache.DefaultVernWs), "bago",
+                    SandboxGenericMSA.Create(MsaType.kStem, category));
+            });
+            entryId = CanonicalId.FromGuid(entry!.Guid).Value;
+            path = cache.ProjectId.Path;
+            new FwDataProjectLoader().Save(cache);
+        }
+        var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), _root);
+        Assert.True(captured.Succeeded, captured.Refusal?.Message);
+        Assert.True(ProposalCommands.New(new(path, "0.1.0", "alt-form", "Adds an alternate form")).Succeeded);
+        var composed = ProposalCommands.Compose(new(path, "0.1.0", "alt-form",
+        [
+            new ComposeStepRequest("compose-author-alternate-form", JsonSerializer.SerializeToElement(new
+            {
+                entry = entryId, form = "bagu", formWs = ws,
+                morphType = CanonicalId.FromGuid(SIL.LCModel.MoMorphTypeTags.kguidMorphStem).Value,
+            }), null, null),
+        ]));
+        Assert.True(composed.Succeeded, composed.Refusal?.Message);
+        Assert.True(DraftRationale.Write(path, "0.1.0", "alt-form", "A second form of the stem.").Succeeded);
+        var finalized = ProposalCommands.Finalize(new(path, "0.1.0", "alt-form"));
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+        using var invoker = new PanGlossInvoker();
+        var tracer = new PanGlossTracer(invoker);
+
+        var before = WordTraceQuery.Query(new WordTraceRequest(path, "bagu"), tracer, CancellationToken.None);
+        var after = WordTraceQuery.Query(new WordTraceRequest(path, "bagu", finalized.Value!.ProposalId), tracer, CancellationToken.None);
+
+        Assert.True(before.Succeeded, before.Refusal?.Message);
+        Assert.True(after.Succeeded, after.Refusal?.Message);
+        Assert.False(before.Value!.Parsed);
+        Assert.True(after.Value!.Parsed);
+        Assert.False(after.Value.Before!.Parsed);
+        Assert.Empty(after.Value.Before.Analyses);
+        Assert.Equal("after Proposal " + finalized.Value.ProposalId, after.Value.Subject!.TracedAgainst);
+    }
 }
