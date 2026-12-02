@@ -92,13 +92,13 @@
       "tool": "motif_find_composer"
     },
     {
+      "tool": "motif_grammar_read"
+    },
+    {
       "tool": "motif_lexicon_find"
     },
     {
       "tool": "motif_generate_batch"
-    },
-    {
-      "tool": "motif_grammar_read"
     },
     {
       "tool": "motif_list_requests"
