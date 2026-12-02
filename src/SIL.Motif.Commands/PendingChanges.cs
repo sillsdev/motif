@@ -372,6 +372,7 @@ public static class PendingChanges
                 ProposalJsonParser.Parse(ProposalCommands.BuildProposalJson(draft)).Operations;
             var additions = new List<(OperationEnvelope Operation, ChangeFitFingerprint Fingerprint,
                 string ChangeId, IWfiWordform Wordform, string Form, ParseAnalysis Reading)>();
+            var taken = TakenIds(repository, draft);
             var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (var (wordform, form, readings) in prepared)
             foreach (var reading in readings)
@@ -391,7 +392,7 @@ public static class PendingChanges
                 {
                     operations = AnalysisChangeComposer.Build(cache, new AnalysisChangeIntent(
                         AnalysisChangeKinds.AddCandidate, CanonicalId.Parse(wordformKey), reading,
-                        ChangeId: changeId, IsTaken: TakenIds(repository, draft)));
+                        ChangeId: changeId, IsTaken: taken));
                 }
                 catch (Exception exception) when (exception is InvalidOperationException or FormatException)
                 {

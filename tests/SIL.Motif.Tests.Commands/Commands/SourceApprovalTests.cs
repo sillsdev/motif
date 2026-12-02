@@ -544,6 +544,31 @@ public sealed class SourceApprovalTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void AGuessedAnalysisThatWasAppliedThenDeletedIsNotGivenItsIdentityAgain()
+    {
+        var world = World_(analyses: false);
+        var reading = Reading(world.Path);
+        string Staged()
+        {
+            var staged = ProposalCommands.StageSourceApprove(new SourceApproveRequest(world.Path, "WEB", "MAT 1:1#2",
+                Wordform: world.LampWordform.Value, Reading: reading));
+            Assert.True(staged.Succeeded, staged.Refusal?.Message);
+            return staged.Value!.Operations.Single(operation => operation.Kind == "analysis/wfiWordform/createAnalyses").EntityId!;
+        }
+        var created = Staged();
+        Applied(world.Path);
+        using (var cache = new FwDataProjectLoader().LoadCache(world.Path))
+        {
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                cache.ServiceLocator.GetInstance<IWfiAnalysisRepository>().GetObject(CanonicalId.Parse(created).ToGuid()).Delete());
+            new FwDataProjectLoader().Save(cache);
+            Capture(world.Path);
+        }
+
+        Assert.NotEqual(created, Staged());
+    }
+
+    [Fact]
     public void AGuessOnlyWritesBothOrNeitherWhenTheSourceIsGoneBeforeApply()
     {
         var world = World_(analyses: false);
