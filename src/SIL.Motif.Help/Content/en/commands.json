@@ -389,7 +389,6 @@
     },
     "goals": [
       "Author a compound rule so compounds parse",
-      "Limit a compound's members to stems that carry an exception feature",
       "Add a noun-noun endocentric compound",
       "Add an exocentric compound with its own result category",
       "Keep compounds working after listed compound-initial allomorphs are removed"
