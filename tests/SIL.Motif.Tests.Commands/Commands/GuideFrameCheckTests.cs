@@ -108,6 +108,24 @@ public sealed class GuideFrameCheckTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void TwoTemplatesThatOrderASharedPairDifferentlyGiveAnAdvisoryAndNoBlameOnTheFrame()
+    {
+        var findings = Order(["- A (slot)", "- B (slot)", "- C (slot)"], T("X", "A", "B", "C"), T("Y", "B", "A"));
+
+        var conflict = Assert.Single(findings);
+        Assert.Equal(GdrSyncCodes.FrameSlotConflict, conflict.Code);
+        Assert.Equal(["X", "Y", "A", "B"], conflict.Subjects);
+        Assert.Contains("order slots 'A' and 'B' differently", conflict.Message);
+    }
+
+    [Fact]
+    public void ASlotListedTwiceInTheFrameIsComparedOnceAtItsFirstPlace()
+    {
+        Assert.Empty(Order(["- A (slot)", "- B (slot)", "- A (slot)"], T("X", "A", "B")));
+        Assert.Single(Order(["- B (slot)", "- A (slot)", "- B (slot)"], T("X", "A", "B")));
+    }
+
+    [Fact]
     public void ManyBadTemplatesGiveAtMostTenFindings()
     {
         var templates = Enumerable.Range(0, 30).Select(index => T("T" + index, "a" + index, "b" + index)).ToArray();
