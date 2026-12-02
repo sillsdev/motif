@@ -1798,6 +1798,7 @@ ComputedFields	LexEntry	head-word	LexEntry.HeadWord	ClearRich	none	ComputedField
 # Handler	lexical/lexSense/clearStatus	LexSense	Status	Clear	Forbidden	-		Unspecified	False
 # Handler	lexical/lexSense/createExamples	LexSense	Examples	AddObject	RequiredWhenNonempty	-	LexExampleSentence	Unspecified	False
 # Handler	lexical/lexSense/delete	(no direct field edit)
+# Handler	lexical/lexSense/merge	(no direct field edit)
 # Handler	lexical/lexSense/moveToEntry	(no direct field edit)
 # Handler	lexical/lexSense/remove	LexEntry	Senses	RemoveObject	Forbidden	-	LexSense	Unspecified	False
 # Handler	lexical/lexSense/remove	LexSense	Senses	RemoveObject	Forbidden	-	LexSense	Unspecified	False
