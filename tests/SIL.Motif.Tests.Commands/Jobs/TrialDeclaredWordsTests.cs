@@ -6,7 +6,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Jobs;
 
-/// <summary>A declared word (--expect-loss, --expect-gold-doubled, --expect-capped) always joins the Trial's measured set (#817).</summary>
+/// <summary>A declared word (--expect-loss, --expect-gold-doubled, --expect-capped, --expect-gain) always joins the Trial's measured set (#817).</summary>
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class TrialDeclaredWordsTests : IDisposable
 {
@@ -38,6 +38,35 @@ public sealed class TrialDeclaredWordsTests : IDisposable
         Assert.Equal(1, measured.Count(word => word == SeededProject.FirstForm));
         Assert.Equal(1, measured.Count(word => word == SeededProject.SecondForm));
         Assert.Equal(1, measured.Count(word => word == "gold"));
+    }
+
+    [Fact]
+    public void AGainTargetOutsideAWordsSampleIsMeasuredOnceAndNeverTrimmed()
+    {
+        var proposal = SIL.Motif.Commands.ProposalCommands.New(new NewDraftRequest(_project.FwDataPath, "1.0", "gain-target", null));
+        Assert.True(proposal.Succeeded, proposal.Refusal?.Message);
+        var request = new EnqueueTrialRequest(_project.FwDataPath, "1.0", proposal.Value!.ProposalId,
+            Words: [SeededProject.FirstForm])
+        {
+            ExpectedGain = [SeededProject.SecondForm, SeededProject.FirstForm, "target"],
+        };
+        Assert.True(TrialBaselines.EnsureCurrentBaseline(request, _project.ManagedRoot).Succeeded);
+        var measured = new List<string>();
+        TrialBaselines.EnqueueWithBaseline(request, (words, _, _, _, _, _) =>
+        {
+            measured.AddRange(words);
+            return SIL.Motif.Contract.Commands.CommandOutcome<AssessCommandResponse>.Refused(new(
+                SIL.Motif.Contract.Commands.RefusalCodes.AssessmentStoppedByBudget, FailureReason.StoppedByBudget, "Stopped"));
+        });
+        Assert.Equal(1, measured.Count(word => word == SeededProject.FirstForm));
+        Assert.Equal(1, measured.Count(word => word == SeededProject.SecondForm));
+        Assert.Equal(1, measured.Count(word => word == "target"));
+    }
+
+    [Fact]
+    public void GainTargetsJoinTheDeclaredWordsAfterTheOtherDeclarations()
+    {
+        Assert.Equal(["cat", "gold", "won"], TrialDeclaredWords.Of(["cat"], ["gold\treason"], null, ["won", "cat"]));
     }
 
     [Fact]

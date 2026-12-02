@@ -60,7 +60,8 @@ public static class ProposalCompareExports
         string? sample = null, string? wordListDigest = null, int second = 0, string? jobId = null,
         string? parserBefore = null, string? parserAfter = null, IReadOnlyList<object>? operations = null,
         IReadOnlyList<string>? siblings = null, string siblingPattern = "per-form", IReadOnlyList<string>? expectedLosses = null,
-        IReadOnlyList<string>? expectedGoldDoubled = null, IReadOnlyList<JsonElement>? entryMerges = null)
+        IReadOnlyList<string>? expectedGoldDoubled = null, IReadOnlyList<JsonElement>? entryMerges = null,
+        IReadOnlyList<string>? expectedGain = null)
     {
         proposalId ??= CanonicalId.Mint("proposal/").Value;
         jobId ??= "job/" + Guid.NewGuid().ToString("D");
@@ -71,7 +72,7 @@ public static class ProposalCompareExports
             proposalId, operations = operations ?? (IReadOnlyList<object>)Array.Empty<object>(),
         });
         var input = new TrialJobInput(proposalJson, null) {
-            Sample = sample, WordListDigest = wordListDigest, ExpectedLosses = expectedLosses, ExpectedGoldDoubled = expectedGoldDoubled,
+            Sample = sample, WordListDigest = wordListDigest, ExpectedLosses = expectedLosses, ExpectedGoldDoubled = expectedGoldDoubled, ExpectedGain = expectedGain,
             Siblings = siblings is null ? null : new TrialSiblingsInput(JobWordLists.Store(database, siblings), siblingPattern, 42, 1000,
                 ["ish"], "abc", siblings.Count + 3, 2),
         };

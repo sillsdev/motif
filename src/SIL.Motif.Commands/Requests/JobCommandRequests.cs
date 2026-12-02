@@ -36,6 +36,9 @@ public sealed record EnqueueTrialRequest(
     /// <summary>Words the author expects to stop at the parser work limit; each is always measured.</summary>
     public IReadOnlyList<string>? ExpectedCapped { get; init; }
 
+    /// <summary>Words the author expects the Trial to gain; each is always measured and reported as gained, not gained or already parsed.</summary>
+    public IReadOnlyList<string>? ExpectedGain { get; init; }
+
     /// <summary>
     /// Adds to <see cref="Words"/> every attested word whose Baseline analysis uses an object the Proposal edits;
     /// needs <see cref="Words"/>.

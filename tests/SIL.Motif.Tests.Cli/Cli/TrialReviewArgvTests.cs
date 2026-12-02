@@ -359,7 +359,7 @@ public sealed class TrialReviewArgvTests
         Func<string, (TrialReviewObservation[] Before, TrialReviewObservation[] After)> observe, string[] words,
         ReviewAssertion[]? assertions = null, string[]? expectedLosses = null, bool declaredGate = false,
         GainGatePolicy? gainGate = null, string[]? blockOn = null, bool addsObject = false, bool recordImport = false, bool publishExport = true,
-        IReadOnlySet<string>? nonExplicit = null, string[]? expectedGoldDoubled = null, string[]? expectedCapped = null)
+        IReadOnlySet<string>? nonExplicit = null, string[]? expectedGoldDoubled = null, string[]? expectedCapped = null, string[]? expectedGain = null)
     {
         var root = Path.Combine(Path.GetTempPath(), "motif-cli-review-job-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -395,6 +395,7 @@ public sealed class TrialReviewArgvTests
             inputNode["expectedLosses"] = JsonSerializer.SerializeToNode(expectedLosses);
             if (expectedGoldDoubled is not null) inputNode["expectedGoldDoubled"] = JsonSerializer.SerializeToNode(expectedGoldDoubled);
             if (expectedCapped is not null) inputNode["expectedCapped"] = JsonSerializer.SerializeToNode(expectedCapped);
+            if (expectedGain is not null) inputNode["expectedGain"] = JsonSerializer.SerializeToNode(expectedGain);
             new JobRepository(database).RecordInterrupted(job, key, "trial", inputNode.ToJsonString(),
                 "{}", "2026-01-01T00:00:00Z", JobStatus.Failed);
             var (before, after) = observe("");
@@ -1114,6 +1115,84 @@ public sealed class TrialReviewArgvTests
         Assert.Equal(expected, result.Gate!.State);
     }
 
+    private static AvailableTrialResult ReadGain(Func<string, (TrialReviewObservation[] Before, TrialReviewObservation[] After)> observe,
+        string[] words, string[] declared)
+    {
+        var seed = SeedTrial(observe, words, expectedGain: declared);
+        try
+        {
+            var read = TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job);
+            Assert.True(read.Succeeded, read.Refusal?.Message);
+            return Assert.IsType<AvailableTrialResult>(read.Value);
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    [Fact]
+    public void AGainTargetThatGainedItsFirstParseIsGained()
+    {
+        var result = ReadGain(_ => ([Case("no-analysis", NoAnalysis("word"))], [Case("analysed", Analysed("word"))]), ["word"], ["word"]);
+        Assert.Equal([new GainTarget("word", "gained")], result.Report.GainTargets);
+        Assert.Contains("gain targets (declared with --expect-gain): word (gained)", SIL.Motif.Cli.Rendering.TrialReviewTextRenderer.Render(result));
+    }
+
+    [Fact]
+    public void AGainTargetThatStillDoesNotParseIsNotGainedAndDoesNotChangeTheGate()
+    {
+        var without = ReadGain(_ => ([Case("no-analysis", NoAnalysis("word"))], [Case("no-analysis", NoAnalysis("word"))]), ["word"], []);
+        var result = ReadGain(_ => ([Case("no-analysis", NoAnalysis("word"))], [Case("no-analysis", NoAnalysis("word"))]), ["word"], ["word"]);
+        Assert.Equal([new GainTarget("word", "not gained")], result.Report.GainTargets);
+        Assert.Equal(without.Gate!.State, result.Gate!.State);
+        Assert.Null(without.Report.GainTargets);
+    }
+
+    [Fact]
+    public void AGainTargetThatParsedBeforeIsAlreadyParsed()
+    {
+        var result = ReadGain(_ => ([Case("analysed", Analysed("word"))], [Case("analysed", Analysed("word"))]), ["word"], ["word"]);
+        Assert.Equal([new GainTarget("word", "already parsed")], result.Report.GainTargets);
+    }
+
+    [Fact]
+    public void GainTargetsAreNamedInOrderAndAnUnmeasuredOneIsNotGained()
+    {
+        var result = ReadGain(_ => ([Case("no-analysis", NoAnalysis("word"))], [Case("analysed", Analysed("word"))]), ["word"], ["zzz", "word"]);
+        Assert.Equal([new GainTarget("word", "gained"), new GainTarget("zzz", "not gained")], result.Report.GainTargets);
+    }
+
+    [Fact]
+    public void TheGainTargetsFieldReachesTheReportJsonAsGainTargets()
+    {
+        var result = ReadGain(_ => ([Case("no-analysis", NoAnalysis("word"))], [Case("analysed", Analysed("word"))]), ["word"], ["word"]);
+        using var json = JsonDocument.Parse(JsonSerializer.Serialize(result.Report, ReviewJson.Options));
+        var target = Assert.Single(json.RootElement.GetProperty("gainTargets").EnumerateArray());
+        Assert.Equal(("word", "gained"), (target.GetProperty("word").GetString(), target.GetProperty("status").GetString()));
+    }
+
+    [Fact]
+    public void TheDeclaredSetsDigestChangesWhenTheGainTargetsChange()
+    {
+        var configuration = new SIL.Motif.Host.Config.ProjectConfiguration(
+            [new SIL.Motif.Host.Config.AssessmentScopeConfiguration("default", "all wordforms", "pangloss", [], TimeSpan.FromSeconds(1))], false, true,
+            reviewWordSets: [new("gold", "Gold", "regression", null, "gold.jsonl")], gateWordSets: ["gold"]);
+        var inputs = new FrozenReviewInputs("project", "proposal/p", "scope", "evidence", null,
+            [new ReviewSetBinding("gold", "gold", "regression", "members", "expectations", "source", [])], [],
+            [new ReviewPlannedCase("c1", "c1", "a", "ws", null, [new ReviewMembership("gold", "c1", "regression", 1, null, null, [])], [])]);
+
+        var none = DeclaredTrialGatePolicy.Capture(configuration, inputs)!.DeclaredSets;
+        var one = DeclaredTrialGatePolicy.Capture(configuration, inputs, ["x"])!.DeclaredSets;
+        var again = DeclaredTrialGatePolicy.Capture(configuration, inputs, ["x", "x"])!.DeclaredSets;
+        var other = DeclaredTrialGatePolicy.Capture(configuration, inputs, ["y"])!.DeclaredSets;
+
+        Assert.NotEqual(none.Digest, one.Digest);
+        Assert.NotEqual(one.Digest, other.Digest);
+        Assert.Equal(one.Digest, again.Digest);
+        var set = one.Sets.Single(item => item.Kind == "gain");
+        Assert.Equal(("$expect-gain", 1L), (set.Id, set.Count));
+        Assert.Equal(DeclaredWordSet.Of("x", "gain", ["x"]).Sha256, set.Sha256);
+        Assert.Equal(["gold"], none.Sets.Select(item => item.Id));
+    }
+
     [Fact]
     public void TheReportNamesEachDeclaredSetByKindCountAndShaAndOneOverallDigest()
     {
@@ -1628,6 +1707,7 @@ public sealed class TrialReviewArgvTests
     [Theory]
     [InlineData("--expect-loss")]
     [InlineData("--expect-gold-doubled")]
+    [InlineData("--expect-gain")]
     [InlineData("--expect-gold-lost")]
     [InlineData("--expect-retired")]
     [InlineData("--expect-added")]

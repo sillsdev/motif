@@ -257,6 +257,10 @@ public sealed record ReportView(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? DeclaredCappedButParsed { get; init; }
 
+    /// <summary>Words declared with <c>--expect-gain</c>, each with its status (<c>gained</c>, <c>not gained</c> or <c>already parsed</c>); reported only, they never change the gate.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<GainTarget>? GainTargets { get; init; }
+
     /// <summary>Every stopped case, retained independently of the optional detail index.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<TrialStoppedWord>? StoppedWords { get; init; }
@@ -275,7 +279,7 @@ public sealed record ReportView(
     private void Validate()
     {
         if (HeldWords?.Any(item => item is null) == true || ExpectedCappedWords?.Any(item => item is null) == true ||
-            DeclaredCappedButParsed?.Any(item => item is null) == true || StoppedWords?.Any(item => item is null) == true ||
+            DeclaredCappedButParsed?.Any(item => item is null) == true || GainTargets?.Any(item => item is null) == true || StoppedWords?.Any(item => item is null) == true ||
             Schema is null ||
             ReportId is null ||
             ReportDigest is null ||

@@ -117,7 +117,7 @@ internal static class ReviewTrialCapture
                 var ordinary = ordinaryWords ?? (request.AllWords
                     ? WordQueryResolver.Resolve(WordQueryResolver.AllWordformsQueryText, cache).ToArray()
                     : evidence.Selection?.Selection.Words ?? WordQueryResolver.Resolve(scope.Query, cache).ToArray());
-                if (TrialDeclaredWords.Of(request.ExpectedLosses, request.ExpectedGoldDoubled, request.ExpectedCapped) is { Count: > 0 } declared)
+                if (TrialDeclaredWords.Of(request.ExpectedLosses, request.ExpectedGoldDoubled, request.ExpectedCapped, request.ExpectedGain) is { Count: > 0 } declared)
                     ordinary = [.. TrialDeclaredWords.Merge(ordinary, declared.Select(word => word.Normalize(NormalizationForm.FormD)))];
                 var policyBytes = JsonSerializer.SerializeToUtf8Bytes(new
                 {
@@ -158,7 +158,7 @@ internal static class ReviewTrialCapture
                             RecordImportProvenance.WritesEveryOperation(ProposalJsonParser.Parse(JobCommands.CanonicalProposalJson(stored))),
                     };
                 if (!request.NoBaseSample)
-                    inputs = inputs with { DeclaredGate = DeclaredTrialGatePolicy.Capture(configuration, inputs) };
+                    inputs = inputs with { DeclaredGate = DeclaredTrialGatePolicy.Capture(configuration, inputs, GainWords(request.ExpectedGain)) };
                 IReadOnlyList<ReviewBaselinePartition>? suppliedBaselines = null;
                 if (request.BaselineAssessmentIds is { } assessmentIds)
                 {
@@ -224,11 +224,14 @@ internal static class ReviewTrialCapture
         });
     }
 
+    private static IEnumerable<string> GainWords(IEnumerable<string>? lines) =>
+        (lines ?? []).Select(line => line.Split('\t', 2)[0].Trim()).Where(word => word.Length > 0);
+
     // No Baseline or review sets: declared words join the list here, or the Trial is refused.
     private static CommandOutcome<EnqueueTrialRequest> WithDeclaredOnly(EnqueueTrialRequest request,
         IReadOnlyList<string>? ordinaryWords, IReadOnlyList<string>? selectionWords)
     {
-        var declared = TrialDeclaredWords.Of(request.ExpectedLosses, request.ExpectedGoldDoubled, request.ExpectedCapped);
+        var declared = TrialDeclaredWords.Of(request.ExpectedLosses, request.ExpectedGoldDoubled, request.ExpectedCapped, request.ExpectedGain);
         if (declared.Count == 0) return CommandOutcome<EnqueueTrialRequest>.Success(request);
         var sample = ordinaryWords ?? (request.AllWords ? null : selectionWords);
         if (sample is null)
