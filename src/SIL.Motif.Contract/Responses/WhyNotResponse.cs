@@ -134,7 +134,7 @@ public sealed record WhyNotBound(int CandidatesShown, int MorphsOmitted, int Sen
 /// that parses and never infers a cause it did not report.
 /// </summary>
 /// <param name="Word">The word, exactly as given.</param>
-/// <param name="TracedAgainst"><c>baseline</c>, or <c>proposal &lt;id&gt;</c> for that Proposal's latest Trial copy.</param>
+/// <param name="TracedAgainst"><c>baseline</c>, or <c>after Proposal &lt;id&gt;, built from ...</c> for the grammar after that Proposal.</param>
 /// <param name="Schema">The report schema PanGloss wrote, <c>pangloss.whynot</c>.</param>
 /// <param name="AnswerableKinds">The failure kinds the installed PanGloss declares it answers; every other failure is unknown.</param>
 /// <param name="Candidates">One answer per candidate, in the order asked.</param>

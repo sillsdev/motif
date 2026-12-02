@@ -14,10 +14,11 @@ namespace SIL.Motif.Commands.Queries;
 /// <param name="TracedAgainst"><c>baseline</c>, or <c>after Proposal &lt;id&gt;</c>.</param>
 /// <param name="TrialJobId">The Trial job whose copy this is, or null for the Baseline and for a scratch build.</param>
 /// <param name="BuiltFrom">How a Proposal's after grammar came to be, or null for the Baseline.</param>
+/// <param name="LimitTrialJobId">The Proposal's latest Trial, whose recorded work limit a trace runs under even on a scratch build; null for the Baseline or a Proposal with no Trial.</param>
 internal sealed record TracedGrammar(string FwDataPath, string TracedAgainst, string? TrialJobId = null,
-    string? BuiltFrom = null) : IDisposable
+    string? BuiltFrom = null, string? LimitTrialJobId = null) : IDisposable
 {
-    private ProposalAfterGrammar? _after { get; init; }
+    private ProposalAfterGrammar? _after;
 
     /// <summary>What a response says was traced: <see cref="TracedAgainst"/>, with how it was built for a Proposal.</summary>
     internal string Described => BuiltFrom is null ? TracedAgainst : $"{TracedAgainst}, built from {BuiltFrom}";
@@ -33,7 +34,7 @@ internal sealed record TracedGrammar(string FwDataPath, string TracedAgainst, st
     /// resolves it. The caller disposes the result.
     /// </summary>
     internal static CommandOutcome<TracedGrammar> Resolve(MotifDatabase database, ProjectLocator project, string? proposalId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken)
     {
         var baseline = new BaselineRepository(database).GetCurrentPublished(ProjectWorkspaceKey.Compute(project));
         if (proposalId is not null)
@@ -41,8 +42,9 @@ internal sealed record TracedGrammar(string FwDataPath, string TracedAgainst, st
             var after = ProposalAfterGrammar.Resolve(database, project, baseline, proposalId, cancellationToken);
             if (!after.Succeeded) return CommandOutcome<TracedGrammar>.Refused(after.Refusal!);
             var value = after.Value!;
-            return CommandOutcome<TracedGrammar>.Success(
-                new TracedGrammar(value.FwDataPath, value.TracedAgainst, value.TrialJobId, value.BuiltFrom) { _after = value });
+            var traced = new TracedGrammar(value.FwDataPath, value.TracedAgainst, value.TrialJobId, value.BuiltFrom,
+                Trials.LatestFor(database, project, proposalId)?.JobId) { _after = value };
+            return CommandOutcome<TracedGrammar>.Success(traced);
         }
         if (baseline is null) return NoBaseline<TracedGrammar>(project.FullFwDataPath);
         return CommandOutcome<TracedGrammar>.Success(new TracedGrammar(baseline.FwDataPath, "baseline"));

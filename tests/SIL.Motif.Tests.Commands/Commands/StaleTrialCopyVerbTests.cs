@@ -13,8 +13,14 @@ using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Host.Assess;
+using SIL.Motif.Host.Corpus;
+using SIL.Motif.Host.Parser;
+using SIL.Motif.Host.Store;
+using SIL.Motif.Host.Texts;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Jobs;
@@ -44,7 +50,7 @@ public sealed class StaleTrialCopyVerbTests(PristineProjectFixture pristine) : I
     }
 
     // A Proposal that adds a word, and a failed Trial of it whose copy lacks the word.
-    private (string Path, string ProposalId, IDisposable Scratch, string DecoyPath) ProjectWithAStaleTrialCopy()
+    private (string Path, string ProposalId, IDisposable Scratch, string DecoyPath) ProjectWithAStaleTrialCopy(TrialLimits? limits = null)
     {
         Directory.CreateDirectory(_root);
         var path = pristine.CopyProjectFile();
@@ -77,7 +83,7 @@ public sealed class StaleTrialCopyVerbTests(PristineProjectFixture pristine) : I
             var json = JsonSerializer.Serialize(new
             {
                 proposalJson = JobCommands.CanonicalProposalJson(record), scope = (string?)null, words = new[] { Word },
-                allWords = false, baselineAssessmentIds = (string[]?)null, sample = (string?)null, limits = (TrialLimits?)null,
+                allWords = false, baselineAssessmentIds = (string[]?)null, sample = (string?)null, limits,
             }, MotifJson.CreateOptions());
             var job = jobs.Create(jobId, ProjectWorkspaceKey.Compute(project), TrialJobHandler.TrialKind, json,
                 "2026-09-24T11:00:00Z");
@@ -122,7 +128,7 @@ public sealed class StaleTrialCopyVerbTests(PristineProjectFixture pristine) : I
 
         var outcome = ProjectStoreCommand.Run<string>(path, Version, (database, project) =>
         {
-            var resolved = TracedGrammar.Resolve(database, project, proposalId);
+            var resolved = TracedGrammar.Resolve(database, project, proposalId, CancellationToken.None);
             if (!resolved.Succeeded) return CommandOutcome<string>.Refused(resolved.Refusal!);
             using var traced = resolved.Value!;
             Assert.NotEqual(decoy, traced.FwDataPath);
@@ -224,7 +230,7 @@ public sealed class StaleTrialCopyVerbTests(PristineProjectFixture pristine) : I
 
         var outcome = ProjectStoreCommand.Run<string>(path, Version, (database, project) =>
         {
-            var resolved = TracedGrammar.Resolve(database, project, unknown);
+            var resolved = TracedGrammar.Resolve(database, project, unknown, CancellationToken.None);
             resolved.Value?.Dispose();
             return resolved.Succeeded ? CommandOutcome<string>.Success("resolved")
                 : CommandOutcome<string>.Refused(resolved.Refusal!);
@@ -232,6 +238,190 @@ public sealed class StaleTrialCopyVerbTests(PristineProjectFixture pristine) : I
 
         Assert.False(outcome.Succeeded);
         Assert.NotNull(GroupQueryCommand.Run(new GroupRequest(path, "suffix", Ending: "d", AsOf: unknown)).Refusal);
+    }
+
+    // A Completed Trial whose pins are recorded against the Proposal as it is now.
+    private (string JobId, string CopyPath, IDisposable Scratch) CompletedTrial(string path, string proposalId,
+        string parserPath, FrozenProposalRevision? prerequisite = null)
+    {
+        var jobId = "done-" + Guid.NewGuid().ToString("N");
+        var scratch = new RemoveOnDispose(TrialScratchPath.ForJob(jobId));
+        var copy = Path.Combine(TrialScratchPath.ForJob(jobId), "copy.fwdata");
+        Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+        File.Copy(path, copy);
+        var recorded = ProjectStoreCommand.Run<string>(path, Version, (database, project) =>
+        {
+            var record = new ProposalRepository(database).Get(CanonicalId.Parse(proposalId));
+            var proposalJson = JobCommands.CanonicalProposalJson(record);
+            var digest = IntentDigest.Compute(ProposalJsonParser.Parse(proposalJson));
+            var token = new BaselineRepository(database).GetCurrentPublished(ProjectWorkspaceKey.Compute(project))!.Token;
+            var tokenJson = JsonSerializer.Serialize(token, MotifJson.CreateOptions());
+            var parser = ParserIdentity.KeyOf(parserPath)!;
+            BatchInvocationEvidence Invocation(string id) => new("invocation-" + id, "source", "source-hash", parser,
+                "words", "words-hash", "tsv", "tsv-hash", "stderr", "stderr-hash", null, ParserWorkLimit.Default, 1, false);
+            NewAssessmentRecord Record(string id, bool before) => new(
+                AssessmentId: id, ProposalId: before ? null : CanonicalId.Parse(proposalId),
+                ProposalIntentDigest: before ? null : digest, Assessor: "pangloss", Kind: AssessmentKinds.ParseTime,
+                ScopeJson: "{}", ScopeDigest: "sha256:scope",
+                Subject: new AssessmentSubject.Words(Selection.Create("Default", [Word]), "whitespace", "1"),
+                BaselineToken: tokenJson, OutcomeDigest: "sha256:outcome", SemanticDigest: "sha256:semantic",
+                GrammarSourceSha256: "sha256:grammar", ModelFingerprint: "fingerprint", Pipeline: "pipeline",
+                DiagnosticCount: 0,
+                Material: new AssessmentRecordMaterial.Words([new AssessedWord(Word, "analysed", [])], null, null, [])
+                    { Invocation = Invocation(id) },
+                SavedUtc: before ? "2026-09-24T10:45:00Z" : "2026-09-24T11:00:00Z");
+            var assessments = new AssessmentRepository(database);
+            assessments.Record(Record(jobId + "-before", before: true));
+            assessments.Record(Record(jobId + "-after", before: false));
+            var jobs = new JobRepository(database);
+            var input = JsonSerializer.Serialize(new
+            {
+                proposalJson, scope = (string?)null, words = new[] { Word }, allWords = false,
+                prerequisites = prerequisite is null ? null : new[] { prerequisite },
+                baselineAssessmentIds = new[] { jobId + "-before" }, sample = (string?)null, limits = (TrialLimits?)null,
+            }, MotifJson.CreateOptions());
+            var job = jobs.Create(jobId, ProjectWorkspaceKey.Compute(project), TrialJobHandler.TrialKind, input,
+                "2026-09-24T12:00:00Z");
+            job = jobs.Transition(job.JobId, JobStatus.Running);
+            var completion = JsonSerializer.Serialize(new
+            {
+                baselineToken = token, assessmentIds = new[] { jobId + "-after" }, allWords = false,
+                droppedGrammar = new DroppedGrammar([], 0),
+            }, MotifJson.CreateOptions());
+            jobs.Transition(job.JobId, JobStatus.Completed, completion);
+            return CommandOutcome<string>.Success(jobId);
+        });
+        Assert.True(recorded.Succeeded, recorded.Refusal?.Message);
+        return (jobId, copy, scratch);
+    }
+
+    private string ProposalThatWillBeRedrafted(string path)
+    {
+        string ws;
+        using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
+            ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
+        const string draft = "prerequisite";
+        Assert.True(ProposalCommands.New(new(path, Version, draft, "A prerequisite")).Succeeded);
+        var input = JsonSerializer.Serialize(new
+        {
+            title = "Prerequisite", ws,
+            paragraphs = new[] { new { segments = new[] { new { text = "qvxprereq.", freeTranslation = "t", notes = Array.Empty<string>() } } } },
+        });
+        Assert.True(ProposalCommands.ComposeAuthorText(new(path, Version, draft, input)).Succeeded);
+        Assert.True(DraftRationale.Write(path, Version, draft, "A prerequisite text.").Succeeded);
+        var finalized = ProposalCommands.Finalize(new(path, Version, draft));
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+        return finalized.Value!.ProposalId;
+    }
+
+    private string OtherParser()
+    {
+        Directory.CreateDirectory(_root);
+        var other = Path.Combine(_root, "other-" + FakeParser.ExecutableFileName);
+        File.Copy(FakeParser.ExecutablePath, other, overwrite: true);
+        using (var stream = new FileStream(other, FileMode.Append, FileAccess.Write)) stream.WriteByte(0);
+        return other;
+    }
+
+    private static CommandOutcome<ProposalAfterGrammarResult> ResolveWith(string path, string proposalId, string parserPath)
+    {
+        return ProjectStoreCommand.Run<ProposalAfterGrammarResult>(path, Version, (database, project) =>
+        {
+            var key = ProjectWorkspaceKey.Compute(project);
+            var current = new BaselineRepository(database).GetCurrentPublished(key);
+            var lookup = new ProposalAfterGrammar.TrialCopyLookup(
+                Trials.LatestFor(database, project, proposalId, parserPath),
+                jobId => TrialScratchPath.ProjectFile(TrialScratchPath.ForJob(jobId)));
+            var resolved = ProposalAfterGrammar.Resolve(database, current, project, proposalId, lookup, CancellationToken.None);
+            if (!resolved.Succeeded) return CommandOutcome<ProposalAfterGrammarResult>.Refused(resolved.Refusal!);
+            using var after = resolved.Value!;
+            return CommandOutcome<ProposalAfterGrammarResult>.Success(new ProposalAfterGrammarResult(
+                after.IsTrialCopy, after.TrialJobId, after.BuiltFrom,
+                lookup.Trial?.FreshnessReasons ?? [], after.FwDataPath));
+        });
+    }
+
+    private sealed record ProposalAfterGrammarResult(bool IsTrialCopy, string? TrialJobId, string BuiltFrom,
+        IReadOnlyList<string> Reasons, string FwDataPath);
+
+    [Fact]
+    public void ACompletedTrialThatIsCurrentIsReusedAndLabelledAsTheTrialCopy()
+    {
+        var (path, proposalId, stale, _) = ProjectWithAStaleTrialCopy();
+        stale.Dispose();
+        var (jobId, copy, scratch) = CompletedTrial(path, proposalId, FakeParser.ExecutablePath);
+        using var _ = scratch;
+        var invoker = Recording();
+
+        RejectionTraceQuery.Parse(new ParseTraceRequest(path, Word, proposalId), invoker, CancellationToken.None);
+        var grammar = GrammarReadQuery.Query(new GrammarReadRequest(path, GrammarReadKind.lexical_entry, At: proposalId));
+
+        Assert.Equal(copy, GrammarOf(Assert.Single(invoker.Requests).Request));
+        Assert.True(grammar.Succeeded, grammar.Refusal?.Message);
+        Assert.Contains("the Trial copy of Trial " + jobId + ", which is current for this Proposal", grammar.Value!.AtLabel,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ACompletedTrialWhoseOnlyReasonIsAParserChangeIsStillReused()
+    {
+        var (path, proposalId, stale, _) = ProjectWithAStaleTrialCopy();
+        stale.Dispose();
+        var (jobId, _, scratch) = CompletedTrial(path, proposalId, OtherParser());
+        using var _ = scratch;
+
+        var outcome = ResolveWith(path, proposalId, FakeParser.ExecutablePath);
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.Equal(["parser-changed"], outcome.Value!.Reasons);
+        Assert.True(outcome.Value.IsTrialCopy);
+        Assert.Equal(jobId, outcome.Value.TrialJobId);
+    }
+
+    [Fact]
+    public void ACompletedTrialWhosePrerequisiteWasRedraftedIsNotReusedEvenBesideAParserChange()
+    {
+        var (path, proposalId, stale, _) = ProjectWithAStaleTrialCopy();
+        stale.Dispose();
+        var prerequisiteId = ProposalThatWillBeRedrafted(path);
+        var frozen = new FrozenProposalRevision(prerequisiteId, "sha256:" + new string('f', 64), "{}", "sha256:" + new string('e', 64));
+        var (jobId, copy, scratch) = CompletedTrial(path, proposalId, OtherParser(), frozen);
+        using var _ = scratch;
+
+        var outcome = ResolveWith(path, proposalId, FakeParser.ExecutablePath);
+        var viaVerbs = GrammarReadQuery.Query(new GrammarReadRequest(path, GrammarReadKind.lexical_entry, At: proposalId));
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.Contains("parser-changed", outcome.Value!.Reasons);
+        Assert.Contains("prerequisite-changed", outcome.Value.Reasons);
+        Assert.False(outcome.Value.IsTrialCopy);
+        Assert.NotEqual(copy, outcome.Value.FwDataPath);
+        AssertScratchBuild(outcome.Value.BuiltFrom);
+        Assert.Contains("prerequisite-changed", outcome.Value.BuiltFrom, StringComparison.Ordinal);
+        Assert.True(viaVerbs.Succeeded, viaVerbs.Refusal?.Message);
+        AssertScratchBuild(viaVerbs.Value!.AtLabel!);
+        Assert.DoesNotContain(jobId + ", which is current", viaVerbs.Value.AtLabel, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AScratchBuildTracesUnderTheWorkLimitOfTheProposalsLatestTrial()
+    {
+        var (path, proposalId, scratch, _) = ProjectWithAStaleTrialCopy(new TrialLimits(null, new ParserWorkLimit(12345)));
+        using var _ = scratch;
+
+        var outcome = ProjectStoreCommand.Run<string>(path, Version, (database, project) =>
+        {
+            var resolved = TracedGrammar.Resolve(database, project, proposalId, CancellationToken.None);
+            if (!resolved.Succeeded) return CommandOutcome<string>.Refused(resolved.Refusal!);
+            using var traced = resolved.Value!;
+            Assert.Null(traced.TrialJobId);
+            Assert.NotNull(traced.LimitTrialJobId);
+            var limit = ProjectWorkLimit.ForTrace(database, project, traced.LimitTrialJobId);
+            return CommandOutcome<string>.Success(limit.Describe());
+        });
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.StartsWith("12,345 work units (frozen by Trial job ", outcome.Value!, StringComparison.Ordinal);
     }
 
     private static void AssertTracedAfterGrammar(FakeInvoker invoker, string decoy)

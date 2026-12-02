@@ -19,7 +19,7 @@ public static class GrammarReadQuery
     private const int MaximumPageSize = 100;
 
     /// <summary>Reads one kind of grammar object without opening or changing the live project.</summary>
-    public static CommandOutcome<GrammarReadResponse> Query(GrammarReadRequest request)
+    public static CommandOutcome<GrammarReadResponse> Query(GrammarReadRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (!Enum.IsDefined(request.Kind))
@@ -55,7 +55,7 @@ public static class GrammarReadQuery
         {
             if (proposalId is not null)
             {
-                var traced = TracedGrammar.Resolve(database, project, proposalId, CancellationToken.None);
+                var traced = TracedGrammar.Resolve(database, project, proposalId, cancellationToken);
                 if (!traced.Succeeded) return CommandOutcome<GrammarReadResponse>.Refused(traced.Refusal!);
                 using var after = traced.Value!;
                 using var trialReader = BaselineReadCache.Open(after.FwDataPath);
@@ -112,13 +112,13 @@ public static class GrammarReadQuery
     /// Runs <paramref name="read"/> on the grammar after <paramref name="proposalId"/>, and stamps <c>at</c> and <c>atLabel</c> on the result so the copy is not taken for the Baseline.
     /// </summary>
     public static CommandOutcome<JsonObject> ReadAtProposal(string projectPath, string proposalId,
-        Func<LcmCache, CommandOutcome<JsonObject>> read) =>
+        Func<LcmCache, CommandOutcome<JsonObject>> read, CancellationToken cancellationToken = default) =>
         ProjectStoreCommand.ReadExisting(projectPath,
             CommandOutcome<JsonObject>.Refused(new Refusal("grammar-read.baseline-missing", FailureReason.NotFound,
                 BaselineAdvice.Missing("There is no Baseline to read project grammar objects from.", projectPath))),
             (database, project) =>
             {
-                var traced = TracedGrammar.Resolve(database, project, proposalId, CancellationToken.None);
+                var traced = TracedGrammar.Resolve(database, project, proposalId, cancellationToken);
                 if (!traced.Succeeded) return CommandOutcome<JsonObject>.Refused(traced.Refusal!);
                 using var after = traced.Value!;
                 using var trialReader = BaselineReadCache.Open(after.FwDataPath);

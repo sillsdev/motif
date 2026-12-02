@@ -68,7 +68,7 @@ public static class WhyLostQuery
             ResolvedWorkLimit limit;
             try
             {
-                limit = ProjectWorkLimit.ForTrace(database, project, trialGrammar.Value!.TrialJobId);
+                limit = ProjectWorkLimit.ForTrace(database, project, trialGrammar.Value!.LimitTrialJobId);
             }
             catch (ProjectConfigurationException exception)
             {

@@ -28,11 +28,11 @@ public static class LexiconFindCommand
     public const int MaximumOffset = 10_000_000;
 
     /// <summary>Reads one page for the CLI, always with forms and inflection classes on each entry.</summary>
-    public static CommandOutcome<JsonObject> Find(LexiconFindRequest request)
+    public static CommandOutcome<JsonObject> Find(LexiconFindRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         return Open(request.ProjectPath, request.At, (cache, stamp) =>
-            Page(cache, request).Map(page => { stamp(page); return page; }));
+            Page(cache, request).Map(page => { stamp(page); return page; }), cancellationToken);
     }
 
     /// <summary>
@@ -40,14 +40,15 @@ public static class LexiconFindCommand
     /// cost of opening the project once. Each request keeps its own outcome; the project and <c>at</c> come from the first.
     /// </summary>
     public static CommandOutcome<IReadOnlyList<CommandOutcome<JsonObject>>> FindMany(
-        string projectPath, string? at, IReadOnlyList<LexiconFindRequest> requests)
+        string projectPath, string? at, IReadOnlyList<LexiconFindRequest> requests,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(requests);
         return Open(projectPath, at, (cache, stamp) =>
         {
             var pages = requests.Select(request => Page(cache, request).Map(page => { stamp(page); return page; })).ToList();
             return CommandOutcome<IReadOnlyList<CommandOutcome<JsonObject>>>.Success(pages);
-        });
+        }, cancellationToken);
     }
 
     private static CommandOutcome<JsonObject> Page(LcmCache cache, LexiconFindRequest request)
@@ -79,7 +80,7 @@ public static class LexiconFindCommand
     }
 
     private static CommandOutcome<T> Open<T>(string projectPath, string? at,
-        Func<LcmCache, Action<JsonObject>, CommandOutcome<T>> use) where T : class
+        Func<LcmCache, Action<JsonObject>, CommandOutcome<T>> use, CancellationToken cancellationToken) where T : class
     {
         if (GrammarReadQuery.ValidateAt(at, out var proposalId) is { } badAt)
             return CommandOutcome<T>.Refused(badAt);
@@ -90,7 +91,7 @@ public static class LexiconFindCommand
             {
                 if (proposalId is not null)
                 {
-                    var traced = TracedGrammar.Resolve(database, project, proposalId, CancellationToken.None);
+                    var traced = TracedGrammar.Resolve(database, project, proposalId, cancellationToken);
                     if (!traced.Succeeded) return CommandOutcome<T>.Refused(traced.Refusal!);
                     using var after = traced.Value!;
                     using var trialReader = BaselineReadCache.Open(after.FwDataPath);

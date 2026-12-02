@@ -58,7 +58,7 @@ public static class RejectionTraceQuery
             ResolvedWorkLimit workLimit;
             try
             {
-                workLimit = ProjectWorkLimit.ForTrace(database, project, traced.TrialJobId);
+                workLimit = ProjectWorkLimit.ForTrace(database, project, traced.LimitTrialJobId);
             }
             catch (ProjectConfigurationException exception)
             {
