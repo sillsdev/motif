@@ -66,7 +66,7 @@ Timing describes the selected measurement's Baseline relationship separately fro
 
 A failed parser invocation remains visible after reopening the project, with a plain grammar summary,
 fatal issues and repair advice before the folded raw output. `ParserRefusals` keeps the latest refusal
-against its exact Baseline token; a successful parse clears that token's refusal, and a replacement
+against its exact Baseline token; Assess, Trial and grammar check set it and a successful Assess clears it (a word trace neither sets nor clears it), and a replacement
 Baseline selects no refusal from an earlier capture. Command refusals and CLI failure envelopes retain
 `parserDiagnostic` alongside the original parser message, exit status and streams in their facts.
 The diagnostic reader prefers PanGloss's `compile_error` JSON and also reads the PanGloss 0.6 Debug

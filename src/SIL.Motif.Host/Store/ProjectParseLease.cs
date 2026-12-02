@@ -49,11 +49,42 @@ public sealed class ProjectParseLease : IDisposable
 
     private static string LockKey(string dataSource)
     {
-        var directory = Path.GetDirectoryName(dataSource) ?? "";
-        if (Directory.Exists(directory) && new DirectoryInfo(directory).ResolveLinkTarget(true) is { } target)
-            dataSource = Path.Combine(target.FullName, Path.GetFileName(dataSource));
-        if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()) dataSource = dataSource.ToUpperInvariant();
+        dataSource = RealPath(dataSource, 0);
+        var foldCase = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ||
+            (OperatingSystem.IsLinux() && dataSource.StartsWith("/mnt/", StringComparison.Ordinal));
+        if (foldCase) dataSource = dataSource.ToUpperInvariant();
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(dataSource))).ToLowerInvariant();
+    }
+
+    /// <summary>The path with every symbolic link in it, ancestors and the file itself, followed.</summary>
+    private static string RealPath(string path, int depth)
+    {
+        if (depth > 32) return path;
+        var parent = Path.GetDirectoryName(path);
+        if (parent is null) return path;
+        var resolved = Path.Combine(RealPath(parent, depth + 1), Path.GetFileName(path));
+        try
+        {
+            FileSystemInfo entry = Directory.Exists(resolved) ? new DirectoryInfo(resolved) : new FileInfo(resolved);
+            if (entry.LinkTarget is not null && entry.ResolveLinkTarget(true) is { } target)
+                return RealPath(Path.GetFullPath(target.FullName), depth + 1);
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        return resolved;
+    }
+
+    /// <summary>Takes the lease, waiting up to <paramref name="patience"/> for a holder that is about to hand it over.</summary>
+    /// <remarks>A queued job's own enqueuer releases its lease just after the job becomes visible; the worker waits that out.</remarks>
+    public static ProjectParseLease? TryAcquireWithin(MotifDatabase database, TimeSpan patience)
+    {
+        var deadline = DateTime.UtcNow + patience;
+        while (true)
+        {
+            if (TryAcquire(database) is { } lease) return lease;
+            if (DateTime.UtcNow >= deadline) return null;
+            Thread.Sleep(50);
+        }
     }
 
     public static Refusal BusyRefusal() => new(RefusalCodes.ParseAlreadyRunning, FailureReason.Busy,

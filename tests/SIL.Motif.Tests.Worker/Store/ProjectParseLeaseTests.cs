@@ -1,3 +1,4 @@
+using System.Threading.Tasks;
 using System.Diagnostics;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host.Store;
@@ -53,6 +54,43 @@ public sealed class ProjectParseLeaseTests : IDisposable
         Assert.NotNull(next);
         lease.Dispose();
         Assert.Null(ProjectParseLease.TryAcquire(database));
+    }
+
+    [Fact]
+    public async Task AWorkerClaimingBetweenCommitAndReleaseWaitsForTheHandoff()
+    {
+        using var database = Open();
+        var enqueuer = ProjectParseLease.TryAcquire(database)!;
+        Assert.Null(ProjectParseLease.TryAcquire(database));
+        var release = Task.Run(() => { Thread.Sleep(300); enqueuer.Release(); });
+        using var worker = ProjectParseLease.TryAcquireWithin(database, TimeSpan.FromSeconds(5));
+        await release;
+        Assert.NotNull(worker);
+    }
+
+    [Fact]
+    public void WaitingForTheLeaseIsBoundedWhenTheHolderStaysPut()
+    {
+        using var database = Open();
+        using var holder = ProjectParseLease.TryAcquire(database)!;
+        Assert.Null(ProjectParseLease.TryAcquireWithin(database, TimeSpan.FromMilliseconds(200)));
+    }
+
+    [Fact]
+    public void ASymlinkedAncestorGivesTheSameLock()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var database = Open();
+        var alias = Path.Combine(Path.GetTempPath(), "motif-lease-alias-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateSymbolicLink(alias, _root);
+        try
+        {
+            using var held = ProjectParseLease.TryAcquire(database)!;
+            using var viaAlias = MotifDatabase.OpenOwned(Path.Combine(alias, "project.motif.db"),
+                new ProjectLocator(Path.Combine(_root, "project.fwdata"), "project"), MotifSchema.CurrentSchema, new Version(1, 0));
+            Assert.Null(ProjectParseLease.TryAcquire(viaAlias));
+        }
+        finally { File.Delete(alias); }
     }
 
     [Fact]

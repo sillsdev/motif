@@ -58,14 +58,15 @@ public sealed class JobRepository
                 throw new TrialProposalGoneException(id.Value, draftName);
             Insert(connection, transaction, record);
             transaction.Commit();
-            admission?.Release();
-            return record;
         }
         catch
         {
             try { transaction.Rollback(); } catch (SqliteException) { }
             throw;
         }
+        // The job is visible now; a worker that claims it before this runs waits briefly for the lease.
+        admission?.Release();
+        return record;
     }
 
     /// <summary>

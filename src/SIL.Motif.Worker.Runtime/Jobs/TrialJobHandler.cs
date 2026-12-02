@@ -392,7 +392,7 @@ internal sealed class TrialJobHandler
         phases.AddRange(TrialJobInput.Parse(claim.Job.InputJson).CliPhases);
         phases.Add(TrialPhaseNames.QueueWait, (DateTimeOffset.UtcNow - DateTimeOffset.Parse(claim.Job.CreatedUtc,
             System.Globalization.CultureInfo.InvariantCulture)).TotalSeconds);
-        using var parseLease = SIL.Motif.Host.Store.ProjectParseLease.TryAcquire(claim.Database);
+        using var parseLease = SIL.Motif.Host.Store.ProjectParseLease.TryAcquireWithin(claim.Database, TimeSpan.FromSeconds(5));
         if (parseLease is null)
             return new JobOutcome(JobStatus.Failed, JobFailureCategory.Unknown,
                 JsonSerializer.Serialize(new { detail = SIL.Motif.Host.Store.ProjectParseLease.BusyRefusal().Message }));
