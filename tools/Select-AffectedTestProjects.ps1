@@ -43,12 +43,13 @@ function Select-Affected {
     $Root = [IO.Path]::GetFullPath($Root)
     $prefix = $Root.TrimEnd('/', '\') + [IO.Path]::DirectorySeparatorChar
 
-    # Every project in the repository, with its direct references.
+    # Every project in the repository, with its direct references. Build output is excluded by its path below the root: a
+    # checkout that itself sits under a folder named bin (the CI test temp folder) must not hide every project.
     $links = [System.Collections.Generic.List[object]]::new()
     $references = @{}
     $folders = @{}
     foreach ($file in Get-ChildItem -LiteralPath $Root -Filter '*.csproj' -File -Recurse |
-        Where-Object { $_.FullName -notmatch '[\\/](obj|bin|node_modules)[\\/]' }) {
+        Where-Object { [IO.Path]::GetRelativePath($Root, $_.FullName) -notmatch '(^|[\\/])(obj|bin|node_modules)[\\/]' }) {
         $path = [IO.Path]::GetFullPath($file.FullName)
         [xml] $document = [IO.File]::ReadAllText($path)
         $targets = foreach ($node in $document.SelectNodes("//*[local-name()='ProjectReference']")) {

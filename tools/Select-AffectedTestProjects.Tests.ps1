@@ -4,7 +4,8 @@ $ErrorActionPreference = 'Stop'
 function Assert-True([bool] $Condition, [string] $Message) { if (-not $Condition) { throw $Message } }
 
 # A small repository: Tests.A reaches Mid then Low, Tests.B reaches Other, none reaches Lonely.
-$root = Join-Path ([IO.Path]::GetTempPath()) ("MotifAffected-" + [guid]::NewGuid().ToString('N'))
+# The repository sits under a folder named bin, as CI's test temp folder does (bin/t): that must not hide its projects.
+$root = Join-Path ([IO.Path]::GetTempPath()) ("MotifAffected-" + [guid]::NewGuid().ToString('N') + '/bin/repo')
 function New-Project([string] $Path, [string[]] $Reference = @(), [bool] $Test = $false, [string] $Items = '') {
     $directory = Join-Path $root (Split-Path -Parent $Path)
     New-Item -ItemType Directory -Path $directory -Force | Out-Null
