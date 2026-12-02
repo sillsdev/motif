@@ -259,7 +259,7 @@ public static class GuideClaimCheck
         try
         {
             var regex = new Regex(Nfc(pattern.Replace("\\\"", "\"", StringComparison.Ordinal)), RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
-            var list = CorpusWordList.LoadMany(CorpusWordList.SplitSources(request.CorpusPath.Replace('\n', ',')), new CorpusOptions(request.FoldCase), out _);
+            var list = CorpusWordList.LoadMany(CorpusWordList.SplitSources(request.CorpusPath!.Replace('\n', ',')), new CorpusOptions(request.FoldCase), out _);
             return new Stems(regex, list.Words.Select(word => Nfc(word.Form)).ToHashSet(StringComparer.Ordinal));
         }
         catch (Exception exception) when (exception is ArgumentException or CorpusFormatException or IOException or RegexMatchTimeoutException) { return null; }

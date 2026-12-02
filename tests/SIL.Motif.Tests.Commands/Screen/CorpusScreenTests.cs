@@ -70,6 +70,50 @@ public sealed class CorpusScreenTests(PristineProjectFixture pristine) : IDispos
         Assert.DoesNotContain("cover", summary.Statement, StringComparison.OrdinalIgnoreCase);
     }
 
+    private static string Listed(params (string Form, int Count)[] rows) => "form\tcount\n" + string.Concat(rows.Select(row => row.Form + "\t" + row.Count + "\n"));
+
+    [Fact]
+    public void ADeclaredCorpusIsScreenedInPlaceOfTheTextsAndTheNotesSaySo()
+    {
+        var project = GroupCorpusFixture.Create(pristine);
+        File.WriteAllText(Path.ChangeExtension(project, ".motif.toml"), "[corpus]\nsource = \"listed.tsv\"\n");
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(project)!, "listed.tsv"), Listed(("bahaan", 7), ("kaonan", 2)));
+
+        var outcome = Screen(project, new RecordedBuilder());
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.Equal(["bahaan", "kaonan"], outcome.Value!.Rows.Select(row => row.Word));
+        Assert.Equal(9, outcome.Value.Summary.Tokens.MayParse);
+        Assert.Contains(outcome.Value.Summary.Notes, note => note.StartsWith("corpus: ") && note.EndsWith("listed.tsv (from [corpus] source)"));
+    }
+
+    [Fact]
+    public void AConfigurationThatCannotBeReadIsRefusedWithItsProblemAndTheTextsAreNotScreened()
+    {
+        var project = GroupCorpusFixture.Create(pristine);
+        File.WriteAllText(Path.ChangeExtension(project, ".motif.toml"), "[corpus\n");
+
+        var outcome = Screen(project, new RecordedBuilder());
+
+        Assert.False(outcome.Succeeded);
+        Assert.Contains("could not be read", outcome.Refusal!.Message);
+        Assert.DoesNotContain("No corpus", outcome.Refusal.Message);
+    }
+
+    [Fact]
+    public void AGivenCorpusWinsOverTheDeclaredOne()
+    {
+        var project = GroupCorpusFixture.Create(pristine);
+        File.WriteAllText(Path.ChangeExtension(project, ".motif.toml"), "[corpus]\nsource = \"gone.tsv\"\n");
+        var given = Path.Combine(Path.GetDirectoryName(project)!, "given.tsv");
+        File.WriteAllText(given, Listed(("baha", 4)));
+
+        var outcome = CorpusScreen.Screen(new CorpusScreenRequest(project, CorpusPath: given), default, _ => { },
+            () => new FullParseScreenSource(new RecordedBuilder(), _cache));
+
+        Assert.Equal(["baha"], outcome.Value!.Rows.Select(row => row.Word));
+    }
+
     [Fact]
     public void AnUnchangedGrammarAndCorpusReuseTheCachedParse()
     {

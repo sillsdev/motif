@@ -29,7 +29,7 @@ The documentation site consumes the Help export. With Node 22.12 or later, expor
 
 ## Project-declared corpus
 
-`<project>.motif.toml` names the corpus that `grammar progress` measures:
+`<project>.motif.toml` names the corpus that `grammar progress` measures and that `query corpus forms`, `query pairs`, `query corpus screen` and the `trial` siblings read when `--corpus` (`--corpus-types` for siblings) is left out. With neither given, the refusal names the flag and the key; `config show` reports a declared path that does not exist:
 
 ```toml
 [corpus]

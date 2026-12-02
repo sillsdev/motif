@@ -9,15 +9,19 @@ namespace SIL.Motif.Cli;
 /// </summary>
 internal static class CorpusQueryCli
 {
-    private static readonly string[] Flags = ["corpus", "differ", "x", "having", "segments", "fold-case", "split-hyphens", "max-x", "limit", "examples", "json"];
+    private static readonly string[] Flags = ["corpus", "project", "differ", "x", "having", "segments", "fold-case", "split-hyphens", "max-x", "limit", "examples", "json"];
 
-    /// <summary>True for <c>query --corpus ...</c>, which never reads a project.</summary>
-    public static bool Handles(IReadOnlyDictionary<string, string> flags) => flags.ContainsKey("corpus");
+    /// <summary>
+    /// True for <c>query --corpus ...</c>, <c>query pairs</c> and <c>query corpus forms</c>, which read no Trial. Without --corpus the corpus is
+    /// the project's <c>[corpus] source</c>.
+    /// </summary>
+    public static bool Handles(IReadOnlyDictionary<string, string> flags, IReadOnlyList<string> positionals) =>
+        flags.ContainsKey("corpus") || positionals.FirstOrDefault() == "pairs" || positionals is ["corpus", "forms", ..];
 
     private static readonly string[] FormsFlags = ["corpus", "where", "query-json", "grammar", "segments", "fold-case", "split-hyphens", "limit", "project", "thorough", "segment-test", "group-by", "what-if-retire", "sum", "sample", "seed", "write-words", "with-counts", "force", "count-by", "adjacent", "by-morph", "twin", "baseline-grammar", "approved", "no-wait", "what-if-draft", "out", "json"];
 
     /// <summary>True for <c>query --corpus &lt;words&gt; forms ...</c>.</summary>
-    public static bool IsForms(IReadOnlyList<string> positionals) => positionals.FirstOrDefault() == "forms";
+    public static bool IsForms(IReadOnlyList<string> positionals) => positionals.FirstOrDefault() == "forms" || positionals is ["corpus", "forms", ..];
 
     /// <summary>
     /// Builds a corpus forms request from <c>forms where &lt;expression&gt;</c> or <c>forms --where &lt;expression&gt;</c> or
@@ -27,6 +31,8 @@ internal static class CorpusQueryCli
         Func<string, string?> readJson, out CorpusFormsRequest request)
     {
         request = null!;
+        if (positionals is ["corpus", "forms", ..]) positionals = positionals.Skip(1).ToList();
+        if (positionals is ["forms", "forms", ..]) positionals = positionals.Skip(1).ToList();
         if (flags.Keys.Any(key => !FormsFlags.Contains(key)) ||
             flags.Any(pair => pair.Value == "true" && pair.Key is not ("json" or "fold-case" or "split-hyphens" or "thorough" or "with-counts" or "force" or "adjacent" or "by-morph" or "no-wait"))) return false;
         string? where = flags.GetValueOrDefault("where");
@@ -43,7 +49,8 @@ internal static class CorpusQueryCli
             if (document is null) return false;
         }
         var readingsOnly = groupBy is not null || retire is not null || flags.ContainsKey("what-if-draft") || flags.ContainsKey("sum") || flags.ContainsKey("count-by") || flags.ContainsKey("sample") || flags.ContainsKey("write-words") || flags.ContainsKey("baseline-grammar") || flags.ContainsKey("approved");
-        if (!flags.TryGetValue("corpus", out var corpus) || ((where is null) == (document is null) && !(readingsOnly && where is null && document is null))) return false;
+        var corpus = flags.GetValueOrDefault("corpus");
+        if (corpus == "true" || ((where is null) == (document is null) && !(readingsOnly && where is null && document is null))) return false;
         int? limit = null;
         if (flags.TryGetValue("limit", out var raw))
         {
@@ -78,12 +85,13 @@ internal static class CorpusQueryCli
         request = null!;
         if (positionals.Count != 1 || positionals[0] != "pairs" || flags.Keys.Any(key => !Flags.Contains(key)) ||
             flags.Any(pair => pair.Value == "true" && pair.Key is not ("json" or "fold-case" or "split-hyphens"))) return false;
-        if (!flags.TryGetValue("corpus", out var corpus) || !flags.TryGetValue("differ", out var differ)) return false;
+        var corpus = flags.GetValueOrDefault("corpus");
+        if (corpus == "true" || !flags.TryGetValue("differ", out var differ)) return false;
         if (!TryInt("max-x", out var maxX) || !TryInt("limit", out var limit) || !TryInt("examples", out var examples)) return false;
         var having = flags.TryGetValue("having", out var list)
             ? list.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) : null;
         request = new PairsQueryRequest(corpus, differ, flags.GetValueOrDefault("x"), having, flags.GetValueOrDefault("segments"),
-            flags.ContainsKey("fold-case"), flags.ContainsKey("split-hyphens"), maxX, limit, examples);
+            flags.ContainsKey("fold-case"), flags.ContainsKey("split-hyphens"), maxX, limit, examples, flags.GetValueOrDefault("project"));
         return true;
 
         bool TryInt(string name, out int? value)

@@ -11,7 +11,7 @@ internal static class TrialSiblingsCli
 
     /// <summary>
     /// The request when siblings are asked for, null when they are not or when <paramref name="refusal"/> is set. Any sibling
-    /// option asks for siblings, and siblings need a corpus-types file.
+    /// option asks for siblings, and siblings need a corpus-types file or the project's <c>[corpus] source</c>, which the command checks.
     /// </summary>
     internal static TrialSiblingsRequest? Read(IReadOnlyDictionary<string, string> flags, out Refusal? refusal)
     {
@@ -25,10 +25,10 @@ internal static class TrialSiblingsCli
         }
         if (!asked) return null;
         var path = flags.GetValueOrDefault("corpus-types");
-        if (path is null or "" or "true")
+        if (path is "" or "true")
         {
-            refusal = Invalid("Siblings are sampled from a corpus-types file, and none was given. " +
-                "Next: pass --corpus-types <file>, or leave the sibling options out.");
+            refusal = Invalid("--corpus-types needs a file. Next: pass --corpus-types <file>, leave it out to sample the project's [corpus] source, " +
+                "or leave the sibling options out.");
             return null;
         }
         var max = TrialSiblingSampler.DefaultMax;

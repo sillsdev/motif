@@ -1,5 +1,6 @@
 using SIL.Motif.Contract.Responses;
 using System.Linq;
+using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Projects;
@@ -25,7 +26,7 @@ public static class ConfigCommands
             try
             {
                 var configuration = new ProjectConfigurationReader().Read(project);
-                return CommandOutcome<ProjectConfigurationProjection>.Success(ToProjection(configuration));
+                return CommandOutcome<ProjectConfigurationProjection>.Success(ToProjection(configuration, project));
             }
             catch (ProjectConfigurationException exception)
             {
@@ -35,7 +36,7 @@ public static class ConfigCommands
             }
         });
 
-    private static ProjectConfigurationProjection ToProjection(ProjectConfiguration configuration) => new(
+    private static ProjectConfigurationProjection ToProjection(ProjectConfiguration configuration, ProjectLocator project) => new(
         configuration.GateOnRegression,
         configuration.PurgeOnApply,
         configuration.Scopes
@@ -49,5 +50,6 @@ public static class ConfigCommands
             ParsimonyFold = configuration.ParsimonyFold,
             ParserWorkLimit = configuration.ParserWorkLimit,
             CorpusSource = configuration.CorpusSource,
+            CorpusSourceProblem = configuration.CorpusSource is { } source ? ProjectCorpusSource.Problem(project, source) : null,
         };
 }

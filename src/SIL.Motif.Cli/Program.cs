@@ -1175,7 +1175,7 @@ try
             {
                 return Usage(
                     "Usage: motif trial --project <fwdata> <proposalId> [--scope <name>] " +
-                    "[--words <file>|--all-words] [--touched|--no-touched] [--siblings --corpus-types <file> [--siblings-max <n>] [--siblings-pattern <regex>]|--no-siblings] [--no-base-sample] [--wait] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--cost-top <n>] [--json]", asJson);
+                    "[--words <file>|--all-words] [--touched|--no-touched] [--siblings [--corpus-types <file>] [--siblings-max <n>] [--siblings-pattern <regex>]|--no-siblings] [--no-base-sample] [--wait] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--cost-top <n>] [--json]", asJson);
             }
             if (!TrialCostCli.TryRead(flags, out var trialCostTop))
                 return Usage(TrialCostCli.Problem, asJson);
@@ -1241,7 +1241,7 @@ try
             var trialWaitTimeout = JobCommands.DefaultWaitTimeout;
             if (flags.ContainsKey("wait") && ParseWaitTimeout(flags,
                 "Usage: motif trial --project <fwdata> <proposalId> [--scope <name>] " +
-                "[--words <file>|--all-words] [--touched|--no-touched] [--siblings --corpus-types <file> [--siblings-max <n>] [--siblings-pattern <regex>]|--no-siblings] [--no-base-sample] " +
+                "[--words <file>|--all-words] [--touched|--no-touched] [--siblings [--corpus-types <file>] [--siblings-max <n>] [--siblings-pattern <regex>]|--no-siblings] [--no-base-sample] " +
                 "--wait [--wait-terminal] [--wait-timeout-ms <ms>] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--cost-top <n>] [--verbose] [--json]", asJson, out trialWaitTimeout) is { } trialUsage)
                 return trialUsage;
             var siblingsRequest = TrialSiblingsCli.Read(flags, out var siblingsRefusal);
@@ -2624,10 +2624,11 @@ try
             if (positionals is ["corpus", "screen"])
             {
                 if (!flags.TryGetValue("project", out var screenProject) || screenProject == "true" ||
-                    flags.Keys.Any(flag => flag is not ("project" or "no-wait" or "words-out" or "json" or "autonomous")) ||
-                    flags.TryGetValue("words-out", out var screenOutCheck) && screenOutCheck == "true")
+                    flags.Keys.Any(flag => flag is not ("project" or "corpus" or "no-wait" or "words-out" or "json" or "autonomous")) ||
+                    flags.TryGetValue("words-out", out var screenOutCheck) && screenOutCheck == "true" ||
+                    flags.GetValueOrDefault("corpus") == "true")
                     return Usage(UsageLineFor("query corpus screen"), asJson);
-                var screenOutcome = CorpusScreen.Screen(new CorpusScreenRequest(screenProject, flags.ContainsKey("no-wait")),
+                var screenOutcome = CorpusScreen.Screen(new CorpusScreenRequest(screenProject, flags.ContainsKey("no-wait"), flags.GetValueOrDefault("corpus")),
                     JobRunnerLaunchOptions.ResolveParserPath(), notice: error.WriteLine);
                 if (screenOutcome.Succeeded && flags.TryGetValue("words-out", out var screenOut))
                 {
@@ -2649,7 +2650,7 @@ try
                     flags.ContainsKey("verbose") ? error.WriteLine : null));
                 break;
             }
-            if (CorpusQueryCli.Handles(flags) && CorpusQueryCli.IsForms(positionals))
+            if (CorpusQueryCli.Handles(flags, positionals) && CorpusQueryCli.IsForms(positionals))
             {
                 if (!CorpusQueryCli.TryBuildFormsRequest(flags, positionals, source =>
                     {
@@ -2663,7 +2664,7 @@ try
                 result = RenderCommand(CorpusQueryCommand.Forms(corpusFormsRequest, JobRunnerLaunchOptions.ResolveParserPath(), notice: error.WriteLine));
                 break;
             }
-            if (CorpusQueryCli.Handles(flags))
+            if (CorpusQueryCli.Handles(flags, positionals))
             {
                 if (!CorpusQueryCli.TryBuildRequest(flags, positionals, out var corpusRequest)) return Usage(UsageLineFor("query pairs"), asJson);
                 result = RenderCommand(CorpusQueryCommand.Pairs(corpusRequest));

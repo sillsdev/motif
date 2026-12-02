@@ -1,6 +1,6 @@
 # Query corpus forms
 
-`motif query --corpus <words.tsv|weights.json|folder>[,<more>] forms where <expression>` (also `forms --where <expression>` or `forms --query-json <file|->`) lists the words of a plain word list that satisfy a query expression, with no project, Trial or parse. The corpus is read as for `query pairs`; the expression is the text form of `motif.query.v2`, over the columns `form`, `tokens`, `parse.state`, `shape`, `syllables`, `fold`, `initial:n` and `final:n`.
+`motif query --corpus <words.tsv|weights.json|folder>[,<more>] forms where <expression>` (also `forms --where <expression>` or `forms --query-json <file|->`) lists the words of a plain word list that satisfy a query expression, with no Trial or parse. `--corpus` may be left out when `--project <fwdata>` names a project that declares `[corpus] source`; the output then says `corpus: <path> (from [corpus] source)`, and with neither the command is refused naming both. The corpus is read as for `query pairs`; the expression is the text form of `motif.query.v2`, over the columns `form`, `tokens`, `parse.state`, `shape`, `syllables`, `fold`, `initial:n` and `final:n`.
 
 ```powershell
 motif query --corpus words.tsv forms where 'phon(Stop V Stop V)' --grammar project.fwdata

@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace SIL.Motif.Contract.Query.Corpus;
 
 /// <summary>Asks for the affix pairs of a plain corpus, with no project (<c>motif query --corpus &lt;words&gt; pairs</c>).</summary>
-/// <param name="CorpusPath">A TSV word list (form, count, optional parse state), a weights .json file or a folder of .txt files; several joined with commas or newlines are one corpus.</param>
+/// <param name="CorpusPath">A TSV word list (form, count, optional parse state), a weights .json file or a folder of .txt files; several joined with commas or newlines are one corpus; null reads the <c>[corpus] source</c> of <paramref name="ProjectPath"/>.</param>
 /// <param name="Differ"><c>suffix</c> or <c>prefix</c>.</param>
 /// <param name="X">A regular expression the whole differing part must match.</param>
 /// <param name="Having">Literal Xs a base must all take.</param>
@@ -13,9 +13,10 @@ namespace SIL.Motif.Contract.Query.Corpus;
 /// <param name="MaxXLength">The longest X in segments; default 4.</param>
 /// <param name="MaxResults">The most X rows and base rows; default 100.</param>
 /// <param name="Examples">The most example pairs per X; default 5.</param>
+/// <param name="ProjectPath">A FieldWorks project whose <c>[corpus] source</c> is the corpus when <paramref name="CorpusPath"/> is null.</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record PairsQueryRequest(string CorpusPath, string Differ, string? X = null, IReadOnlyList<string>? Having = null,
-    string? SegmentsPath = null, bool FoldCase = false, bool SplitHyphens = false, int? MaxXLength = null, int? MaxResults = null, int? Examples = null);
+public sealed record PairsQueryRequest(string? CorpusPath, string Differ, string? X = null, IReadOnlyList<string>? Having = null,
+    string? SegmentsPath = null, bool FoldCase = false, bool SplitHyphens = false, int? MaxXLength = null, int? MaxResults = null, int? Examples = null, string? ProjectPath = null);
 
 /// <summary>One source file or folder of a corpus.</summary>
 /// <param name="Path">The path as given.</param>
@@ -31,8 +32,10 @@ public sealed record CorpusSourceInfo(string Path, string Kind, int Types, long 
 /// <param name="Segmentation">How forms were segmented.</param>
 /// <param name="FoldCase">Whether forms were lower-cased.</param>
 /// <param name="Sources">Each source with its own type and token counts when there is more than one; null for a single source.</param>
+/// <param name="Origin"><c>[corpus] source</c> when the path is the project's declared corpus and no path was given; null otherwise.</param>
 public sealed record CorpusSummary(string Source, int Types, long Tokens, string Segmentation, bool FoldCase,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<CorpusSourceInfo>? Sources = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<CorpusSourceInfo>? Sources = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Origin = null);
 
 /// <summary>The pairs of a corpus, versioned <see cref="SchemaName"/>.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
