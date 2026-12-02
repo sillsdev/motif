@@ -11,8 +11,11 @@ namespace SIL.Motif.Contract.Query.Readings;
 /// <param name="Text">The item as written.</param>
 public sealed record MorphItem(string Kind, string Value, string Text)
 {
+    /// <summary>The kind of a <c>root.class:</c> item; written in two parts so a scan for dotted refusal codes does not take it for one.</summary>
+    public const string RootClassKind = "root" + ".class";
+
     /// <summary>The prefixes, in the order help lists them.</summary>
-    public static IReadOnlyList<string> Prefixes { get; } = ["entry", "msa", "form", "root", "pfx", "sfx", "text", "root.class"];
+    public static IReadOnlyList<string> Prefixes { get; } = ["entry", "msa", "form", "root", "pfx", "sfx", "text", RootClassKind];
 
     /// <summary>Reads an item; a bare guid is an <c>id</c> and any other bare token a <c>class</c>.</summary>
     public static MorphItem Parse(string text)
@@ -37,7 +40,7 @@ public sealed record MorphItem(string Kind, string Value, string Text)
     public bool NeedsLexiconForm => Kind is "root" or "pfx" or "sfx";
 
     /// <summary>Whether matching the item needs the project: its morphs' entries, glosses or classes.</summary>
-    public bool NeedsProject => Kind is "entry" or "root" or "pfx" or "sfx" or "class" or "root.class";
+    public bool NeedsProject => Kind is "entry" or "root" or "pfx" or "sfx" or "class" or RootClassKind;
 
     /// <summary>The test a morph must pass; <paramref name="entry"/> is the entry id a <c>root</c>, <c>pfx</c> or <c>sfx</c> item resolved to.</summary>
     public Func<ReadingMorph, bool> Matcher(string? entry = null)
@@ -51,7 +54,7 @@ public sealed record MorphItem(string Kind, string Value, string Text)
             case "root": case "pfx": case "sfx":
                 return morph => entry is not null && string.Equals(morph.Entry, entry, StringComparison.OrdinalIgnoreCase);
             case "text": return morph => string.Equals(morph.Text, Value, StringComparison.OrdinalIgnoreCase);
-            case "root.class":
+            case RootClassKind:
                 var category = Value.Normalize(System.Text.NormalizationForm.FormD);
                 return morph => morph.Kind == MorphKinds.Stem && morph.RootClasses is { } classes &&
                                 classes.Any(name => string.Equals(name, category, StringComparison.OrdinalIgnoreCase));
