@@ -83,7 +83,7 @@ public static class TrialReviewTextRenderer
         if (report.Summary.Gains is { } gains) AppendGains(text, gains);
         if (report.Summary.RuleAttempts is { Groups.Count: > 0 } attempts) AppendRuleAttempts(text, attempts);
         if (report.Summary.ShadowedAlternates is { } shadowed) AppendShadowedAlternates(text, shadowed);
-        if (report.Summary.GdrSync is { InSync: false } gdr) AppendGdrSync(text, gdr);
+        if (report.Summary.GdrSync is { } gdr && (!gdr.InSync || gdr.ClaimsTouched is not null)) AppendGdrSync(text, gdr);
         text.AppendLine("Parser work: " + (report.Summary.ParserWork.PercentChange is { } change
             ? change.ToString("+0.#;-0.#;0", CultureInfo.InvariantCulture) + "%" : "not comparable"));
         AppendParseCost(text, report.Summary.ParseCost);
@@ -240,8 +240,13 @@ public static class TrialReviewTextRenderer
 
     private static void AppendGdrSync(StringBuilder text, SIL.Motif.Contract.Responses.GdrCheckResponse gdr)
     {
-        foreach (var finding in gdr.Findings)
-            text.AppendLine("Guide check (advisory, incomplete until fixed): " + finding.Message);
+        if (!gdr.InSync)
+            foreach (var finding in gdr.Findings)
+                text.AppendLine("Guide check (advisory, incomplete until fixed): " + finding.Message);
+        foreach (var touched in gdr.ClaimsTouched ?? [])
+            text.AppendLine("Guide claim (advisory): " + touched.Line);
+        if (gdr.ClaimsTouchedMore > 0)
+            text.AppendLine($"Guide claim (advisory): {gdr.ClaimsTouchedMore:N0} more claim(s) touched; run motif guide check --claims --at <proposal-id> for all.");
     }
 
     private static void AppendRuleAttempts(StringBuilder text, RuleAttemptSummary attempts)
