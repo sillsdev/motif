@@ -47,7 +47,7 @@ public static class RejectionTraceQuery
         if (Check(request.Word, request.At, request.MaxPaths) is { } invalid) return invalid;
         var maxPaths = request.MaxPaths ?? RejectionTraceLimits.DefaultMaxPaths;
         var proposalId = ProposalOf(request.At);
-        return ProjectStoreCommand.Run(request.ProjectPath, MotifProductVersion.CurrentText, (database, project) =>
+        return ProjectStoreCommand.ReadExisting(request.ProjectPath, TracedGrammar.NoBaseline<RejectionTraceResponse>(request.ProjectPath), (database, project) =>
         {
             using var parseLease = ProjectParseLease.TryAcquire(database);
             if (parseLease is null)

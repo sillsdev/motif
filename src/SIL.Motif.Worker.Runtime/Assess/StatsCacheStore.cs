@@ -87,7 +87,7 @@ public sealed class StatsCacheStore : IAssessorCachePathResolver
             throw new InvalidOperationException("The Assessment directory owner does not match the project store.");
         using (var connection = database.OpenConnection())
         using (var transaction = connection.BeginTransaction())
-            lease.EnsureHeld(connection, transaction);
+            lease.EnsureHeld(connection);
         var root = Path.Combine(_ownership.WorkerRoot, RootSegment);
         RequireOwned(root);
         var kept = new SortedDictionary<string, int>(StringComparer.Ordinal);

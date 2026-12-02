@@ -1,119 +1,113 @@
-using System.ComponentModel;
-using System.Diagnostics;
-using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host.PanGloss;
 
 namespace SIL.Motif.Host.Store;
 
-/// <summary>Admits one parse per paired project store without holding a SQLite transaction during parsing.</summary>
-/// <remarks>Process identity prevents reusing a PID from reviving a lease left by a crashed caller.</remarks>
+/// <summary>Admits one parse per project store, with a lock outside the store so a read-only store can still take it.</summary>
+/// <remarks>
+/// The lock is a machine-wide file lock named for the store's path, the way the job-execution lock works. The operating
+/// system drops it when its holder exits, so a crashed or killed caller never leaves one behind.
+/// </remarks>
 public sealed class ProjectParseLease : IDisposable
 {
-    private readonly MotifDatabase _database;
     private readonly string _dataSource;
-    private readonly string _token = Guid.NewGuid().ToString("N");
-    private bool _disposed;
+    private WorkerMutexOwner? _owner;
 
-    private ProjectParseLease(MotifDatabase database, string dataSource)
+    private ProjectParseLease(string dataSource, WorkerMutexOwner owner)
     {
-        _database = database;
-        _dataSource = Path.GetFullPath(dataSource);
+        _dataSource = dataSource;
+        _owner = owner;
     }
 
     public static ProjectParseLease? TryAcquire(MotifDatabase database)
     {
-        using var connection = database.OpenConnection();
-        using var transaction = connection.BeginTransaction();
-        using (var read = connection.CreateCommand())
+        string dataSource;
+        using (var connection = database.OpenConnection()) dataSource = Path.GetFullPath(connection.DataSource);
+        var owner = WorkerMutexOwner.ForTransientRoot(LockName(dataSource));
+        try
         {
-            read.Transaction = transaction;
-            read.CommandText = "SELECT ProcessId, ProcessStartIdentity FROM ActiveParse WHERE Id = 1;";
-            using var row = read.ExecuteReader();
-            if (row.Read() && OwnerExists(row.GetInt32(0), row.GetString(1))) return null;
+            if (!owner.TryAcquire())
+            {
+                owner.Dispose();
+                return null;
+            }
         }
-        var lease = new ProjectParseLease(database, connection.DataSource);
-        using var process = Process.GetCurrentProcess();
-        using var insert = connection.CreateCommand();
-        insert.Transaction = transaction;
-        insert.CommandText = """
-            INSERT OR REPLACE INTO ActiveParse (Id, Token, ProcessId, ProcessStartIdentity)
-            VALUES (1, $token, $pid, $start);
-            """;
-        insert.Parameters.AddWithValue("$token", lease._token);
-        insert.Parameters.AddWithValue("$pid", process.Id);
-        insert.Parameters.AddWithValue("$start", StartIdentity(process));
-        insert.ExecuteNonQuery();
-        transaction.Commit();
-        return lease;
+        catch
+        {
+            owner.Dispose();
+            throw;
+        }
+        return new ProjectParseLease(dataSource, owner);
+    }
+
+    /// <summary>The machine-wide lock name for a store, so a test can hold the same lock from another process.</summary>
+    internal static string LockName(string dataSource) => "Global\\Motif.ParseLease." + LockKey(Path.GetFullPath(dataSource));
+
+    private static string LockKey(string dataSource)
+    {
+        dataSource = RealPath(dataSource, 0);
+        var foldCase = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ||
+            (OperatingSystem.IsLinux() && dataSource.StartsWith("/mnt/", StringComparison.Ordinal));
+        if (foldCase) dataSource = dataSource.ToUpperInvariant();
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(dataSource))).ToLowerInvariant();
+    }
+
+    /// <summary>The path with every symbolic link in it, ancestors and the file itself, followed.</summary>
+    private static string RealPath(string path, int depth)
+    {
+        if (depth > 32) return path;
+        var parent = Path.GetDirectoryName(path);
+        if (parent is null) return path;
+        var resolved = Path.Combine(RealPath(parent, depth + 1), Path.GetFileName(path));
+        try
+        {
+            FileSystemInfo entry = Directory.Exists(resolved) ? new DirectoryInfo(resolved) : new FileInfo(resolved);
+            if (entry.LinkTarget is not null && entry.ResolveLinkTarget(true) is { } target)
+                return RealPath(Path.GetFullPath(target.FullName), depth + 1);
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        return resolved;
+    }
+
+    /// <summary>Takes the lease, waiting up to <paramref name="patience"/> for a holder that is about to hand it over.</summary>
+    /// <remarks>A queued job's own enqueuer releases its lease just after the job becomes visible; the worker waits that out.</remarks>
+    public static ProjectParseLease? TryAcquireWithin(MotifDatabase database, TimeSpan patience)
+    {
+        var deadline = DateTime.UtcNow + patience;
+        while (true)
+        {
+            if (TryAcquire(database) is { } lease) return lease;
+            if (DateTime.UtcNow >= deadline) return null;
+            Thread.Sleep(50);
+        }
     }
 
     public static Refusal BusyRefusal() => new(RefusalCodes.ParseAlreadyRunning, FailureReason.Busy,
         "A parse is already running for this project in another Motif window or process. " +
         "Use that window to see its progress or cancel it.");
 
-    /// <summary>Checks that this lease still admits writes to the transaction's project store.</summary>
-    public void EnsureHeld(SqliteConnection connection, SqliteTransaction transaction)
+    /// <summary>Checks that this lease is still held and belongs to the connection's project store.</summary>
+    public void EnsureHeld(SqliteConnection connection)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(_owner is null, this);
         var comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
             ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         if (!string.Equals(Path.GetFullPath(connection.DataSource), _dataSource, comparison))
             throw new InvalidOperationException("The parse lease belongs to another project store.");
-        using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = "SELECT Token FROM ActiveParse WHERE Id = 1;";
-        if (!string.Equals(command.ExecuteScalar() as string, _token, StringComparison.Ordinal))
-            throw new InvalidOperationException("The project parse lease is no longer held.");
     }
 
-    /// <summary>Releases this admission in the transaction that publishes its successor's work.</summary>
-    public void ReleaseInTransaction(SqliteConnection connection, SqliteTransaction transaction)
+    /// <summary>Gives the admission up, as when a queued job takes over the work; disposing afterwards does nothing.</summary>
+    public void Release()
     {
-        EnsureHeld(connection, transaction);
-        using var delete = connection.CreateCommand();
-        delete.Transaction = transaction;
-        delete.CommandText = "DELETE FROM ActiveParse WHERE Id = 1 AND Token = $token;";
-        delete.Parameters.AddWithValue("$token", _token);
-        delete.ExecuteNonQuery();
+        var owner = _owner;
+        _owner = null;
+        owner?.Dispose();
     }
 
-    public void Dispose()
-    {
-        if (_disposed) return;
-        _disposed = true;
-        using var connection = _database.OpenConnection();
-        using var delete = connection.CreateCommand();
-        delete.CommandText = "DELETE FROM ActiveParse WHERE Id = 1 AND Token = $token;";
-        delete.Parameters.AddWithValue("$token", _token);
-        delete.ExecuteNonQuery();
-    }
-
-    private static bool OwnerExists(int pid, string started)
-    {
-        try
-        {
-            using var process = Process.GetProcessById(pid);
-            return !process.HasExited && StartIdentity(process) == started;
-        }
-        catch (ArgumentException) { return false; }
-        catch (InvalidOperationException) { return false; }
-        catch (FileNotFoundException) { return false; }
-        catch (DirectoryNotFoundException) { return false; }
-        // If the OS denies inspection, keep the live owner's admission rather than admit a competing parse.
-        catch (Win32Exception) { return true; }
-        catch (IOException) { return true; }
-        catch (UnauthorizedAccessException) { return true; }
-    }
-
-    private static string StartIdentity(Process process)
-    {
-        if (!OperatingSystem.IsLinux())
-            return process.StartTime.ToUniversalTime().Ticks.ToString(CultureInfo.InvariantCulture);
-        // Boot-relative ticks avoid turning a wall-clock estimate into a process identity.
-        var stat = File.ReadAllText($"/proc/{process.Id}/stat");
-        var fields = stat[(stat.LastIndexOf(')') + 1)..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        return File.ReadAllText("/proc/sys/kernel/random/boot_id").Trim() + ":" + fields[19];
-    }
+    public void Dispose() => Release();
 }

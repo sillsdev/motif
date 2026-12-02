@@ -135,7 +135,7 @@ public static class WordTraceQuery
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(tracer);
 
-        return ProjectStoreCommand.Run(request.ProjectPath, MotifProductVersion.CurrentText, (database, project) =>
+        return ProjectStoreCommand.ReadExisting(request.ProjectPath, TracedGrammar.NoBaseline<WordTraceResponse>(request.ProjectPath), (database, project) =>
         {
             using var parseLease = ProjectParseLease.TryAcquire(database);
             if (parseLease is null)
@@ -208,14 +208,11 @@ public static class WordTraceQuery
                     });
             }
 
-            var refusals = new ParserRefusalRepository(database);
             if (result.Succeeded && outcome.ParserWork is not null)
                 result = CommandOutcome<WordTraceResponse>.Success(result.Value! with
                 {
                     ParserWork = outcome.ParserWork ?? result.Value.ParserWork,
                 });
-            if (result.Succeeded) refusals.Clear(baseline.Token);
-            else if (result.Refusal?.ParserDiagnostic is not null) refusals.Save(baseline.Token, result.Refusal);
             return result.Succeeded ? CommandOutcome<WordTraceResponse>.Success(
                 TraceDiagnosticCapture.Attach(result.Value!, baseline, project, elapsedMs, hostEvidence, scriptCopy) with
                 {
