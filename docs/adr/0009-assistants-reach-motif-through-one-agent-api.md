@@ -8,6 +8,8 @@
 
 **Amended 2026-12-01:** D1: CLI and MCP expose the same operations. Autonomous commands become tools; only unattended Autonomous Apply stays outside MCP.
 
+**Amended 2026-12-02:** D1: every CLI verb is an MCP tool except a short explicit list for a person or the CLI (approvals, Apply, discarding another run's Drafts). A lane worker does its whole part through MCP; the lead approves, gates and Applies through the CLI.
+
 ## Context
 
 An assistant needs to discover a linguistic Composer, draft a change, measure it, read what happened and
@@ -17,6 +19,12 @@ ChatGPT reach the same local server.
 ## Decisions
 
 ### D1. One catalog defines the CLI and MCP renderings
+
+Every CLI verb is an MCP tool, with the same arguments (snake_case of the flag names) and the same response JSON, except the
+explicit list of verbs a person or the CLI keeps: approvals, Apply, and discarding another run's Drafts. The list is short and grows only by an owner decision; the final list is pending one, and until then it is
+the HumanOnly class and unattended Autonomous Apply. A lane
+worker discovers, authors, runs Trials and reads results through MCP alone; the lead approves, gates and Applies through the CLI.
+Which tools a profile offers is separate (D11).
 
 The agent API consists of Released catalog commands whose agent class is not HumanOnly.
 Developer commands and HumanOnly effects do not become tools; Autonomous commands do, except unattended Autonomous Apply. CLI verbs and MCP tools render one definition

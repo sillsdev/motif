@@ -950,7 +950,7 @@ _Avoid_: auto mode, unsupervised, API mode, "the API" for the CLI
 **Autonomous audience**:
 The commands that exist for an Autonomous-mode run, named as one audience in the command catalog and listed in help:
 the draft lifecycle of the run's own Drafts, project creation, store upgrade and relocation, and scratch work. A
-person declares it explicitly with `MOTIF_AUTONOMOUS=1` or `--autonomous`, apart from the developer-commands switch, which keeps only true developer diagnostics. CLI and MCP expose the same operations; only unattended Autonomous Apply stays outside MCP (owner decision, 2026-12-01). The same switch also makes `apply` an Autonomous-mode Apply, which requires a green Gate and `--message`.
+person declares it explicitly with `MOTIF_AUTONOMOUS=1` or `--autonomous`, apart from the developer-commands switch, which keeps only true developer diagnostics. Every CLI verb is an MCP tool except a short explicit list for a person or the CLI (approvals, Apply, discarding another run's Drafts), so a lane worker does its whole part through MCP and the lead approves, gates and Applies through the CLI; unattended Autonomous Apply stays outside MCP (owner decisions, 2026-12-01 and 2026-12-02). The same switch also makes `apply` an Autonomous-mode Apply, which requires a green Gate and `--message`.
 _Avoid_: developer commands, developer surface, agent commands
 
 **Gate**:
