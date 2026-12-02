@@ -17,3 +17,5 @@ motif activity --log "$HOME\.local\share\SIL\Motif\calls" --json
 ## What it prints
 
 The response counts all calls, the calls that came back as errors, calls per tool, refusals per refusal code, and the calls that followed or ignored the previous next step. A line that is not a log entry is skipped. When the file or folder is missing or unreadable, the command refuses.
+
+The MCP tool `motif_activity` takes `log` and returns the same summary; without `log` it summarizes the calls of the running session, with its Proposals and jobs.

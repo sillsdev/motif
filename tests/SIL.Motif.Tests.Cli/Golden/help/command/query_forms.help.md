@@ -147,4 +147,4 @@ PanGloss's `match` op needs a release that declares `interfaces.serveOps.match` 
 
 Every `phon` and `env` result states the mode it ran under: `segmentTest` in the JSON `phon` object and a `SEGMENT TEST:` line in the text header.
 
-`motif query --values classes --project "project.fwdata"` (or the MCP `motif_query_schema` with `values: "classes"`) lists the natural classes and phonological features of the Baseline: for each class the token to type, its full name (`fullName` in JSON; the label when the class has none) and its kind. The names are read from PanGloss's `inventory` op.
+`motif query --values classes --project "project.fwdata"` (or the MCP `motif_query_values`) lists the natural classes and phonological features of the Baseline: for each class the token to type, its full name (`fullName` in JSON; the label when the class has none) and its kind. The names are read from PanGloss's `inventory` op.

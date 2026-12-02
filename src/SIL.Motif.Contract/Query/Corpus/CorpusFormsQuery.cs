@@ -13,9 +13,9 @@ namespace SIL.Motif.Contract.Query.Corpus;
 /// <param name="FoldCase">Lower-case every form before counting.</param>
 /// <param name="SplitHyphens">Split running text at hyphens between letters.</param>
 /// <param name="Limit">The most rows returned; default 100.</param>
-/// <param name="SegmentTest"><c>engine</c> (the default) or <c>identity</c>, how <c>phon</c> and <c>env</c> test a segment; overrides the document's <c>segmentTest</c>.</param>
+/// <param name="SegmentTest"><c>engine</c> (the default) or <c>identity</c>, how <c>phon</c> and <c>env</c> match a segment; overrides the document's <c>segmentTest</c>.</param>
 /// <param name="ProjectPath">A FieldWorks project whose lexicon and stored analyses <c>realizes</c> reads, and whose entries name the morphs of a reading; with <paramref name="GrammarPath"/> both sources are used.</param>
-/// <param name="Thorough">Whether <c>realizes</c> at the <c>generated</c> tier takes three test roots per rule environment instead of two.</param>
+/// <param name="Thorough">Whether <c>realizes</c> at the <c>generated</c> tier takes three probe roots per rule environment instead of two.</param>
 /// <param name="GroupBy"><c>cause</c> (the words with more than one reading, by why), or one or two comma-separated columns (<c>parse.state</c>, <c>readings</c>, <c>shape</c>, <c>syllables</c>, <c>fold</c>, <c>initial:n</c>, <c>final:n</c>, <c>tokens</c>, <c>form</c>): types and tokens per distinct value.</param>
 /// <param name="WhatIfRetire">Entry, analysis (<c>msa:</c>) or form (<c>form:</c>) ids to retire; the answer lists the words that would lose or lose some readings. An estimate.</param>
 /// <param name="Sum"><c>tokens</c>: give <c>totals</c> (types and tokens of every match) even without a grouping; a grouping always carries tokens.</param>

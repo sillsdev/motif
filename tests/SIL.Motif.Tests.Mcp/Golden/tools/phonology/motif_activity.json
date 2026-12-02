@@ -1,9 +1,13 @@
 {
   "name": "motif_activity",
-  "description": "Read agent activity. Reads calls, Proposals and jobs from this conversation and the selected project.",
+  "description": "Summarize agent activity. Reads the call log Motif writes by itself and reports calls by tool, errors, refusals by code, and how often the agent followed the advice it was given. Nothing is sent anywhere.\nCommand: activity. Agent class: Read.\nlog: A calls-YYYY-MM-DD.jsonl file, or the folder that holds them.",
   "inputSchema": {
     "type": "object",
     "properties": {
+      "log": {
+        "type": "string",
+        "description": "A call-log file, or the folder of them, to summarize instead of this session."
+      },
       "project": {
         "type": "string",
         "description": "Known project name or recorded .fwdata path."

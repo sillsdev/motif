@@ -69,14 +69,22 @@ public sealed class AutonomousAudienceTests
     [InlineData("hypothesis link")]
     [InlineData("hypothesis grade")]
     [InlineData("hypothesis answer")]
-    [InlineData("hypothesis neighbours")]
-    [InlineData("hypothesis report")]
-    [InlineData("list hypotheses")]
-    public void TheHypothesisLedgerVerbsAreReleasedAndNeverAgentTools(string name)
+    public void TheHypothesisLedgerWritersAreReleasedAndNeverAgentTools(string name)
     {
         var command = Command(name);
         Assert.Equal(CommandSurface.Released, command.Surface);
         Assert.False(command.IsAgentTool);
+    }
+
+    [Theory]
+    [InlineData("hypothesis neighbours")]
+    [InlineData("hypothesis report")]
+    [InlineData("list hypotheses")]
+    public void TheHypothesisLedgerReadsAreReleasedAgentTools(string name)
+    {
+        var command = Command(name);
+        Assert.Equal(CommandSurface.Released, command.Surface);
+        Assert.True(command.IsAgentTool);
     }
 
     [Theory]

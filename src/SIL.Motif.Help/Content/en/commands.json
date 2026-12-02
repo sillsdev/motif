@@ -2425,7 +2425,7 @@
   },
   "hypothesis neighbours": {
     "title": "Check a change's neighbours",
-    "description": "Asks the ledger whether a hypothesis already exists for a change, environment, host class and slot, and whether a passed rule stands or a rule attempt failed. Run it before authoring any object.",
+    "description": "Asks the ledger whether a hypothesis already exists for a change, environment, host class and slot, and whether a passed rule stands or a rule try failed. Run it before authoring any object.",
     "source": "Hand-written from command behavior."
   },
   "hypothesis report": {

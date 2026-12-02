@@ -32,3 +32,5 @@ The summary lists the artifact path, the row and surface counts, rows per status
 ## Related commands
 
 - [Explain a morpheme's forms](cmd:forms%20explain) explains one root with the morphemes you list.
+
+The MCP tool `motif_generate_batch` takes `batch` (the rows file), `out`, `at`, `timeout_ms` and `max_work`, writes the `out` file as the flag does, and returns the `--json` summary.

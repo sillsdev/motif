@@ -13,3 +13,5 @@ motif hypothesis report --project <fwdata> --kind decisions
 ## Related commands
 
 - [Check a change's neighbours](cmd:hypothesis%20neighbours) is the check that runs before any new object.
+
+The MCP tool `motif_hypothesis_report` takes `kind` and returns the `--json` document.

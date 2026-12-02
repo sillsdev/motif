@@ -1139,12 +1139,15 @@ internal static class AgentTools
         new("motif_activity",
             string.Empty,
             AgentClass.Read,
-            Schema.Object(),
+            Schema.Object(("log", Schema.String("A call-log file, or the folder of them, to summarize instead of this session."), false)),
             true,
             true,
             false,
             false,
-            (c, a, ct) => Task.FromResult(Activity(c))),
+            (c, a, ct) => Task.FromResult(a.Optional("log") is { } log
+                ? ToolOutcome.From(ActivityQuery.Read(new ActivityRequest(log)))
+                : Activity(c)))
+            { Requests = [typeof(ActivityRequest)], FieldNames = new Dictionary<string, string?> { ["LogPath"] = "log" } },
         new("motif_open", string.Empty, AgentClass.Read,
             Schema.Object(("path", Schema.String("Path to an existing FieldWorks .fwdata project."), true)),
             false, true, false, true,

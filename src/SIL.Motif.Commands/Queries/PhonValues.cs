@@ -19,7 +19,7 @@ namespace SIL.Motif.Commands.Queries;
 public sealed record PhonValue(string Name, string? Abbreviation, int? Members = null, string? Token = null, string? Kind = null,
     IReadOnlyList<string>? Values = null, string? FullName = null);
 
-/// <summary>The names a pattern may use: <c>motif query --values classes</c> and the MCP <c>values</c> argument of <c>motif_query_schema</c>.</summary>
+/// <summary>The names a pattern may use: <c>motif query --values classes</c> and the MCP tool <c>motif_query_values</c>.</summary>
 /// <param name="Schema">The schema name.</param>
 /// <param name="Source">Where the names were read: the project's Baseline or the grammar file.</param>
 /// <param name="NaturalClasses">The natural classes, as written in the grammar's phonology.</param>

@@ -4,6 +4,8 @@ using System.Text.Json.Serialization;
 
 namespace SIL.Motif.Contract.HandAnalyses;
 
+/// <param name="ProjectPath">The saved FieldWorks project.</param>
+/// <param name="InputJson">The hand-analysis document as JSON text.</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record HandAnalysisCheckRequest(string ProjectPath, string InputJson);
 

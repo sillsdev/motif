@@ -147,27 +147,25 @@ public sealed class ToolSurfaceTests
     }
 
     [Fact]
-    public void HandAnalysisCheckHasNoAgentToolAndNoWriterIsCatalogued()
+    public void HandAnalysisCheckIsTheOnlyHandAnalysisToolAndNoWriterIsCatalogued()
     {
         var command = Assert.Single(CommandCatalog.All, item => item.Name.StartsWith("hand-analysis ", StringComparison.Ordinal));
         Assert.Equal("hand-analysis check", command.Name);
-        Assert.False(command.IsAgentTool);
-        Assert.DoesNotContain(AgentTools.All, tool => tool.Requests.Contains(command.RequestType));
-        Assert.DoesNotContain(AgentTools.All, tool => tool.Name.StartsWith("motif_hand_analysis", StringComparison.Ordinal));
+        Assert.True(command.IsAgentTool);
+        Assert.Equal(["motif_hand_analysis_check"], AgentTools.All
+            .Where(tool => tool.Name.StartsWith("motif_hand_analysis", StringComparison.Ordinal)).Select(tool => tool.Name));
     }
 
     [Fact]
-    public void CliFirstCommandsTheSourceValidatedStagerAndTheActivityReaderOptOutOfDefaultToolExposure()
+    public void OnlyTheStagersTheStoreMaintenanceAndTheWorkerStopOptOutOfToolExposure()
     {
         var optedOut = CommandCatalog.All.Where(command => !command.ExposeAsAgentTool)
             .Select(command => command.Name)
             .Order(StringComparer.Ordinal)
             .ToArray();
 
-        // activity has the hand-written motif_activity tool, which also reads Proposals and jobs.
         Assert.Equal(new[]
         {
-            "activity",
             "compose-add-example",
             "compose-add-exception-features",
             "compose-author-wordform",
@@ -195,17 +193,7 @@ public sealed class ToolSurfaceTests
             "compose-retire-boundary-marker",
             "compose-set-stem-part-of-speech",
             "compose-tag-stems-by-query",
-            "forms transduce",
-            "generate --batch",
-            "hand-analysis check",
-            "hypothesis neighbours",
-            "hypothesis report",
-            "lexicon find",
-            "list hypotheses",
             "project tag",
-            "query corpus forms",
-            "query pairs",
-            "query values",
             "store artifacts",
             "store backup",
             "store prune",
@@ -244,14 +232,11 @@ public sealed class ToolSurfaceTests
         });
 
         Assert.All(CommandCatalog.All.Except(numeralEditors).Where(command =>
-            command.Name != "activity" && command.Name != "hand-analysis check" && command.Name != "query pairs" && command.Name != "query corpus forms" && command.Name != "query values" &&
             command.Name is not ("store backup" or "store restore") &&
-            command.Name != "project tag" && command.Name != "proposal trial" && command.Name != "generate --batch" && command.Name != "forms transduce" &&
+            command.Name != "project tag" && command.Name != "proposal trial" &&
             command.Name != "store artifacts" && command.Name != "store prune" && command.Name != "store relocate" &&
-            command.Name != "worker stop" &&
-            command.Name is not ("hypothesis neighbours" or "hypothesis report" or "lexicon find" or "list hypotheses")), command =>
+            command.Name != "worker stop"), command =>
             Assert.True(command.ExposeAsAgentTool));
-        Assert.DoesNotContain(AgentTools.All, tool => tool.Name == "motif_activity" && tool.Requests.Count > 0);
     }
 
     [Theory]

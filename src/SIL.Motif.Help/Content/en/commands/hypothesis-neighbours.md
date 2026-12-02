@@ -1,6 +1,6 @@
 # Check a change's neighbours
 
-`hypothesis neighbours` asks the ledger whether a hypothesis already exists for a change, environment, host class and slot, and whether a passed rule stands or a rule attempt failed. Run it before authoring any object.
+`hypothesis neighbours` asks the ledger whether a hypothesis already exists for a change, environment, host class and slot, and whether a passed rule stands or a rule try failed. Run it before authoring any object.
 
 ## Example
 
@@ -13,3 +13,5 @@ motif hypothesis neighbours --project <fwdata> --change d>r --environment "_ an"
 ## Related commands
 
 - [State a hypothesis](cmd:hypothesis%20add) records a new one.
+
+The MCP tool `motif_hypothesis_neighbours` takes `change`, `environment`, `host_class` and `slot` and returns the `--json` document.

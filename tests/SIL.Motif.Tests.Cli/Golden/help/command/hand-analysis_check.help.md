@@ -7,3 +7,5 @@ The check reads a private copy. It resolves portable ids with class and ownershi
 `LexiconPolicy` defaults to `AnalysisOnly`; `SyncSinglePieceGlossAndCategory` describes a future single-piece annotation transaction. Add New Sense requests a distinct sense; variants can request an entry, form and reference without inventing a sense or grammatical info. Request-local creation references are validated and reported without allocating identities.
 
 This command records no approval, lexical creation, Proposal or Receipt. It is not a [Dry Run](term:dry-run) or a guarantee about a later write. A saved project cannot verify Home revisions, occurrence heads or external Scripture context, so those checks are reported unavailable. The hand-analysis writers and MCP surface are not exposed.
+
+The MCP tool `motif_hand_analysis_check` takes the document itself as `input`, as an object or text, where the flag names a file, and returns the `--json` document.

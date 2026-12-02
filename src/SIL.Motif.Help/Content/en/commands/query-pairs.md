@@ -16,3 +16,5 @@ A TSV has one word per line, `form<TAB>count<TAB>parse state`. The header is opt
 ## The result
 
 Per X: the bases that take it, the tokens of those derived forms, the tokens of the bases and the example pairs with the most tokens. Per base: the Xs it takes. `--x <regex>` keeps the Xs the whole differing part matches (non-backtracking). `--having a,b` keeps the bases that take all of the listed Xs. `--max-x` (1 to 12, default 4) caps the length of X in segments, `--limit` (default 100) caps the X rows and the base rows, and `--examples` (default 5) caps the examples. A cut is stated: `TRUNCATED: showing 100 of 412 Xs`, and in JSON the `truncation` object holds the totals and shown counts. Rows are in a fixed order, so a run is reproducible. `--json` writes `motif.query.pairs.v1`.
+
+The MCP tool `motif_query_pairs` takes `corpus`, `differ`, `x`, `having` (a list), `segments`, `fold_case`, `split_hyphens`, `max_x`, `limit` and `examples` and returns the `--json` document.
