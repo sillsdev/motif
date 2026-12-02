@@ -10,6 +10,6 @@ Each stem is marked one of three ways. **known**: the stem is a stem form in the
 - `--limit N` is the number of stems on a page: 50 by default, at most 200. A larger value is reduced and the response says so. `--cursor <c>` reads the next page (the `nextCursor` of the previous one); when more stems exist the output says how to reach them.
 - `--format table|json` (or `--json`) chooses the output.
 - `--fold <set>` chooses how spellings are compared: `nfc,case` by default, a named set such as `c~k`, or `project` for the project's own fold rules. Endings, starts and stems are cut between grapheme clusters, so a combining mark never separates from its letter. A leading or trailing hyphen on an affix is ignored.
-- `--as-of baseline` reads the current Baseline and `--as-of <proposalId>` reads that Proposal's latest Trial copy, so a before and after can be compared. Other revisions cannot be named yet; they refuse with `group.as-of-unavailable`.
+- `--as-of baseline` reads the current Baseline and `--as-of <proposalId>` reads the grammar after a Proposal: its Trial copy when the latest Trial is current for the Proposal as it is now, otherwise a scratch build of the Proposal on a copy of the Baseline (the output says which), so a before and after can be compared. Other revisions cannot be named yet; they refuse with `group.as-of-unavailable`.
 
 Words come from the Texts' analysed occurrences. Paragraphs without a current word analysis, and wordforms marked incorrectly spelled, are left out, and the response says how many.

@@ -45,8 +45,8 @@ public enum GrammarReadKind
 /// form must have, such as <c>prefix,suffix</c>.
 /// </param>
 /// <param name="At">
-/// What to read: <c>baseline</c> (or absent) for the current Baseline, or a Proposal id for the grammar its latest
-/// Trial ran against.
+/// What to read: <c>baseline</c> (or absent) for the current Baseline, or a Proposal id for the grammar after it: its
+/// Trial copy when current, otherwise a scratch build that each page rebuilds.
 /// </param>
 public sealed record GrammarReadRequest(
     string ProjectPath,

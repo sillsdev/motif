@@ -31,7 +31,7 @@ public enum LexiconIdFormat
 /// <param name="Cursor">Opaque cursor from a previous response's nextCursor; omit for the first page.</param>
 /// <param name="Limit">The most entries one page returns.</param>
 /// <param name="IdFormat">How ids are spelled in the result.</param>
-/// <param name="At">What to read: <c>baseline</c> (or absent), or a Proposal id for the grammar its latest Trial ran against.</param>
+/// <param name="At">What to read: <c>baseline</c> (or absent), or a Proposal id for the grammar after it: its Trial copy when current, otherwise a scratch build that each page rebuilds.</param>
 public sealed record LexiconFindRequest(
     string ProjectPath,
     string? Query = null,

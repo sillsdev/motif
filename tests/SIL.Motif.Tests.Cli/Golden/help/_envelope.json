@@ -541,7 +541,7 @@
         },
         {
           "name": "proposal why-lost",
-          "summary": "Compares a word\u0027s parse at the Baseline with its parse on a Proposal\u0027s Trial copy and, for each l...",
+          "summary": "Compares a word\u0027s parse at the Baseline with its parse on the grammar after a Proposal and, for e...",
           "gate": "Released",
           "helpTopic": "motif help proposal why-lost"
         }

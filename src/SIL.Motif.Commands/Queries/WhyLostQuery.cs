@@ -19,15 +19,15 @@ using SIL.Motif.Worker.Store;
 
 namespace SIL.Motif.Commands.Queries;
 
-/// <summary>Which word to compare, and the Proposal whose latest Trial copy it is compared on.</summary>
+/// <summary>Which word to compare, and the Proposal whose after grammar it is compared on.</summary>
 /// <param name="ProjectPath">The recorded project path.</param>
 /// <param name="Word">The exact word form to parse on both sides.</param>
-/// <param name="ProposalId">The Proposal whose latest Trial copy is read.</param>
+/// <param name="ProposalId">The Proposal whose after grammar is read.</param>
 /// <param name="MaxPaths">The most terminal paths to read per side, 1 through 64; omitted reads 64.</param>
 public sealed record WhyLostRequest(string ProjectPath, string Word, string ProposalId, int? MaxPaths = null);
 
 /// <summary>
-/// Compares one word's parse at the Baseline with its parse on a Proposal's Trial copy under one parse lease, lists the
+/// Compares one word's parse at the Baseline with its parse on the grammar after a Proposal under one parse lease, lists the
 /// Readings lost, gained and kept by canonical morph id, and for each lost Reading reports the stop PanGloss recorded
 /// and the Proposal operation that names the object it stopped at. It reads and changes nothing, and it infers no cause.
 /// </summary>
@@ -58,15 +58,17 @@ public static class WhyLostQuery
         {
             using var parseLease = ProjectParseLease.TryAcquire(database);
             if (parseLease is null) return CommandOutcome<WhyLostResponse>.Refused(ProjectParseLease.BusyRefusal());
-            var baselineGrammar = TracedGrammar.Resolve(database, project, null);
+            var baselineGrammar = TracedGrammar.Resolve(database, project, null, cancellationToken);
             if (!baselineGrammar.Succeeded) return CommandOutcome<WhyLostResponse>.Refused(baselineGrammar.Refusal!);
-            var trialGrammar = TracedGrammar.Resolve(database, project, request.ProposalId);
+            using var baselineOwner = baselineGrammar.Value!;
+            var trialGrammar = TracedGrammar.Resolve(database, project, request.ProposalId, cancellationToken);
             if (!trialGrammar.Succeeded) return CommandOutcome<WhyLostResponse>.Refused(trialGrammar.Refusal!);
+            using var trialOwner = trialGrammar.Value!;
 
             ResolvedWorkLimit limit;
             try
             {
-                limit = ProjectWorkLimit.ForTrace(database, project, trialGrammar.Value!.TrialJobId);
+                limit = ProjectWorkLimit.ForTrace(database, project, trialGrammar.Value!.LimitTrialJobId);
             }
             catch (ProjectConfigurationException exception)
             {
@@ -74,10 +76,10 @@ public static class WhyLostQuery
             }
             var workLimit = limit.Limit;
             var baseline = RejectionTraceQuery.RunDescribed(invoker, baselineGrammar.Value!.FwDataPath, request.ProjectPath,
-                request.Word, maxPaths, baselineGrammar.Value.TracedAgainst, cancellationToken, workLimit);
+                request.Word, maxPaths, baselineGrammar.Value.Described, cancellationToken, workLimit);
             if (!baseline.Result.Succeeded) return CommandOutcome<WhyLostResponse>.Refused(baseline.Result.Refusal!);
             var trial = RejectionTraceQuery.RunDescribed(invoker, trialGrammar.Value!.FwDataPath, request.ProjectPath,
-                request.Word, maxPaths, trialGrammar.Value.TracedAgainst, cancellationToken, workLimit);
+                request.Word, maxPaths, trialGrammar.Value.Described, cancellationToken, workLimit);
             if (!trial.Result.Succeeded) return CommandOutcome<WhyLostResponse>.Refused(trial.Result.Refusal!);
 
             Proposal proposal;

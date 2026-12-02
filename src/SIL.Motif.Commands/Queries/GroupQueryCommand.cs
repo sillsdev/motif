@@ -21,7 +21,7 @@ public static class GroupQueryCommand
     private const int IncorrectSpelling = 2;
 
     /// <summary>Reads the Texts and the lexicon and groups the words the request selects.</summary>
-    public static CommandOutcome<GroupResponse> Run(GroupRequest request)
+    public static CommandOutcome<GroupResponse> Run(GroupRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         var asOf = string.IsNullOrWhiteSpace(request.AsOf) ? null : request.AsOf.Trim();
@@ -46,7 +46,7 @@ public static class GroupQueryCommand
                     ProjectReadCache.ReadSaved(located.Value!, (_, cache) => Group(cache, located.Value!, request, spec, "saved project")));
             return ProjectStoreCommand.ReadExisting(request.ProjectPath, Refuse(RefusalCodes.GroupAsOfUnavailable,
                 FailureReason.Refused, "The project has no Motif store, so there is no Baseline or Trial to read as of."),
-                (database, project) => ReadAsOf(database, project, request, spec, asOf));
+                (database, project) => ReadAsOf(database, project, request, spec, asOf, cancellationToken));
         }
         catch (QueryRefusalException refused)
         {
@@ -59,11 +59,12 @@ public static class GroupQueryCommand
     }
 
     private static CommandOutcome<GroupResponse> ReadAsOf(SIL.Motif.Host.Store.MotifDatabase database, ProjectLocator project,
-        GroupRequest request, GroupSpec spec, string asOf)
+        GroupRequest request, GroupSpec spec, string asOf, CancellationToken cancellationToken)
     {
         var key = ProjectWorkspaceKey.Compute(project);
         string path;
         string label;
+        TracedGrammar? after = null;
         if (asOf == "baseline")
         {
             var baseline = new BaselineRepository(database).GetCurrentPublished(key);
@@ -75,16 +76,13 @@ public static class GroupQueryCommand
         }
         else
         {
-            var trial = Trials.LatestFor(database, project, asOf);
-            if (trial is null)
-                return Refuse(RefusalCodes.GroupAsOfUnavailable, FailureReason.Refused, "No Trial is recorded for this Proposal.");
-            var scratch = TrialScratchPath.ProjectFile(TrialScratchPath.ForJob(trial.JobId));
-            if (scratch is null)
-                return Refuse(RefusalCodes.GroupAsOfUnavailable, FailureReason.Refused,
-                    "The Trial's details were cleared. Run the Trial again to bring them back.");
-            path = scratch;
-            label = "proposal " + asOf;
+            var traced = TracedGrammar.Resolve(database, project, asOf, cancellationToken);
+            if (!traced.Succeeded) return CommandOutcome<GroupResponse>.Refused(traced.Refusal!);
+            after = traced.Value!;
+            path = after.FwDataPath;
+            label = after.Described;
         }
+        using var afterOwner = after;
         try
         {
             using var reader = BaselineReadCache.Open(path);

@@ -30,6 +30,10 @@
     "why": "PanGloss wrote a trace Motif cannot read. Update Motif and PanGloss together, then try again.",
     "source": "Hand-written from the rejection-trace reader."
   },
+  "wordtrace.after-unavailable": {
+    "why": "Motif could not build the grammar after the Proposal, and no current Trial copy of it exists, so the verb read nothing. Fix the Proposal so its Dry Run succeeds, or run its Trial again, then ask again.",
+    "source": "Hand-written from the after-state resolver."
+  },
   "why-lost.request-invalid": {
     "why": "The request is not one Motif can compare. Give one word, --project and --proposal with a Proposal id, and a cap on paths of 1 to 64.",
     "source": "Hand-written from the why-lost request check."

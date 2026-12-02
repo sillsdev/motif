@@ -358,10 +358,11 @@ public static class Trials
                 EvidenceCurrent = completion is not null && JobCommands.IsDryRunEvidenceCurrent(database,
                     job.ProjectKey, currentIntentDigest, dryRunResult.IntentDigest, completion.BaselineToken),
             };
-        var freshness = !completed
-            ? TrialFreshness.Incomplete
-            : ToTrialFreshness(context.Review.EvidenceFreshness(job, proposalId, newest, context.ReadIntentDigest,
-                () => current?.Baseline.Token, context.GetSharedAssessment));
+        var evidenceFreshness = !completed
+            ? null
+            : context.Review.EvidenceFreshness(job, proposalId, newest, context.ReadIntentDigest,
+                () => current?.Baseline.Token, context.GetSharedAssessment);
+        var freshness = evidenceFreshness is null ? TrialFreshness.Incomplete : ToTrialFreshness(evidenceFreshness);
         DateTimeOffset? completedUtc = JobStateMachine.IsTerminal(job.Status)
             ? DateTimeOffset.Parse(job.UpdatedUtc, System.Globalization.CultureInfo.InvariantCulture)
             : null;
@@ -412,6 +413,7 @@ public static class Trials
             Population = WordPopulation.ForTrial(wordScope, TrialSampleKind.IsWorkingSet(input.Sample), measuredWords,
                 TrialDeclaredWords.Of(input.ExpectedLosses, input.ExpectedGoldDoubled, input.ExpectedCapped).Count),
             Label = label,
+            FreshnessReasons = evidenceFreshness is { Reasons.Count: > 0 } ? evidenceFreshness.Reasons : null,
             Sample = TrialSampleKind.IsWorkingSet(input.Sample) ? TrialSampleKind.WorkingSet : TrialSampleKind.Stratified,
             SampleWords = input.SampleWords,
             WordListDigest = input.WordListDigest,

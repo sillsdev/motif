@@ -4,49 +4,52 @@ using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Baselines;
-using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Projects;
 
 namespace SIL.Motif.Commands.Queries;
 
 /// <summary>The staged FieldWorks snapshot a word-level PanGloss question is asked of, and what to call it.</summary>
-/// <param name="FwDataPath">The snapshot PanGloss reads: the published Baseline copy, or a Trial's scratch copy.</param>
-/// <param name="TracedAgainst"><c>baseline</c>, or <c>proposal &lt;id&gt;</c>.</param>
-/// <param name="TrialJobId">The Trial job whose scratch copy this is, or null for the Baseline.</param>
-internal sealed record TracedGrammar(string FwDataPath, string TracedAgainst, string? TrialJobId = null)
+/// <remarks>Disposing it deletes a scratch build of a Proposal's after grammar; the Baseline and a Trial copy are never touched.</remarks>
+/// <param name="FwDataPath">The snapshot PanGloss reads: the published Baseline copy, a Trial's copy or a scratch build.</param>
+/// <param name="TracedAgainst"><c>baseline</c>, or <c>after Proposal &lt;id&gt;</c>.</param>
+/// <param name="TrialJobId">The Trial job whose copy this is, or null for the Baseline and for a scratch build.</param>
+/// <param name="BuiltFrom">How a Proposal's after grammar came to be, or null for the Baseline.</param>
+/// <param name="LimitTrialJobId">The Proposal's latest Trial, whose recorded work limit a trace runs under even on a scratch build; null for the Baseline or a Proposal with no Trial.</param>
+internal sealed record TracedGrammar(string FwDataPath, string TracedAgainst, string? TrialJobId = null,
+    string? BuiltFrom = null, string? LimitTrialJobId = null) : IDisposable
 {
-    /// <summary>
-    /// The one route every single-word PanGloss question takes to its grammar: the current published Baseline, or the
-    /// latest Trial copy of a Proposal. It never exports a new snapshot.
-    /// </summary>
-    /// <summary>What a question gets when the project has no Motif store, and so no Baseline: nothing is created to say so.</summary>
+    private ProposalAfterGrammar? _after;
+
+    /// <summary>What a response says was traced: <see cref="TracedAgainst"/>, with how it was built for a Proposal.</summary>
+    internal string Described => BuiltFrom is null ? TracedAgainst : $"{TracedAgainst}, built from {BuiltFrom}";
+
+    /// <summary>What a project with no Motif store gets: nothing is created to say so.</summary>
     internal static CommandOutcome<T> NoBaseline<T>(string fwDataPath) where T : class? =>
         CommandOutcome<T>.Refused(new Refusal(RefusalCodes.WordTraceNoBaseline, FailureReason.Refused,
             BaselineAdvice.Missing("The project has no Baseline yet, so a word cannot be traced.", fwDataPath)));
 
-    internal static CommandOutcome<TracedGrammar> Resolve(MotifDatabase database, ProjectLocator project, string? proposalId)
+    /// <summary>
+    /// The one route every single-word PanGloss question takes to its grammar: the current published Baseline, or the
+    /// after state of a Proposal as <see cref="ProposalAfterGrammar.Resolve(MotifDatabase, ProjectLocator, BaselineRecord?, string, CancellationToken)"/>
+    /// resolves it. The caller disposes the result.
+    /// </summary>
+    internal static CommandOutcome<TracedGrammar> Resolve(MotifDatabase database, ProjectLocator project, string? proposalId,
+        CancellationToken cancellationToken)
     {
-        var workspaceKey = ProjectWorkspaceKey.Compute(project);
-        var baseline = new BaselineRepository(database).GetCurrentPublished(workspaceKey);
+        var baseline = new BaselineRepository(database).GetCurrentPublished(ProjectWorkspaceKey.Compute(project));
         if (proposalId is not null)
         {
-            var trial = Trials.LatestFor(database, project, proposalId);
-            if (trial is null)
-                return CommandOutcome<TracedGrammar>.Refused(new Refusal("trial.none", FailureReason.NotFound,
-                    "No Trial is recorded for this Proposal."));
-            var scratchRoot = TrialScratchPath.ForJob(trial.JobId);
-            var scratchProject = TrialScratchPath.ProjectFile(scratchRoot);
-            if (scratchProject is null)
-                return CommandOutcome<TracedGrammar>.Refused(new Refusal("trial.scratch-gone",
-                    FailureReason.NotFound, "The Trial's details were cleared. Run the Trial again to bring them back."));
-            baseline = new BaselineRecord(workspaceKey, trial.Baseline, scratchRoot, scratchProject,
-                baseline?.SourceLastWriteUtc ?? DateTimeOffset.MinValue, baseline?.PublishedUtc ?? DateTimeOffset.MinValue);
+            var after = ProposalAfterGrammar.Resolve(database, project, baseline, proposalId, cancellationToken);
+            if (!after.Succeeded) return CommandOutcome<TracedGrammar>.Refused(after.Refusal!);
+            var value = after.Value!;
+            var traced = new TracedGrammar(value.FwDataPath, value.TracedAgainst, value.TrialJobId, value.BuiltFrom,
+                Trials.LatestFor(database, project, proposalId)?.JobId) { _after = value };
+            return CommandOutcome<TracedGrammar>.Success(traced);
         }
-        if (baseline is null)
-            return CommandOutcome<TracedGrammar>.Refused(new Refusal(RefusalCodes.WordTraceNoBaseline, FailureReason.Refused,
-                BaselineAdvice.Missing("The project has no Baseline yet, so a word cannot be traced.", project.FullFwDataPath)));
-        return CommandOutcome<TracedGrammar>.Success(
-            new TracedGrammar(baseline.FwDataPath, proposalId is null ? "baseline" : "proposal " + proposalId,
-                proposalId is null ? null : Trials.LatestFor(database, project, proposalId)?.JobId));
+        if (baseline is null) return NoBaseline<TracedGrammar>(project.FullFwDataPath);
+        return CommandOutcome<TracedGrammar>.Success(new TracedGrammar(baseline.FwDataPath, "baseline"));
     }
+
+    /// <inheritdoc />
+    public void Dispose() => _after?.Dispose();
 }

@@ -13,7 +13,7 @@ namespace SIL.Motif.Contract.Responses;
 /// </remarks>
 /// <param name="Operation"><c>parse</c> or <c>generate</c>.</param>
 /// <param name="Input">The spelling that was parsed, exactly as given.</param>
-/// <param name="TracedAgainst"><c>baseline</c>, or <c>proposal &lt;id&gt;</c> for that Proposal's latest Trial copy.</param>
+/// <param name="TracedAgainst"><c>baseline</c>, or <c>after Proposal &lt;id&gt;, built from ...</c> for the grammar after that Proposal.</param>
 /// <param name="Producer">The parser build and grammar identity the evidence is bound to.</param>
 /// <param name="Search">How the parser's search ended, independent of what evidence was kept.</param>
 /// <param name="Capture">What the parser could not keep, with the accuracy of each count.</param>

@@ -56,58 +56,45 @@ internal sealed class ProposalAfterGrammar : IDisposable
     /// <summary>Whether this is a Trial's own copy rather than a scratch build.</summary>
     internal bool IsTrialCopy => _scratchRoot is null;
 
-    /// <summary>
-    /// True when a Trial of this freshness can still describe the Proposal's grammar state. Unknown is what freshness
-    /// reports when it cannot hash the parser, with no other difference found, so the digest checks decide.
-    /// </summary>
-    internal static bool TrialCopyDescribesProposal(TrialFreshness freshness) =>
-        freshness is TrialFreshness.Current or TrialFreshness.ParserChanged or TrialFreshness.Unknown;
+    /// <summary>The Trial job whose copy this is, or null for a scratch build.</summary>
+    internal string? TrialJobId { get; private init; }
 
     /// <summary>
-    /// What the latest Trial left behind: its record, the prerequisite revisions it ran with (null when its job cannot
-    /// be read), and the saved project in a Trial's copy folder, if one is kept.
+    /// True when a Trial can still describe the Proposal's grammar state: it completed, and every reason freshness
+    /// reports is about the parser alone. A Baseline, Proposal or prerequisite change shows as its own reason, even
+    /// beside a parser change, so none can hide behind another.
     /// </summary>
-    internal sealed record TrialCopyLookup(TrialRecord? Trial, IReadOnlyList<FrozenProposalRevision>? Prerequisites,
-        Func<string, string?> ProjectFileOf);
+    internal static bool TrialCopyDescribesProposal(TrialRecord trial) =>
+        trial.Freshness is not (TrialFreshness.Incomplete or TrialFreshness.None) &&
+        (trial.FreshnessReasons ?? []).All(reason => reason is "parser-changed" or "parser-unavailable");
+
+    /// <summary>
+    /// What the latest Trial left behind: its record and the saved project in a Trial's copy folder, if one is kept.
+    /// </summary>
+    internal sealed record TrialCopyLookup(TrialRecord? Trial, Func<string, string?> ProjectFileOf);
 
     /// <summary>
     /// Why the Trial's copy cannot stand for the Proposal as it is now, in a form that follows "because"; null when
-    /// the copy is usable. Freshness reports one reason only, so the Proposal digest, the Baseline and the
-    /// prerequisites are each compared here.
+    /// the copy is usable. Freshness covers prerequisites and the parser; the Proposal digest and the Baseline are
+    /// compared here too, because freshness cannot judge them when it cannot read the current ones.
     /// </summary>
-    internal static string? WhyNotTrialCopy(TrialCopyLookup lookup, string intentDigest, BaselineToken current,
-        IReadOnlyList<FrozenProposalRevision> prerequisites)
+    internal static string? WhyNotTrialCopy(TrialCopyLookup lookup, string intentDigest, BaselineToken current)
     {
         if (lookup.Trial is not { } trial) return "no Trial is recorded for it";
-        if (!TrialCopyDescribesProposal(trial.Freshness))
-            return $"its latest Trial {trial.JobId} is out of date ({trial.Freshness})";
+        if (!TrialCopyDescribesProposal(trial))
+            return $"its latest Trial {trial.JobId} is out of date ({string.Join(", ", trial.FreshnessReasons ?? [trial.Freshness.ToString()])})";
         if (trial.IntentDigest != intentDigest)
             return $"its latest Trial {trial.JobId} measured an earlier version of the Proposal";
         if (!trial.Baseline.HasSameSemanticIdentity(current))
             return $"its latest Trial {trial.JobId} ran on an earlier Baseline";
-        if (lookup.Prerequisites is null)
-            return $"the prerequisites its latest Trial {trial.JobId} ran with cannot be read";
-        if (!SamePrerequisites(lookup.Prerequisites, prerequisites))
-            return $"its latest Trial {trial.JobId} ran with different prerequisites than the Proposal has now";
         return lookup.ProjectFileOf(trial.JobId) is null
             ? $"its latest Trial {trial.JobId} kept no copy (a Trial deletes its copy unless MOTIF_RETAIN_TRIAL_SCRATCH=1)"
             : null;
     }
 
-    private static bool SamePrerequisites(IReadOnlyList<FrozenProposalRevision> recorded,
-        IReadOnlyList<FrozenProposalRevision> now) =>
-        recorded.Select(item => (item.ProposalId, item.IntentDigest)).Order().SequenceEqual(
-            now.Select(item => (item.ProposalId, item.IntentDigest)).Order());
-
-    private static TrialCopyLookup ReadLookup(MotifDatabase database, ProjectLocator project, string proposalId)
-    {
-        var trial = Trials.LatestFor(database, project, proposalId);
-        IReadOnlyList<FrozenProposalRevision>? recorded = null;
-        if (trial is not null &&
-            Trials.SelectJob(database, ProjectWorkspaceKey.Compute(project), proposalId, trial.JobId) is { } job)
-            recorded = TrialJobInput.Parse(job.InputJson).Prerequisites ?? [];
-        return new TrialCopyLookup(trial, recorded, jobId => TrialScratchPath.ProjectFile(TrialScratchPath.ForJob(jobId)));
-    }
+    private static TrialCopyLookup ReadLookup(MotifDatabase database, ProjectLocator project, string proposalId) =>
+        new(Trials.LatestFor(database, project, proposalId),
+            jobId => TrialScratchPath.ProjectFile(TrialScratchPath.ForJob(jobId)));
 
     /// <summary>Resolves the after grammar: a Trial copy that is current, else a scratch build.</summary>
     internal static CommandOutcome<ProposalAfterGrammar> Resolve(MotifDatabase database, ProjectLocator project,
@@ -137,13 +124,14 @@ internal sealed class ProposalAfterGrammar : IDisposable
             return CommandOutcome<ProposalAfterGrammar>.Refused(ProposalCommands.ProposalLoadRefusal(exception));
         }
 
-        var because = WhyNotTrialCopy(lookup, IntentDigest.Compute(proposal), current.Token, prerequisites);
+        var because = WhyNotTrialCopy(lookup, IntentDigest.Compute(proposal), current.Token);
         if (because is null)
         {
             var trial = lookup.Trial!;
             var root = TrialScratchPath.ForJob(trial.JobId);
             return CommandOutcome<ProposalAfterGrammar>.Success(new ProposalAfterGrammar(lookup.ProjectFileOf(trial.JobId)!, root,
-                trial.Baseline, label, $"the Trial copy of Trial {trial.JobId}, which is current for this Proposal", null));
+                trial.Baseline, label, $"the Trial copy of Trial {trial.JobId}, which is current for this Proposal", null)
+                { TrialJobId = trial.JobId });
         }
 
         var scratchRoot = Path.Combine(Path.GetTempPath(), "SIL.Motif.TraceAfter", Guid.NewGuid().ToString("N"));

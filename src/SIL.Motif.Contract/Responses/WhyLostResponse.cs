@@ -11,7 +11,7 @@ namespace SIL.Motif.Contract.Responses;
 /// parser recorded: where PanGloss recorded no stop for a lost Reading the cause says so and no operation is named.
 /// </remarks>
 /// <param name="Word">The spelling that was parsed, exactly as given.</param>
-/// <param name="ProposalId">The Proposal whose latest Trial copy was read.</param>
+/// <param name="ProposalId">The Proposal whose after grammar was read.</param>
 /// <param name="TrialJobId">The Trial job whose scratch copy was read, or <see langword="null"/> when none is known.</param>
 /// <param name="Baseline">How the Baseline side ended.</param>
 /// <param name="Trial">How the Trial side ended.</param>
@@ -33,7 +33,7 @@ public sealed record WhyLostResponse(
 }
 
 /// <summary>How one side's trace ended.</summary>
-/// <param name="TracedAgainst"><c>baseline</c> or <c>proposal &lt;id&gt;</c>.</param>
+/// <param name="TracedAgainst"><c>baseline</c> or <c>after Proposal &lt;id&gt;, built from ...</c>.</param>
 /// <param name="Producer">The parser build and grammar identity the evidence is bound to.</param>
 /// <param name="Search">How the parser's search ended.</param>
 /// <param name="Outputs">How many outputs the parser returned.</param>

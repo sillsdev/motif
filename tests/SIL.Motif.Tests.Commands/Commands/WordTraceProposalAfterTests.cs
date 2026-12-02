@@ -120,17 +120,21 @@ public sealed class WordTraceProposalAfterTests(PristineProjectFixture pristine)
     }
 
     [Theory]
-    [InlineData(TrialFreshness.Current, true)]
-    [InlineData(TrialFreshness.ParserChanged, true)]
-    [InlineData(TrialFreshness.ProposalChanged, false)]
-    [InlineData(TrialFreshness.BaselineMoved, false)]
-    [InlineData(TrialFreshness.Unknown, true)]
-    [InlineData(TrialFreshness.Incomplete, false)]
-    public void OnlyATrialThatStillDescribesTheProposalSuppliesTheCopy(TrialFreshness freshness, bool usable) =>
-        Assert.Equal(usable, ProposalAfterGrammar.TrialCopyDescribesProposal(freshness));
+    [InlineData(TrialFreshness.Current, null, true)]
+    [InlineData(TrialFreshness.ParserChanged, "parser-changed", true)]
+    [InlineData(TrialFreshness.ParserChanged, "parser-changed,prerequisite-changed", false)]
+    [InlineData(TrialFreshness.ParserChanged, "parser-changed,proposal-changed", false)]
+    [InlineData(TrialFreshness.ProposalChanged, "proposal-changed", false)]
+    [InlineData(TrialFreshness.BaselineMoved, "baseline-changed", false)]
+    [InlineData(TrialFreshness.Historical, "prerequisite-changed", false)]
+    [InlineData(TrialFreshness.Unknown, "parser-unavailable", true)]
+    [InlineData(TrialFreshness.Unknown, null, true)]
+    [InlineData(TrialFreshness.Incomplete, null, false)]
+    public void OnlyATrialWhoseEveryStaleReasonIsTheParserSuppliesTheCopy(TrialFreshness freshness, string? reasons, bool usable) =>
+        Assert.Equal(usable, ProposalAfterGrammar.TrialCopyDescribesProposal(
+            TrialOf(null, freshness, reasons: reasons?.Split(','))));
 
-    private sealed record Facts(string IntentDigest, BaselineToken Baseline, BaselineRecord Current,
-        IReadOnlyList<FrozenProposalRevision> Prerequisites);
+    private sealed record Facts(string IntentDigest, BaselineToken Baseline, BaselineRecord Current);
 
     private static Facts ReadFacts(string path, string proposalId)
     {
@@ -139,28 +143,26 @@ public sealed class WordTraceProposalAfterTests(PristineProjectFixture pristine)
             var record = new ProposalRepository(database).Get(CanonicalId.Parse(proposalId));
             var proposal = ProposalJsonParser.Parse(JobCommands.CanonicalProposalJson(record));
             var current = new BaselineRepository(database).GetCurrentPublished(ProjectWorkspaceKey.Compute(project))!;
-            return CommandOutcome<Facts>.Success(new Facts(IntentDigest.Compute(proposal), current.Token, current,
-                new ProposalRepository(database).FreezePrerequisites(proposal)));
+            return CommandOutcome<Facts>.Success(new Facts(IntentDigest.Compute(proposal), current.Token, current));
         });
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         return outcome.Value!;
     }
 
-    private TrialRecord TrialOf(Facts facts, TrialFreshness freshness, string? intentDigest = null, BaselineToken? baseline = null) =>
-        new("trial-1", "proposal/x", intentDigest ?? facts.IntentDigest, baseline ?? facts.Baseline, null,
-            new Dictionary<string, string>(), [], false, null, JobStatus.Completed, DateTimeOffset.UtcNow, freshness);
+    private static TrialRecord TrialOf(Facts? facts, TrialFreshness freshness, string? intentDigest = null,
+        BaselineToken? baseline = null, string[]? reasons = null) =>
+        new("trial-1", "proposal/x", intentDigest ?? facts?.IntentDigest ?? "sha256:none",
+            baseline ?? facts?.Baseline ?? new BaselineToken("p", "sha256:" + new string('1', 64), "v", "2026-09-24T10:00:00Z", "sha256:" + new string('2', 64)), null,
+            new Dictionary<string, string>(), [], false, null, JobStatus.Completed, DateTimeOffset.UtcNow, freshness)
+        { FreshnessReasons = reasons };
 
-    private ProposalAfterGrammar.TrialCopyLookup LookupOf(TrialRecord? trial,
-        IReadOnlyList<FrozenProposalRevision>? recorded, bool keepsCopy = true)
+    private ProposalAfterGrammar.TrialCopyLookup LookupOf(TrialRecord? trial, bool keepsCopy = true)
     {
         var copy = Path.Combine(_root, "trial-copy", "p.fwdata");
         Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
         File.WriteAllText(copy, "trial copy");
-        return new(trial, recorded, _ => keepsCopy ? copy : null);
+        return new(trial, _ => keepsCopy ? copy : null);
     }
-
-    private ProposalAfterGrammar.TrialCopyLookup LookupWithPriorPrerequisite(TrialRecord trial) =>
-        LookupOf(trial, [new FrozenProposalRevision("proposal/older", "sha256:old", "{}", "sha256:content")]);
 
     private static CommandOutcome<ProposalAfterGrammar> ResolveWith(string path, string proposalId, Facts facts,
         ProposalAfterGrammar.TrialCopyLookup lookup, CancellationToken token = default)
@@ -175,7 +177,7 @@ public sealed class WordTraceProposalAfterTests(PristineProjectFixture pristine)
         var (path, proposalId) = ProjectWithAProposalThatAddsAWord();
         var facts = ReadFacts(path, proposalId);
 
-        var outcome = ResolveWith(path, proposalId, facts, LookupOf(TrialOf(facts, TrialFreshness.Current), []));
+        var outcome = ResolveWith(path, proposalId, facts, LookupOf(TrialOf(facts, TrialFreshness.Current)));
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         using var after = outcome.Value!;
@@ -189,14 +191,14 @@ public sealed class WordTraceProposalAfterTests(PristineProjectFixture pristine)
     {
         var (path, proposalId) = ProjectWithAProposalThatAddsAWord();
         var facts = ReadFacts(path, proposalId);
-        var trial = TrialOf(facts, TrialFreshness.ParserChanged);
+        var trial = TrialOf(facts, TrialFreshness.ParserChanged, reasons: ["parser-changed", "prerequisite-changed"]);
 
-        var outcome = ResolveWith(path, proposalId, facts, LookupWithPriorPrerequisite(trial));
+        var outcome = ResolveWith(path, proposalId, facts, LookupOf(trial));
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         using var after = outcome.Value!;
         Assert.False(after.IsTrialCopy);
-        Assert.Contains("different prerequisites", after.BuiltFrom, StringComparison.Ordinal);
+        Assert.Contains("prerequisite-changed", after.BuiltFrom, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -204,7 +206,7 @@ public sealed class WordTraceProposalAfterTests(PristineProjectFixture pristine)
     {
         var (path, proposalId) = ProjectWithAProposalThatAddsAWord();
         var facts = ReadFacts(path, proposalId);
-        var lookup = LookupOf(TrialOf(facts, TrialFreshness.Unknown, intentDigest: "sha256:earlier"), []);
+        var lookup = LookupOf(TrialOf(facts, TrialFreshness.Unknown, intentDigest: "sha256:earlier"));
         var trialCopy = lookup.ProjectFileOf("trial-1")!;
 
         var outcome = GdrQuery.Check(new GdrCheckRequest(path, Claims: true, At: proposalId, RunBlocks: false), null, lookup);
@@ -223,7 +225,7 @@ public sealed class WordTraceProposalAfterTests(PristineProjectFixture pristine)
         var facts = ReadFacts(path, proposalId);
 
         var outcome = ResolveWith(path, proposalId, facts,
-            LookupOf(TrialOf(facts, TrialFreshness.Unknown, intentDigest: "sha256:earlier"), []));
+            LookupOf(TrialOf(facts, TrialFreshness.Unknown, intentDigest: "sha256:earlier")));
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         using var after = outcome.Value!;
@@ -240,13 +242,11 @@ public sealed class WordTraceProposalAfterTests(PristineProjectFixture pristine)
             facts.Baseline.ProjectionVersion, facts.Baseline.CapturedUtc, facts.Baseline.BundleDigest);
 
         Assert.Contains("kept no copy", ProposalAfterGrammar.WhyNotTrialCopy(
-            LookupOf(TrialOf(facts, TrialFreshness.Current), [], keepsCopy: false), facts.IntentDigest, facts.Baseline, [])!);
+            LookupOf(TrialOf(facts, TrialFreshness.Current), keepsCopy: false), facts.IntentDigest, facts.Baseline)!);
         Assert.Contains("earlier Baseline", ProposalAfterGrammar.WhyNotTrialCopy(
-            LookupOf(TrialOf(facts, TrialFreshness.Current, baseline: moved), []), facts.IntentDigest, facts.Baseline, [])!);
-        Assert.Contains("cannot be read", ProposalAfterGrammar.WhyNotTrialCopy(
-            LookupOf(TrialOf(facts, TrialFreshness.Current), null), facts.IntentDigest, facts.Baseline, [])!);
+            LookupOf(TrialOf(facts, TrialFreshness.Current, baseline: moved)), facts.IntentDigest, facts.Baseline)!);
         Assert.Null(ProposalAfterGrammar.WhyNotTrialCopy(
-            LookupOf(TrialOf(facts, TrialFreshness.Current), []), facts.IntentDigest, facts.Baseline, []));
+            LookupOf(TrialOf(facts, TrialFreshness.Current)), facts.IntentDigest, facts.Baseline));
     }
 
     [Fact]
@@ -260,7 +260,7 @@ public sealed class WordTraceProposalAfterTests(PristineProjectFixture pristine)
         cancelled.Cancel();
 
         Assert.ThrowsAny<OperationCanceledException>(() =>
-            ResolveWith(path, proposalId, facts, LookupOf(null, null), cancelled.Token));
+            ResolveWith(path, proposalId, facts, LookupOf(null), cancelled.Token));
 
         Assert.Equal(before, Directory.Exists(root) ? Directory.GetDirectories(root).Length : 0);
     }

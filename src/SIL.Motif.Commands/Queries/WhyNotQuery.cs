@@ -15,7 +15,7 @@ namespace SIL.Motif.Commands.Queries;
 /// <param name="ProjectPath">The recorded project path.</param>
 /// <param name="Word">The exact word form.</param>
 /// <param name="Expect">One to 16 candidates, each <c>morph,morph|morph,…</c>; see the why-not Help page for the spelling.</param>
-/// <param name="At"><c>baseline</c> (the default) for the current published Baseline, or a Proposal id for its latest Trial copy.</param>
+/// <param name="At"><c>baseline</c> (the default) for the current published Baseline, or a Proposal id for the grammar after it: its Trial copy when current, otherwise a scratch build.</param>
 public sealed record WhyNotRequest(string ProjectPath, string Word, IReadOnlyList<string> Expect, string? At = null);
 
 /// <summary>
@@ -51,13 +51,14 @@ public static class WhyNotQuery
         {
             using var parseLease = ProjectParseLease.TryAcquire(database);
             if (parseLease is null) return CommandOutcome<WhyNotResponse>.Refused(ProjectParseLease.BusyRefusal());
-            var resolved = TracedGrammar.Resolve(database, project, proposalId);
+            var resolved = TracedGrammar.Resolve(database, project, proposalId, cancellationToken);
             if (!resolved.Succeeded) return CommandOutcome<WhyNotResponse>.Refused(resolved.Refusal!);
-            using var copy = ScriptSpellingLookup.OpenIfNeeded(database, project, resolved.Value!.FwDataPath);
+            using var traced = resolved.Value!;
+            using var copy = ScriptSpellingLookup.OpenIfNeeded(database, project, traced.FwDataPath);
             var lookup = ScriptSpellingLookup.Resolve(copy, request.Word);
             if (lookup.Refusal is not null) return CommandOutcome<WhyNotResponse>.Refused(lookup.Refusal);
-            var answered = Run(invoker, resolved.Value.FwDataPath, request.ProjectPath, lookup.Word, candidates,
-                resolved.Value.TracedAgainst, cancellationToken);
+            var answered = Run(invoker, traced.FwDataPath, request.ProjectPath, lookup.Word, candidates,
+                traced.Described, cancellationToken);
             return answered.Succeeded
                 ? CommandOutcome<WhyNotResponse>.Success(answered.Value! with { ScriptSpelling = lookup.ScriptSpelling })
                 : answered;

@@ -19,7 +19,7 @@ namespace SIL.Motif.Commands.Queries;
 /// <param name="ProjectPath">The recorded project path.</param>
 /// <param name="BatchPath">A JSONL file: one row per line with <c>entry</c> and/or <c>sense</c> and an optional <c>cell</c> (see <see cref="GenerateBatchQuery"/>).</param>
 /// <param name="OutPath">The artifact file the full rows are written to, one JSON row per line; replaced if present.</param>
-/// <param name="At"><c>baseline</c> (the default) for the current published Baseline, or a Proposal id for its latest Trial copy.</param>
+/// <param name="At"><c>baseline</c> (the default) for the current published Baseline, or a Proposal id for the grammar after it: its Trial copy when current, otherwise a scratch build.</param>
 /// <param name="TimeoutMs">The wall-clock deadline for each input row, 1 through 240000; omitted sends none and PanGloss's own default applies.</param>
 /// <param name="MaxWork">Lowers PanGloss's generation work cap for each input row (shared by the row's cell combinations); omitted sends none.</param>
 public sealed record GenerateBatchRequest(
@@ -80,9 +80,10 @@ public static class GenerateBatchQuery
         {
             using var parseLease = ProjectParseLease.TryAcquire(database);
             if (parseLease is null) return CommandOutcome<GenerateBatchResponse>.Refused(ProjectParseLease.BusyRefusal());
-            var resolved = TracedGrammar.Resolve(database, project, proposalId);
+            var resolved = TracedGrammar.Resolve(database, project, proposalId, cancellationToken);
             if (!resolved.Succeeded) return CommandOutcome<GenerateBatchResponse>.Refused(resolved.Refusal!);
-            var grammarPath = resolved.Value!.FwDataPath;
+            using var traced = resolved.Value!;
+            var grammarPath = traced.FwDataPath;
 
             Planned planned;
             try
@@ -97,7 +98,7 @@ public static class GenerateBatchQuery
             if (planned.TooMany) return Invalid($"The batch has more than {MaxLines.ToString(CultureInfo.InvariantCulture)} lines.");
 
             var grammarHash = BatchInvocationEvidence.DigestSource(grammarPath);
-            return Generate(request, invoker, parserVersion, grammarPath, grammarHash, resolved.Value.TracedAgainst, planned,
+            return Generate(request, invoker, parserVersion, grammarPath, grammarHash, traced.Described, planned,
                 cancellationToken);
         });
     }

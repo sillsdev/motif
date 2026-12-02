@@ -98,14 +98,14 @@ public sealed class GrammarReadAtParityTests(PristineProjectFixture pristine)
     }
 
     [Fact]
-    public void AnAtProposalWithNoTrialIsRefusedAsTrialNone()
+    public void AnAtProposalThatIsNotInTheStoreIsRefusedAsNotFound()
     {
         using var project = CaptureProject();
 
         var lexicon = BaselineReads.ReadLexicon(project.FwDataPath, new LexiconFilter(), 25, 0, false, UnknownProposal);
         var grammar = BaselineReads.ReadAt(project.FwDataPath, UnknownProposal, cache => GrammarReader.Summary(cache));
 
-        Assert.Equal("trial.none", lexicon.Refusal!.Code);
-        Assert.Equal("trial.none", grammar.Refusal!.Code);
+        Assert.Equal("proposal.not-found", lexicon.Refusal!.Code);
+        Assert.Equal("proposal.not-found", grammar.Refusal!.Code);
     }
 }

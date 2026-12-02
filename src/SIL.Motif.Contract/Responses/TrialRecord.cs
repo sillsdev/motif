@@ -84,6 +84,13 @@ public sealed record TrialRecord(
     /// <summary>The population this Trial measured: its name, word count and source, as an Assess reports its own.</summary>
     public WordPopulation? Population { get; init; }
 
+    /// <summary>
+    /// Every reason the Trial is not current, such as <c>parser-changed</c> and <c>prerequisite-changed</c> together;
+    /// <see cref="Freshness"/> names only the first that applies. Null when none applies.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? FreshnessReasons { get; init; }
+
     /// <summary>The Proposal label at read time, or <see langword="null"/> when it has no label.</summary>
     public string? Label { get; init; }
 

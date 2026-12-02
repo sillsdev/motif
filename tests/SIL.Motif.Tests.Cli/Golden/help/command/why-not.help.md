@@ -1,6 +1,6 @@
 # Why a word did not parse
 
-`why-not <word> --expect <morphs>` answers one question: why did this word not parse as the morphs you expected? You give the word and one or more candidates, each a morph sequence in surface order. For every candidate PanGloss says whether the word parses along it and, if not, the first constraint that fails. It reads the project's current Baseline, or a Proposal's Trial copy with `--at <proposal-id>`, and changes nothing. Motif reasons about no grammar itself: every answer is something PanGloss reported. The MCP tool `motif_why_not` takes the same fields, with `expect` as a list.
+`why-not <word> --expect <morphs>` answers one question: why did this word not parse as the morphs you expected? You give the word and one or more candidates, each a morph sequence in surface order. For every candidate PanGloss says whether the word parses along it and, if not, the first constraint that fails. It reads the project's current Baseline, or, with `--at <proposal-id>`, the grammar after a Proposal: its Trial copy when the latest Trial is current for the Proposal as it is now, otherwise a scratch build of the Proposal on a copy of the Baseline (the output says which), and changes nothing. Motif reasons about no grammar itself: every answer is something PanGloss reported. The MCP tool `motif_why_not` takes the same fields, with `expect` as a list.
 
 ```text
 motif why-not kibakek --project <fwdata> --expect kib,ak,ek --expect kib,ak|ik,ek --json

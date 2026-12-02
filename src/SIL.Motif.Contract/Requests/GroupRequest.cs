@@ -10,7 +10,7 @@ namespace SIL.Motif.Contract.Requests;
 /// <param name="Limit">The most stem groups on one page. The default is 50 and the cap is 200; a larger value is reduced to the cap and the response says so.</param>
 /// <param name="Cursor">Opaque cursor from a previous response's nextCursor; omit for the first page of stem groups.</param>
 /// <param name="MinStem">The fewest graphemes a stem may have. The default is 2, so single-letter stems are left out; 1 lists them too.</param>
-/// <param name="AsOf">Read the project as of baseline (the current Baseline) or as of a Proposal id (that Proposal's latest Trial copy). Omit to read the saved project.</param>
+/// <param name="AsOf">Read the project as of baseline (the current Baseline) or as of a Proposal id (the grammar after it: its Trial copy when current, otherwise a scratch build). Omit to read the saved project.</param>
 /// <param name="Fold">The fold set that makes two spellings one, such as nfc,case (the default), a named set or project for the project's own fold rules.</param>
 public sealed record GroupRequest(string ProjectPath, string Kind, string? Ending = null, string? Start = null,
     string? Pattern = null, string? ParseState = null, int? Limit = null, string? Cursor = null, string? AsOf = null,
