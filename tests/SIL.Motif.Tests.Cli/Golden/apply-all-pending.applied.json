@@ -23,6 +23,7 @@
       "effects": [
         {
           "canonicalId": "\u003Cstring\u003E",
+          "changeId": "\u003Cstring\u003E",
           "changes": [
             {
               "after": "\u003Cstring\u003E",
@@ -30,11 +31,17 @@
               "ws": "\u003Cstring\u003E"
             }
           ],
+          "composer": "\u003Cstring\u003E",
           "field": "\u003Cstring\u003E",
-          "operationIds": []
+          "operationIds": [
+            "\u003Cstring\u003E"
+          ]
         }
       ],
       "effectsSummary": {
+        "byComposer": {
+          "unknown": "\u003Cnumber\u003E"
+        },
         "effectCount": "\u003Cnumber\u003E",
         "effectsFile": "\u003Cstring\u003E",
         "operationCount": "\u003Cnumber\u003E",
