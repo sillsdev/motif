@@ -194,8 +194,8 @@ public static class GdrQueryBlockCheck
         if (line.Verb != QueryRunLine.QueryVerb || line.Query is null)
             return new Outcome(GdrQueryBlockStatus.Refused, RefusalCodes.GuideQueryRunInvalid,
                 "a motif group line is not run by the check; use a motif query line.");
-        return line.AsOf is not null
-            ? new Outcome(GdrQueryBlockStatus.Refused, RefusalCodes.GuideQueryRunInvalid, "a Guide query reads the Baseline and takes no --as-of of its own.")
+        return line.At is not null
+            ? new Outcome(GdrQueryBlockStatus.Refused, RefusalCodes.GuideQueryRunInvalid, "a Guide query reads the Baseline and takes no --at of its own.")
             : null;
     }
 
@@ -225,9 +225,9 @@ public static class GdrQueryBlockCheck
         if (line.Verb != QueryRunLine.QueryVerb || line.Query is null)
             return new Outcome(GdrQueryBlockStatus.Refused, RefusalCodes.GuideQueryRunInvalid,
                 "a motif group line is not run by the check; use a motif query line.");
-        if (line.AsOf is not null)
-            return new Outcome(GdrQueryBlockStatus.Refused, RefusalCodes.GuideQueryRunInvalid, "a Guide query reads the Baseline and takes no --as-of of its own.");
-        if (!QueryRunLine.TryParseRun(query.Run.Trim() + " --as-of baseline", out var based, out var baseRefusal) || based.Query is null)
+        if (line.At is not null)
+            return new Outcome(GdrQueryBlockStatus.Refused, RefusalCodes.GuideQueryRunInvalid, "a Guide query reads the Baseline and takes no --at of its own.");
+        if (!QueryRunLine.TryParseRun(query.Run.Trim() + " --at baseline", out var based, out var baseRefusal) || based.Query is null)
             return new Outcome(GdrQueryBlockStatus.Refused, baseRefusal?.Code ?? RefusalCodes.GuideQueryRunInvalid, baseRefusal?.Message ?? "the line cannot be read as of the Baseline.");
         var formsRequest = new FormsQueryRequest(projectPath, MotifProductVersion.CurrentText, based.Query.Record);
         var outcome = seams?.Forms is { } forms ? forms(formsRequest) : FormsQueryCommand.Run(formsRequest, parserPath: parserPath);

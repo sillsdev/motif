@@ -84,7 +84,7 @@ public sealed class RealizesQueryTests(PristineProjectFixture pristine) : IDispo
     {
         var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(Words(Corpus), Where: "realizes(sfx:-an, attested)"));
         Assert.Equal(RefusalCodes.QueryRealizesNeedsProject, outcome.Refusal!.Code);
-        Assert.Equal("--grammar", outcome.Refusal.Facts!["flag"]);
+        Assert.Equal("--at", outcome.Refusal.Facts!["flag"]);
     }
 
     [Theory]

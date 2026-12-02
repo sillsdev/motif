@@ -126,7 +126,7 @@ internal static class QueryEngine
         if (condition.Op == "~")
         {
             if (numeric) throw new ArgumentException("Regular expressions require a string column.");
-            if (condition.Value.Length > FormQuery.MaximumRegexLength) throw new ArgumentException("Regular expression is too long.");
+            if (condition.Value.Length > FormQuery.MaximumRegexLength) throw QueryRefusalException.RegexTooLong(condition.Value.Length);
             try { regex = new Regex(PatternNormalization.Pattern(condition.Value), RegexOptions.NonBacktracking | RegexOptions.CultureInvariant); }
             catch (Exception e) when (e is ArgumentException or NotSupportedException)
             { throw new ArgumentException("Invalid non-backtracking regular expression.", e); }

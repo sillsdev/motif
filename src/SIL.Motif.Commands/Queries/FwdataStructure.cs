@@ -4,7 +4,7 @@ namespace SIL.Motif.Commands.Queries;
 
 /// <summary>
 /// The structural objects a project names and the analyses and forms that sit under each, read from the stored project for
-/// <c>--what-if-draft</c>: an affix slot or template reaches the inflectional analyses that name it, and an inflection class reaches the
+/// <c>--at draft:</c>: an affix slot or template reaches the inflectional analyses that name it, and an inflection class reaches the
 /// analyses that start, end or belong in it and the forms that list it, with its subclasses.
 /// </summary>
 internal sealed class StructureMap

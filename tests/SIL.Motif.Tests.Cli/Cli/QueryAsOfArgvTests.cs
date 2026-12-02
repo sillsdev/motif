@@ -22,17 +22,42 @@ public sealed class QueryAsOfArgvTests(PristineProjectFixture pristine) : IDispo
     }
 
     [Fact]
-    public async Task AsOfBaselineIsRefusedWithItsCodeWhenTheProjectHasNoBaseline()
+    public async Task AtBaselineIsRefusedWithItsCodeWhenTheProjectHasNoBaseline()
     {
-        var result = await Run("--as-of", "baseline", "--sort", "form:desc", "--json");
+        var result = await Run("--at", "baseline", "--sort", "form:desc", "--json");
         Assert.NotEqual(0, result.ExitCode);
-        Assert.Contains("query.as-of-unavailable", result.Output + result.Error, StringComparison.Ordinal);
+        Assert.Contains("query.state-unavailable", result.Output + result.Error, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task SidesAndSortWithoutAsOfAreRefusedAsInvalid()
+    public async Task VsAndSortWithoutAtAreRefusedAsInvalid()
     {
-        var result = await Run("--sides", "both", "--json");
+        var result = await Run("--vs", "baseline", "--json");
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains("query.invalid", result.Output + result.Error, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("2")]
+    [InlineData("final")]
+    public async Task AtAMorphPositionIsRefusedNamingTheNewMeaning(string position)
+    {
+        var result = await Run("--at", position, "--json");
+        var text = result.Output + result.Error;
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains("query.state-invalid", text, StringComparison.Ordinal);
+        Assert.Contains("morph position", text, StringComparison.Ordinal);
+        Assert.Contains("baseline", text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("--as-of", "baseline")]
+    [InlineData("--sides", "both")]
+    [InlineData("--trial", "J1")]
+    [InlineData("--change", "d>r")]
+    public async Task ARemovedFlagIsRefusedNamingWhatItBecame(string flag, string value)
+    {
+        var result = await Run(flag, value, "--json");
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains("query.invalid", result.Output + result.Error, StringComparison.Ordinal);
     }

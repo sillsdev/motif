@@ -90,7 +90,16 @@ public sealed record HypothesisNeighbour(
 /// <summary>A hypothesis changed, with the neighbours on its shape.</summary>
 /// <param name="Hypothesis">The hypothesis after the change.</param>
 /// <param name="Neighbours">Other hypotheses on the same shape; empty when none.</param>
-public sealed record HypothesisResponse(HypothesisItem Hypothesis, IReadOnlyList<HypothesisNeighbour> Neighbours);
+/// <param name="Scored">What the test document's query measured: its scores, evidence and rows; null when the test carried no query.</param>
+/// <param name="NotMeasured">What the scored query could not measure and why; null when the test carried no query.</param>
+/// <param name="Recorded">Whether a test was recorded: false when the query measured without a control score, so there was no verdict to record; null when the test carried no query.</param>
+public sealed record HypothesisResponse(HypothesisItem Hypothesis, IReadOnlyList<HypothesisNeighbour> Neighbours,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    SIL.Motif.Contract.Query.QueryResult? Scored = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<string>? NotMeasured = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    bool? Recorded = null);
 
 /// <summary>The neighbour check: what the ledger already says about a change, environment, host class and slot.</summary>
 /// <param name="Query">The query as the ledger read it.</param>

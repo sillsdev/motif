@@ -38,12 +38,12 @@ public sealed record GuideQueryRun(string Mode, IReadOnlyList<GuideQuerySideStat
     IReadOnlyList<GuideQueryGroup> Groups)
 {
     /// <summary>The shape version of <c>sides</c> this reader understands.</summary>
-    public const int SupportedVersion = 1;
+    public const int SupportedVersion = 2;
 
     /// <summary>The state of <paramref name="side"/> (<c>baseline</c> or <c>proposal</c>), or null when the run did not ask for it.</summary>
     public GuideQuerySideState? StateOf(string side) => States.FirstOrDefault(state => state.Side == side);
 
-    /// <summary>Reads the answer of a <c>motif query forms --as-of</c> run; the text is the message when it cannot be read.</summary>
+    /// <summary>Reads the answer of a <c>motif query forms --at</c> run; the text is the message when it cannot be read.</summary>
     public static (GuideQueryRun? Run, string? Problem) From(FormsQueryResponse? response)
     {
         if (response is null) return (null, MotifAppStrings.GuideQueryNoAnswer);
@@ -61,7 +61,7 @@ public sealed record GuideQueryRun(string Mode, IReadOnlyList<GuideQuerySideStat
         if (response.Sides is not { } sides)
             return groups.Length > 0 ? (new GuideQueryRun("", [], [], groups), null) : (null, MotifAppStrings.GuideQueryNoSides);
         if (sides.Version != SupportedVersion) return (null, MotifAppStrings.GuideQuerySidesVersion);
-        var states = sides.States.Select(state => new GuideQuerySideState(state.Side, state.Status, state.Source, state.TrialId, state.Reason)).ToArray();
+        var states = sides.States.Select(state => new GuideQuerySideState(state.Side, state.Status, state.Source, state.TrialId, state.Note)).ToArray();
         var rows = sides.Rows.Select(row => new GuideQueryRow(row.Id, Word(row.Baseline), Word(row.Proposal))).ToArray();
         return (new GuideQueryRun(sides.Mode, states, rows, groups), null);
     }

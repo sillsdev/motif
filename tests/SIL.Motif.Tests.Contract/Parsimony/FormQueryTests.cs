@@ -113,9 +113,27 @@ public sealed class FormQueryTests
         Assert.Throws<ArgumentException>(() => FormQuery.Run(Query("missing", "is", "x"), Rows, []));
         Assert.Throws<ArgumentException>(() => FormQuery.Run(Query("form", "has", "x"), Rows, []));
         Assert.Throws<ArgumentException>(() => FormQuery.Run(Query("tokens", "~", "1"), Rows, []));
-        Assert.Throws<ArgumentException>(() => FormQuery.Run(Query("form", "~", new string('a', 257)), Rows, []));
+        Assert.ThrowsAny<ArgumentException>(() => FormQuery.Run(Query("form", "~", new string('a', FormQuery.MaximumRegexLength + 1)), Rows, []));
         Assert.Throws<ArgumentException>(() => FormQuery.Run(Query("form", "~", "(a)\\1"), Rows, []));
     }
+    [Fact]
+    public void ALongAlternationUpToTheCapMatchesAndOneOverItIsRefusedWithTheCap()
+    {
+        string Alternation(int length)
+        {
+            var parts = new List<string>();
+            while (string.Join("|", parts).Length < length - 20) parts.Add("zq" + parts.Count.ToString("D5"));
+            parts.Add(Rows[0].Form);
+            return string.Join("|", parts);
+        }
+        var accepted = Alternation(4000);
+        Assert.InRange(accepted.Length, 3900, FormQuery.MaximumRegexLength);
+        Assert.NotEmpty(FormQuery.Run(Query("form", "~", accepted), Rows, []).Rows);
+        var tooLong = Alternation(5000);
+        var refused = Assert.Throws<QueryRefusalException>(() => FormQuery.Run(Query("form", "~", tooLong), Rows, []));
+        Assert.Equal("4096", refused.Refusal.Facts!["maximum"]);
+    }
+
     [SlowScaleFact]
     [Trait("Category", "SlowScale")]
     public void ThirtyOneThousandFormsGroupWithinOneSecond()

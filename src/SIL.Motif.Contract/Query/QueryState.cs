@@ -1,0 +1,111 @@
+using System.Diagnostics.CodeAnalysis;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Responses;
+
+namespace SIL.Motif.Contract.Query;
+
+/// <summary>The kinds of grammar state <c>--at</c> and <c>--vs</c> name.</summary>
+public enum QueryStateKind
+{
+    /// <summary>The captured Baseline.</summary>
+    Baseline,
+    /// <summary>A Proposal: its Trial copy when current, else a scratch build.</summary>
+    Proposal,
+    /// <summary>A Draft, estimated from the Baseline's parse index.</summary>
+    Draft,
+    /// <summary>One Trial's frozen copy and retained evidence.</summary>
+    Trial,
+    /// <summary>A grammar file with no Motif store.</summary>
+    File,
+    /// <summary>The Baseline minus some objects, estimated from the parse index.</summary>
+    Retire,
+}
+
+/// <summary>One grammar state a read is asked at: <c>baseline</c>, a Proposal id, <c>draft:</c>, <c>trial:</c>, <c>file:</c> or <c>retire:</c>.</summary>
+/// <param name="Kind">Which state.</param>
+/// <param name="Value">The Proposal id, Draft name, Trial job id, file path or comma-separated ids; empty for the Baseline.</param>
+public sealed record QueryState(QueryStateKind Kind, string Value)
+{
+    /// <summary>The Baseline.</summary>
+    public const string BaselineText = "baseline";
+
+    /// <summary>The spelling of a state, as <c>--at</c> takes it.</summary>
+    public override string ToString() => Kind switch
+    {
+        QueryStateKind.Baseline => BaselineText,
+        QueryStateKind.Proposal => Value,
+        QueryStateKind.Draft => "draft:" + Value,
+        QueryStateKind.Trial => "trial:" + Value,
+        QueryStateKind.File => "file:" + Value,
+        _ => "retire:" + Value,
+    };
+
+    /// <summary>The spellings of the states a read takes, for a refusal to list.</summary>
+    public static IReadOnlyList<string> Spellings(IReadOnlyCollection<QueryStateKind> allowed) =>
+    [
+        .. allowed.Select(kind => kind switch
+        {
+            QueryStateKind.Baseline => BaselineText,
+            QueryStateKind.Proposal => "<proposalId>",
+            QueryStateKind.Draft => "draft:<name>",
+            QueryStateKind.Trial => "trial:<jobId>",
+            QueryStateKind.File => "file:<fwdata>",
+            _ => "retire:<ids>",
+        }),
+    ];
+
+    /// <summary>Reads one state; a value the read does not take is refused with the states it does.</summary>
+    /// <param name="flag">The flag the value came from, <c>at</c> or <c>vs</c>.</param>
+    /// <param name="text">The value.</param>
+    /// <param name="allowed">The states this read takes.</param>
+    /// <param name="next">A worked call a caller can copy.</param>
+    /// <param name="state">The state when it reads.</param>
+    /// <param name="refusal">Why it does not, otherwise.</param>
+    public static bool TryParse(string flag, string? text, IReadOnlyCollection<QueryStateKind> allowed, string next,
+        [NotNullWhen(true)] out QueryState? state, [NotNullWhen(false)] out Refusal? refusal)
+    {
+        state = null;
+        var value = text?.Trim() ?? "";
+        QueryState? parsed = null;
+        if (value == BaselineText) parsed = new QueryState(QueryStateKind.Baseline, "");
+        else if (Prefixed(value, "draft:", QueryStateKind.Draft) is { } draft) parsed = draft;
+        else if (Prefixed(value, "trial:", QueryStateKind.Trial) is { } trial) parsed = trial;
+        else if (Prefixed(value, "file:", QueryStateKind.File) is { } file) parsed = file;
+        else if (Prefixed(value, "retire:", QueryStateKind.Retire) is { } retire) parsed = retire;
+        else if (value.Length > 0 && !IsPosition(value)) parsed = new QueryState(QueryStateKind.Proposal, value);
+        if (parsed is not null && allowed.Contains(parsed.Kind))
+        {
+            state = parsed;
+            refusal = null;
+            return true;
+        }
+        var spellings = Spellings(allowed);
+        var message = parsed is null && IsPosition(value)
+            ? $"--{flag} names a grammar state ({string.Join(", ", spellings)}); '{value}' is a morph position, which --{flag} meant before and no longer does."
+            : parsed is null
+                ? $"--{flag} names a grammar state ({string.Join(", ", spellings)}); '{value}' is none of them."
+                : $"This read does not take --{flag} {parsed.Kind.ToString().ToLowerInvariant()} states; it takes {string.Join(", ", spellings)}.";
+        refusal = new Refusal(RefusalCodes.QueryStateInvalid, FailureReason.InvalidArgument, message,
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["flag"] = flag, ["value"] = value, ["allowed"] = RefusalText.JsonArray(spellings), ["next"] = next,
+            });
+        return false;
+    }
+
+    private static QueryState? Prefixed(string value, string prefix, QueryStateKind kind) =>
+        value.StartsWith(prefix, StringComparison.Ordinal) && value.Length > prefix.Length
+            ? new QueryState(kind, value[prefix.Length..]) : null;
+
+    // The old --at took final or initial; a bare number is never a Proposal id.
+    private static bool IsPosition(string value) =>
+        value is "final" or "initial" || value.All(char.IsAsciiDigit);
+
+    /// <summary>The path of a <c>file:</c> state, or null when the text is another state.</summary>
+    public static string? FilePathOf(string? text) =>
+        Prefixed(text?.Trim() ?? "", "file:", QueryStateKind.File)?.Value;
+
+    /// <summary>The state text with a <c>file:</c> path replaced by <paramref name="map"/> of it; any other state is unchanged.</summary>
+    public static string? MapFile(string? text, Func<string, string> map) =>
+        FilePathOf(text) is { } path ? "file:" + map(path) : text;
+}

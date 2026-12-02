@@ -124,7 +124,7 @@ public sealed class GdrSyncCheckerTests(PristineProjectFixture pristine)
         Piece[] Line(string text) => [Prose(text)];
         Piece[][] Claim(string id) =>
         [
-            Line("```motif-query"), Line("id: q-" + id), Line("run: motif query corpus forms --corpus w.tsv --grammar g.json forms where 'form ~ \"s$\"'"), Line("```"),
+            Line("```motif-query"), Line("id: q-" + id), Line("run: motif query corpus forms --corpus w.tsv --at file:g.json forms where 'form ~ \"s$\"'"), Line("```"),
             Line("```motif-claim"), Line("id: " + id), Line("says: s"), Line("words: q-" + id), Line("expect: morph(PL)"), Line("```"),
         ];
         Piece[][] Section(string heading, string id) => [Heading(heading), .. Claim(id)];

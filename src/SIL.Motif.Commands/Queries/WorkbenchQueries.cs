@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Requests;
 
 namespace SIL.Motif.Commands.Queries;
@@ -194,8 +195,16 @@ public sealed record TextToken(string Text, string? Form, string? Gloss, string?
 /// <summary>Which word to trace against the current Baseline grammar.</summary>
 /// <param name="ProjectPath">The recorded project path.</param>
 /// <param name="Word">The exact word form to trace.</param>
-/// <param name="ProposalId">The Proposal whose latest Trial to trace; omitted traces the project evidence.</param>
-public sealed record WordTraceRequest(string ProjectPath, string Word, string? ProposalId = null);
+/// <param name="At">The grammar state to trace: <c>baseline</c> (also when omitted) or a Proposal id, read from its Trial copy when current, else a scratch build.</param>
+public sealed record WordTraceRequest(string ProjectPath, string Word, string? At = null)
+{
+    /// <summary>The Proposal traced, or null for the Baseline.</summary>
+    internal string? ProposalId => At is null or QueryState.BaselineText ? null : At;
+
+    /// <summary>The refusal when <see cref="At"/> is not a Baseline or Proposal state, else null.</summary>
+    internal SIL.Motif.Contract.Commands.Refusal? AtRefusal => At is null || QueryState.TryParse("at", At, [QueryStateKind.Baseline, QueryStateKind.Proposal],
+        "motif trace --word <word> --at <proposalId> --project <fwdata>", out _, out var refusal) ? null : refusal;
+}
 
 /// <summary>Which word to explain: where PanGloss's parse of it stopped, path by path.</summary>
 /// <param name="ProjectPath">The recorded project path.</param>

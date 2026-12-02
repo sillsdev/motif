@@ -155,7 +155,7 @@ public static class GuideClaimCheck
         if (approved is not null && !File.Exists(approved))
             return Failed(GdrQueryBlockStatus.Refused, GdrSyncCodes.ClaimInvalid, "The --approved file does not exist.");
         if (atGrammar is not null)
-            request = request with { GrammarPath = atGrammar, ProjectPath = string.IsNullOrWhiteSpace(request.ProjectPath) ? request.ProjectPath : atGrammar };
+            request = request with { At = "file:" + atGrammar, ProjectPath = string.IsNullOrWhiteSpace(request.ProjectPath) ? request.ProjectPath : atGrammar };
         var held = approved is null && projectApproved is { Count: > 0 } ? projectApproved : null;
         var approvals = approved is not null ? "file" : held is not null ? "project" : "none";
         request = request with { Limit = WordLimit, Sum = "tokens" };
@@ -334,7 +334,7 @@ public static class GuideClaimCheck
     private static Failure? Typo(string expect, CorpusFormsRequest request, string projectPath, Seams? seams)
     {
         if (!QueryExprText.TryParse(expect, out var expr, out _)) return null;
-        var catalog = seams?.Catalog ?? MorphCatalog.Load(request.ProjectPath ?? projectPath, request.GrammarPath, out _);
+        var catalog = seams?.Catalog ?? MorphCatalog.Load(request.ProjectPath ?? projectPath, QueryState.FilePathOf(request.At) ?? request.GrammarPath, out _);
         if (catalog is null) return null;
         foreach (var item in MorphSeqSupport.ItemsOf(expr).Where(item => item.Kind == "class" && !catalog.Names(item)))
         {

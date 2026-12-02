@@ -19,28 +19,27 @@ internal static class ParsimonyTools
 
     internal static IReadOnlyList<AgentTool> All { get; } =
     [
-        new("motif_query", "Reads and groups forms, stems, uses or objects from available Trial evidence, scores a hypothesised change on stems, or runs a saved query.", AgentClass.Read,
+        new("motif_query", "Reads and groups forms, stems, uses or objects from available Trial evidence, or reads forms at the Baseline or a Proposal.", AgentClass.Read,
             Schema.Object(
                 ("query", new JsonObject
                 {
                     ["type"] = "object",
                     ["description"] = "A motif.query.v2 document: version \"motif.query.v2\", from, where (and/or/not over {field, op, value} " +
-                        "predicates; ops eq ne in nin lt gt has regex contains exists; regex is anchored, contains is not), side, sides, " +
+                        "predicates; ops eq ne in nin lt gt has regex contains exists; regex is anchored, contains is not), at, vs, " +
                         "sort, limit, group and the options below. Replaces every other query argument. The full JSON Schema is " +
                         "returned by motif_query_schema and printed by motif query --schema. phon {\"phon\":\"Stop V Stop V\"} and env {\"env\":\"[Stop] / # _ V\"} match phonological patterns through PanGloss (syntax in motif_query_schema; class names from motif_grammar_read kind natural_class); morph, seq and realizes are reserved and refused as not yet available. "+
                         "Examples, one per source (all with \"version\":\"motif.query.v2\"): forms {\"from\":\"forms\",\"where\":{\"field\":\"kind\",\"op\":\"eq\",\"value\":\"suffix\"},\"group\":[\"morph-type\"]}; "+
                         "stems {\"from\":\"stems\",\"where\":{\"field\":\"category\",\"op\":\"has\",\"value\":\"Noun\"},\"limit\":20}; "+
                         "uses {\"from\":\"uses\",\"where\":{\"field\":\"role\",\"op\":\"eq\",\"value\":\"environment\"},\"group\":[\"target-kind\"]}; "+
                         "objects {\"from\":\"objects\",\"where\":{\"field\":\"class\",\"op\":\"eq\",\"value\":\"PhNCSegments\"}}. "+
-                        "The revision goes in side (baseline or a Proposal id, never as_of) and sides is both only with a Proposal side and no group; group takes the columns of the from source.",
+                        "The grammar state goes in at (baseline, a Proposal id or trial:<jobId>) and vs is baseline only with a Proposal at and no group; group takes the columns of the from source.",
                 }, false),
-                ("saved", Schema.String("A measure id whose saved query replaces from, where and group.", SavedQueries.Ids.ToArray()), false),
-                ("from", Schema.String("Query source; required unless saved is given.", QuerySources.All.ToArray()), false),
+                ("from", Schema.String("Query source; required unless query is given.", QuerySources.All.ToArray()), false),
                 ("where", Schema.Array("ANDed selectors.", Schema.Object(
                     ("col", Schema.String("Column name."), true),
                     ("op", Schema.String("Selector operator.", "is", "in", "not", "~", "has", "<", ">"), true),
                     ("value", Schema.String("Selector value."), true))), false),
-                ("group", Schema.StringArray("Columns to group by; required unless saved is given."), false),
+                ("group", Schema.StringArray("Columns to group by; required unless query is given."), false),
                 ("distinct", Schema.String("A column of which a group needs two different values."), false),
                 ("fold", Schema.String("Fold set of the fold column: comma-separated nfc, case, iy~y, o~u, e~i, c~k, from>to or project; default nfc,case."), false),
                 ("min_count", Schema.Integer("Minimum group count.", 1, int.MaxValue), false),
@@ -48,32 +47,9 @@ internal static class ParsimonyTools
                 ("ids", Schema.Boolean("Include canonical ids."), false),
                 ("raw_letters", Schema.Boolean("Use characters instead of graphemes."), false),
                 ("segment_test", Schema.String("How phon and env test a segment: engine (the default) is rule application's test, a literal matches every segment with its feature bundle and a [class] the union of its members' features, and the spans are a superset of what a rule rewrites; identity is exact members only. Every phon and env result reports the mode it used.", "engine", "identity"), false),
-                ("trial_id", Schema.String("Trial id; only the latest Trial has query rows."), false),
-                ("change", Schema.Object(
-                    ("dropped", Schema.String("Letters the stem edge has today."), true),
-                    ("gained", Schema.String("Letters the hypothesis puts there; may be empty."), true),
-                    ("at", Schema.String("Stem edge.", "final", "initial"), true),
-                    ("affixes", Schema.StringArray("Affixes the change fires before (final) or after (initial), without hyphens."), true),
-                    ("wordSets", Schema.StringArray("Ids of attested sampled-tokens word sets that evidence looks forms up in."), true),
-                    ("discovery", Schema.StringArray("Word sets the hypothesis was mined from."), false),
-                    ("heldOut", Schema.StringArray("Held-out word sets; control returns counts only."), false),
-                    ("controls", Schema.Integer("Control letters tried.", 1, 9), false),
-                    ("controlLetters", Schema.StringArray("Control letters to use instead of the chosen ones."), false)), false),
-                ("score", Schema.StringArray("Scorers run over the whole universe: tolerance, reliability, control (need change), split, size (stems or forms); no group."), false),
-                ("exceptions", Schema.Array("ANDed selectors marking a universe row an exception for tolerance.", Schema.Object(
-                    ("col", Schema.String("Column name."), true),
-                    ("op", Schema.String("Selector operator.", "is", "in", "not", "~", "has", "<", ">"), true),
-                    ("value", Schema.String("Selector value."), true))), false),
-                ("unit", Schema.String("Unit counted by stem scorers; split, size and evidence default to distinct stem forms.", "msa", "stem"), false),
-                ("members", Schema.StringArray("Row ids that are the deviants of split and size, or the grouping of evidence."), false),
-                ("context", Schema.Array("ANDed selectors naming the context size weighs.", Schema.Object(
-                    ("col", Schema.String("Column name."), true),
-                    ("op", Schema.String("Selector operator.", "is", "in", "not", "~", "has", "<", ">"), true),
-                    ("value", Schema.String("Selector value."), true))), false),
-                ("evidence", Schema.Boolean("Return the one-screen evidence composite for the grouping that where or members names, over stems or forms."), false),
-                ("as_of", Schema.String("Read the forms source from the Baseline (baseline) or a Proposal's Trial copy (a Proposal id) instead of the latest Trial's evidence; rows carry parse state and analyses, and a Proposal with no completed Trial returns a pending side."), false),
-                ("sides", Schema.String("both returns the Baseline and the Proposal named by as_of side by side.", "both"), false),
-                ("sort", Schema.String("Order of an as_of run's rows: [baseline.|proposal.]column[:desc], with column form, base, kind, entry, id, morph-type, variant-type, environments, category, tokens, parse-state or parse-tokens."), false)),
+                ("at", Schema.String("The grammar state to read: baseline, a Proposal id (its Trial copy when current, else a scratch build, labelled in the answer), trial:<jobId>, file:<fwdata> or retire:<ids>; rows carry the state's own parse. Leave out for the latest Trial's evidence."), false),
+                ("vs", Schema.String("The state to compare with at (baseline, a Proposal id, trial:<jobId> or file:<fwdata>); a vs.<column> selector or sort reads this state."), false),
+                ("sort", Schema.String("Order of an at run's rows: [vs.]column[:desc], with column form, base, kind, entry, id, morph-type, variant-type, environments, category, tokens, parse.state, parse.tokens, readings or signature; vs. reads the vs state."), false)),
             true, true, false, true,
             (c, a, ct) =>
             {
@@ -84,7 +60,7 @@ internal static class ParsimonyTools
                     if (input["query"] is { } queryNode)
                     {
                         if (queryNode is not JsonObject queryObject || input.Any(pair => pair.Key != "query"))
-                            throw new ToolArgumentException("tool.invalid-argument", "query is one motif.query.v2 object and replaces every other argument; put the revision in query.side (baseline or a Proposal id) and the row order in query.sort.");
+                            throw new ToolArgumentException("tool.invalid-argument", "query is one motif.query.v2 object and replaces every other argument; put the grammar state in query.at (baseline or a Proposal id) and the row order in query.sort.");
                         try
                         {
                             return Task.FromResult(ToolOutcome.From(!QueryDocument.TryParse(queryObject, out var document, out var documentRefusal)
@@ -97,21 +73,8 @@ internal static class ParsimonyTools
                             return Task.FromResult(ToolOutcome.From(CommandOutcome<FormsQueryResponse>.Refused(refused.Refusal)));
                         }
                     }
-                    var savedId = input["saved"]?.GetValue<string>();
-                    input.Remove("saved");
-                    if (savedId is not null)
-                    {
-                        if (!SavedQueries.TryGet(savedId, out var shipped))
-                            throw new ToolArgumentException("tool.invalid-argument", $"Unknown saved query '{savedId}'.");
-                        foreach (var name in new[] { "from", "where", "group" }) input.Remove(name);
-                        input["from"] = shipped.From;
-                        input["where"] = JsonSerializer.SerializeToNode(shipped.Where, new JsonSerializerOptions(JsonSerializerDefaults.Web));
-                        input["group"] = JsonSerializer.SerializeToNode(shipped.Group);
-                        foreach (var (name, value) in new (string, JsonNode?)[] { ("minCount", shipped.MinCount), ("fold", shipped.Fold), ("distinct", shipped.Distinct) })
-                            if (value is not null && !input.ContainsKey(name)) input[name] = value;
-                    }
-                    else if (input["from"] is null || input["where"] is null || input["group"] is null)
-                        throw new ToolArgumentException("tool.invalid-argument", "from, where and group are required unless saved is given.");
+                    if (input["from"] is null || input["where"] is null || input["group"] is null)
+                        throw new ToolArgumentException("tool.invalid-argument", "from, where and group are required unless query is given.");
                     var options = new JsonSerializerOptions(JsonSerializerDefaults.Web)
                         { UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow };
                     var record = JsonSerializer.Deserialize<QueryRecord>(input, options);

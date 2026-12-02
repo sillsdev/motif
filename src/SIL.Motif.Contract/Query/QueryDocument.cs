@@ -7,7 +7,7 @@ using SIL.Motif.Contract.Query.Phon;
 
 namespace SIL.Motif.Contract.Query;
 
-/// <summary>One sort key of a document: a column, optionally prefixed <c>baseline.</c> or <c>proposal.</c>.</summary>
+/// <summary>One sort key of a document: a column, optionally prefixed <c>vs.</c> to read the <c>--vs</c> state.</summary>
 /// <param name="Field">The column.</param>
 /// <param name="Descending">Whether the key sorts high to low.</param>
 public sealed record QuerySortKey(string Field, bool Descending);
@@ -36,10 +36,10 @@ public sealed record QueryDocument
     public required string From { get; init; }
     /// <summary>The row filter; null selects every row.</summary>
     public QueryExpr? Where { get; init; }
-    /// <summary>The revision read as of: <c>baseline</c> or a Proposal id; null reads the latest Trial.</summary>
-    public string? Side { get; init; }
-    /// <summary>Both sides side by side: <c>both</c> or null.</summary>
-    public string? Sides { get; init; }
+    /// <summary>The grammar state read: <c>baseline</c>, a Proposal id or <c>trial:&lt;jobId&gt;</c>; null reads the latest Trial.</summary>
+    public string? At { get; init; }
+    /// <summary>The second side to read beside <see cref="At"/>: <c>baseline</c>, or null for one side.</summary>
+    public string? Vs { get; init; }
     /// <summary>The order of an as-of run's rows.</summary>
     public IReadOnlyList<QuerySortKey>? Sort { get; init; }
     /// <summary>The most rows, groups or ids returned.</summary>
@@ -54,8 +54,6 @@ public sealed record QueryDocument
     public bool Ids { get; init; }
     /// <summary>Whether to use characters instead of graphemes.</summary>
     public bool RawLetters { get; init; }
-    /// <summary>The Trial id the rows must come from.</summary>
-    public string? Trial { get; init; }
     /// <summary>The fold set of the <c>fold</c> column.</summary>
     public string? Fold { get; init; }
     /// <summary>A column of which a group needs two different values.</summary>
@@ -95,11 +93,15 @@ public sealed record QueryDocument
     }
 
     /// <summary>Reads a document from a JSON object a caller already parsed, with the same refusals as <see cref="TryParse(string, out QueryDocument?, out Refusal?)"/>.</summary>
-    public static bool TryParse(JsonObject node, [NotNullWhen(true)] out QueryDocument? document, [NotNullWhen(false)] out Refusal? refusal)
+    public static bool TryParse(JsonObject node, [NotNullWhen(true)] out QueryDocument? document, [NotNullWhen(false)] out Refusal? refusal) =>
+        TryParse(node, false, out document, out refusal);
+
+    /// <summary>Reads a document that may carry the hypothesis scorers; only a hypothesis test document does.</summary>
+    public static bool TryParse(JsonObject node, bool scorers, [NotNullWhen(true)] out QueryDocument? document, [NotNullWhen(false)] out Refusal? refusal)
     {
         try
         {
-            document = QueryDocumentJson.ReadObject(node);
+            document = QueryDocumentJson.ReadObject(node, scorers);
             refusal = null;
             return true;
         }
@@ -118,7 +120,7 @@ public sealed record QueryDocument
     public QueryRecord ToRecord()
     {
         QueryDocumentJson.RejectReserved(Where);
-        var asOf = Side;
+        var asOf = At;
         var filter = Where;
         var where = new List<QueryCondition>();
         if (asOf is not null && filter is not null && QueryExprTools.TryLower(filter, out var lowered))
@@ -136,9 +138,9 @@ public sealed record QueryDocument
         var context = Conditions(Context, "context");
         QueryHypothesis? hypothesis = Change is null ? null : new QueryHypothesis(Change.Dropped, Change.Gained, Change.At, Change.Affixes,
             Change.WordSets, Change.Discovery, Change.HeldOut, Change.Controls, Change.ControlLetters);
-        return new QueryRecord(From, where, Group, MinCount ?? 1, Examples ?? 5, Ids, RawLetters, Trial, Fold, Distinct, hypothesis,
+        return new QueryRecord(From, where, Group, MinCount ?? 1, Examples ?? 5, Ids, RawLetters, Fold, Distinct, hypothesis,
             Score, exceptions.Count == 0 ? null : exceptions, Unit, Members, context.Count == 0 ? null : context, Evidence, asOf,
-            Sides, sort, filter, Limit, SegmentTest);
+            Vs, sort, filter, Limit, SegmentTest);
     }
 }
 
@@ -146,25 +148,30 @@ internal static class QueryDocumentJson
 {
     private static readonly string[] Names =
     [
-        "version", "from", "where", "side", "sides", "sort", "limit", "group", "minCount", "examples", "ids", "rawLetters", "trial",
-        "fold", "distinct", "score", "unit", "evidence", "members", "exceptions", "context", "change", "segmentTest",
+        "version", "from", "where", "at", "vs", "sort", "limit", "group", "minCount", "examples", "ids", "rawLetters",
+        "fold", "distinct", "segmentTest",
     ];
+
+    private static readonly string[] ScorerNames =
+        ["score", "unit", "evidence", "members", "exceptions", "context", "change"];
+
+    private static readonly string[] RetiredNames = ["side", "sides", "trial", "as_of", "asOf", "as-of"];
 
     private static readonly string[] ChangeNames =
         ["dropped", "gained", "at", "affixes", "wordSets", "discovery", "heldOut", "controls", "controlLetters"];
 
-    public static QueryDocument Read(string json)
+    public static QueryDocument Read(string json, bool scorers = false)
     {
         JsonObject root;
         try { root = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { AllowTrailingCommas = false }) as JsonObject
             ?? throw QueryRefusalException.DocumentInvalid("A query is one JSON object."); }
         catch (JsonException error) { throw QueryRefusalException.DocumentInvalid("The query is not valid JSON: " + error.Message); }
-        return ReadObject(root);
+        return ReadObject(root, scorers);
     }
 
-    public static QueryDocument ReadObject(JsonObject root)
+    public static QueryDocument ReadObject(JsonObject root, bool scorers = false)
     {
-        Known(root, Names, "");
+        Known(root, scorers ? [.. Names, .. ScorerNames] : Names, "");
         if (!root.TryGetPropertyValue("version", out var version) || version?.GetValueKind() != JsonValueKind.String ||
             version.GetValue<string>() != QueryDocument.Version)
             throw QueryRefusalException.DocumentInvalid($"A query's version is \"{QueryDocument.Version}\".", "version");
@@ -204,8 +211,8 @@ internal static class QueryDocumentJson
         {
             From = from,
             Where = where,
-            Side = Text(root, "side"),
-            Sides = Text(root, "sides"),
+            At = Text(root, "at"),
+            Vs = Text(root, "vs"),
             Sort = sort,
             Limit = Integer(root, "limit", "", 1, int.MaxValue),
             Group = Strings(root, "group", "") ?? [],
@@ -213,7 +220,6 @@ internal static class QueryDocumentJson
             Examples = Integer(root, "examples", "", 0, 1000),
             Ids = Bool(root, "ids"),
             RawLetters = Bool(root, "rawLetters"),
-            Trial = Text(root, "trial"),
             Fold = Text(root, "fold"),
             Distinct = Text(root, "distinct"),
             Score = Strings(root, "score", ""),
@@ -252,9 +258,11 @@ internal static class QueryDocumentJson
     {
         foreach (var (name, _) in node)
             if (!names.Contains(name))
-                throw path.Length == 0 && name is "as_of" or "asOf" or "as-of"
+                throw path.Length == 0 && RetiredNames.Contains(name)
                     ? QueryRefusalException.AsOfInDocument(name, names)
-                    : QueryRefusalException.DocumentInvalid($"Unknown property '{name}'.", path.Length == 0 ? name : path + "." + name);
+                    : path.Length == 0 && ScorerNames.Contains(name)
+                        ? QueryRefusalException.ScorerInDocument(name)
+                        : QueryRefusalException.DocumentInvalid($"Unknown property '{name}'.", path.Length == 0 ? name : path + "." + name);
     }
 
     private static string? Text(JsonObject node, string name, string path = "")
@@ -340,6 +348,11 @@ internal static class QueryDocumentJson
                 return ReadRealizes(inner, path + ".realizes");
             case "only-via":
                 return ReadOnlyVia(inner, path + ".only-via");
+            case "vs":
+                var predicate = ReadExpr(inner, path + ".vs");
+                if (predicate is not (QueryRealizes or QueryOnlyVia or QueryMorphIs or QueryMorphSeq))
+                    throw QueryRefusalException.DocumentInvalid("vs is a realizes, only-via, morph or seq predicate, asked of the --vs side.", path + ".vs");
+                return new QueryVs(predicate);
             case "morph":
                 if (inner is not JsonValue || inner.GetValueKind() != JsonValueKind.String || string.IsNullOrWhiteSpace(inner.GetValue<string>()))
                     throw QueryRefusalException.DocumentInvalid("morph is an item string such as entry:<guid>, root:<form> or CAUS.", path + ".morph");
@@ -430,6 +443,7 @@ internal static class QueryDocumentJson
         QueryReserved reserved => new JsonObject { [reserved.Kind] = JsonNode.Parse(reserved.Body) },
         QueryRealizes realizes => new JsonObject { ["realizes"] = new JsonObject { ["morpheme"] = realizes.Morpheme, ["tier"] = realizes.Tier } },
         QueryOnlyVia via => new JsonObject { ["only-via"] = new JsonObject { [via.Kind] = via.Id } },
+        QueryVs vs => new JsonObject { ["vs"] = WriteExpr(vs.Item) },
         QueryMorphIs morph => new JsonObject { ["morph"] = morph.Item },
         QueryMorphSeq seq => new JsonObject
         {
@@ -461,8 +475,8 @@ internal static class QueryDocumentJson
     {
         var root = new JsonObject { ["version"] = QueryDocument.Version, ["from"] = document.From };
         if (document.Where is not null) root["where"] = WriteExpr(document.Where);
-        if (document.Side is not null) root["side"] = document.Side;
-        if (document.Sides is not null) root["sides"] = document.Sides;
+        if (document.At is not null) root["at"] = document.At;
+        if (document.Vs is not null) root["vs"] = document.Vs;
         if (document.Sort is not null)
             root["sort"] = new JsonArray([.. document.Sort.Select(key => (JsonNode?)new JsonObject
                 { ["field"] = key.Field, ["dir"] = key.Descending ? "desc" : "asc" })]);
@@ -472,7 +486,6 @@ internal static class QueryDocumentJson
         if (document.Examples is { } examples) root["examples"] = examples;
         if (document.Ids) root["ids"] = true;
         if (document.RawLetters) root["rawLetters"] = true;
-        if (document.Trial is not null) root["trial"] = document.Trial;
         if (document.Fold is not null) root["fold"] = document.Fold;
         if (document.Distinct is not null) root["distinct"] = document.Distinct;
         if (document.Score is not null) root["score"] = StringArray(document.Score);

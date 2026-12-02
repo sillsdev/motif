@@ -2707,6 +2707,11 @@ try
             }
             if (CorpusQueryCli.Handles(flags, positionals) && CorpusQueryCli.IsForms(positionals))
             {
+                if (CorpusQueryCli.MovedFlag(flags) is { } movedFlag)
+                {
+                    result = RenderCommand(CommandOutcome<SIL.Motif.Contract.Query.Corpus.CorpusFormsResponse>.Refused(movedFlag));
+                    break;
+                }
                 if (!CorpusQueryCli.TryBuildFormsRequest(flags, positionals, source =>
                     {
                         try
@@ -2765,33 +2770,19 @@ try
                     result = RenderCommand(CommandOutcome<FormsQueryResponse>.Refused(documentRefusal!));
                     break;
                 }
-                queryArguments = new QueryArguments(documentRecord, queryProject, documentRecord.AsOf, false, false, null);
+                queryArguments = new QueryArguments(documentRecord, queryProject, false);
             }
-            else if (!QueryRunLine.TryBuildQuery(flags, positionals, rest, true, out queryArguments, out var buildRefusal))
+            else if (!QueryRunLine.TryBuildQuery(flags, positionals, rest, out queryArguments, out var buildRefusal))
             {
-                if (buildRefusal.Code != RefusalCodes.QueryNotYetAvailable) return Usage(queryUsage, asJson);
+                if (buildRefusal.Code is not (RefusalCodes.QueryNotYetAvailable or RefusalCodes.QueryStateInvalid or RefusalCodes.QueryInvalid)) return Usage(queryUsage, asJson);
                 result = RenderCommand(CommandOutcome<FormsQueryResponse>.Refused(buildRefusal));
                 break;
             }
             var record = queryArguments.Record;
-            if (record.AsOf is not null || record.Sides is not null) asJson = true;
-            if (queryArguments.MembersFile is { } membersFile)
-            {
-                if (!File.Exists(membersFile)) return Usage(queryUsage, asJson);
-                record = record with { Members = [.. File.ReadLines(membersFile).Select(line => line.Trim()).Where(line => line.Length > 0)] };
-            }
+            if (record.At is not null || record.Vs is not null) asJson = true;
             var groups = record.Group;
             var queryOutcome = FormsQueryCommand.Run(new FormsQueryRequest(queryProject, CliProductVersion(), record));
-            if (flags.ContainsKey("test-result") && (record.Score?.Contains("control") != true || record.Ids || record.Group.Count > 0))
-                return Usage(queryUsage, asJson);
-            if (flags.ContainsKey("test-result") && queryOutcome.Succeeded)
-            {
-                var control = queryOutcome.Value!.Result.Scores!.First(score => score.Scorer == "control");
-                var testResult = new HypothesisTestResult(control.Verdict!, (int)control.Counts["predicted"], (int)control.Counts["rule_hits"],
-                    control.Controls!.ToDictionary(pair => pair.Key, pair => (int)pair.Value), (int)control.Counts["margin"]);
-                result = new CommandResult(0, JsonSerializer.Serialize(testResult, HypothesisFileOptions) + Environment.NewLine);
-            }
-            else if (asJson || !queryOutcome.Succeeded) result = RenderCommand(queryOutcome);
+            if (asJson || !queryOutcome.Succeeded) result = RenderCommand(queryOutcome);
             else
             {
                 alreadyRendered = true;
@@ -2801,10 +2792,7 @@ try
                 if (!record.Ids) lines.Add($"Trial {response.TrialId} | grammar {response.GrammarHash}");
                 if (response.IsStale && !record.Ids) lines.Add("This evidence is stale: a newer Trial or project save exists.");
                 foreach (var note in response.NotMeasured) (record.Ids ? (Action<string>)Console.Error.WriteLine : lines.Add)(note);
-                lines.AddRange(QueryEvidenceText.Scores(response.Result.Scores ?? []));
-                if (response.Result.Evidence is { } evidenceScreen) lines.AddRange(QueryEvidenceText.Evidence(evidenceScreen));
                 var columns = QuerySources.StoredColumns(record.From == "forms" ? "stems" : record.From);
-                if (record.Change is not null) columns = [.. columns, "predicted", "evidence", "collides"];
                 string Item(QueryItem item) => item.Id + "\t" + string.Join("\t", columns.Select(c => string.Join(",", item.Values[c])));
                 if (response.Result.Phon is { } phonReport)
                 {
@@ -2813,8 +2801,7 @@ try
                     var phonLines = phonHeader.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => line.TrimEnd('\r'));
                     foreach (var line in phonLines) (record.Ids ? (Action<string>)Console.Error.WriteLine : lines.Add)(line);
                 }
-                if (record.Evidence) { }
-                else if (record.Ids)
+                if (record.Ids)
                     lines.AddRange(response.Result.Ids);
                 else if (groups.Count == 0 && record.From != "forms")
                     lines.AddRange((response.Result.Items ?? []).Select(Item));

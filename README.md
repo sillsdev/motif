@@ -36,7 +36,7 @@ An assistant connected through MCP can read evidence, draft Proposals and run Tr
 The `motif` command line is mature. These examples use made-up forms and are illustrations, not captured output.
 
 ```text
-motif query corpus forms --corpus words.tsv forms where 'form ~ ".*ing$"' --group-by parse.state --sum tokens --grammar Testlang.fwdata
+motif query corpus forms --corpus words.tsv forms where 'form ~ ".*ing$"' --group-by parse.state --sum tokens --at file:Testlang.fwdata
   parse.state   types   tokens
   parsed          212     4,310
   none             38       402

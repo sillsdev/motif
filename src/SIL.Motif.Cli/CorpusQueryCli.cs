@@ -1,4 +1,6 @@
 using System.Globalization;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Query.Corpus;
 
 namespace SIL.Motif.Cli;
@@ -18,7 +20,25 @@ internal static class CorpusQueryCli
     public static bool Handles(IReadOnlyDictionary<string, string> flags, IReadOnlyList<string> positionals) =>
         flags.ContainsKey("corpus") || positionals.FirstOrDefault() == "pairs" || positionals is ["corpus", "forms", ..];
 
-    private static readonly string[] FormsFlags = ["corpus", "where", "query-json", "grammar", "segments", "fold-case", "split-hyphens", "limit", "project", "thorough", "segment-test", "group-by", "what-if-retire", "sum", "sample", "seed", "write-words", "with-counts", "force", "count-by", "adjacent", "by-morph", "twin", "baseline-grammar", "approved", "no-wait", "what-if-draft", "out", "json"];
+    private static readonly Dictionary<string, string> MovedFlags = new(StringComparer.Ordinal)
+    {
+        ["grammar"] = "is now --at file:<fwdata>, or --at baseline, --at <proposalId> or --at trial:<jobId>.",
+        ["baseline-grammar"] = "is now --vs file:<fwdata>, or --vs baseline, --vs <proposalId> or --vs trial:<jobId>.",
+        ["what-if-draft"] = "is now --at draft:<name>.",
+        ["what-if-retire"] = "is now --at retire:<id,id,...>.",
+    };
+
+    /// <summary>A refusal naming where a removed flag went, or null when none of the flags is a removed one.</summary>
+    public static Refusal? MovedFlag(IReadOnlyDictionary<string, string> flags)
+    {
+        foreach (var (name, moved) in MovedFlags)
+            if (flags.ContainsKey(name))
+                return new Refusal(RefusalCodes.QueryStateInvalid, FailureReason.InvalidArgument, $"--{name} {moved}",
+                    new Dictionary<string, string>(StringComparer.Ordinal) { ["flag"] = name, ["next"] = "motif query corpus forms --at <state> --vs <state>" });
+        return null;
+    }
+
+    private static readonly string[] FormsFlags = ["corpus", "where", "query-json", "at", "vs", "segments", "fold-case", "split-hyphens", "limit", "project", "thorough", "segment-test", "group-by", "sum", "sample", "seed", "write-words", "with-counts", "force", "count-by", "adjacent", "by-morph", "twin", "approved", "no-wait", "out", "json"];
 
     /// <summary>True for <c>query --corpus &lt;words&gt; forms ...</c>.</summary>
     public static bool IsForms(IReadOnlyList<string> positionals) => positionals.FirstOrDefault() == "forms" || positionals is ["corpus", "forms", ..];
@@ -39,16 +59,13 @@ internal static class CorpusQueryCli
         if (positionals is ["forms", "where", var text]) where = where is null ? text : null;
         else if (positionals is not ["forms"]) return false;
         var groupBy = flags.GetValueOrDefault("group-by");
-        var retire = flags.TryGetValue("what-if-retire", out var retireText)
-            ? retireText.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) : null;
-        if (retire is { Length: 0 }) return false;
         string? document = null;
         if (flags.TryGetValue("query-json", out var source))
         {
             document = readJson(source);
             if (document is null) return false;
         }
-        var readingsOnly = groupBy is not null || retire is not null || flags.ContainsKey("what-if-draft") || flags.ContainsKey("sum") || flags.ContainsKey("count-by") || flags.ContainsKey("sample") || flags.ContainsKey("write-words") || flags.ContainsKey("baseline-grammar") || flags.ContainsKey("approved");
+        var readingsOnly = groupBy is not null || flags.ContainsKey("at") || flags.ContainsKey("vs") || flags.ContainsKey("sum") || flags.ContainsKey("count-by") || flags.ContainsKey("sample") || flags.ContainsKey("write-words") || flags.ContainsKey("approved");
         var corpus = flags.GetValueOrDefault("corpus");
         if (corpus == "true" || ((where is null) == (document is null) && !(readingsOnly && where is null && document is null))) return false;
         int? limit = null;
@@ -69,13 +86,13 @@ internal static class CorpusQueryCli
             if (!long.TryParse(rawSeed, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var parsedSeed)) return false;
             seed = parsedSeed;
         }
-        request = new CorpusFormsRequest(corpus, where, document, flags.GetValueOrDefault("grammar"), flags.GetValueOrDefault("segments"),
-            flags.ContainsKey("fold-case"), flags.ContainsKey("split-hyphens"), limit, flags.GetValueOrDefault("segment-test"), flags.GetValueOrDefault("project"), groupBy, retire, flags.ContainsKey("thorough"),
+        request = new CorpusFormsRequest(corpus, where, document, null, flags.GetValueOrDefault("segments"),
+            flags.ContainsKey("fold-case"), flags.ContainsKey("split-hyphens"), limit, flags.GetValueOrDefault("segment-test"), flags.GetValueOrDefault("project"), groupBy, null, flags.ContainsKey("thorough"),
             flags.GetValueOrDefault("sum"), sample, seed, flags.GetValueOrDefault("write-words"), flags.ContainsKey("with-counts"), flags.TryGetValue("force", out var force) && force != "false",
             flags.GetValueOrDefault("count-by"), flags.TryGetValue("adjacent", out var adjacent) && adjacent != "false", flags.TryGetValue("by-morph", out var byMorph) && byMorph != "false",
             flags.TryGetValue("twin", out var twin) ? twin.Split('\n', StringSplitOptions.RemoveEmptyEntries) : null,
-            flags.GetValueOrDefault("baseline-grammar"), flags.GetValueOrDefault("approved"), flags.ContainsKey("no-wait"),
-            flags.GetValueOrDefault("what-if-draft"), flags.GetValueOrDefault("out"));
+            null, flags.GetValueOrDefault("approved"), flags.ContainsKey("no-wait"),
+            null, flags.GetValueOrDefault("out"), flags.GetValueOrDefault("at"), flags.GetValueOrDefault("vs"));
         return true;
     }
 

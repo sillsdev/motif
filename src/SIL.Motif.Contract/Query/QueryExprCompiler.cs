@@ -23,11 +23,13 @@ internal static class QueryExprCompiler
             case QueryReserved reserved:
                 throw QueryRefusalException.NotYetAvailable(reserved.Kind);
             case QueryRealizes:
-                throw QueryRefusalException.NotYetAvailable("realizes on this source; it runs over a corpus with --grammar");
+                throw QueryRefusalException.NotYetAvailable("realizes on this source; it runs over a corpus with --at");
             case QueryOnlyVia:
-                throw QueryRefusalException.NotYetAvailable("only-via on this source; it runs over a corpus with --grammar");
+                throw QueryRefusalException.NotYetAvailable("only-via on this source; it runs over a corpus with --at");
+            case QueryVs:
+                throw QueryRefusalException.NotYetAvailable("vs. predicates on this source; they run over a corpus with --at and --vs");
             case QueryMorphIs or QueryMorphSeq:
-                throw QueryRefusalException.NotYetAvailable("morph and seq on this source; they run over a corpus with --grammar");
+                throw QueryRefusalException.NotYetAvailable("morph and seq on this source; they run over a corpus with --at");
             case QueryPhon or QueryEnv:
                 throw QueryRefusalException.NotYetAvailable(expr is QueryPhon ? "phon" : "env");
             case QueryField field:
@@ -81,11 +83,13 @@ internal static class QueryExprCompiler
             case QueryReserved reserved:
                 throw QueryRefusalException.NotYetAvailable(reserved.Kind);
             case QueryRealizes:
-                throw QueryRefusalException.NotYetAvailable("realizes on this source; it runs over a corpus with --grammar");
+                throw QueryRefusalException.NotYetAvailable("realizes on this source; it runs over a corpus with --at");
             case QueryOnlyVia:
-                throw QueryRefusalException.NotYetAvailable("only-via on this source; it runs over a corpus with --grammar");
+                throw QueryRefusalException.NotYetAvailable("only-via on this source; it runs over a corpus with --at");
+            case QueryVs:
+                throw QueryRefusalException.NotYetAvailable("vs. predicates on this source; they run over a corpus with --at and --vs");
             case QueryMorphIs or QueryMorphSeq:
-                throw QueryRefusalException.NotYetAvailable("morph and seq on this source; they run over a corpus with --grammar");
+                throw QueryRefusalException.NotYetAvailable("morph and seq on this source; they run over a corpus with --at");
             case QueryField field:
                 var test2 = CompileField(field, spec);
                 return row => test2(row) ? Tri.True : Tri.False;
@@ -131,7 +135,7 @@ internal static class QueryExprCompiler
                     (below ? value < limit : value > limit);
             case QueryOps.Regex or QueryOps.Contains:
                 var pattern = PatternNormalization.Pattern(Scalar(field));
-                if (pattern.Length > FormQuery.MaximumRegexLength) throw new ArgumentException("Regular expression is too long.");
+                if (pattern.Length > FormQuery.MaximumRegexLength) throw QueryRefusalException.RegexTooLong(pattern.Length);
                 var source = field.Op == QueryOps.Regex ? @"\A(?:" + pattern + @")\z" : pattern;
                 Regex regex;
                 try

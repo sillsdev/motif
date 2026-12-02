@@ -67,7 +67,7 @@ public sealed class GuideEvidenceRunnerTests : IDisposable
     internal static readonly string Complete = string.Join("\n", Line("solo", false, "so", "lo"), Line("pair", false, "pa", "ir"), Line("none", false)) + "\n";
     internal static readonly string Capped = string.Join("\n", Line("solo", false, "so", "lo"), Line("pair", true, "pa", "ir"), Line("none", false)) + "\n";
 
-    private const string RunLine = "motif query corpus forms --corpus words.tsv --grammar grammar.json forms where 'readings > 0'";
+    private const string RunLine = "motif query corpus forms --corpus words.tsv --at file:grammar.json forms where 'readings > 0'";
 
     private string CacheRoot => Path.Combine(_folder, "cache");
 
@@ -119,7 +119,7 @@ public sealed class GuideEvidenceRunnerTests : IDisposable
         Assert.Equal(0, builder.Builds);
         Assert.Null(result.Table);
         Assert.StartsWith("parse index not built: run cd '", result.Message);
-        Assert.EndsWith("'--corpus' 'words.tsv' '--grammar' 'grammar.json' 'forms' 'where' 'readings > 0'", result.BuildCommand);
+        Assert.EndsWith("'--corpus' 'words.tsv' '--at' 'file:grammar.json' 'forms' 'where' 'readings > 0'", result.BuildCommand);
         Assert.StartsWith("cd '" + _folder + "' && motif 'query'", result.BuildCommand);
         Assert.Equal(RefusalCodes.QueryParseIndexCold, result.RefusalCode);
         Assert.Equal("query.parse-index-cold", result.RefusalCode);
@@ -141,9 +141,9 @@ public sealed class GuideEvidenceRunnerTests : IDisposable
     }
 
     [Theory]
-    [InlineData("motif query corpus forms --corpus words.tsv --grammar grammar.json forms where 'readings > 0' --write-words out.tsv", RefusalCodes.GuideQueryRunNotReadOnly)]
-    [InlineData("motif query corpus forms --corpus missing.tsv --grammar grammar.json forms where 'readings > 0'", null)]
-    [InlineData("motif query corpus forms --corpus words.tsv --grammar grammar.json forms where 'nonsense >>'", null)]
+    [InlineData("motif query corpus forms --corpus words.tsv --at file:grammar.json forms where 'readings > 0' --write-words out.tsv", RefusalCodes.GuideQueryRunNotReadOnly)]
+    [InlineData("motif query corpus forms --corpus missing.tsv --at file:grammar.json forms where 'readings > 0'", null)]
+    [InlineData("motif query corpus forms --corpus words.tsv --at file:grammar.json forms where 'nonsense >>'", null)]
     public void ARefusalIsShownAsARefusalWithItsCodeNeverAsAnEmptyTable(string line, string? code)
     {
         Seed();
@@ -224,8 +224,8 @@ public sealed class GuideEvidenceRunnerTests : IDisposable
     [Theory]
     [InlineData("--corpus /etc/passwd", "corpus")]
     [InlineData("--corpus ../words.tsv", "corpus")]
-    [InlineData("--corpus words.tsv --grammar /tmp/g.json", "grammar")]
-    [InlineData("--corpus words.tsv --grammar sub/../../g.json", "grammar")]
+    [InlineData("--corpus words.tsv --at file:/tmp/g.json", "at")]
+    [InlineData("--corpus words.tsv --at file:sub/../../g.json", "at")]
     [InlineData("--corpus words.tsv --project /home/x/p.fwdata", "project")]
     public void APathOutsideTheProjectFolderIsRefusedBeforeAnythingIsRead(string flags, string flag)
     {

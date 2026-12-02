@@ -19,6 +19,11 @@ public sealed class QueryTextRoundTripTests
         "form matches \"sar.*\"",
         "form matches \"a b\"",
         "gloss exists",
+        "vs.morph(msa:abc)",
+        "vs.only-via(entry:0b6f3b2e-86fd-4b8e-9a5f-2b8c3d0a1e11)",
+        "vs.realizes(ishana, attested)",
+        "vs.seq(a, b)",
+        "kind is variant and not vs.morph(CAUS)",
         "gloss missing",
         "kind is variant and tokens > 15",
         "kind is variant or kind is alternate",
@@ -156,21 +161,18 @@ public sealed class QueryTextRoundTripTests
     public static TheoryData<string> V1Lines() =>
     [
         "motif query forms",
-        "motif query evidence forms --where kind=alternate",
-        "motif query forms --as-of 42",
-        "motif query forms --as-of 42 --sides both --sort proposal.form",
-        "motif query forms --as-of baseline",
+        "motif query forms --at p42",
+        "motif query forms --at p42 --vs baseline --sort vs.form",
+        "motif query forms --at baseline",
         "motif query forms --where kind=alternate",
-        "motif query forms --where kind=alternate --as-of baseline",
+        "motif query forms --where kind=alternate --at baseline",
         "motif query forms --where kind=alternate --group letters.dropped",
-        "motif query forms --where kind=alternate --sort form --as-of baseline",
+        "motif query forms --where kind=alternate --sort form --at baseline",
         "motif query forms --where \"form ~ 'a b'\" --where 'kind in lexeme,variant' --min-count 2 --ids",
         "motif query forms --where kind=alternate --where 'change=d>r'",
-        "motif query forms --where proposal.parse-state=parsed --as-of 42 --sides both --sort proposal.form:desc",
+        "motif query forms --where parse.state=parsed --at p42 --vs baseline --sort vs.form:desc",
         "motif query objects --where class=environment --where applied=0",
         "motif query stems --where 'final:2~[aiu]d' --group shape",
-        "motif query stems --where \"final:2=ad\" --change 'd>r' --at final --affixes an,un --wordset union --score reliability,tolerance",
-        "motif query evidence stems --where \"final:2=ad\" --change 'd>r' --at final --affixes an,un --wordset union",
         "motif query forms --where kind=alternate --group letters.dropped --min-count 3 --examples 2 --raw-letters --fold nfc,case --distinct entry",
         "motif query forms --where 'tokens>15' --where 'environments has /_V'",
     ];
@@ -260,10 +262,10 @@ public sealed class QueryTextRoundTripTests
     [Fact]
     public void AnAsOfLineKeepsAConjunctionAsSelectorsAndLeavesTheRestAsAFilter()
     {
-        Assert.True(QueryRunLine.TryParse("motif query forms --as-of baseline --where \"kind is a and tokens > 5\"", out var conjunction, out _));
+        Assert.True(QueryRunLine.TryParse("motif query forms --at baseline --where \"kind is a and tokens > 5\"", out var conjunction, out _));
         Assert.Equal(2, conjunction.Where.Count);
         Assert.Null(conjunction.Filter);
-        Assert.True(QueryRunLine.TryParse("motif query forms --as-of baseline --where \"kind is a or tokens > 5\"", out var either, out _));
+        Assert.True(QueryRunLine.TryParse("motif query forms --at baseline --where \"kind is a or tokens > 5\"", out var either, out _));
         Assert.Empty(either.Where);
         Assert.NotNull(either.Filter);
     }

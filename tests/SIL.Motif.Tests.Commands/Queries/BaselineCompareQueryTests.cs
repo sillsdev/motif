@@ -8,7 +8,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
-/// <summary><c>--baseline-grammar</c>: two parses of one corpus compared word by word as <c>change</c>.</summary>
+/// <summary><c>--vs</c>: two parses of one corpus compared word by word as <c>change</c>.</summary>
 public sealed class BaselineCompareQueryTests : IDisposable
 {
     private readonly string _folder = Directory.CreateTempSubdirectory("baseline-query").FullName;
@@ -113,7 +113,7 @@ public sealed class BaselineCompareQueryTests : IDisposable
     {
         var response = Ok(Run($"change = \"{change}\""));
         Assert.Equal(expected.Split(','), Forms(response));
-        Assert.All(response.Rows, row => Assert.Equal(change, row.Baseline!.Change));
+        Assert.All(response.Rows, row => Assert.Equal(change, row.Vs!.Change));
     }
 
     [Fact]
@@ -122,9 +122,47 @@ public sealed class BaselineCompareQueryTests : IDisposable
         var response = Ok(Run("form = more"));
         var row = Assert.Single(response.Rows);
         Assert.Equal(("parsed", 2), (row.ParseState, row.Readings));
-        Assert.Equal(("parsed", 1, "more-readings"), (row.Baseline!.ParseState, row.Baseline.Readings, row.Baseline.Change));
-        Assert.Equal(["failnow", "lose"], Forms(Ok(Run("base.readings = 1 and readings = 0"))));
-        Assert.Equal(["gain", "none"], Forms(Ok(Run("base.parse.state = none"))).Where(form => form is "gain" or "none").ToArray());
+        Assert.Equal(("parsed", 1, "more-readings"), (row.Vs!.ParseState, row.Vs.Readings, row.Vs.Change));
+        Assert.Equal(["failnow", "lose"], Forms(Ok(Run("vs.readings = 1 and readings = 0"))));
+        Assert.Equal(["gain", "none"], Forms(Ok(Run("vs.parse.state = none"))).Where(form => form is "gain" or "none").ToArray());
+    }
+
+    [Theory]
+    [InlineData("only-via(msa:{0})")]
+    [InlineData("morph(msa:{0})")]
+    [InlineData("morph(form:{1})")]
+    public void AVsPredicateAsksTheBeforeSideWhatTheSamePredicateAsksOfThatGrammar(string predicate)
+    {
+        var text = string.Format(System.Globalization.CultureInfo.InvariantCulture, predicate, Guid("ma"), Guid("fa"), Guid("mb"));
+        var before = Forms(Ok(Run(text, baseline: null, grammar: "base")));
+        Assert.NotEmpty(before);
+        Assert.Equal(before, Forms(Ok(Run("vs." + text, baseline: "base", grammar: "now"))));
+        var now = Forms(Ok(Run(text, baseline: null, grammar: "now")));
+        Assert.NotEqual(before, now);
+        Assert.Equal(now, Forms(Ok(Run(text, baseline: "base", grammar: "now"))));
+        var both = Forms(Ok(Run($"vs.{text} and {text}", baseline: "base", grammar: "now")));
+        Assert.Equal(before.Intersect(now, StringComparer.Ordinal).Order(StringComparer.Ordinal), both);
+    }
+
+    [Fact]
+    public void AVsTermWithoutVsIsRefusedAndNamesTheFlag()
+    {
+        var outcome = Run($"vs.only-via(msa:{Guid("ma")})", baseline: null);
+        Assert.Equal(RefusalCodes.QueryCorpusInvalid, outcome.Refusal!.Code);
+        Assert.Contains("--vs", outcome.Refusal.Message);
+        Assert.Equal(RefusalCodes.QueryCorpusInvalid, Run("vs.readings = 1", baseline: null).Refusal!.Code);
+    }
+
+    [Fact]
+    public void AnyScalarColumnGroupsAndAColumnThatIsNoScalarIsRefusedNamingTheScalarOnes()
+    {
+        var groups = Ok(Run(null, groupBy: "readings", baseline: null)).Groups!;
+        Assert.Equal(["readings"], groups.Columns);
+        Assert.Contains(groups.Groups, group => group.Key == "2");
+        var refused = Run(null, groupBy: "morphs", baseline: null);
+        Assert.Equal(RefusalCodes.QueryCorpusInvalid, refused.Refusal!.Code);
+        Assert.Contains("readings", refused.Refusal.Message);
+        Assert.Contains("parse.state", refused.Refusal.Message);
     }
 
     [Fact]
@@ -165,10 +203,25 @@ public sealed class BaselineCompareQueryTests : IDisposable
     }
 
     [Fact]
+    public void AVsRowCarriesTheExactKeysTheLanesPortAgainst()
+    {
+        var response = Ok(Run("form = more"));
+        var json = System.Text.Json.JsonSerializer.SerializeToNode(response, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!;
+        var row = json["rows"]![0]!.AsObject();
+        Assert.Equal(["form", "tokens", "parseState", "readings", "signature", "vs"], row.Select(property => property.Key).Where(key => row[key] is not null));
+        Assert.Equal(["parseState", "readings", "signature", "change"], row["vs"]!.AsObject().Select(property => property.Key));
+        Assert.Contains(" | ", row["signature"]!.GetValue<string>());
+        Assert.NotEqual(row["signature"]!.GetValue<string>(), row["vs"]!["signature"]!.GetValue<string>());
+    }
+
+    [Fact]
     public void ARowOfAJsonQueryNamesTheChange()
     {
         var json = System.Text.Json.JsonSerializer.Serialize(Ok(Run("change = lost")), new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
-        Assert.Contains("\"baseline\":{\"parseState\":\"parsed\",\"readings\":1,\"change\":\"lost\"}", json);
+        Assert.Contains("\"vs\":{\"parseState\":\"parsed\",\"readings\":1,\"signature\":", json);
+        Assert.Contains(",\"change\":\"lost\"}", json);
+        Assert.DoesNotContain("\"baseline\":{", json);
+        Assert.DoesNotContain("signatures", json);
         Assert.Contains("\"baselineInfo\"", json);
     }
 
@@ -187,7 +240,7 @@ public sealed class BaselineCompareQueryTests : IDisposable
         Assert.Equal(RefusalCodes.QueryReadingsNeedsGrammar, Run("change = lost", grammar: null).Refusal!.Code);
         var columns = Run("change = lost", baseline: null);
         Assert.Equal(RefusalCodes.QueryCorpusInvalid, columns.Refusal!.Code);
-        Assert.Contains("--baseline-grammar", columns.Refusal.Message);
+        Assert.Contains("--vs", columns.Refusal.Message);
         Assert.Equal(RefusalCodes.QueryCorpusInvalid, Run(null, groupBy: "change", baseline: null).Refusal!.Code);
     }
 

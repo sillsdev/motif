@@ -6,7 +6,7 @@ using SIL.Motif.Contract.Responses;
 namespace SIL.Motif.Contract.Query.Corpus;
 
 /// <summary>
-/// Reads a Guide block's <c>run</c> line of the form <c>motif query corpus forms --corpus ... forms where '...' [--group-by ...] --grammar ...</c>
+/// Reads a Guide block's <c>run</c> line of the form <c>motif query corpus forms --corpus ... forms where '...' [--group-by ...] --at ...</c>
 /// into the request the read-only evaluator runs. A line that would write (<c>--write-words</c>) or whose answer a block cannot show is refused here, before anything runs.
 /// Relative paths in the line are resolved by <see cref="Resolve"/> against the project's folder.
 /// </summary>
@@ -18,11 +18,11 @@ public static class CorpusRunLine
     private static readonly HashSet<string> Switches = new(StringComparer.Ordinal) { "fold-case", "split-hyphens", "thorough", "adjacent", "json" };
 
     private static readonly string[] ValueFlags =
-        ["corpus", "where", "grammar", "segments", "limit", "segment-test", "group-by", "sum", "sample", "seed", "twin", "baseline-grammar", "project"];
+        ["corpus", "where", "at", "vs", "segments", "limit", "segment-test", "group-by", "sum", "sample", "seed", "twin", "project"];
 
     private static readonly string[] WriteFlags = ["write-words", "with-counts", "force", "out"];
 
-    private static readonly string[] NotShownFlags = ["query-json", "what-if-retire", "what-if-draft", "count-by", "by-morph", "approved"];
+    private static readonly string[] NotShownFlags = ["query-json", "count-by", "by-morph", "approved"];
 
     /// <summary>Whether the tokens after <c>motif query</c> start a corpus line.</summary>
     public static bool IsCorpusLine(IReadOnlyList<string> arguments) => arguments is ["corpus", "forms", ..];
@@ -49,7 +49,7 @@ public static class CorpusRunLine
             if (NotShownFlags.Contains(name))
             {
                 refusal = new Refusal(RefusalCodes.GuideQueryRunInvalid, FailureReason.InvalidArgument,
-                    $"A Guide block does not show the answer of --{name} yet; use a where, --group-by, --twin or --baseline-grammar.", Facts(name));
+                    $"A Guide block does not show the answer of --{name} yet; use a where, --group-by, --twin or --vs.", Facts(name));
                 return false;
             }
             if (Switches.Contains(name)) { flags[name] = "true"; continue; }
@@ -85,6 +85,12 @@ public static class CorpusRunLine
             refusal = Invalid("Give the where once: after forms, or as --where.", "where");
             return false;
         }
+        foreach (var stateFlag in new[] { "at", "vs" })
+            if (flags.TryGetValue(stateFlag, out var stateText) && (stateText.StartsWith("draft:", StringComparison.Ordinal) || stateText.StartsWith("retire:", StringComparison.Ordinal)))
+            {
+                refusal = Invalid($"A Guide block reads a shared state; --{stateFlag} {stateText} reads a Draft or a retirement that only the project holds.", stateFlag);
+                return false;
+            }
         if (!TryNumber(flags, "limit", out var limit, out refusal) || !TryNumber(flags, "sample", out var sample, out refusal)) return false;
         long? seed = null;
         if (flags.TryGetValue("seed", out var rawSeed))
@@ -96,10 +102,11 @@ public static class CorpusRunLine
             }
             seed = parsedSeed;
         }
-        request = new CorpusFormsRequest(string.Join("\n", corpora), where, null, flags.GetValueOrDefault("grammar"), flags.GetValueOrDefault("segments"),
+        request = new CorpusFormsRequest(string.Join("\n", corpora), where, null, null, flags.GetValueOrDefault("segments"),
             flags.ContainsKey("fold-case"), flags.ContainsKey("split-hyphens"), limit, flags.GetValueOrDefault("segment-test"), flags.GetValueOrDefault("project"),
             flags.GetValueOrDefault("group-by"), null, flags.ContainsKey("thorough"), flags.GetValueOrDefault("sum"), sample, seed, null, false, false, null,
-            flags.ContainsKey("adjacent"), false, twins.Count == 0 ? null : twins, flags.GetValueOrDefault("baseline-grammar"));
+            flags.ContainsKey("adjacent"), false, twins.Count == 0 ? null : twins, null, null, false, null, null,
+            flags.GetValueOrDefault("at"), flags.GetValueOrDefault("vs"));
         refusal = null;
         return true;
     }
@@ -115,6 +122,7 @@ public static class CorpusRunLine
         {
             CorpusPath = string.Join("\n", sources), GrammarPath = One(request.GrammarPath), SegmentsPath = One(request.SegmentsPath),
             ProjectPath = One(request.ProjectPath), BaselineGrammarPath = One(request.BaselineGrammarPath), Approved = One(request.Approved),
+            At = QueryState.MapFile(request.At, path => One(path)!), Vs = QueryState.MapFile(request.Vs, path => One(path)!),
         };
     }
 
@@ -134,7 +142,8 @@ public static class CorpusRunLine
         named.Add(("grammar", request.GrammarPath));
         named.Add(("segments", request.SegmentsPath));
         named.Add(("project", request.ProjectPath));
-        named.Add(("baseline-grammar", request.BaselineGrammarPath));
+        named.Add(("at", QueryState.FilePathOf(request.At)));
+        named.Add(("vs", QueryState.FilePathOf(request.Vs)));
         foreach (var (flag, path) in named)
         {
             if (string.IsNullOrWhiteSpace(path)) continue;

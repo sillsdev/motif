@@ -151,7 +151,7 @@ public sealed class WordformsQueryTests(PristineProjectFixture pristine) : IDisp
     [Fact]
     public void ARunLineOverWordformsParsesAndAnUnknownSpellingStatusColumnIsRefused()
     {
-        Assert.True(QueryRunLine.TryParse("motif query wordforms --as-of baseline --where spelling-status=incorrect", out var record, out var refusal),
+        Assert.True(QueryRunLine.TryParse("motif query wordforms --at baseline --where spelling-status=incorrect", out var record, out var refusal),
             refusal?.Message);
         Assert.Equal(QuerySources.Wordforms, record!.From);
         using var fixture = new TrialsTests.ProjectFixture(_root);

@@ -15,7 +15,7 @@ types); that is where the next rule comes from.
 
 - Affix candidates ranked by distinct stems: `motif query --corpus <words.tsv> pairs --differ suffix` (or `prefix`); MCP `motif_query_pairs` (full).
 - Unparsed words by shape and token mass: `motif query --corpus <words.tsv> forms where 'parse.state = none'
-  --group-by shape --sum tokens --grammar <p>.fwdata --project <p>.fwdata`; MCP `motif_query_corpus_forms` (default).
+  --group-by shape --sum tokens --at file:<p>.fwdata --project <p>.fwdata`; MCP `motif_query_corpus_forms` (default).
 - Recurring partials, paradigm tables, alternation candidates from near-pairs (stem plus affix expected,
   surface differs by one edit at the boundary): [question-command-table.md](question-command-table.md).
 

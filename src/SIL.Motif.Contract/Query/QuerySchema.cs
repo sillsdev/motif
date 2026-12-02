@@ -129,7 +129,7 @@ public static class QuerySchema
                 ["required"] = new JsonArray("field"),
                 ["properties"] = new JsonObject
                 {
-                    ["field"] = new JsonObject { ["type"] = "string", ["description"] = "A column, optionally prefixed baseline. or proposal." },
+                    ["field"] = new JsonObject { ["type"] = "string", ["description"] = "A column, optionally prefixed vs. to read the vs state." },
                     ["dir"] = new JsonObject { ["enum"] = new JsonArray("asc", "desc"), ["default"] = "asc" },
                 },
             };
@@ -182,7 +182,7 @@ public static class QuerySchema
             ["properties"] = new JsonObject
             {
                 ["field"] = new JsonObject { ["type"] = "string", ["description"] = "A column of the source." },
-                ["op"] = new JsonObject { ["enum"] = ops, ["description"] = "regex is anchored at both ends; contains searches anywhere; both are NonBacktracking and at most 256 characters." },
+                ["op"] = new JsonObject { ["enum"] = ops, ["description"] = "regex is anchored at both ends; contains searches anywhere; both are NonBacktracking and at most 4096 characters." },
                 ["value"] = new JsonObject { ["description"] = "A string, an integer (lt, gt), a list of strings (in, nin, has) or a boolean (exists, default true)." },
             },
             ["allOf"] = new JsonArray(
@@ -203,7 +203,7 @@ public static class QuerySchema
                 Wrapper("env", new JsonObject { ["type"] = "string", ["description"] = "target / left _ right: the target pattern must occur between the left and right patterns, either of which may be empty. Each part uses the phon pattern syntax. The match spans the target. " + PatternSyntax }),
                 Wrapper("realizes", new JsonObject
                 {
-                    ["description"] = "A morpheme in any of its surface forms. The tier says where the forms come from: attested reads the stored analyses; possible and generated are named and refused until they are built. The forms compile to a search over surface text, may over-match, and a negation over a set that is not complete is refused. Runs over a corpus with --grammar.",
+                    ["description"] = "A morpheme in any of its surface forms. The tier says where the forms come from: attested reads the stored analyses; possible and generated are named and refused until they are built. The forms compile to a search over surface text, may over-match, and a negation over a set that is not complete is refused. Runs over a corpus with --at.",
                     ["type"] = "object",
                     ["additionalProperties"] = false,
                     ["required"] = new JsonArray("morpheme", "tier"),
@@ -215,7 +215,7 @@ public static class QuerySchema
                 }),
                 Wrapper("only-via", new JsonObject
                 {
-                    ["description"] = "Words whose every reading uses the morpheme: exactly one of entry, msa or form, a guid. entry needs --project (an analysis belongs to one entry); msa and form read the batch ids. Runs over a corpus with --grammar; an estimate to confirm with a Trial.",
+                    ["description"] = "Words whose every reading uses the morpheme: exactly one of entry, msa or form, a guid. entry needs --project (an analysis belongs to one entry); msa and form read the batch ids. Runs over a corpus with --at; an estimate to confirm with a Trial.",
                     ["type"] = "object",
                     ["minProperties"] = 1,
                     ["maxProperties"] = 1,
@@ -248,7 +248,7 @@ public static class QuerySchema
     public const string MorphItemSyntax =
         "an item is entry:ID, msa:ID or form:ID (a guid; a bare guid is an analysis or form id), root:FORM, pfx:FORM or sfx:FORM (a form in the project's lexicon, named as realizes names it; needs --project), " +
         "text:SURFACE (the morph's own surface text), root.class:CATEGORY (a stem whose analysis's part of speech, or a category above it, has that name or abbreviation, ignoring case; a stem with no category matches none; needs --project), or a class token such as CAUS or RECP, which matches a morph whose entry gloss, class (stem, derivational, inflectional, affix) or inflection type equals it, ignoring case (needs --project). " +
-        "Runs over a corpus with --grammar.";
+        "Runs over a corpus with --at.";
 
     /// <summary>The pattern language of <c>phon</c> and <c>env</c>, as PanGloss's match op reads it.</summary>
     public const string PatternSyntax =

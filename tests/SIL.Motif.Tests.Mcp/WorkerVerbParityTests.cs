@@ -92,15 +92,15 @@ public sealed class WorkerVerbParityTests : IDisposable
     }
 
     [Fact]
-    public async Task QueryCorpusFormsNamesTheWhatIfDraftAndTheFileFlagsAsArguments()
+    public async Task QueryCorpusFormsNamesTheStateAndTheFileFlagsAsArguments()
     {
         var tool = AgentTools.All.Single(candidate => candidate.Name == "motif_query_corpus_forms");
-        Assert.Superset(new HashSet<string> { "what_if_draft", "out", "write_words", "force", "what_if_retire", "twin", "baseline_grammar" },
+        Assert.Superset(new HashSet<string> { "at", "vs", "out", "write_words", "force", "twin" },
             tool.ArgumentNames.ToHashSet());
         var corpus = Write("words.tsv", Words);
-        var cli = Cli("query", "--corpus", corpus, "forms", "--project", _project, "--what-if-draft", "no-such-draft");
+        var cli = Cli("query", "--corpus", corpus, "forms", "--project", _project, "--at", "draft:no-such-draft");
         SameAnswer(cli, await Mcp(_root, _project, "motif_query_corpus_forms",
-            new JsonObject { ["corpus"] = corpus, ["what_if_draft"] = "no-such-draft" }));
+            new JsonObject { ["corpus"] = corpus, ["at"] = "draft:no-such-draft" }));
     }
 
     [Fact]

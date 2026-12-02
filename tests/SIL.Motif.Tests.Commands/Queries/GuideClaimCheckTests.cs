@@ -82,7 +82,7 @@ public sealed class GuideClaimCheckTests : IDisposable
         }
     }
 
-    private const string WordsLine = "motif query corpus forms --corpus words.tsv --grammar grammar.json --project p.fwdata forms where 'form ~ \"(?<stem>.+)s$\"'";
+    private const string WordsLine = "motif query corpus forms --corpus words.tsv --at file:grammar.json --project p.fwdata forms where 'form ~ \"(?<stem>.+)s$\"'";
 
     private static GdrClaimSource Source(string expect, string[]? never = null, string[]? examples = null, string[]? exceptions = null, int support = 1,
         string wordsLine = WordsLine)
@@ -118,7 +118,7 @@ public sealed class GuideClaimCheckTests : IDisposable
         {
             seen?.Add(request);
             if (failOutside && request.CorpusPath?.EndsWith("outside.tsv", StringComparison.Ordinal) == true) throw new InvalidOperationException("boom");
-            var outcome = CorpusQueryCommand.Forms(atGrammar is null ? request : request with { GrammarPath = Path.Combine(_folder, "grammar.json") }, null, token, builder, cache, catalog: Catalog());
+            var outcome = CorpusQueryCommand.Forms(request, null, token, builder, cache, catalog: Catalog());
             if (incompleteSmallParse && request.Limit == 500 && request.Where?.StartsWith("not (", StringComparison.Ordinal) == true && outcome.Refusal is not null)
                 return CommandOutcome<CorpusFormsResponse>.Refused(MorphSeqRefusals.NegationIncomplete(new ReadingsReport(false, 1, 1, 0, 0, 0, 0, "project", null)).Refusal);
             return incompleteSmallParse && request.Limit == 500 && outcome.Value is { ReadingsInfo: { } info } response
@@ -282,7 +282,7 @@ public sealed class GuideClaimCheckTests : IDisposable
         var noun1 = "காடுவ";
         var noun2 = "நாடுய";
         var verb = "ஓடுவ";
-        var tamilLine = "motif query corpus forms --corpus words.tsv --grammar grammar.json --project p.fwdata forms where 'form ~ \"ு[யவ]$\"'";
+        var tamilLine = "motif query corpus forms --corpus words.tsv --at file:grammar.json --project p.fwdata forms where 'form ~ \"ு[யவ]$\"'";
         var recording = string.Join("\n",
             Line(noun1, [Root(noun1[..^2]), Pl(noun1[^2..])]),
             Line(noun2, [Root(noun2[..^2]), Pl(noun2[^2..])]),
@@ -391,10 +391,11 @@ public sealed class GuideClaimCheckTests : IDisposable
     {
         var seen = new List<CorpusFormsRequest>();
         var at = Path.Combine(_folder, "stored-baseline.fwdata");
+        File.WriteAllText(at, "grammar");
         var (runs, _) = Check(Source("morph(PL)", exceptions: ["gas", "bus"]), atGrammar: at, seen: seen);
         Assert.Equal(GdrQueryBlockStatus.Ok, Assert.Single(runs).Status);
         Assert.NotEmpty(seen);
-        Assert.All(seen, request => Assert.Equal(at, request.GrammarPath));
+        Assert.All(seen, request => Assert.Equal("file:" + at, request.At));
         Assert.All(seen, request => Assert.Equal(at, request.ProjectPath));
     }
 
@@ -403,6 +404,6 @@ public sealed class GuideClaimCheckTests : IDisposable
     {
         var seen = new List<CorpusFormsRequest>();
         Check(Source("morph(PL)", exceptions: ["gas", "bus"]), seen: seen);
-        Assert.All(seen, request => Assert.EndsWith("grammar.json", request.GrammarPath, StringComparison.Ordinal));
+        Assert.All(seen, request => Assert.EndsWith("grammar.json", request.At, StringComparison.Ordinal));
     }
 }

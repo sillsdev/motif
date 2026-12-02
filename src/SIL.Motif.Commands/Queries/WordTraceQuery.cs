@@ -89,6 +89,7 @@ public static class WordTraceQuery
         WordTraceRequest request, string? parserPath, CancellationToken cancellationToken,
         Action<AssessmentProgress>? onProgress, bool warm)
     {
+        if (request.AtRefusal is { } atRefusal) return CommandOutcome<WordTraceResponse>.Refused(atRefusal);
         ResolvedWorkLimit limit;
         try
         {

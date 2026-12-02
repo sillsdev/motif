@@ -1,7 +1,9 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Requests;
+using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Worker.Store;
@@ -63,6 +65,17 @@ public static class HypothesisCommands
             var ledger = new HypothesisRepository(database);
             if (ledger.Get(request.HypothesisId) is not { } hypothesis) return NotFound<HypothesisResponse>(request.HypothesisId);
             var result = request.Result;
+            FormsQueryResponse? scored = null;
+            if (result.Query is not null || result.Saved is not null)
+            {
+                var run = Score(request, result);
+                if (!run.Succeeded) return CommandOutcome<HypothesisResponse>.Refused(run.Refusal!);
+                scored = run.Value!;
+                var derived = Derive(scored, result);
+                if (derived is null)
+                    return Done(ledger, hypothesis.HypothesisId, scored, recorded: false);
+                result = derived;
+            }
             var verdict = result.Verdict?.Trim().ToUpperInvariant();
             var controls = result.Controls ?? new Dictionary<string, int>();
             if (verdict is null || !HypothesisVerdicts.All.Contains(verdict))
@@ -87,8 +100,48 @@ public static class HypothesisCommands
                     $"{result.TrialAttestedLosses}.");
             ledger.AddTest(hypothesis.HypothesisId, verdict, result.Predicted, result.RuleHits, controls, margin,
                 result.TrialAttestedLosses, result.TrialNewReadings, result.TrialWorkSteps, Clean(result.Command));
-            return Done(ledger, hypothesis.HypothesisId);
+            return Done(ledger, hypothesis.HypothesisId, scored, recorded: scored is null ? null : true);
         });
+    }
+
+    // The document's query runs as a query does; only the document may carry the scorer members.
+    private static CommandOutcome<FormsQueryResponse> Score(RecordHypothesisTestRequest request, HypothesisTestResult result)
+    {
+        QueryRecord record;
+        try
+        {
+            if (result.Query is not null)
+            {
+                if (!QueryDocument.TryParse(result.Query, scorers: true, out var document, out var refusal))
+                    return CommandOutcome<FormsQueryResponse>.Refused(refusal);
+                record = document.ToRecord();
+                if (result.Saved is not null)
+                    return CommandOutcome<FormsQueryResponse>.Refused(new Refusal(RefusalCodes.QueryDocumentInvalid, FailureReason.InvalidArgument,
+                        "Give query or saved, not both: a saved measure supplies its own from, where and group."));
+            }
+            else if (!SavedQueries.TryGet(result.Saved!, out var shipped))
+                return CommandOutcome<FormsQueryResponse>.Refused(new Refusal(RefusalCodes.GuideQueryRunInvalid, FailureReason.InvalidArgument,
+                    "No saved query has that id.", new Dictionary<string, string>(StringComparer.Ordinal) { ["id"] = result.Saved! }));
+            else record = shipped;
+        }
+        catch (QueryRefusalException refused)
+        {
+            return CommandOutcome<FormsQueryResponse>.Refused(refused.Refusal);
+        }
+        return FormsQueryCommand.Run(new FormsQueryRequest(request.FwDataPath, request.ProductVersion, record));
+    }
+
+    // A control score gives the counts and verdict a test records; without one the query only measures.
+    private static HypothesisTestResult? Derive(FormsQueryResponse scored, HypothesisTestResult document)
+    {
+        var control = scored.Result.Scores?.FirstOrDefault(score => score.Scorer == "control");
+        if (control?.Controls is null) return null;
+        return document with
+        {
+            Verdict = control.Verdict!, Predicted = (int)control.Counts["predicted"], RuleHits = (int)control.Counts["rule_hits"],
+            Controls = control.Controls.ToDictionary(pair => pair.Key, pair => (int)pair.Value), Margin = (int)control.Counts["margin"],
+            Query = null, Saved = null,
+        };
     }
 
     /// <summary>
@@ -406,13 +459,15 @@ public static class HypothesisCommands
         return parts.Count == 0 ? "" : " (" + string.Join("; ", parts) + ")";
     }
 
-    private static CommandOutcome<HypothesisResponse> Done(HypothesisRepository ledger, string id)
+    private static CommandOutcome<HypothesisResponse> Done(HypothesisRepository ledger, string id, FormsQueryResponse? scored = null,
+        bool? recorded = null)
     {
         var h = ledger.Get(id)!;
         var neighbours = ledger.Neighbours(h.ChangeText, h.Environment, h.HostClass, h.Slot)
             .Where(o => !string.Equals(o.HypothesisId, h.HypothesisId, StringComparison.OrdinalIgnoreCase))
             .Select(o => Brief(ledger, o)).ToList();
-        return CommandOutcome<HypothesisResponse>.Success(new HypothesisResponse(Item(ledger, h), neighbours));
+        return CommandOutcome<HypothesisResponse>.Success(new HypothesisResponse(Item(ledger, h), neighbours,
+            scored?.Result, scored?.NotMeasured, recorded));
     }
 
     private static HypothesisNeighbour Brief(HypothesisRepository ledger, HypothesisRecord h) =>

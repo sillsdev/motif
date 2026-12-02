@@ -17,6 +17,14 @@ The Grammar Design Records list is now the Grammar Guide, and its commands are r
 - Record ids stay `GDR-n`, and the Motif store keeps its existing hypothesis columns; nothing is migrated.
 - `MOTIF_DEVELOPER_COMMANDS=1` no longer opens the Autonomous commands, which now refuse with `command.autonomous-required`. Set `MOTIF_AUTONOMOUS=1` or pass the global `--autonomous` flag instead; there is no alias. Moved commands: `discard-draft`, `discard-empty-drafts`, `reopen`, `duplicate`, `split`, `defer`, `reject`, `supersede`, `promote-gloss`, `preflight`, `add-delete-lexeme-form`, `project create`, `guide list` and `guide check`. They are never MCP tools. The same switch also makes `apply` an Autonomous-mode Apply, which needs a green Gate and `--message`; `motif help autonomous` explains it.
 
+Grammar states have one name. Update scripts, agent prompts and MCP profiles; the old flags are refused with `query.invalid` or `query.state-invalid`, naming the new form.
+
+- `query forms --as-of X` is `--at X`, `--sides both` is `--vs baseline`, and `--trial X` is `--at trial:X`. A morph position (`--at 2`, `--at final`) is refused with `query.state-invalid`. A Proposal with no current Trial copy is read from a scratch build, and the answer says `scratch`. The `pending` side and its reasons are gone; the `sides` version is 2. The refusal `query.as-of-unavailable` is `query.state-unavailable`.
+- `query corpus forms` takes `--at` and `--vs` in place of `--grammar` (`--at file:<fwdata>`), `--baseline-grammar` (`--vs`), `--what-if-draft` (`--at draft:<name>`) and `--what-if-retire` (`--at retire:<ids>`). Its answer carries `states`.
+- `trace` and `proposal why-lost` take `--at` in place of `--proposal`.
+- The scorer flags of `query stems` (`--change`, `--score`, `--wordset` and the rest), `query evidence` and `query saved` are members (`query`, `saved`) of the `hypothesis test --file` document.
+- MCP `motif_query` drops `saved`, `trial_id`, `change`, `score`, `exceptions`, `unit`, `members`, `context` and `evidence`, and renames `as_of` and `sides` to `at` and `vs`; `motif_trace` and `motif_why_lost` take `at` in place of `proposal`; `motif_query_corpus_forms` takes `at` and `vs` in place of `grammar`, `baseline_grammar`, `what_if_draft` and `what_if_retire`.
+
 ## Removed: Advanced AI mode and the AI Handoff
 
 There is no Advanced AI mode and no AI Handoff. They are removed with no aliases ([ADR 0038](../adr/0038-advanced-ai-mode-and-the-ai-handoff-are-retired.md)). Update scripts, agent prompts and notes.
@@ -32,9 +40,9 @@ There is no Advanced AI mode and no AI Handoff. They are removed with no aliases
 
 ## Corpus queries
 
-- `motif query corpus forms` searches a word list, weights file or folder of text, with no Trial or parse. With `--grammar` it parses the corpus once into a cached parse index and answers questions about readings. It finds morphs and morph sequences (`morph()`, `seq()`), groups and counts forms (`--group-by cause|parse.state|readings|shape`, `--sum tokens`, `--count-by morph-seq`), draws seeded samples and writes word files (`--sample`, `--seed`, `--write-words`), estimates what retiring a morph would lose (`--what-if-retire`), finds paradigm gaps (`--twin`), compares two grammars word by word (`--baseline-grammar`) and compares approved readings with the grammar's (`--approved`). See [corpus queries](../corpus-queries.md).
+- `motif query corpus forms` searches a word list, weights file or folder of text, with no Trial or parse. With `--at` it parses the corpus once into a cached parse index and answers questions about readings. It finds morphs and morph sequences (`morph()`, `seq()`), groups and counts forms (`--group-by cause|parse.state|readings|shape`, `--sum tokens`, `--count-by morph-seq`), draws seeded samples and writes word files (`--sample`, `--seed`, `--write-words`), estimates what retiring a morph would lose (`--at retire:<ids>`), finds paradigm gaps (`--twin`), compares two grammars word by word (`--vs`) and compares approved readings with the grammar's (`--approved`). See [corpus queries](../corpus-queries.md).
 
-- `motif query corpus forms --what-if-draft <draftName|proposalId> --project <fwdata>` reports, over the whole stored corpus parse and with no Trial, the words whose only route runs through the objects a Draft changes: exact for retiring an entry, analysis or allomorph, `may-lose` (never `lost`) for a class reparent, an analysis retarget (category, stem class) and slot removal, refused per operation as `query.what-if-draft-operation-needs-trial` for derivational retargets, and every other operation kind refused as `query.what-if-draft-operation-needs-trial`. `--out <file>` writes every affected word.
+- `motif query corpus forms --at draft:<draftName|proposalId> --project <fwdata>` reports, over the whole stored corpus parse and with no Trial, the words whose only route runs through the objects a Draft changes: exact for retiring an entry, analysis or allomorph, `may-lose` (never `lost`) for a class reparent, an analysis retarget (category, stem class) and slot removal, refused per operation as `query.what-if-draft-operation-needs-trial` for derivational retargets, and every other operation kind refused as `query.what-if-draft-operation-needs-trial`. `--out <file>` writes every affected word.
 
 ## Grammar Guide
 

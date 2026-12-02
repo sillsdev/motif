@@ -175,7 +175,7 @@ internal static class PhonMatchers
             TryWordSessions.TokenText(baseline.Token), baseline.FwDataPath, ParserExecutableIdentity.ReadVersion(executable))));
     }
 
-    /// <summary>A grammar file named on the command line, such as <c>--grammar</c>; the state token is the file's digest so an edit restarts the session.</summary>
+    /// <summary>A grammar file named on the command line, such as <c>--at file:</c>; the state token is the file's digest so an edit restarts the session.</summary>
     internal static CommandOutcome<IPhonMatcher> ForGrammar(string grammarPath, string? parserPath)
     {
         var executable = parserPath ?? PanGlossExecutable.TryLocate();

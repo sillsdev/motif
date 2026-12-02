@@ -117,6 +117,39 @@ public sealed class MorphSeqQueryTests : IDisposable
             entryOfForm: item => item.Value == "fany" ? Entries[0] : item.Value == "ish" ? Entries[1] : null);
     }
 
+    private sealed class ByGrammar(string baseRecording, string nowRecording) : IRealizesIndexBuilder
+    {
+        public string Identity { get; } = "seq-by-grammar".PadRight(16, '0');
+
+        public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken)
+        {
+            var path = Path.Combine(Directory.CreateTempSubdirectory("recorded-seq").FullName, "analyses.jsonl");
+            File.WriteAllText(path, File.ReadAllText(grammarPath) == "base" ? baseRecording : nowRecording);
+            return path;
+        }
+    }
+
+    [Fact]
+    public void AVsSeqAsksTheVsGrammarsOwnParseAndNotTheAtGrammars()
+    {
+        var before = Path.Combine(_folder, "before.json");
+        var now = Path.Combine(_folder, "now.json");
+        File.WriteAllText(before, "base");
+        File.WriteAllText(now, "now");
+        // The --at grammar gives "ishfany" no reading, so the chain CAUS then root exists only under --vs.
+        var nowRecording = Recording(false).Replace(Line("ishfany", false, [M(Caus, "ish"), M(Root, "fany")]), Line("ishfany", false));
+        Assert.NotEqual(Recording(false), nowRecording);
+        var builder = new ByGrammar(Recording(false), nowRecording);
+        CommandOutcome<CorpusFormsResponse> Forms(string where, string? vs) => CorpusQueryCommand.Forms(
+            new CorpusFormsRequest(Corpus(), where, null, now, ProjectPath: "p.fwdata", BaselineGrammarPath: vs), null, default, builder,
+            Path.Combine(_folder, "cache-vs"), catalog: Catalog(), entryOfForm: item => item.Value == "fany" ? Entries[0] : item.Value == "ish" ? Entries[1] : null);
+        var chain = $"seq(msa:{Caus}, msa:{Root})";
+        Assert.Empty(Matched(Forms(chain, null)));
+        Assert.Equal(["ishfany"], Matched(Forms("vs." + chain, before)));
+        Assert.Empty(Matched(Forms(chain, before)));
+        Assert.Equal(["ishfany"], Matched(Forms($"vs.{chain} and change = lost", before)));
+    }
+
     private static string[] Matched(CommandOutcome<CorpusFormsResponse> outcome) => outcome.Refusal is null
         ? [.. outcome.Value!.Rows.Select(row => row.Form).Order(StringComparer.Ordinal)]
         : throw new Xunit.Sdk.XunitException(outcome.Refusal.Code + ": " + outcome.Refusal.Message);

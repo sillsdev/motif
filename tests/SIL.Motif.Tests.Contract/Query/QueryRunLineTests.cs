@@ -13,7 +13,7 @@ public sealed class QueryRunLineTests
             "motif query forms --where kind=variant --group variant-type --examples 1000", out var record, out var refusal), refusal?.Message);
         Assert.Equal([new QueryCondition("kind", "is", "variant")], record.Where);
         Assert.Equal(["variant-type"], record.Group);
-        Assert.Equal((null, 1000), (record.AsOf, record.Examples));
+        Assert.Equal((null, 1000), (record.At, record.Examples));
     }
 
     [Fact]
@@ -44,39 +44,64 @@ public sealed class QueryRunLineTests
     }
 
     [Fact]
-    public void SavedQueriesAndEvidenceParse()
+    public void SavedQueriesAndEvidenceAreRefusedNamingTheHypothesisDocument()
     {
-        Assert.True(QueryRunLine.TryParse("motif query saved P-msa-no-category --examples 2", out var saved, out _));
-        Assert.Equal(2, saved.Examples);
-        Assert.True(QueryRunLine.TryParse("motif query evidence forms --where kind=alternate", out var evidence, out _));
-        Assert.True(evidence.Evidence);
-        Assert.False(QueryRunLine.TryParse("motif query saved P-nope", out _, out var refusal));
-        Assert.Equal("guide-query.run-invalid", refusal.Code);
+        Assert.False(QueryRunLine.TryParse("motif query saved P-msa-no-category --examples 2", out _, out var saved));
+        Assert.Equal("query.invalid", saved.Code);
+        Assert.Contains("hypothesis test", saved.Facts["next"]);
+        Assert.False(QueryRunLine.TryParse("motif query evidence forms --where kind=alternate", out _, out var evidence));
+        Assert.Equal("query.invalid", evidence.Code);
+    }
+
+    [Theory]
+    [InlineData("--change", "d_r")]
+    [InlineData("--score", "tolerance")]
+    [InlineData("--wordset", "union")]
+    [InlineData("--members", "ids.txt")]
+    public void AScorerFlagIsRefusedNamingTheHypothesisDocument(string flag, string value)
+    {
+        Assert.False(QueryRunLine.TryParse($"motif query stems {flag} {value}", out _, out var refusal));
+        Assert.Equal("query.invalid", refusal.Code);
+        Assert.Contains("hypothesis test", refusal.Facts["next"]);
     }
 
     [Fact]
-    public void AsOfIsReadFromQueryAndGroupLines()
+    public void AtIsReadFromQueryAndGroupLines()
     {
-        Assert.True(QueryRunLine.TryParseRun("motif query forms --as-of 42", out var query, out _));
-        Assert.Equal("42", query.AsOf);
+        Assert.True(QueryRunLine.TryParseRun("motif query forms --at baseline", out var query, out _));
+        Assert.Equal("baseline", query.At);
         Assert.True(QueryRunLine.TryParseRun("motif group suffix --ending an --as-of baseline --parse-state fitting --limit 5 --cursor cDI", out var group, out _));
         Assert.Equal(("suffix", "an", "fitting", 5, "cDI", "baseline"),
-            (group.Group!.Kind, group.Group.Ending, group.Group.ParseState, group.Group.Limit, group.Group.Cursor, group.AsOf));
+            (group.Group!.Kind, group.Group.Ending, group.Group.ParseState, group.Group.Limit, group.Group.Cursor, group.At));
+    }
+
+    [Theory]
+    [InlineData("2")]
+    [InlineData("final")]
+    [InlineData("initial")]
+    public void AMorphPositionIsRefusedAsAGrammarState(string position)
+    {
+        Assert.False(QueryRunLine.TryParseQueryArguments(["forms", "--project", "p", "--at", position], out _, out var refusal));
+        Assert.Equal("query.state-invalid", refusal.Code);
+        Assert.Contains("morph position", refusal.Message);
+    }
+
+    [Theory]
+    [InlineData("--as-of", "baseline", "--at")]
+    [InlineData("--sides", "both", "--vs")]
+    [InlineData("--trial", "J1", "--at")]
+    public void ARetiredStateFlagIsRefusedNamingTheNewFlag(string flag, string value, string now)
+    {
+        Assert.False(QueryRunLine.TryParseQueryArguments(["forms", "--project", "p", flag, value], out _, out var refusal));
+        Assert.Equal("query.invalid", refusal.Code);
+        Assert.Contains(now, refusal.Facts["next"]);
     }
 
     [Fact]
-    public void AsOfOnAQueryIsAFlagOnlyWhereTheCallerAllowsIt()
+    public void AGuideRunLineParsesAtVsAndSortIntoTheRecord()
     {
-        Assert.False(QueryRunLine.TryParseQueryArguments(["forms", "--project", "p", "--as-of", "1"], false, out _, out _));
-        Assert.True(QueryRunLine.TryParseQueryArguments(["forms", "--project", "p", "--as-of", "1"], true, out var parsed, out _));
-        Assert.Equal("p", parsed.Project);
-    }
-
-    [Fact]
-    public void AGuideRunLineParsesSidesAndSortIntoTheRecord()
-    {
-        Assert.True(QueryRunLine.TryParse("motif query forms --as-of 42 --sides both --sort proposal.form", out var record, out var refusal), refusal?.Message);
-        Assert.Equal(("42", "both", "proposal.form"), (record.AsOf, record.Sides, record.Sort));
+        Assert.True(QueryRunLine.TryParse("motif query forms --at abc --vs baseline --sort vs.form", out var record, out var refusal), refusal?.Message);
+        Assert.Equal(("abc", "baseline", "vs.form"), (record.At, record.Vs, record.Sort));
     }
 
     [Theory]
@@ -111,12 +136,10 @@ public sealed class QueryRunLineTests
     [InlineData("motif query")]
     [InlineData("motif query nothing")]
     [InlineData("motif query forms --project x")]
-    [InlineData("motif query forms --members ids.txt")]
     [InlineData("motif query forms --where")]
     [InlineData("motif query forms --where nonsense")]
     [InlineData("motif query forms --bogus 1")]
     [InlineData("motif query forms --min-count 0")]
-    [InlineData("motif query forms --at final")]
     [InlineData("motif query forms --where 'kind=alternate")]
     public void AMalformedLineIsAnInvalidRunRefusal(string run)
     {
@@ -166,8 +189,8 @@ public sealed class QueryRunLineTests
     public void TryBuildQueryKeepsTheCallersFlagsAndPositionalsAsTheCliSplitThem()
     {
         var flags = new Dictionary<string, string> { ["project"] = "p", ["ids"] = "true" };
-        Assert.True(QueryRunLine.TryBuildQuery(flags, ["forms"], ["forms", "--project", "p", "--ids", "--", "x"], false, out var parsed, out _));
+        Assert.True(QueryRunLine.TryBuildQuery(flags, ["forms"], ["forms", "--project", "p", "--ids", "--", "x"], out var parsed, out _));
         Assert.True(parsed.Record.Ids);
-        Assert.False(QueryRunLine.TryBuildQuery(new Dictionary<string, string>(), [], [], false, out _, out _));
+        Assert.False(QueryRunLine.TryBuildQuery(new Dictionary<string, string>(), [], [], out _, out _));
     }
 }

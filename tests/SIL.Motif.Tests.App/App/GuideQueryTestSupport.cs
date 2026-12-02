@@ -21,9 +21,9 @@ internal static class GuideQueryTestSupport
     internal static FormsQueryResponse Sides(string mode, string baselineStatus, string proposalStatus, string proposalReason,
         params QueryPairedRow[] rows)
     {
-        var states = new List<QuerySideState> { new(QuerySideNames.Baseline, baselineStatus, "baseline", null, null) };
+        var states = new List<QuerySideState> { new(QuerySideNames.Baseline, baselineStatus, "baseline", null, QuerySideNames.LabelExact, null) };
         if (mode != "baseline")
-            states.Add(new QuerySideState(QuerySideNames.Proposal, proposalStatus, "prop-1", null, proposalReason.Length > 0 ? proposalReason : null));
+            states.Add(new QuerySideState(QuerySideNames.Proposal, proposalStatus, "prop-1", null, QuerySideNames.LabelTrialCopy, proposalReason.Length > 0 ? proposalReason : null));
         return Response(new QuerySidesResult(QuerySidesResult.CurrentVersion, mode, states, rows), []);
     }
 

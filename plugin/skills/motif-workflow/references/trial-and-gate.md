@@ -17,4 +17,4 @@
    keep that diagnostic apart from batch evidence.
 6. Measure a word list against the Baseline: `motif assess <p>.fwdata --words work.tsv`. MCP `motif_assess` (default).
 7. Parse gates and corpus counts (MCP `motif_query_corpus_forms`): `motif query --corpus <words.tsv> forms --group-by parse.state --sum tokens
-   --grammar <p>.fwdata --project <p>.fwdata`.
+   --at file:<p>.fwdata --project <p>.fwdata`.

@@ -31,7 +31,7 @@ public sealed record GuideEvidenceTable(IReadOnlyList<string> Columns, IReadOnly
         var groups = GroupColumns(request);
         if (groups is not null) return groups == Cause ? ["cause", "types", "tokens", "benign", "example"] : [.. groups, "types", "tokens"];
         var columns = new List<string> { "form", "tokens", "parse.state", "readings" };
-        if (request.BaselineGrammarPath is not null) columns.AddRange(BaselineSet.Columns);
+        if (request.Vs is not null || request.BaselineGrammarPath is not null) { columns.Add("signature"); columns.AddRange(BaselineSet.Columns); }
         var twins = request.Twin?.Count ?? 0;
         for (var i = 1; i <= twins; i++)
             foreach (var part in TwinSet.ColumnParts) columns.Add((twins == 1 ? "twin" : "twin" + i.ToString(CultureInfo.InvariantCulture)) + "." + part);
@@ -55,7 +55,7 @@ public sealed record GuideEvidenceTable(IReadOnlyList<string> Columns, IReadOnly
             "form" or "tokens" => true,
             "parse.state" => rows.Any(row => row.ParseState is not null),
             "readings" => rows.Any(row => row.Readings is not null),
-            "change" or "base.parse.state" => true,
+            "change" or "vs.parse.state" => true,
             _ => column.StartsWith("twin", StringComparison.Ordinal) && (column.EndsWith(".form", StringComparison.Ordinal) || column.EndsWith(".parse.state", StringComparison.Ordinal)),
         })];
     }
@@ -154,9 +154,11 @@ public sealed record GuideEvidenceTable(IReadOnlyList<string> Columns, IReadOnly
             case "tokens": return Number(row.Tokens);
             case "parse.state": return row.ParseState ?? "";
             case "readings": return row.Readings is { } readings ? Number(readings) : "";
-            case "change": return row.Baseline?.Change ?? "";
-            case "base.parse.state": return row.Baseline?.ParseState ?? "";
-            case "base.readings": return row.Baseline is { } baseline ? Number(baseline.Readings) : "";
+            case "signature": return row.Signature ?? "";
+            case "change": return row.Vs?.Change ?? "";
+            case "vs.signature": return row.Vs?.Signature ?? "";
+            case "vs.parse.state": return row.Vs?.ParseState ?? "";
+            case "vs.readings": return row.Vs is { } vs ? Number(vs.Readings) : "";
         }
         if (!TwinSet.TryColumn(column, out var index, out var part) || row.Twins is not { } twins || index >= twins.Count) return "";
         var twin = twins[index];
