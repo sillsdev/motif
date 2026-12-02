@@ -32,4 +32,7 @@ public sealed record ExpectedEffect(
     /// digest and not in the published effects; only a reader holding the effect in memory sees it.
     /// </summary>
     public JsonElement? Recorded { get; init; }
+
+    /// <summary>The <see cref="Field"/> of an advisory Dry Run warning: shown to the reviewer, never part of the effect digest.</summary>
+    public const string WarningField = "dryRunWarning";
 }

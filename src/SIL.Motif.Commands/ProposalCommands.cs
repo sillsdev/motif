@@ -2037,8 +2037,23 @@ public static partial class ProposalCommands
         ProjectLocator project,
         string proposalJson,
         ManifestDocument manifest,
-        SIL.Motif.Contract.Model.Proposal proposal)
+        SIL.Motif.Contract.Model.Proposal proposal) =>
+        FindCurrentBoundDryRun(database, project, proposalJson, manifest, proposal, out _);
+
+    /// <summary>Whether a stored Dry Run's recorded effect digest no longer equals the digest of its effects.</summary>
+    internal static bool EffectDigestIsStale(SIL.Motif.Model.DryRun.DryRun dryRun) =>
+        !string.Equals(ExpectedEffectSetDigest.Compute(dryRun.ExpectedEffects), dryRun.EffectDigest, StringComparison.Ordinal);
+
+    /// <summary><paramref name="digestStale"/> is set when a stored Dry Run of this anchor was skipped because its effect digest no longer matches its effects.</summary>
+    internal static SIL.Motif.Model.DryRun.DryRun? FindCurrentBoundDryRun(
+        MotifDatabase database,
+        ProjectLocator project,
+        string proposalJson,
+        ManifestDocument manifest,
+        SIL.Motif.Contract.Model.Proposal proposal,
+        out bool digestStale)
     {
+        digestStale = false;
         if (manifest.CurrentIntentDigest is not { } currentIntentDigest || manifest.Anchor is not { } boundAnchor ||
             !string.Equals(IntentDigest.Compute(proposal), currentIntentDigest, StringComparison.Ordinal))
             return null;
@@ -2073,10 +2088,13 @@ public static partial class ProposalCommands
                 if (!string.Equals(dryRun.IntentDigest, currentIntentDigest, StringComparison.Ordinal) ||
                     dryRun.Anchor != boundAnchor ||
                     !string.Equals(dryRun.Anchor.IntentDigest, currentIntentDigest, StringComparison.Ordinal) ||
-                    !string.Equals(dryRun.EffectDigest, boundAnchor.EffectDigest, StringComparison.Ordinal) ||
-                    !string.Equals(ExpectedEffectSetDigest.Compute(dryRun.ExpectedEffects), dryRun.EffectDigest,
-                        StringComparison.Ordinal))
+                    !string.Equals(dryRun.EffectDigest, boundAnchor.EffectDigest, StringComparison.Ordinal))
                     continue;
+                if (EffectDigestIsStale(dryRun))
+                {
+                    digestStale = true;
+                    continue;
+                }
 
                 if (completion.ContentDigest != currentIntentDigest ||
                     !DryRunUsesCurrentBaseline(completion, currentBaseline.Token) ||
@@ -2431,7 +2449,7 @@ public static partial class ProposalCommands
                 if (ApplyAuthorization.PendingChangesRefusal(database, canonicalId) is { } beforeMutationRefusal)
                     return CommandOutcome<ApplyProjection>.Refused(beforeMutationRefusal);
                 var receipt = ProposalApplier.Apply(cache, envelope, manifest.Anchor, string.Empty, description,
-                    attribution.Mode, note);
+                    attribution.Mode, note, authorization.BoundDryRun?.ExpectedEffects);
 
                 // The core never saves; the host does, only after the unit of work has closed.
                 if (!receipt.AlreadyApplied)

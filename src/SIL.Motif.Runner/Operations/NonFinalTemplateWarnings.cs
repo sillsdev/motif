@@ -34,7 +34,7 @@ internal static class NonFinalTemplateWarnings
             var warning = $"Template '{templateName}' for {categoryName} has Final set to false, and no derivational " +
                 $"affix continues from {categoryName} ({elsewhere}), so a word cannot end after it and its words will not parse. " +
                 "Set Final to true unless a derivation continues from this template.";
-            effects.Add(new(CanonicalId.FromGuid(template.Guid), "dryRunWarning", new Dictionary<string, string>(),
+            effects.Add(new(CanonicalId.FromGuid(template.Guid), ExpectedEffect.WarningField, new Dictionary<string, string>(),
                 new Dictionary<string, string> { ["warning"] = warning },
                 System.Text.Json.JsonSerializer.SerializeToElement(new { warning })));
         }

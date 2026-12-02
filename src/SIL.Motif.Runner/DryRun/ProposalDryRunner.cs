@@ -103,7 +103,7 @@ public static class ProposalDryRunner
             footprintDigest = FootprintProbe.ComputeCurrentFootprintDigest(cache, proposal);
 
             var processBefore = AffixProcessSnapshots.Read(cache);
-            var formOwnersBefore = MergeDisjunctiveWarnings.OwnersBefore(cache, proposal.Operations);
+            var formOwnersBefore = DryRunWarnings.OwnersBefore(cache, proposal.Operations);
             using (var batch = DeferredWrites.Begin(cache))
             {
                 foreach (var operation in operationOrder)
@@ -121,14 +121,7 @@ public static class ProposalDryRunner
             LexicalFormSemanticValidator.ValidateProposal(cache, proposal.Operations);
             InflFeatsSemanticValidator.ValidateProposal(cache, proposal.Operations);
             AffixProcessSnapshots.AppendGraphEffects(processBefore, cache, effects);
-            AffixProcessSemanticValidator.AppendUnparsedShapeWarnings(cache, proposal.Operations, effects);
-            DerivationalFeedWarnings.Append(cache, proposal.Operations, effects);
-            InflectionClassStrandWarnings.Append(cache, proposal.Operations, effects);
-            SenselessVariantWarnings.Append(cache, proposal.Operations, effects);
-            NonFinalTemplateWarnings.Append(cache, proposal.Operations, effects);
-            AlphaRuleExpansionWarnings.Append(cache, proposal.Operations, effects);
-            AllomorphBlockWarnings.Append(cache, proposal.Operations, effects);
-            MergeDisjunctiveWarnings.Append(cache, proposal.Operations, baselineParse, formOwnersBefore, effects);
+            DryRunWarnings.Append(cache, proposal.Operations, baselineParse, formOwnersBefore, effects);
             ProhibitionMsaCleanup.ValidateSlots(proposal, effects);
         }
 

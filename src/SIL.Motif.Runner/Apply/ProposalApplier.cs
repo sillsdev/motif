@@ -70,6 +70,9 @@ public static class ProposalApplier
     /// <param name="mode">
     /// <c>person</c> (the default) or <c>autonomous</c>, recorded in the applied-log entry and so in the Receipt.
     /// </param>
+    /// <param name="dryRunEffects">
+    /// The bound Dry Run's effects, used only to name the first differing effect in an effect-drift message.
+    /// </param>
     /// <param name="note">
     /// When not <see langword="null"/>, one Notebook record is written in the same unit of work, so it commits
     /// and rolls back with the changes.
@@ -81,8 +84,9 @@ public static class ProposalApplier
         string applierIdentity,
         string description = "",
         string mode = ApplyModes.Person,
-        ApplyNote? note = null) =>
-        Apply(cache, proposal, anchor, applierIdentity, description, mode, note, null);
+        ApplyNote? note = null,
+        IReadOnlyList<ExpectedEffect>? dryRunEffects = null) =>
+        Apply(cache, proposal, anchor, applierIdentity, description, mode, note, null, dryRunEffects);
 
     /// <summary>Observes each completed operation inside Apply's unit of work, pinned by <c>FailureAfterEachDispositionWriteRollsBackTheWholeNotebookRevision</c>.</summary>
     internal static Receipt Apply(
@@ -92,7 +96,7 @@ public static class ProposalApplier
         string applierIdentity,
         string description,
         Action<int, OperationEnvelope>? afterOperation) =>
-        Apply(cache, proposal, anchor, applierIdentity, description, ApplyModes.Person, null, afterOperation);
+        Apply(cache, proposal, anchor, applierIdentity, description, ApplyModes.Person, null, afterOperation, null);
 
     private static Receipt Apply(
         LcmCache cache,
@@ -102,7 +106,8 @@ public static class ProposalApplier
         string description,
         string mode,
         ApplyNote? note,
-        Action<int, OperationEnvelope>? afterOperation)
+        Action<int, OperationEnvelope>? afterOperation,
+        IReadOnlyList<ExpectedEffect>? dryRunEffects)
     {
         if (cache is null) throw new ArgumentNullException(nameof(cache));
         if (proposal is null) throw new ArgumentNullException(nameof(proposal));
@@ -221,13 +226,15 @@ public static class ProposalApplier
             AffixProcessSnapshots.AppendGraphEffects(processBefore, cache, effects);
             ProhibitionMsaCleanup.ValidateSlots(proposal, effects);
 
-            if (proposal.Operations.Any(operation => operation.Kind is AdhocReferenceOperationKinds.Edit or AdhocReferenceOperationKinds.Delete))
+            if (proposal.Operations.Any(operation => operation.Kind is AdhocReferenceOperationKinds.Edit or AdhocReferenceOperationKinds.Delete) &&
+                !string.Equals(ExpectedEffectSetDigest.Compute(effects), anchor.EffectDigest, StringComparison.Ordinal))
             {
-                AffixProcessSemanticValidator.AppendUnparsedShapeWarnings(cache, proposal.Operations, effects);
-                if (!string.Equals(ExpectedEffectSetDigest.Compute(effects), anchor.EffectDigest, StringComparison.Ordinal))
-                    throw new PreconditionRefusal(PreconditionKind.EffectDrift,
-                        "Apply's effects differ from the reviewed Dry Run, including native prohibition cleanup. " +
-                        "The Proposal is stale; discard this cache, reload the saved project and review a fresh Dry Run.");
+                var difference = dryRunEffects is null
+                    ? $"the Dry Run's effects were not supplied to name it; Dry Run effect digest {anchor.EffectDigest}, Apply {ExpectedEffectSetDigest.Compute(effects)}"
+                    : ExpectedEffectSetDigest.DescribeFirstDifference(dryRunEffects, effects) ?? "the effect digests differ but no single effect does";
+                throw new PreconditionRefusal(PreconditionKind.EffectDrift,
+                    "Apply's effects differ from the reviewed Dry Run (" + difference + "). " +
+                    "The Proposal is stale; discard this cache, reload the saved project and review a fresh Dry Run.");
             }
 
             if (note is not null) ApplyNoteWriter.Write(cache, note, logEntry, description);

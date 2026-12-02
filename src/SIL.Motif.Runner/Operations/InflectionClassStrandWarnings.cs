@@ -56,7 +56,7 @@ internal static class InflectionClassStrandWarnings
     }
 
     private static void Add(List<ExpectedEffect> effects, IMoAffixForm form, string warning) =>
-        effects.Add(new(CanonicalId.FromGuid(form.Guid), "dryRunWarning", new Dictionary<string, string>(),
+        effects.Add(new(CanonicalId.FromGuid(form.Guid), ExpectedEffect.WarningField, new Dictionary<string, string>(),
             new Dictionary<string, string> { ["warning"] = warning },
             JsonSerializer.SerializeToElement(new { warning })));
 

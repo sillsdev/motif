@@ -50,7 +50,7 @@ internal static class AlphaRuleExpansionWarnings
         {
             var variables = Variables(rule).Select(item => (Name(item.Feature), item.Values)).ToArray();
             if (Warning(RuleName(rule), variables) is not { } warning) continue;
-            effects.Add(new(CanonicalId.FromGuid(rule.Guid), "dryRunWarning", new Dictionary<string, string>(),
+            effects.Add(new(CanonicalId.FromGuid(rule.Guid), ExpectedEffect.WarningField, new Dictionary<string, string>(),
                 new Dictionary<string, string> { ["warning"] = warning },
                 System.Text.Json.JsonSerializer.SerializeToElement(new { warning })));
         }

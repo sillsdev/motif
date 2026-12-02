@@ -129,7 +129,7 @@ internal static class MergeDisjunctiveWarnings
     }
 
     private static void Add(List<ExpectedEffect> effects, ILexEntry entry, string warning) =>
-        effects.Add(new(CanonicalId.FromGuid(entry.Guid), "dryRunWarning", new Dictionary<string, string>(),
+        effects.Add(new(CanonicalId.FromGuid(entry.Guid), ExpectedEffect.WarningField, new Dictionary<string, string>(),
             new Dictionary<string, string> { ["warning"] = warning },
             System.Text.Json.JsonSerializer.SerializeToElement(new { warning })));
 

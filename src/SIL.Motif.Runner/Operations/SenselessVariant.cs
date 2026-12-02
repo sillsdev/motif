@@ -66,7 +66,7 @@ internal static class SenselessVariantWarnings
             if (entry.SensesOS.Count != 0 || !entry.EntryRefsOS.Any(r => r.RefType == LexEntryRefTags.krtVariant)) continue;
             if (SenselessVariant.WhyNotAllowed(entry) is not { } why) continue;
             var warning = $"{SenseRemoval.Describe(entry)} has no sense and {why}.";
-            effects.Add(new(CanonicalId.FromGuid(entry.Guid), "dryRunWarning", new Dictionary<string, string>(),
+            effects.Add(new(CanonicalId.FromGuid(entry.Guid), ExpectedEffect.WarningField, new Dictionary<string, string>(),
                 new Dictionary<string, string> { ["warning"] = warning },
                 System.Text.Json.JsonSerializer.SerializeToElement(new { warning })));
         }
