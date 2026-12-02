@@ -52,6 +52,23 @@ public sealed class GdrQueryTests(PristineProjectFixture pristine) : IDisposable
     }
 
     [Fact]
+    public void AtNeedsClaimsAndNamesBaselineOrAProposalWithATrial()
+    {
+        var path = ProjectWithGdrs(captureBaseline: true);
+
+        Assert.Equal("grammar-read.invalid-request", GdrQuery.Check(new GdrCheckRequest(path, At: "baseline")).Refusal!.Code);
+        Assert.Equal("grammar-read.invalid-request", GdrQuery.Check(new GdrCheckRequest(path, Claims: true, At: "")).Refusal!.Code);
+        Assert.Equal("grammar-read.invalid-request", GdrQuery.Check(new GdrCheckRequest(path, Claims: true, At: "next-week")).Refusal!.Code);
+        var noTrial = GdrQuery.Check(new GdrCheckRequest(path, Claims: true, At: CanonicalId.FromGuid(Guid.NewGuid()).Value));
+        Assert.Equal("trial.none", noTrial.Refusal!.Code);
+
+        var atBaseline = GdrQuery.Check(new GdrCheckRequest(path, Claims: true, At: "baseline"));
+        Assert.True(atBaseline.Succeeded, atBaseline.Refusal?.Message);
+        Assert.Equal("baseline", atBaseline.Value!.At);
+        Assert.Null(GdrQuery.Check(new GdrCheckRequest(path, Claims: true)).Value!.At);
+    }
+
+    [Fact]
     public void ListNamesEachRecordByNumberTitleAndAbstract()
     {
         var path = ProjectWithGdrs(captureBaseline: true);

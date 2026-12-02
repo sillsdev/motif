@@ -18,7 +18,11 @@ namespace SIL.Motif.Commands.Queries;
 internal static class ApprovedReadingsFile
 {
     /// <summary>What the file holds: each word with an approved reading and its approved gloss strings, and how many words had none.</summary>
-    public sealed record Content(IReadOnlyDictionary<string, IReadOnlyList<string>> Words, int WordsWithoutApprovedReading);
+    /// <param name="Words">Each approved word and the readings approved for it.</param>
+    /// <param name="WordsWithoutApprovedReading">How many words the source held with no approved reading.</param>
+    /// <param name="Render">How a produced reading is written to be compared with <paramref name="Words"/>; null means the file's gloss spelling.</param>
+    public sealed record Content(IReadOnlyDictionary<string, IReadOnlyList<string>> Words, int WordsWithoutApprovedReading,
+        Func<WordReading, string>? Render = null);
 
     /// <summary>Reads the file; words are keyed as the corpus spells them.</summary>
     public static Content Read(string path, bool foldCase)
@@ -86,7 +90,8 @@ internal static class ApprovedReadingsComparison
         {
             var inCorpus = corpus.TryGet(word, out var entry);
             var produced = inCorpus ? readings.Get(word) : null;
-            var distinct = new HashSet<string>((produced?.Readings ?? []).Select(Render), StringComparer.Ordinal);
+            var render = content.Render ?? Render;
+            var distinct = new HashSet<string>((produced?.Readings ?? []).Select(render), StringComparer.Ordinal);
             var kept = new List<string>();
             var missing = new List<string>();
             foreach (var reading in expected)

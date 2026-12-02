@@ -37,6 +37,17 @@ public sealed class AutonomousAudienceArgvTests : IDisposable
     }
 
     [Theory]
+    [InlineData("guide check --project x.fwdata --at baseline")]
+    [InlineData("guide check --project x.fwdata --claims --at")]
+    public void GuideCheckAtNeedsClaimsAndAValue(string command)
+    {
+        var result = Run(command, developer: false, autonomousEnvironment: "1");
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("--at <baseline|proposal-id>", result.Error, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("1")]
     [InlineData("true")]
     public void TheEnvironmentVariableDispatchesDiscardDraft(string value)

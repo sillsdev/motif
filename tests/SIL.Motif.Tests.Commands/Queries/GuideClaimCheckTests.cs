@@ -96,30 +96,43 @@ public sealed class GuideClaimCheckTests : IDisposable
 
     // cats and dogs fit; gas and bus parse without PL; bats and zebs have no reading; boxs would fit a never form.
     private (IReadOnlyList<GdrClaimRun> Runs, IReadOnlyList<GdrSyncFinding> Findings) Check(GdrClaimSource source, bool approved = true, bool run = true,
-        string words = "cats\t9\ndogs\t5\ngas\t4\nbus\t3\nbats\t2\nzebs\t1\nbat\t8\nboxs\t1\n", string? recording = null, bool incompleteSmallParse = false) =>
-        CheckMany([source], approved, run, words, recording, incompleteSmallParse);
+        string words = "cats\t9\ndogs\t5\ngas\t4\nbus\t3\nbats\t2\nzebs\t1\nbat\t8\nboxs\t1\n", string? recording = null, bool incompleteSmallParse = false,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? projectApproved = null, string? atGrammar = null, string? extraApproved = null,
+        List<CorpusFormsRequest>? seen = null) =>
+        CheckMany([source], approved, run, words, recording, incompleteSmallParse, projectApproved, atGrammar, extraApproved, seen);
 
     private (IReadOnlyList<GdrClaimRun> Runs, IReadOnlyList<GdrSyncFinding> Findings) CheckMany(GdrClaimSource[] sources, bool approved = true, bool run = true,
-        string words = "cats\t9\ndogs\t5\ngas\t4\nbus\t3\nbats\t2\nzebs\t1\nbat\t8\nboxs\t1\n", string? recording = null, bool incompleteSmallParse = false)
+        string words = "cats\t9\ndogs\t5\ngas\t4\nbus\t3\nbats\t2\nzebs\t1\nbat\t8\nboxs\t1\n", string? recording = null, bool incompleteSmallParse = false,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? projectApproved = null, string? atGrammar = null, string? extraApproved = null,
+        List<CorpusFormsRequest>? seen = null)
     {
         File.WriteAllText(Path.Combine(_folder, "words.tsv"), words);
         File.WriteAllText(Path.Combine(_folder, "grammar.json"), "grammar");
         var file = approved ? Path.Combine(_folder, "approved.jsonl") : null;
         if (file is not null)
             File.WriteAllText(file, string.Join("\n",
-                Oracle("cats", "cat/thing + s/PL"), Oracle("gas", "gas/thing"), Oracle("bus", "bus/thing")) + "\n");
+                Oracle("cats", "cat/thing + s/PL"), Oracle("gas", "gas/thing"), Oracle("bus", "bus/thing")) + "\n" + extraApproved);
         var builder = new Recorded(recording ?? Recording);
         var cache = Path.Combine(_folder, "cache");
         var seams = new GuideClaimCheck.Seams(Catalog: Catalog(), Forms: (request, token) =>
         {
-            var outcome = CorpusQueryCommand.Forms(request, null, token, builder, cache, catalog: Catalog());
+            seen?.Add(request);
+            var outcome = CorpusQueryCommand.Forms(atGrammar is null ? request : request with { GrammarPath = Path.Combine(_folder, "grammar.json") }, null, token, builder, cache, catalog: Catalog());
             if (incompleteSmallParse && request.Limit == 500 && request.Where?.StartsWith("not (", StringComparison.Ordinal) == true && outcome.Refusal is not null)
                 return CommandOutcome<CorpusFormsResponse>.Refused(MorphSeqRefusals.NegationIncomplete(new ReadingsReport(false, 1, 1, 0, 0, 0, 0, "project", null)).Refusal);
             return incompleteSmallParse && request.Limit == 500 && outcome.Value is { ReadingsInfo: { } info } response
                 ? CommandOutcome<CorpusFormsResponse>.Success(response with { ReadingsInfo = info with { Complete = false } }) : outcome;
         });
-        return GuideClaimCheck.Check(sources, Path.Combine(_folder, "p.fwdata"), run, TimeSpan.FromSeconds(60), null, file, false, seams);
+        return GuideClaimCheck.Check(sources, Path.Combine(_folder, "p.fwdata"), run, TimeSpan.FromSeconds(60), null, file, false, seams, projectApproved, atGrammar);
     }
+
+    // What the project holds for a word: one key per approved analysis, each morph as form|msa|inflection type (the recording's morphs all have form "x").
+    private static string Key(params string[] msas) => string.Join(" + ", msas.Select(msa => $"x|{msa}|"));
+
+    private static Dictionary<string, IReadOnlyList<string>> Held() => new(StringComparer.Ordinal)
+    {
+        ["cats"] = [Key(Stem, Plural)], ["gas"] = [Key(Stem)], ["bus"] = [Key(Stem)],
+    };
 
     private static string Oracle(string word, string gloss) => "{\"type\": \"" + word + "\", \"readings\": [{\"gloss\": \"" + gloss + "\", \"class\": \"correct\"}]}";
 
@@ -289,5 +302,94 @@ public sealed class GuideClaimCheckTests : IDisposable
         var finding = Assert.Single(findings);
         Assert.Equal(GdrSyncCodes.ClaimDoesNotFit, finding.Code);
         Assert.Equal([verb], finding.Subjects);
+    }
+
+    [Fact]
+    public void ApprovedAnalysesTheProjectHoldsSettleWhichWordsFitWithNoFile()
+    {
+        var (runs, findings) = Check(Source("morph(PL)", exceptions: ["gas", "bus"]), approved: false, projectApproved: Held());
+        var claim = Assert.Single(runs);
+        Assert.True(claim.Status == GdrQueryBlockStatus.Ok, claim.Message);
+        Assert.Equal((1L, 2L, 2L, 1L, 1L), (claim.Fits, claim.FitsUnverified, claim.DoesNotFit, claim.UnknownPredicted, claim.Unknown));
+        Assert.Equal("project", claim.Approvals);
+        Assert.Contains("approvals: project", claim.Message, StringComparison.Ordinal);
+        Assert.Equal(true, claim.Supported);
+        Assert.Empty(findings);
+    }
+
+    [Fact]
+    public void AnApprovedAnalysisThatDiffersFromTheParseLeavesTheWordUnverifiedAndNoApprovalsIsNamed()
+    {
+        var held = Held();
+        held["cats"] = [Key(Stem, Diminutive)];
+        var (runs, _) = Check(Source("morph(PL)", exceptions: ["gas", "bus"]), approved: false, projectApproved: held);
+        var claim = Assert.Single(runs);
+        Assert.Equal((0L, 3L), (claim.Fits, claim.FitsUnverified));
+        Assert.Equal("none", Assert.Single(Check(Source("morph(PL)"), approved: false).Runs).Approvals);
+    }
+
+    [Fact]
+    public void TheApprovedFileReplacesTheProjectsApprovalsWhenBothExist()
+    {
+        var (runs, _) = Check(Source("morph(PL)", exceptions: ["gas", "bus"]), approved: true, projectApproved: new Dictionary<string, IReadOnlyList<string>>());
+        var claim = Assert.Single(runs);
+        Assert.Equal("file", claim.Approvals);
+        Assert.Equal(1L, claim.Fits);
+    }
+
+    private const string MiceApproved = "{\"type\": \"mice\", \"readings\": [{\"gloss\": \"m/thing + ice/PL\", \"class\": \"correct\"}]}\n";
+
+    private static readonly string OutsideRecording = Recording + Line("mice", [Root("m"), Pl("ice")]) + "\n";
+
+    [Fact]
+    public void AnApprovedWordTheWordsPatternLeavesOutButTheClaimFitsIsReportedAsOutsideAndIsNotAFinding()
+    {
+        var (runs, findings) = Check(Source("morph(PL)", exceptions: ["gas", "bus"]), recording: OutsideRecording, extraApproved: MiceApproved);
+        var claim = Assert.Single(runs);
+        Assert.Equal(1L, claim.Outside);
+        Assert.Equal(["mice"], claim.OutsideExamples);
+        // The recording has no analysis for two words of the block, so its parse is incomplete and the count says "at least".
+        Assert.Equal(false, claim.OutsideComplete);
+        Assert.Contains("outside: at least 1 approved word(s) not in pl-words fit (mice)", claim.Message, StringComparison.Ordinal);
+        Assert.Empty(findings);
+    }
+
+    [Fact]
+    public void TheOutsideCheckCountsProjectApprovalsTooAndIgnoresApprovedWordsInTheWordsBlock()
+    {
+        var held = Held();
+        held["mice"] = [Key(Stem, Plural)];
+        var (runs, _) = Check(Source("morph(PL)", exceptions: ["gas", "bus"]), approved: false, recording: OutsideRecording, projectApproved: held);
+        var claim = Assert.Single(runs);
+        Assert.Equal(1L, claim.Outside);
+        Assert.Equal(["mice"], claim.OutsideExamples);
+    }
+
+    [Fact]
+    public void AnOutsideWordWhoseReadingDoesNotMeetTheClaimIsNotCountedAndWithoutApprovalsTheCheckDoesNotRun()
+    {
+        var (runs, _) = Check(Source("morph(PL)", exceptions: ["gas", "bus"]), recording: OutsideRecording, extraApproved: "{\"type\": \"bat\", \"readings\": [{\"gloss\": \"bat/thing\", \"class\": \"correct\"}]}\n");
+        Assert.Equal(0L, Assert.Single(runs).Outside);
+        Assert.Null(Assert.Single(Check(Source("morph(PL)"), approved: false).Runs).Outside);
+    }
+
+    [Fact]
+    public void AtReadsTheGrammarItNamesInsteadOfTheBlocksOwnAndNeverBuildsAnIndexUnasked()
+    {
+        var seen = new List<CorpusFormsRequest>();
+        var at = Path.Combine(_folder, "stored-baseline.fwdata");
+        var (runs, _) = Check(Source("morph(PL)", exceptions: ["gas", "bus"]), atGrammar: at, seen: seen);
+        Assert.Equal(GdrQueryBlockStatus.Ok, Assert.Single(runs).Status);
+        Assert.NotEmpty(seen);
+        Assert.All(seen, request => Assert.Equal(at, request.GrammarPath));
+        Assert.All(seen, request => Assert.Equal(at, request.ProjectPath));
+    }
+
+    [Fact]
+    public void WithoutAtTheBlocksOwnGrammarIsRead()
+    {
+        var seen = new List<CorpusFormsRequest>();
+        Check(Source("morph(PL)", exceptions: ["gas", "bus"]), seen: seen);
+        Assert.All(seen, request => Assert.EndsWith("grammar.json", request.GrammarPath, StringComparison.Ordinal));
     }
 }
