@@ -1,6 +1,6 @@
 # Merge entries
 
-Merge one entry into another so the two become one entry. Use it when two entries are the same word, for example a duplicate left by an import or a spelling variant that is better kept as an alternate form. It is FieldWorks' Merge Entry, run by LibLCM's own entry merge, with one deliberate difference: LibLCM joins alternate forms of one kind, text and morph type whatever their inflection classes or environments, and Motif joins them only when they are true duplicates (below).
+Merge one entry into another so the two become one entry. Use it when two entries are the same word, for example a duplicate left by an import or a spelling variant that is better kept as an alternate form. It is FieldWorks' Merge Entry, run by LibLCM's own entry merge, with one deliberate difference: LibLCM joins forms of one kind, text and morph type whatever their inflection classes or environments, and gives the joined form the union of both forms' classes and environments, so the form restricted to one class no longer exists on its own. Motif joins forms only when they are true duplicates (below).
 
 ```sh
 motif compose-merge-lexical-entries --project language.fwdata --draft duplicates \
@@ -14,7 +14,7 @@ What the merge does, as FieldWorks does it with no text lost, except for the for
 - The senses, grammatical info (analyses) and alternate forms of the merged entry are added to the entry that stays.
 - When the two lexeme forms differ in text, the merged entry's lexeme form becomes an alternate form of the entry that stays; when they are equal in text, they become one form only if they are true duplicates (below); otherwise the merged entry's lexeme form becomes an alternate form and both forms stay.
 - Every reference to the merged entry, such as a variant, complex form, lexical relation or parser analysis, points at the entry that stays. References between the two entries themselves are dropped, because an entry cannot refer to itself.
-- Forms become one only when they are true duplicates: the same kind of form, text, morph type, inflection classes, environments, stem name and every other field of the form. Forms with equal text that differ in any of those stay as separate forms, each keeping its own inflection classes and environments; FieldWorks' Merge Entry joins them into one form. Equal analyses become one.
+- Forms become one only when they are true duplicates: the same kind of form, text, morph type, inflection classes, environments, stem name (on a stem form) and every other field of the form. Forms with equal text that differ in any of those stay as separate forms, each keeping its own inflection classes and environments; FieldWorks' Merge Entry would join them into one form with the union of the classes and environments. Equal analyses become one.
 - Text fields that differ are joined; a field that only the merged entry has is copied.
 
 The command refuses, and changes nothing, when `entry` and `into` are the same entry or when either id is not an entry. Different lexeme-form classes and morph types are allowed, as in FieldWorks. When their text differs, even a stem merged into an affix keeps its form as an alternate form of the surviving entry.
