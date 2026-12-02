@@ -29,9 +29,9 @@ public sealed class ProjectParseLeaseTests : IDisposable
     public void TakingTheLeaseDoesNotWriteTheStore()
     {
         using var database = Open();
-        var before = File.ReadAllBytes(database.FullPath);
+        var before = ReadShared(database.FullPath);
         using (var lease = ProjectParseLease.TryAcquire(database)) Assert.NotNull(lease);
-        Assert.Equal(before, File.ReadAllBytes(database.FullPath));
+        Assert.Equal(before, ReadShared(database.FullPath));
     }
 
     [Fact]
@@ -166,6 +166,14 @@ public sealed class ProjectParseLeaseTests : IDisposable
         Assert.Throws<InvalidOperationException>(() => lease.EnsureHeld(connection));
     }
 
+    private static byte[] ReadShared(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var copy = new MemoryStream();
+        stream.CopyTo(copy);
+        return copy.ToArray();
+    }
+
     private MotifDatabase Open(string name = "project")
     {
         Directory.CreateDirectory(_root);
@@ -173,5 +181,8 @@ public sealed class ProjectParseLeaseTests : IDisposable
             new ProjectLocator(Path.Combine(_root, name + ".fwdata"), name), MotifSchema.CurrentSchema, new Version(1, 0));
     }
 
-    public void Dispose() => Directory.Delete(_root, recursive: true);
+    public void Dispose()
+    {
+        if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true);
+    }
 }
