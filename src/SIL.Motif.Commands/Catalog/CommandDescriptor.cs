@@ -14,15 +14,15 @@ public enum CommandSurface
 
     /// <summary>
     /// CLI commands for an Autonomous-mode run, shown and dispatched only when the caller declares Autonomous
-    /// (<c>MOTIF_AUTONOMOUS=1</c> or <c>--autonomous</c>). Never an MCP tool.
+    /// (<c>MOTIF_AUTONOMOUS=1</c> or <c>--autonomous</c>). An agent reaches them over MCP by class, as Released commands.
     /// </summary>
     Autonomous,
 }
 
 /// <summary>
 /// What an AI agent may do with a command through the MCP server. A command is classified by what its
-/// effect is, not by who usually runs it; <see cref="HumanOnly"/> is the default for anything an agent
-/// has no business doing unattended.
+/// effect is, not by who usually runs it; <see cref="HumanOnly"/> is only the owner's explicit list
+/// (approvals, Apply and store restore, deleting a Proposal, and gate policy), pinned by a test.
 /// </summary>
 public enum AgentClass
 {
@@ -39,8 +39,8 @@ public enum AgentClass
     Evaluate,
 
     /// <summary>
-    /// Applies, discards, decides, deletes or changes a person's saved choices. Never registered as an MCP
-    /// tool under any profile.
+    /// Approves, applies or restores, or deletes a Proposal: what the owner reserves to a person. Never registered
+    /// as an MCP tool under any profile. Discarding a Draft is not here: an MCP caller may discard its own.
     /// </summary>
     HumanOnly,
 }

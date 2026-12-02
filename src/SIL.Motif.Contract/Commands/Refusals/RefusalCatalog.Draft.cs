@@ -24,6 +24,7 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.DraftRetainedByExampleSet, FailureReason.Refused),
         Spec(RefusalCodes.DraftDiscardPendingChanges, FailureReason.Refused),
         Spec(RefusalCodes.DraftTrialRunning, FailureReason.Refused),
+        Spec(RefusalCodes.ProposalNotYours, FailureReason.Refused),
     ];
 
     private static IEnumerable<string> WindowCodesDraft() =>

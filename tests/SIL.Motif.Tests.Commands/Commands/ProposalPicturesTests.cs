@@ -321,13 +321,13 @@ public sealed class ProposalPicturesTests(PristineProjectFixture pristine)
     }
 
     [Fact]
-    public void ThePictureCommandsAreHumanOnlyDeveloperCommands()
+    public void ThePictureCommandsAreDeveloperCommandsOffTheAgentSurface()
     {
         foreach (var name in new[] { "proposal picture add", "proposal picture remove", "proposal picture show" })
         {
             var command = CommandCatalog.All.Single(candidate => candidate.Name == name);
-            Assert.Equal(AgentClass.HumanOnly, command.Agent);
             Assert.Equal(CommandSurface.Developer, command.Surface);
+            Assert.False(command.IsAgentTool);
         }
     }
 

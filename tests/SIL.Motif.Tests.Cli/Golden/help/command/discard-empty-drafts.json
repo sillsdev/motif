@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "discard-empty-drafts",
+  "slug": "discard-empty-drafts",
+  "title": "Discard empty drafts",
+  "description": "Removes every Draft that was never finalized and holds no changes, such as the ones a failed compose leaves after a new. A Draft with changes, a Rationale or Comments, a Finalized or reopened Draft, or one that cannot be discarded is kept and listed with the reason. Over MCP only the caller\u0027s own Drafts are discarded.",
+  "usage": [
+    "Usage: motif discard-empty-drafts --project \u003Cfwdata\u003E [--prefix \u003Ctext\u003E] [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/discard-empty-drafts/"
+}

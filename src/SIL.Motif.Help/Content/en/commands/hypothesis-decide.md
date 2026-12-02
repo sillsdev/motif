@@ -1,6 +1,6 @@
 # Decide a hypothesis
 
-`hypothesis decide` marks a hypothesis passed, failed or superseded with its decision. A pass needs a PASS test, a Guide link and no passed neighbour with another mechanism.
+`hypothesis decide` marks a hypothesis passed, failed or superseded with its decision. A pass needs a PASS result, a Guide link and no passed neighbour with another mechanism.
 
 ## Example
 

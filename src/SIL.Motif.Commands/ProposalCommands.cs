@@ -833,6 +833,8 @@ public static partial class ProposalCommands
             {
                 var repository = new ProposalRepository(database);
                 var draft = repository.GetDraft(request.DraftName);
+                if (RefusalIfNotYours(repository, draft.ProposalId, request.DraftName) is { } notYours)
+                    return CommandOutcome<DraftDiscardedResponse>.Refused(notYours);
                 if (request.ExpectedRevision is not null &&
                     DraftRevision.Compute(draft.ProposalJson) != request.ExpectedRevision)
                     return CommandOutcome<DraftDiscardedResponse>.Refused(DraftRevisionConflict(request.DraftName));
@@ -970,7 +972,7 @@ public static partial class ProposalCommands
         TransitionStatus(
             request.FwDataPath, request.ProductVersion, request.ProposalId, ManifestStatus.Deferred,
             DeferrableFrom, null,
-            (repository, id, _) => repository.Transition(id, DeferrableFrom, ManifestStatus.Deferred));
+            (repository, id, _) => repository.Transition(id, DeferrableFrom, ManifestStatus.Deferred), ownOnly: true);
 
     /// <summary>The system Comment an undefer leaves, so the Proposal's conversation shows it came back.</summary>
     public const string UndeferNote = "Brought back to Waiting.";
@@ -983,7 +985,8 @@ public static partial class ProposalCommands
         TransitionStatus(
             request.FwDataPath, request.ProductVersion, request.ProposalId, ManifestStatus.Proposed,
             UndeferrableFrom, null,
-            (repository, id, _) => repository.TransitionWithSystemNote(id, UndeferrableFrom, ManifestStatus.Proposed, UndeferNote));
+            (repository, id, _) => repository.TransitionWithSystemNote(id, UndeferrableFrom, ManifestStatus.Proposed, UndeferNote),
+            ownOnly: true);
 
     /// <summary>Moves a Proposal to <c>rejected</c>: not wanted, as opposed to wanted later.</summary>
     public static CommandOutcome<ProposalStatusChangedResponse> Reject(RejectRequest request) =>
@@ -1003,7 +1006,7 @@ public static partial class ProposalCommands
         TransitionStatus(
             request.FwDataPath, request.ProductVersion, request.ProposalId, ManifestStatus.Withdrawn,
             WithdrawableFrom, null,
-            (repository, id, _) => repository.Transition(id, WithdrawableFrom, ManifestStatus.Withdrawn));
+            (repository, id, _) => repository.Transition(id, WithdrawableFrom, ManifestStatus.Withdrawn), ownOnly: true);
 
     /// <summary>Marks a Proposal <c>superseded</c> by another, naming which one replaced it.</summary>
     public static CommandOutcome<ProposalStatusChangedResponse> Supersede(SupersedeRequest request)
@@ -1059,13 +1062,14 @@ public static partial class ProposalCommands
 
                 return repository.Transition(
                     id, SupersedableFrom, ManifestStatus.Superseded, supersededById);
-            });
+            }, ownOnly: true);
     }
 
     /// <summary>Moves a Proposal to a new status, refusing if its current status is not an allowed origin.</summary>
     private static CommandOutcome<ProposalStatusChangedResponse> TransitionStatus(
         string fwDataPath, string productVersion, string proposalId, string newStatus, string[] allowedFrom,
-        string? relatedProposalId, Func<ProposalRepository, CanonicalId, Func<string, string>, StatusTransitionOutcome> persist)
+        string? relatedProposalId, Func<ProposalRepository, CanonicalId, Func<string, string>, StatusTransitionOutcome> persist,
+        bool ownOnly = false)
     {
         return ProjectStoreCommand.Run(fwDataPath, productVersion, (database, project) =>
         {
@@ -1092,6 +1096,8 @@ public static partial class ProposalCommands
                     return CommandOutcome<ProposalStatusChangedResponse>.Refused(ProposalNotFound(id));
                 }
 
+                if (ownOnly && RefusalIfNotYours(repository, canonicalId, id) is { } notYours)
+                    return CommandOutcome<ProposalStatusChangedResponse>.Refused(notYours);
                 if (Array.IndexOf(allowedFrom, record.Status) < 0) return InvalidStatus(record.Status);
 
                 // The write re-checks status in its own transaction; an Apply may commit after the read.

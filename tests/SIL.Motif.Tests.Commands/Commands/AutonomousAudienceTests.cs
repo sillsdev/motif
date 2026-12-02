@@ -23,8 +23,8 @@ public sealed class AutonomousAudienceTests
         var policy = CommandSurfacePolicy.FromEnvironment(null, autonomousValue: value, autonomousFlag: flag);
 
         Assert.Equal(enabled, policy.AutonomousEnabled);
-        Assert.Equal(enabled, policy.IsAvailable(Command("discard-draft")));
-        Assert.Equal(enabled, policy.IsAvailable(Command("discard-empty-drafts")));
+        Assert.Equal(enabled, policy.IsAvailable(Command("duplicate")));
+        Assert.Equal(enabled, policy.IsAvailable(Command("split")));
     }
 
     [Fact]
@@ -33,9 +33,9 @@ public sealed class AutonomousAudienceTests
         var developerOnly = CommandSurfacePolicy.FromEnvironment("1");
         var autonomousOnly = CommandSurfacePolicy.FromEnvironment(null, autonomousValue: "1");
 
-        Assert.False(developerOnly.IsAvailable(Command("discard-draft")));
+        Assert.False(developerOnly.IsAvailable(Command("duplicate")));
         Assert.True(developerOnly.IsAvailable(Command("word read-state")));
-        Assert.True(autonomousOnly.IsAvailable(Command("discard-draft")));
+        Assert.True(autonomousOnly.IsAvailable(Command("duplicate")));
         Assert.False(autonomousOnly.IsAvailable(Command("word read-state")));
     }
 
@@ -52,7 +52,7 @@ public sealed class AutonomousAudienceTests
     [Fact]
     public void TheRefusalForAnAutonomousCommandNamesTheSwitchAndTheFlag()
     {
-        var facts = CommandAvailabilityFacts.For(Command("discard-draft"));
+        var facts = CommandAvailabilityFacts.For(Command("duplicate"));
         var text = CommandAvailabilityText.Render(facts);
 
         Assert.Equal("command.autonomous-required", facts.RefusalCode);
@@ -69,11 +69,11 @@ public sealed class AutonomousAudienceTests
     [InlineData("hypothesis link")]
     [InlineData("hypothesis grade")]
     [InlineData("hypothesis answer")]
-    public void TheHypothesisLedgerWritersAreReleasedAndNeverAgentTools(string name)
+    public void TheHypothesisLedgerWritersAreReleasedAgentTools(string name)
     {
         var command = Command(name);
         Assert.Equal(CommandSurface.Released, command.Surface);
-        Assert.False(command.IsAgentTool);
+        Assert.True(command.IsAgentTool);
     }
 
     [Theory]
@@ -88,12 +88,7 @@ public sealed class AutonomousAudienceTests
     }
 
     [Theory]
-    [InlineData("discard-draft")]
-    [InlineData("discard-empty-drafts")]
     [InlineData("duplicate")]
-    [InlineData("defer")]
-    [InlineData("undefer")]
-    [InlineData("supersede")]
     [InlineData("split")]
     [InlineData("promote-gloss")]
     [InlineData("preflight")]
@@ -118,5 +113,18 @@ public sealed class AutonomousAudienceTests
         Assert.False(outcome.Succeeded);
         Assert.Equal(RefusalCodes.DraftDiscardPendingChanges, outcome.Refusal!.Code);
         Assert.Contains("window", outcome.Refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("discard-draft")]
+    [InlineData("discard-empty-drafts")]
+    [InlineData("defer")]
+    [InlineData("undefer")]
+    [InlineData("supersede")]
+    public void TheCreatorGuardedWritesAreReleasedAgentTools(string name)
+    {
+        var command = Command(name);
+        Assert.Equal(CommandSurface.Released, command.Surface);
+        Assert.True(command.IsAgentTool);
     }
 }

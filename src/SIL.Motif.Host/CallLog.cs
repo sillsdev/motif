@@ -126,6 +126,12 @@ public sealed class CallLog
     /// <summary>The session every call of this log is recorded under.</summary>
     public string Session => _session;
 
+    /// <summary>
+    /// Who this log's calls are made by, as a Draft or Proposal records its creator: the lane, agent and session the calls are
+    /// logged under. Name the same <c>MOTIF_SESSION</c>, lane and agent to be the same caller after a restart.
+    /// </summary>
+    public string Caller => CallerIdentity.McpPrefix + _lane + "/" + _agent + "/" + _session;
+
     /// <summary>The outcome class of a call: ok, user_error, refused, internal_error or transient.</summary>
     public static string Classify(FailureReason? reason, string? code, bool unhandled = false, int? exit = null)
     {

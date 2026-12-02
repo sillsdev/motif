@@ -185,6 +185,8 @@ internal static class StoreUpgradeSteps
             Authored: ["RegressionLimitEdits"], Derived: [], Changes: []),
         new(86, "A Proposal's lists of Regression Selection words to add, set aside and remove, and the words it measures, are authored and are carried; the edit tables also accept a Proposal as the source of an edit.",
             Authored: ["ProposalRegressionWords"], Derived: [], Changes: []),
+        new(87, "A Proposal records who created it; the column is new and an older row reads as no creator recorded.",
+            Authored: [], Derived: [], Changes: []),
     ];
 
     /// <summary>Every table the upgrade carries.</summary>

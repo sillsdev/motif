@@ -47,6 +47,11 @@ internal sealed partial class ActivityLog
     /// <summary>The session this server's calls are logged under.</summary>
     public string Session => _calls?.Session ?? "unknown";
 
+    private static readonly string UnloggedCaller = SIL.Motif.Host.CallerIdentity.McpPrefix + "unknown/unknown/" + Guid.NewGuid().ToString("N");
+
+    /// <summary>Who this server's tool calls are made by: the call log's lane, agent and session, or one id for this process when there is no log.</summary>
+    public string Caller => _calls?.Caller ?? UnloggedCaller;
+
     public IReadOnlyList<ActivityEntry> Entries
     {
         get { lock (_gate) return _entries.ToList(); }

@@ -27,9 +27,8 @@ rows, are loaded through the CLI rather than committed. No non-FieldWorks shape 
 
 ### D3. Only the CLI and shared command layer write the ledger
 
-All ledger verbs are Released commands with `ExposeAsAgentTool = false`; writes are HumanOnly in the
-catalog. No ledger MCP tool exists. An agent driving the shell may run these commands without a switch and without a
-human step: HumanOnly excludes MCP, and the Released surface needs no environment variable. A ledger decision Applies nothing. Read exposure to MCP is a later decision.
+All ledger verbs are Released commands; writes are Draft-class and reachable over MCP, and a ledger decision is not an
+approval. An agent may run them from the shell without a switch or a human step: the Released surface needs no environment variable. A ledger decision Applies nothing. Read exposure to MCP is a later decision.
 
 Commands are `hypothesis add | test | decide | link | grade | answer | neighbours | report` and
 `list hypotheses`. Later writers call the command layer, not the tables.

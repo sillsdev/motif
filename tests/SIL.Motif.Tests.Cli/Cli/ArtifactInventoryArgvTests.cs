@@ -106,8 +106,8 @@ public sealed class ArtifactInventoryArgvTests : IDisposable
     {
         var descriptor = Assert.Single(CommandCatalog.All, command => command.Name == "store artifacts");
         Assert.Equal(CommandSurface.Developer, descriptor.Surface);
-        Assert.Equal(AgentClass.HumanOnly, descriptor.Agent);
-        Assert.False(descriptor.ExposeAsAgentTool);
+        Assert.Equal(AgentClass.Draft, descriptor.Agent);
+        Assert.False(descriptor.IsAgentTool);
 
         var result = RunInventory(developerCommands: false);
 

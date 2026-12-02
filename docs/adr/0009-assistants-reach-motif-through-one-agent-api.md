@@ -20,19 +20,25 @@ ChatGPT reach the same local server.
 
 ### D1. One catalog defines the CLI and MCP renderings
 
-The target is that every CLI verb is an MCP tool, with the same arguments (snake_case of the flag names) and the same
-response JSON, except an explicit list of verbs a person or the CLI keeps (approvals, Apply, discarding another run's
-Drafts). The list today is longer, and `ToolSurfaceTests` pins it: the HumanOnly verbs, `apply` and unattended
-Autonomous Apply, the store backup, restore, relocate, prune and artifacts verbs, `setup skip`, `worker stop`, and the
-`compose-*` editors and `project tag`, which are still opted out with `ExposeAsAgentTool = false`. The owner's target
-list is set in #980, which will cut it; until then the list is not short and the rule is not yet met. A lane worker
+Every CLI verb is an MCP tool, with the same arguments (snake_case of the flag names) and the same
+response JSON, except an explicit list a person or the CLI keeps, set by the owner and pinned exactly by
+`HumanOnlyListTests`. HumanOnly is the agent class of that list and nothing else. It has four groups:
+approvals (`accept-new-set`, `put-pending-change`, `reconfirm-pending-change`, `remove-pending-change`,
+`remove-analysis`, `source approve`, `parsimony negative confirm`, `parsimony negative retract`); Apply and store
+restore (`apply`, `apply --all-pending`, `apply --proposal`, `store restore`); `delete --proposal`; and edits to the
+`[gate]` policy, which is a configuration file and has no verb. Discarding is not on it: a Draft and a Proposal record
+their creator (the call-log identity over MCP, the user at the CLI), and over MCP `discard-draft`, `discard-empty-drafts`,
+`defer`, `undefer` and `supersede` act only on the caller's own; another caller's is refused with `proposal.not-yours`,
+naming the creator, and a row recorded before creators were kept reads as unknown, which is someone else's. The CLI runs every
+HumanOnly verb. Developer-surface verbs and the `compose-*` editors opted out with `ExposeAsAgentTool = false` stay off
+MCP for now; `ToolSurfaceTests` pins what is not a tool. A lane worker
 discovers, authors, runs Trials and reads results through MCP alone; the lead approves, gates and Applies through the CLI.
 A file a tool writes (`out`, `write_words`) resolves a relative path against the server's working directory and is never
 overwritten without `force`, the same as on the CLI.
 Which tools a profile offers is separate (D11).
 
 The agent API consists of Released catalog commands whose agent class is not HumanOnly.
-Developer commands and HumanOnly effects do not become tools; Autonomous commands do, except unattended Autonomous Apply. CLI verbs and MCP tools render one definition
+Developer commands and HumanOnly effects do not become tools; the Autonomous surface stays CLI-only. CLI verbs and MCP tools render one definition
 and response, including the same refusal code, reason, message, detail and next step. No capability or
 interpretation belongs to one rendering alone. Every command-bearing skill and guide shows both routes.
 Descriptions derive from catalog metadata, Help Title/Description and request-field documentation, never

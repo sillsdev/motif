@@ -2,7 +2,7 @@
 
 `discard-draft` deletes a Draft that was never finalized, with its Trial jobs and the evidence they recorded, and frees its name. It leaves no Rationale, history row or ledger entry. A Draft produced by `reopen` is reverted instead, and its Proposal stays at its committed revision.
 
-It is an Autonomous-mode command: set `MOTIF_AUTONOMOUS=1` or pass `--autonomous`. It is CLI only and never an MCP tool.
+Over MCP a caller may discard only a Draft it created; another caller's Draft is refused with `proposal.not-yours`, naming its creator.
 
 ## Example
 

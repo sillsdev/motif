@@ -113,6 +113,24 @@ public sealed class StoreUpgradeFixtureTests : IDisposable
     }
 
     [Fact]
+    public void AStoreFromBeforeCreatorsWereRecordedReadsEveryProposalAsHavingNoCreator()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Source)!);
+        Create(Source, Project, 86);
+        var draft = SIL.Motif.Contract.Ids.CanonicalId.Mint();
+        using (var db = Open(Source))
+            Execute(db, "INSERT INTO Proposals (ProposalId, Status, DraftName, DraftJson) VALUES ($id, 'draft', 'old-draft', '{}');", ("$id", draft.Value));
+        SqliteConnection.ClearAllPools();
+        using (var upgraded = MotifDatabase.OpenOwned(Source, Project, MotifSchema.CurrentSchema, new Version(1, 0)))
+        {
+            var repository = new ProposalRepository(upgraded);
+            Assert.Null(repository.CreatorOf(draft));
+            using var connection = upgraded.OpenConnection();
+            Assert.Equal(0, Scalar(connection, "SELECT COUNT(*) FROM Proposals WHERE CreatedBy IS NOT NULL;"));
+        }
+    }
+
+    [Fact]
     public void KeptAssessmentsAreTheOnesWithNoProposalAndTrialMadeOnesAreDropped()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Source)!);

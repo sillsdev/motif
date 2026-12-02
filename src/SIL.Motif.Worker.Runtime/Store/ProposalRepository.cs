@@ -11,6 +11,7 @@ using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Canonicalization;
 using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Requests;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Runner.DryRun;
 using SIL.Motif.Model.Receipts;
@@ -184,6 +185,12 @@ public interface IProposalRepository
     /// <exception cref="KeyNotFoundException">No Draft is registered under this name.</exception>
     /// <exception cref="DraftChangedException">The Draft no longer holds <paramref name="expectedJson"/>.</exception>
     bool DiscardDraft(string draftName, string? expectedJson = null);
+
+    /// <summary>
+    /// Who created the Proposal or Draft, as <see cref="CallerIdentity"/> recorded it; <see langword="null"/> for one
+    /// made before creators were recorded. Throws <see cref="KeyNotFoundException"/> when there is none.
+    /// </summary>
+    string? CreatorOf(CanonicalId proposalId);
 }
 
 /// <summary>
@@ -334,9 +341,9 @@ public sealed class ProposalRepository : IProposalRepository
             parent.CommandText = """
                 INSERT INTO Proposals
                     (ProposalId, CurrentIntentDigest, Status, Label, Rationale, RationaleIntentDigest, RationaleUpdatedUtc,
-                     SupersededBy, ArchivedUtc)
+                     SupersededBy, ArchivedUtc, CreatedBy)
                 VALUES ($id, $digest, $status, $label, $rationale, CASE WHEN $rationale IS NULL THEN NULL ELSE $digest END,
-                    CASE WHEN $rationale IS NULL THEN NULL ELSE $created END, $superseded, $archived)
+                    CASE WHEN $rationale IS NULL THEN NULL ELSE $created END, $superseded, $archived, $creator)
                 ON CONFLICT(ProposalId) DO UPDATE SET CurrentIntentDigest = excluded.CurrentIntentDigest,
                     Status = excluded.Status, Label = excluded.Label, Rationale = excluded.Rationale,
                     RationaleIntentDigest = excluded.RationaleIntentDigest,
@@ -346,6 +353,7 @@ public sealed class ProposalRepository : IProposalRepository
                         THEN COALESCE(Proposals.ArchivedUtc, excluded.ArchivedUtc) ELSE NULL END;
                 """;
             AddParameters(parent, revision, bytes, created);
+            parent.Parameters.AddWithValue("$creator", CallerIdentity.Creator);
             parent.Parameters.AddWithValue("$superseded", (object?)revision.SupersededBy ?? DBNull.Value);
             parent.Parameters.AddWithValue("$archived", (object?)archived ?? DBNull.Value);
             parent.ExecuteNonQuery();
@@ -429,9 +437,10 @@ public sealed class ProposalRepository : IProposalRepository
         using var insert = connection.CreateCommand();
         insert.Transaction = transaction;
         insert.CommandText = """
-            INSERT INTO Proposals (ProposalId, CurrentIntentDigest, Status, DraftName, DraftJson, Role)
-            VALUES ($id, NULL, $status, $name, $json, $role);
+            INSERT INTO Proposals (ProposalId, CurrentIntentDigest, Status, DraftName, DraftJson, Role, CreatedBy)
+            VALUES ($id, NULL, $status, $name, $json, $role, $creator);
             """;
+        insert.Parameters.AddWithValue("$creator", CallerIdentity.Creator);
         insert.Parameters.AddWithValue("$role", (object?)role ?? DBNull.Value);
         insert.Parameters.AddWithValue("$id", proposalId.Value);
         insert.Parameters.AddWithValue("$status", DraftStatus);
@@ -519,10 +528,11 @@ public sealed class ProposalRepository : IProposalRepository
         using var connection = _database.OpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            INSERT INTO Proposals (ProposalId, CurrentIntentDigest, Status, DraftName, DraftJson, Role)
-            VALUES ($id, NULL, $status, $name, $json, $role)
+            INSERT INTO Proposals (ProposalId, CurrentIntentDigest, Status, DraftName, DraftJson, Role, CreatedBy)
+            VALUES ($id, NULL, $status, $name, $json, $role, $creator)
             ON CONFLICT DO NOTHING;
             """;
+        command.Parameters.AddWithValue("$creator", CallerIdentity.Creator);
         command.Parameters.AddWithValue("$role", (object?)role ?? DBNull.Value);
         command.Parameters.AddWithValue("$id", proposalId.Value);
         command.Parameters.AddWithValue("$status", DraftStatus);
@@ -552,8 +562,8 @@ public sealed class ProposalRepository : IProposalRepository
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
-            INSERT INTO Proposals (ProposalId, CurrentIntentDigest, Status, DraftName, DraftJson, Role)
-            SELECT $id, NULL, $status, $name, $json, $role
+            INSERT INTO Proposals (ProposalId, CurrentIntentDigest, Status, DraftName, DraftJson, Role, CreatedBy)
+            SELECT $id, NULL, $status, $name, $json, $role, $creator
             WHERE EXISTS (
                 SELECT 1 FROM Baselines b WHERE b.ProjectKey = $project
                     AND b.ProjectIdentity = $identity AND b.SemanticSnapshotDigest = $semantic
@@ -563,6 +573,7 @@ public sealed class ProposalRepository : IProposalRepository
                     AND b.CapturedEditGeneration IS $editGeneration)
             ON CONFLICT DO NOTHING;
             """;
+        command.Parameters.AddWithValue("$creator", CallerIdentity.Creator);
         command.Parameters.AddWithValue("$role", (object?)role ?? DBNull.Value);
         command.Parameters.AddWithValue("$id", proposalId.Value);
         command.Parameters.AddWithValue("$status", DraftStatus);
@@ -1254,6 +1265,18 @@ public sealed class ProposalRepository : IProposalRepository
                 "committed proposals.");
         }
         transaction.Commit();
+    }
+
+    /// <inheritdoc />
+    public string? CreatorOf(CanonicalId proposalId)
+    {
+        using var connection = _database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT CreatedBy FROM Proposals WHERE ProposalId = $id;";
+        command.Parameters.AddWithValue("$id", proposalId.Value);
+        using var reader = command.ExecuteReader();
+        if (!reader.Read()) throw new KeyNotFoundException($"No Proposal '{proposalId.Value}'.");
+        return reader.IsDBNull(0) ? null : reader.GetString(0);
     }
 
     /// <inheritdoc />
