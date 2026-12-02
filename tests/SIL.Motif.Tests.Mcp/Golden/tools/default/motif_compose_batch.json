@@ -4497,11 +4497,90 @@
                     "into": {
                       "type": "string",
                       "description": "Id of the entry that stays."
+                    },
+                    "mergeDuplicateSenses": {
+                      "type": "boolean",
+                      "description": "Optional true: also merge each sense of the merged entry that duplicates a sense of the entry that stays (same analysis, gloss and definition); the Dry Run lists each pair."
                     }
                   },
                   "additionalProperties": false,
                   "required": [
                     "entry",
+                    "into"
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
+                    "compose-merge-senses"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-merge-senses.",
+                  "properties": {
+                    "sense": {
+                      "type": "string",
+                      "description": "Id of the sense that is merged and ceases to exist."
+                    },
+                    "into": {
+                      "type": "string",
+                      "description": "Id of the sense that stays; it has the same owner."
+                    },
+                    "force": {
+                      "type": "boolean",
+                      "description": "Optional true: merge senses that are not true duplicates; the Dry Run lists every field that differs."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "sense",
                     "into"
                   ]
                 },

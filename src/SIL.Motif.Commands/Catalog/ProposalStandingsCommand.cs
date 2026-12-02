@@ -42,17 +42,17 @@ public static class ProposalStandingsCommand
                 new Dictionary<string, string> { ["status"] = request.Status }));
         var attributed = request.Applied || request.Composer is not null;
         if (request.Composer is not null && string.IsNullOrWhiteSpace(request.Composer))
-            return CommandOutcome<ProposalStandings>.Refused(new Refusal("proposal.composer-blank",
+            return CommandOutcome<ProposalStandings>.Refused(new Refusal(RefusalCodes.ProposalComposerBlank,
                 FailureReason.InvalidArgument,
                 "--composer names the verb that made the changes, such as compose-author-phoneme or import, " +
                 "or unknown for changes no verb recorded. Run `motif proposals --applied --json` to see the verbs applied Proposals name."));
         if (request.Composer is not null && !ComposerVerbNames.Known.Contains(request.Composer, StringComparer.Ordinal))
-            return CommandOutcome<ProposalStandings>.Refused(new Refusal("proposal.unknown-composer",
+            return CommandOutcome<ProposalStandings>.Refused(new Refusal(RefusalCodes.ProposalUnknownComposer,
                 FailureReason.InvalidArgument,
                 $"'{request.Composer}' is not a composer verb. Use one of: {string.Join(", ", ComposerVerbNames.Known)}.",
                 new Dictionary<string, string> { ["composer"] = request.Composer }));
         if (attributed && request.Status is not null && request.Status != ManifestStatus.Applied)
-            return CommandOutcome<ProposalStandings>.Refused(new Refusal("proposal.applied-status-conflict",
+            return CommandOutcome<ProposalStandings>.Refused(new Refusal(RefusalCodes.ProposalAppliedStatusConflict,
                 FailureReason.InvalidArgument,
                 $"--applied and --composer list applied Proposals, so --status '{request.Status}' cannot go with them. " +
                 "Drop --status, or use --status applied.",
