@@ -20,6 +20,7 @@ internal static class ComposerDefinitions
         new DeleteSenseDefinition(),
         new DeleteLexicalEntryDefinition(),
         new MergeLexicalEntriesDefinition(),
+        new MergeSensesDefinition(),
         new RemoveAlternateFormDefinition(),
         new LinkVariantDefinition(),
         new MakeVariantOfDefinition(),

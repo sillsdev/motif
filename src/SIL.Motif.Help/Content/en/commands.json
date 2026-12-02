@@ -1549,12 +1549,13 @@
   },
   "compose-merge-lexical-entries": {
     "title": "Merge entries",
-    "description": "Merges one entry into another so the two become one entry, as Merge Entry does in FieldWorks: the merged entry's senses, grammatical info and alternate forms move to the entry that stays, its lexeme form joins the other's or becomes an alternate form, and every reference to it points at the entry that stays; Motif stages a Draft for a person to review and Apply. It refuses an entry merged into itself or an id that is not an entry.",
+    "description": "Merges one entry into another so the two become one entry, as Merge Entry does in FieldWorks: the merged entry's senses, grammatical info and alternate forms move to the entry that stays, its lexeme form joins the other's or becomes an alternate form, and every reference to it points at the entry that stays; Motif stages a Draft for a person to review and Apply. With mergeDuplicateSenses it also merges each sense of the merged entry that is a true duplicate of a sense of the entry that stays, in the same Draft. It refuses an entry merged into itself or an id that is not an entry.",
     "source": "Hand-written from the closed intent and composer contract.",
     "fields": {
       "draft": "Draft name.",
       "entry": "Id of the entry that is merged and ceases to exist.",
-      "into": "Id of the entry that stays."
+      "into": "Id of the entry that stays.",
+      "mergeDuplicateSenses": "Optional true: also merge each sense of the merged entry that duplicates a sense of the entry that stays (same analysis, gloss and definition); the Dry Run lists each pair."
     },
     "goals": [
       "Merge two entries for one word into one entry",
@@ -1582,6 +1583,23 @@
       "conditioned-allomorphs"
     ],
     "redirect": "Use only if the language has no contrast between the two phonemes; otherwise keep both, since the contrast cannot be recovered from the words afterwards (guides nasal-assimilation, conditioned-allomorphs)."
+  },
+  "compose-merge-senses": {
+    "title": "Merge senses",
+    "description": "Merges one sense into another sense of the same entry or parent sense so the two become one sense, through LibLCM's own sense merge; Motif stages a Draft for a person to review and Apply. It refuses senses that are not true duplicates (the same analysis, gloss and definition) and names every field that differs, unless force is true, which merges them and lists every difference in the Dry Run.",
+    "source": "Hand-written from the closed intent and composer contract.",
+    "fields": {
+      "draft": "Draft name.",
+      "sense": "Id of the sense that is merged and ceases to exist.",
+      "into": "Id of the sense that stays; it has the same owner.",
+      "force": "Optional true: merge senses that are not true duplicates; the Dry Run lists every field that differs."
+    },
+    "goals": [
+      "Merge the duplicate senses an entry merge left in one entry",
+      "Merge two senses that say the same thing",
+      "Make a sense that two entries shared one sense"
+    ],
+    "redirect": "Use only if both senses are one meaning of one owner; otherwise keep them apart, or move a sense with compose-move-sense-to-entry. To merge two entries and their duplicate senses together, use compose-merge-lexical-entries with mergeDuplicateSenses."
   },
   "compose-move-example": {
     "title": "Move an example",

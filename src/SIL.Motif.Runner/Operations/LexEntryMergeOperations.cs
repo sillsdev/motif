@@ -43,17 +43,21 @@ public static class LexEntryMergeOperationKinds
 /// <summary>The closed payload of an entry merge.</summary>
 /// <param name="Lexicon">The project's lexicon, which lists the entry; a different one makes the Draft stale.</param>
 /// <param name="Into">The entry that survives and takes the merged entry's forms, senses, analyses and references.</param>
-public sealed record LexEntryMergePayload(CanonicalId Lexicon, CanonicalId Into)
+/// <param name="DuplicateSensesLeft">Senses of the merged entry that duplicate another sense and were left unmerged; listed in the Dry Run.</param>
+public sealed record LexEntryMergePayload(CanonicalId Lexicon, CanonicalId Into, IReadOnlyList<string> DuplicateSensesLeft)
 {
     /// <summary>Parses the closed payload, refusing any other property.</summary>
     public static LexEntryMergePayload Parse(JsonElement after)
     {
         const string kind = LexEntryMergeOperationKinds.Merge;
         ClosedPayloadParsing.RequireObject(after, kind);
-        ClosedPayloadParsing.RejectUnknownProperties(after, ["lexicon", "into"], kind);
+        ClosedPayloadParsing.RejectUnknownProperties(after, ["lexicon", "into", "duplicateSensesLeft"], kind);
+        var left = after.TryGetProperty("duplicateSensesLeft", out var listed) && listed.ValueKind == JsonValueKind.Array
+            ? listed.EnumerateArray().Select(item => CanonicalId.FromGuid(CanonicalId.Parse(item.GetString()!).ToGuid()).Value).ToArray()
+            : [];
         return new LexEntryMergePayload(
             CanonicalId.FromGuid(ClosedPayloadParsing.GetRequiredCanonicalId(after, "lexicon", kind).ToGuid()),
-            CanonicalId.FromGuid(ClosedPayloadParsing.GetRequiredCanonicalId(after, "into", kind).ToGuid()));
+            CanonicalId.FromGuid(ClosedPayloadParsing.GetRequiredCanonicalId(after, "into", kind).ToGuid()), left);
     }
 }
 
@@ -73,12 +77,13 @@ internal static class LexEntryMerging
         $"the entry '{entry.HeadWord?.Text}' ({CanonicalId.FromGuid(entry.Guid).Value})";
 
     /// <summary>The recorded before-state: what moves onto the survivor and which entry it joins.</summary>
-    internal static JsonElement Preview(ILexEntry merged, ILexEntry survivor)
+    internal static JsonElement Preview(ILexEntry merged, ILexEntry survivor, IReadOnlyList<string> duplicateSensesLeft)
     {
         var preview = LexEntryRemoval.Preview(merged).GetProperty("deletedEntry");
         return JsonSerializer.SerializeToElement(new
         {
             mergedEntry = preview,
+            duplicateSensesLeft,
             mergedText = TextFields(merged),
             intoEntry = new
             {
@@ -103,7 +108,8 @@ internal static class LexEntryMerging
         });
     }
 
-    private static SortedDictionary<string, SortedDictionary<string, string>> TextFields(ILexEntry entry)
+    /// <summary>Every non-empty text field of the object, in every writing system, from LibLCM's live metadata.</summary>
+    internal static SortedDictionary<string, SortedDictionary<string, string>> TextFields(ICmObject entry)
     {
         var cache = entry.Cache;
         var metadata = (IFwMetaDataCacheManaged)cache.MetaDataCacheAccessor;
@@ -163,11 +169,11 @@ internal sealed class LexEntryMergeHandler : IOperationHandler
     public ExpectedEffect ApplyAndCaptureEffect(
         LcmCache cache, OperationEnvelope operation, List<CanonicalId> touchedTargets)
     {
-        var (id, merged, survivor) = Resolve(cache, operation);
+        var (id, merged, survivor, payload) = Resolve(cache, operation);
         LexEntryMerging.Inspect(merged, survivor);
         var lexicon = LexEntryRemoval.LexiconId(cache);
         var before = Membership(cache, id);
-        var preview = LexEntryMerging.Preview(merged, survivor);
+        var preview = LexEntryMerging.Preview(merged, survivor, payload.DuplicateSensesLeft);
         touchedTargets.Add(id);
         touchedTargets.Add(CanonicalId.FromGuid(survivor.Guid));
         touchedTargets.AddRange(merged.AllOwnedObjects.Select(item => CanonicalId.FromGuid(item.Guid)));
@@ -180,13 +186,13 @@ internal sealed class LexEntryMergeHandler : IOperationHandler
 
     public ExpectedEffect ReadCurrentFootprint(LcmCache cache, OperationEnvelope operation)
     {
-        var (id, merged, survivor) = Resolve(cache, operation);
+        var (id, merged, survivor, payload) = Resolve(cache, operation);
         var current = Membership(cache, id);
         return new ExpectedEffect(LexEntryRemoval.LexiconId(cache), SnapshotFields.LexDbEntries, current, current,
-            LexEntryMerging.Preview(merged, survivor));
+            LexEntryMerging.Preview(merged, survivor, payload.DuplicateSensesLeft));
     }
 
-    private static (CanonicalId Id, ILexEntry Merged, ILexEntry Survivor) Resolve(LcmCache cache, OperationEnvelope operation)
+    private static (CanonicalId Id, ILexEntry Merged, ILexEntry Survivor, LexEntryMergePayload Payload) Resolve(LcmCache cache, OperationEnvelope operation)
     {
         var payload = LexEntryMergePayload.Parse(
             operation.After ?? throw new ContractParseException($"'{Kind}' operation requires 'after'."));
@@ -196,7 +202,7 @@ internal sealed class LexEntryMergeHandler : IOperationHandler
         var survivor = cache.ServiceLocator.GetInstance<ICmObjectRepository>().TryGetObject(payload.Into.ToGuid(), out var found)
             ? found as ILexEntry : null;
         return (id, merged, survivor ?? throw new InvalidOperationException(
-            $"'{Kind}' names the surviving entry '{payload.Into.Value}', which is not an entry in this project; recompute the Draft."));
+            $"'{Kind}' names the surviving entry '{payload.Into.Value}', which is not an entry in this project; recompute the Draft."), payload);
     }
 
     private static Dictionary<string, string> Membership(LcmCache cache, CanonicalId id) =>

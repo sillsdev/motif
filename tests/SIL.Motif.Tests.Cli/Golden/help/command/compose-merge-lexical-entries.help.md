@@ -7,7 +7,7 @@ motif compose-merge-lexical-entries --project language.fwdata --draft duplicates
   --intent '{"entry":"<entry-to-merge-id>","into":"<entry-that-stays-id>"}'
 ```
 
-`entry` and `into` are required and the intent is closed. The entry named by `entry` ceases to exist; the entry named by `into` stays.
+`entry` and `into` are required, `mergeDuplicateSenses` is optional, and the intent is closed. The entry named by `entry` ceases to exist; the entry named by `into` stays.
 
 What the merge does, as FieldWorks does it with no text lost, except for the form rule below:
 
@@ -17,6 +17,8 @@ What the merge does, as FieldWorks does it with no text lost, except for the for
 - Forms become one only when they are true duplicates: the same kind of form, text, morph type, inflection classes, environments, stem name (on a stem form) and every other field of the form. Forms with equal text that differ in any of those stay as separate forms, each keeping its own inflection classes and environments; FieldWorks' Merge Entry would join them into one form with the union of the classes and environments, restricting a form that had none. Equal analyses become one.
 - Merged forms become alternate forms (allomorphs) of one entry, and the parser uses only the first allomorph that fits a stem, so a stem that takes two of the forms loses readings. Do not merge entries whose forms a stem must alternate between.
 - Text fields that differ are joined; a field that only the merged entry has is copied.
+
+Add `"mergeDuplicateSenses":true` to merge the senses the merge would leave duplicated in the same Draft. After the entry merge, each sense of the merged entry that is a true duplicate of a sense of the entry that stays (the same analysis by LibLCM's `EqualsMsa`, gloss and definition) is merged into it with `compose-merge-senses`, so the entry that stays has one sense where it had two and the Trial delta shows no sense-ambiguity group for them. The Dry Run lists each sense pair, and `duplicateSensesLeft` names each sense of the merged entry that duplicates another sense but was not paired (for example a third copy), so none is left unseen. A sense that is not a true duplicate stays as its own sense. The two steps stay separate in LibLCM, which never absorbs a sense when it merges entries.
 
 The command refuses, and changes nothing, when `entry` and `into` are the same entry or when either id is not an entry. Different lexeme-form classes and morph types are allowed, as in FieldWorks. When their text differs, even a stem merged into an affix keeps its form as an alternate form of the surviving entry.
 

@@ -13,7 +13,8 @@ internal sealed class MergeLexicalEntriesDefinition : ComposerDefinition<MergeLe
     public override IReadOnlyList<string> Subjects { get; } = ["lexical-entries-and-glosses"];
     public override IntentShape Shape { get; } = IntentShape.Of(
         Field.Id("entry", IdRole.Target, required: true),
-        Field.Id("into", IdRole.Reference, required: true));
+        Field.Id("into", IdRole.Reference, required: true),
+        Field.Flag("mergeDuplicateSenses"));
     public override ComposerExposure Exposure { get; } =
         new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_merge_lexical_entries");
     public override MergeLexicalEntriesIntent Parse(JsonElement authored) => MergeLexicalEntriesIntentParser.Parse(authored);

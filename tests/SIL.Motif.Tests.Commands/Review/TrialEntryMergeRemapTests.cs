@@ -151,6 +151,98 @@ public sealed partial class TrialReadingDeltaTests
         Assert.All(Rows(directory, "expect-added.jsonl"), line => Assert.Contains("\"mechanism\": \"entry-merge\"", line, StringComparison.Ordinal));
     }
 
+    private static object SenseMerge(int retired, int survivor, int owner) => new
+    {
+        operationId = CanonicalId.Mint("operation/").Value, kind = "lexical/lexSense/merge", target = Id(retired),
+        after = new { owner = Id(owner), topLevel = true, into = Id(survivor), force = false },
+    };
+
+    private static System.Text.Json.JsonElement RecordedSense(int entry, int retired, int survivor) =>
+        System.Text.Json.JsonSerializer.SerializeToElement(new
+        {
+            entry = Id(entry), into = Id(entry), msas = new Dictionary<string, string>(),
+            allomorphs = new Dictionary<string, string>(), senses = new Dictionary<string, string> { [Id(retired)] = Id(survivor) },
+        });
+
+    [Fact]
+    public void MergingTheDuplicateSensesInTheSameProposalLeavesNoEntryMergeGroupAndDropsTheRenames()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        // X (11) is absorbed into Y (12) and its sense 900002 into Y's sense 900012, so the Reading is only renamed.
+        var proposal = PublishMerge(fixture.Project, [Merge(11, 12), SenseMerge(900002, 900012, 12)],
+            [.. AbsorbAll(), RecordedSense(12, 900002, 900012)],
+            Swap("a", StemAffix(21, 11, 900002, 111, 211), StemAffix(21, 12, 900012, 112, 212)),
+            Swap("b", StemAffix(22, 11, 900002, 111, 211), StemAffix(22, 12, 900012, 112, 212)));
+        var directory = Path.Combine(fixture.Root, "senses");
+
+        var delta = TrialReadingDelta.ReadAndWrite(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), directory).Value!;
+
+        Assert.Equal(2, delta.Counts.EntryMerged);
+        Assert.Equal((0, 0), (delta.Counts.RetiredReadings, delta.Counts.AddedReadings));
+        Assert.All(delta.Manifests, manifest => Assert.Empty(manifest.EntryMergeGroups));
+        Assert.Equal(2, Rows(directory, "remapped.jsonl").Length);
+    }
+
+    [Fact]
+    public void AForcedSenseMergeRecordsNoPairSoItsChangedRowsStay()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        var proposal = PublishMerge(fixture.Project, [SenseMerge(900002, 900012, 12)],
+            [Recorded(12, 12)],
+            Swap("a", AmbiguousAffix(21, 12, [900002, 900012], 112, 212), StemAffix(21, 12, 900012, 112, 212)));
+
+        var delta = TrialReadingDelta.Read(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal)).Value!;
+
+        Assert.Equal(0, delta.Counts.EntryMerged);
+        Assert.Equal((1, 1), (delta.Counts.RetiredReadings, delta.Counts.AddedReadings));
+    }
+
+    [Fact]
+    public void ASenseOnlyProposalNeverLabelsAKeptRowEntryMerge()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        // S 900002 merges into 900012 while the Proposal also adds 900013 under the same analysis.
+        var proposal = PublishMerge(fixture.Project, [SenseMerge(900002, 900012, 12)],
+            [RecordedSense(12, 900002, 900012)],
+            Swap("a", StemAffix(21, 12, 900002, 112, 212), AmbiguousAffix(21, 12, [900012, 900013], 112, 212)));
+        var directory = Path.Combine(fixture.Root, "senseonly");
+
+        var delta = TrialReadingDelta.ReadAndWrite(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), directory).Value!;
+
+        Assert.Equal((1, 1), (delta.Counts.RetiredReadings, delta.Counts.AddedReadings));
+        Assert.All(delta.Manifests, manifest => Assert.Empty(manifest.EntryMergeGroups));
+        Assert.All(Rows(directory, "expect-added.jsonl"), line => Assert.DoesNotContain("entry-merge", line, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ASenseMergeThatLeavesTheAnalysisUnrecordedStillShowsTheChange()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        // Analyses 111 and 112 differ and no analysis pair is recorded, so the Reading is a change.
+        var proposal = PublishMerge(fixture.Project, [SenseMerge(900002, 900012, 12)],
+            [RecordedSense(12, 900002, 900012)],
+            Swap("a", StemAffix(21, 12, 900002, 111, 211), StemAffix(21, 12, 900012, 112, 212)));
+
+        var delta = TrialReadingDelta.Read(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal)).Value!;
+
+        Assert.Equal(0, delta.Counts.EntryMerged);
+        Assert.Equal((1, 1), (delta.Counts.RetiredReadings, delta.Counts.AddedReadings));
+    }
+
+    [Fact]
+    public void AnAmbiguousReadingWhoseCandidatesAreMergedBecomesTheResolvedSense()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        var proposal = PublishMerge(fixture.Project, [SenseMerge(900002, 900012, 12)],
+            [RecordedSense(12, 900002, 900012)],
+            Swap("a", AmbiguousAffix(21, 12, [900002, 900012], 112, 212), StemAffix(21, 12, 900012, 112, 212)));
+
+        var delta = TrialReadingDelta.Read(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal)).Value!;
+
+        Assert.Equal(1, delta.Counts.EntryMerged);
+        Assert.Equal((0, 0), (delta.Counts.RetiredReadings, delta.Counts.AddedReadings));
+    }
+
     [Fact]
     public void AFeatureDifferenceOnAMergedMorphemeIsNeverAnEntryMergeRow()
     {

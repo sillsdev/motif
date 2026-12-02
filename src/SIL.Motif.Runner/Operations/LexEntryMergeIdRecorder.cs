@@ -11,7 +11,7 @@ namespace SIL.Motif.Runner.Operations;
 /// reference to an absorbed form at the form that absorbed it, so the bundle names the survivor form afterwards. An MSA is
 /// replaced on its senses by LibLCM's <c>EqualsMsa</c> match rather than by repointing, so each MSA is paired before the
 /// merge with the survivor's one equal MSA and recorded when the merge deleted it. Senses are never absorbed: LibLCM
-/// moves them with their ids. An object whose survivor cannot be named is not recorded. The bundles are deleted before the
+/// moves them with their ids, and a sense merge records its own pair. An object whose survivor cannot be named is not recorded. The bundles are deleted before the
 /// merge step ends, in the same unit of work, so this runs at Apply as well as in a Trial and leaves nothing behind.
 /// </summary>
 internal sealed class LexEntryMergeIdRecorder
@@ -73,6 +73,7 @@ internal sealed class LexEntryMergeIdRecorder
             into = survivorEntry.Value,
             msas = absorbed["msas"],
             allomorphs = absorbed["allomorphs"],
+            senses = new Dictionary<string, string>(),
         });
     }
 

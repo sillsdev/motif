@@ -24,7 +24,7 @@ A lexical entry is a stem or affix with its forms, senses, glosses and grammatic
 12. `compose-delete-sense` deletes a sense or sub-sense that carries content, refusing an entry's only sense (unless the entry stays a variant of a stem) and any sense something refers to.
 13. `compose-remove-alternate-form` removes an alternate form that nothing refers to.
 14. `compose-delete-lexical-entry` deletes a whole entry that nothing outside it refers to.
-14. `compose-merge-lexical-entries` merges one entry into another, as Merge Entry does in FieldWorks, so the two become one entry.
+14. `compose-merge-lexical-entries` merges one entry into another, as Merge Entry does in FieldWorks, so the two become one entry. `compose-merge-senses` merges two duplicate senses of one entry, and `compose-merge-lexical-entries` with `mergeDuplicateSenses` does both in one Draft.
 14. `compose-move-example` moves an example, with its translations, to another sense, in the same entry or another, refusing an example something refers to.
 15. `compose-add-example` adds a new example, with text in one or more writing systems and optional translations, to a sense.
 15. `compose-add-sense` adds a sense to an existing entry under one of its analyses, so a second meaning needs no homograph. `compose-set-sense-msa` points an existing sense at another analysis of its entry.
