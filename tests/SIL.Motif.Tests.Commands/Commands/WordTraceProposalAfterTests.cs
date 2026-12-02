@@ -206,7 +206,7 @@ public sealed class WordTraceProposalAfterTests(PristineProjectFixture pristine)
     {
         var (path, proposalId) = ProjectWithAProposalThatAddsAWord();
         var facts = ReadFacts(path, proposalId);
-        var lookup = LookupOf(TrialOf(facts, TrialFreshness.Unknown, intentDigest: "sha256:earlier"), []);
+        var lookup = LookupOf(TrialOf(facts, TrialFreshness.Unknown, intentDigest: "sha256:earlier"));
         var trialCopy = lookup.ProjectFileOf("trial-1")!;
 
         var outcome = GdrQuery.Check(new GdrCheckRequest(path, Claims: true, At: proposalId, RunBlocks: false), null, lookup);
