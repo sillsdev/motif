@@ -417,11 +417,16 @@ try
             break;
 
         case "analyses":
-            if (!flags.TryGetValue("project", out var analysesProject))
+            if (positionals.Count != 0 || !flags.TryGetValue("project", out var analysesProject))
+                return Usage(AnalysesUsage(), asJson);
+            var hasWord = flags.TryGetValue("word", out var analysesWord);
+            if (hasWord && (string.IsNullOrWhiteSpace(analysesWord) || analysesWord == "true"))
                 return Usage(AnalysesUsage(), asJson);
             var hasAssessment = flags.TryGetValue("assessment", out var assessmentId);
             var hasCurrentSelection = flags.TryGetValue("current-selection-sha256", out var currentSelectionSha256);
             var hasCurrentGrammar = flags.TryGetValue("current-grammar-sha256", out var currentGrammarSha256);
+            if (hasWord && (hasAssessment || hasCurrentSelection || hasCurrentGrammar))
+                return Usage(AnalysesUsage(), asJson);
             if ((hasAssessment || hasCurrentSelection || hasCurrentGrammar)
                 && !(hasAssessment && hasCurrentSelection && hasCurrentGrammar))
             {
@@ -440,7 +445,7 @@ try
                         new AssessmentAnalysesRequest(
                             analysesProject, CliProductVersion(), assessmentId!, currentSelectionSha256!,
                             currentGrammarSha256!)))
-                : RenderProposal(ProposalCommands.Analyses(new ManualAnalysesRequest(analysesProject)));
+                : RenderProposal(ProposalCommands.Analyses(new ManualAnalysesRequest(analysesProject, analysesWord)));
             break;
 
         case "new":
@@ -4206,7 +4211,7 @@ static string UsageLineFor(string commandName)
 }
 
 static string AnalysesUsage() =>
-    "Usage: motif analyses --project <fwdata> [--json] OR motif analyses --project <fwdata> " +
+    "Usage: motif analyses --project <fwdata> [--word <word>] [--json] OR motif analyses --project <fwdata> " +
     "--assessment <assessmentId> --current-selection-sha256 <sha256> " +
     "--current-grammar-sha256 <sha256> [--json]";
 

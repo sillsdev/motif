@@ -135,7 +135,7 @@ public static class CliVerbCatalog
             "Commands", "analyses", "analyses",
             new[]
             {
-                "analyses --project <fwdata> [--json]",
+                "analyses --project <fwdata> [--word <word>] [--json]",
                 "analyses --project <fwdata> --assessment <assessmentId> --current-selection-sha256 " +
                 "<sha256> --current-grammar-sha256 <sha256> [--json]",
             }),
