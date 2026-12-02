@@ -42,6 +42,17 @@ work-limit = 60000000
 
 The value is a positive whole number or `unbounded`. Trial, Assess and the Trial an Apply runs all use it. The order is the same everywhere: an explicit `--parser-work-limit` flag, then the limit a saved Default Selection or the scope itself carries, then the project's `[parser] work-limit`, then the default of 20,000,000 work units. A Selection or scope limit equal to the default of 20,000,000 counts as unset, because a Selection saved without a limit stores the default; the project's `[parser] work-limit` then applies. A Selection limit that differs from the default always beats the project setting, so a Selection cannot pin exactly 20,000,000 against a project limit. An invalid setting is refused with `config.invalid` on Trial and Assess as well as on trace. `parse --trace`, `trace` and `why-lost` pass the limit to PanGloss as `--work-cap`: the frozen limit of the Trial they explain when there is one, otherwise the limit a Trial would freeze now, and they say which. A value that is not a positive whole number or `unbounded` is refused with `config.invalid`, naming the line. `config show --json` reports it as `parserWorkLimit`, and a Trial and its evidence export report the limit that measured their words.
 
+## Declare the corpus
+
+`grammar progress` measures a project on the corpus it declares. Add this to `<project>.motif.toml`:
+
+```toml
+[corpus]
+source = "corpus/types.tsv"
+```
+
+`source` is a word list, a folder of `.txt` files, or several joined by commas, as `query corpus forms --corpus` takes it; a relative path resolves beside the TOML file. `config show --json` reports it as `corpusSource` when declared and omits that field otherwise.
+
 ## Declare an Autonomous Apply gate
 
 Add this to `<project>.motif.toml`, beside the project, to require the saved Selection named Gold words:

@@ -27,6 +27,17 @@ Motif stages the parser pinned in [`pangloss-release.json`](../pangloss-release.
 
 The documentation site consumes the Help export. With Node 22.12 or later, export it with `motif help --all --json`, set `MOTIF_HELP_EXPORT` to the export, then run `npm ci`, `npm test` and `npm run build` in `site/`.
 
+## Project-declared corpus
+
+`<project>.motif.toml` names the corpus that `grammar progress` measures:
+
+```toml
+[corpus]
+source = "corpus/types.tsv"
+```
+
+`source` takes what `query corpus forms --corpus` takes (a forms-and-counts TSV, a folder of `.txt` files, or several joined by commas); a relative path resolves beside the TOML file. Progress reads the parse index that `query corpus forms` stored for the current grammar and builds none. Its gold and negatives are the review word sets of `[gate] word-sets`, below.
+
 ## Project-declared Autonomous Apply gate
 
 `<project>.motif.toml` beside the project declares the word sets that must be completely measured by a Trial before Autonomous Apply:

@@ -29,12 +29,17 @@ public sealed class GrammarProgressLaunchTests : IDisposable
 
     private OverviewMeasuresFixture Fixture() => new(_root, new Dictionary<string, int> { ["a"] = 3 });
 
+    // An Apply writes a Receipt and sets the Proposal's status to applied; those two are what the process measures read.
     private static void Applied(OverviewMeasuresFixture fixture, CanonicalId proposal, string appliedUtc)
     {
         using var connection = fixture.Database.OpenConnection();
         using var command = connection.CreateCommand();
-        command.CommandText = "INSERT INTO AppliedIndex (ProposalId, IntentDigest, AppliedUtc) VALUES ($id, $digest, $utc);";
+        command.CommandText = """
+            INSERT INTO Proposals (ProposalId, Status) VALUES ($id, 'applied');
+            INSERT INTO Receipts (ReceiptId, ProposalId, IntentDigest, ReceiptJson, RecordedUtc) VALUES ($receipt, $id, $digest, '{}', $utc);
+            """;
         command.Parameters.AddWithValue("$id", proposal.Value);
+        command.Parameters.AddWithValue("$receipt", "receipt/" + Guid.NewGuid().ToString("N"));
         command.Parameters.AddWithValue("$digest", "sha256:" + new string('b', 64));
         command.Parameters.AddWithValue("$utc", appliedUtc);
         command.ExecuteNonQuery();

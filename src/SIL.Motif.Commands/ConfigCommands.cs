@@ -48,5 +48,6 @@ public static class ConfigCommands
             ParsimonyBlockOn = configuration.ParsimonyBlockOn,
             ParsimonyFold = configuration.ParsimonyFold,
             ParserWorkLimit = configuration.ParserWorkLimit,
+            CorpusSource = configuration.CorpusSource,
         };
 }

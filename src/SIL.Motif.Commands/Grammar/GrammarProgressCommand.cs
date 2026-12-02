@@ -9,6 +9,11 @@ using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Assess;
+using SIL.Motif.Host.Config;
+using SIL.Motif.Host.Corpus;
+using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Host.Parser;
+using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Store;
@@ -18,7 +23,7 @@ namespace SIL.Motif.Commands.Grammar;
 /// <summary>
 /// <c>grammar progress</c>: where the grammar of a project stands, as one row per measure, each stating its definition, its
 /// source and the grammar and age of the data it reads. It reads the stored corpus parse, the declared gold and negative sets,
-/// the Trial and Apply records and the lexicon, and writes nothing and runs no parser. A measure whose source is missing is
+/// the Trial records, the Receipts of applied Proposals and the lexicon, and writes nothing and runs no parser. A measure whose source is missing is
 /// unavailable with the reason, and one measured before the project was last saved says it is stale and how old.
 /// </summary>
 /// <remarks>
@@ -40,7 +45,8 @@ public static class GrammarProgressCommand
     }
 
     internal static CommandOutcome<GrammarProgressResponse> Run(GrammarProgressRequest request, DateTimeOffset now,
-        Func<ProjectLocator, BaselineRecord?, long, StructureDebt>? structureSource)
+        Func<ProjectLocator, BaselineRecord?, long, StructureDebt>? structureSource,
+        Func<string, IReadOnlyList<string>, RealizesParseIndex?>? corpusIndex = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         return ProjectStoreCommand.ReadExisting(request.ProjectPath,
@@ -52,7 +58,7 @@ public static class GrammarProgressCommand
                 if (!current.Succeeded) return CommandOutcome<GrammarProgressResponse>.Refused(current.Refusal!);
                 var evidence = current.Value!;
                 var rows = new List<GrammarProgressMeasure>();
-                rows.AddRange(ParseMeasures(database, project, evidence, now));
+                rows.AddRange(ParseMeasures(database, project, evidence, now, corpusIndex));
                 rows.Add(StructureDebtRow(project, evidence, now, structureSource));
                 rows.AddRange(ProcessMeasures(database, project, now));
                 return CommandOutcome<GrammarProgressResponse>.Success(new GrammarProgressResponse(
@@ -76,8 +82,15 @@ public static class GrammarProgressCommand
     private const string ParseSource = "The stored corpus parse: the Assessment recorded for the current Baseline over the default Selection";
 
     private static IEnumerable<GrammarProgressMeasure> ParseMeasures(MotifDatabase database, ProjectLocator project,
-        CurrentEvidenceSnapshot evidence, DateTimeOffset now)
+        CurrentEvidenceSnapshot evidence, DateTimeOffset now, Func<string, IReadOnlyList<string>, RealizesParseIndex?>? corpusIndex)
     {
+        var (configuration, configurationProblem) = ReadConfiguration(project);
+        if (configuration?.CorpusSource is { } corpusSource)
+        {
+            foreach (var measure in CorpusMeasures(database, project, corpusSource, corpusIndex)) yield return measure;
+            yield break;
+        }
+
         var assessment = evidence.MatchingAssessment;
         var token = evidence.Baseline?.Token;
         var measured = assessment is null ? (DateTimeOffset?)null
@@ -94,7 +107,7 @@ public static class GrammarProgressCommand
         string? missing = evidence.Baseline is null
             ? "The project has no Baseline. Run: motif baseline capture --project <fwdata>, then assess."
             : evidence.Selection is null
-                ? "The project has no default Selection. Choose Texts, then assess."
+                ? NoCorpusMessage(project, configurationProblem)
                 : assessment is null
                     ? "No stored parse matches the current Baseline and default Selection. Run: motif assess --project <fwdata>."
                     : null;
@@ -156,6 +169,126 @@ public static class GrammarProgressCommand
             ParseSource + "; the outcome of each word.", GrammarProgressMeasures.WordsAtWorkCap);
     }
 
+    private static (ProjectConfiguration? Configuration, string? Problem) ReadConfiguration(ProjectLocator project)
+    {
+        try { return (new ProjectConfigurationReader().Read(project), null); }
+        catch (Exception exception) when (exception is ProjectConfigurationException or IOException or UnauthorizedAccessException)
+        {
+            return (null, "The project configuration could not be read: " + exception.Message);
+        }
+    }
+
+    private static string NoCorpusMessage(ProjectLocator project, string? configurationProblem) =>
+        "The project declares no corpus and has no default Selection. " +
+        $"Declare the corpus in {Path.GetFileName(ProjectConfigurationReader.PathFor(project))}: [corpus] source = \"<words.tsv or folder>\" " +
+        "(the word list that `query corpus forms --corpus` reads, a path relative to that file), then run once " +
+        "`motif query corpus forms --project <fwdata> --grammar <fwdata> --corpus <that path> --group-by readings --sum tokens` to store its parse. " +
+        "Or choose Texts for a default Selection, then assess." + (configurationProblem is null ? "" : " " + configurationProblem);
+
+    private const string CorpusParseSource = "The stored parse index of the corpus named by [corpus] source in the project configuration, " +
+        "cached for the current grammar and PanGloss build";
+
+    private const string CorpusNoApprovals =
+        "The corpus parse index holds no approved readings; approved readings are measured on a default Selection's stored parse.";
+
+    // The measures of a project that declares its corpus: the cached parse index of that word list, never a parse run now.
+    private static IEnumerable<GrammarProgressMeasure> CorpusMeasures(MotifDatabase database, ProjectLocator project, string source,
+        Func<string, IReadOnlyList<string>, RealizesParseIndex?>? corpusIndex)
+    {
+        var grammarSha = "sha256:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.Exists(project.FullFwDataPath)
+            ? File.ReadAllBytes(project.FullFwDataPath) : []));
+        var asOf = new GrammarProgressAsOf("stored corpus parse index", grammarSha, null, null, null, null);
+        var (parse, missing) = ReadCorpusParse(project, source, corpusIndex);
+        IReadOnlyList<GateWords> sets = [];
+        string? gateProblem = null;
+        if (parse is not null)
+        {
+            var (resolved, problem) = TrialCoverage.Resolve(database, project);
+            sets = [.. resolved.Select(set => new GateWords(set.Id, set.Role, set.Words))];
+            gateProblem = problem;
+        }
+        MeasureResult Of(Func<StoredParse, MeasureResult> measure) => parse is null ? MeasureResult.None(missing!) : measure(parse);
+        GrammarProgressMeasure Make(string id, string name, string definition, string detail, Func<StoredParse, MeasureResult> measure) =>
+            Row(id, name, definition, CorpusParseSource + detail, asOf, Of(measure), GrammarProgressStatus.Current, null);
+
+        yield return Make("1", "Token coverage",
+            "Corpus tokens whose word type the grammar parsed, over tokens of types whose search completed.",
+            "; tokens are the corpus's counts.", p => GrammarProgressMeasures.TokenCoverage(p, grammarSha));
+        yield return Make("2", "Type coverage",
+            "Word types the grammar parsed, over word types whose search completed (GrammarCoverageFigure).",
+            ".", p => GrammarProgressMeasures.TypeCoverage(p, grammarSha));
+        yield return Make("3", "Coverage per frequency band",
+            "Type and token coverage within words that occur 1, 2-4, 5-19, 20-99 and 100 or more times.",
+            "; places are the corpus's counts.", p => GrammarProgressMeasures.BandCoverage(p, grammarSha));
+        yield return Make("7a", "Gold acceptance",
+            "Declared gold words (reference and regression review word sets) that the stored parse parses, over those it measured.",
+            ", and the review word sets of [gate] word-sets.", p => GrammarProgressMeasures.GoldAcceptance(p, sets, gateProblem));
+        yield return Make("7b", "Approved readings matched on the top 500",
+            "Among the 500 most used words, those with an approved reading whose parse is exactly the approved readings, over those with one.",
+            ".", _ => MeasureResult.None(CorpusNoApprovals));
+        yield return Make("8", "Negatives accepted",
+            "Declared negative words (negative review word sets) that the stored parse parses, which it should not.",
+            ", and the review word sets of [gate] word-sets.", p => GrammarProgressMeasures.NegativesAccepted(p, sets, gateProblem));
+        yield return Make("9", "Doubled share",
+            "Parsed word types with two or more readings, over parsed word types, split into homographs and junk where approvals tell them apart.",
+            "; each word's readings.", GrammarProgressMeasures.DoubledShare);
+        yield return Make("11a", "Parser work, 95th percentile",
+            "The 95th percentile of PanGloss parser work over word types whose stored row recorded it.",
+            "; the index records no parser work.", GrammarProgressMeasures.WorkP95);
+        yield return Make("11b", "Words at the work cap",
+            "Word types whose search stopped at the per-word parser work limit.",
+            "; the outcome of each word.", GrammarProgressMeasures.WordsAtWorkCap);
+    }
+
+    private static (StoredParse? Parse, string? Missing) ReadCorpusParse(ProjectLocator project, string source,
+        Func<string, IReadOnlyList<string>, RealizesParseIndex?>? corpusIndex)
+    {
+        var directory = Path.GetDirectoryName(ProjectConfigurationReader.PathFor(project))!;
+        var whole = Path.GetFullPath(source, directory);
+        var paths = File.Exists(whole) || Directory.Exists(whole)
+            ? new List<string> { whole }
+            : CorpusWordList.SplitSources(source).Select(part => Path.GetFullPath(part, directory)).ToList();
+        CorpusWordList corpus;
+        try { corpus = CorpusWordList.LoadMany(paths, new CorpusOptions(), out _); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or CorpusFormatException or ArgumentException)
+        {
+            return (null, $"The corpus named by [corpus] source = \"{source}\" could not be read: {exception.Message}");
+        }
+        var words = corpus.Words.Select(word => word.Form).ToList();
+        if (words.Count == 0) return (null, $"The corpus named by [corpus] source = \"{source}\" holds no word.");
+        var index = (corpusIndex ?? CachedIndex)(project.FullFwDataPath, words);
+        if (index is null)
+            return (null, $"No stored parse of the corpus \"{source}\" matches the current grammar and PanGloss build. Run once: " +
+                $"motif query corpus forms --project <fwdata> --grammar <fwdata> --corpus {source} --group-by readings --sum tokens, which parses it and stores the index.");
+        var measured = new Dictionary<string, AssessedWord>(StringComparer.Ordinal);
+        foreach (var word in words)
+        {
+            if (index.Get(word) is not { } entry) continue;
+            var outcome = entry.Status switch
+            {
+                IndexedStatus.Ok => entry.Analyses.Count > 0 ? WordOutcome.Analysed : WordOutcome.NoAnalysis,
+                IndexedStatus.Capped => WordOutcome.Capped,
+                IndexedStatus.TimedOut => WordOutcome.TimedOut,
+                _ => WordOutcome.Skipped,
+            };
+            measured[word] = new AssessedWord(word, outcome.ToStoredOutcome(),
+                [.. entry.Analyses.Select((_, at) => new ParsedAnalysis(null, [], at, string.Empty))]);
+        }
+        var digest = "sha256:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
+            string.Join("\n", corpus.Words.Select(word => word.Form + "\t" + word.Tokens.ToString(CultureInfo.InvariantCulture))))));
+        return (new StoredParse("corpus: " + source, digest, words,
+            corpus.Words.ToDictionary(word => word.Form, word => (int)Math.Min(word.Tokens, int.MaxValue), StringComparer.Ordinal),
+            measured, null, null), null);
+    }
+
+    // The index the corpus verbs stored for this grammar, word list and PanGloss build; none is built here.
+    private static RealizesParseIndex? CachedIndex(string grammarPath, IReadOnlyList<string> words)
+    {
+        if (PanGlossExecutable.TryLocate() is not { } executable) return null;
+        return RealizesParseIndexCache.TryLoad(RealizesParseIndexCache.DefaultRoot, grammarPath, words,
+            new PanGlossIndexBuilder(executable).Identity, RealizesParseIndexCache.IsScratch(grammarPath));
+    }
+
     private static (long? Time, long? Work) ReadLimits(AssessmentRecord assessment)
     {
         try
@@ -199,12 +332,17 @@ public static class GrammarProgressCommand
 
     private static IEnumerable<GrammarProgressMeasure> ProcessMeasures(MotifDatabase database, ProjectLocator project, DateTimeOffset now)
     {
-        const string source = "The project store's Apply records (AppliedIndex) and Trial jobs.";
+        const string source = "The project store's Receipts of applied Proposals, and Trial jobs.";
         var applied = new List<(string Proposal, DateTimeOffset At)>();
         using (var connection = database.OpenConnection())
         using (var command = connection.CreateCommand())
         {
-            command.CommandText = "SELECT ProposalId, AppliedUtc FROM AppliedIndex ORDER BY AppliedUtc DESC, ProposalId DESC LIMIT $n;";
+            command.CommandText = """
+                SELECT r.ProposalId, MAX(r.RecordedUtc) AS AppliedUtc FROM Receipts r
+                JOIN Proposals p ON p.ProposalId = r.ProposalId
+                WHERE p.Status = 'applied'
+                GROUP BY r.ProposalId ORDER BY AppliedUtc DESC, r.ProposalId DESC LIMIT $n;
+                """;
             command.Parameters.AddWithValue("$n", LastApplied);
             using var reader = command.ExecuteReader();
             while (reader.Read())

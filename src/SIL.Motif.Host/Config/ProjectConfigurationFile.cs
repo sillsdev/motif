@@ -38,6 +38,7 @@ public static class ProjectConfigurationFile
     private const string ScopeTable = "scope";
     private const string ReviewTable = "review-word-set";
     private const string ParserTable = "parser";
+    private const string CorpusTable = "corpus";
 
     private static readonly HashSet<string> RegressionKeys = new(StringComparer.Ordinal) { "gate" };
     private static readonly HashSet<string> ApplyKeys = new(StringComparer.Ordinal) { "purge-on-apply" };
@@ -67,6 +68,7 @@ public static class ProjectConfigurationFile
         List<string>? fold = null;
         List<string>? gateSets = null;
         ParserWorkLimit? projectWorkLimit = null;
+        string? corpusSource = null;
         var declaredGate = false;
         var scopes = new List<AssessmentScopeConfiguration>();
         var reviewSets = new List<ReviewWordSetConfiguration>();
@@ -103,7 +105,7 @@ public static class ProjectConfigurationFile
                 var name = HeaderName(trimmed, "[", "]", path, lineNumber);
                 if (name == ScopeTable)
                     throw Malformed(path, lineNumber, "'scope' must be declared as '[[scope]]', not '[scope]'");
-                if (name != ParserTable && name != RegressionTable && name != ApplyTable && name != RetentionTable && name != GainGateTable && name != ParsimonyTable && name != GateTable)
+                if (name != ParserTable && name != CorpusTable && name != RegressionTable && name != ApplyTable && name != RetentionTable && name != GainGateTable && name != ParsimonyTable && name != GateTable)
                     throw Malformed(path, lineNumber, $"unknown table '[{name}]'");
                 if (name == GateTable)
                 {
@@ -134,6 +136,12 @@ public static class ProjectConfigurationFile
                     if (!ParserKeys.Contains(key)) throw UnknownKey(path, lineNumber, key, "[parser]");
                     if (projectWorkLimit is not null) throw Malformed(path, lineNumber, $"duplicate key '{key}'");
                     projectWorkLimit = ParseParserWorkLimit(path, lineNumber, key, rawValue);
+                    break;
+                case CorpusTable:
+                    if (key != "source") throw UnknownKey(path, lineNumber, key, "[corpus]");
+                    if (corpusSource is not null) throw Malformed(path, lineNumber, $"duplicate key '{key}'");
+                    corpusSource = ParseString(path, lineNumber, key, rawValue);
+                    if (string.IsNullOrWhiteSpace(corpusSource)) throw Malformed(path, lineNumber, "[corpus] source names a word list file or folder");
                     break;
                 case ApplyTable:
                     if (!ApplyKeys.Contains(key)) throw UnknownKey(path, lineNumber, key, "[apply]");
@@ -203,7 +211,7 @@ public static class ProjectConfigurationFile
             standaloneCount ?? ProjectConfiguration.DefaultStandaloneAssessmentCount, reviewSets,
             new GainGatePolicy(gateMode ?? GainGatePolicy.Default.Mode,
                 gateMinimum ?? GainGatePolicy.Default.MinAttestedPerObject),
-            blockOn, fold, gateSets) { ParserWorkLimit = projectWorkLimit };
+            blockOn, fold, gateSets) { ParserWorkLimit = projectWorkLimit, CorpusSource = corpusSource };
     }
 
     /// <summary>Renders a resolved configuration back to the same TOML shape <see cref="Parse"/> reads.</summary>
@@ -225,6 +233,13 @@ public static class ProjectConfigurationFile
             sb.AppendLine();
             sb.AppendLine($"[{ParserTable}]");
             sb.AppendLine($"work-limit = {projectLimit.ToArgument()}");
+        }
+
+        if (configuration.CorpusSource is { } corpusSource)
+        {
+            sb.AppendLine();
+            sb.AppendLine($"[{CorpusTable}]");
+            sb.AppendLine($"source = {Quote(corpusSource)}");
         }
 
         if (configuration.GateWordSets is { } gateSets)
