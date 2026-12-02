@@ -51,7 +51,8 @@
         "baselineSidecarSha256": {"anyOf": [{"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}, {"type": "null"}]},
         "panGlossVersion": {"$ref": "#/$defs/PanGlossVersions"},
         "panGlossExecutableSha256": {"$ref": "#/$defs/PanGlossDigests"},
-        "gateDeclaration": {"anyOf": [{"$ref": "#/$defs/Gate"}, {"type": "null"}]}
+        "gateDeclaration": {"anyOf": [{"$ref": "#/$defs/Gate"}, {"type": "null"}]},
+        "entryMerges": {"type": "array", "items": {"type": "object"}}
       }
     },
     "Baseline": {
