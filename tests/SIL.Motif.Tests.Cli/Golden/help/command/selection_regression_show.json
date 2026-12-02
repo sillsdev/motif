@@ -3,9 +3,9 @@
   "code": "selection regression show",
   "slug": "selection-regression-show",
   "title": "Show the Regression Selection",
-  "description": "Use only when you need the words every Trial measures whole, with each word\u0027s state (Active or Dormant), why it was added, the Active and Dormant counts, the word limit and the headroom under it; otherwise read the Default Selection with selection show. A project with no Regression Selection says so, and no word is assumed.",
+  "description": "Use only when you need the words every Trial measures whole, with each word\u0027s state (Active or Dormant), why it was added, the Active and Dormant counts, the word limit and the headroom under it; otherwise read the Default Selection with selection show. Add --history to see who added, set aside, restored or removed a word, when and why. A project with no Regression Selection says so, and no word is assumed.",
   "usage": [
-    "Usage: motif selection regression show --project \u003Cfwdata\u003E [--state active|dormant] [--json]"
+    "Usage: motif selection regression show --project \u003Cfwdata\u003E [--state active|dormant] [--history [\u003Cword\u003E]] [--json]"
   ],
   "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/selection-regression-show/"

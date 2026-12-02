@@ -3396,18 +3396,46 @@ try
         }
 
         case "selection":
+            if (positionals is ["regression", "add" or "set-aside" or "restore" or "remove", ..])
+            {
+                var regressionVerb = positionals[1];
+                var needsReason = regressionVerb != "restore";
+                var regressionUsage = UsageLineFor("selection regression " + regressionVerb);
+                if (positionals.Count < 3 || !flags.TryGetValue("project", out var editProject) || editProject == "true" ||
+                    flags.Keys.Any(flag => flag is not ("project" or "reason" or "by" or "json" or "autonomous")) ||
+                    !needsReason && flags.ContainsKey("reason") || flags.GetValueOrDefault("by") == "true")
+                    return Usage(regressionUsage, asJson);
+                var editWords = positionals.Skip(2).ToArray();
+                var editReason = flags.GetValueOrDefault("reason") is { } given && given != "true" ? given : "";
+                var (editCaller, editBy) = RegressionSelectionCommands.Identify(name => environment.GetValueOrDefault(name),
+                    commandPolicy.AutonomousEnabled, flags.GetValueOrDefault("by"));
+                result = regressionVerb switch
+                {
+                    "add" => RenderCommand(RegressionSelectionCommands.Add(
+                        new AddRegressionWordsRequest(editProject, editWords, editReason, editBy), editCaller)),
+                    "set-aside" => RenderCommand(RegressionSelectionCommands.SetAside(
+                        new SetAsideRegressionWordsRequest(editProject, editWords, editReason, editBy), editCaller)),
+                    "restore" => RenderCommand(RegressionSelectionCommands.Restore(
+                        new RestoreRegressionWordsRequest(editProject, editWords, editBy), editCaller)),
+                    _ => RenderCommand(RegressionSelectionCommands.Remove(
+                        new RemoveRegressionWordsRequest(editProject, editWords, editReason, editBy), editCaller)),
+                };
+                break;
+            }
             if (positionals is ["regression", "show"])
             {
                 if (!flags.TryGetValue("project", out var regressionProject) || regressionProject == "true" ||
-                    flags.Keys.Any(flag => flag is not ("project" or "state" or "json" or "autonomous")) ||
+                    flags.Keys.Any(flag => flag is not ("project" or "state" or "history" or "json" or "autonomous")) ||
                     flags.TryGetValue("state", out var regressionStateCheck) && regressionStateCheck == "true")
                     return Usage(UsageLineFor("selection regression show"), asJson);
-                result = RenderCommand(SelectionCommands.ReadRegression(
-                    new ReadRegressionSelectionRequest(regressionProject, flags.GetValueOrDefault("state"))));
+                var historyWord = flags.GetValueOrDefault("history");
+                result = RenderCommand(SelectionCommands.ReadRegression(new ReadRegressionSelectionRequest(
+                    regressionProject, flags.GetValueOrDefault("state"), flags.ContainsKey("history"),
+                    historyWord is null or "true" ? null : historyWord)));
                 break;
             }
             if (positionals.Count != 1 || !flags.TryGetValue("project", out var selectionProject))
-                return Usage(UsageLineFor("selection show") + " OR " + UsageLineFor("selection regression show") + " OR " + UsageLineFor("selection set-default") +
+                return Usage(UsageLineFor("selection show") + " OR " + UsageLineFor("selection regression show") + " OR " + UsageLineFor("selection regression add") + " OR " + UsageLineFor("selection set-default") +
                     " OR " + UsageLineFor("selection set-parsimony") + " OR " + UsageLineFor("selection set-limits"), asJson);
             switch (positionals[0])
             {
@@ -3460,7 +3488,7 @@ try
                         selectionProject, limitSelectionName, expectedRevision, limitsForSelection)));
                     break;
                 default:
-                    return Usage(UsageLineFor("selection show") + " OR " + UsageLineFor("selection regression show") + " OR " + UsageLineFor("selection set-default") +
+                    return Usage(UsageLineFor("selection show") + " OR " + UsageLineFor("selection regression show") + " OR " + UsageLineFor("selection regression add") + " OR " + UsageLineFor("selection set-default") +
                         " OR " + UsageLineFor("selection set-parsimony") + " OR " + UsageLineFor("selection set-limits"), asJson);
             }
             break;

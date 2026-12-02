@@ -9,6 +9,7 @@
   <data name="SourceVersion" xml:space="preserve"><value>The source must be an older Motif project store.</value></data>
   <data name="ProjectMismatch" xml:space="preserve"><value>The database is registered to a different project locator.</value></data>
   <data name="NoColumns" xml:space="preserve"><value>No matching columns in {0}.</value></data>
+  <data name="RegressionNameTaken" xml:space="preserve"><value>This project has a Named Selection called exactly 'regression', a name that now belongs to the Regression Selection. Rename or delete it with the version of Motif that made it, then open the project again. The store was not changed.</value></data>
   <data name="CountChanged" xml:space="preserve"><value>The count for {0} changed during the upgrade.</value></data>
   <data name="ReferencesInvalid" xml:space="preserve"><value>The upgraded store has invalid references.</value></data>
   <data name="RecoveryFailed" xml:space="preserve"><value>The interrupted store upgrade cannot be recovered.</value></data>

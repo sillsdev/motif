@@ -87,9 +87,9 @@ public sealed class MotifStoreUpgradeTests : IDisposable
     }
 
     [Theory]
-    [InlineData(55, new[] { 56, 60, 62, 76, 77, 78, 79, 80, 81 })]
-    [InlineData(61, new[] { 62, 76, 77, 78, 79, 80, 81 })]
-    [InlineData(78, new[] { 79, 80, 81 })]
+    [InlineData(55, new[] { 56, 60, 62, 76, 77, 78, 79, 80, 81, 82 })]
+    [InlineData(61, new[] { 62, 76, 77, 78, 79, 80, 81, 82 })]
+    [InlineData(78, new[] { 79, 80, 81, 82 })]
     public void AStoreCrossesEveryStepNewerThanItself(int source, int[] crossed) =>
         Assert.Equal(crossed, StoreUpgradeSteps.PlanFor(source).Crossed.Select(step => step.To).ToArray());
 
@@ -416,6 +416,34 @@ public sealed class MotifStoreUpgradeTests : IDisposable
         using var upgraded = Connect(Path.Combine(_root, "copy.db"));
         Assert.Equal("a reading to keep", Text(upgraded, "SELECT AddedReason FROM RegressionWords WHERE Word = 'kitabu';"));
         Assert.Equal("123", Text(upgraded, "SELECT CAST(RegressionWordLimit AS TEXT) FROM NamedSelections WHERE Kind = 'regression';"));
+    }
+
+    [Fact]
+    public void UpgradeFromSchema80RefusesInPlainWordsWhenANamedSelectionIsCalledRegressionAndLeavesTheOldStoreAlone()
+    {
+        var project = new ProjectLocator(Path.Combine(_root, "project.fwdata"), "fixture-project");
+        Directory.CreateDirectory(Path.GetDirectoryName(Source)!);
+        StoreSchemaFixtures.Create(Source, project, 80);
+        using (var old = Connect(Source))
+            Execute(old, "INSERT INTO NamedSelections (SelectionName, TextIdsJson, AddedWordsJson, CreatedUtc, UpdatedUtc, " +
+                "TimeLimitMode, Revision) VALUES ('regression', '[]', '[\"kitabu\"]', '2020', '2020', 'Estimated', 1);");
+        SqliteConnection.ClearAllPools();
+
+        var copied = Assert.Throws<InvalidDataException>(() => MotifStoreUpgrade.Copy(Source, Path.Combine(_root, "copy.db")));
+        Assert.Contains("called exactly 'regression'", copied.Message, StringComparison.Ordinal);
+        Assert.Contains("Rename or delete it", copied.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("CHECK", copied.Message, StringComparison.OrdinalIgnoreCase);
+
+        var opened = Assert.ThrowsAny<IOException>(() =>
+        {
+            using var database = MotifDatabase.OpenOwned(Source, project, MotifSchema.CurrentSchema, new Version(1, 0));
+        });
+        SqliteConnection.ClearAllPools();
+        Assert.Contains("called exactly 'regression'", opened.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("constraint", opened.Message, StringComparison.OrdinalIgnoreCase);
+        using var untouched = Connect(Source);
+        Assert.Equal(80, Scalar(untouched, "PRAGMA user_version;"));
+        Assert.Equal("[\"kitabu\"]", Text(untouched, "SELECT AddedWordsJson FROM NamedSelections WHERE SelectionName = 'regression';"));
     }
 
     [Fact]

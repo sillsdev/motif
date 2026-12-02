@@ -13,11 +13,13 @@ namespace SIL.Motif.Host.Store;
 /// <param name="Derived">Tables this step added that hold recomputable results; dropped on upgrade (ADR 0023).</param>
 /// <param name="ReadableFrom">Authored tables whose older rows cannot be read now; a store before <see cref="To"/> drops them.</param>
 /// <param name="RewriteColumns">Adds or changes the columns copied for a table when the store is older than <see cref="To"/>.</param>
+/// <param name="BeforeCopy">Runs once before any table is copied when the store is older than <see cref="To"/>, to refuse data the step cannot carry.</param>
 /// <param name="AfterCopy">Runs once after the copy when the store is older than <see cref="To"/>.</param>
 internal sealed record StoreUpgradeStep(int To, string Summary, string[] Authored, string[] Derived,
     string[]? ReadableFrom = null,
     StoreUpgradeStep.ColumnRewrite? RewriteColumns = null,
-    Action<StoreUpgradeStep.Context>? AfterCopy = null)
+    Action<StoreUpgradeStep.Context>? AfterCopy = null,
+    Action<StoreUpgradeStep.Context>? BeforeCopy = null)
 {
     /// <summary>Adjusts the names and values copied for one table.</summary>
     internal delegate void ColumnRewrite(string table, HashSet<string> oldColumns, HashSet<string> newColumns,
@@ -92,7 +94,9 @@ internal static class StoreUpgradeSteps
         new(80, "Corpus screen summaries are a history of past measurements and are carried.",
             Authored: ["CorpusScreenSummaries"], Derived: []),
         new(81, "The Regression Selection is an authored, curated word set and is carried.",
-            Authored: ["RegressionWords"], Derived: []),
+            Authored: ["RegressionWords"], Derived: [], BeforeCopy: RefuseSelectionNamedRegression),
+        new(82, "The Regression Selection's edit history is authored and is carried.",
+            Authored: ["RegressionEdits"], Derived: []),
     ];
 
     /// <summary>Every table the upgrade carries.</summary>
@@ -138,5 +142,16 @@ internal static class StoreUpgradeSteps
             "FROM old.Proposals WHERE Note IS NOT NULL AND trim(Note) <> '' ORDER BY rowid;", transaction);
         carried["ProposalComments"] = MotifStoreUpgrade.Scalar(destination, "SELECT COUNT(*) FROM main.ProposalComments;", transaction);
         if (carried["ProposalComments"] != notes) throw new InvalidDataException(StoreUpgradeMessages.Format("CountChanged", "ProposalComments"));
+    }
+
+    // A Named Selection called 'regression' would fail the new name CHECK, so stop first with a clear message.
+    private static void RefuseSelectionNamedRegression(StoreUpgradeStep.Context context)
+    {
+        var (destination, transaction, tables, _) = context;
+        if (!tables.Contains("NamedSelections")) return;
+        var columns = MotifStoreUpgrade.Columns(destination, "old", "NamedSelections", transaction);
+        if (columns.Contains("Kind") || !columns.Contains("SelectionName")) return;
+        if (MotifStoreUpgrade.Scalar(destination, "SELECT COUNT(*) FROM old.NamedSelections WHERE SelectionName = 'regression';", transaction) > 0)
+            throw new InvalidDataException(StoreUpgradeMessages.Get("RegressionNameTaken"));
     }
 }

@@ -30,8 +30,8 @@ public enum AgentClass
     Read,
 
     /// <summary>
-    /// Authors or revises a Draft or Proposal, or records a reversible word-type disposition in Motif's own store;
-    /// nothing reaches the FieldWorks project.
+    /// Authors or revises a Draft or Proposal, records a word-type disposition, or edits the Regression Selection
+    /// directly (add, set aside, restore, remove), all in Motif's own store; nothing reaches the FieldWorks project.
     /// </summary>
     Draft,
 

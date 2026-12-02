@@ -22,6 +22,8 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.SelectionRetrySourceWithoutRetry, FailureReason.InvalidArgument),
         Spec(RefusalCodes.SelectionRetryWorkInvalid, FailureReason.InvalidArgument),
         Spec(RefusalCodes.SelectionRevisionConflict, FailureReason.Refused),
+        Spec(RefusalCodes.SelectionRegressionWordState, FailureReason.Refused),
+        Spec(RefusalCodes.SelectionRegressionWordNotFound, FailureReason.NotFound),
     ];
 
     private static IEnumerable<string> WindowCodesSelection() =>

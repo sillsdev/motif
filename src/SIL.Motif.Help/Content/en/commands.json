@@ -2879,9 +2879,29 @@
     ],
     "redirect": "Removes a zero affix that adds no feature. Keep one the evidence shows is a real position, and check affected words in a Trial (guide no-inflection)."
   },
+  "selection regression add": {
+    "title": "Add Regression words",
+    "description": "Use only when words should be measured by every Trial from now on, such as readings a change must not break; otherwise leave the set alone. Adds them as Active with who, when and why, creates the Regression Selection on first use, and reports any word already in it. Nothing else adds a word on its own: no Trial or Assessment does.",
+    "source": "Authored from the typed command contract and sillsdev/motif#830."
+  },
+  "selection regression remove": {
+    "title": "Remove Regression words",
+    "description": "Use only when a word never belonged, such as a non-word or a typo, and its record should go with it; otherwise set it aside with selection regression set-aside so its record stays. Deletes the words for good and needs a reason, which the edit history keeps.",
+    "source": "Authored from the typed command contract and sillsdev/motif#830."
+  },
+  "selection regression restore": {
+    "title": "Restore Regression words",
+    "description": "Use only when a Dormant word should be measured by every Trial again; otherwise leave it set aside. Returns the named Dormant words to Active and refuses, naming it, any word that is not Dormant. Nothing is changed when any word is refused.",
+    "source": "Authored from the typed command contract and sillsdev/motif#830."
+  },
+  "selection regression set-aside": {
+    "title": "Set aside Regression words",
+    "description": "Use only when an Active word should stop being measured by every Trial but its record should stay; otherwise remove it with selection regression remove. Makes the words Dormant with the date and your reason, and refuses, naming it, any word that is not Active. Restore brings one back.",
+    "source": "Authored from the typed command contract and sillsdev/motif#830."
+  },
   "selection regression show": {
     "title": "Show the Regression Selection",
-    "description": "Use only when you need the words every Trial measures whole, with each word's state (Active or Dormant), why it was added, the Active and Dormant counts, the word limit and the headroom under it; otherwise read the Default Selection with selection show. A project with no Regression Selection says so, and no word is assumed.",
+    "description": "Use only when you need the words every Trial measures whole, with each word's state (Active or Dormant), why it was added, the Active and Dormant counts, the word limit and the headroom under it; otherwise read the Default Selection with selection show. Add --history to see who added, set aside, restored or removed a word, when and why. A project with no Regression Selection says so, and no word is assumed.",
     "source": "Authored from the typed command contract and sillsdev/motif#830."
   },
   "selection set-default": {

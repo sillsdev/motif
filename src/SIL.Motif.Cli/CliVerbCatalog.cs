@@ -449,7 +449,19 @@ public static class CliVerbCatalog
             new[] { "selection show --project <fwdata> [--json]" }),
         new CliVerbDescriptor(
             "Project", "selection", "selection regression show",
-            new[] { "selection regression show --project <fwdata> [--state active|dormant] [--json]" }),
+            new[] { "selection regression show --project <fwdata> [--state active|dormant] [--history [<word>]] [--json]" }),
+        new CliVerbDescriptor(
+            "Project", "selection", "selection regression add",
+            new[] { "selection regression add <word>... --project <fwdata> --reason <why> [--by <name>] [--json]" }),
+        new CliVerbDescriptor(
+            "Project", "selection", "selection regression set-aside",
+            new[] { "selection regression set-aside <word>... --project <fwdata> --reason <why> [--by <name>] [--json]" }),
+        new CliVerbDescriptor(
+            "Project", "selection", "selection regression restore",
+            new[] { "selection regression restore <word>... --project <fwdata> [--by <name>] [--json]" }),
+        new CliVerbDescriptor(
+            "Project", "selection", "selection regression remove",
+            new[] { "selection regression remove <word>... --project <fwdata> --reason <why> [--by <name>] [--json]" }),
         new CliVerbDescriptor(
             "Project", "selection", "selection set-default",
             new[]

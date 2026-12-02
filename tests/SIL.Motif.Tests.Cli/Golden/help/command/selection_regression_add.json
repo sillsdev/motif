@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "selection regression add",
+  "slug": "selection-regression-add",
+  "title": "Add Regression words",
+  "description": "Use only when words should be measured by every Trial from now on, such as readings a change must not break; otherwise leave the set alone. Adds them as Active with who, when and why, creates the Regression Selection on first use, and reports any word already in it. Nothing else adds a word on its own: no Trial or Assessment does.",
+  "usage": [
+    "Usage: motif selection regression add \u003Cword\u003E... --project \u003Cfwdata\u003E --reason \u003Cwhy\u003E [--by \u003Cname\u003E] [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/selection-regression-add/"
+}
