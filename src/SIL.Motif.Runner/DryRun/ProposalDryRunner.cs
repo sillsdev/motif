@@ -48,18 +48,19 @@ namespace SIL.Motif.Runner.DryRun;
 /// </remarks>
 public static class ProposalDryRunner
 {
-    public static DryRunModel Run(DryRunScratch scratch, Proposal proposal)
+    public static DryRunModel Run(DryRunScratch scratch, Proposal proposal, BaselineParseUse? baselineParse = null)
     {
         return Run(scratch, PrerequisiteExecutionPlan.Create(
-            proposal, Array.Empty<Proposal>(), Array.Empty<Guid>()));
+            proposal, Array.Empty<Proposal>(), Array.Empty<Guid>()), baselineParse);
     }
 
     /// <summary>
     /// Applies <paramref name="plan"/>'s validated prerequisites to the scratch, then evaluates its
     /// requested Proposal against the prepared state. Prerequisite effects prepare
-    /// the baseline only; the returned Dry Run describes the requested Proposal alone.
+    /// the baseline only; the returned Dry Run describes the requested Proposal alone. <paramref name="baselineParse"/> is the
+    /// Baseline's own parse for the checks that read it; null skips them, and a <see cref="BaselineParseUse.None"/> makes them say why they could not run.
     /// </summary>
-    public static DryRunModel Run(DryRunScratch scratch, PrerequisiteExecutionPlan plan)
+    public static DryRunModel Run(DryRunScratch scratch, PrerequisiteExecutionPlan plan, BaselineParseUse? baselineParse = null)
     {
         if (scratch is null) throw new ArgumentNullException(nameof(scratch));
         if (plan is null) throw new ArgumentNullException(nameof(plan));
@@ -99,6 +100,7 @@ public static class ProposalDryRunner
             footprintDigest = FootprintProbe.ComputeCurrentFootprintDigest(cache, proposal);
 
             var processBefore = AffixProcessSnapshots.Read(cache);
+            var formOwnersBefore = MergeDisjunctiveWarnings.OwnersBefore(cache, proposal.Operations);
             using (var batch = DeferredWrites.Begin(cache))
             {
                 foreach (var operation in operationOrder)
@@ -122,6 +124,7 @@ public static class ProposalDryRunner
             NonFinalTemplateWarnings.Append(cache, proposal.Operations, effects);
             AlphaRuleExpansionWarnings.Append(cache, proposal.Operations, effects);
             AllomorphBlockWarnings.Append(cache, proposal.Operations, effects);
+            MergeDisjunctiveWarnings.Append(cache, proposal.Operations, baselineParse, formOwnersBefore, effects);
             ProhibitionMsaCleanup.ValidateSlots(proposal, effects);
         }
 

@@ -18,7 +18,7 @@ namespace SIL.Motif.Runner.Operations;
 internal static class AllomorphBlockWarnings
 {
     /// <summary>A Hermit Crab allomorph: a stem form, or one environment of an affix form.</summary>
-    private sealed record Hc(IMoForm Form, HashSet<string> Environments, HashSet<Guid> Classes, bool Bound, bool EnvFeatures)
+    internal sealed record Hc(IMoForm Form, HashSet<string> Environments, HashSet<Guid> Classes, bool Bound, bool EnvFeatures)
     {
         internal bool ConstraintsEqual(Hc other) => Environments.SetEquals(other.Environments) && Classes.SetEquals(other.Classes)
             && Bound == other.Bound && EnvFeatures == other.EnvFeatures;
@@ -28,10 +28,7 @@ internal static class AllomorphBlockWarnings
     {
         var touched = TouchedForms(cache, operations);
         if (touched.Count == 0) return;
-        var phonology = cache.LangProject.PhonologicalDataOA;
-        var recognizer = phonology is null ? null : new PhonEnvRecognizer(
-            phonology.AllPhonemes().Select(phoneme => phoneme.Replace("\u25cc", string.Empty)).ToArray(),
-            phonology.AllNaturalClassAbbrs().ToArray());
+        var recognizer = Recognizer(cache);
         foreach (var entry in touched.Values.Select(form => form.Owner).OfType<ILexEntry>().DistinctBy(entry => entry.Guid))
         {
             if (Model(entry, recognizer) is not { } allomorphs) continue;
@@ -63,8 +60,16 @@ internal static class AllomorphBlockWarnings
         }
     }
 
+    internal static PhonEnvRecognizer? Recognizer(LcmCache cache)
+    {
+        var phonology = cache.LangProject.PhonologicalDataOA;
+        return phonology is null ? null : new PhonEnvRecognizer(
+            phonology.AllPhonemes().Select(phoneme => phoneme.Replace("\u25cc", string.Empty)).ToArray(),
+            phonology.AllNaturalClassAbbrs().ToArray());
+    }
+
     /// <summary>The entry's allomorphs in load order, without abstract or empty forms.</summary>
-    private static List<Hc>? Model(ILexEntry entry, PhonEnvRecognizer? recognizer)
+    internal static List<Hc>? Model(ILexEntry entry, PhonEnvRecognizer? recognizer)
     {
         var forms = entry.AlternateFormsOS.Concat(entry.LexemeFormOA is { } lexeme ? [lexeme] : [])
             .Where(form => !form.IsAbstract && !string.IsNullOrEmpty(form.Form.VernacularDefaultWritingSystem.Text)).ToArray();
@@ -127,7 +132,7 @@ internal static class AllomorphBlockWarnings
         return false;
     }
 
-    private static bool FreeFluctuates(IReadOnlyList<Hc> all, int from, int to)
+    internal static bool FreeFluctuates(IReadOnlyList<Hc> all, int from, int to)
     {
         for (var i = from; i < to; i++)
             if (!all[i].ConstraintsEqual(all[i + 1])) return false;
@@ -153,7 +158,7 @@ internal static class AllomorphBlockWarnings
             "alternate form with the same environment and inflection classes, next to it (allomorphs with identical constraints do not block each other).";
     }
 
-    private static string Text(IMoForm form) => form.Form.VernacularDefaultWritingSystem.Text is { Length: > 0 } text
+    internal static string Text(IMoForm form) => form.Form.VernacularDefaultWritingSystem.Text is { Length: > 0 } text
         ? text : CanonicalId.FromGuid(form.Guid).Value;
 
     private static string Original(ILexEntry entry, string key) => entry.AlternateFormsOS.Concat(entry.LexemeFormOA is { } lexeme ? [lexeme] : [])

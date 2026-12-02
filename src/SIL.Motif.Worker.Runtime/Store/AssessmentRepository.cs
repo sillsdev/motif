@@ -1009,6 +1009,32 @@ public sealed class AssessmentRepository : IAssessmentRepository
         }).ToArray();
     }
 
+    /// <summary>The newest Baseline Assessment of this kind that measured the Baseline named by <paramref name="baselineToken"/>, with every word; null when none.</summary>
+    public AssessmentRecord? ReadLatestBaselineAssessment(string kind, string baselineToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(kind);
+        ArgumentException.ThrowIfNullOrWhiteSpace(baselineToken);
+        using var connection = _database.OpenConnection();
+        using var transaction = connection.BeginTransaction(deferred: true);
+        AssessmentRecord? header = null;
+        using (var command = connection.CreateCommand())
+        {
+            command.Transaction = transaction;
+            command.CommandText = HeaderSelectSql + " WHERE Kind = $kind AND ProposalId IS NULL AND BaselineToken = $baseline " +
+                "ORDER BY SavedUtc DESC, AssessmentId DESC LIMIT 1;";
+            command.Parameters.AddWithValue("$kind", kind);
+            command.Parameters.AddWithValue("$baseline", baselineToken);
+            RepositoryReadCounters.QueryExecuted();
+            using var reader = command.ExecuteReader();
+            if (reader.Read()) header = ReadHeader(reader);
+        }
+        return header is null ? null : header with
+        {
+            Details = LoadWordDetails(connection, header, ReadWords(connection, header.AssessmentId, null, transaction),
+                new StoredTimings([], null), transaction),
+        };
+    }
+
     /// <inheritdoc />
     public void PromoteToCurrent(string assessmentId)
     {

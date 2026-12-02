@@ -53,7 +53,7 @@ namespace SIL.Motif.Commands;
 /// <remarks>
 /// <para>
 /// This class never re-implements dry-run/apply/log semantics: it calls
-/// <see cref="ProposalDryRunner.Run(DryRunScratch, SIL.Motif.Contract.Model.Proposal)"/>, <see cref="ProposalApplier.Apply"/>,
+/// <see cref="ProposalDryRunner.Run(DryRunScratch, SIL.Motif.Contract.Model.Proposal, BaselineParseUse)"/>, <see cref="ProposalApplier.Apply"/>,
 /// <see cref="ProjectAppliedLog.ReadAll"/>, and <see cref="FwDataProjectLoader"/> through the shared handlers.
 /// </para>
 /// <para>
