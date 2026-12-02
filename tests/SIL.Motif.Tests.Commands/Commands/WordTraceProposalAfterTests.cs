@@ -11,6 +11,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Parsing;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Runner.DryRun;
 using SIL.Motif.Runner.Execution;
@@ -196,6 +197,23 @@ public sealed class WordTraceProposalAfterTests(PristineProjectFixture pristine)
         using var after = outcome.Value!;
         Assert.False(after.IsTrialCopy);
         Assert.Contains("different prerequisites", after.BuiltFrom, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GuideCheckAtAProposalDoesNotReuseAStaleTrialCopyAndNamesTheStateItRead()
+    {
+        var (path, proposalId) = ProjectWithAProposalThatAddsAWord();
+        var facts = ReadFacts(path, proposalId);
+        var lookup = LookupOf(TrialOf(facts, TrialFreshness.Unknown, intentDigest: "sha256:earlier"), []);
+        var trialCopy = lookup.ProjectFileOf("trial-1")!;
+
+        var outcome = GdrQuery.Check(new GdrCheckRequest(path, Claims: true, At: proposalId, RunBlocks: false), null, lookup);
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.StartsWith("after Proposal " + proposalId, outcome.Value!.At, StringComparison.Ordinal);
+        Assert.Contains("scratch build", outcome.Value.At, StringComparison.Ordinal);
+        Assert.Contains("not the Trial copy", outcome.Value.At, StringComparison.Ordinal);
+        Assert.DoesNotContain(trialCopy, outcome.Value.At, StringComparison.Ordinal);
     }
 
     [Fact]

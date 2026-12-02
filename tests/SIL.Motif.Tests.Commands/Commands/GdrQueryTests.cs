@@ -60,7 +60,8 @@ public sealed class GdrQueryTests(PristineProjectFixture pristine) : IDisposable
         Assert.Equal("grammar-read.invalid-request", GdrQuery.Check(new GdrCheckRequest(path, Claims: true, At: "")).Refusal!.Code);
         Assert.Equal("grammar-read.invalid-request", GdrQuery.Check(new GdrCheckRequest(path, Claims: true, At: "next-week")).Refusal!.Code);
         var noTrial = GdrQuery.Check(new GdrCheckRequest(path, Claims: true, At: CanonicalId.FromGuid(Guid.NewGuid()).Value));
-        Assert.Equal("trial.none", noTrial.Refusal!.Code);
+        Assert.False(noTrial.Succeeded);
+        Assert.NotEqual("trial.none", noTrial.Refusal!.Code);
 
         var atBaseline = GdrQuery.Check(new GdrCheckRequest(path, Claims: true, At: "baseline"));
         Assert.True(atBaseline.Succeeded, atBaseline.Refusal?.Message);

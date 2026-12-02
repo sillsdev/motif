@@ -53,9 +53,19 @@ public static class GdrQuery
     /// without a section, links to deleted objects, and examples that no longer parse as their section says, read from the
     /// Trial and Assessment rows already stored. It parses nothing. The warning count is what the loop's completion test reads.
     /// </summary>
-    public static CommandOutcome<GdrCheckResponse> Check(GdrCheckRequest request, string? parserPath = null)
+    public static CommandOutcome<GdrCheckResponse> Check(GdrCheckRequest request, string? parserPath = null) => Check(request, parserPath, null);
+
+    internal static CommandOutcome<GdrCheckResponse> Check(GdrCheckRequest request, string? parserPath, ProposalAfterGrammar.TrialCopyLookup? afterLookup)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ProposalAfterGrammar? after = null;
+        try { return CheckAt(request, parserPath, afterLookup, a => after = a); }
+        finally { after?.Dispose(); }
+    }
+
+    private static CommandOutcome<GdrCheckResponse> CheckAt(GdrCheckRequest request, string? parserPath, ProposalAfterGrammar.TrialCopyLookup? afterLookup,
+        Action<ProposalAfterGrammar> keep)
+    {
         IReadOnlyList<GdrQueryBlockSource>? sources = null;
         IReadOnlyList<GdrSavedTableSource>? savedTables = null;
         IReadOnlyList<GdrClaimSource>? claimSources = null;
@@ -84,10 +94,12 @@ public static class GdrQuery
             {
                 if (proposalId is not null)
                 {
-                    var traced = TracedGrammar.Resolve(database, project, proposalId);
+                    var traced = afterLookup is null ? ProposalAfterGrammar.Resolve(database, project, baseline, proposalId, CancellationToken.None)
+                        : ProposalAfterGrammar.Resolve(database, baseline, project, proposalId, afterLookup, CancellationToken.None);
                     if (!traced.Succeeded) return CommandOutcome<GdrCheckResponse>.Refused(traced.Refusal!);
+                    keep(traced.Value!);
                     readPath = traced.Value!.FwDataPath;
-                    atLabel = traced.Value.TracedAgainst;
+                    atLabel = $"{traced.Value.TracedAgainst} ({traced.Value.BuiltFrom})";
                 }
                 else atLabel = "baseline";
                 atGrammar = readPath;

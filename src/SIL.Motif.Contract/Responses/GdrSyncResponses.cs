@@ -232,7 +232,7 @@ public sealed record GdrCheckResponse(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<GdrClaimRun>? Claims { get; init; }
 
-    /// <summary>What <c>--at</c> read: <c>baseline</c> or <c>proposal &lt;id&gt;</c>; null without <c>--at</c>.</summary>
+    /// <summary>What <c>--at</c> read: <c>baseline</c>, or <c>after Proposal &lt;id&gt;</c> with how that grammar was made (a current Trial copy or a scratch build); null without <c>--at</c>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? At { get; init; }
 
