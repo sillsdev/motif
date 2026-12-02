@@ -2,6 +2,7 @@ using System.Text.Json;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Runner.Composers;
 using SIL.Motif.Runner.Operations;
 using SIL.Motif.Runner.Resolution;
 using SIL.LCModel;
@@ -49,7 +50,7 @@ public static class AnalysisChangeComposer
     {
         var wordform = Resolve<IWfiWordform>(cache, intent.WordformId);
         if (intent.Kind == AnalysisChangeKinds.IncorrectSpelling)
-            return [new OperationEnvelope(CanonicalId.Mint(), WfiWordformSpellingStatusOperationKinds.SetSpellingStatus,
+            return [new OperationEnvelope(DerivedId(intent, "spelling-operation", intent.WordformId), WfiWordformSpellingStatusOperationKinds.SetSpellingStatus,
                 target: intent.WordformId, after: JsonSerializer.SerializeToElement(new { value = 2 }),
                 extensions: ChangeExtension(intent.ChangeId))];
 
@@ -58,7 +59,7 @@ public static class AnalysisChangeComposer
             if (intent.StoredAnalysisId is not { } storedAnalysisId ||
                 !wordform.AnalysesOC.Any(analysis => analysis.Guid == storedAnalysisId.ToGuid()))
                 throw new InvalidOperationException("Choose one stored analysis under this wordform to remove.");
-            return [new OperationEnvelope(CanonicalId.Mint(), WfiAnalysisOperationKinds.DeleteAnalysis,
+            return [new OperationEnvelope(DerivedId(intent, "delete-operation", storedAnalysisId), WfiAnalysisOperationKinds.DeleteAnalysis,
                 target: storedAnalysisId,
                 after: JsonSerializer.SerializeToElement(new { }),
                 extensions: ChangeExtension(intent.ChangeId))];
@@ -97,7 +98,7 @@ public static class AnalysisChangeComposer
             return existing.Select(analysis => (Analysis: analysis,
                     Opinion: analysis.GetAgentOpinion(cache.LangProject.DefaultUserAgent)))
                 .Where(item => item.Opinion != Opinions.noopinion)
-                .Select(item => OpinionOperation(item.Analysis, item.Opinion == Opinions.approves, intent.ChangeId))
+                .Select(item => OpinionOperation(intent, item.Analysis, item.Opinion == Opinions.approves))
                 .ToArray();
         }
 
@@ -121,8 +122,8 @@ public static class AnalysisChangeComposer
                 if (morph.InflType is { } infl && !Created(FromGuid(infl)))
                     Resolve<ILexEntryInflType>(cache, FromGuid(infl));
             }
-            creationId = CanonicalId.Mint();
-            analysisId = CanonicalId.Mint();
+            creationId = DerivedId(intent, "creation-operation", intent.WordformId);
+            analysisId = DerivedId(intent, "analysis", intent.WordformId);
             operations.Add(new OperationEnvelope(creationId.Value, WfiAnalysisOperationKinds.CreateAnalysis,
                 entityId: analysisId, target: intent.WordformId, after: MorphPayload(reading!),
                 dependsOn: prerequisites, extensions: ChangeExtension(intent.ChangeId)));
@@ -144,7 +145,7 @@ public static class AnalysisChangeComposer
             IEnumerable<CanonicalId> targets = creationId is null ? existing.Select(analysis => CanonicalId.FromGuid(analysis.Guid)) :
                 [analysisId];
             foreach (var target in targets)
-                operations.Add(new OperationEnvelope(CanonicalId.Mint(), WfiAnalysisOperationKinds.AddRefEvaluations,
+                operations.Add(new OperationEnvelope(DerivedId(intent, "evaluation-operation", target), WfiAnalysisOperationKinds.AddRefEvaluations,
                     target: target,
                     after: JsonSerializer.SerializeToElement(new
                 {
@@ -156,13 +157,23 @@ public static class AnalysisChangeComposer
         return operations;
     }
 
-    private static OperationEnvelope OpinionOperation(IWfiAnalysis analysis, bool approves, string? changeId) =>
-        new(CanonicalId.Mint(), WfiAnalysisOperationKinds.RemoveRefEvaluations,
+    // Derived from the decision and its subject, so every copy composes the same ids.
+    private static CanonicalId DerivedId(AnalysisChangeIntent intent, string role, CanonicalId subject) =>
+        DerivedIdentity.Derive($"analysis-change-{role}",
+            JsonSerializer.Serialize(new
+            {
+                intent.Kind, wordform = intent.WordformId.Value, stored = intent.StoredAnalysisId?.Value,
+                intent.ChangeId, morphs = intent.Reading is null ? null : MorphPayload(intent.Reading).GetRawText(),
+            }), subject.Value);
+
+    private static OperationEnvelope OpinionOperation(AnalysisChangeIntent intent, IWfiAnalysis analysis, bool approves) =>
+        new(DerivedId(intent, approves ? "remove-approval-operation" : "remove-disapproval-operation",
+                CanonicalId.FromGuid(analysis.Guid)), WfiAnalysisOperationKinds.RemoveRefEvaluations,
             target: CanonicalId.FromGuid(analysis.Guid),
             after: JsonSerializer.SerializeToElement(new
             {
                 member = approves ? HumanEvaluationPayload.Approves : HumanEvaluationPayload.Disapproves,
-            }), extensions: ChangeExtension(changeId));
+            }), extensions: ChangeExtension(intent.ChangeId));
 
     private static JsonElement? ChangeExtension(string? changeId) => changeId is null
         ? null : JsonSerializer.SerializeToElement(new { changeId });

@@ -171,6 +171,8 @@ public readonly struct CanonicalId : IEquatable<CanonicalId>
     {
         if (prefix is null)
             throw new ArgumentNullException(nameof(prefix));
+        if (prefix.Length == 0 && DerivedIdScope.TryNext(out var derived))
+            return derived;
 
         var bytes = new byte[ByteLength];
 

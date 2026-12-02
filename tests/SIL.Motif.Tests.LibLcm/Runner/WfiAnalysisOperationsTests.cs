@@ -383,6 +383,40 @@ public sealed class WfiAnalysisOperationsTests : IDisposable
         Assert.Contains("spelling status evidence", fit.Reason, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Theory]
+    [InlineData("approve")]
+    [InlineData("reject")]
+    [InlineData("add-candidate")]
+    [InlineData("incorrect-spelling")]
+    [InlineData("remove-analysis")]
+    [InlineData("candidate")]
+    public void ComposingTheSameDecisionTwiceGivesTheSameDigest(string kind)
+    {
+        var source = _cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(_seed.FirstEntryId);
+        var reading = new ParseAnalysis([new ParseMorph(source.LexemeFormOA!.Guid.ToString("D"),
+            source.MorphoSyntaxAnalysesOC.First().Guid.ToString("D"), null, null)]);
+        if (kind is "candidate")
+            NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+            {
+                var bundle = _cache.ServiceLocator.GetInstance<IWfiMorphBundleFactory>().Create();
+                _analysis.MorphBundlesOS.Add(bundle);
+                bundle.MorphRA = source.LexemeFormOA;
+                bundle.MsaRA = source.MorphoSyntaxAnalysesOC.First();
+                _cache.LangProject.DefaultUserAgent.SetEvaluation(_analysis, Opinions.approves);
+            });
+        var intent = new AnalysisChangeIntent(kind, CanonicalId.FromGuid(_wordform.Guid), reading,
+            kind == "remove-analysis" ? CanonicalId.FromGuid(_analysis.Guid) : null, "change-1");
+        var first = AnalysisChangeComposer.Build(_cache, intent);
+        var second = AnalysisChangeComposer.Build(_cache, intent);
+
+        Assert.NotEmpty(first);
+        Assert.Equal(DigestOf(first), DigestOf(second));
+    }
+
+    private static string DigestOf(IReadOnlyList<OperationEnvelope> operations) =>
+        ContractIntentDigest.Compute(new Proposal(new Dictionary<string, string> { ["analysis"] = "1.0" },
+            CanonicalId.FromGuid(Guid.Empty), null, operations));
+
     [Fact]
     public void ApproveParserReading_ComposesCandidateThenHumanOpinion()
     {

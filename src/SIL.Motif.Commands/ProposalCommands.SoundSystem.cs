@@ -590,16 +590,22 @@ public static partial class ProposalCommands
                             throw new InvalidOperationException(step.Definition!.Replaces!.DuplicateMessage);
                         JsonElement input;
                         IReadOnlyList<OperationEnvelope> operations;
-                        if (step.Definition is { } definition && normalized is { } authoredInput)
+                        // Ids minted while composing come from the step and the Draft it joins, so a replay agrees.
+                        using (DerivedIdScope.Begin(string.Join("\n", step.Verb, step.Authored?.GetRawText(),
+                                   index.ToString(CultureInfo.InvariantCulture),
+                                   string.Join(",", retained.Select(operation => operation.OperationId.Value)))))
                         {
-                            input = step.ResolvePlacementLabels && definition.Verb == PhonologicalRuleComposerVerb
-                                ? ResolveRulePlacementLabels(authoredInput, availableLabels, declaredLabels, index)
-                                : authoredInput;
-                            operations = definition.Compose(cache, input, proposalId, () => CanonicalId.Mint());
-                        }
-                        else
-                        {
-                            (input, operations) = step.Build(cache, proposalId);
+                            if (step.Definition is { } definition && normalized is { } authoredInput)
+                            {
+                                input = step.ResolvePlacementLabels && definition.Verb == PhonologicalRuleComposerVerb
+                                    ? ResolveRulePlacementLabels(authoredInput, availableLabels, declaredLabels, index)
+                                    : authoredInput;
+                                operations = definition.Compose(cache, input, proposalId, () => CanonicalId.Mint());
+                            }
+                            else
+                            {
+                                (input, operations) = step.Build(cache, proposalId);
+                            }
                         }
                         CanonicalId? labeledEntity = null;
                         if (step.Label is { } labelForPrincipal && step.Verb == PhonologicalRuleComposerVerb)

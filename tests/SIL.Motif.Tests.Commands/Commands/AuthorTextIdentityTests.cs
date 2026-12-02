@@ -4,8 +4,10 @@ using SIL.LCModel.Core.Text;
 using SIL.LCModel.DomainServices;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
+using SIL.Motif.Commands.Review;
 using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract.Canonicalization;
+using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
@@ -48,6 +50,37 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
         Assert.Equal(3, stored[0].Count);
         Assert.Equal(stored[0].Select(Describe), stored[1].Select(Describe));
         Assert.Equal(digests[0], digests[1]);
+    }
+
+    [Fact]
+    public void TheSameComposeStepsOnTwoCopiesGiveTheSameDigestAndSiblingSample()
+    {
+        var entry = CanonicalId.FromGuid(pristine.Seed.FirstEntryId).Value;
+        var digests = new List<string>();
+        var samples = new List<string>();
+        var corpus = Enumerable.Range(0, 60).Select(index => new CorpusType($"sita{index:D2}", index % 2 == 0)).ToArray();
+        foreach (var (path, ws) in new[] { Prepare(), Prepare() })
+        {
+            Assert.True(ProposalCommands.New(new(path, Version, "pair", "Synthetic pair")).Succeeded);
+            var result = ProposalCommands.ComposeBatch(new(path, Version, "pair", JsonSerializer.Serialize(new
+            {
+                intents = new object[]
+                {
+                    new { verb = "compose-delete-lexical-entry", intent = new { entry } },
+                    new { verb = TextVerb, intent = Text(ws, "Title", "novaform kitu", "novaform") },
+                },
+            })));
+            Assert.True(result.Succeeded, result.Refusal?.Message);
+            var digest = IntentDigest.Compute(LoadProposal(path, "pair"));
+            digests.Add(digest);
+            var drawn = TrialSiblingSampler.Sample(corpus, "sha", ["sita"], null, 5, digest, new HashSet<string>());
+            Assert.True(drawn.Succeeded, drawn.Refusal?.Message);
+            var sample = drawn.Value!;
+            samples.Add(sample.Seed + ":" + string.Join(",", sample.Words));
+        }
+
+        Assert.Equal(digests[0], digests[1]);
+        Assert.Equal(samples[0], samples[1]);
     }
 
     [Fact]
