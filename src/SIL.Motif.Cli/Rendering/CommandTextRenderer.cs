@@ -2534,10 +2534,20 @@ public static class CommandTextRenderer
             text.AppendLine($"  Lowercase form {lowercase.Word}: " + (lowercase.Parsed
                 ? $"parsed, {lowercase.Reading.Analyses.Count:N0} {(lowercase.Reading.Analyses.Count == 1 ? "analysis" : "analyses")}"
                 : "no parse"));
+        if (response.Subject is { } subject)
+        {
+            text.AppendLine($"  Traced against: {subject.TracedAgainst}, built from {subject.BuiltFrom}.");
+            if (response.Before is { } before)
+                text.AppendLine("  Before (Baseline): " + (before.Parsed
+                    ? $"parsed, {before.Analyses.Count:N0} {(before.Analyses.Count == 1 ? "analysis" : "analyses")}"
+                    : "no parse") + (before.Complete ? "" : "; search stopped early. " + (before.StopReason ?? "")));
+            if (response.Before is { } beforeAnalyses)
+                foreach (var analysis in beforeAnalyses.Analyses) text.AppendLine("    Before analysis: " + analysis);
+        }
         if (response.Provenance is { Warning.Length: > 0 } provenance)
             text.AppendLine("  Warning: " + provenance.Warning);
         if (response.HostCapture?.Baseline is { } baseline)
-            text.AppendLine($"  Baseline: {baseline.Token.BundleDigest}, captured {baseline.Token.CapturedUtc}, " +
+            text.AppendLine($"  {(response.Subject is null ? "Baseline" : "Built on Baseline")}: {baseline.Token.BundleDigest}, captured {baseline.Token.CapturedUtc}, " +
                 $"source saved {baseline.SourceLastWriteUtc:O}.");
         else text.AppendLine("  Baseline source not recorded");
         if (response.GrammarSourceAvailability == TraceEvidenceAvailability.NotRecorded)

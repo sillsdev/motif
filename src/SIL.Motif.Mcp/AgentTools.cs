@@ -1717,14 +1717,12 @@ internal static class AgentTools
         // This host lives across calls, so a first word starts the resident parser (read-only).
         TryWordSessions.Enable();
         var outcome = detailed ? WordTraceQuery.Query(request, parserPath, ct) : WordTraceQuery.QueryAnswerOnly(request, ct, parserPath);
-        if (!outcome.Succeeded && proposal is not null && outcome.Refusal is { Code: "trial.none" } none)
-            return ToolOutcome.Refused(none.Code, none.Reason,
-                $"No Trial is recorded for '{proposal}'. Run motif_trial on it first; motif_try_word parses against the copy that Trial made.");
         if (!outcome.Succeeded) return ToolOutcome.Refused(outcome.Refusal!);
         var summary = detailed
             ? (JsonObject)JsonNode.Parse(ProjectionJson.Serialize(StandaloneTraceProjection.From(outcome.Value!)))!
             : TryWordSummary.Concise(TryWordRuleNames.Named(projectPath, outcome.Value!, proposal));
-        summary["tracedAgainst"] = proposal is null ? "baseline" : "proposal " + proposal + " (its latest Trial copy)";
+        summary["tracedAgainst"] = outcome.Value!.Subject is { } subject ? subject.TracedAgainst + ", built from " + subject.BuiltFrom : "baseline";
+        if (outcome.Value.Before is { } before) summary["before"] = JsonSerializer.SerializeToNode(before);
         return ToolOutcome.From(CommandOutcome<JsonObject>.Success(summary));
     }
 

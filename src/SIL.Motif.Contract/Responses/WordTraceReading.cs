@@ -229,6 +229,12 @@ public sealed record WordTraceResponse(
 
     public TraceHostCapture? HostCapture { get; init; }
     public TraceProvenanceComparison? Provenance { get; init; }
+
+    /// <summary>Which grammar was traced and how it was obtained; null for a trace of the Baseline.</summary>
+    public TraceSubject? Subject { get; init; }
+
+    /// <summary>The same word's analyses at the Baseline, beside a Proposal's after trace; null for a Baseline trace.</summary>
+    public TraceBeforeReading? Before { get; init; }
     public string? ParserName { get; init; }
     public string? ParserVersion { get; init; }
     public string? TraceProfile { get; init; }
@@ -238,6 +244,20 @@ public sealed record WordTraceResponse(
     public TraceEvidenceAvailability GrammarSourceAvailability => GrammarSource is null && HostCapture?.Baseline is null
         ? TraceEvidenceAvailability.NotRecorded : TraceEvidenceAvailability.Recorded;
 }
+
+/// <summary>The grammar a trace ran against.</summary>
+/// <param name="TracedAgainst">For example <c>after Proposal proposal/x</c>.</param>
+/// <param name="BuiltFrom">The Trial copy used, or the scratch build and why no Trial copy was used.</param>
+public sealed record TraceSubject(string TracedAgainst, string BuiltFrom);
+
+/// <summary>A word's parse at the Baseline, shown beside its parse after a Proposal.</summary>
+/// <param name="TracedAgainst">Always <c>baseline</c>.</param>
+/// <param name="Parsed">Whether the word parsed at the Baseline.</param>
+/// <param name="Complete">Whether the Baseline search finished.</param>
+/// <param name="StopReason">Why an unfinished search stopped.</param>
+/// <param name="Analyses">Each Baseline analysis as display text.</param>
+public sealed record TraceBeforeReading(
+    string TracedAgainst, bool Parsed, bool Complete, string? StopReason, IReadOnlyList<string> Analyses);
 
 /// <summary>The search completion evidence available in a trace response.</summary>
 public enum TraceSearchCompletion

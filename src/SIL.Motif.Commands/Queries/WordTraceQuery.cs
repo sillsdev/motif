@@ -143,6 +143,7 @@ public static class WordTraceQuery
             var workspaceKey = ProjectWorkspaceKey.Compute(project);
             var currentBaseline = new BaselineRepository(database).GetCurrentPublished(workspaceKey);
             var baseline = currentBaseline;
+            ProposalAfterGrammar? after = null;
             if (request.ProposalId is { } proposalId)
             {
                 if (!SIL.Motif.Contract.Ids.CanonicalId.TryParse(proposalId, out _))
@@ -150,19 +151,14 @@ public static class WordTraceQuery
                         FailureReason.InvalidArgument,
                         $"'{proposalId}' is not a Proposal id. Use the id motif_start_proposal or motif_proposals gave.",
                         new Dictionary<string, string> { ["proposalId"] = proposalId }));
-                var trial = Trials.LatestFor(database, project, proposalId);
-                if (trial is null)
-                    return CommandOutcome<WordTraceResponse>.Refused(new Refusal("trial.none", FailureReason.NotFound,
-                        "No Trial is recorded for this Proposal."));
-                var scratchRoot = TrialScratchPath.ForJob(trial.JobId);
-                var scratchProject = TrialScratchPath.ProjectFile(scratchRoot);
-                if (scratchProject is null)
-                    return CommandOutcome<WordTraceResponse>.Refused(new Refusal("trial.scratch-gone",
-                        FailureReason.NotFound, "The Trial's details were cleared. Run the Trial again to bring them back."));
-                baseline = new BaselineRecord(workspaceKey, trial.Baseline, scratchRoot, scratchProject,
+                var resolved = ProposalAfterGrammar.Resolve(database, project, currentBaseline, proposalId, cancellationToken);
+                if (!resolved.Succeeded) return CommandOutcome<WordTraceResponse>.Refused(resolved.Refusal!);
+                after = resolved.Value!;
+                baseline = new BaselineRecord(workspaceKey, after.Baseline, after.RootDirectory, after.FwDataPath,
                     currentBaseline?.SourceLastWriteUtc ?? DateTimeOffset.MinValue,
                     currentBaseline?.PublishedUtc ?? DateTimeOffset.MinValue);
             }
+            using var afterOwner = after;
             if (baseline is null)
             {
                 return CommandOutcome<WordTraceResponse>.Refused(new Refusal(
@@ -181,6 +177,11 @@ public static class WordTraceQuery
                 ? warm.TraceAsync(request.ProjectPath, TryWordSessions.TokenText(baseline.Token), baseline.FwDataPath,
                     word, cancellationToken).GetAwaiter().GetResult()
                 : tracer.TraceAsync(baseline.FwDataPath, word, cancellationToken).GetAwaiter().GetResult();
+            // The Baseline's own parse of the same word, shown beside a Proposal's after parse.
+            PanGlossTraceOutcome TraceBefore(string word) => tracer is IWarmPanGlossTracer warm && currentBaseline is not null
+                ? warm.TraceAsync(request.ProjectPath, TryWordSessions.TokenText(currentBaseline.Token),
+                    currentBaseline.FwDataPath, word, cancellationToken).GetAwaiter().GetResult()
+                : tracer.TraceAsync(currentBaseline!.FwDataPath, word, cancellationToken).GetAwaiter().GetResult();
             var clock = Stopwatch.StartNew();
             var outcome = Trace(tracedWord);
             var elapsedMs = (int)clock.ElapsedMilliseconds;
@@ -213,13 +214,30 @@ public static class WordTraceQuery
                 {
                     ParserWork = outcome.ParserWork ?? result.Value.ParserWork,
                 });
-            return result.Succeeded ? CommandOutcome<WordTraceResponse>.Success(
-                TraceDiagnosticCapture.Attach(result.Value!, baseline, project, elapsedMs, hostEvidence, scriptCopy) with
+            if (!result.Succeeded || after is null)
+                return result.Succeeded ? CommandOutcome<WordTraceResponse>.Success(
+                    TraceDiagnosticCapture.Attach(result.Value!, baseline, project, elapsedMs, hostEvidence, scriptCopy) with
+                    {
+                        ScriptSpelling = lookup.ScriptSpelling,
+                    }) : result;
+            var beforeOutcome = Shape(TraceBefore(tracedWord), request, 0);
+            var before = beforeOutcome.Succeeded ? BeforeReading(beforeOutcome.Value!) : null;
+            return CommandOutcome<WordTraceResponse>.Success(
+                TraceDiagnosticCapture.Attach(result.Value!, baseline, project, elapsedMs, hostEvidence, scriptCopy,
+                    after.TracedAgainst) with
                 {
                     ScriptSpelling = lookup.ScriptSpelling,
-                }) : result;
+                    Subject = new TraceSubject(after.TracedAgainst, after.BuiltFrom),
+                    Before = before,
+                });
         });
     }
+
+    private static TraceBeforeReading BeforeReading(WordTraceResponse response) =>
+        new("baseline", response.Parsed, response.Complete, response.StopReason,
+            response.Reading.Analyses.Select(analysis => analysis.Signature ?? string.Join(" + ",
+                analysis.Morphs.Select(morph => (morph.Form ?? morph.GuessedString ?? "?") +
+                    (morph.Gloss is { Length: > 0 } gloss ? $" ({gloss})" : "")))).ToArray());
 
     private static CommandOutcome<WordTraceResponse> Shape(
         PanGlossTraceOutcome outcome, WordTraceRequest request, int elapsedMs)

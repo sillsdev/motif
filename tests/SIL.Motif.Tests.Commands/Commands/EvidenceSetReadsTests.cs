@@ -769,7 +769,7 @@ public sealed class EvidenceSetReadsTests : IDisposable
     }
 
     [Fact]
-    public void TraceForATrialWithoutScratchRefusesScratchGone()
+    public void TraceForATrialWithoutScratchOnAProjectWithoutABaselineRefusesForWantOfABaseline()
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
@@ -779,9 +779,7 @@ public sealed class EvidenceSetReadsTests : IDisposable
             new WordTraceRequest(fixture.Project.FullFwDataPath, "cat", proposal.Id.Value), parserPath: null);
 
         Assert.False(result.Succeeded);
-        Assert.Equal("trial.scratch-gone", result.Refusal?.Code);
-        Assert.Contains("details were cleared", result.Refusal!.Message, StringComparison.Ordinal);
-        Assert.Contains("Run the Trial again", result.Refusal.Message, StringComparison.Ordinal);
+        Assert.Equal("wordtrace.no-baseline", result.Refusal?.Code);
     }
 
     public void Dispose()
