@@ -82,6 +82,61 @@ public sealed class LexiconReaderTests(PristineProjectFixture pristine) : IDispo
         Assert.Equal(GrammarReader.Id(msa), Info()!["id"]!.GetValue<string>());
     }
 
+    [Fact]
+    public void AnAffixEntryWithTwoFormsInDifferentClassesShowsBothClassesInFindDetailAndTheDetailedRead()
+    {
+        var (entry, first, second) = SeedAffixWithTwoClassedForms();
+        var id = GrammarReader.Id(entry);
+        string[] ClassIds(JsonNode form) => form["inflectionClasses"]!.AsArray().Select(item => item!["id"]!.GetValue<string>()).ToArray();
+
+        var found = LexiconReader.Read(_cache, new(), 100, 0, detailed: false, withForms: true, withAllomorphs: true)["entries"]!.AsArray()
+            .Single(item => item!["id"]!.GetValue<string>() == id)!["allomorphs"]!.AsArray();
+        Assert.Equal([[GrammarReader.Id(first)], [GrammarReader.Id(second)]], found.Select(form => ClassIds(form!)));
+        Assert.Equal("ClassOne", found[0]!["inflectionClasses"]![0]!["name"]!.GetValue<string>());
+
+        var read = LexiconReader.Read(_cache, new(), 100, 0, detailed: true)["entries"]!.AsArray()
+            .Single(item => item!["id"]!.GetValue<string>() == id)!;
+        Assert.Equal([GrammarReader.Id(first)], ClassIds(read["lexemeForm"]!));
+        Assert.Equal([GrammarReader.Id(second)], ClassIds(read["alternateForms"]![0]!));
+    }
+
+    private (ILexEntry Entry, IMoInflClass First, IMoInflClass Second) SeedAffixWithTwoClassedForms()
+    {
+        ILexEntry entry = null!;
+        IMoInflClass first = null!, second = null!;
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            var services = _cache.ServiceLocator;
+            var verb = services.GetInstance<IPartOfSpeechFactory>().Create();
+            _cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.Add(verb);
+            verb.Name.set_String(_cache.DefaultAnalWs, "Verb");
+            IMoInflClass Class(string name)
+            {
+                var cls = services.GetInstance<IMoInflClassFactory>().Create();
+                verb.InflectionClassesOC.Add(cls);
+                cls.Name.set_String(_cache.DefaultAnalWs, name);
+                return cls;
+            }
+            first = Class("ClassOne");
+            second = Class("ClassTwo");
+            entry = services.GetInstance<ILexEntryFactory>().Create();
+            var lexeme = services.GetInstance<IMoAffixAllomorphFactory>().Create();
+            entry.LexemeFormOA = lexeme;
+            lexeme.MorphTypeRA = services.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphSuffix);
+            lexeme.Form.set_String(_cache.DefaultVernWs, "ka");
+            lexeme.InflectionClassesRC.Add(first);
+            var alternate = services.GetInstance<IMoAffixAllomorphFactory>().Create();
+            entry.AlternateFormsOS.Add(alternate);
+            alternate.MorphTypeRA = lexeme.MorphTypeRA;
+            alternate.Form.set_String(_cache.DefaultVernWs, "ga");
+            alternate.InflectionClassesRC.Add(second);
+            var msa = services.GetInstance<IMoInflAffMsaFactory>().Create();
+            entry.MorphoSyntaxAnalysesOC.Add(msa);
+            msa.PartOfSpeechRA = verb;
+        });
+        return (entry, first, second);
+    }
+
     private JsonObject Read(LexiconFilter filter, int limit = 25, int offset = 0, bool detailed = false)
     {
         Fill();

@@ -155,6 +155,17 @@ internal static class LexiconFindCli
             text.Append(string.Join('\t', entry["id"]!.GetValue<string>(), entry["headword"]?.GetValue<string>(),
                 entry["morphType"]?.GetValue<string>(), string.Join('|', forms), string.Join('|', classes),
                 string.Join('|', categories), gloss)).Append('\n');
+        if (entry["allomorphs"] is JsonArray allomorphs)
+            foreach (var allomorph in allomorphs.Select(item => item!.AsObject()))
+            {
+                var classNames = allomorph["inflectionClasses"]!.AsArray().Select(item => item!["name"]?.GetValue<string>()).ToArray();
+                var affix = allomorph["kind"]?.GetValue<string>()?.Contains("Affix", StringComparison.Ordinal) == true;
+                text.Append("  allomorph\t").Append(allomorph["id"]!.GetValue<string>())
+                    .Append('\t').Append(string.Join('|', allomorph["forms"]!.AsObject().Select(pair => pair.Value?.GetValue<string>())))
+                    .Append("\tenvironments ").Append(string.Join('|', allomorph["environments"]!.AsArray().Select(env => env?.GetValue<string>())))
+                    .Append(affix ? "\tinflection classes " + (classNames.Length == 0 ? "no inflection class" : string.Join('|', classNames)) : "")
+                    .Append(allomorph["stemName"] is { } stemName ? "\tstem name " + stemName.GetValue<string>() : "").Append('\n');
+            }
         }
         text.Append(CultureInfo.InvariantCulture, $"# {page["showing"]!.GetValue<string>()}\n");
         return text.ToString();

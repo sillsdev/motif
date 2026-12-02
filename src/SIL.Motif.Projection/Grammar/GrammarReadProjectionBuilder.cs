@@ -232,7 +232,10 @@ public static class GrammarReadProjectionBuilder
         return new GrammarFormRead(Id(form), text.Text, text.WritingSystem, form.ClassName,
             Text(cache, form.MorphTypeRA?.Name), form.MorphTypeRA is { } morphType ? Id(morphType) : null,
             environments.Distinct().Select(environment => new GrammarEnvironmentReferenceRead(
-                Id(environment), Text(cache, environment.Name), environment.StringRepresentation?.Text)).ToArray());
+                Id(environment), Text(cache, environment.Name), environment.StringRepresentation?.Text)).ToArray(),
+            form is IMoAffixAllomorph classed
+                ? classed.InflectionClassesRC.Select(cls => new GrammarNamedObjectRead(Id(cls), Text(cache, cls.Name))).ToArray() : [],
+            form is IMoStemAllomorph { StemNameRA: { } stemName } ? new GrammarNamedObjectRead(Id(stemName), Text(cache, stemName.Name)) : null);
     }
 
     private static GrammarSenseRead ReadSense(LcmCache cache, ILexSense sense)

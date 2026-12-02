@@ -139,8 +139,13 @@ public static class LexiconReader
             ["stemName"] = form is IMoStemAllomorph { StemNameRA: { } stemName } ? Text(cache, stemName.Name) : null,
         };
         result["environments"] = new JsonArray(LexiconFilter.EnvironmentsOf(form).Select(env => (JsonNode?)env.StringRepresentation?.Text).ToArray());
+        result["inflectionClasses"] = FormInflectionClasses(cache, form);
         return result;
     }
+
+    // The classes an affix allomorph is restricted to; empty means unrestricted, and a stem allomorph has none.
+    private static JsonArray FormInflectionClasses(LcmCache cache, IMoForm form) => new(form is IMoAffixAllomorph affix
+        ? affix.InflectionClassesRC.Select(cls => (JsonNode?)new JsonObject { ["id"] = Id(cls), ["name"] = Text(cache, cls.Name) }).ToArray() : []);
 
     private static JsonObject Entry(LcmCache cache, ILexEntry entry, bool detailed)
     {
@@ -219,6 +224,8 @@ public static class LexiconReader
                 _ => [],
             };
             result["environments"] = new JsonArray(environments.Select(env => (JsonNode?)env).ToArray());
+            result["stemName"] = form is IMoStemAllomorph { StemNameRA: { } stemName } ? Text(cache, stemName.Name) : null;
+            result["inflectionClasses"] = FormInflectionClasses(cache, form);
         }
         return result;
     }

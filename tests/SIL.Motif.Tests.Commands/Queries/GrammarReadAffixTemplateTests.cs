@@ -70,6 +70,57 @@ public sealed class GrammarReadAffixTemplateTests(PristineProjectFixture pristin
     }
 
     [Fact]
+    public void AnAffixEntryReadsEachFormsInflectionClasses()
+    {
+        var (entry, first, second) = SeedAffixWithTwoClassedForms();
+
+        var read = Assert.IsType<GrammarLexicalEntryRead>(Assert.Single(GrammarReadProjectionBuilder.Build(_cache,
+            new GrammarReadRequest("p", GrammarReadKind.lexical_entry, Id: Id(entry))).Items));
+
+        Assert.Equal([Id(first)], read.LexemeForm!.InflectionClasses.Select(cls => cls.Id));
+        Assert.Equal([Id(second)], Assert.Single(read.AlternateForms).InflectionClasses.Select(cls => cls.Id));
+        Assert.Equal("ClassTwo", read.AlternateForms[0].InflectionClasses[0].Name);
+    }
+
+
+    private (ILexEntry Entry, IMoInflClass First, IMoInflClass Second) SeedAffixWithTwoClassedForms()
+    {
+        ILexEntry entry = null!;
+        IMoInflClass first = null!, second = null!;
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            var services = _cache.ServiceLocator;
+            var verb = services.GetInstance<IPartOfSpeechFactory>().Create();
+            _cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.Add(verb);
+            verb.Name.set_String(_cache.DefaultAnalWs, "Verb");
+            IMoInflClass Class(string name)
+            {
+                var cls = services.GetInstance<IMoInflClassFactory>().Create();
+                verb.InflectionClassesOC.Add(cls);
+                cls.Name.set_String(_cache.DefaultAnalWs, name);
+                return cls;
+            }
+            first = Class("ClassOne");
+            second = Class("ClassTwo");
+            entry = services.GetInstance<ILexEntryFactory>().Create();
+            var lexeme = services.GetInstance<IMoAffixAllomorphFactory>().Create();
+            entry.LexemeFormOA = lexeme;
+            lexeme.MorphTypeRA = services.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphSuffix);
+            lexeme.Form.set_String(_cache.DefaultVernWs, "ka");
+            lexeme.InflectionClassesRC.Add(first);
+            var alternate = services.GetInstance<IMoAffixAllomorphFactory>().Create();
+            entry.AlternateFormsOS.Add(alternate);
+            alternate.MorphTypeRA = lexeme.MorphTypeRA;
+            alternate.Form.set_String(_cache.DefaultVernWs, "ga");
+            alternate.InflectionClassesRC.Add(second);
+            var msa = services.GetInstance<IMoInflAffMsaFactory>().Create();
+            entry.MorphoSyntaxAnalysesOC.Add(msa);
+            msa.PartOfSpeechRA = verb;
+        });
+        return (entry, first, second);
+    }
+
+    [Fact]
     public void ATemplateReadsWithItsSlotsInOrderAndTheAffixesThatFillEachSlot()
     {
         var seed = Seed();
