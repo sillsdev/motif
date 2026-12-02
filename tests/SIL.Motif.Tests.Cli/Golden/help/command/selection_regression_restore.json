@@ -3,7 +3,7 @@
   "code": "selection regression restore",
   "slug": "selection-regression-restore",
   "title": "Restore Regression words",
-  "description": "Use only when a Dormant word should be measured by every Trial again; otherwise leave it set aside. Returns the named Dormant words to Active and refuses, naming it, any word that is not Dormant. A restore that would take the Active words past the project\u0027s word limit is refused unless it raises the limit (--raise-limit) or names words to set aside (--set-aside). Nothing is changed when any word is refused.",
+  "description": "Use only when a Dormant word should be measured by every Trial again; otherwise leave it set aside. Returns the named Dormant words to Active and refuses, naming it, any word that is not Dormant; a restore that would take the Active words past the project\u0027s word limit is refused unless it raises the limit (--raise-limit) or names words to set aside (--set-aside), and changes nothing when any word is refused.",
   "usage": [
     "Usage: motif selection regression restore \u003Cword\u003E... --project \u003Cfwdata\u003E [--raise-limit \u003Cn\u003E] [--set-aside \u003Cword\u003E,\u003Cword\u003E...] [--by \u003Cname\u003E] [--json]"
   ],

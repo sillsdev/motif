@@ -2,7 +2,7 @@
   "kind": "command",
   "code": "selection regression limit",
   "slug": "selection-regression-limit",
-  "title": "Show or set the Regression word limit",
+  "title": "Regression word limit",
   "description": "Use only when you need the Regression Selection\u0027s word limit (default 5,000, set per project) with its Active count, headroom and the measured parse cost at that size, or when it should change; otherwise add or restore words and let the limit refuse. With --set and a reason it sets the limit and records who, when and why; a limit below the Active count is allowed and refuses every later add or restore until words are set aside.",
   "usage": [
     "Usage: motif selection regression limit --project \u003Cfwdata\u003E [--set \u003Cn\u003E --reason \u003Cwhy\u003E] [--by \u003Cname\u003E] [--json]"
