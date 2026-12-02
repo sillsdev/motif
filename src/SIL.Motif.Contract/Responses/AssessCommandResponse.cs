@@ -47,6 +47,9 @@ public sealed record AssessCommandResponse(
     /// rather than inferring it from missing rows. Null when timing was collected in full or never asked for.
     /// </summary>
     public ObjectTimingNote? ObjectTimingNote { get; init; }
+    /// <summary>The ids in <see cref="AssessmentIds"/> that an earlier run measured; the rest were measured by this run.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public IReadOnlyList<string> ServedAssessmentIds { get; init; } = [];
     /// <summary>True when an earlier run's stored measurement served this result, so nothing was parsed again.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool ReusedEvidence { get; init; }

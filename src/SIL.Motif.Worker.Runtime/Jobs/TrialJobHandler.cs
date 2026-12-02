@@ -276,7 +276,7 @@ internal sealed class TrialJobHandler
             {
                 var records = partition.AssessmentIds.Select(id => _assessments.Get(id)).ToArray();
                 var words = records.SelectMany(item => item.Words ?? []).ToArray();
-                export.Before(partition.WritingSystemId, words, records.Select(item => item.Invocation));
+                export.BeforePartition(partition, id => records.First(item => item.AssessmentId == id));
                 ledger = ledger with { Before = ledger.Before.Concat(TrialReviewEvidence.Observe(frozen, partition.CaseKeys, words))
                     .GroupBy(item => item.CaseKey, StringComparer.Ordinal).Select(group => group.Last()).ToArray() };
             }
@@ -461,7 +461,7 @@ internal sealed class TrialJobHandler
                 var beforeRows = records.SelectMany(item => item.Words ?? [])
                     .Where(word => measured.Contains(word.Word)).GroupBy(word => word.Word, StringComparer.Ordinal)
                     .Select(group => group.FirstOrDefault(word => !word.IsIncomplete) ?? group.First()).ToArray();
-                export.Before(null, beforeRows, records.Select(item => item.Invocation));
+                export.Before(null, beforeRows, records.Select(item => item.Invocation), retained: true, fresh: false);
             }
             phases.Add(TrialPhaseNames.ScratchPrepare, candidate.PrepareSeconds);
             export?.BindCandidate(candidate.GrammarPath);

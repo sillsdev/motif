@@ -477,6 +477,7 @@ public static class AssessCommand
                                 baseline, composition.Projection, servedIds, string.Empty)
                                 {
                                     Population = population,
+                                    ServedAssessmentIds = servedIds,
                                     ReusedEvidence = true,
                                     ParseReuse = new ParseReuseReport(servedRows, 0, null),
                                     PerWordTimeLimitMs = limits.PerWordLimit is { } servedLimit ? (long)servedLimit.TotalMilliseconds : null,
@@ -860,6 +861,7 @@ public static class AssessCommand
 
                 var response = new AssessCommandResponse(baseline, composition.Projection, [.. assessmentIds, .. servedIds], summaryMarkdown)
                 {
+                    ServedAssessmentIds = servedIds,
                     ParseReuse = reuseParserPath is null ? null
                         : new ParseReuseReport(servedRows, parsedWords.Count, servedRows > 0 ? null : reuseDecision?.Refusal),
                     Words = words,

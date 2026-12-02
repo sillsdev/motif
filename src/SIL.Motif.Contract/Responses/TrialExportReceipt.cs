@@ -48,6 +48,6 @@ public sealed record TrialExportDenominators(
     [property: JsonRequired] TrialExportSideCounts Before,
     [property: JsonRequired] TrialExportSideCounts After);
 
-/// <summary>Expanded-form counts for one side of the Trial.</summary>
+/// <summary>Expanded-form counts for one side of the Trial; on the before side, Dispatched also counts forms reused from retained Baseline Assessments.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record TrialExportSideCounts([property: JsonRequired] int Dispatched, [property: JsonRequired] int Finished);
