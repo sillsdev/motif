@@ -637,6 +637,32 @@
     ],
     "redirect": "Use only if a stem's form depends on the word's inflection features, such as a past-tense stem; otherwise use environments for sound, or an inflection class for stem groups. Attach it with compose-edit-stem-allomorph-stem-name (guide stem-names, conditioned-allomorphs)."
   },
+  "compose-author-stem-name-paradigm": {
+    "title": "Author a stem-name paradigm",
+    "description": "In one call, authors or reuses a stem name with its feature regions, sets it on existing stem allomorphs, and adds the matching Inflection Features to several existing inflectional affixes without replacing their other features. It refuses an affix that no region of the stem name accepts, though a multi-feature region can still pass when another affix supplies the other values, and a feature value or stem name that conflicts with an existing one.",
+    "source": "Hand-written from the closed intent and composer contract.",
+    "fields": {
+      "draft": "Draft name.",
+      "stemName": "Id of an existing stem name to reuse; leave out when authoring one.",
+      "category": "Id of the part of speech that owns the new stem name; give with name, ws and regions.",
+      "name": "Name of the new stem name, new among its category's stem names.",
+      "ws": "Writing system tag of the name.",
+      "abbreviation": "Optional short label for the new stem name.",
+      "regions": "Regions of the new stem name; each has choices, a list of feature and value ids the word must have.",
+      "allomorphs": "Ids of the stem allomorphs, lexeme form or alternate form, that take the stem name.",
+      "affixes": "Inflectional affix analyses, each with msa and the inflFeats (feature and value ids) it should require of the word."
+    },
+    "goals": [
+      "Give a pronoun's oblique stem to every case suffix at once",
+      "Make an oblique stem parse only with its case suffixes",
+      "Set case values on six affixes in one call"
+    ],
+    "guides": [
+      "conditioned-allomorphs",
+      "stem-names"
+    ],
+    "redirect": "Use only when one stem form must go with several case-style affixes; otherwise use compose-edit-stem-allomorph-stem-name for one stem, or environments for sound. Dry Run cannot parse words, so Trial the forms that must and must not parse."
+  },
   "compose-author-text": {
     "title": "Author a text",
     "description": "Stages a Text with Free Translation, Literal Translation and Notes in a Draft. FieldWorks writing system rules determine its segments, words and punctuation; missing exact NFD wordforms are created. Only a person can Apply.",

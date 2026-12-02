@@ -7606,6 +7606,174 @@
                   "type": "string",
                   "description": "Composing verb for this intent.",
                   "enum": [
+                    "compose-author-stem-name-paradigm"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-author-stem-name-paradigm.",
+                  "properties": {
+                    "stemName": {
+                      "type": "string",
+                      "description": "Id of an existing stem name to reuse; leave out when authoring one."
+                    },
+                    "category": {
+                      "type": "string",
+                      "description": "Id of the part of speech that owns the new stem name; give with name, ws and regions."
+                    },
+                    "name": {
+                      "type": "string",
+                      "description": "Name of the new stem name, new among its category\u0027s stem names."
+                    },
+                    "ws": {
+                      "type": "string",
+                      "description": "Writing system tag of the name."
+                    },
+                    "abbreviation": {
+                      "type": "string",
+                      "description": "Optional short label for the new stem name."
+                    },
+                    "regions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "choices": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "feature": {
+                                  "type": "string"
+                                },
+                                "value": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "feature",
+                                "value"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "choices"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "Regions of the new stem name; each has choices, a list of feature and value ids the word must have."
+                    },
+                    "allomorphs": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Ids of the stem allomorphs, lexeme form or alternate form, that take the stem name."
+                    },
+                    "affixes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "msa": {
+                            "type": "string"
+                          },
+                          "inflFeats": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "feature": {
+                                  "type": "string"
+                                },
+                                "value": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "feature",
+                                "value"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "msa",
+                          "inflFeats"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "Inflectional affix analyses, each with msa and the inflFeats (feature and value ids) it should require of the word."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "allomorphs",
+                    "affixes"
+                  ],
+                  "allOf": [
+                    {
+                      "not": {
+                        "required": [
+                          "stemName",
+                          "category"
+                        ]
+                      }
+                    }
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
                     "compose-set-no-default-compounding"
                   ]
                 },

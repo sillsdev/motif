@@ -77,4 +77,52 @@ public sealed class PronounParadigmDraftTests(PristineProjectFixture pristine)
         Assert.Equal(RefusalCodes.InflectionUnknownCategory, refused.Refusal!.Code);
         Assert.Equal(missing, refused.Refusal.Facts["category"]);
     }
+
+    [Fact]
+    public void AStemNameParadigmComposesInOneDraftCallAndAnUnknownAllomorphIsRefusedByCode()
+    {
+        using var cache = pristine.NewScratch();
+        var category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value;
+        var vern = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
+        var anal = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
+        new FwDataProjectLoader().Save(cache);
+        var path = cache.ProjectId.Path;
+        Assert.True(ProposalCommands.New(new(path, Version, "case", "Case paradigm")).Succeeded);
+        var feature = ProposalCommands.ComposeIntent(new(path, Version, "case", "compose-author-inflection-feature",
+            JsonSerializer.Serialize(new { name = "Case", ws = anal, values = new[] { new { name = "GEN" } }, categories = new[] { category } })));
+        var featureId = feature.Value!.CreatedObjects.Single(item => item.Kind == FsFeatureSystemFeaturesOperationKinds.Create).Id;
+        var gen = feature.Value.CreatedObjects.Single(item => item.Kind == FsClosedFeatureValuesOperationKinds.Create).Id;
+        var morphStem = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value;
+        var stem = ProposalCommands.ComposeIntent(new(path, Version, "case", "compose-author-lexical-entry",
+            JsonSerializer.Serialize(new { form = "he", formWs = vern, morphType = morphStem, gloss = "it", analysisWs = anal,
+                msa = new { kind = "stem", category } })));
+        var entry = stem.Value!.CreatedObjects.Single(item => item.Kind == LexDbEntriesOperationKinds.Create).Id;
+        var oblique = ProposalCommands.ComposeIntent(new(path, Version, "case", "compose-author-alternate-form",
+            JsonSerializer.Serialize(new { entry, form = "ob", formWs = vern, morphType = morphStem })));
+        var allomorph = oblique.Value!.CreatedObjects.Single(item => item.Kind == LexEntryAlternateFormsCreateOperationKinds.CreateAlternateForms).Id;
+        var suffix = ProposalCommands.ComposeIntent(new(path, Version, "case", "compose-author-lexical-entry",
+            JsonSerializer.Serialize(new { form = "n", formWs = vern, morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphSuffix).Value,
+                gloss = "gen", analysisWs = anal, msa = new { kind = "inflectional", category } })));
+        var msa = suffix.Value!.CreatedObjects.Single(item => item.Kind == LexEntryMorphoSyntaxAnalysesOperationKinds.Create).Id;
+        object Choice(string value) => new { feature = featureId, value };
+        object Paradigm(string allomorphId) => new
+        {
+            category, name = "OBL", ws = anal, regions = new[] { new { choices = new[] { Choice(gen) } } },
+            allomorphs = new[] { allomorphId },
+            affixes = new[] { new { msa, inflFeats = new[] { Choice(gen) } } },
+        };
+
+        var composed = ProposalCommands.ComposeIntent(new(path, Version, "case", "compose-author-stem-name-paradigm",
+            JsonSerializer.Serialize(Paradigm(allomorph))));
+        Assert.True(composed.Succeeded, composed.Refusal?.Message);
+        Assert.Contains(composed.Value!.Operations, operation => operation.Kind == MoStemAllomorphStemNameOperationKinds.SetStemName);
+        Assert.Contains(composed.Value.Operations, operation => operation.Kind == MoInflAffMsaInflFeatsOperationKinds.CreateInflFeats);
+
+        var missing = CanonicalId.FromGuid(Guid.NewGuid()).Value;
+        var refused = ProposalCommands.ComposeIntent(new(path, Version, "case", "compose-author-stem-name-paradigm",
+            JsonSerializer.Serialize(Paradigm(missing))));
+        Assert.False(refused.Succeeded);
+        Assert.Equal(RefusalCodes.InflectionUnknownAllomorph, refused.Refusal!.Code);
+        Assert.Equal(missing, refused.Refusal.Facts["allomorph"]);
+    }
 }

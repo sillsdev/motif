@@ -354,12 +354,32 @@
     "why": "The variant reference changed. Compose the link again against the current project.",
     "source": "Hand-written from the Motif MCP refusal advice."
   },
+  "inflection.affix-outside-stem-name": {
+    "why": "A listed affix gives the word no feature value that any region of the stem name accepts, so the stem allomorph would never take it. Give the affix the region's feature value, or drop the affix from the list.",
+    "source": "Hand-written for the inflection authoring references."
+  },
+  "inflection.feature-conflict": {
+    "why": "The affix analysis already requires a different value of that feature. Leave it out of the list, or edit the existing value first; this call never replaces a value.",
+    "source": "Hand-written for the inflection authoring references."
+  },
+  "inflection.stem-name-conflict": {
+    "why": "The stem allomorph already carries a different stem name. Clear or change it with compose-edit-stem-allomorph-stem-name first.",
+    "source": "Hand-written for the inflection authoring references."
+  },
   "inflection.stem-name-on-affix": {
     "why": "Only a stem form takes a stem name; the form is an affix. Leave stemName out, or choose a stem entry.",
     "source": "Hand-written for the inflection authoring references."
   },
   "inflection.stem-name-wrong-category": {
     "why": "The stem name belongs to a category that the entry's stem analysis is not in or under. Use a stem name of the entry's category or one above it, or author one with compose-author-stem-name.",
+    "source": "Hand-written for the inflection authoring references."
+  },
+  "inflection.unknown-affix-msa": {
+    "why": "An affix this call names is not an inflectional affix analysis in the project. Read the entry's analyses and use the id of its inflectional one.",
+    "source": "Hand-written for the inflection authoring references."
+  },
+  "inflection.unknown-allomorph": {
+    "why": "An allomorph this call names is not a stem allomorph in the project. Read the entry's forms and use the id of its stem allomorph.",
     "source": "Hand-written for the inflection authoring references."
   },
   "inflection.unknown-category": {
