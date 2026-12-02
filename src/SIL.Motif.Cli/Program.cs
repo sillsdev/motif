@@ -207,6 +207,9 @@ try
             "trial and apply.", flags.ContainsKey("json") || asJson);
     if (command is not null && !commandPolicy.IsAvailable(command))
         return RefuseUnavailableCommand(commandName, flags.ContainsKey("json"), error, command);
+    // One arity check from the usage lines, before any verb reads its arguments.
+    if (CliPositionalArity.StrayMessage(verb, flags, positionals) is { } strayMessage)
+        return Usage(strayMessage, flags.ContainsKey("json") || asJson);
 
     if ((verb == "apply" || flags.ContainsKey("apply")) &&
         ApplyAttributionCheck.Refusal(ApplyAttributionFromFlags(flags, environment), flags.ContainsKey("force"))
@@ -417,7 +420,7 @@ try
             break;
 
         case "analyses":
-            if (positionals.Count != 0 || !flags.TryGetValue("project", out var analysesProject))
+            if (!flags.TryGetValue("project", out var analysesProject))
                 return Usage(AnalysesUsage(), asJson);
             var hasWord = flags.TryGetValue("word", out var analysesWord);
             if (hasWord && (string.IsNullOrWhiteSpace(analysesWord) || analysesWord == "true"))
@@ -458,7 +461,7 @@ try
             break;
 
         case "import":
-            if (positionals.Count != 0 || !flags.TryGetValue("project", out var importProject) ||
+            if (!flags.TryGetValue("project", out var importProject) ||
                 flags.ContainsKey("file") == flags.ContainsKey("dir") ||
                 flags.Keys.Any(key => key is not ("project" or "file" or "dir" or "draft" or "cursor" or "limit" or "rows" or "strict" or "json"
                     or "refused-only" or "report" or "source" or "revision" or "licence")) ||
@@ -801,7 +804,7 @@ try
             break;
 
         case "reopen":
-            if (positionals.Count != 0 || !flags.TryGetValue("project", out var reopenProposalProject) ||
+            if (!flags.TryGetValue("project", out var reopenProposalProject) ||
                 !flags.TryGetValue("proposal", out var reopenProposalId) || string.IsNullOrWhiteSpace(reopenProposalId))
                 return Usage(UsageLineFor("reopen --proposal"), asJson);
             if (flags.TryGetValue("draft", out var reopenDraft) && string.IsNullOrWhiteSpace(reopenDraft))
@@ -811,7 +814,7 @@ try
             break;
 
         case "reject" when flags.ContainsKey("proposal"):
-            if (positionals.Count != 0 || !flags.TryGetValue("project", out var declineProject) ||
+            if (!flags.TryGetValue("project", out var declineProject) ||
                 string.IsNullOrWhiteSpace(flags["proposal"]))
                 return Usage(UsageLineFor("reject --proposal"), asJson);
             result = RenderCommand(ProposalLifecycleCommand.Decline(new DeclineProposalRequest(declineProject,
@@ -819,7 +822,7 @@ try
             break;
 
         case "withdraw":
-            if (positionals.Count != 0 || !flags.TryGetValue("project", out var withdrawProject) ||
+            if (!flags.TryGetValue("project", out var withdrawProject) ||
                 !flags.TryGetValue("proposal", out var withdrawProposal) || string.IsNullOrWhiteSpace(withdrawProposal))
                 return Usage(UsageLineFor("withdraw"), asJson);
             result = RenderCommand(ProposalLifecycleCommand.Withdraw(new WithdrawProposalRequest(withdrawProject,
@@ -1869,7 +1872,7 @@ try
                 }
                 break;
             }
-            if (positionals.Count != 0 || !flags.TryGetValue("project", out var parsimonyProject))
+            if (!flags.TryGetValue("project", out var parsimonyProject))
                 return Usage("Usage: motif parsimony --project <fwdata> [--measure <measure-id>|all] [--group grammar|text|all] " +
                     "[--evidence-scope default-selection|project-approved] [--assessment <ParseTime-id> ...] [--wait] " +
                     "[--wait-timeout-ms <ms>] [--json]", asJson);
@@ -2002,7 +2005,7 @@ try
 
         case "inventory":
         {
-            if (positionals.Count != 0 || !flags.TryGetValue("project", out var inventoryProject) ||
+            if (!flags.TryGetValue("project", out var inventoryProject) ||
                 flags.Keys.Any(flag => flag is not ("project" or "kind" or "limit" or "cursor" or "json" or "autonomous")) ||
                 flags.TryGetValue("kind", out var inventoryKind) && inventoryKind == "true")
                 return Usage(UsageLineFor("inventory"), asJson);
@@ -2392,7 +2395,7 @@ try
             break;
 
         case "writing-systems":
-            if (positionals.Count != 0 || !flags.TryGetValue("project", out var writingSystemsProject))
+            if (!flags.TryGetValue("project", out var writingSystemsProject))
                 return Usage(UsageLineFor("writing-systems"), asJson);
             result = RenderCommand(WritingSystemsQuery.Query(new WritingSystemsRequest(writingSystemsProject)));
             break;
@@ -2833,7 +2836,7 @@ try
         }
 
         case "word-context":
-            if (positionals.Count != 0 || !flags.TryGetValue("project", out var contextProject) ||
+            if (!flags.TryGetValue("project", out var contextProject) ||
                 !flags.TryGetValue("word", out var contextWord) || string.IsNullOrWhiteSpace(contextWord))
                 return Usage(UsageLineFor("word-context"), asJson);
             result = RenderCommand(WordContextQuery.Query(new WordContextRequest(contextProject, contextWord)));
@@ -2952,7 +2955,7 @@ try
             break;
 
         case "delete":
-            if (positionals.Count != 0 || !flags.TryGetValue("project", out var deleteProject) ||
+            if (!flags.TryGetValue("project", out var deleteProject) ||
                 !flags.TryGetValue("proposal", out var deleteProposal) || string.IsNullOrWhiteSpace(deleteProposal))
                 return Usage(UsageLineFor("delete --proposal"), asJson);
             result = RenderCommand(ProposalLifecycleCommand.Delete(new DeleteProposalRequest(deleteProject,
@@ -3130,7 +3133,7 @@ try
         case "coverage":
         {
             var coverageUsage = UsageLineFor("coverage");
-            if (positionals.Count != 0 || !flags.TryGetValue("project", out var coverageProject) ||
+            if (!flags.TryGetValue("project", out var coverageProject) ||
                 !flags.TryGetValue("ledger", out var coverageLedger) || !flags.TryGetValue("sidecar", out var coverageSidecar) ||
                 !flags.TryGetValue("frequency", out var coverageFrequency) ||
                 flags.Keys.Any(flag => flag is not ("project" or "json" or "autonomous" or "ledger" or "sidecar" or "frequency" or
@@ -3305,7 +3308,7 @@ try
 
         case "uses":
             var usesFlags = new[] { "allomorph", "grammatical-info", "timing", "words" };
-            if (!flags.TryGetValue("project", out var usesProject) || positionals.Count != 0 ||
+            if (!flags.TryGetValue("project", out var usesProject) ||
                 usesFlags.Any(name => flags.TryGetValue(name, out var value) && (value == "true" || string.IsNullOrWhiteSpace(value))) ||
                 flags.TryGetValue("timing", out var usesTiming) && usesTiming.IndexOf(':') is <= 0)
                 return Usage("Usage: motif " + UsageLineFor("uses"), asJson);
@@ -3328,7 +3331,7 @@ try
             break;
 
         case "inspect":
-            if (!flags.TryGetValue("project", out var inspectProject) || positionals.Count != 0 ||
+            if (!flags.TryGetValue("project", out var inspectProject) ||
                 InspectSubjectFrom(flags) is not { } inspectSubject)
                 return Usage("Usage: motif " + UsageLineFor("inspect"), asJson);
             result = RenderCommand(InspectQuery.Query(new InspectRequest(inspectProject, inspectSubject,
@@ -3354,7 +3357,7 @@ try
         case "generate" when flags.ContainsKey("batch"):
         {
             var genBatchAllowed = new[] { "project", "batch", "out", "at", "timeout-ms", "max-work", "force", "json" };
-            if (!flags.TryGetValue("project", out var genBatchProject) || positionals.Count != 0 ||
+            if (!flags.TryGetValue("project", out var genBatchProject) ||
                 flags.Keys.Any(flag => !genBatchAllowed.Contains(flag)) ||
                 flags["batch"] == "true" || !flags.TryGetValue("out", out var genBatchOut) || genBatchOut == "true" ||
                 flags.GetValueOrDefault("timeout-ms") is { } genBatchTimeout && !int.TryParse(genBatchTimeout, NumberStyles.None, CultureInfo.InvariantCulture, out _) ||
@@ -3618,7 +3621,7 @@ try
             break;
 
         case "progress":
-            if (positionals.Count != 0 || !flags.TryGetValue("project", out var progressProject) ||
+            if (!flags.TryGetValue("project", out var progressProject) ||
                 flags.Keys.Any(key => key is not ("project" or "texts" or "source" or "detail" or "limit" or "cursor" or "since-revision" or "json")))
                 return Usage(UsageLineFor("progress"), asJson);
             var progressIds = new List<Guid>();

@@ -61,6 +61,7 @@ internal static class CliCommandNames
                 return "parsimony negative retract";
             if (positionals.Count == 2 && positionals[0] == "revise") return "parsimony revise";
             if (positionals.Count == 2 && positionals[0] == "retract") return "parsimony retract";
+            if (positionals.FirstOrDefault() == "status") return "parsimony status";
             if (positionals.FirstOrDefault() == "show") return "parsimony show";
             if (positionals.FirstOrDefault() == "latest") return "parsimony latest";
             if (positionals.FirstOrDefault() == "retirement-review") return "parsimony retirement-review";
