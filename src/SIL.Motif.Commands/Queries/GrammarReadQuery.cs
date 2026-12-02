@@ -40,6 +40,10 @@ public static class GrammarReadQuery
             return Invalid("An exact form cannot be empty.");
         if (request.MorphType is not null && request.Kind != GrammarReadKind.lexical_entry)
             return Invalid("A morph type filter applies to lexical entries only.");
+        if ((request.Stems || request.Recursive) && request.Kind != GrammarReadKind.inflection_class)
+            return Invalid("Stems and recursive apply to inflection classes only; use kind inflection_class.");
+        if (request.Recursive && !request.Stems)
+            return Invalid("Recursive widens a stems read to the subclasses; add stems, or drop recursive.");
         if (ValidateAt(request.At, out var proposalId) is { } badAt)
             return CommandOutcome<GrammarReadResponse>.Refused(badAt);
         if (request.CursorOffset() is < 0 or > MaximumOffset)
@@ -136,7 +140,15 @@ public static class GrammarReadQuery
             GrammarReadProjectionBuilder.UnknownMorphTypes(cache, request.MorphType) is { Count: > 0 } unknown)
             return Invalid($"Unknown morph type {string.Join(", ", unknown.Select(name => $"'{name}'"))}. " +
                 $"Morph types are: {string.Join(", ", GrammarReadProjectionBuilder.MorphTypeNames(cache))}.");
-        return CommandOutcome<GrammarReadResponse>.Success(GrammarReadProjectionBuilder.Build(cache, request));
+        var response = GrammarReadProjectionBuilder.Build(cache, request);
+        if (request.Stems && response.Total != 1)
+            return Invalid(response.Total == 0
+                ? "No inflection class matched, so there are no stems to read. List the classes with kind inflection_class and no stems."
+                : $"Stems are read for one class, and {response.Total} classes matched: " +
+                    string.Join(", ", response.Items.Take(5).Cast<GrammarInflectionClassRead>()
+                        .Select(item => $"{item.Name} ({item.Category?.Name}) {item.Id}")) +
+                    (response.Total > 5 ? ", and more" : string.Empty) + ". Give the id of one as id.");
+        return CommandOutcome<GrammarReadResponse>.Success(response);
     }
 
     private static CommandOutcome<GrammarReadResponse> Invalid(string message) =>

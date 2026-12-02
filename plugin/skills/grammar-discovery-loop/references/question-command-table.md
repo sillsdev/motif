@@ -55,6 +55,7 @@ in seconds. `readings`, `only-via`, `--what-if-retire`, `--group-by cause`, `seq
 | Question | Command | Help page |
 |---|---|---|
 | Which templates, slots and affixes, with ids? | `motif grammar read --project <p>.fwdata --kind affix_template --limit 5` (`--json` for all) | `grammar read` |
+| One inflection class with its stems, their analyses and forms, and the affix forms restricted to it? | `motif grammar read --project <p>.fwdata --kind inflection_class --exact <name> --stems [--recursive] --json` | `grammar read` |
 | Which entries match a form, class, category or gloss, with allomorphs and slots? | `motif lexicon find --project <p>.fwdata --exact serikali --detail --id-format guid --json` | `lexicon find` |
 | Many such questions at once. | `motif lexicon find --project <p>.fwdata --batch q.jsonl` (one JSON object per line keyed by flag name, such as `{"exact":"serikali"}`) | `lexicon find` |
 | Phonemes, classes, environments, POS, rules? | `motif grammar read --project <p>.fwdata --kind <kind> --query <text>` | `grammar read` |

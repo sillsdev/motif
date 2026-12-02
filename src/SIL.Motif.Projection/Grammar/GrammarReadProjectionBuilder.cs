@@ -49,6 +49,8 @@ public static class GrammarReadProjectionBuilder
             ? filtered.OrderBy(item => ((GrammarPhonologicalRuleRead)item).Position)
             : filtered.OrderBy(SortKey, StringComparer.OrdinalIgnoreCase).ThenBy(item => item.Id, StringComparer.Ordinal);
         var matches = ordered.ToArray();
+        if (request.Kind == GrammarReadKind.inflection_class)
+            return BuildClasses(cache, request, matches);
         var items = matches.Skip(request.CursorOffset()).Take(request.Limit)
             .Select(item => item is GrammarAffixTemplateRead template ? FillTemplate(cache, template) : item).ToArray();
         return new GrammarReadResponse(request.Kind, matches.Length, request.Limit, items)
@@ -110,6 +112,9 @@ public static class GrammarReadProjectionBuilder
         GrammarReadKind.phonological_rule => cache.LangProject.PhonologicalDataOA.PhonRulesOS
             .Select((rule, index) => ReadRule(cache, rule, index + 1)),
         GrammarReadKind.affix_template => ReadTemplates(cache),
+        GrammarReadKind.inflection_class => Categories(cache.LangProject.PartsOfSpeechOA.PossibilitiesOS)
+            .SelectMany(category => category.InflectionClassesOC.SelectMany(ClassTree))
+            .Select(inflectionClass => ReadClassShell(cache, inflectionClass)),
         _ => [],
     };
 
@@ -198,6 +203,107 @@ public static class GrammarReadProjectionBuilder
                     Text(cache, row.Entry.LexemeFormOA?.MorphTypeRA?.Name), Id(row.Msa),
                     row.Msa.PartOfSpeechRA is { } pos ? Named(cache, pos) : null)).ToArray());
 
+    private static IEnumerable<IMoInflClass> ClassTree(IMoInflClass inflectionClass) =>
+        new[] { inflectionClass }.Concat(inflectionClass.SubclassesOC.SelectMany(ClassTree));
+
+    // The classes are listed without counts or rows; only the page that is returned is filled.
+    private static GrammarInflectionClassRead ReadClassShell(LcmCache cache, IMoInflClass inflectionClass) => new(
+        Id(inflectionClass), Text(cache, inflectionClass.Name), Text(cache, inflectionClass.Abbreviation),
+        OwningCategory(inflectionClass) is { } category ? Named(cache, category) : null,
+        inflectionClass.Owner is IMoInflClass parent ? Named(cache, parent) : null,
+        inflectionClass.SubclassesOC.OrderBy(sub => Text(cache, sub.Name), StringComparer.OrdinalIgnoreCase)
+            .ThenBy(sub => Id(sub), StringComparer.Ordinal).Select(sub => Named(cache, sub)).ToArray(), 0, 0);
+
+    private static IPartOfSpeech? OwningCategory(IMoInflClass inflectionClass)
+    {
+        ICmObject? owner = inflectionClass.Owner;
+        while (owner is IMoInflClass parent) owner = parent.Owner;
+        return owner as IPartOfSpeech;
+    }
+
+    // A stems read pages one class's rows, stems then restricted affix forms; a list read pages the classes.
+    private static GrammarReadResponse BuildClasses(LcmCache cache, GrammarReadRequest request, GrammarReadItem[] matches)
+    {
+        var offset = request.CursorOffset();
+        if (request.Stems && matches.Length == 1)
+        {
+            var shell = (GrammarInflectionClassRead)matches[0];
+            var inflectionClass = (IMoInflClass)cache.ServiceLocator.ObjectRepository.GetObject(CanonicalId.Parse(shell.Id).ToGuid());
+            var classes = request.Recursive ? ClassTree(inflectionClass).ToArray() : [inflectionClass];
+            var members = classes.Select(cls => cls.Guid).ToHashSet();
+            var stems = classes.SelectMany(cls => cls.ReferringObjects).OfType<IMoStemMsa>()
+                .Where(msa => msa.Owner is ILexEntry && msa.InflectionClassRA is { } named && members.Contains(named.Guid))
+                .Distinct().Select(msa => (Entry: (ILexEntry)msa.Owner, Msa: msa))
+                .OrderBy(row => row.Entry.HeadWord?.Text, StringComparer.Ordinal).ThenBy(row => Id(row.Msa), StringComparer.Ordinal)
+                .ToArray();
+            var forms = classes.SelectMany(cls => cls.ReferringObjects).OfType<IMoAffixAllomorph>()
+                .Where(form => form.Owner is ILexEntry && form.InflectionClassesRC.Any(cls => members.Contains(cls.Guid)))
+                .Distinct().Select(form => (Entry: (ILexEntry)form.Owner, Form: form))
+                .OrderBy(row => row.Entry.HeadWord?.Text, StringComparer.Ordinal).ThenBy(row => Id(row.Form), StringComparer.Ordinal)
+                .ToArray();
+            var rows = stems.Length + forms.Length;
+            var stemPage = stems.Skip(offset).Take(request.Limit).Select(row => ReadClassStem(cache, row.Entry, row.Msa)).ToArray();
+            var formPage = forms.Skip(Math.Max(0, offset - stems.Length)).Take(request.Limit - stemPage.Length)
+                .Select(row => ReadClassAffixForm(cache, row.Entry, row.Form)).ToArray();
+            var filled = shell with
+            {
+                StemCount = stems.Length,
+                RestrictedAffixFormCount = forms.Length,
+                Stems = stemPage,
+                RestrictedAffixForms = formPage,
+            };
+            return new GrammarReadResponse(request.Kind, 1, request.Limit, [filled])
+            {
+                NextCursor = ResultPaging.NextCursor(offset, stemPage.Length + formPage.Length, rows),
+            };
+        }
+        var page = matches.Skip(offset).Take(request.Limit).Cast<GrammarInflectionClassRead>().Select(shell =>
+        {
+            if (request.Stems) return shell;
+            var inflectionClass = (IMoInflClass)cache.ServiceLocator.ObjectRepository.GetObject(CanonicalId.Parse(shell.Id).ToGuid());
+            var members = (request.Recursive ? ClassTree(inflectionClass) : [inflectionClass]).Select(cls => cls.Guid).ToHashSet();
+            var classes = request.Recursive ? ClassTree(inflectionClass).ToArray() : [inflectionClass];
+            return shell with
+            {
+                StemCount = classes.SelectMany(cls => cls.ReferringObjects).OfType<IMoStemMsa>().Distinct()
+                    .Count(msa => msa.Owner is ILexEntry && msa.InflectionClassRA is { } named && members.Contains(named.Guid)),
+                RestrictedAffixFormCount = classes.SelectMany(cls => cls.ReferringObjects).OfType<IMoAffixAllomorph>().Distinct()
+                    .Count(form => form.Owner is ILexEntry && form.InflectionClassesRC.Any(cls => members.Contains(cls.Guid))),
+            };
+        }).ToArray();
+        return new GrammarReadResponse(request.Kind, matches.Length, request.Limit, page)
+        {
+            NextCursor = ResultPaging.NextCursor(offset, page.Length, matches.Length),
+        };
+    }
+
+    private static GrammarClassStemRead ReadClassStem(LcmCache cache, ILexEntry entry, IMoStemMsa msa)
+    {
+        var sense = entry.SensesOS.FirstOrDefault(candidate => candidate.MorphoSyntaxAnalysisRA?.Guid == msa.Guid)
+            ?? entry.SensesOS.FirstOrDefault();
+        var forms = entry.LexemeFormOA is { } lexeme
+            ? entry.AlternateFormsOS.Prepend(lexeme) : entry.AlternateFormsOS.AsEnumerable();
+        return new GrammarClassStemRead(Id(entry), entry.HeadWord?.Text,
+            sense is null ? null : EmptyToNull(WritingSystemTextReader.BestAnalysis(cache, sense.Gloss).Text),
+            entry.DoNotUseForParsing, ReadMsa(cache, msa), forms.Select(form => ReadForm(cache, form)).ToArray());
+    }
+
+    private static GrammarClassAffixFormRead ReadClassAffixForm(LcmCache cache, ILexEntry entry, IMoAffixAllomorph form) =>
+        new(Id(entry), entry.HeadWord?.Text, ReadForm(cache, form),
+            entry.MorphoSyntaxAnalysesOC.OfType<IMoInflAffMsa>().SelectMany(msa => msa.SlotsRC).DistinctBy(slot => slot.Guid)
+                .OrderBy(slot => Text(cache, slot.Name), StringComparer.OrdinalIgnoreCase).ThenBy(slot => Id(slot), StringComparer.Ordinal)
+                .Select(slot => new GrammarNamedObjectRead(Id(slot), Text(cache, slot.Name))).ToArray());
+
+    private static IReadOnlyList<GrammarNamedObjectRead>? Exceptions(LcmCache cache, IEnumerable<ICmPossibility> features) =>
+        features.Select(feature => Named(cache, feature)).ToArray() is { Length: > 0 } named ? named : null;
+
+    private static IReadOnlyList<GrammarFeatureSpecificationRead>? Specifications(LcmCache cache, IFsFeatStruc? structure) =>
+        structure is null ? null : structure.FeatureSpecsOC.Where(spec => spec.FeatureRA is not null)
+            .Select(spec => new GrammarFeatureSpecificationRead(Named(cache, spec.FeatureRA!),
+                spec is IFsClosedValue { ValueRA: { } value } ? Named(cache, value) : null))
+            .OrderBy(spec => spec.Feature.Name, StringComparer.OrdinalIgnoreCase).ThenBy(spec => spec.Feature.Id, StringComparer.Ordinal)
+            .ToArray() is { Length: > 0 } specs ? specs : null;
+
     private static GrammarGrammaticalInfoRead ReadMsa(LcmCache cache, IMoMorphSynAnalysis msa)
     {
         var (partOfSpeech, resultPartOfSpeech) = msa switch
@@ -215,6 +321,18 @@ public static class GrammarReadProjectionBuilder
         {
             InflectionClass = msa is IMoStemMsa { InflectionClassRA: { } inflectionClass }
                 ? new GrammarNamedObjectRead(Id(inflectionClass), Text(cache, inflectionClass.Name)) : null,
+            ExceptionFeatures = msa switch
+            {
+                IMoStemMsa stem => Exceptions(cache, stem.ProdRestrictRC),
+                IMoInflAffMsa inflectional => Exceptions(cache, inflectional.FromProdRestrictRC),
+                _ => null,
+            },
+            InflectionFeatures = msa switch
+            {
+                IMoStemMsa stem => Specifications(cache, stem.MsFeaturesOA),
+                IMoInflAffMsa inflectional => Specifications(cache, inflectional.InflFeatsOA),
+                _ => null,
+            },
             Slots = msa is IMoInflAffMsa { SlotsRC.Count: > 0 } inflAff
                 ? inflAff.SlotsRC.Select(slot => new GrammarNamedObjectRead(Id(slot), Text(cache, slot.Name))).ToArray() : null,
         };
@@ -249,6 +367,9 @@ public static class GrammarReadProjectionBuilder
 
     private static GrammarNamedObjectRead Named(LcmCache cache, ICmPossibility possibility) =>
         new(Id(possibility), Text(cache, possibility.Name));
+
+    private static GrammarNamedObjectRead Named(LcmCache cache, IMoInflClass inflectionClass) =>
+        new(Id(inflectionClass), Text(cache, inflectionClass.Name));
 
     private static GrammarNamedObjectRead Named(LcmCache cache, IFsFeatDefn feature) =>
         new(Id(feature), Text(cache, feature.Name));
@@ -294,6 +415,7 @@ public static class GrammarReadProjectionBuilder
             .. feature.Values.Select(value => value.Name)],
         GrammarPhonologicalRuleRead rule => [rule.Name],
         GrammarAffixTemplateRead template => [template.Name],
+        GrammarInflectionClassRead inflectionClass => [inflectionClass.Name, inflectionClass.Abbreviation],
         GrammarLexicalEntryRead entry => [entry.Headword, entry.MorphType,
             .. entry.Senses.Select(sense => sense.Gloss),
             .. Forms(entry).Select(form => form.Form)],
@@ -310,6 +432,7 @@ public static class GrammarReadProjectionBuilder
         GrammarLexicalEntryRead entry => entry.Headword ?? string.Empty,
         GrammarPhonologicalRuleRead rule => rule.Name ?? string.Empty,
         GrammarAffixTemplateRead template => template.Name ?? string.Empty,
+        GrammarInflectionClassRead inflectionClass => inflectionClass.Name ?? inflectionClass.Abbreviation ?? string.Empty,
         _ => string.Empty,
     };
 
