@@ -155,15 +155,22 @@ public static class BaselineCaptureCommand
                         "baseline.busy", FailureReason.Busy, ex.Message, facts));
                 }
 
-                // Foreground-only: mark the Source index pending, queue nothing.
-                if (request.NoBackground) SIL.Motif.Worker.Sources.SourceIndexRefresh.MarkPending(database, sources);
+                // Foreground-only: build the Source index now, queue nothing; a failed build is named, not fatal.
+                string? indexNote = null;
+                if (request.NoBackground)
+                {
+                    var indexFailure = SIL.Motif.Worker.Sources.SourceIndexRefresh.BuildInForeground(database, sources);
+                    if (indexFailure is not null)
+                        indexNote = "The Baseline was captured, but the Source index could not be built in the foreground and " +
+                            "stays pending-foreground (" + indexFailure + "). Capture without --no-background to refresh it.";
+                }
                 else SIL.Motif.Worker.Sources.SourceIndexRefresh.Enqueue(database, sources);
                 var registrationFailure = RecordKnownProject(managedRoot, project);
 
                 var held = File.Exists(project.FullFwDataPath + ".lock");
                 return CommandOutcome<BaselineCaptureResponse>.Success(new BaselineCaptureResponse(
                     publication.Token, publication.FwDataPath, copy.SourceLastWriteUtc, held,
-                    publication.ReusedExistingBytes, registrationFailure));
+                    publication.ReusedExistingBytes, registrationFailure, indexNote));
             }
             finally
             {

@@ -5,7 +5,7 @@ namespace SIL.Motif.Contract.Requests;
 /// <param name="DraftId">The expected Draft identity, or <see langword="null"/> to use the current Draft.</param>
 /// <param name="Revision">The expected revision, or <see langword="null"/> to use the current revision.</param>
 /// <param name="Attribution">The mode, message and note choice; <see langword="null"/> is a person with no message.</param>
-/// <param name="NoBackground">True applies in the foreground only: no Source index job is queued, so nothing commits after the command returns; the Source index reads as pending until a later default-mode command refreshes it.</param>
+/// <param name="NoBackground">True applies in the foreground only: no Source index job is queued, so nothing commits after the command returns; the Source index is built before it returns, and reads as pending only if that build failed, until a later default-mode command refreshes it.</param>
 public sealed record ApplyPendingRequest(
     string ProjectPath, string? DraftId, string? Revision, ApplyAttribution? Attribution = null,
     bool NoBackground = false);
@@ -17,7 +17,7 @@ public sealed record ApplyPendingRequest(
 /// The Draft revision, or the intent digest of a finalized Proposal, the caller reviewed; <see langword="null"/> accepts the current one.
 /// </param>
 /// <param name="Attribution">The mode, message and note choice; <see langword="null"/> is a person with no message.</param>
-/// <param name="NoBackground">True applies in the foreground only: no Source index job is queued, so nothing commits after the command returns; the Source index reads as pending until a later default-mode command refreshes it.</param>
+/// <param name="NoBackground">True applies in the foreground only: no Source index job is queued, so nothing commits after the command returns; the Source index is built before it returns, and reads as pending only if that build failed, until a later default-mode command refreshes it.</param>
 public sealed record ApplyProposalRequest(
     string ProjectPath, string ProposalId, string? ExpectedRevision, ApplyAttribution? Attribution = null,
     bool NoBackground = false);

@@ -56,6 +56,35 @@ public static class SourceIndexRefresh
         return true;
     }
 
+    /// <summary>Lets a test make the foreground build fail or throw; null runs the real build.</summary>
+    internal static AsyncLocal<Func<JobOutcome>?> ForegroundBuildForTest { get; } = new();
+
+    /// <summary>
+    /// Builds the Source index inside a foreground-only command, so nothing is queued and nothing commits after it returns.
+    /// Returns null when the index is ready. A build that fails or throws queues no retry, leaves the index deferred
+    /// (pending-foreground) for a default-mode command, and returns why; it never throws, so the command that already
+    /// did its work can still report success.
+    /// </summary>
+    public static string? BuildInForeground(MotifDatabase database, IReadOnlyList<SourceListEntry>? sources = null,
+        CancellationToken cancellationToken = default)
+    {
+        string? failure = null;
+        try
+        {
+            MarkPending(database, sources);
+            var outcome = (ForegroundBuildForTest.Value ?? (() => Run(database, cancellationToken, foreground: true)))();
+            if (outcome.Status != JobStatus.Completed) failure = outcome.ResultJson ?? outcome.Status.ToString();
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            failure = exception.Message;
+        }
+        if (failure is null) return null;
+        try { MarkPending(database, sources); }
+        catch (Exception exception) when (exception is not OperationCanceledException) { failure += "; " + exception.Message; }
+        return failure;
+    }
+
     /// <summary>
     /// Marks every Source index generation pending without queuing a job, for a foreground-only command: the index
     /// reads as stale (pending-foreground) until a later default-mode capture or Apply refreshes it; a runner start never does.
@@ -153,13 +182,14 @@ public static class SourceIndexRefresh
     }
 
     /// <summary>Builds from a private copy of saved project files and validates their identity before publication.</summary>
-    public static JobOutcome Run(MotifDatabase database, CancellationToken cancellationToken = default)
+    public static JobOutcome Run(MotifDatabase database, CancellationToken cancellationToken = default,
+        bool foreground = false)
     {
-        try { return RunCore(database, cancellationToken); }
+        try { return RunCore(database, cancellationToken, foreground); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or TimeoutException or
                                            LcmFileLockedException or LcmInitializationException)
         {
-            return Fail(database, ClassifyFailure(exception), exception.Message, cancellationToken);
+            return Fail(database, ClassifyFailure(exception), exception.Message, cancellationToken, foreground: foreground);
         }
     }
 
@@ -172,17 +202,17 @@ public static class SourceIndexRefresh
     };
 
     private static JobOutcome Fail(MotifDatabase database, SourceIndexFailureReason reason, string message,
-        CancellationToken cancellationToken, bool projectWide = true)
+        CancellationToken cancellationToken, bool projectWide = true, bool foreground = false)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var retryQueued = (reason is SourceIndexFailureReason.Busy or SourceIndexFailureReason.Timeout) &&
+        var retryQueued = !foreground && (reason is SourceIndexFailureReason.Busy or SourceIndexFailureReason.Timeout) &&
             Enqueue(database, RefreshRequest.Retry);
         if (!retryQueued && projectWide) MarkRefreshFailed(database, reason);
         return new(JobStatus.Failed, JobFailureCategory.Infrastructure,
             JsonSerializer.Serialize(new { reason = reason.ToString(), message, retryQueued }));
     }
 
-    private static JobOutcome RunCore(MotifDatabase database, CancellationToken cancellationToken)
+    private static JobOutcome RunCore(MotifDatabase database, CancellationToken cancellationToken, bool foreground)
     {
         var project = database.Project;
         var key = ProjectWorkspaceKey.Compute(project);
@@ -191,12 +221,12 @@ public static class SourceIndexRefresh
             projectIdentity = ProgressSourceIdentity.Capture(project.FullFwDataPath, ReadObserverForTest(cancellationToken));
         if (projectIdentity is null)
             return Fail(database, SourceIndexFailureReason.Busy, "The project changed while its Source index was being prepared.",
-                cancellationToken);
+                cancellationToken, foreground: foreground);
         using var reader = BaselineReadCache.OpenWithCoordinatedCopy(project.FullFwDataPath, cancellationToken);
         if (ProgressSourceIdentity.Capture(reader.Cache.ProjectId.Path)?.Digest != projectIdentity.Digest ||
             !projectIdentity.MatchesMetadata(project.FullFwDataPath))
             return Fail(database, SourceIndexFailureReason.Busy, "The project changed while its Source index was being prepared.",
-                cancellationToken);
+                cancellationToken, foreground: foreground);
         IReadOnlyList<SourceListEntry> sources;
         try { sources = SourceList.Read(reader.Cache); }
         catch (SourceListAmbiguousException) { sources = []; }
@@ -235,9 +265,9 @@ public static class SourceIndexRefresh
         }
         retry |= !BuildTexts(database, reader.Cache, ws, projectIdentity, cancellationToken);
         if (sourceFailure is { } failure)
-            return Fail(database, failure.Reason, failure.Message, cancellationToken, projectWide: false);
+            return Fail(database, failure.Reason, failure.Message, cancellationToken, projectWide: false, foreground: foreground);
         return retry
-            ? Fail(database, SourceIndexFailureReason.Busy, "Source inputs changed during indexing.", cancellationToken)
+            ? Fail(database, SourceIndexFailureReason.Busy, "Source inputs changed during indexing.", cancellationToken, foreground: foreground)
             : JobOutcome.Completed;
     }
 

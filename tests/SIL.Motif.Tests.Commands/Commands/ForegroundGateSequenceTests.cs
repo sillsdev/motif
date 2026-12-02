@@ -54,7 +54,7 @@ public sealed class ForegroundGateSequenceTests(PristineProjectFixture pristine)
         var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path, NoBackground: true), root);
         Assert.True(captured.Succeeded, captured.Refusal?.Message);
         await Settled("capture");
-        Assert.Equal("pending-foreground", SourceIndexStatuses(path).Distinct().Single());
+        Assert.Equal("ready", SourceIndexStatuses(path).Distinct().Single());
 
         var before = AssessCommand.AssessWithLimits(new AssessRequest(path,
             new SelectionRequest(false, [], [word], false, null), NoBackground: true), root, parser, null,
@@ -90,7 +90,7 @@ public sealed class ForegroundGateSequenceTests(PristineProjectFixture pristine)
             new ApplyProposalRequest(path, proposalId, null, NoBackground: true), parserPath: parser);
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
         await Settled("apply");
-        Assert.Equal("pending-foreground", SourceIndexStatuses(path).Distinct().Single());
+        Assert.Equal("ready", SourceIndexStatuses(path).Distinct().Single());
 
         // No capture between Apply and the last Assess: it recaptures inline.
         var after = AssessCommand.AssessWithLimits(new AssessRequest(path,
@@ -102,7 +102,7 @@ public sealed class ForegroundGateSequenceTests(PristineProjectFixture pristine)
         var kinds = steps.SelectMany(step => step.Jobs).Select(row => row.Split(':')[0]).Distinct().Order().ToArray();
         Assert.Equal(["dry-run", "trial"], kinds);
         Assert.DoesNotContain(steps.SelectMany(step => step.Jobs), row => row.StartsWith("source-index", StringComparison.Ordinal));
-        Assert.Equal("pending-foreground", SourceIndexStatuses(path).Distinct().Single());
+        Assert.Equal("ready", SourceIndexStatuses(path).Distinct().Single());
     }
 
     [Fact]
@@ -110,6 +110,7 @@ public sealed class ForegroundGateSequenceTests(PristineProjectFixture pristine)
     {
         const string word = "gate-sweep";
         var (path, _) = NewPendingChange(word);
+        using (var marked = ProjectMotifDatabase.Open(path)) SIL.Motif.Worker.Sources.SourceIndexRefresh.MarkPending(marked);
         Assert.Equal("pending-foreground", SourceIndexStatuses(path).Distinct().Single());
 
         // A long-lived runner reconciles every known project on each sweep (Worker Program.cs SweepCoreAsync).
@@ -123,6 +124,71 @@ public sealed class ForegroundGateSequenceTests(PristineProjectFixture pristine)
         Assert.True(next.Succeeded, next.Refusal?.Message);
         Assert.Contains(JobRows(path), row => row.StartsWith("source-index:", StringComparison.Ordinal));
         Assert.DoesNotContain("pending-foreground", SourceIndexStatuses(path));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AForegroundCaptureWhoseIndexBuildFailsStillSucceedsAndLeavesTheIndexPendingWithNoRetryJob(bool throws)
+    {
+        var (path, _) = NewPendingChange("gate-capture-fail");
+        File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(1));
+        SIL.Motif.Worker.Sources.SourceIndexRefresh.ForegroundBuildForTest.Value = () => throws
+            ? throw new InvalidOperationException("injected build failure")
+            : new JobOutcome(JobStatus.Failed, JobFailureCategory.Infrastructure, "{\"reason\":\"Busy\"}");
+        try
+        {
+            var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path, NoBackground: true), RootFor(path));
+
+            Assert.True(captured.Succeeded, captured.Refusal?.Message);
+            Assert.Contains("Source index", captured.Value!.SourceIndexNote);
+            Assert.Null(captured.Value.RegistrationFailure);
+            Assert.Equal("pending-foreground", SourceIndexStatuses(path).Distinct().Single());
+            Assert.DoesNotContain(JobRows(path), row => row.StartsWith("source-index:", StringComparison.Ordinal));
+        }
+        finally { SIL.Motif.Worker.Sources.SourceIndexRefresh.ForegroundBuildForTest.Value = null; }
+    }
+
+    [Fact]
+    public async Task AForegroundApplyWhoseIndexBuildFailsStillAppliesNamesTheStageAndLeavesTheIndexPending()
+    {
+        const string word = "gate-apply-fail";
+        var (path, pending) = NewPendingChange(word);
+        var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, Version, PendingChanges.DraftName, pending.Revision));
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+        var root = RootFor(path);
+        var parser = FakeParser.ExecutablePath;
+        var proposalId = finalized.Value!.ProposalId;
+        await using (var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(root)))
+        {
+            var dryRun = JobCommands.EnqueueDryRun(new EnqueueDryRunRequest(path, Version, proposalId, NoBackground: true));
+            Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);
+            runner.Start(path);
+            Assert.True(JobCommands.WaitForDryRun(new WaitForDryRunRequest(path, Version, proposalId, dryRun.Value!.JobId,
+                StepBound), wakeRunner: () => runner.Start(path)).Succeeded);
+            var trial = TrialWorkflow.Enqueue(new EnqueueTrialRequest(path, Version, proposalId, Words: [word],
+                NoBackground: true), root, parser, BaselineMode.Required, CancellationToken.None);
+            Assert.True(trial.Succeeded, trial.Refusal?.Message);
+            runner.Start(path);
+            var waited = JobCommands.WaitForJob(new WaitForJobRequest(path, trial.Value!.Job.JobId, Version, StepBound),
+                () => runner.Start(path));
+            Assert.Equal(JobStatus.Completed, waited.Value!.Status);
+            await runner.WhenIdleAsync().WaitAsync(StepBound);
+        }
+        SIL.Motif.Worker.Sources.SourceIndexRefresh.ForegroundBuildForTest.Value =
+            () => new JobOutcome(JobStatus.Failed, JobFailureCategory.Infrastructure, "{\"reason\":\"Timeout\"}");
+        try
+        {
+            var applied = PendingChangesWorkflow.Apply(
+                new ApplyProposalRequest(path, proposalId, null, NoBackground: true), parserPath: parser);
+
+            Assert.True(applied.Succeeded, applied.Refusal?.Message);
+            Assert.Contains("Source index", applied.Value!.Receipt!.ResultNote);
+            Assert.Contains("baseline capture", applied.Value.Receipt.ResultNote);
+            Assert.Equal("pending-foreground", SourceIndexStatuses(path).Distinct().Single());
+            Assert.DoesNotContain(JobRows(path), row => row.StartsWith("source-index:", StringComparison.Ordinal));
+        }
+        finally { SIL.Motif.Worker.Sources.SourceIndexRefresh.ForegroundBuildForTest.Value = null; }
     }
 
     [Fact]
