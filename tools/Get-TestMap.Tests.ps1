@@ -1,7 +1,7 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-# Run selection for Get-TestMap.ps1 on a throwaway repository: newest ancestor wins, strangers and old maps are skipped.
+# Get-TestMap.ps1 picks the newest ancestor run and skips strangers and old maps.
 $script = Join-Path $PSScriptRoot 'Get-TestMap.ps1'
 $root = Join-Path ([IO.Path]::GetTempPath()) "motif-get-map-$([guid]::NewGuid().ToString('N'))"
 New-Item -ItemType Directory -Path $root | Out-Null
@@ -25,7 +25,6 @@ try {
     $gh = Join-Path $bin 'gh'
     Set-Content -LiteralPath $gh -Value @'
 #!/bin/sh
-# gh run download <id> --name <name> --dir <dir>: $1 run $2 download... so the dir is $7
 echo "$@" > "$FAKE_GH_LOG"
 [ -n "$FAKE_GH_FAIL_SHA" ] && case "$5" in *"$FAKE_GH_FAIL_SHA"*) exit 1;; esac
 mkdir -p "$7" && echo "{}" > "$7/coverage-map.json"

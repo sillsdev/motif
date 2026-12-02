@@ -43,8 +43,7 @@ function Select-Affected {
     $Root = [IO.Path]::GetFullPath($Root)
     $prefix = $Root.TrimEnd('/', '\') + [IO.Path]::DirectorySeparatorChar
 
-    # Every project in the repository, with its direct references. Build output is excluded by its path below the root: a
-    # checkout that itself sits under a folder named bin (the CI test temp folder) must not hide every project.
+    # Every project with its direct references; build output is judged by its path below the root.
     $links = [System.Collections.Generic.List[object]]::new()
     $references = @{}
     $folders = @{}

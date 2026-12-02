@@ -224,8 +224,7 @@ foreach ($line in Get-Content $solution) {
     }
 }
 
-# A quarantined test carries [Trait("Quarantine", "#NNN")] (every platform) or [Trait("QuarantineOffLinux", "#NNN")] (Windows
-# and macOS only; Linux runs it in the gate as usual). Every run but -Quarantined filters the ones that apply here out.
+# Quarantine traits (see -Quarantined) are filtered out of every run but -Quarantined.
 $quarantineIssues = @{}
 $quarantineProjects = @{}
 $solutionTestDirs = @($solutionProjectPaths.Keys | ForEach-Object { $_.Substring($testsRoot.Length).Split([char[]]@('\', '/'))[0] })
@@ -269,7 +268,7 @@ if ($Changed) {
     $changedPlan = Get-MotifChangedPlan -Selection $changedSelection `
         -WeightsPath (Join-Path $repoRoot 'tests/test-shard-weights.json')
     Write-MotifChangedSelection -Selection $changedSelection -Plan $changedPlan
-    # No map, or one too old to trust, would otherwise run the whole suite for a quick check; stop and say how to get one.
+    # Without a usable map -Changed would run everything; stop instead.
     if ($changedSelection.MapProblem) {
         Write-Host "  coverage map unusable: $($changedSelection.MapProblem). Run ./tools/Get-TestMap.ps1 (newest daily map for an ancestor of HEAD), or ./test.ps1 -BuildMap." -ForegroundColor Red
         exit 1

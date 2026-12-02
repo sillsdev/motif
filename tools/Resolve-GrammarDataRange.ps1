@@ -6,10 +6,7 @@ param(
     [Parameter(Mandatory)][string] $RepositoryRoot
 )
 
-# The commit range the CI grammar-data check walks. A pull request and a merge group name their own base and head. Any
-# other event (a manual dispatch) walks from the merge-base with origin/main, so it checks only what the ref adds; a
-# fixed base would re-walk every commit since it, and reject one a later commit fixed. A dispatch on main has an empty
-# range (base equals head): the merge queue already range-checked those commits.
+# The grammar-data range: a PR or merge group names its own; a dispatch uses the merge-base with main.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $event = Get-Content -LiteralPath $EventPath -Raw | ConvertFrom-Json
