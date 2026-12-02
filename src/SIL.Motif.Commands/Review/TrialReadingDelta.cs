@@ -244,7 +244,22 @@ public static class TrialReadingDelta
             }
         }
         return CommandOutcome<ReadingDelta>.Success(new ReadingDelta(ReadingDelta.Version, receipt.JobId,
-            receipt.ProposalRevision, counts, shown, manifests, [.. limitations], held, written, siblings, groups, remapped));
+            receipt.ProposalRevision, counts, shown, manifests, [.. limitations], held, written, siblings, groups, remapped,
+            GainTargetsOf(forms, job.GainTargets)));
+    }
+
+    private static string GainWord(string line) => line.Split('\t', 2)[0].Trim();
+
+    // Same rule as the gained class; a target the delta did not measure is not gained.
+    private static IReadOnlyList<GainTarget>? GainTargetsOf(IReadOnlyList<ReadingDeltaForm> forms, IEnumerable<string> targets)
+    {
+        var byWord = forms.GroupBy(form => form.Word.Normalize(System.Text.NormalizationForm.FormC), StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+        var rows = targets.Where(word => word.Length > 0).GroupBy(word => word.Normalize(System.Text.NormalizationForm.FormC), StringComparer.Ordinal)
+            .OrderBy(group => group.First(), StringComparer.Ordinal).Select(group => new GainTarget(group.First(),
+                byWord.TryGetValue(group.Key, out var form)
+                    ? GainTargets.StatusOf(form.BeforeCount > 0, form.AfterCount > 0) : GainTargets.NotGained)).ToArray();
+        return rows.Length == 0 ? null : rows;
     }
 
     // The receipt of a green Trial, bound to the revision and Baseline just proved current.
@@ -350,7 +365,7 @@ public static class TrialReadingDelta
 
     private sealed record JobFacts(IReadOnlyList<string> Sources, IReadOnlyList<string> IntendedLosses,
         IReadOnlyList<string> Siblings, string? Problem,
-        IReadOnlyList<string> GoldDoubled);
+        IReadOnlyList<string> GoldDoubled, IReadOnlyList<string> GainTargets);
 
     // Word sources, declared losses and waivers from the job input; an unreadable input is a problem, never empty.
     private static JobFacts JobDeclarations(MotifDatabase database, TrialExportReceipt receipt)
@@ -358,7 +373,7 @@ public static class TrialReadingDelta
         try
         {
             if (new JobRepository(database).Get(receipt.JobId) is not { } job)
-                return new([], [], [], "The Trial job is gone, so what it was asked to measure and to expect cannot be read.", []);
+                return new([], [], [], "The Trial job is gone, so what it was asked to measure and to expect cannot be read.", [], []);
             var input = TrialJobInput.Parse(job.InputJson);
             var sources = new List<string>();
             if (input.AllWords) sources.Add("all-words");
@@ -375,13 +390,13 @@ public static class TrialReadingDelta
             }
             if (input.Siblings is not null) sources.Add("siblings");
             return new(sources, input.ExpectedLosses ?? [], TrialCoverage.SampledSiblings(database, job), null,
-                input.ExpectedGoldDoubled ?? []);
+                input.ExpectedGoldDoubled ?? [], [.. (input.ExpectedGain ?? []).Select(GainWord).Where(word => word.Length > 0)]);
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or JsonException or
             UnauthorizedAccessException or InvalidDataException or ContractParseException or KeyNotFoundException or FormatException)
         {
             return new([], [], [], "The Trial's job input could not be read (" + exception.Message + "), so the delta cannot be held to the expectations.",
-                []);
+                [], []);
         }
     }
 

@@ -71,6 +71,28 @@ public sealed class TrialReviewToolTests
         Assert.Equal("tool.invalid-argument", outcome.Refusal!.Code);
     }
 
+    [Fact]
+    public async Task ResumeRejectsNewGainTargetsBeforeStartingRunner()
+    {
+        var tool = AgentTools.All.Single(item => item.Name == "motif_trial");
+        var args = new ToolArgs(new JsonObject { ["proposal"] = "proposal/one", ["job"] = "job/one",
+            ["expect_gain"] = new JsonArray("word") }, tool.ArgumentNames);
+        var outcome = await tool.Run(null!, args, CancellationToken.None);
+        Assert.Equal("tool.invalid-argument", outcome.Refusal!.Code);
+    }
+
+    [Fact]
+    public void TheTrialToolTakesExpectGainAsTheTrialRequestsExpectedGain()
+    {
+        var tool = AgentTools.All.Single(item => item.Name == "motif_trial");
+        Assert.Contains("expect_gain", tool.ArgumentNames);
+        Assert.Equal("expect_gain", tool.FieldNames!["ExpectedGain"]);
+        var exposed = MotifMcpServer.Expose(ToolProfile.Builtin).Single(item => item.Tool.Name == "motif_trial");
+        var property = exposed.Tool.InputSchema["properties"]!.AsObject()["expect_gain"]!.AsObject();
+        Assert.Equal("array", property["type"]!.GetValue<string>());
+        Assert.Contains("gainTargets", property["description"]!.GetValue<string>());
+    }
+
     [Theory]
     [InlineData("motif_trial", "matches")]
     [InlineData("motif_dry_run", "matches")]

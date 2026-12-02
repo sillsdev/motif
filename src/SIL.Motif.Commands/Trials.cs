@@ -411,7 +411,7 @@ public static class Trials
         {
             WordScope = wordScope,
             Population = WordPopulation.ForTrial(wordScope, TrialSampleKind.IsWorkingSet(input.Sample), measuredWords,
-                TrialDeclaredWords.Of(input.ExpectedLosses, input.ExpectedGoldDoubled, input.ExpectedCapped).Count),
+                TrialDeclaredWords.Of(input.ExpectedLosses, input.ExpectedGoldDoubled, input.ExpectedCapped, input.ExpectedGain).Count),
             Label = label,
             FreshnessReasons = evidenceFreshness is { Reasons.Count: > 0 } ? evidenceFreshness.Reasons : null,
             Sample = TrialSampleKind.IsWorkingSet(input.Sample) ? TrialSampleKind.WorkingSet : TrialSampleKind.Stratified,

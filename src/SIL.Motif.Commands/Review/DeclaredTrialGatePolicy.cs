@@ -20,16 +20,27 @@ internal static class DeclaredTrialGatePolicy
         fold = configuration.ParsimonyFold,
     });
 
-    internal static TrialGateDeclaration? Capture(ProjectConfiguration configuration, FrozenReviewInputs inputs)
+    /// <summary>The id of the declared set that holds the words named with <c>--expect-gain</c>.</summary>
+    internal const string GainTargetSetId = "$expect-gain";
+
+    /// <summary>The kind the gain-target set carries in the declared sets.</summary>
+    internal const string GainTargetKind = "gain";
+
+    internal static TrialGateDeclaration? Capture(ProjectConfiguration configuration, FrozenReviewInputs inputs,
+        IEnumerable<string>? gainTargets = null)
     {
         if (configuration.GateWordSets is not { } ids) return null;
         var sets = inputs.Sets.Where(set => ids.Contains(set.Id, StringComparer.Ordinal)).OrderBy(set => set.Id, StringComparer.Ordinal)
             .Select(set => new TrialGateSet(set.Id, set.SourceDigest, set.MembershipDigest, set.ExpectationDigest)).ToArray();
         if (sets.Length != ids.Count) throw new InvalidOperationException("A required gate set was omitted from capture.");
         var cases = inputs.Cases.Where(item => item.Memberships.Any(member => ids.Contains(member.SetId, StringComparer.Ordinal)));
-        var declared = DeclaredWordSets.Of(inputs.Sets.Where(set => ids.Contains(set.Id, StringComparer.Ordinal)).Select(set =>
+        var declaredSets = inputs.Sets.Where(set => ids.Contains(set.Id, StringComparer.Ordinal)).Select(set =>
             DeclaredWordSet.Of(set.Id, TrialGateVerdict.KindOf(set.Role) ?? set.Role,
-                inputs.Cases.Where(item => item.Memberships.Any(member => member.SetId == set.Id)).Select(item => item.Word))));
+                inputs.Cases.Where(item => item.Memberships.Any(member => member.SetId == set.Id)).Select(item => item.Word))).ToList();
+        // The targets join the declared sets, so one digest changes when a lane edits them after its Trial.
+        if (gainTargets?.ToArray() is { Length: > 0 } targets)
+            declaredSets.Add(DeclaredWordSet.Of(GainTargetSetId, GainTargetKind, targets));
+        var declared = DeclaredWordSets.Of(declaredSets);
         return new TrialGateDeclaration(Digest(configuration), Hash(new { sets, cases }), sets, declared);
     }
 

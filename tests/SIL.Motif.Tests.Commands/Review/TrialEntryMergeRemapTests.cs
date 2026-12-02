@@ -42,12 +42,15 @@ public sealed partial class TrialReadingDeltaTests
     }
 
     private static string PublishMerge(string project, object[] operations, System.Text.Json.JsonElement[]? recorded,
-        params ProposalCompareExports.FormSpec[] forms)
+        params ProposalCompareExports.FormSpec[] forms) => PublishMerge(project, operations, recorded, null, forms);
+
+    private static string PublishMerge(string project, object[] operations, System.Text.Json.JsonElement[]? recorded,
+        string[]? gain, params ProposalCompareExports.FormSpec[] forms)
     {
         var id = "";
         var result = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, located) =>
         {
-            id = ProposalCompareExports.AddTrial(database, located, forms, operations: operations, entryMerges: recorded);
+            id = ProposalCompareExports.AddTrial(database, located, forms, operations: operations, entryMerges: recorded, expectedGain: gain);
             ProposalCompareExports.RecordCurrentBaseline(database, located);
             return CommandOutcome<string>.Success("");
         });
@@ -61,6 +64,19 @@ public sealed partial class TrialReadingDeltaTests
     // A merge that renames the entry and absorbs its MSA and allomorph.
     private static System.Text.Json.JsonElement[] AbsorbAll() =>
         [Recorded(11, 12, [(111, 112)], [(211, 212)])];
+
+    [Fact]
+    public void AGainTargetWhoseReadingOnlyWasRenamedByAnEntryMergeStaysAlreadyParsed()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        var proposal = PublishMerge(fixture.Project, [Merge(11, 12)], AbsorbAll(), ["a", "fresh"],
+            Swap("a", StemAffix(21, 11, 900002, 111, 211, Plural), StemAffix(21, 12, 900002, 112, 212, Plural)),
+            Swap("fresh", StemAffix(24, 11, 900002, 111, 211, Plural), StemAffix(24, 11, 900002, 111, 211, Plural)) with { BeforeSignatures = [], AfterSignatures = [StemAffix(24, 12, 900002, 112, 212, Plural)] });
+
+        var delta = TrialReadingDelta.Read(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal)).Value!;
+
+        Assert.Equal([new GainTarget("a", "already parsed"), new GainTarget("fresh", "gained")], delta.GainTargets);
+    }
 
     [Fact]
     public void ReadingsThatOnlyRenameRecordedMergeIdsAreRemappedListedAndLeaveNoSwapNoManifestRow()

@@ -194,6 +194,7 @@ public sealed record ReadingMechanismCount(string Mechanism, long Rows, long Rea
 /// <param name="Siblings">The sibling words the Trial measured beside its own list and how they fared, present only when it sampled any.</param>
 /// <param name="Groups">The changed Readings grouped by cause, present only when the read asked for a grouping; the class rows are then left out.</param>
 /// <param name="Remapped">The file listing the Readings an entry merge only renamed, present only when manifests were written.</param>
+/// <param name="GainTargets">The words the Trial declared with <c>--expect-gain</c>, each as gained, not gained or already parsed; present only when it declared any.</param>
 public sealed record ReadingDelta(int SchemaVersion, string JobId, string ProposalRevision, ReadingDeltaCounts Counts,
     IReadOnlyList<ReadingDeltaClass> Classes, IReadOnlyList<ReadingManifestSummary> Manifests,
     IReadOnlyList<string> Limitations,
@@ -206,7 +207,9 @@ public sealed record ReadingDelta(int SchemaVersion, string JobId, string Propos
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     ReadingDeltaGroups? Groups = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    ReadingRemappedManifest? Remapped = null)
+    ReadingRemappedManifest? Remapped = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<GainTarget>? GainTargets = null)
 {
     /// <summary>The current version of this shape.</summary>
     public const int Version = 1;

@@ -25,6 +25,8 @@ internal static class ReadingDeltaText
                 $"{counts.EntryMerged} Readings remapped by entry merge: they equal an added Reading once the ids the merge recorded (entry, absorbed MSA and allomorph) are renamed, so they are no change; the remapped file lists each."));
         if (counts.RejectedNegatives > 0)
             text.AppendLine(string.Create(CultureInfo.InvariantCulture, $"{counts.RejectedNegatives} known non-words stopped parsing."));
+        if (delta.GainTargets is { Count: > 0 } gainTargets)
+            text.AppendLine("gain targets (declared with --expect-gain): " + string.Join(", ", gainTargets.Select(row => row.Word + " (" + row.Status + ")")));
         foreach (var group in delta.Classes)
         {
             text.AppendLine(string.Create(CultureInfo.InvariantCulture, $"{group.Class}: {group.Total}"));

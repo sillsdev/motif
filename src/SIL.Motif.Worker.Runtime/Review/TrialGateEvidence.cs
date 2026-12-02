@@ -14,13 +14,19 @@ internal sealed class TrialGateEvidence
     private readonly HashSet<string> _declaredCapped;
     private readonly Dictionary<string, string> _expectedCapped = new(StringComparer.Ordinal);
     private readonly HashSet<string> _declaredSeen = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (string Word, string Status)> _gainTargets;
 
     /// <summary>The stop reason a word that hit the parser work limit carries.</summary>
     internal const string WorkLimitReason = "work-limit";
 
     /// <param name="declaredCapped">The words the author declared as expected to stop at the parser work limit.</param>
-    internal TrialGateEvidence(IEnumerable<string>? declaredCapped = null) =>
+    /// <param name="declaredGain">The words the author declared as expected to be gained.</param>
+    internal TrialGateEvidence(IEnumerable<string>? declaredCapped = null, IEnumerable<string>? declaredGain = null)
+    {
         _declaredCapped = (declaredCapped ?? []).Select(Key).ToHashSet(StringComparer.Ordinal);
+        _gainTargets = (declaredGain ?? []).Where(word => word.Length > 0).GroupBy(Key, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => (group.First(), GainTargets.NotGained), StringComparer.Ordinal);
+    }
 
     private static string Key(string word) => word.Normalize(System.Text.NormalizationForm.FormC);
 
@@ -45,6 +51,7 @@ internal sealed class TrialGateEvidence
         foreach (var (side, facts) in new[] { (Side.Before, item.Before), (Side.After, item.After) })
             if (facts.Completion is Completion.Stopped or Completion.Unavailable)
                 _stopped.Add(new TrialStoppedWord(item.CaseKey, item.Word, side, facts.StopReasons, facts.StopDetails ?? []) { Outcome = facts.Outcome });
+        NoteGainTarget(item);
         var declared = _declaredCapped.Contains(Key(item.Word));
         if (declared) _declaredSeen.Add(Key(item.Word));
         if (declared && CappedOnly(item.After)) NoteExpectedCapped(item);
@@ -52,6 +59,20 @@ internal sealed class TrialGateEvidence
             item.After.Completion is Completion.Stopped or Completion.Unavailable)
             _blockingStopped.Add(item.Word);
     }
+
+    // A target is gained in any case that gained it, else already parsed in any case that parsed before.
+    private void NoteGainTarget(ReviewCaseDelta item)
+    {
+        var key = Key(item.Word);
+        if (!_gainTargets.TryGetValue(key, out var held)) return;
+        var status = GainTargets.StatusOf(item.Before.Parsed == true, item.After.Parsed == true);
+        string[] rank = [GainTargets.NotGained, GainTargets.AlreadyParsed, GainTargets.Gained];
+        if (Array.IndexOf(rank, status) > Array.IndexOf(rank, held.Status)) _gainTargets[key] = (held.Word, status);
+    }
+
+    /// <summary>The declared gain targets with their status, ordered by word; null when none was declared.</summary>
+    internal IReadOnlyList<GainTarget>? GainTargetRows => _gainTargets.Count == 0 ? null :
+        _gainTargets.Values.OrderBy(item => item.Word, StringComparer.Ordinal).Select(item => new GainTarget(item.Word, item.Status)).ToArray();
 
     // The Before state rides with the word; capped before outranks parsed before.
     private void NoteExpectedCapped(ReviewCaseDelta item)

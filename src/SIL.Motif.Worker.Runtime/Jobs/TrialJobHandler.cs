@@ -91,6 +91,10 @@ public sealed record TrialJobInput(
     [JsonPropertyName("expectedCapped"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? ExpectedCapped { get; init; }
 
+    /// <summary>The words the author expects the Trial to gain, frozen when this Trial was queued.</summary>
+    [JsonPropertyName("expectedGain"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? ExpectedGain { get; init; }
+
     /// <summary>The frozen revision of the measured Proposal or Draft, for durable export.</summary>
     [JsonPropertyName("exportRevision"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ExportRevision { get; init; }

@@ -46,6 +46,33 @@ public sealed class TrialDeltaArgvTests
     }
 
     [Fact]
+    public async Task DeltaJsonNamesEachDeclaredGainTargetStatus()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        var proposal = "";
+        var published = ProjectStoreCommand.Run<string>(fixture.Project, MotifProductVersion.CurrentText, (database, project) =>
+        {
+            proposal = ProposalCompareExports.AddTrial(database, project,
+            [
+                new("won", [], []) { BeforeSignatures = [], AfterSignatures = [Sig(1)] },
+                new("stuck", [], []) { BeforeSignatures = [], AfterSignatures = [] },
+                new("had", [], []) { BeforeSignatures = [Sig(2)], AfterSignatures = [Sig(2), Sig(3)] },
+            ], expectedGain: ["won", "stuck", "had"]);
+            return CommandOutcome<string>.Success("");
+        });
+        Assert.True(published.Succeeded, published.Refusal?.Message);
+        var runnerRoot = Directory.CreateDirectory(Path.Combine(fixture.Root, "worker")).FullName;
+
+        var all = await CliProcess.RunAsync(runnerRoot, null, false, "proposal", "trial", "delta", "--project", fixture.Project,
+            "--proposal", proposal, "--json");
+        Assert.True(all.ExitCode == 0, all.Error);
+        using var allJson = JsonDocument.Parse(all.Output);
+        Assert.Equal(["had=already parsed", "stuck=not gained", "won=gained"],
+            allJson.RootElement.GetProperty("gainTargets").EnumerateArray()
+                .Select(item => item.GetProperty("word").GetString() + "=" + item.GetProperty("status").GetString()).ToArray());
+    }
+
+    [Fact]
     public async Task DeltaJsonCarriesTheSenseChangeCountsAndTheReadingChangesTotal()
     {
         using var fixture = new ReviewAcceptanceFixture();

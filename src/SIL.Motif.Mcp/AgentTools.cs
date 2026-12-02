@@ -922,6 +922,7 @@ internal static class AgentTools
                 ("expect_loss", Schema.StringArray("Words the change intends to lose, frozen when the Trial is queued. They are reported in the saved gate and do not make it a loss; any other lost word does. A resumed Trial cannot change them."), false),
                 ("expect_gold_doubled", Schema.StringArray("Gold words allowed to gain a Reading, each as the word, a tab and the reason, frozen when the Trial is queued. They are reported and do not hold the report. A resumed Trial cannot change them."), false),
                 ("expect_capped", Schema.StringArray("Words expected to stop at the parser work limit, frozen when the Trial is queued. Each is always measured; one that stops at the limit is reported as expected-capped and does not fail the gate, one that parses within it is reported as declared-capped-but-parsed, and any other word that stops at the limit still fails. A resumed Trial cannot change them."), false),
+                ("expect_gain", Schema.StringArray("Words the change is meant to gain, frozen when the Trial is queued. Each is always measured, whatever the sample, and reported in gainTargets as gained, not gained or already parsed, by the same rule as the Reading delta's gained class (no Reading before, one after). They are reported only and never hold the report. A resumed Trial cannot change them."), false),
                 ("expect_declared_sets", Schema.String("With action refresh-report: the declared-sets digest the Trial must have gated (the digest in its report's declaredGate.declaredSets and the receipt); a different one is refused with trial.declared-sets-mismatch and nothing is produced."), false),
                 ("touched", Schema.Boolean("True makes finding the words the edited objects touch required; a Trial with words adds them (100, or 500 when asked) unless no_touched. Not with job."), false),
                 ("no_touched", Schema.Boolean("True measures exactly the words given. Not with job."), false),
@@ -941,7 +942,7 @@ internal static class AgentTools
                     ["Timeout"] = "wait_seconds", ["WaitForTerminal"] = "wait_terminal",
                     ["Scope"] = null, ["AllWords"] = null,
                     ["ExpectedDraftRevision"] = null, ["Limits"] = null, ["BaselineAssessmentIds"] = null,
-                    ["ReviewSetIds"] = null, ["ExpectedLosses"] = "expect_loss", ["ExpectedGoldDoubled"] = "expect_gold_doubled", ["ExpectedCapped"] = "expect_capped", ["NoBackground"] = "no_background",
+                    ["ReviewSetIds"] = null, ["ExpectedLosses"] = "expect_loss", ["ExpectedGoldDoubled"] = "expect_gold_doubled", ["ExpectedCapped"] = "expect_capped", ["ExpectedGain"] = "expect_gain", ["NoBackground"] = "no_background",
                     ["NoBaseSample"] = "no_base_sample", ["Touched"] = "touched", ["NoTouched"] = "no_touched", ["Siblings"] = null,
                     ["ProjectKey"] = null, ["EffectiveDetail"] = null, ["EffectiveSide"] = null,
                 } },
@@ -1899,7 +1900,7 @@ internal static class AgentTools
         var waitForTerminal = args.Flag("wait_terminal");
         var wait = TimeSpan.FromSeconds(Math.Clamp(args.Int("wait_seconds", 40), 1, 300));
         var job = args.Optional("job");
-        if (job is not null && (args.Has("words") || args.Has("words_file") || args.Has("negative_words") || args.Has("review_sets") || args.Has("expect_loss") || args.Has("expect_gold_doubled") || args.Has("expect_capped") || args.Has("no_background") || args.Has("no_base_sample") || args.Has("touched") || args.Has("no_touched")))
+        if (job is not null && (args.Has("words") || args.Has("words_file") || args.Has("negative_words") || args.Has("review_sets") || args.Has("expect_loss") || args.Has("expect_gold_doubled") || args.Has("expect_capped") || args.Has("expect_gain") || args.Has("no_background") || args.Has("no_base_sample") || args.Has("touched") || args.Has("no_touched")))
             return ToolOutcome.Refused("tool.invalid-argument", FailureReason.InvalidArgument, "A resumed Trial cannot change its inputs.");
         TouchedWords? touched = null;
         string? touchedSkipped = null;
@@ -1921,6 +1922,7 @@ internal static class AgentTools
                 NoBaseSample: noBaseSample)
                 { ReviewSetIds = args.Has("review_sets") ? args.List("review_sets") : null, ExpectedLosses = args.List("expect_loss"),
                     ExpectedGoldDoubled = goldDoubled.Count == 0 ? null : goldDoubled, ExpectedCapped = args.Has("expect_capped") ? args.List("expect_capped") : null,
+                    ExpectedGain = args.Has("expect_gain") ? args.List("expect_gain") : null,
                     Touched = args.Flag("touched"), NoTouched = args.Flag("no_touched") };
             var queued = await Task.Run(() => TrialWorkflow.Enqueue(request,
                 RunnerOptions.ResolveRoot(), context.JobParserPath, BaselineMode.Required, cancellation), cancellation);

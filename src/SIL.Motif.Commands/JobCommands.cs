@@ -278,6 +278,7 @@ public static class JobCommands
                     ExpectedLosses = request.ExpectedLosses?.ToArray(),
                     ExpectedGoldDoubled = request.ExpectedGoldDoubled?.ToArray(),
                     ExpectedCapped = request.ExpectedCapped?.ToArray(),
+                    ExpectedGain = request.ExpectedGain?.ToArray(),
                     NoBackground = request.NoBackground,
                     Sample = request.NoBaseSample ? TrialSampleKind.WorkingSet : TrialSampleKind.Stratified,
                     SampleWords = request.NoBaseSample ? words!.Length : null,

@@ -62,7 +62,8 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var wordWorkRows = work is null ? null : WordWorkRows(inputs, before, after, work);
         var overlappingLosses = new HashSet<(string Word, string Reading)>();
         var negativeSets = new HashSet<string>(StringComparer.Ordinal);
-        var named = new TrialGateEvidence((input.ExpectedCapped ?? []).Select(line => line.Split('\t', 2)[0].Trim()));
+        var named = new TrialGateEvidence((input.ExpectedCapped ?? []).Select(line => line.Split('\t', 2)[0].Trim()),
+            (input.ExpectedGain ?? []).Select(line => line.Split('\t', 2)[0].Trim()));
         // Later lines excuse a word only when the evidence shows a planned removal.
         var startLosses = (input.ExpectedLosses ?? []).Distinct(StringComparer.Ordinal).ToArray();
         var startKeys = startLosses.Select(word => word.Normalize(System.Text.NormalizationForm.FormC)).ToHashSet(StringComparer.Ordinal);
@@ -187,6 +188,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         { Losses = losses, StoppedWords = named.StoppedWords, HeldWords = unwaivedHeld,
             HeldWaivedWords = heldWaived.Length == 0 ? null : heldWaived,
             ExpectedCappedWords = named.ExpectedCappedWords is { Count: > 0 } capped ? capped : null,
+            GainTargets = named.GainTargetRows,
             DeclaredCappedButParsed = named.DeclaredCappedButParsed is { Count: > 0 } parsed ? parsed : null, DeclaredGate = inputs.DeclaredGate,
             Sample = input.Sample, SampleWords = input.SampleWords, WordListDigest = input.WordListDigest,
             LossDeclarations = declaredLines.Length == 0 ? null : new TrialLossDeclarations(
