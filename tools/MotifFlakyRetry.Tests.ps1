@@ -39,6 +39,7 @@ try {
     # Only a plain test failure is retried.
     Assert-True (-not (Test-MotifNonTestFailure @('  P.One.shard1   3.0 s  passed 4  failed 2', '    P.One.shard1 did not finish cleanly, so tests may not have run: dotnet test exited with code 1'))) 'A plain failure was refused a retry.'
     Assert-True (Test-MotifNonTestFailure @('    P.One did not finish cleanly, so tests may not have run: dotnet test exited with code 1; test host aborted: crashed')) 'A crash was retried.'
+    Assert-True (-not (Test-MotifNonTestFailure @('', 'plain'))) 'A blank log line broke the classifier.'
     Assert-True (Test-MotifNonTestFailure @('  offline restore FAILED with exit code 1')) 'A tooling regression was retried.'
     Assert-True (Test-MotifNonTestFailure @('    reported zero test results (a shard with none means too many shards)')) 'A shard with no results was retried.'
 
@@ -63,6 +64,7 @@ function Write-Trx($dir, $outcome) {
 }
 if ($Filter) { Write-Trx (Join-Path $root "test-results-$ResultsSuffix/$Project") $env:FAKE_RETRY_OUTCOME; exit 0 }
 Write-Trx (Join-Path $root 'test-results/P.Fake.shard0') 'Failed'
+Write-Host ''
 if ($env:FAKE_MARKER) { Write-Host $env:FAKE_MARKER }
 exit 1
 '@
