@@ -165,7 +165,7 @@ public readonly struct CanonicalId : IEquatable<CanonicalId>
     /// <summary>
     /// Mints a unique, content-independent, time-ordered id: a 48-bit millisecond Unix timestamp
     /// (big-endian, most significant byte first) followed by 80 cryptographically random bits
-    /// (ADR 0012 decision 2).
+    /// (ADR 0012 decision 2). With no prefix, inside a <see cref="DerivedIdScope"/>, it gives the scope's derived id instead.
     /// </summary>
     public static CanonicalId Mint(string prefix = "")
     {

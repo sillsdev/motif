@@ -9,6 +9,7 @@ using SIL.LCModel.Core.KernelInterfaces;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Retirement;
+using SIL.Motif.Contract.Canonicalization;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
@@ -18,6 +19,7 @@ using SIL.Motif.Contract.Parsimony;
 using SIL.Motif.Contract.Retirement;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Projection.Retirement;
+using SIL.Motif.Runner.AppliedLog;
 using SIL.Motif.Runner.Composers;
 using SIL.Motif.Commands.Composers;
 using SIL.Motif.Runner.Operations;
@@ -392,6 +394,14 @@ public static partial class ProposalCommands
         name is not null && name.Normalize(NormalizationForm.FormD).Contains(
             reference.Normalize(NormalizationForm.FormD), StringComparison.OrdinalIgnoreCase);
 
+    // Canonical, so spacing and property order leave ids alone.
+    private static string CanonicalOrRaw(JsonElement input)
+    {
+        try { return CanonicalJson.Canonicalize(input.GetRawText()); }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or FormatException)
+        { return input.GetRawText(); }
+    }
+
     private static CommandOutcome<ComposedOperationsResponse> ComposeIntoDraft(
         MotifDatabase database,
         ProjectLocator project,
@@ -539,6 +549,8 @@ public static partial class ProposalCommands
                         .ApplyAndCaptureEffect(cache, operation, new List<CanonicalId>());
                 }
                 retained = retained.Where(operation => !replacedSet.Contains(operation.OperationId.Value)).ToArray();
+                var appliedHistory = string.Join(",", ProjectAppliedLog.ReadAll(cache)
+                    .Select(entry => entry.IntentDigest).Order(StringComparer.Ordinal));
                 var staged = new StagedDependencyIndex(retained);
                 // A replaced edit leaves before its replacement arrives, so it cannot conflict with it.
                 var validated = new List<OperationEnvelope>(retained);
@@ -590,10 +602,11 @@ public static partial class ProposalCommands
                             throw new InvalidOperationException(step.Definition!.Replaces!.DuplicateMessage);
                         JsonElement input;
                         IReadOnlyList<OperationEnvelope> operations;
-                        // Ids minted while composing come from the step and the Draft it joins, so a replay agrees.
-                        using (DerivedIdScope.Begin(string.Join("\n", step.Verb, step.Authored?.GetRawText(),
-                                   index.ToString(CultureInfo.InvariantCulture),
-                                   string.Join(",", retained.Select(operation => operation.OperationId.Value)))))
+                        // Authored steps mint ids from input, place, Draft and applied history; closures stay random.
+                        using (step.Authored is { } scopedInput ? DerivedIdScope.Begin(string.Join("\n", step.Verb,
+                                   CanonicalOrRaw(scopedInput),
+                                   index.ToString(CultureInfo.InvariantCulture), appliedHistory,
+                                   string.Join(",", retained.Select(operation => operation.OperationId.Value)))) : null)
                         {
                             if (step.Definition is { } definition && normalized is { } authoredInput)
                             {

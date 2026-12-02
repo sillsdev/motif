@@ -20,6 +20,7 @@ using SIL.Motif.Host.Texts;
 using SIL.Motif.Host.Store;
 using SIL.Motif.LiveHost.Baselines;
 using SIL.Motif.Projection.Store;
+using SIL.Motif.Runner.Composers;
 using SIL.Motif.Runner.Operations;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Jobs;
@@ -205,7 +206,7 @@ public static class PendingChanges
                 var wordformId = CanonicalId.FromGuid(wordform.Guid);
                 var analysisId = CanonicalId.FromGuid(analysis.Guid);
                 var form = wordform.Form.VernacularDefaultWritingSystem?.Text ?? "";
-                var changeId = CanonicalId.Mint().Value;
+                var changeId = DerivedIdentity.Derive("pending-change-remove-analysis", wordformId.Value, analysisId.Value).Value;
                 var reading = new ParseAnalysis(analysis.MorphBundlesOS.Select(bundle => new ParseMorph(
                     bundle.MorphRA?.Guid.ToString("D"), bundle.MsaRA?.Guid.ToString("D"),
                     bundle.InflTypeRA?.Guid.ToString("D"),
@@ -384,7 +385,7 @@ public static class PendingChanges
                         Property(fit, "wordformId") == wordformKey &&
                         Property(fit, "readingContentDigest") == readingDigest))
                     continue;
-                var changeId = CanonicalId.Mint().Value;
+                var changeId = DerivedIdentity.Derive("pending-change-add-candidate", wordformKey, readingDigest).Value;
                 IReadOnlyList<OperationEnvelope> operations;
                 try
                 {

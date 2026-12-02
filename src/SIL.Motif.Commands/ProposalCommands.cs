@@ -368,7 +368,7 @@ public static partial class ProposalCommands
                     operation.Target == targetId.Value &&
                     operation.After.TryGetValue("ws", out var ws) &&
                     ws.ValueKind == JsonValueKind.String && ws.GetString() == request.Ws);
-                var operationId = previous is null ? CanonicalId.Mint() : CanonicalId.Parse(previous.OperationId);
+                var operationId = previous is null ? DraftOperationId("set-gloss", draft, targetId.Value + "|" + request.Ws) : CanonicalId.Parse(previous.OperationId);
                 var authored = new DraftOperation
                 {
                     OperationId = operationId.Value,
@@ -435,7 +435,7 @@ public static partial class ProposalCommands
                         InvalidTarget(request.Target, idError));
                 }
 
-                var operationId = CanonicalId.Mint();
+                var operationId = DraftOperationId("delete-lexeme-form", draft, targetId.Value);
 
                 var operation = new DraftOperation
                 {
@@ -554,7 +554,7 @@ public static partial class ProposalCommands
                 if (string.IsNullOrEmpty(request.Ws))
                     return CommandOutcome<PromoteGlossAddedResponse>.Refused(InvalidWs(request.DraftName));
 
-                var operationId = CanonicalId.Mint();
+                var operationId = DraftOperationId("promote-gloss", draft, targetId.Value + "|" + request.Ws);
 
                 var operation = new DraftOperation
                 {
@@ -2828,6 +2828,11 @@ public static partial class ProposalCommands
         new("draft.invalid", FailureReason.Refused, message, Fact(facts));
 
     /// <summary>Loads one Draft's in-progress content by name, or reports it is not there.</summary>
+    // A direct verb's operation id comes from what it acts on and the Draft's operations, so a replay agrees.
+    private static CanonicalId DraftOperationId(string role, DraftDocument draft, string subject) =>
+        DerivedIdentity.Derive($"draft-{role}-operation", subject,
+            string.Join(",", draft.Operations.Select(operation => operation.OperationId)));
+
     private static bool TryLoadDraft(ProposalRepository repository, string draftName, out DraftDocument draft,
         out string loadedJson)
     {
