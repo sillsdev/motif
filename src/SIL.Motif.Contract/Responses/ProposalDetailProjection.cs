@@ -26,6 +26,14 @@ public sealed record ProposalOperationView(
     [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     public OperationPlacementView? Placement { get; init; }
 
+    /// <summary>The composer that made this operation, from the Proposal's composer provenance; null when none recorded it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Composer { get; init; }
+
+    /// <summary>The pending change the composer recorded for this operation; null when it recorded none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ChangeId { get; init; }
+
     /// <summary>The authored storage identity when it differs from the default realization.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     public string? StorageIdOverride { get; init; }

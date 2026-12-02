@@ -42,6 +42,38 @@ internal static class ProposalAppliedRecord
         return view with { Evidence = evidence };
     }
 
+    /// <summary>The composers each applied Proposal's Receipt recorded; a Receipt from before composers were kept has none.</summary>
+    internal static IReadOnlyDictionary<string, IReadOnlyList<AppliedComposerView>> ReadComposers(MotifDatabase database)
+    {
+        var found = new Dictionary<string, IReadOnlyList<AppliedComposerView>>(StringComparer.Ordinal);
+        using var connection = database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT ProposalId, ReceiptJson FROM Receipts;";
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            try
+            {
+                using var document = JsonDocument.Parse(reader.GetString(1));
+                found[reader.GetString(0)] = ComposersOf(document.RootElement);
+            }
+            catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
+            {
+                found[reader.GetString(0)] = [];
+            }
+        }
+        return found;
+    }
+
+    private static IReadOnlyList<AppliedComposerView> ComposersOf(JsonElement receipt)
+    {
+        if (!receipt.TryGetProperty("Composers", out var composers) || composers.ValueKind != JsonValueKind.Array) return [];
+        string[] Strings(JsonElement element) => element.ValueKind != JsonValueKind.Array ? [] :
+            element.EnumerateArray().Where(item => item.ValueKind == JsonValueKind.String).Select(item => item.GetString()!).ToArray();
+        return composers.EnumerateArray().Select(item => new AppliedComposerView(item.GetProperty("Composer").GetString()!,
+            Strings(item.GetProperty("ChangeIds")), Strings(item.GetProperty("ObjectIds")))).ToArray();
+    }
+
     // Evidence saved after the Apply is excluded.
     private static bool SavedAfter(string createdUtc, string appliedUtc) =>
         DateTimeOffset.TryParse(createdUtc, out var created) && DateTimeOffset.TryParse(appliedUtc, out var applied)
@@ -59,7 +91,7 @@ internal static class ProposalAppliedRecord
         return new AppliedRecordView(entry.GetProperty("TimestampUtc").GetString()!,
             entry.TryGetProperty("Mode", out var mode) ? mode.GetString()! : SIL.Motif.Contract.Requests.ApplyModes.Person,
             entry.GetProperty("Description").GetString()!, entry.GetProperty("User").GetString()!,
-            root.GetProperty("IntentDigest").GetString()!, effects, []);
+            root.GetProperty("IntentDigest").GetString()!, effects, []) { Composers = ComposersOf(root) };
     }
 
     private static Dictionary<string, string> Alternatives(JsonElement element) =>

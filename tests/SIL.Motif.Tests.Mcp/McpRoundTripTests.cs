@@ -2021,6 +2021,41 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         }
     }
 
+    [Fact]
+    public async Task MotifProposalsListsAppliedProposalsByComposerLikeTheCliVerb()
+    {
+        using var project = new WalkthroughProject(pristine);
+        const string version = "1.0";
+        Assert.True(ProposalCommands.New(new NewDraftRequest(project.FwDataPath, version, "by-composer", "By composer")).Succeeded);
+        var composed = ProposalCommands.ComposeBatch(new ComposeBatchRequest(project.FwDataPath, version, "by-composer", """
+            {"intents":[
+              {"verb":"compose-author-phoneme","as":"ph","intent":{"name":"zz","representations":["ʒʒ"]}},
+              {"verb":"compose-author-natural-class","intent":{"name":"back","abbreviation":"B","members":["@ph:phonemes"]}}
+            ]}
+            """));
+        Assert.True(composed.Succeeded, composed.Refusal?.Message);
+        DraftRationale.Author(project.FwDataPath, "by-composer", "By composer", "Two verbs made these.");
+        var id = ProposalCommands.Finalize(new FinalizeRequest(project.FwDataPath, version, "by-composer")).Value!.ProposalId;
+        Assert.True(DryRunJobRunner.Run(project.FwDataPath, version, id).Succeeded);
+        var applied = ProposalCommands.Apply(new ApplyRequest(project.FwDataPath, version, id, Force: true));
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+        var verb = applied.Value!.Effects.First(effect => effect.Composer is not null).Composer!;
+        Assert.Contains(applied.Value.Effects, effect => effect.Composer != verb && effect.Composer is not null);
+        Assert.Equal(applied.Value.Effects.Count, applied.Value.EffectsSummary.ByComposer!.Values.Sum());
+        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(), openStore: false);
+
+        var viaMcp = (await session.CallAsync("motif_proposals", ("applied", true), ("composer", verb))).GetProperty("result");
+        var viaCli = SIL.Motif.Contract.Responses.ProjectionJson.ToNode(SIL.Motif.Commands.Catalog.ProposalStandingsCommand.Read(
+            new SIL.Motif.Contract.Requests.ProposalStandingsRequest(project.FwDataPath, Applied: true, Composer: verb)).Value!)!;
+
+        var card = Assert.Single(viaMcp.GetProperty("proposals").EnumerateArray());
+        Assert.Equal(id, card.GetProperty("proposalId").GetString());
+        Assert.Equal(viaCli["proposals"]![0]!["appliedComposers"]!.ToJsonString(),
+            JsonNode.Parse(card.GetProperty("appliedComposers").GetRawText())!.ToJsonString());
+        var none = (await session.CallAsync("motif_proposals", ("composer", "compose-author-environment"))).GetProperty("result");
+        Assert.Equal(0, none.GetProperty("proposals").GetArrayLength());
+    }
+
     private sealed class Session : IAsyncDisposable
     {
         private readonly CancellationTokenSource _stop = new();

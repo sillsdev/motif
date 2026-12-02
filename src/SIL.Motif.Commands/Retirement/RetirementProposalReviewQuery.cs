@@ -104,7 +104,7 @@ public static class RetirementProposalReviewQuery
                         if (dryRun.IntentDigest != intentDigest)
                             return Refused("retirement-review.stale-dry-run", FailureReason.Refused,
                                 "The published Dry Run describes an earlier Draft revision. Run Dry Run again for the current Draft.");
-                        projection = DryRunProjectionBuilder.Build(request.DraftId, dryRun, proposal);
+                        projection = DryRunProjectionBuilder.Build(request.DraftId, dryRun, proposal, SIL.Motif.Commands.ComposerVerbNames.Of);
                         state = "waiting-for-evidence";
                     }
                     else

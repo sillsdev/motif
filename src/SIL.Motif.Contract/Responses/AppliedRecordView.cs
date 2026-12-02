@@ -21,6 +21,12 @@ public sealed record AppliedEvidenceView(
     string DifferenceId, string TextId, string TextTitle, int Words, int Occurrences, int ImprovedWords,
     int CouldBeBadWords, string CreatedUtc);
 
+/// <summary>The objects one composer changed in an Apply, as the Receipt recorded them.</summary>
+/// <param name="Composer">The composer's recorded name; <c>unknown</c> for changes no composer recorded.</param>
+/// <param name="ChangeIds">The pending changes the composer recorded for them.</param>
+/// <param name="ObjectIds">The canonical ids of the objects it changed.</param>
+public sealed record AppliedComposerView(string Composer, IReadOnlyList<string> ChangeIds, IReadOnlyList<string> ObjectIds);
+
 /// <summary>What Apply recorded for a Proposal, so the permanent record shows what changed and what was known.</summary>
 /// <param name="AppliedUtc">When the Apply was recorded in the project's applied-change log.</param>
 /// <param name="Mode">How it was applied: <c>person</c> or <c>autonomous</c>.</param>
@@ -31,4 +37,12 @@ public sealed record AppliedEvidenceView(
 /// <param name="Evidence">The summary of each Difference saved for the Proposal; the word lists were dropped at the decision.</param>
 public sealed record AppliedRecordView(
     string AppliedUtc, string Mode, string Message, string User, string IntentDigest,
-    IReadOnlyList<AppliedEffectView> Effects, IReadOnlyList<AppliedEvidenceView> Evidence);
+    IReadOnlyList<AppliedEffectView> Effects, IReadOnlyList<AppliedEvidenceView> Evidence)
+{
+    /// <summary>
+    /// The composers that made the changes and the objects each changed; empty for an Apply recorded before composers were
+    /// kept, whose changes are then unknown.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<AppliedComposerView>? Composers { get; init; }
+}

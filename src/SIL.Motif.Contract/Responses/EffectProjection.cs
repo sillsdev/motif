@@ -20,4 +20,15 @@ public sealed record EffectView(string CanonicalId, string Field, IReadOnlyList<
 {
     /// <summary>The Proposal operations that caused this effect, including native cleanup of referenced objects.</summary>
     public IReadOnlyList<string> OperationIds { get; init; } = [];
+
+    /// <summary>
+    /// The composer that made this effect, taken from the Proposal's composer provenance through <see cref="OperationIds"/>;
+    /// null when no composer recorded the operations. It is provenance, in no digest.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Composer { get; init; }
+
+    /// <summary>The pending change the composer recorded for this effect; null when it recorded none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ChangeId { get; init; }
 }
