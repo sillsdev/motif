@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 
 namespace SIL.Motif.Cli;
 
@@ -33,9 +34,9 @@ internal static class CliPositionalArity
             var stray = positionals[max];
             var words = CliVerbCatalog.All.Where(descriptor => descriptor.CommandName == commandName)
                 .SelectMany(descriptor => descriptor.UsageLines)
-                .SelectMany(line => System.Text.RegularExpressions.Regex.Matches(line, @"--([a-z-]+) <word>").Select(match => match.Groups[1].Value))
+                .SelectMany(line => Regex.Matches(line, @"--([a-z-]+) <word>").Select(match => match.Groups[1].Value))
                 .Distinct(StringComparer.Ordinal).ToArray();
-            var hint = words.Length == 1 ? $" Did you mean --{words[0]} {stray}?" : string.Empty;
+            var hint = words.Length == 1 && !flags.ContainsKey(words[0]) ? $" Did you mean --{words[0]} {stray}?" : string.Empty;
             var takes = max == 0 ? "takes no positional argument" : $"takes at most {max} positional argument{(max == 1 ? string.Empty : "s")}";
             var usage = CliVerbCatalog.All.Where(descriptor => descriptor.CommandName == commandName)
                 .SelectMany(descriptor => descriptor.UsageLines.Where(line => IsUsageOf(descriptor, line)))
@@ -46,8 +47,20 @@ internal static class CliPositionalArity
         return null;
     }
 
-    /// <summary>Usage words that <see cref="CliCommandNames.NormalizeQueryWords"/> drops before the count: <c>query values --values</c> carries one.</summary>
-    internal static int NormalizedAway(string commandName) => commandName == "query values" ? 1 : 0;
+    /// <summary>
+    /// How many of a query command's usage words <see cref="CliCommandNames.NormalizeQueryWords"/> drops before the count,
+    /// found by normalizing the words its first usage line spells out with the flags that line carries.
+    /// </summary>
+    internal static int NormalizedAway(string commandName)
+    {
+        if (!commandName.StartsWith("query ", StringComparison.Ordinal)) return 0;
+        var line = CliVerbCatalog.All.Where(descriptor => descriptor.CommandName == commandName)
+            .SelectMany(descriptor => descriptor.UsageLines).FirstOrDefault(text => text.StartsWith("query ", StringComparison.Ordinal));
+        if (line is null) return 0;
+        var words = line.Split(' ').Skip(1).TakeWhile(word => char.IsLetter(word[0])).ToList();
+        var flags = Regex.Matches(line, @"--([a-z-]+)").Select(match => match.Groups[1].Value).Distinct().ToDictionary(name => name, _ => "x", StringComparer.Ordinal);
+        return words.Count - CliCommandNames.NormalizeQueryWords("query", flags, words).Count;
+    }
 
     private static readonly Lazy<IReadOnlyDictionary<string, int>> ByCommandLazy = new(() =>
         CliVerbCatalog.All

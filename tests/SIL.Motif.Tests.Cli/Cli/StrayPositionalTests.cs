@@ -116,4 +116,21 @@ public sealed class StrayPositionalTests : IDisposable
         Assert.NotEqual(0, exit);
         Assert.Contains("tamilword", error, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void ParsimonyStatusIsItsOwnReadCommandThatTakesOnlyTheWordStatus()
+    {
+        var flags = new Dictionary<string, string> { ["project"] = "p", ["proposal"] = "x" };
+        var name = CliCommandNames.Resolve("parsimony", flags, ["status"]);
+        Assert.Equal("parsimony status", name);
+        Assert.Equal(AgentClass.Read, CommandCatalog.All.Single(command => command.Name == name).Agent);
+        Assert.Equal(1, CliPositionalArity.MaxFor(name));
+    }
+
+    [Fact]
+    public void TheWordHintIsLeftOutWhenTheWordFlagWasGiven()
+    {
+        Run(["word-context", "--project", "p", "--word", "a", Stray], out var error);
+        Assert.DoesNotContain("Did you mean", error, StringComparison.Ordinal);
+    }
 }
