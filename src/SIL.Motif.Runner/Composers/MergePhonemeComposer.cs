@@ -142,27 +142,21 @@ public static class MergePhonemeComposer
         return plans;
     }
 
-    // The sequence can only be appended to, so the tail from the source on is rebuilt.
+    // Replaced in place, as LibLCM's ContentRS.Replace does, so the other entries keep their positions.
     private static void RepointInsert(SoundSystemAuthoring.Builder builder, List<OperationEnvelope> repoints,
         IMoInsertPhones insert, IPhPhoneme source, IPhPhoneme target)
     {
-        var content = insert.ContentRS.ToArray();
-        var desired = content.Select(item => item.Guid == source.Guid ? target : (IPhTerminalUnit)item).ToArray();
-        if (desired.Select(item => item.Guid).Distinct().Count() != desired.Length)
+        if (insert.ContentRS.Any(item => item.Guid == target.Guid))
             throw new InvalidOperationException(
                 $"{InsertTwice}: an affix process step (id {SoundSystemAuthoring.Id(insert).Value}) inserts both phonemes, so after the " +
                 "merge it would insert the same phoneme twice, which the step cannot hold. Change that step first.");
-        var first = Array.FindIndex(content, item => item.Guid == source.Guid);
-        var removals = content[first..].Select(item => builder.Add(PhonemeInsertContentRemove,
-            SoundSystemAuthoring.Id(insert), new { member = SoundSystemAuthoring.Id(item).Value })).ToArray();
-        repoints.AddRange(removals);
-        foreach (var item in desired[first..])
-            repoints.Add(builder.Add(PhonemeInsertContentAdd, SoundSystemAuthoring.Id(insert),
-                new { member = SoundSystemAuthoring.Id(item).Value }, requires: removals));
+        if (insert.ContentRS.Count(item => item.Guid == source.Guid) > 1)
+            throw new InvalidOperationException(
+                $"{Unsupported}: an affix process step (id {SoundSystemAuthoring.Id(insert).Value}) holds the phoneme more than once, " +
+                "and the merge repoints one entry per step. Change that step first.");
+        repoints.Add(builder.Add(MoInsertPhonesReplaceOperationKinds.ReplaceRefContent, SoundSystemAuthoring.Id(insert),
+            new { member = SoundSystemAuthoring.Id(source).Value, with = SoundSystemAuthoring.Id(target).Value }));
     }
-
-    private const string PhonemeInsertContentRemove = MoInsertPhonesContentOperationKinds.RemoveRefContent;
-    private const string PhonemeInsertContentAdd = MoInsertPhonesContentOperationKinds.AddRefContent;
 
     /// <summary>Rules whose contexts match the target but never matched the source.</summary>
     private static IEnumerable<ComposedRelatedObject> NewlyMetRules(LcmCache cache, IPhPhoneme source, IPhPhoneme target)

@@ -1,5 +1,8 @@
 using System.Text.Json;
 using SIL.LCModel;
+using SIL.Motif.Contract.Model;
+using SIL.Motif.Runner.Composers;
+using SIL.Motif.Runner.Operations;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Ids;
@@ -143,6 +146,52 @@ public sealed class MergePhonemeDraftTests(PristineProjectFixture pristine)
 
         Assert.False(refused.Succeeded);
         Assert.Contains("address the same slot", refused.Refusal!.Message);
+    }
+
+    [Fact]
+    public void ABatchOfThreeMergesRepointsOneInsertStepAndOneClassWithoutSlotConflicts()
+    {
+        using var cache = pristine.NewScratch();
+        var path = cache.ProjectId.Path;
+        Phonemes(cache, out _, out _);
+        var set = cache.LangProject.PhonologicalDataOA.PhonemeSetsOS[0];
+        Guid Of(string letter) => set.PhonemesOC.Single(p => p.CodesOS.Any(c =>
+            c.Representation.get_String(cache.DefaultVernWs)?.Text == letter)).Guid;
+        var (o, f, b, a, u, i, t) = (Of("o"), Of("f"), Of("b"), Of("a"), Of("u"), Of("i"), Of("t"));
+        AddClass(cache, "Sources", o, f, b);
+        var intent = new AuthorAffixProcessIntent(CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphInfix), "AFX",
+            cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs),
+            new(LexicalEntryMsaKind.Unclassified, CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId)),
+            [new("c", Phoneme: CanonicalId.FromGuid(a)), new("rest", Remaining: true)],
+            [new(Copy: "c"), new(Insert: [CanonicalId.FromGuid(o)]), new(Copy: "rest")], "Synthetic process");
+        var objects = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
+        SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            foreach (var operation in AuthorAffixProcessComposer.Build(cache, intent))
+                OperationHandlerRegistry.Resolve(operation.Kind, "merge-phoneme batch fixture").ApplyAndCaptureEffect(cache, operation, []);
+            // The composer writes one phoneme per step; FieldWorks lets one step hold several.
+            var insert = cache.ServiceLocator.GetInstance<IMoInsertPhonesRepository>().AllInstances()
+                .Single(step => step.ContentRS.Any(item => item.Guid == o));
+            foreach (var phoneme in new[] { f, b, a })
+                insert.ContentRS.Add((IPhPhoneme)objects.GetObject(phoneme));
+        });
+        new FwDataProjectLoader().Save(cache);
+        cache.Dispose();
+        Assert.True(ProposalCommands.New(new(path, Version, "batch", "Three merges")).Succeeded);
+
+        var batch = ProposalCommands.ComposeBatch(new(path, Version, "batch", JsonSerializer.Serialize(new
+        {
+            intents = new[] { (o, u), (f, i), (b, t) }.Select(pair => new
+            {
+                verb = "compose-merge-phoneme",
+                intent = new { source = CanonicalId.FromGuid(pair.Item1).Value, target = CanonicalId.FromGuid(pair.Item2).Value },
+            }),
+        })));
+
+        Assert.True(batch.Succeeded, batch.Refusal?.Message);
+        var operations = batch.Value!.Intents.SelectMany(result => result.Operations).ToArray();
+        Assert.Equal(3, operations.Count(operation => operation.Kind == MoInsertPhonesReplaceOperationKinds.ReplaceRefContent));
+        Assert.Equal(3, operations.Count(operation => operation.Kind == "grammar/phPhonemeSet/deletePhonemes"));
     }
 
     [Fact]
