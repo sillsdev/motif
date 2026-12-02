@@ -17,7 +17,7 @@ namespace SIL.Motif.Commands.Queries;
 internal static class TraceDiagnosticCapture
 {
     internal static WordTraceResponse Attach(WordTraceResponse response, BaselineRecord baseline, ProjectLocator project,
-        long? wallElapsedMs = null, bool hostEvidence = true, BaselineReadCache? openedCopy = null)
+        long? wallElapsedMs = null, bool hostEvidence = true, BaselineReadCache? openedCopy = null, string? tracedAfter = null)
     {
         var baselineSource = new TraceBaselineSource(baseline.Token, baseline.SourceLastWriteUtc, baseline.PublishedUtc,
             $"Saved FieldWorks project as of {baseline.SourceLastWriteUtc:O}; Baseline captured {baseline.Token.CapturedUtc}.");
@@ -53,9 +53,13 @@ internal static class TraceDiagnosticCapture
         var comparison = new TraceProvenanceComparison(projectStatus,
             "unknown", "unknown", false,
             projectMatches
-                ? "Recorded baseline evidence is shown. Current project grammar and writing systems have not been compared."
+                ? tracedAfter is null
+                    ? "Recorded baseline evidence is shown. Current project grammar and writing systems have not been compared."
+                    : $"This trace ran on the grammar {tracedAfter}, not on Baseline evidence. Current project grammar and writing systems have not been compared."
                 : projectStatus == "unknown"
-                    ? "Current project identity could not be verified; recorded baseline evidence is shown and live navigation is unavailable."
+                    ? tracedAfter is null
+                        ? "Current project identity could not be verified; recorded baseline evidence is shown and live navigation is unavailable."
+                        : $"Current project identity could not be verified; the trace ran on the grammar {tracedAfter} and live navigation is unavailable."
                     : "The captured baseline belongs to a different project; live navigation is unavailable.")
         {
             CanNavigate = projectMatches,

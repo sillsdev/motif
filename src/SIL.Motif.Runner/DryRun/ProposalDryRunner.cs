@@ -59,8 +59,10 @@ public static class ProposalDryRunner
     /// requested Proposal against the prepared state. Prerequisite effects prepare
     /// the baseline only; the returned Dry Run describes the requested Proposal alone. <paramref name="baselineParse"/> is the
     /// Baseline's own parse for the checks that read it; null skips them, and a <see cref="BaselineParseUse.None"/> makes them say why they could not run.
+    /// A cancelled token stops between operations and leaves the scratch half-applied, so the caller must discard it.
     /// </summary>
-    public static DryRunModel Run(DryRunScratch scratch, PrerequisiteExecutionPlan plan, BaselineParseUse? baselineParse = null)
+    public static DryRunModel Run(DryRunScratch scratch, PrerequisiteExecutionPlan plan, BaselineParseUse? baselineParse = null,
+        CancellationToken cancellationToken = default)
     {
         if (scratch is null) throw new ArgumentNullException(nameof(scratch));
         if (plan is null) throw new ArgumentNullException(nameof(plan));
@@ -87,6 +89,7 @@ public static class ProposalDryRunner
             {
                 foreach (var prerequisite in plan.Prerequisites)
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     var prerequisiteTargets = new List<CanonicalId>();
                     foreach (var operation in OperationExecutionOrder.Sort(prerequisite.Operations))
                     {
@@ -105,6 +108,7 @@ public static class ProposalDryRunner
             {
                 foreach (var operation in operationOrder)
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     var handler = OperationHandlerRegistry.Resolve(operation.Kind, "Stage C dryRun");
                     effects.AddRange(OperationEffectCapture.Apply(handler, cache, operation, touchedTargets));
                 }

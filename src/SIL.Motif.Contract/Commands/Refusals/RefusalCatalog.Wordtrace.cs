@@ -6,6 +6,7 @@ public static partial class RefusalCatalog
 {
     private static IEnumerable<RefusalSpec> SpecsWordtrace() =>
     [
+        Spec(RefusalCodes.WordTraceAfterUnavailable, FailureReason.Refused),
         Spec(RefusalCodes.WordTraceCancelled, FailureReason.Cancelled),
         Spec(RefusalCodes.WordTraceMalformedDiagnostic, FailureReason.Refused),
         Spec(RefusalCodes.WordTraceMalformedOutput, FailureReason.Refused),
@@ -17,6 +18,7 @@ public static partial class RefusalCatalog
 
     private static IEnumerable<string> WindowCodesWordtrace() =>
     [
+        RefusalCodes.WordTraceAfterUnavailable,
         RefusalCodes.WordTraceCancelled,
         RefusalCodes.WordTraceMalformedDiagnostic,
         RefusalCodes.WordTraceMalformedOutput,

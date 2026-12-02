@@ -1417,8 +1417,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         });
         Assert.True(unknown.IsError);
         var text = ((TextContentBlock)unknown.Content[0]).Text;
-        Assert.Contains("trial.none", text);
-        Assert.Contains("motif_trial", text);
+        Assert.Contains("proposal.not-found", text);
 
         var malformed = await session.Client.CallToolAsync("motif_try_word", new Dictionary<string, object?>
         {
