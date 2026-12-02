@@ -382,7 +382,10 @@
       "left": "Id of the category (part of speech) the left member must have; its subcategories also match.",
       "right": "Id of the category (part of speech) the right member must have; its subcategories also match.",
       "head": "For an endocentric rule, which member is the head: right (the default, as in FieldWorks) or left. Not allowed for an exocentric rule.",
-      "result": "Id of the category the compound has. Required for an exocentric rule; for an endocentric rule it optionally overrides the head's category."
+      "result": "Id of the category the compound has. Required for an exocentric rule; for an endocentric rule it optionally overrides the head's category.",
+      "leftExceptionFeatures": "Ids of exception features from the project's Exception Features list. A stem stands as the left member only when it carries at least one of them; leave out for no restriction.",
+      "rightExceptionFeatures": "Ids of exception features from the project's Exception Features list. A stem stands as the right member only when it carries at least one of them; leave out for no restriction.",
+      "resultInflectionClass": "Id of the inflection class the compound takes, so only affixes of that class attach to it. It must belong to the category the compound has (the result category, else the head member's) or an ancestor of it. Allowed on both kinds."
     },
     "goals": [
       "Author a compound rule so compounds parse",

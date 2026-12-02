@@ -13,7 +13,20 @@ motif compose-author-compound-rule --project language.fwdata --draft <name> \
 
 The rule is created enabled and appended after the project's existing compound rules. The Dry Run states it plainly, for example "endocentric: noun + noun makes a noun (the head's category); the right member is the head", and warns when no entry has a stem analysis in a member's category. The command refuses an unknown category and a rule the project already holds, in the project or earlier in the Draft. Review the Dry Run and compare Trials with known compounds before a person Applies the Proposal; the CLI and MCP both stage a Draft, and MCP cannot Apply it.
 
-This creates the rule only. It does not set a linker form, member features or inflection classes, and it does not choose which stem allomorph or grade a member uses.
+## Limiting the members and giving the compound a class
+
+FieldWorks limits which stems may stand as a compound's members with exception features on each member, and gives the compound an inflection class on its overriding (endocentric) or result (exocentric) analysis; Black describes both in section 2.2.6 of the FieldWorks conceptual introduction.
+
+```sh
+motif compose-author-compound-rule --project language.fwdata --draft <name> \
+  --intent '{"kind":"endocentric","left":"<noun-id>","right":"<noun-id>","leftExceptionFeatures":["<feature-id>"],"resultInflectionClass":"<class-id>"}'
+```
+
+- `leftExceptionFeatures` and `rightExceptionFeatures` name exception features from the project's Exception Features list. A stem stands as that member only when it carries **at least one** of the listed features. FieldWorks has no "excluded" list: to bar a stem, tag the stems that may compound and list that tag, so tag the allowed stems with `compose-add-exception-features` first.
+- `resultInflectionClass` is the inflection class the compound takes, so only affixes of that class attach to it. It must belong to the category the compound has (the result category, else the head member's) or an ancestor of it, and it is allowed on both kinds.
+- The command refuses a feature that is not in the list (`compound-rule.invalid-exception-feature`) and a class that is unknown or belongs to another category (`compound-rule.invalid-inflection-class`). Two rules over the same categories are different rules when their features or class differ.
+
+This creates the rule only. It does not set a linker form, a member's own inflection class or exception features beyond these, or the rule's own To Exception Features, and it does not choose which stem allomorph or grade a member uses.
 
 ## When not to use this
 

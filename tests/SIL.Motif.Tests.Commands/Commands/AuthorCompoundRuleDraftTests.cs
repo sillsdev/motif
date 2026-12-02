@@ -83,6 +83,26 @@ public sealed class AuthorCompoundRuleDraftTests(PristineProjectFixture pristine
     }
 
     [Fact]
+    public void ADraftTakesMemberExceptionFeaturesAndAResultClassAndRefusesUnknownOnesWithTheirCodes()
+    {
+        using var cache = pristine.NewScratch();
+        var path = cache.ProjectId.Path;
+        var noun = Id(pristine.Seed.PartOfSpeechId);
+        new FwDataProjectLoader().Save(cache);
+        Assert.True(ProposalCommands.New(new(path, Version, "limits", "Limited compounds")).Succeeded);
+
+        var unknownFeature = ProposalCommands.ComposeIntent(new(path, Version, "limits", Verb,
+            Json(new { kind = "endocentric", left = noun, right = noun, leftExceptionFeatures = new[] { CanonicalId.Mint().Value } })));
+        Assert.Equal(RefusalCodes.CompoundRuleInvalidExceptionFeature, unknownFeature.Refusal!.Code);
+        var unknownClass = ProposalCommands.ComposeIntent(new(path, Version, "limits", Verb,
+            Json(new { kind = "exocentric", left = noun, right = noun, result = noun, resultInflectionClass = CanonicalId.Mint().Value })));
+        Assert.Equal(RefusalCodes.CompoundRuleInvalidInflectionClass, unknownClass.Refusal!.Code);
+        var empty = ProposalCommands.ComposeIntent(new(path, Version, "limits", Verb,
+            Json(new { kind = "endocentric", left = noun, right = noun, rightExceptionFeatures = Array.Empty<string>() })));
+        Assert.False(empty.Succeeded);
+    }
+
+    [Fact]
     public void TheVerbIsOfferedToAnAgentAsADraftComposer()
     {
         var descriptor = Assert.Single(ProposalCommands.ComposerDescriptors, composer => composer.Verb == Verb);

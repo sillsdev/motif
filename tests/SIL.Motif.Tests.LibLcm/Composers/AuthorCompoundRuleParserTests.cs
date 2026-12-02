@@ -1,4 +1,7 @@
 using SIL.LCModel;
+using SIL.LCModel.Core.Text;
+using SIL.LCModel.DomainServices;
+using SIL.LCModel.Infrastructure;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
@@ -47,6 +50,51 @@ public sealed class AuthorCompoundRuleParserTests(PristineProjectFixture pristin
             new(CompoundRulePayload.Exocentric, null, noun, noun, true, noun)));
         new FwDataProjectLoader().Save(_cache);
         Assert.Equal(WordOutcome.Analysed, (await ParseAsync(invoker, "bagobago"))["bagobago"]);
+    }
+
+    [RealParserFact]
+    public async Task AMemberExceptionFeatureLetsOnlyTaggedStemsStandAsThatMember()
+    {
+        var noun = Noun();
+        var feature = SeedFeatureAndStems(out var tagged, out var plain);
+        SoundSystemComposerTests.Execute(_cache, AuthorCompoundRuleComposer.Build(_cache,
+            new(CompoundRulePayload.Endocentric, null, noun, noun, true, null, [feature], null, null)));
+        new FwDataProjectLoader().Save(_cache);
+        using var invoker = new PanGlossInvoker();
+        var outcomes = await ParseAsync(invoker, tagged + plain, plain + tagged, plain + plain, tagged + tagged, tagged, plain);
+        Assert.Equal(WordOutcome.Analysed, outcomes[tagged + plain]);
+        Assert.Equal(WordOutcome.Analysed, outcomes[tagged + tagged]);
+        Assert.Equal(WordOutcome.NoAnalysis, outcomes[plain + tagged]);
+        Assert.Equal(WordOutcome.NoAnalysis, outcomes[plain + plain]);
+        Assert.Equal(WordOutcome.Analysed, outcomes[tagged]);
+        Assert.Equal(WordOutcome.Analysed, outcomes[plain]);
+    }
+
+    private CanonicalId SeedFeatureAndStems(out string tagged, out string plain)
+    {
+        tagged = "bago";
+        plain = "gab";
+        CanonicalId feature = default;
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            var services = _cache.ServiceLocator;
+            var morphology = _cache.LangProject.MorphologicalDataOA;
+            morphology.ProdRestrictOA ??= services.GetInstance<ICmPossibilityListFactory>().Create();
+            var tag = services.GetInstance<ICmPossibilityFactory>().Create();
+            morphology.ProdRestrictOA.PossibilitiesOS.Add(tag);
+            tag.Name.set_String(_cache.DefaultAnalWs, "Compoundable");
+            feature = CanonicalId.FromGuid(tag.Guid);
+            var nounPos = ((IMoStemMsa)services.GetInstance<ILexEntryRepository>().AllInstances()
+                .Single(entry => entry.LexemeFormOA.Form.VernacularDefaultWritingSystem.Text == "bago")
+                .MorphoSyntaxAnalysesOC.Single()).PartOfSpeechRA;
+            ((IMoStemMsa)services.GetInstance<ILexEntryRepository>().AllInstances()
+                .Single(entry => entry.LexemeFormOA.Form.VernacularDefaultWritingSystem.Text == "bago")
+                .MorphoSyntaxAnalysesOC.Single()).ProdRestrictRC.Add(tag);
+            services.GetInstance<ILexEntryFactory>().Create(
+                services.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphStem),
+                TsStringUtils.MakeString("gab", _cache.DefaultVernWs), "plain", SandboxGenericMSA.Create(MsaType.kStem, nounPos));
+        });
+        return feature;
     }
 
     private CanonicalId Noun()

@@ -40,7 +40,7 @@ All of these are already in Motif's emitted catalog, so both sides of the compar
 | **affix × inflection class** | `MoInflAffMsa`/`MoDerivAffMsa` class fields | Class-conditioned allomorphy |
 | **affix × exception class** | `MoDerivAffMsa.FromProdRestrict`, `MoInflAffMsa.FromProdRestrict` | The `-ity`/`[+Latinate]` mechanism |
 | **stem allomorph × environment** | `MoStemAllomorph`, `PhEnvironment` | Allomorphs matching where they should not |
-| **compound rule × member category** | `MoCompoundRule`, `MoEndoCompound`/`MoExoCompound` | Restricting productivity (§2.2.6) |
+| **compound rule × member category** | `MoCompoundRule`, `MoEndoCompound`/`MoExoCompound`, member `MoStemMsa.ProdRestrict`, `OverridingMsa`/`ToMsa` `InflectionClass` | Restricting productivity (§2.2.6); `compose-author-compound-rule` sets them |
 | **rule × rule order** | `ComparisonClass=feeding` rows | Already flagged by [ADR 0017](adr/0017-dry-runs-and-trials-use-a-scratch-copy-and-apply-is-read-back.md) |
 | **declared non-combinations** | `MoMorphAdhocProhib`, `MoAlloAdhocProhib` | These *shrink* the licensed space — see below |
 
