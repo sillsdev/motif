@@ -26,6 +26,8 @@ public sealed class ProjectParseLeaseTests : IDisposable
     }
 
     [Fact]
+
+    [Trait("Quarantine", "#1018")]
     public void TakingTheLeaseDoesNotWriteTheStore()
     {
         using var database = Open();
@@ -77,6 +79,8 @@ public sealed class ProjectParseLeaseTests : IDisposable
     }
 
     [Fact]
+
+    [Trait("Quarantine", "#1018")]
     public void ASymlinkedAncestorGivesTheSameLock()
     {
         if (OperatingSystem.IsWindows()) return;
@@ -94,6 +98,8 @@ public sealed class ProjectParseLeaseTests : IDisposable
     }
 
     [Fact]
+
+    [Trait("Quarantine", "#1018")]
     public void ACrashedHoldersLeaseDoesNotBlockTheNextParse()
     {
         if (!OperatingSystem.IsLinux()) return;

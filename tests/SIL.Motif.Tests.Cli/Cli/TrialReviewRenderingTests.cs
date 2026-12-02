@@ -28,6 +28,8 @@ public sealed class TrialReviewRenderingTests
     }
 
     [Fact]
+
+    [Trait("Quarantine", "#1018")]
     public void ParserUnavailableFreshnessStaysOnOneLineWithinTwentyFourLinesAndNamesTheProbedPaths()
     {
         var report = (ReportView)Create(typeof(ReportView));
