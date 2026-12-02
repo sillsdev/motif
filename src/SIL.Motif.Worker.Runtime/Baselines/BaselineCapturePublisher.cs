@@ -8,6 +8,7 @@ using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host.Texts;
 using SIL.Motif.Worker.Projects;
+using SIL.Motif.Worker.Store;
 
 namespace SIL.Motif.Worker.Baselines;
 
@@ -55,7 +56,8 @@ public sealed class BaselineCapturePublisher
         TextWordsProjection textWordsProjection,
         CancellationToken cancellationToken,
         ProjectSummarySnapshot? projectSummary = null,
-        string? progressSourceIdentity = null)
+        string? progressSourceIdentity = null,
+        IReadOnlyList<RegressionObjectsPublish.Row>? regressionObjects = null)
     {
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(declaredToken);
@@ -72,7 +74,7 @@ public sealed class BaselineCapturePublisher
         var workspaceKey = ProjectWorkspaceKey.Compute(project);
         var recorded = baselines.Record(
             workspaceKey, outcome.Publication, _now(), sourceLastWriteUtc, textWordsProjection, projectSummary,
-            progressSourceIdentity);
+            progressSourceIdentity, regressionObjects);
 
         return new BaselineCapturePublication(recorded.Token, recorded.FwDataPath, !outcome.Created);
     }

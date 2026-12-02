@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using SIL.Motif.Host.Parser;
+using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Store;
 
 namespace SIL.Motif.Worker.Store;
@@ -17,7 +19,10 @@ public sealed record RegressionWordRecord(
     string? SetAsideUtc,
     string? SetAsideReason,
     IReadOnlyList<string> GrammarObjects,
-    string? ResultChangedUtc);
+    string? ResultChangedUtc,
+    string? AnalysesDigest = null,
+    string ParseState = RegressionParseStates.NotMeasured,
+    IReadOnlyList<RegressionDerivedSource>? DerivedObjects = null);
 
 /// <summary>
 /// What one edit found and did. When <see cref="Missing"/> or <see cref="WrongState"/> names a word, the edit wrote nothing.
@@ -77,7 +82,7 @@ public sealed class RegressionSelectionRepository(MotifDatabase database)
         using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT Word, State, AddedSource, AddedBy, AddedUtc, AddedReason, SetAsideUtc, SetAsideReason,
-                GrammarObjectsJson, ResultChangedUtc
+                GrammarObjectsJson, ResultChangedUtc, AnalysesDigest, ParseState, DerivedObjectsJson
             FROM RegressionWords;
             """;
         var words = new List<RegressionWordRecord>();
@@ -86,7 +91,9 @@ public sealed class RegressionSelectionRepository(MotifDatabase database)
             words.Add(new RegressionWordRecord(reader.GetString(0), reader.GetString(1), reader.GetString(2),
                 reader.GetString(3), reader.GetString(4), reader.GetString(5),
                 reader.IsDBNull(6) ? null : reader.GetString(6), reader.IsDBNull(7) ? null : reader.GetString(7),
-                JsonSerializer.Deserialize<string[]>(reader.GetString(8))!, reader.IsDBNull(9) ? null : reader.GetString(9)));
+                JsonSerializer.Deserialize<string[]>(reader.GetString(8))!, reader.IsDBNull(9) ? null : reader.GetString(9),
+                reader.IsDBNull(10) ? null : reader.GetString(10), reader.GetString(11),
+                JsonSerializer.Deserialize<RegressionDerivedSource[]>(reader.GetString(12))!));
         words.Sort((left, right) => StringComparer.Ordinal.Compare(left.Word, right.Word));
         return new RegressionSelectionRecord(stored is DBNull ? DefaultLimit : Convert.ToInt32(stored, CultureInfo.InvariantCulture), words);
     }
@@ -157,8 +164,8 @@ public sealed class RegressionSelectionRepository(MotifDatabase database)
         using var command = connection.CreateCommand();
         command.CommandText = """
             INSERT INTO RegressionWords (Word, State, AddedSource, AddedBy, AddedUtc, AddedReason, SetAsideUtc,
-                SetAsideReason, GrammarObjectsJson, ResultChangedUtc)
-            SELECT $word, $state, $source, $by, $utc, $reason, $setUtc, $setReason, $objects, $changed
+                SetAsideReason, GrammarObjectsJson, ResultChangedUtc, AnalysesDigest, ParseState)
+            SELECT $word, $state, $source, $by, $utc, $reason, $setUtc, $setReason, $objects, $changed, $digest, $parse
             WHERE EXISTS (SELECT 1 FROM NamedSelections WHERE Kind = 'regression')
             ON CONFLICT (Word) DO NOTHING;
             """;
@@ -172,6 +179,8 @@ public sealed class RegressionSelectionRepository(MotifDatabase database)
         command.Parameters.AddWithValue("$setReason", (object?)word.SetAsideReason ?? DBNull.Value);
         command.Parameters.AddWithValue("$objects", JsonSerializer.Serialize(word.GrammarObjects));
         command.Parameters.AddWithValue("$changed", (object?)word.ResultChangedUtc ?? DBNull.Value);
+        command.Parameters.AddWithValue("$digest", (object?)word.AnalysesDigest ?? DBNull.Value);
+        command.Parameters.AddWithValue("$parse", word.ParseState);
         return command.ExecuteNonQuery() == 1;
     }
 
@@ -337,4 +346,63 @@ public sealed class RegressionSelectionRepository(MotifDatabase database)
         foreach (var (name, value) in parameters) command.Parameters.AddWithValue(name, value);
         command.ExecuteNonQuery();
     }
+
+    /// <summary>
+    /// Refreshes the record of each Regression Selection word that <paramref name="words"/> measured, inside the caller's
+    /// transaction. A word the parser did not finish changes nothing. A finished word whose analyses digest matches the
+    /// stored one keeps its objects and marker; one whose analyses differ, or that was never measured, takes the new
+    /// objects, parse state and the marker <paramref name="nowUtc"/>. A word outside the Selection is ignored.
+    /// </summary>
+    internal static void RefreshMeasured(SqliteConnection connection, SqliteTransaction transaction,
+        IEnumerable<AssessedWord> words, string nowUtc)
+    {
+        using var any = connection.CreateCommand();
+        any.Transaction = transaction;
+        any.CommandText = "SELECT EXISTS (SELECT 1 FROM RegressionWords);";
+        if (Convert.ToInt64(any.ExecuteScalar(), CultureInfo.InvariantCulture) == 0) return;
+        using var read = connection.CreateCommand();
+        read.Transaction = transaction;
+        read.CommandText = "SELECT AnalysesDigest FROM RegressionWords WHERE Word = $word;";
+        var readWord = read.Parameters.Add("$word", SqliteType.Text);
+        using var write = connection.CreateCommand();
+        write.Transaction = transaction;
+        write.CommandText = """
+            UPDATE RegressionWords SET GrammarObjectsJson = $objects, AnalysesDigest = $digest, ParseState = $parse,
+                ResultChangedUtc = $now
+            WHERE Word = $word;
+            """;
+        var writeWord = write.Parameters.Add("$word", SqliteType.Text);
+        var objects = write.Parameters.Add("$objects", SqliteType.Text);
+        var digest = write.Parameters.Add("$digest", SqliteType.Text);
+        var parse = write.Parameters.Add("$parse", SqliteType.Text);
+        write.Parameters.AddWithValue("$now", nowUtc);
+        foreach (var word in words)
+        {
+            if (!RegressionGrammarObjects.IsFinished(word)) continue;
+            var form = word.Word.Normalize(NormalizationForm.FormD);
+            readWord.Value = form;
+            var stored = read.ExecuteScalar();
+            if (stored is null) continue;
+            var current = RegressionGrammarObjects.DigestOf(word);
+            if (stored is string previous && previous == current) continue;
+            writeWord.Value = form;
+            objects.Value = JsonSerializer.Serialize(RegressionGrammarObjects.Of(word));
+            digest.Value = current;
+            parse.Value = word.Analyses.Count == 0 ? RegressionParseStates.NoParse : RegressionParseStates.Parsed;
+            write.ExecuteNonQuery();
+        }
+    }
+}
+
+/// <summary>Whether a Regression Selection word was measured, and whether the parser found an analysis.</summary>
+public static class RegressionParseStates
+{
+    /// <summary>No Baseline parse has measured the word yet.</summary>
+    public const string NotMeasured = "not-measured";
+
+    /// <summary>The parser finished and found no analysis.</summary>
+    public const string NoParse = "no-parse";
+
+    /// <summary>The parser finished and found at least one analysis.</summary>
+    public const string Parsed = "parsed";
 }

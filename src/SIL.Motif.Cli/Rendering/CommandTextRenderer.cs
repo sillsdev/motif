@@ -1602,7 +1602,25 @@ public static class CommandTextRenderer
             if (word.SetAsideUtc is not null)
                 text.Append(CultureInfo.InvariantCulture, $"; set aside {word.SetAsideUtc}: {word.SetAsideReason}");
             text.Append(Environment.NewLine);
+            if (word.GrammarObjects is null) continue;
+            var objects = word.ParseState switch
+            {
+                "not-measured" => "not measured yet",
+                "no-parse" => "measured, no parse, no objects recorded",
+                _ => string.Join(", ", word.GrammarObjects),
+            };
+            text.Append(CultureInfo.InvariantCulture, $"    objects ({word.ParseState}): {objects}");
+            if (word.ResultChangedUtc is not null)
+                text.Append(CultureInfo.InvariantCulture, $"; analyses last changed {word.ResultChangedUtc}");
+            text.Append(Environment.NewLine);
+            if (word.Unresolved is { Count: > 0 } unresolved)
+                text.Append(CultureInfo.InvariantCulture,
+                    $"    unresolved: {string.Join(", ", unresolved.Select(item => $"{item.Object} (first failed at publish {item.FirstFailedPublish})"))}{Environment.NewLine}");
         }
+        if (response.UnavailableKinds is { } unavailable)
+            text.Append(CultureInfo.InvariantCulture,
+                $"The parser does not report these per analysis, so they are never recorded or guessed (sillsdev/PanGloss#672): {string.Join(", ", unavailable)}.{Environment.NewLine}");
+        if (response.ObjectsNote is { } objectsNote) text.Append(objectsNote).Append(Environment.NewLine);
         if (response.History is { } history)
         {
             text.Append(CultureInfo.InvariantCulture, $"History ({history.Count:N0} edit(s)):{Environment.NewLine}");

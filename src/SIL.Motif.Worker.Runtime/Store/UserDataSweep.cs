@@ -116,7 +116,7 @@ public sealed class UserDataSweep
         ("ParsimonyBundles", "BaselineDigest"), ("ParsimonyBuildClaims", "BaselineRootDirectory"),
         ("Jobs", "InputJson"), ("Jobs", "ResultJson"), ("Reports", "ReportJson"), ("Reports", "EvidenceJson"),
         ("Proposals", "DraftJson"), ("Proposals", "AnchorJson"), ("ProposalRevisions", "ProposalJson"),
-        ("Receipts", "ReceiptJson"), ("AppliedIndex", "RecordJson"),
+        ("Receipts", "ReceiptJson"),
     ];
 
     private readonly string _root;

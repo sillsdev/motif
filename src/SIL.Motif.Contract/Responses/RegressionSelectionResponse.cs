@@ -9,8 +9,18 @@ namespace SIL.Motif.Contract.Responses;
 /// <param name="AddedReason">Why it was added.</param>
 /// <param name="SetAsideUtc">When it was set aside; null while Active.</param>
 /// <param name="SetAsideReason">Why it was set aside; null while Active.</param>
-/// <param name="GrammarObjects">The grammar objects its last analyses used; empty until a Trial records them.</param>
-/// <param name="ResultChangedUtc">When its result last changed; null until a Trial records it.</param>
+/// <param name="GrammarObjects">
+/// The grammar objects its last analyses used, each <c>kind:guid</c> in ordinal order, listed only when the read asked for
+/// objects; null otherwise. The parser names category, morpheme, allomorph, msa and inflection-type; entry, inflection-class,
+/// feature, slot-declared and template-declared are resolved from the MSAs when a Baseline is published, stored, and are
+/// declared there, not filled in the parse.
+/// </param>
+/// <param name="ResultChangedUtc">When its analyses last changed; null until a Baseline parse measures it.</param>
+/// <param name="ParseState"><c>not-measured</c>, <c>no-parse</c> (measured, no analysis) or <c>parsed</c>.</param>
+/// <param name="Unresolved">
+/// With objects, the recorded morphemes, allomorphs and MSAs the last Baseline publish could not resolve, each with the publish
+/// it first failed at; their earlier derived objects are kept. Null without objects.
+/// </param>
 public sealed record RegressionWordProjection(
     string Word,
     string State,
@@ -20,8 +30,15 @@ public sealed record RegressionWordProjection(
     string AddedReason,
     string? SetAsideUtc,
     string? SetAsideReason,
-    IReadOnlyList<string> GrammarObjects,
-    string? ResultChangedUtc);
+    IReadOnlyList<string>? GrammarObjects,
+    string? ResultChangedUtc,
+    string ParseState = "not-measured",
+    IReadOnlyList<RegressionUnresolvedProjection>? Unresolved = null);
+
+/// <summary>A recorded grammar object a Baseline publish could not resolve.</summary>
+/// <param name="Object">The recorded <c>kind:guid</c>, or the kind and the value when it is not a GUID.</param>
+/// <param name="FirstFailedPublish">The semantic snapshot digest of the Baseline publish it first failed at.</param>
+public sealed record RegressionUnresolvedProjection(string Object, string FirstFailedPublish);
 
 /// <summary>
 /// The project's Regression Selection: its words in a stable order, the counts of Active and Dormant words over the whole
@@ -36,6 +53,11 @@ public sealed record RegressionWordProjection(
 /// <param name="Headroom">The limit less the Active words; negative when the Selection is over its limit.</param>
 /// <param name="Note">When the project has no Regression Selection, what to do to make one.</param>
 /// <param name="History">The edit history, oldest first, when it was asked for; otherwise null.</param>
+/// <param name="UnavailableKinds">
+/// With objects, the kinds the parser does not report per analysis (rules fired, the slot actually filled), so no word
+/// records them; null otherwise.
+/// </param>
+/// <param name="ObjectsNote">With objects, how the derived kinds were read, or why none could be; null otherwise.</param>
 public sealed record RegressionSelectionResponse(
     bool Exists,
     string? StateFilter,
@@ -45,7 +67,9 @@ public sealed record RegressionSelectionResponse(
     int Limit,
     int Headroom,
     string? Note,
-    IReadOnlyList<RegressionEditProjection>? History = null);
+    IReadOnlyList<RegressionEditProjection>? History = null,
+    IReadOnlyList<string>? UnavailableKinds = null,
+    string? ObjectsNote = null);
 
 /// <summary>One edit of the Regression Selection, as the history reports it.</summary>
 /// <param name="Utc">When the edit was made.</param>

@@ -2930,7 +2930,7 @@
   },
   "selection regression show": {
     "title": "Show the Regression Selection",
-    "description": "Use only when you need the words every Trial measures whole, with each word's state (Active or Dormant), why it was added, the Active and Dormant counts, the word limit and the headroom under it; otherwise read the Default Selection with selection show. Add --history to see who added, set aside, restored or removed a word, when and why. A project with no Regression Selection says so, and no word is assumed.",
+    "description": "Use only when you need the words every Trial measures whole, with each word's state (Active or Dormant), why it was added, the Active and Dormant counts, the word limit and the headroom under it; and with --objects the grammar objects each word's last analyses used; otherwise read the Default Selection with selection show. Add --history to see who added, set aside, restored or removed a word, when and why. A project with no Regression Selection says so, and no word is assumed.",
     "source": "Authored from the typed command contract and sillsdev/motif#830."
   },
   "selection set-default": {

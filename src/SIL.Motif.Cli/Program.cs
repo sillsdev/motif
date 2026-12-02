@@ -3426,13 +3426,13 @@ try
             if (positionals is ["regression", "show"])
             {
                 if (!flags.TryGetValue("project", out var regressionProject) || regressionProject == "true" ||
-                    flags.Keys.Any(flag => flag is not ("project" or "state" or "history" or "json" or "autonomous")) ||
+                    flags.Keys.Any(flag => flag is not ("project" or "state" or "history" or "objects" or "json" or "autonomous")) ||
                     flags.TryGetValue("state", out var regressionStateCheck) && regressionStateCheck == "true")
                     return Usage(UsageLineFor("selection regression show"), asJson);
                 var historyWord = flags.GetValueOrDefault("history");
                 result = RenderCommand(SelectionCommands.ReadRegression(new ReadRegressionSelectionRequest(
                     regressionProject, flags.GetValueOrDefault("state"), flags.ContainsKey("history"),
-                    historyWord is null or "true" ? null : historyWord)));
+                    historyWord is null or "true" ? null : historyWord, flags.ContainsKey("objects"))));
                 break;
             }
             if (positionals.Count != 1 || !flags.TryGetValue("project", out var selectionProject))

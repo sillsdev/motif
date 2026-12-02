@@ -27,7 +27,7 @@ public sealed class ArchivePolicyTests
     }
 
     [Fact]
-    public void AnAppliedProposalArchivesImmediatelyAndIsFinalWithItsAppliedIndex()
+    public void AnAppliedProposalArchivesImmediatelyAndIsFinal()
     {
         var root = Path.Combine(Path.GetTempPath(), "motif-archive-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -42,23 +42,8 @@ public sealed class ArchivePolicyTests
             repository.SaveRevision(new ProposalRevisionRecord(id, "sha256:archive",
                 "{\"proposalId\":\"" + id.Value + "\"}", "applied", null, null, null));
             Assert.Equal("2026-08-23T12:00:00.0000000+00:00", repository.Get(id).ArchivedUtc);
-            using (var connection = database.OpenConnection())
-            using (var command = connection.CreateCommand())
-            {
-                command.CommandText = "INSERT INTO AppliedIndex (ProposalId, IntentDigest, AppliedUtc) " +
-                    "VALUES ($id, $digest, $utc);";
-                command.Parameters.AddWithValue("$id", id.Value);
-                command.Parameters.AddWithValue("$digest", "sha256:archive");
-                command.Parameters.AddWithValue("$utc", "2026-08-23T12:00:00Z");
-                command.ExecuteNonQuery();
-            }
             Assert.Throws<InvalidOperationException>(() => repository.DeleteArchived(id));
             Assert.Equal("applied", repository.Get(id).Status);
-            using var reopened = database.OpenConnection();
-            using var count = reopened.CreateCommand();
-            count.CommandText = "SELECT COUNT(*) FROM AppliedIndex WHERE ProposalId = $id;";
-            count.Parameters.AddWithValue("$id", id.Value);
-            Assert.Equal(1L, count.ExecuteScalar());
         }
         finally
         {
