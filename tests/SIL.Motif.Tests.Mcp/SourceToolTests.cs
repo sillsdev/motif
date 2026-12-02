@@ -76,7 +76,7 @@ public sealed class SourceToolTests(PristineProjectFixture pristine) : IDisposab
                 !name.Contains("validated", StringComparison.Ordinal)).ToArray());
         Assert.All(ProposalCommands.ComposerDescriptors.Where(composer => SourceAiGuard.IsSourceVerb(composer.Verb)), composer =>
         {
-            Assert.True(composer.InCompose && composer.InBatch);
+            Assert.True(composer.InSteps);
             Assert.Equal(SIL.Motif.Commands.Catalog.AgentClass.Draft, composer.Agent);
         });
         Assert.Equal(5, ProposalCommands.ComposerDescriptors.Count(composer => SourceAiGuard.IsSourceVerb(composer.Verb)));

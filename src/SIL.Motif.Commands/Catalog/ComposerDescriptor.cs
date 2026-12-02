@@ -20,8 +20,7 @@ public sealed class ComposerDescriptor
         Surface = exposure.Surface;
         Agent = exposure.Agent;
         AgentTool = exposure.AgentTool;
-        InBatch = exposure.InBatch && exposure.AgentTool;
-        InCompose = exposure.InCompose && exposure.AgentTool;
+        InSteps = CommandSurfacePolicy.IsAgentEligible(exposure.Surface, exposure.Agent);
         HandWrittenTool = exposure.HandWrittenTool;
         CliRoute = exposure.CliRoute;
         ToolName = exposure.ToolName ?? ToolNameFor(Verb);
@@ -38,14 +37,14 @@ public sealed class ComposerDescriptor
     /// <summary>What an AI agent may do with the composer.</summary>
     public AgentClass Agent { get; }
 
-    /// <summary>Whether AI agents are offered the composer; false keeps it CLI-first.</summary>
+    /// <summary>Whether the composer has an AI tool of its own; false keeps it step-only.</summary>
     public bool AgentTool { get; }
 
-    /// <summary>Whether a batch may name the composer's verb.</summary>
-    public bool InBatch { get; }
-
-    /// <summary>Whether a step of the compose tool may name the composer's verb.</summary>
-    public bool InCompose { get; }
+    /// <summary>
+    /// Whether a step of the MCP compose tool, and an entry of its batch, may name the composer's verb: every composer
+    /// an agent may use, as the CLI's compose-batch file accepts every composer.
+    /// </summary>
+    public bool InSteps { get; }
 
     /// <summary>Whether the verb is also a typed CLI command; false when another CLI command stages the composer.</summary>
     public bool CliVerb => CliRoute is null;

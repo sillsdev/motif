@@ -83,46 +83,6 @@ public sealed class ToolSurfaceTests
             tool.ArgumentNames.Order(StringComparer.Ordinal));
     }
 
-    private static readonly string[] BatchlessComposers =
-        ["retire-allomorph", "retire-redundant-zero-affix", "compose-add-vernacular-writing-system",
-            "compose-set-default-vernacular", "compose-transduce-forms", "compose-rewrite-environments"];
-
-    private static string[] AgentEligibleComposerVerbs() => CommandCatalog.All
-        .Where(command => SIL.Motif.Commands.ProposalCommands.ComposerVerbs.Contains(command.Name))
-        .Where(command => command.IsAgentTool)
-        .Select(command => command.Name)
-        .Order(StringComparer.Ordinal)
-        .ToArray();
-
-    private static string[] OfferedVerbs(string tool, string property) =>
-        AgentTools.All.Single(candidate => candidate.Name == tool).InputSchema["properties"]![property]!["items"]!["oneOf"]!
-            .AsArray().Select(branch => branch!["properties"]!["verb"]!["enum"]![0]!.GetValue<string>())
-            .Order(StringComparer.Ordinal).ToArray();
-
-    [Fact]
-    public void TheMcpBatchOffersEveryComposerVerbTheCatalogOffersToAgentsExceptTwoNamedOnes()
-    {
-        // The retiring batch keeps its published set; motif_compose offers the two it leaves out.
-        foreach (var verb in BatchlessComposers)
-        {
-            Assert.Contains(verb, SIL.Motif.Commands.ProposalCommands.ComposerVerbs);
-            Assert.True(CommandCatalog.All.Single(command => command.Name == verb).IsAgentTool,
-                $"'{verb}' is excluded from the batch but is not an agent tool, so the exclusion is vacuous.");
-        }
-        var expected = AgentEligibleComposerVerbs().Except(BatchlessComposers).ToArray();
-
-        Assert.Equal(expected, OfferedVerbs("motif_compose_batch", "intents"));
-    }
-
-    [Fact]
-    public void TheMcpComposeToolOffersEveryComposerVerbTheCatalogOffersToAgents()
-    {
-        var expected = AgentEligibleComposerVerbs();
-
-        Assert.Equal(expected, OfferedVerbs("motif_compose", "steps"));
-        Assert.All(BatchlessComposers, verb => Assert.Contains(verb, expected));
-    }
-
     [Theory]
     [InlineData("retire-allomorph", "format")]
     [InlineData("retire-redundant-zero-affix", "retirement")]
@@ -396,100 +356,7 @@ public sealed class ToolSurfaceTests
         Assert.DoesNotContain("intentsJson", batch.Tool.ArgumentNames);
         var branches = intents["items"]!["oneOf"]!.AsArray();
         var verbs = branches.Select(branch => branch!["properties"]!["verb"]!["enum"]![0]!.GetValue<string>()).ToArray();
-        Assert.Equal(86, verbs.Length);
-        Assert.Equal(new[]
-        {
-            "compose-author-lexeme-form",
-            "compose-delete-empty-sense",
-            "compose-add-sense",
-            "compose-set-sense-msa",
-            "compose-link-variant",
-            "compose-strip-variant-senses",
-            "compose-author-variant-entry",
-            "compose-make-variant-of",
-            "compose-make-variants-of",
-            "compose-merge-lexical-entries",
-            "compose-author-adhoc-prohibition",
-            "compose-author-compound-rule",
-            "compose-edit-adhoc-prohibition-references",
-            "compose-delete-adhoc-prohibition",
-            "compose-delete-affix-process",
-            "compose-edit-morph-type",
-            "compose-change-affix-kind",
-            "compose-edit-clitic-attachment",
-            "compose-author-feature-structure",
-            "compose-author-feature-value",
-            "compose-author-allomorph-required-features",
-            "compose-author-phonological-feature",
-            "compose-add-phonological-feature-value",
-            "compose-add-source",
-            "compose-set-source-context",
-            "compose-set-source-name",
-            "compose-set-source-status",
-            "compose-set-source-versification",
-            "compose-set-occurrence-approval",
-            "compose-edit-phoneme-features",
-            "compose-edit-natural-class-features",
-            "compose-remove-feature-value",
-            "compose-author-phoneme",
-            "compose-edit-phoneme",
-            "compose-merge-phoneme",
-            "compose-retire-phoneme",
-            "compose-split-phoneme",
-            "compose-edit-compound-rule",
-            "compose-set-no-default-compounding",
-            "compose-set-affix-max-apps",
-            "compose-set-not-on-clitics",
-            "compose-set-character-class",
-            "compose-author-circumfix",
-            "compose-add-morphosyntax-analysis",
-            "compose-set-entry-do-not-parse",
-            "compose-set-entry-attribution",
-            "compose-set-project-attribution",
-            "compose-rewrite-lexeme-form",
-            "compose-edit-allomorph-form",
-            "compose-edit-citation-form",
-            "compose-edit-definition",
-            "compose-edit-gloss",
-            "compose-edit-lexical-note",
-            "compose-author-natural-class",
-            "compose-edit-natural-class",
-            "compose-relink-natural-class",
-            "compose-author-environment",
-            "compose-author-phonological-rule",
-            "compose-author-metathesis-rule",
-            "compose-author-part-of-speech",
-            "compose-author-inflection-feature",
-            "compose-author-inflection-class",
-            "compose-author-stem-name",
-            "compose-author-stem-name-paradigm",
-            "compose-author-lexical-entry",
-            "compose-author-alternate-form",
-            "compose-author-affix-process",
-            "compose-author-affix-process-allomorph",
-            "compose-author-affix-slot",
-            "compose-author-affix-template",
-            "compose-edit-adhoc-prohibition",
-            "compose-edit-affix-slot",
-            "compose-edit-affix-template",
-            "compose-edit-inflectional-affix",
-            "compose-edit-derivational-affix-restriction",
-            "compose-author-exception-feature",
-            "compose-edit-exception-features",
-            "compose-edit-phonological-rule-features",
-            "compose-edit-phonological-rule",
-            "compose-order-phonological-rules",
-            "compose-set-phonological-rule-disabled",
-            "compose-delete-phonological-rule",
-            "compose-edit-allomorph-condition",
-            "order-allomorphs",
-            "compose-author-text",
-            "compose-edit-analysis-decision",
-        }.Order(StringComparer.Ordinal), verbs.Order(StringComparer.Ordinal));
-        Assert.DoesNotContain("retire-allomorph", verbs);
-        Assert.DoesNotContain("retire-redundant-zero-affix", verbs);
-        Assert.DoesNotContain("compose-retire-allomorph", verbs);
-        Assert.DoesNotContain("compose-retire-redundant-zero-affix", verbs);
+        Assert.Equal(SIL.Motif.Commands.ProposalCommands.ComposerVerbs.Order(StringComparer.Ordinal), verbs.Order(StringComparer.Ordinal));
         Assert.DoesNotContain("unknown-nonallowlisted-verb", verbs);
         Assert.DoesNotContain("parsimony dispose", verbs);
         Assert.DoesNotContain("parsimony revise", verbs);

@@ -65,20 +65,15 @@ public sealed class ComposeToolTests
     }
 
     [Fact]
-    public void ItsStepVerbsAreEveryComposerAnAgentIsOfferedAndMotifComposeBatchOffersThoseButThreeNamedOnes()
+    public void ItsStepVerbsAreEveryComposerAnAgentMayUseAndMotifComposeBatchOffersTheSameList()
     {
         var batch = AgentTools.All.Single(tool => tool.Name == "motif_compose_batch");
         var offeredBySteps = Verbs(Tool, "steps");
         var offeredByBatch = Verbs(batch, "intents");
-        var cliFirst = ProposalCommands.ComposerDescriptors.Where(composer => !composer.IsAgentTool)
-            .Select(composer => composer.Verb).ToHashSet(StringComparer.Ordinal);
-        var registry = ProposalCommands.ComposerVerbs.Where(verb => !cliFirst.Contains(verb))
-            .Order(StringComparer.Ordinal).ToArray();
+        var registry = ProposalCommands.ComposerVerbs.Order(StringComparer.Ordinal).ToArray();
 
         Assert.Equal(registry, offeredBySteps);
-        string[] batchless = ["retire-allomorph", "retire-redundant-zero-affix", "compose-add-vernacular-writing-system",
-            "compose-set-default-vernacular", "compose-transduce-forms", "compose-rewrite-environments"];
-        Assert.Equal(registry.Except(batchless), offeredByBatch);
+        Assert.Equal(registry, offeredByBatch);
         var step = Tool.InputSchema["properties"]!["steps"]!["items"]!["oneOf"]![0]!["properties"]!.AsObject();
         Assert.Equal(["as", "cite", "intent", "verb"], step.Select(pair => pair.Key).Order(StringComparer.Ordinal));
     }
