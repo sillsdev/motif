@@ -141,7 +141,7 @@ public static partial class ProposalCommands
         return advisories;
     }
 
-    // A restricted member that no stem of its category satisfies is a rule that cannot match; read from the scratch.
+    // A restricted member that no stem of its category satisfies cannot match; read from the scratch.
     private static IEnumerable<ComposeAdvisory> CompoundFeatureAdvisories(LcmCache cache, IReadOnlyList<ComposeStep> steps,
         IReadOnlyList<(JsonElement Input, OperationEnvelope[] Added)> results)
     {
