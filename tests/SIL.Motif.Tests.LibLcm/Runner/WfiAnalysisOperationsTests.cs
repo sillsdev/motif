@@ -413,6 +413,29 @@ public sealed class WfiAnalysisOperationsTests : IDisposable
         Assert.Equal(DigestOf(first), DigestOf(second));
     }
 
+    [Fact]
+    public void AReadingReaddedAfterItsAnalysisWasEditedAwayGetsASaltedIdAndApplies()
+    {
+        var source = _cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(_seed.FirstEntryId);
+        var reading = new ParseAnalysis([new ParseMorph(source.LexemeFormOA!.Guid.ToString("D"),
+            source.MorphoSyntaxAnalysesOC.First().Guid.ToString("D"), null, null)]);
+        var intent = new AnalysisChangeIntent("add-candidate", CanonicalId.FromGuid(_wordform.Guid), reading, null, "change-1");
+
+        var first = AnalysisChangeComposer.Build(_cache, intent);
+        Assert.Equal(first[0].EntityId, AnalysisChangeComposer.Build(_cache, intent)[0].EntityId);
+        var proposal = new Proposal(new Dictionary<string, string> { ["analysis"] = "1.0" }, CanonicalId.Mint(), null, first);
+        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "tester");
+        var created = _wordform.AnalysesOC.Single(item => item.Guid == first[0].EntityId!.Value.ToGuid());
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () => created.MorphBundlesOS.Clear());
+
+        var again = AnalysisChangeComposer.Build(_cache, intent);
+        Assert.NotEqual(first[0].EntityId, again[0].EntityId);
+        Assert.Equal(again[0].EntityId, AnalysisChangeComposer.Build(_cache, intent)[0].EntityId);
+        var second = new Proposal(new Dictionary<string, string> { ["analysis"] = "1.0" }, CanonicalId.Mint(), null, again);
+        ProposalApplier.Apply(_cache, second, ScratchDryRun.Of(_cache, second).Anchor, "tester");
+        Assert.Contains(_wordform.AnalysesOC, item => item.Guid == again[0].EntityId!.Value.ToGuid());
+    }
+
     private static string DigestOf(IReadOnlyList<OperationEnvelope> operations) =>
         ContractIntentDigest.Compute(new Proposal(new Dictionary<string, string> { ["analysis"] = "1.0" },
             CanonicalId.FromGuid(Guid.Empty), null, operations));

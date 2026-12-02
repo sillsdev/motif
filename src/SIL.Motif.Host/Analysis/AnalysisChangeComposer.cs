@@ -123,7 +123,7 @@ public static class AnalysisChangeComposer
                     Resolve<ILexEntryInflType>(cache, FromGuid(infl));
             }
             creationId = DerivedId(intent, "creation-operation", intent.WordformId);
-            analysisId = DerivedId(intent, "analysis", intent.WordformId);
+            analysisId = FreshAnalysisId(cache, intent);
             operations.Add(new OperationEnvelope(creationId.Value, WfiAnalysisOperationKinds.CreateAnalysis,
                 entityId: analysisId, target: intent.WordformId, after: MorphPayload(reading!),
                 dependsOn: prerequisites, extensions: ChangeExtension(intent.ChangeId)));
@@ -165,6 +165,15 @@ public static class AnalysisChangeComposer
                 intent.Kind, wordform = intent.WordformId.Value, stored = intent.StoredAnalysisId?.Value,
                 intent.ChangeId, morphs = intent.Reading is null ? null : MorphPayload(intent.Reading).GetRawText(),
             }), subject.Value);
+
+    // The derived id, salted while the project already holds that object.
+    private static CanonicalId FreshAnalysisId(LcmCache cache, AnalysisChangeIntent intent)
+    {
+        var id = DerivedId(intent, "analysis", intent.WordformId);
+        for (var salt = 1; cache.ServiceLocator.GetInstance<ICmObjectRepository>().TryGetObject(id.ToGuid(), out _); salt++)
+            id = DerivedId(intent, "analysis#" + salt, intent.WordformId);
+        return id;
+    }
 
     private static OperationEnvelope OpinionOperation(AnalysisChangeIntent intent, IWfiAnalysis analysis, bool approves) =>
         new(DerivedId(intent, approves ? "remove-approval-operation" : "remove-disapproval-operation",

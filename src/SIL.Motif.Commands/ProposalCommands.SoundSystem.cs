@@ -19,7 +19,6 @@ using SIL.Motif.Contract.Parsimony;
 using SIL.Motif.Contract.Retirement;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Projection.Retirement;
-using SIL.Motif.Runner.AppliedLog;
 using SIL.Motif.Runner.Composers;
 using SIL.Motif.Commands.Composers;
 using SIL.Motif.Runner.Operations;
@@ -549,8 +548,6 @@ public static partial class ProposalCommands
                         .ApplyAndCaptureEffect(cache, operation, new List<CanonicalId>());
                 }
                 retained = retained.Where(operation => !replacedSet.Contains(operation.OperationId.Value)).ToArray();
-                var appliedHistory = string.Join(",", ProjectAppliedLog.ReadAll(cache)
-                    .Select(entry => entry.IntentDigest).Order(StringComparer.Ordinal));
                 var staged = new StagedDependencyIndex(retained);
                 // A replaced edit leaves before its replacement arrives, so it cannot conflict with it.
                 var validated = new List<OperationEnvelope>(retained);
@@ -602,11 +599,15 @@ public static partial class ProposalCommands
                             throw new InvalidOperationException(step.Definition!.Replaces!.DuplicateMessage);
                         JsonElement input;
                         IReadOnlyList<OperationEnvelope> operations;
-                        // Authored steps mint ids from input, place, Draft and applied history; closures stay random.
+                        // Authored steps mint ids from verb, input and place; a taken id is re-derived with a salt.
+                        var projectObjects = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
+                        var draftIds = validated.SelectMany(operation => operation.EntityId is { } entity
+                            ? new[] { operation.OperationId.Value, entity.Value } : new[] { operation.OperationId.Value })
+                            .ToHashSet(StringComparer.Ordinal);
                         using (step.Authored is { } scopedInput ? DerivedIdScope.Begin(string.Join("\n", step.Verb,
-                                   CanonicalOrRaw(scopedInput),
-                                   index.ToString(CultureInfo.InvariantCulture), appliedHistory,
-                                   string.Join(",", retained.Select(operation => operation.OperationId.Value)))) : null)
+                                   CanonicalOrRaw(scopedInput), index.ToString(CultureInfo.InvariantCulture)),
+                                   id => draftIds.Contains(id.Value) ||
+                                         projectObjects.TryGetObject(id.ToGuid(), out ICmObject? _taken)) : null)
                         {
                             if (step.Definition is { } definition && normalized is { } authoredInput)
                             {

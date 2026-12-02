@@ -161,6 +161,41 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void AnUnrelatedApplyOnTheLiveCopyBetweenTheScratchAndLiveComposeLeavesTheIdsTheSame()
+    {
+        var category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value;
+        var (scratch, _) = Prepare();
+        var (live, _) = Prepare();
+        string vernacular, ws;
+        using (var cache = new FwDataProjectLoader().LoadScratchCache(live))
+        {
+            vernacular = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
+            ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
+        }
+        object Entry(string form) => new { form, formWs = vernacular, morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value,
+            gloss = "eat", analysisWs = ws, msa = new { kind = "stem", category } };
+
+        Assert.True(ProposalCommands.New(new(scratch, Version, "mine", "Synthetic")).Succeeded);
+        Assert.True(Compose(scratch, "mine", "compose-author-lexical-entry", Entry("kaun")).Succeeded);
+
+        Assert.True(ProposalCommands.New(new(live, Version, "other", "Synthetic")).Succeeded);
+        Assert.True(Compose(live, "other", "compose-author-lexical-entry", Entry("zzzz")).Succeeded);
+        var other = LoadProposal(live, "other");
+        using (var cache = new FwDataProjectLoader().LoadScratchCache(live))
+        {
+            using (var dryScratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCache(live), "other"))
+                ProposalApplier.Apply(cache, other, ProposalDryRunner.Run(dryScratch, other).Anchor, "tester");
+            new FwDataProjectLoader().Save(cache);
+        }
+        Assert.True(ProposalCommands.New(new(live, Version, "mine", "Synthetic")).Succeeded);
+        Assert.True(Compose(live, "mine", "compose-author-lexical-entry", Entry("kaun")).Succeeded);
+
+        Assert.Equal(string.Join(",", Envelopes(scratch, "mine").Select(Describe)),
+            string.Join(",", Envelopes(live, "mine").Select(Describe)));
+        Assert.Equal(IntentDigest.Compute(LoadProposal(scratch, "mine")), IntentDigest.Compute(LoadProposal(live, "mine")));
+    }
+
+    [Fact]
     public void ADifferentTextOrTitleGetsDifferentIdentitiesSoTwoTextsMayShareATitle()
     {
         var (path, ws) = Prepare();

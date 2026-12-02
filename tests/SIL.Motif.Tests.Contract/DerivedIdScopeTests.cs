@@ -22,11 +22,29 @@ public sealed class DerivedIdScopeTests
     public void AfterDisposeMintingIsRandomAgain()
     {
         var inside = Mints("k", 2);
-        var after = new[] { CanonicalId.Mint().Value, CanonicalId.Mint().Value };
+        var after = Enumerable.Range(0, 4).Select(_ => CanonicalId.Mint().Value).ToArray();
 
-        Assert.NotEqual(after[0], after[1]);
+        Assert.Equal(4, after.Distinct().Count());
         Assert.Empty(after.Intersect(inside));
-        Assert.NotEqual(Mints("k", 1)[0], CanonicalId.Mint().Value);
+        var derivedNext = Enumerable.Range(0, 6).Select(position => DerivedId.Derive("scoped-mint", "k",
+            position.ToString(System.Globalization.CultureInfo.InvariantCulture)).Value).ToHashSet();
+        Assert.Empty(after.Intersect(derivedNext));
+    }
+
+    [Fact]
+    public void ATakenIdIsRederivedWithASaltAndTheSameWayEveryTime()
+    {
+        string[] Salted()
+        {
+            var taken = Mints("k", 1)[0];
+            using (DerivedIdScope.Begin("k", id => id.Value == taken))
+                return [taken, CanonicalId.Mint().Value, CanonicalId.Mint().Value];
+        }
+
+        var first = Salted();
+        Assert.Equal(first, Salted());
+        Assert.NotEqual(first[0], first[1]);
+        Assert.Equal(3, first.Distinct().Count());
     }
 
     [Fact]
