@@ -6,7 +6,7 @@ Waits for a Trial job and reads its state. When the job completes, `motif trial 
 | --- | --- | --- |
 | `green` | No unexpected loss, blocking incomplete evidence or review hold remains; every declared required case was measured. | 0 |
 | `loss` | A measured word went from analysed to no analysis, or lost a confirmed reading, and the word was not listed as an expected loss. A loss wins over `unmeasured`. | 6 |
-| `unmeasured` | The Trial measured no words, left required cases unmeasured, was interrupted, did not finish (for example the parser was killed), or stopped a word by budget or timeout that had an analysis before the change. A new second reading held for review, or a declared gain/Parsimony hold, also prevents green. | 2 |
+| `unmeasured` | The Trial measured no words, left required cases unmeasured, was interrupted, did not finish (for example the parser was killed), or stopped a word by budget or timeout that had an analysis before the change. A new second reading held for review (including a word that retires a Reading, keeps one and gains more), or a declared gain/Parsimony hold, also prevents green. | 2 |
 
 A word that was stopped but had no analysis before the change does not change the gate. The gate names stopped words that had a Baseline analysis under `stoppedWords`, expected losses under `expectedLosses` and unlisted losses under `unexpectedLosses`. The report also keeps every stopped word in `report.stoppedWords`, including words with no Baseline analysis: each names its before or after side, reason codes and specific parser explanation. For `invalid-evidence`, the explanation identifies the invalid shape or morphology evidence. These diagnostics remain available when the optional detail index is not retained.
 

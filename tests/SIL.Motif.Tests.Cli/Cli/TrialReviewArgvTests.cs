@@ -1252,6 +1252,97 @@ public sealed class TrialReviewArgvTests
         finally { Directory.Delete(seed.Root, recursive: true); }
     }
 
+    // The gold word retires one signed Reading (Third, or the approved Form) and gains two.
+    private static (string Project, string Proposal, string Job, string Root) SeedRetireAndGain(bool signed, string[]? waiver,
+        bool retireApprovedForm = false, bool approveForm = false)
+    {
+        const string word = "word";
+        var first = AnalysedAs(word, Form, signed);
+        ParseAnalysis Other(string form) => AnalysedAs(word, form, signed).Analyses[0];
+        var before = new[] { first.Analyses[0], Other(ThirdForm) };
+        var after = retireApprovedForm ? new[] { Other(ThirdForm), Other(OtherForm), Other(FourthForm) }
+            : new[] { first.Analyses[0], Other(OtherForm), Other(FourthForm) };
+        return SeedTrial(_ => ([new("case-" + word, word, "analysed", first with { Analyses = before })],
+            [new("case-" + word, word, "analysed", first with { Analyses = after })]),
+            [word], approveForm ? [Approved(Form)] : null, declaredGate: true, expectedGoldDoubled: waiver);
+    }
+
+    [Fact]
+    public void AGoldWordThatRetiresAndGainsWithEveryReadingExactIsHeldNotUnmeasuredForIdentity()
+    {
+        var seed = SeedRetireAndGain(signed: true, waiver: null);
+        try
+        {
+            var read = TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job);
+            Assert.True(read.Succeeded, read.Refusal?.Message);
+            var result = Assert.IsType<AvailableTrialResult>(read.Value);
+            Assert.Equal(["word"], result.Report.HeldWords);
+            Assert.DoesNotContain(result.Report.Limitations, item => item.Code == TrialGateEvaluation.HoldIdentityUnavailable);
+            Assert.Equal(TrialGateState.Unmeasured, result.Gate!.State);
+            Assert.Contains("--expect-gold-doubled", result.Gate.Reason);
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    [Fact]
+    public void ADeclaredGoldDoubledWaiverClearsAnAllExactRetireAndGainWord()
+    {
+        var waiver = new[] { "word\tthe derivation retires a stem and adds readings on purpose" };
+        var seed = SeedRetireAndGain(signed: true, waiver);
+        try
+        {
+            var read = TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job);
+            Assert.True(read.Succeeded, read.Refusal?.Message);
+            var result = Assert.IsType<AvailableTrialResult>(read.Value);
+            Assert.Equal(TrialGateState.Green, result.Gate!.State);
+            Assert.Empty(result.Report.HeldWords!);
+            Assert.Equal(waiver, result.Report.HeldWaivedWords);
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ARetiredNonGoldReadingIsHeldAndWaivableButARetiredGoldReadingIsALossEvenWhenWaived(bool retireApprovedForm)
+    {
+        var waiver = new[] { "word\tdeclared on purpose" };
+        var seed = SeedRetireAndGain(signed: true, waiver, retireApprovedForm, approveForm: true);
+        try
+        {
+            var read = TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job);
+            Assert.True(read.Succeeded, read.Refusal?.Message);
+            var result = Assert.IsType<AvailableTrialResult>(read.Value);
+            if (retireApprovedForm)
+            {
+                Assert.Equal(TrialGateState.Loss, result.Gate!.State);
+                Assert.Contains("word", result.Report.Losses!.Words);
+            }
+            else
+            {
+                Assert.Equal(TrialGateState.Green, result.Gate!.State);
+                Assert.Equal(waiver, result.Report.HeldWaivedWords);
+            }
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    [Fact]
+    public void ARetireAndGainGoldWordWithAnUnsignedReadingStillReportsIdentityUnavailable()
+    {
+        var seed = SeedRetireAndGain(signed: false, waiver: null);
+        try
+        {
+            var read = TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job);
+            Assert.True(read.Succeeded, read.Refusal?.Message);
+            var result = Assert.IsType<AvailableTrialResult>(read.Value);
+            Assert.Empty(result.Report.HeldWords!);
+            Assert.Contains(result.Report.Limitations, item => item.Code == TrialGateEvaluation.HoldIdentityUnavailable);
+            Assert.Equal(TrialGateState.Unmeasured, result.Gate!.State);
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
     [Fact]
     public void AnUnreadableQueuedGoldDoubledWaiverRefusesThePublishedReport()
     {
@@ -1526,6 +1617,8 @@ public sealed class TrialReviewArgvTests
         "actor", "revision", true, false, true, []);
 
     private const string OtherForm = "22222222-2222-2222-2222-222222222222";
+    private const string ThirdForm = "44444444-4444-4444-4444-444444444444";
+    private const string FourthForm = "55555555-5555-5555-5555-555555555555";
 
     [Fact]
     public void ALostConfirmedReadingIsALossEvenWhenTheWordKeepsAnAnalysis()

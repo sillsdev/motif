@@ -95,7 +95,12 @@ internal sealed class TrialGateEvidence
         if (keepsAll && CompetingParse.Gains(mostBefore, unapprovedAfter) && exactAfter.Length > exactBefore.Length)
             _held.Add(item.Word);
         else if (before.Length > 0 && morePossible && CompetingParse.Gains(unapprovedBefore, mostAfter))
-            HoldIdentityUnavailable = true;
+        {
+            // Held only when a Baseline Reading is kept and every Reading is signed; an unsigned one leaves it undecided.
+            var keepsOne = exactBefore.Any(old => exactAfter.Any(now => now.IdentityDigest == old.IdentityDigest));
+            if (keepsOne && novelUnsignedBefore.Length == 0 && novelUnsignedAfter.Length == 0) _held.Add(item.Word);
+            else HoldIdentityUnavailable = true;
+        }
     }
 
     private static ReadingRow[] DistinctMorphology(IEnumerable<ReadingRow> readings)

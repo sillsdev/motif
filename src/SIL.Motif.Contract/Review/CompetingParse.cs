@@ -1,9 +1,10 @@
 namespace SIL.Motif.Contract.Review;
 
 /// <summary>
-/// The one definition of a new competing parse: an approved word whose after-state has more unapproved Reading identities
-/// than its before-state. The App's difference view, the Trial Reading delta, the Trial gate
-/// verdict and the held words of a Trial report all judge with it.
+/// The definition of a new competing parse: an approved word whose after-state has more unapproved Reading identities
+/// than its before-state. The App's difference view, the Trial Reading delta and the Trial gate verdict judge with it.
+/// The held words of a Trial report also hold a word that retires a Reading but keeps at least one Baseline Reading,
+/// gains more Readings and has an exact identity on every Reading; the delta judges that word as a partial loss.
 /// </summary>
 public static class CompetingParse
 {
@@ -24,8 +25,8 @@ public static class CompetingParse
     /// <summary>
     /// Whether an approved (gold) word of a Reading delta is doubled: it parsed before, keeps every Reading it had and has
     /// more after, as the lane gate counts it. A delta holds no approvals, so the Baseline Readings are the approved
-    /// reference and every Reading gained is unapproved. A swap, or a word that retires any Reading, is not doubled: partial
-    /// loss judges it. A word that parsed nothing before has gained its first parse, which is never a competing parse.
+    /// reference and every Reading gained is unapproved. A swap, or a word that retires any Reading, is not doubled here: partial
+    /// loss judges it (the Trial report's hold is wider; see the type remarks). A word that parsed nothing before has gained its first parse, which is never a competing parse.
     /// </summary>
     /// <param name="form">The word's delta.</param>
     public static bool Gains(ReadingDeltaForm form)

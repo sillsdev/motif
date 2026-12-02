@@ -290,7 +290,13 @@ public sealed class ReviewReportRepositoryTests : IDisposable
         var id = await small.PublishAsync(Publication("huge") with { EstimatedDetailBytes = 5_000 }, Cases(Case("a")), CancellationToken.None);
         var stored = small.ReadManifest(id)!;
         Assert.True(stored.DetailAvailable);
-        Assert.Contains(stored.Summary.Limitations, item => item.Code == ReviewReportRetention.OverBudgetCode);
+        var limitation = Assert.Single(stored.Summary.Limitations, item => item.Code == ReviewReportRetention.OverBudgetCode);
+        Assert.Contains("5000 bytes", limitation.Text);
+        Assert.Contains("100 bytes", limitation.Text);
+        Assert.Contains("older reports' detail is still held", limitation.Text);
+        Assert.DoesNotContain("was released", limitation.Text);
+        Assert.Contains("Trial result itself is complete", limitation.Text);
+        Assert.DoesNotContain("unmeasured", limitation.Text);
     }
 
     [Fact]
