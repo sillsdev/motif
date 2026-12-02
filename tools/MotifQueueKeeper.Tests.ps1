@@ -122,4 +122,12 @@ $manual = [pscustomobject]@{ __typename = 'RemovedFromMergeQueueEvent'; reason =
 Assert-True (-not (Test-RequeueableEvictionReason -Reason (Get-LatestEviction -Events @($manual)).reason)) 'A manual dequeue must never be requeued.'
 Assert-True (Test-RequeueableEvictionReason -Reason 'merge_conflict') 'merge_conflict must be requeueable.'
 
+# githubstatus.com: only a non-operational Actions component is an outage.
+$down = '{"components":[{"name":"Git Operations","status":"operational"},{"name":"Actions","status":"partial_outage"}]}'
+$up = '{"components":[{"name":"Actions","status":"operational"}]}'
+Assert-True ((Get-ActionsOutage -StatusJson $down) -eq 'partial_outage') 'A partial outage of Actions must be reported.'
+Assert-True ($null -eq (Get-ActionsOutage -StatusJson $up)) 'An operational Actions component is not an outage.'
+Assert-True ($null -eq (Get-ActionsOutage -StatusJson '{"components":[{"name":"Issues","status":"major_outage"}]}')) 'Another component is not an Actions outage.'
+Assert-True ($null -eq (Get-ActionsOutage -StatusJson 'not json')) 'An unreadable payload must not be reported as an outage.'
+
 Write-Host 'MotifQueueKeeper tests passed'

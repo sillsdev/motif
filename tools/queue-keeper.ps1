@@ -46,6 +46,16 @@ Log "## Queue keeper$(if ($DryRun) { ' (dry run)' })"
 Log ''
 
 try {
+    # A stall during a GitHub Actions outage is the outage, not a dead queue group.
+    Log '### GitHub Actions status'
+    try {
+        $statusJson = (Invoke-RestMethod -Uri 'https://www.githubstatus.com/api/v2/components.json' -TimeoutSec 20 | ConvertTo-Json -Depth 8)
+        $outage = Get-ActionsOutage -StatusJson $statusJson
+        if ($outage) { Log "- **GitHub Actions is $outage** (githubstatus.com); a stalled queue or slow runs are likely that outage." }
+        else { Log '- operational' }
+    } catch { Log "- githubstatus.com unreachable: $($_.Exception.Message)" }
+    Log ''
+
     # Queue state and open PRs with their queue timeline.
     $q = Invoke-Graphql @'
 query($o:String!,$n:String!){repository(owner:$o,name:$n){

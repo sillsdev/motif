@@ -21,13 +21,9 @@ internal static class ComposerTools
     internal static IReadOnlySet<string> Verbs { get; } =
         ProposalCommands.ComposerDescriptors.Select(composer => composer.Verb).ToHashSet(StringComparer.Ordinal);
 
-    /// <summary>The verbs a batch may name that are declared as typed definitions.</summary>
-    internal static IEnumerable<string> BatchVerbs =>
-        ProposalCommands.ComposerDescriptors.Where(composer => composer.InBatch).Select(composer => composer.Verb);
-
-    /// <summary>The verbs a compose step may name that are declared as typed definitions.</summary>
-    internal static IEnumerable<string> ComposeVerbs =>
-        ProposalCommands.ComposerDescriptors.Where(composer => composer.InCompose).Select(composer => composer.Verb);
+    /// <summary>The typed verbs a compose step or a batch entry may name: the one list both tools offer.</summary>
+    internal static IEnumerable<string> StepVerbs =>
+        ProposalCommands.ComposerDescriptors.Where(composer => composer.InSteps).Select(composer => composer.Verb);
 
     /// <summary>The description a tool for a typed composer shows: its Help title and description, then its command.</summary>
     internal static string Describe(string verb)

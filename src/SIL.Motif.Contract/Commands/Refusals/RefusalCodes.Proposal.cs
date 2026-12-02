@@ -21,6 +21,12 @@ public static partial class RefusalCodes
     public const string ProposalCompareSnapshotChanged = "proposal.compare-snapshot-changed";
     /// <summary>The Proposal was already applied.</summary>
     public const string ProposalAlreadyApplied = "proposal.already-applied";
+    /// <summary>--applied or --composer was combined with a status other than applied.</summary>
+    public const string ProposalAppliedStatusConflict = "proposal.applied-status-conflict";
+    /// <summary>--composer was given but blank.</summary>
+    public const string ProposalComposerBlank = "proposal.composer-blank";
+    /// <summary>--composer names no known composer verb.</summary>
+    public const string ProposalUnknownComposer = "proposal.unknown-composer";
     /// <summary>An applied Proposal and its Receipts cannot be deleted.</summary>
     public const string ProposalAppliedFinal = "proposal.applied-final";
     /// <summary>The Proposal's Assessment results are still pinned, retained or cited, so it is kept with them.</summary>

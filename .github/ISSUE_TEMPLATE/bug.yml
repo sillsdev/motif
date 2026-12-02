@@ -1,0 +1,27 @@
+name: Bug
+description: Something Motif does that it should not, or fails to do
+labels: [bug]
+body:
+  - type: textarea
+    id: lede
+    attributes:
+      label: What happens
+      description: The wrong behaviour in one line, with the command and the output.
+    validations:
+      required: true
+  - type: textarea
+    id: folds-into
+    attributes:
+      label: Replaces or folds into
+      description: >-
+        If the fix adds a verb, flag, code or output field, the existing one it folds into or retires.
+        Otherwise write "none: no new surface".
+    validations:
+      required: true
+  - type: textarea
+    id: next
+    attributes:
+      label: Next
+      description: The fix you propose, or the check that finds the cause.
+    validations:
+      required: true

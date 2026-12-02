@@ -1,0 +1,27 @@
+name: Feature or change
+description: A new or changed verb, flag, tool, output field or other behaviour
+labels: [enhancement]
+body:
+  - type: textarea
+    id: lede
+    attributes:
+      label: Outcome
+      description: The problem or finding in one line, then the change you want. Evidence goes below it.
+    validations:
+      required: true
+  - type: textarea
+    id: folds-into
+    attributes:
+      label: Replaces or folds into
+      description: >-
+        The existing verb, flag, tool or output field this replaces or folds into, and what it retires.
+        If none fits, write "none" and say why. Every PR shows its API surface delta; growth is judged here first.
+    validations:
+      required: true
+  - type: textarea
+    id: next
+    attributes:
+      label: Next
+      description: The first slice and how you will know it works.
+    validations:
+      required: true

@@ -40,8 +40,26 @@ public static class ProposalStandingsCommand
                 FailureReason.InvalidArgument,
                 $"'{request.Status}' is not a Proposal status. Use one of: {string.Join(", ", Statuses)}.",
                 new Dictionary<string, string> { ["status"] = request.Status }));
+        var attributed = request.Applied || request.Composer is not null;
+        if (request.Composer is not null && string.IsNullOrWhiteSpace(request.Composer))
+            return CommandOutcome<ProposalStandings>.Refused(new Refusal(RefusalCodes.ProposalComposerBlank,
+                FailureReason.InvalidArgument,
+                "--composer names the verb that made the changes, such as compose-author-phoneme or import, " +
+                "or unknown for changes no verb recorded. Run `motif proposals --applied --json` to see the verbs applied Proposals name."));
+        if (request.Composer is not null && !ComposerVerbNames.Known.Contains(request.Composer, StringComparer.Ordinal))
+            return CommandOutcome<ProposalStandings>.Refused(new Refusal(RefusalCodes.ProposalUnknownComposer,
+                FailureReason.InvalidArgument,
+                $"'{request.Composer}' is not a composer verb. Use one of: {string.Join(", ", ComposerVerbNames.Known)}.",
+                new Dictionary<string, string> { ["composer"] = request.Composer }));
+        if (attributed && request.Status is not null && request.Status != ManifestStatus.Applied)
+            return CommandOutcome<ProposalStandings>.Refused(new Refusal(RefusalCodes.ProposalAppliedStatusConflict,
+                FailureReason.InvalidArgument,
+                $"--applied and --composer list applied Proposals, so --status '{request.Status}' cannot go with them. " +
+                "Drop --status, or use --status applied.",
+                new Dictionary<string, string> { ["status"] = request.Status }));
         return ProjectStoreCommand.ReadExisting(request.ProjectPath, CommandOutcome<ProposalStandings>.Success(new([], 0)),
-            (database, project) => Read(database, project, request.IncludeSetAside, parserPath, request.Status));
+            (database, project) => Read(database, project, request.IncludeSetAside, parserPath,
+                attributed ? ManifestStatus.Applied : request.Status, attributed, request.Composer));
     }
 
     /// <summary>The statuses a <see cref="ProposalStandingsRequest.Status"/> filter accepts.</summary>
@@ -53,7 +71,8 @@ public static class ProposalStandingsCommand
 
     /// <summary>Reads the standings from an open store.</summary>
     public static CommandOutcome<ProposalStandings> Read(MotifDatabase database, ProjectLocator project,
-        bool includeSetAside, string? parserPath = null, string? status = null)
+        bool includeSetAside, string? parserPath = null, string? status = null, bool attributed = false,
+        string? composer = null)
     {
         ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(project);
@@ -93,12 +112,23 @@ public static class ProposalStandingsCommand
         var firstFinalized = ReadFirstFinalized(database);
         var readProposals = ReadSeenProposals(database);
         var requestLinks = new RequestRepository(database).LinkedProposals();
+        var appliedComposers = attributed ? ProposalAppliedRecord.ReadComposers(database) : null;
         var cards = new List<ProposalCard>();
         foreach (var candidate in candidates)
         {
             var group = GroupOf(candidate);
             if (status is null ? group == ProposalGroup.SetAside && !includeSetAside : !HasStatus(candidate, status)) continue;
             var id = candidate.Record.ProposalId.Value;
+            IReadOnlyList<AppliedComposerView>? made = null;
+            if (appliedComposers is not null)
+            {
+                // A Receipt from before composers were kept names none, so its changes are unknown.
+                var recorded = appliedComposers.GetValueOrDefault(id) ?? [];
+                if (recorded.Count == 0) recorded = [new AppliedComposerView(OperationComposers.Unknown, [], [])];
+                made = composer is null ? recorded
+                    : [.. recorded.Where(item => string.Equals(item.Composer, composer, StringComparison.Ordinal))];
+                if (made.Count == 0) continue;
+            }
             var mine = changedWords[id];
             var alsoChangedBy = mine.Count == 0 ? [] : candidates
                 .Where(other => other.Record.ProposalId.Value != id &&
@@ -124,6 +154,7 @@ public static class ProposalStandingsCommand
                     Question = Metadata(candidate.Proposal, "question"),
                     FirstFinalizedUtc = firstFinalized.GetValueOrDefault(id),
                     RequestId = requestLinks.GetValueOrDefault(id),
+                    AppliedComposers = made,
                 });
         }
 

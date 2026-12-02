@@ -11,10 +11,11 @@ namespace SIL.Motif.Projection;
 /// <summary>Shapes a Runner <see cref="DryRunResult"/> into a <see cref="DryRunProjection"/>.</summary>
 public static class DryRunProjectionBuilder
 {
-    public static DryRunProjection Build(string proposalId, DryRunResult dryRun, Proposal? proposal = null)
+    public static DryRunProjection Build(string proposalId, DryRunResult dryRun, Proposal? proposal = null,
+        System.Func<string, string?>? verbOf = null)
     {
         var effects = proposal is null ? EffectProjectionBuilder.Build(dryRun.ExpectedEffects) :
-            EffectProjectionBuilder.Build(dryRun.ExpectedEffects, proposal);
+            EffectProjectionBuilder.Build(dryRun.ExpectedEffects, proposal, verbOf);
         var projection = new DryRunProjection(proposalId, dryRun.IntentDigest, dryRun.BaselineNote,
             effects, dryRun.EffectDigest, dryRun.Anchor.FootprintDigest)
         {

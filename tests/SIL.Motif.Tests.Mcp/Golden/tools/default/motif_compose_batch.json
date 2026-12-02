@@ -3837,6 +3837,360 @@
                   "type": "string",
                   "description": "Composing verb for this intent.",
                   "enum": [
+                    "compose-move-sense-to-entry"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-move-sense-to-entry.",
+                  "properties": {
+                    "sense": {
+                      "type": "string",
+                      "description": "Id of the top-level sense to move."
+                    },
+                    "form": {
+                      "type": "string",
+                      "description": "Lexeme form of the new entry, without affix hyphens."
+                    },
+                    "formWs": {
+                      "type": "string",
+                      "description": "Vernacular writing system tag of the form."
+                    },
+                    "morphType": {
+                      "type": "string",
+                      "description": "Id of the new form\u0027s morph type, such as stem."
+                    },
+                    "msa": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "stem",
+                            "inflectional",
+                            "derivational",
+                            "unclassified"
+                          ]
+                        },
+                        "category": {
+                          "type": "string"
+                        },
+                        "toCategory": {
+                          "type": "string"
+                        },
+                        "slots": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "inflectionClass": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "category"
+                      ],
+                      "additionalProperties": false,
+                      "description": "Optional grammatical info of the new entry: kind (stem, inflectional, derivational, unclassified), category, and for some kinds toCategory, slots or inflectionClass. Absent means a copy of the sense\u0027s own analysis."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "sense",
+                    "form",
+                    "formWs",
+                    "morphType"
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
+                    "compose-move-example"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-move-example.",
+                  "properties": {
+                    "example": {
+                      "type": "string",
+                      "description": "Id of the example sentence to move."
+                    },
+                    "toSense": {
+                      "type": "string",
+                      "description": "Id of the sense that owns the example afterwards."
+                    },
+                    "after": {
+                      "type": "string",
+                      "description": "Optional id of an example of the target sense to place it after. Absent, it goes last."
+                    },
+                    "before": {
+                      "type": "string",
+                      "description": "Optional id of an example of the target sense to place it before; not together with after."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "example",
+                    "toSense"
+                  ],
+                  "allOf": [
+                    {
+                      "not": {
+                        "required": [
+                          "after",
+                          "before"
+                        ]
+                      }
+                    }
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
+                    "compose-add-example"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-add-example.",
+                  "properties": {
+                    "sense": {
+                      "type": "string",
+                      "description": "Id of the sense that gets the example."
+                    },
+                    "text": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "ws": {
+                            "type": "string"
+                          },
+                          "text": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "ws",
+                          "text"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "The example: a list of objects with ws (writing-system tag) and text, one per writing system."
+                    },
+                    "reference": {
+                      "type": "string",
+                      "description": "Optional reference string of the example, such as a citation."
+                    },
+                    "translations": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "free",
+                              "literal",
+                              "back"
+                            ]
+                          },
+                          "text": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "ws": {
+                                  "type": "string"
+                                },
+                                "text": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "ws",
+                                "text"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "text"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "Optional list of translations, each with an optional type (free, literal or back; free by default) and text, a list of ws and text objects."
+                    },
+                    "after": {
+                      "type": "string",
+                      "description": "Optional id of an example of the sense to place it after. Absent, it goes last."
+                    },
+                    "before": {
+                      "type": "string",
+                      "description": "Optional id of an example of the sense to place it before; not together with after."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "sense",
+                    "text"
+                  ],
+                  "allOf": [
+                    {
+                      "not": {
+                        "required": [
+                          "after",
+                          "before"
+                        ]
+                      }
+                    }
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
                     "compose-add-sense"
                   ]
                 },
@@ -3992,6 +4346,143 @@
                   "type": "string",
                   "description": "Composing verb for this intent.",
                   "enum": [
+                    "compose-delete-sense"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-delete-sense.",
+                  "properties": {
+                    "target": {
+                      "type": "string",
+                      "description": "Id of the sense or sub-sense to delete."
+                    },
+                    "owner": {
+                      "type": "string",
+                      "description": "Id of the entry that owns a top-level sense, or of the parent sense of a sub-sense."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "target",
+                    "owner"
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
+                    "compose-delete-lexical-entry"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-delete-lexical-entry.",
+                  "properties": {
+                    "entry": {
+                      "type": "string",
+                      "description": "Id of the entry to delete."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "entry"
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
                     "compose-merge-lexical-entries"
                   ]
                 },
@@ -4091,6 +4582,77 @@
                   "required": [
                     "sense",
                     "into"
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
+                    "compose-remove-alternate-form"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-remove-alternate-form.",
+                  "properties": {
+                    "entry": {
+                      "type": "string",
+                      "description": "Id of the entry that owns the alternate form."
+                    },
+                    "form": {
+                      "type": "string",
+                      "description": "Id of the alternate form to remove."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "entry",
+                    "form"
                   ]
                 },
                 "citation": {
@@ -5210,6 +5772,111 @@
                   "type": "string",
                   "description": "Composing verb for this intent.",
                   "enum": [
+                    "compose-edit-text-notes"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-edit-text-notes.",
+                  "properties": {
+                    "analysisWs": {
+                      "type": "string",
+                      "description": "Analysis writing system of the Notes; the project\u0027s default when omitted."
+                    },
+                    "edits": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "text": {
+                            "type": "string"
+                          },
+                          "segment": {
+                            "type": "number"
+                          },
+                          "word": {
+                            "type": "string"
+                          },
+                          "note": {
+                            "type": "string"
+                          },
+                          "at": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "text",
+                          "note"
+                        ],
+                        "allOf": [
+                          {
+                            "not": {
+                              "required": [
+                                "segment",
+                                "word"
+                              ]
+                            }
+                          }
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "The edits: each has text (the Text\u0027s name or id), segment (1-based number across the Text) or word (a word in exactly one segment), and note (the Note text, NFD); at optionally labels the edit in refusals."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "edits"
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
                     "compose-change-affix-kind"
                   ]
                 },
@@ -6045,6 +6712,88 @@
                   "type": "string",
                   "description": "Composing verb for this intent.",
                   "enum": [
+                    "compose-edit-affix-inflection-classes"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-edit-affix-inflection-classes.",
+                  "properties": {
+                    "target": {
+                      "type": "string",
+                      "description": "Id of the inflectional affix form to edit: an ordinary prefix, suffix or interfix, or an affix process."
+                    },
+                    "expectedInflectionClasses": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Ids of the inflection classes the form is restricted to now, as an unordered set; empty when it has no restriction."
+                    },
+                    "inflectionClasses": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Ids of the inflection classes the form should be restricted to, as an unordered set; empty removes the restriction."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "target",
+                    "expectedInflectionClasses",
+                    "inflectionClasses"
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
                     "compose-edit-derivational-affix-restriction"
                   ]
                 },
@@ -6266,6 +7015,271 @@
                   "required": [
                     "msa",
                     "exceptionFeatures"
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
+                    "compose-add-exception-features"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-add-exception-features.",
+                  "properties": {
+                    "msas": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Ids of the grammatical info of the stem, clitic, inflectional affix or derivational affix entries to tag."
+                    },
+                    "exceptionFeatures": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Exception feature ids to add to every one of them; a feature an entry already has is left alone."
+                    },
+                    "side": {
+                      "type": "string",
+                      "enum": [
+                        "from",
+                        "to"
+                      ],
+                      "description": "For derivational affixes only: from (the default) adds From Exception Features that stems must carry; to adds To Exception Features that the derived stem receives."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "msas",
+                    "exceptionFeatures"
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
+                    "compose-tag-stems-by-query"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-tag-stems-by-query.",
+                  "properties": {
+                    "query": {
+                      "type": "object",
+                      "properties": {
+                        "category": {
+                          "type": "string"
+                        },
+                        "finalLetters": {
+                          "type": "string"
+                        },
+                        "hasFeature": {
+                          "type": "string"
+                        },
+                        "lacksFeature": {
+                          "type": "string"
+                        },
+                        "glossContains": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "description": "Which stems belong to the class: category, finalLetters, hasFeature, lacksFeature, glossContains; give at least one, and every one given must hold."
+                    },
+                    "exceptionFeature": {
+                      "type": "string",
+                      "description": "The project exception feature to give, or take away."
+                    },
+                    "gate": {
+                      "type": "string",
+                      "enum": [
+                        "rule",
+                        "affix"
+                      ],
+                      "description": "rule when a phonological rule reads the feature (it can require or exclude it, so the fewer side is tagged); affix (the default) when an affix requires it (FieldWorks affix restrictions only require)."
+                    },
+                    "action": {
+                      "type": "string",
+                      "enum": [
+                        "tag",
+                        "untag"
+                      ],
+                      "description": "tag (the default) or untag, which removes the feature from the matching stems that carry it."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "query",
+                    "exceptionFeature"
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
+                    "compose-remove-exception-feature"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-remove-exception-feature.",
+                  "properties": {
+                    "feature": {
+                      "type": "string",
+                      "description": "The project exception feature to remove."
+                    },
+                    "expectedName": {
+                      "type": "string",
+                      "description": "The name the feature must still carry, in any writing system; a stale name refuses the command."
+                    },
+                    "keepFeature": {
+                      "type": "boolean",
+                      "description": "true to leave the feature in the Exception Features list; by default it is deleted unless an affix still names it."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "feature",
+                    "expectedName"
                   ]
                 },
                 "citation": {
@@ -7723,6 +8737,244 @@
                   "type": "string",
                   "description": "Composing verb for this intent.",
                   "enum": [
+                    "compose-edit-part-of-speech-inflection-class-default"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-edit-part-of-speech-inflection-class-default.",
+                  "properties": {
+                    "target": {
+                      "type": "string",
+                      "description": "Id of the part of speech whose explicit default inflection class changes."
+                    },
+                    "expectedInflectionClass": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Id of the explicit default class stored now, or null when it has none; an inherited default does not count."
+                    },
+                    "inflectionClass": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Id of the class to make the explicit default, or null to clear it."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "target",
+                    "expectedInflectionClass",
+                    "inflectionClass"
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
+                    "compose-edit-inflection-class-parent"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-edit-inflection-class-parent.",
+                  "properties": {
+                    "class": {
+                      "type": "string",
+                      "description": "Id of the inflection class to move."
+                    },
+                    "parent": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Id of the class that owns it afterwards, or null for the top level of its part of speech."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "class",
+                    "parent"
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
+                    "compose-edit-stem-allomorph-stem-name"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-edit-stem-allomorph-stem-name.",
+                  "properties": {
+                    "target": {
+                      "type": "string",
+                      "description": "Id of the stem allomorph, the lexeme form or an alternate form, to edit."
+                    },
+                    "expectedStemName": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Id of the stem name the allomorph has now, or null when it has none."
+                    },
+                    "stemName": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Id of the stem name to set, or null to clear it."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "target",
+                    "expectedStemName",
+                    "stemName"
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
                     "compose-author-stem-name-paradigm"
                   ]
                 },
@@ -7840,6 +9092,88 @@
                         ]
                       }
                     }
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
+                    "compose-edit-stem-inflection-class"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-edit-stem-inflection-class.",
+                  "properties": {
+                    "target": {
+                      "type": "string",
+                      "description": "Id of the stem analysis whose inflection class changes."
+                    },
+                    "expectedInflectionClass": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Id of the class the stem analysis has now, or null when it has none."
+                    },
+                    "inflectionClass": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Id of the class to set, or null to clear it."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "target",
+                    "expectedInflectionClass",
+                    "inflectionClass"
                   ]
                 },
                 "citation": {
@@ -8138,6 +9472,311 @@
                     "ws",
                     "class",
                     "characters"
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
+                    "compose-add-vernacular-writing-system"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-add-vernacular-writing-system.",
+                  "properties": {
+                    "ws": {
+                      "type": "string",
+                      "description": "The language tag, for example ta-Latn."
+                    },
+                    "name": {
+                      "type": "string",
+                      "description": "The language name for a writing system the project does not have yet."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "ws"
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
+                    "compose-set-default-vernacular"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-set-default-vernacular.",
+                  "properties": {
+                    "ws": {
+                      "type": "string",
+                      "description": "The language tag of a current vernacular writing system."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "ws"
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
+                    "compose-transduce-forms"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-transduce-forms.",
+                  "properties": {
+                    "from": {
+                      "type": "string",
+                      "description": "The language tag read, for example ta."
+                    },
+                    "to": {
+                      "type": "string",
+                      "description": "The language tag written, for example ta-Latn."
+                    },
+                    "converter": {
+                      "type": "string",
+                      "description": "An ICU transliterator id, for example Tamil-Latin. Give this or rules, not both."
+                    },
+                    "rules": {
+                      "type": "string",
+                      "description": "ICU transform rule text, compiled forward, in place of converter; it may begin with a built-in transform such as ::Tamil-Latin;. The Draft stores this text."
+                    },
+                    "rulesSha256": {
+                      "type": "string",
+                      "description": "The sha256 of rules as UTF-8, lowercase hex; optional, and refused when it does not match rules."
+                    },
+                    "kinds": {
+                      "type": "string",
+                      "description": "A comma list of lexeme, allomorph, phoneme-code, wordform to convert; default all four."
+                    },
+                    "overwrite": {
+                      "type": "boolean",
+                      "description": "true to replace a form already stored in the target; default false."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "from",
+                    "to"
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
+                    "compose-rewrite-environments"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-rewrite-environments.",
+                  "properties": {
+                    "from": {
+                      "type": "string",
+                      "description": "The language tag the environments are written in, for example ta."
+                    },
+                    "to": {
+                      "type": "string",
+                      "description": "The language tag written; it must be the default vernacular writing system when this step is composed, so compose compose-set-default-vernacular first in the same Draft, for example ta-Latn."
+                    },
+                    "drop": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Optional list of literal codes of the from writing system to delete from every environment while rewriting, for a code that has no phonemic segment, such as the Tamil pulli [\u0022\u0BCD\u0022]. Each must be a code of some phoneme in from; an environment left with an empty side is refused."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "from",
+                    "to"
                   ]
                 },
                 "citation": {
@@ -9200,6 +10839,2029 @@
                     "field",
                     "target",
                     "alternatives"
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
+                    "compose-set-stem-part-of-speech"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-set-stem-part-of-speech.",
+                  "properties": {
+                    "target": {
+                      "type": "string",
+                      "description": "Id of the stem analysis whose part of speech changes."
+                    },
+                    "expectedPartOfSpeech": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Id of the part of speech the stem analysis has now, or null when it has none."
+                    },
+                    "partOfSpeech": {
+                      "type": "string",
+                      "description": "Id of the part of speech to set."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "target",
+                    "expectedPartOfSpeech",
+                    "partOfSpeech"
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
+                    "retire-allomorph"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for retire-allomorph.",
+                  "properties": {
+                    "format": {
+                      "type": "string",
+                      "enum": [
+                        "motif-retire-allomorph",
+                        "motif-allomorph-retirement"
+                      ],
+                      "description": "motif-retire-allomorph for a duplicate-form retirement, or motif-allomorph-retirement for a sound-rule replacement."
+                    },
+                    "version": {
+                      "type": "number",
+                      "description": "1 for motif-retire-allomorph, 2 for motif-allomorph-retirement."
+                    },
+                    "retirement": {
+                      "type": "object",
+                      "properties": {
+                        "entry": {
+                          "type": "string"
+                        },
+                        "scope": {
+                          "type": "string",
+                          "enum": [
+                            "affix",
+                            "stem"
+                          ]
+                        },
+                        "retiredForms": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "entry": {
+                                "type": "string"
+                              },
+                              "class": {
+                                "type": "string",
+                                "enum": [
+                                  "MoAffixAllomorph",
+                                  "MoStemAllomorph"
+                                ]
+                              },
+                              "location": {
+                                "type": "string",
+                                "enum": [
+                                  "alternate",
+                                  "lexeme"
+                                ]
+                              },
+                              "position": {
+                                "type": "string",
+                                "enum": [
+                                  "prefix",
+                                  "suffix",
+                                  "root",
+                                  "stem"
+                                ]
+                              },
+                              "semanticDigest": {
+                                "type": "string"
+                              },
+                              "stemName": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "entry",
+                              "class",
+                              "location",
+                              "position",
+                              "semanticDigest",
+                              "stemName"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "roleReplacements": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "retiredForm": {
+                                "type": "string"
+                              },
+                              "msa": {
+                                "type": "string"
+                              },
+                              "inflType": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "expansionRole": {
+                                "type": "string",
+                                "enum": [
+                                  "whole"
+                                ]
+                              },
+                              "replacement": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "entry": {
+                                    "type": "string"
+                                  },
+                                  "class": {
+                                    "type": "string",
+                                    "enum": [
+                                      "MoAffixAllomorph",
+                                      "MoStemAllomorph"
+                                    ]
+                                  },
+                                  "location": {
+                                    "type": "string",
+                                    "enum": [
+                                      "alternate",
+                                      "lexeme"
+                                    ]
+                                  },
+                                  "position": {
+                                    "type": "string",
+                                    "enum": [
+                                      "prefix",
+                                      "suffix",
+                                      "root",
+                                      "stem"
+                                    ]
+                                  },
+                                  "semanticDigest": {
+                                    "type": "string"
+                                  },
+                                  "stemName": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "entry",
+                                  "class",
+                                  "location",
+                                  "position",
+                                  "semanticDigest",
+                                  "stemName"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "retiredForm",
+                              "msa",
+                              "inflType",
+                              "expansionRole",
+                              "replacement"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "bundles": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "bundle": {
+                                "type": "string"
+                              },
+                              "analysis": {
+                                "type": "string"
+                              },
+                              "wordform": {
+                                "type": "string"
+                              },
+                              "retiredForm": {
+                                "type": "string"
+                              },
+                              "msa": {
+                                "type": "string"
+                              },
+                              "inflType": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "expansionRole": {
+                                "type": "string",
+                                "enum": [
+                                  "whole"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "bundle",
+                              "analysis",
+                              "wordform",
+                              "retiredForm",
+                              "msa",
+                              "inflType",
+                              "expansionRole"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "adhocReplacements": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "rule": {
+                                "type": "string"
+                              },
+                              "field": {
+                                "type": "string",
+                                "enum": [
+                                  "FirstAllomorph",
+                                  "RestOfAllos",
+                                  "Allomorphs"
+                                ]
+                              },
+                              "ordinal": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "retiredForm": {
+                                "type": "string"
+                              },
+                              "replacement": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "entry": {
+                                    "type": "string"
+                                  },
+                                  "class": {
+                                    "type": "string",
+                                    "enum": [
+                                      "MoAffixAllomorph",
+                                      "MoStemAllomorph"
+                                    ]
+                                  },
+                                  "location": {
+                                    "type": "string",
+                                    "enum": [
+                                      "alternate",
+                                      "lexeme"
+                                    ]
+                                  },
+                                  "position": {
+                                    "type": "string",
+                                    "enum": [
+                                      "prefix",
+                                      "suffix",
+                                      "root",
+                                      "stem"
+                                    ]
+                                  },
+                                  "semanticDigest": {
+                                    "type": "string"
+                                  },
+                                  "stemName": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "entry",
+                                  "class",
+                                  "location",
+                                  "position",
+                                  "semanticDigest",
+                                  "stemName"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "rule",
+                              "field",
+                              "ordinal",
+                              "retiredForm",
+                              "replacement"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "entry",
+                        "scope",
+                        "retiredForms",
+                        "roleReplacements",
+                        "bundles",
+                        "adhocReplacements"
+                      ],
+                      "additionalProperties": false,
+                      "description": "Duplicate-form retirement only: the entry, its scope, the forms to retire and every bundle, role and ad hoc reference that moves."
+                    },
+                    "duplicateSurvivors": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "entry": {
+                            "type": "string"
+                          },
+                          "class": {
+                            "type": "string",
+                            "enum": [
+                              "MoAffixAllomorph",
+                              "MoStemAllomorph"
+                            ]
+                          },
+                          "location": {
+                            "type": "string",
+                            "enum": [
+                              "alternate",
+                              "lexeme"
+                            ]
+                          },
+                          "position": {
+                            "type": "string",
+                            "enum": [
+                              "prefix",
+                              "suffix",
+                              "root",
+                              "stem"
+                            ]
+                          },
+                          "semanticDigest": {
+                            "type": "string"
+                          },
+                          "stemName": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "entry",
+                          "class",
+                          "location",
+                          "position",
+                          "semanticDigest",
+                          "stemName"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "Duplicate-form retirement only: the exact surviving forms, each with its identity and semantic digest."
+                    },
+                    "naturalClass": {
+                      "type": "object",
+                      "properties": {
+                        "mode": {
+                          "type": "string",
+                          "enum": [
+                            "create",
+                            "reuse"
+                          ]
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "abbreviation": {
+                          "type": "string"
+                        },
+                        "members": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "semanticDigest": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "mode",
+                        "id",
+                        "name",
+                        "abbreviation",
+                        "members",
+                        "semanticDigest"
+                      ],
+                      "additionalProperties": false,
+                      "description": "Rule replacement only: the sound class to create or reuse."
+                    },
+                    "rule": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "input": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "output": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "left": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "segment",
+                                  "natural-class",
+                                  "boundary"
+                                ]
+                              },
+                              "id": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "id"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "right": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "segment",
+                                  "natural-class",
+                                  "boundary"
+                                ]
+                              },
+                              "id": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "id"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "placement": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "first",
+                                "last",
+                                "before",
+                                "after"
+                              ]
+                            },
+                            "anchor": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "anchor"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "enabled": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "input",
+                        "output",
+                        "left",
+                        "right",
+                        "placement",
+                        "enabled"
+                      ],
+                      "additionalProperties": false,
+                      "description": "Rule replacement only: the rewrite rule that replaces the listed forms, with its context and placement."
+                    },
+                    "retirements": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "entry": {
+                            "type": "string"
+                          },
+                          "scope": {
+                            "type": "string",
+                            "enum": [
+                              "affix",
+                              "stem"
+                            ]
+                          },
+                          "retiredForms": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "entry": {
+                                  "type": "string"
+                                },
+                                "class": {
+                                  "type": "string",
+                                  "enum": [
+                                    "MoAffixAllomorph",
+                                    "MoStemAllomorph"
+                                  ]
+                                },
+                                "location": {
+                                  "type": "string",
+                                  "enum": [
+                                    "alternate",
+                                    "lexeme"
+                                  ]
+                                },
+                                "position": {
+                                  "type": "string",
+                                  "enum": [
+                                    "prefix",
+                                    "suffix",
+                                    "root",
+                                    "stem"
+                                  ]
+                                },
+                                "semanticDigest": {
+                                  "type": "string"
+                                },
+                                "stemName": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "entry",
+                                "class",
+                                "location",
+                                "position",
+                                "semanticDigest",
+                                "stemName"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "roleReplacements": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "retiredForm": {
+                                  "type": "string"
+                                },
+                                "msa": {
+                                  "type": "string"
+                                },
+                                "inflType": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "expansionRole": {
+                                  "type": "string",
+                                  "enum": [
+                                    "whole"
+                                  ]
+                                },
+                                "replacement": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "entry": {
+                                      "type": "string"
+                                    },
+                                    "class": {
+                                      "type": "string",
+                                      "enum": [
+                                        "MoAffixAllomorph",
+                                        "MoStemAllomorph"
+                                      ]
+                                    },
+                                    "location": {
+                                      "type": "string",
+                                      "enum": [
+                                        "alternate",
+                                        "lexeme"
+                                      ]
+                                    },
+                                    "position": {
+                                      "type": "string",
+                                      "enum": [
+                                        "prefix",
+                                        "suffix",
+                                        "root",
+                                        "stem"
+                                      ]
+                                    },
+                                    "semanticDigest": {
+                                      "type": "string"
+                                    },
+                                    "stemName": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "entry",
+                                    "class",
+                                    "location",
+                                    "position",
+                                    "semanticDigest",
+                                    "stemName"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "retiredForm",
+                                "msa",
+                                "inflType",
+                                "expansionRole",
+                                "replacement"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "bundles": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "bundle": {
+                                  "type": "string"
+                                },
+                                "analysis": {
+                                  "type": "string"
+                                },
+                                "wordform": {
+                                  "type": "string"
+                                },
+                                "retiredForm": {
+                                  "type": "string"
+                                },
+                                "msa": {
+                                  "type": "string"
+                                },
+                                "inflType": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "expansionRole": {
+                                  "type": "string",
+                                  "enum": [
+                                    "whole"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "bundle",
+                                "analysis",
+                                "wordform",
+                                "retiredForm",
+                                "msa",
+                                "inflType",
+                                "expansionRole"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "adhocReplacements": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "rule": {
+                                  "type": "string"
+                                },
+                                "field": {
+                                  "type": "string",
+                                  "enum": [
+                                    "FirstAllomorph",
+                                    "RestOfAllos",
+                                    "Allomorphs"
+                                  ]
+                                },
+                                "ordinal": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "retiredForm": {
+                                  "type": "string"
+                                },
+                                "replacement": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "entry": {
+                                      "type": "string"
+                                    },
+                                    "class": {
+                                      "type": "string",
+                                      "enum": [
+                                        "MoAffixAllomorph",
+                                        "MoStemAllomorph"
+                                      ]
+                                    },
+                                    "location": {
+                                      "type": "string",
+                                      "enum": [
+                                        "alternate",
+                                        "lexeme"
+                                      ]
+                                    },
+                                    "position": {
+                                      "type": "string",
+                                      "enum": [
+                                        "prefix",
+                                        "suffix",
+                                        "root",
+                                        "stem"
+                                      ]
+                                    },
+                                    "semanticDigest": {
+                                      "type": "string"
+                                    },
+                                    "stemName": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "entry",
+                                    "class",
+                                    "location",
+                                    "position",
+                                    "semanticDigest",
+                                    "stemName"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "rule",
+                                "field",
+                                "ordinal",
+                                "retiredForm",
+                                "replacement"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "entry",
+                          "scope",
+                          "retiredForms",
+                          "roleReplacements",
+                          "bundles",
+                          "adhocReplacements"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "Rule replacement only: one retirement for each entry, in the same shape as retirement."
+                    },
+                    "operations": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "operationId": {
+                            "type": "string"
+                          },
+                          "slot": {
+                            "type": "string"
+                          },
+                          "target": {
+                            "type": "string"
+                          },
+                          "member": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "dependsOn": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "operationId",
+                          "slot",
+                          "target",
+                          "member",
+                          "dependsOn"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "Rule replacement only: the binding of every class, rule, retarget and deletion operation to its slot and dependencies."
+                    },
+                    "display": {
+                      "type": "object",
+                      "properties": {
+                        "title": {
+                          "type": "string"
+                        },
+                        "description": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "title",
+                        "description"
+                      ],
+                      "additionalProperties": false,
+                      "description": "Rule replacement only: optional review title and description, left out of the retirement digest."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "format",
+                    "version"
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
+                    "retire-redundant-zero-affix"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for retire-redundant-zero-affix.",
+                  "properties": {
+                    "format": {
+                      "type": "string",
+                      "enum": [
+                        "motif-retire-redundant-zero-affix"
+                      ],
+                      "description": "Always motif-retire-redundant-zero-affix."
+                    },
+                    "version": {
+                      "type": "number",
+                      "description": "Always 1."
+                    },
+                    "retirement": {
+                      "type": "object",
+                      "properties": {
+                        "entry": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "entry"
+                      ],
+                      "additionalProperties": false,
+                      "description": "The one zero-affix entry to retire, as an object with entry, its canonical id."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "format",
+                    "version",
+                    "retirement"
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
+                    "compose-retire-boundary-marker"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-retire-boundary-marker.",
+                  "properties": {
+                    "marker": {
+                      "type": "string",
+                      "description": "Id of the duplicate boundary marker to remove."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "marker"
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
+                    "compose-merge-boundary-markers"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-merge-boundary-markers.",
+                  "properties": {
+                    "marker": {
+                      "type": "string",
+                      "description": "Id of the duplicate boundary marker to merge away."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "marker"
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
+                    "compose-retire-affix-slot"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-retire-affix-slot.",
+                  "properties": {
+                    "slot": {
+                      "type": "string",
+                      "description": "Id of the unused affix slot to delete."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "slot"
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
+                    "compose-delete-exception-feature"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-delete-exception-feature.",
+                  "properties": {
+                    "feature": {
+                      "type": "string",
+                      "description": "Id of the exception feature to delete."
+                    },
+                    "expectedName": {
+                      "type": "string",
+                      "description": "The feature\u0027s current name, in any writing system."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "feature",
+                    "expectedName"
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
+                    "compose-edit-environment"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-edit-environment.",
+                  "properties": {
+                    "environment": {
+                      "type": "string",
+                      "description": "Id of the environment to edit."
+                    },
+                    "expectedText": {
+                      "type": "string",
+                      "description": "The environment\u0027s current string, such as / \u0BBE _ #."
+                    },
+                    "left": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "phoneme": {
+                            "type": "string"
+                          },
+                          "naturalClass": {
+                            "type": "string"
+                          },
+                          "boundary": {
+                            "type": "string"
+                          },
+                          "boundaryMarker": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "description": "New left context, replacing the whole left side; each item names one phoneme, naturalClass, boundary or boundaryMarker. Leave out to keep it."
+                    },
+                    "right": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "phoneme": {
+                            "type": "string"
+                          },
+                          "naturalClass": {
+                            "type": "string"
+                          },
+                          "boundary": {
+                            "type": "string"
+                          },
+                          "boundaryMarker": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "description": "New right context, replacing the whole right side. Leave out to keep it."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "environment",
+                    "expectedText"
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
+                    "compose-delete-environment"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-delete-environment.",
+                  "properties": {
+                    "environment": {
+                      "type": "string",
+                      "description": "Id of the environment to delete."
+                    },
+                    "expectedText": {
+                      "type": "string",
+                      "description": "The environment\u0027s current string, such as / _ [C], or its name."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "environment",
+                    "expectedText"
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
+                    "compose-delete-natural-class"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-delete-natural-class.",
+                  "properties": {
+                    "naturalClass": {
+                      "type": "string",
+                      "description": "Id of the natural class to delete."
+                    },
+                    "expectedName": {
+                      "type": "string",
+                      "description": "The class\u0027s current name, in any writing system."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "naturalClass",
+                    "expectedName"
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
+                    "compose-delete-inflection-class"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-delete-inflection-class.",
+                  "properties": {
+                    "inflectionClass": {
+                      "type": "string",
+                      "description": "Id of the inflection class to delete."
+                    },
+                    "expectedName": {
+                      "type": "string",
+                      "description": "The class\u0027s current name, in any writing system."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "inflectionClass",
+                    "expectedName"
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
+                    "compose-author-wordform"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-author-wordform.",
+                  "properties": {
+                    "form": {
+                      "type": "string",
+                      "description": "The surface form, in NFD, one word without spaces."
+                    },
+                    "writingSystem": {
+                      "type": "string",
+                      "description": "BCP 47 tag of the writing system the form is in."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "form",
+                    "writingSystem"
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
+                    "compose-delete-text-segment-note"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-delete-text-segment-note.",
+                  "properties": {
+                    "note": {
+                      "type": "string",
+                      "description": "Id of the Note to delete."
+                    },
+                    "expectedText": {
+                      "type": "string",
+                      "description": "The Note\u0027s current text, in any writing system."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "note",
+                    "expectedText"
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
+                    "compose-record-source-validated-decision"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-record-source-validated-decision.",
+                  "properties": {
+                    "target": {
+                      "type": "string",
+                      "description": "Id of the existing analysis the agent decides about, or of the wordform or analysis the evidence is for."
+                    },
+                    "agent": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "version": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "version"
+                      ],
+                      "additionalProperties": false,
+                      "description": "The named non-human agent that decides: its name and the source release (version) it stands for. Give it together with member."
+                    },
+                    "member": {
+                      "type": "string",
+                      "enum": [
+                        "approves",
+                        "disapproves"
+                      ],
+                      "description": "approves or disapproves; give it together with agent. Leave both out to stage evidence alone."
+                    },
+                    "evidence": {
+                      "type": "object",
+                      "properties": {
+                        "tier": {
+                          "type": "string",
+                          "enum": [
+                            "source-approved",
+                            "valid-attested",
+                            "valid-productive",
+                            "misspelled-typo",
+                            "ill-formed",
+                            "nonstandard-variant",
+                            "join-split",
+                            "name-foreign-number",
+                            "undecided",
+                            "misspelled"
+                          ]
+                        },
+                        "sources": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "dictionary",
+                                  "grammar",
+                                  "corpus",
+                                  "example"
+                                ]
+                              },
+                              "source": {
+                                "type": "string"
+                              },
+                              "locator": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "source"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "detail": {
+                          "type": "object",
+                          "properties": {
+                            "intendedForm": {
+                              "type": "string"
+                            },
+                            "editType": {
+                              "type": "string"
+                            },
+                            "violatedRule": {
+                              "type": "string"
+                            },
+                            "standardForm": {
+                              "type": "string"
+                            },
+                            "corpusCount": {
+                              "type": "number"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "stagedBy": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "tier"
+                      ],
+                      "additionalProperties": false,
+                      "description": "Why: the tier, the cited sources, the facts that tier requires and, optionally, the staging tool."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "target",
+                    "evidence"
                   ]
                 },
                 "citation": {

@@ -35,3 +35,6 @@ Answer each item in the PR description.
    verb.
 8. **Renaming or removing something?** Follow [retiring.md](retiring.md); the same PR deletes the
    old name.
+9. **What does it fold into or retire?** A new verb, flag or output field names the existing one it
+   folds into or retires, or says why none fits. The PR's "API surface delta" comment
+   (`tools/Get-SurfaceDelta.ps1 -Base origin/main`) shows the net count; a positive net needs this answer.

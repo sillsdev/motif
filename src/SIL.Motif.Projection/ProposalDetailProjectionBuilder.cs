@@ -27,9 +27,12 @@ public static class ProposalDetailProjectionBuilder
     /// <param name="rationaleLookedAt">Whether the person's mark matches the current Rationale text.</param>
     /// <param name="revisionOf">Finds the stored content of an earlier revision by its intent digest.</param>
     public static ProposalDetailProjection Build(string proposalId, ManifestDocument manifest, Proposal envelope,
-        bool rationaleLookedAt = false, Func<string, Proposal?>? revisionOf = null)
+        bool rationaleLookedAt = false, Func<string, Proposal?>? revisionOf = null, Func<string, string?>? verbOf = null)
     {
-        var operations = envelope.Operations.Select(ProposalOperationView.From).ToArray();
+        var composers = OperationComposers.Read(envelope, verbOf);
+        var operations = envelope.Operations.Select(operation => composers.TryGetValue(operation.OperationId.Value, out var made)
+            ? ProposalOperationView.From(operation) with { Composer = made.Composer, ChangeId = made.ChangeId }
+            : ProposalOperationView.From(operation)).ToArray();
 
         var current = IntentDigest.Compute(envelope);
         RationaleView? rationale = manifest.Rationale is null ? null : new RationaleView(

@@ -14,6 +14,12 @@ public sealed record AppliedRecordFile(
     [property: System.Text.Json.Serialization.JsonPropertyName("record")] string Record,
     [property: System.Text.Json.Serialization.JsonPropertyName("post")] string Post);
 
+/// <summary>The objects one composer changed in an Apply, kept in the Receipt so "which changes did this verb make" outlives the Draft.</summary>
+/// <param name="Composer">The composer's recorded name; <c>unknown</c> for effects no composer recorded.</param>
+/// <param name="ChangeIds">The pending changes the composer recorded for these effects, in order.</param>
+/// <param name="ObjectIds">The canonical ids of the objects it changed, in the order the Apply made them.</param>
+public sealed record AppliedComposer(string Composer, IReadOnlyList<string> ChangeIds, IReadOnlyList<string> ObjectIds);
+
 /// <summary>
 /// The result of <c>ProposalApplier.Apply</c>: a minimal slice of the full Application Receipt,
 /// which is emitted only after all operations, read-back, and invariant validation succeed and the
@@ -67,6 +73,13 @@ public sealed record Receipt(
     [System.Text.Json.Serialization.JsonPropertyName("recordFiles")]
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<AppliedRecordFile>? RecordFiles { get; init; }
+
+    /// <summary>
+    /// The composers whose operations made the effects, with the objects each changed. It is provenance: no digest covers it,
+    /// and a Receipt recorded before composers were kept has none, which reads as <c>unknown</c>.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<AppliedComposer>? Composers { get; init; }
 
     /// <summary>The Trial gate losses an Autonomous Apply let through as declared intended; null when it waived none.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]

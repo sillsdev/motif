@@ -26,7 +26,7 @@ internal sealed class AddVernacularWritingSystemDefinition : ComposerDefinition<
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.Released, AgentClass.Draft, InBatch: false, ToolName: "motif_add_vernacular_writing_system");
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_add_vernacular_writing_system");
 
     /// <inheritdoc />
     public override AddVernacularWritingSystemIntent Parse(JsonElement authored) =>
@@ -54,7 +54,7 @@ internal sealed class SetDefaultVernacularDefinition : ComposerDefinition<SetDef
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.Released, AgentClass.Draft, InBatch: false, ToolName: "motif_set_default_vernacular");
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_set_default_vernacular");
 
     /// <inheritdoc />
     public override SetDefaultVernacularIntent Parse(JsonElement authored) =>
@@ -93,7 +93,7 @@ internal sealed class TransduceFormsDefinition : ComposerDefinition<TransduceFor
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.Released, AgentClass.Draft, InBatch: false, ToolName: "motif_transduce_forms", CliRoute: "forms transduce");
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_transduce_forms", CliRoute: "forms transduce");
 
     /// <inheritdoc />
     public override TransduceFormsIntent Parse(JsonElement authored) => TransduceFormsIntentParser.Parse(authored);
@@ -164,7 +164,7 @@ internal sealed class RewriteEnvironmentsDefinition : ComposerDefinition<Rewrite
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.Released, AgentClass.Draft, InBatch: false, ToolName: "motif_rewrite_environments");
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_rewrite_environments");
 
     /// <inheritdoc />
     public override RewriteEnvironmentsIntent Parse(JsonElement authored) => RewriteEnvironmentsIntentParser.Parse(authored);
