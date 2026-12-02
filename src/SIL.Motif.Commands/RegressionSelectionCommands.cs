@@ -20,9 +20,10 @@ public enum RegressionCaller
 
 /// <summary>
 /// Edits the project's Regression Selection directly: add, set aside, restore and remove. Each edit is one transaction, so a
-/// word list with one refused word changes nothing. It records who, when and why, reports the Active count against the
-/// word limit without enforcing it, and is never run by a Trial, Assessment or Apply on its own. Direct edits touch only
-/// Motif's own store, never the FieldWorks project (ADR 0011).
+/// word list with one refused word changes nothing. It records who, when and why. An add or restore that would take the
+/// Active words past the project's word limit is refused with the count, the limit and ranked suggestions, unless it raises
+/// the limit or names Active words to set aside; both are recorded. It is never run by a Trial, Assessment or Apply on its
+/// own. Direct edits touch only Motif's own store, never the FieldWorks project (ADR 0011).
 /// </summary>
 public static class RegressionSelectionCommands
 {
@@ -45,7 +46,8 @@ public static class RegressionSelectionCommands
         if (Check(request.Words, request.Reason, "add", out var words, out var reason) is { } problem) return problem;
         var audit = Audit("add", request.By, caller, reason);
         if (CheckBy(request.By) is { } badBy) return badBy;
-        return Run(request.ProjectPath, words, audit, repository => repository.AddWords(words, audit));
+        if (CheckLimitPlan(request.RaiseLimit, request.SetAside, out var plan) is { } badPlan) return badPlan;
+        return Run(request.ProjectPath, words, audit, repository => repository.AddWords(words, audit, plan));
     }
 
     /// <summary>Sets Active words aside as Dormant, keeping each word's record, with the date and the reason.</summary>
@@ -67,7 +69,8 @@ public static class RegressionSelectionCommands
         if (Check(request.Words, null, "restore", out var words, out _) is { } problem) return problem;
         var audit = Audit("restore", request.By, caller, null);
         if (CheckBy(request.By) is { } badBy) return badBy;
-        return Run(request.ProjectPath, words, audit, repository => repository.RestoreWords(words, audit));
+        if (CheckLimitPlan(request.RaiseLimit, request.SetAside, out var plan) is { } badPlan) return badPlan;
+        return Run(request.ProjectPath, words, audit, repository => repository.RestoreWords(words, audit, plan));
     }
 
     /// <summary>Deletes words for good, in either state; the reason stays in the edit history after the word is gone.</summary>
@@ -87,7 +90,11 @@ public static class RegressionSelectionCommands
         var action = audit.Operation;
         return ProjectStoreCommand.Run(projectPath, MotifProductVersion.CurrentText, (database, _) =>
         {
-            var result = edit(new RegressionSelectionRepository(database));
+            var repository = new RegressionSelectionRepository(database);
+            var result = edit(repository);
+            if (result.OverLimit is { } over) return OverLimitRefusal(action, words, over, repository.MeasuredCost());
+            if (result.NotARaise is { } current)
+                return Invalid($"The word limit is {current.ToString("N0", CultureInfo.InvariantCulture)} already; --raise-limit must be above it.");
             if (result.Missing.Count > 0)
                 return Refuse(RefusalCodes.SelectionRegressionWordNotFound, FailureReason.NotFound,
                     $"Nothing was changed. {Quoted(result.Missing)} {(result.Missing.Count == 1 ? "is" : "are")} not in the Regression Selection.",
@@ -104,9 +111,112 @@ public static class RegressionSelectionCommands
             ProjectDiagnosticLog.AppendLine(projectPath, LogLine(audit, words, result));
             return CommandOutcome<RegressionEditResponse>.Success(new RegressionEditResponse(action, result.Changed,
                 result.Unchanged, audit.Reason, audit.By, audit.Kind, audit.Utc, result.Created, result.ActiveCount, result.DormantCount, result.Limit,
-                result.Limit - result.ActiveCount));
+                result.Limit - result.ActiveCount, result.SetAside ?? [], result.LimitRaisedFrom,
+                CostOf(repository.MeasuredCost(), result.ActiveCount)));
         });
     }
+
+    /// <summary>
+    /// Shows the word limit with the Active count and the measured parse cost, or with <see cref="RegressionLimitRequest.Set"/>
+    /// sets it, creating the Regression Selection when the project has none. A limit below the Active count is allowed.
+    /// </summary>
+    public static CommandOutcome<RegressionLimitResponse> Limit(RegressionLimitRequest request,
+        RegressionCaller caller = RegressionCaller.Lane)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (request.Set is null)
+        {
+            if (!string.IsNullOrWhiteSpace(request.Reason))
+                return InvalidLimit("A reason goes with --set; without it the limit is only shown.");
+            var none = new RegressionLimitResponse(false, RegressionSelectionRepository.DefaultLimit, 0, 0,
+                RegressionSelectionRepository.DefaultLimit, CostOf(new RegressionMeasuredCost(0, 0, null), 0), null, []);
+            return ProjectStoreCommand.ReadExisting(request.ProjectPath, CommandOutcome<RegressionLimitResponse>.Success(none),
+                (database, _) => CommandOutcome<RegressionLimitResponse>.Success(LimitState(new RegressionSelectionRepository(database), null)));
+        }
+        if (request.Set <= 0) return InvalidLimit("The word limit must be above zero.");
+        var reason = request.Reason?.Trim();
+        if (string.IsNullOrEmpty(reason)) return InvalidLimit("Say why: a reason is required to set the word limit.");
+        if (reason.Any(char.IsControl)) return InvalidLimit("The reason is one line: no newlines or other control characters.");
+        if (reason.Length > MaxReasonLength) return InvalidLimit($"The reason can be at most {MaxReasonLength} characters.");
+        if (CheckBy(request.By) is { } badBy) return CommandOutcome<RegressionLimitResponse>.Refused(badBy.Refusal!);
+        var audit = Audit("set-limit", request.By, caller, reason);
+        return ProjectStoreCommand.Run(request.ProjectPath, MotifProductVersion.CurrentText, (database, _) =>
+        {
+            var repository = new RegressionSelectionRepository(database);
+            var previous = repository.SetLimitRecorded(request.Set.Value, audit);
+            ProjectDiagnosticLog.AppendLine(request.ProjectPath,
+                $"Regression Selection word limit set to {request.Set.Value.ToString(CultureInfo.InvariantCulture)} by {audit.By} ({audit.Kind}); reason: {reason}.");
+            return CommandOutcome<RegressionLimitResponse>.Success(LimitState(repository, previous));
+        });
+    }
+
+    private static RegressionLimitResponse LimitState(RegressionSelectionRepository repository, int? previous)
+    {
+        var stored = repository.Get();
+        if (stored is null)
+            return new RegressionLimitResponse(false, RegressionSelectionRepository.DefaultLimit, 0, 0,
+                RegressionSelectionRepository.DefaultLimit, CostOf(new RegressionMeasuredCost(0, 0, null), 0), previous, []);
+        var active = stored.Words.Count(word => word.State == "Active");
+        return new RegressionLimitResponse(true, stored.Limit, active, stored.Words.Count - active, stored.Limit - active,
+            CostOf(repository.MeasuredCost(), active), previous,
+            repository.LimitHistory().Select(row => new RegressionLimitChangeProjection(row.Utc, row.EditedBy, row.Kind, row.OldLimit,
+                row.NewLimit, row.Reason)).ToArray());
+    }
+
+    private static RegressionCostProjection CostOf(RegressionMeasuredCost measured, int words) =>
+        new(words, measured.Measured, measured.MeanMilliseconds, measured.MeanMilliseconds is { } mean ? mean * words / 1000.0 : null);
+
+    private static CommandOutcome<RegressionLimitResponse> InvalidLimit(string message) =>
+        CommandOutcome<RegressionLimitResponse>.Refused(new Refusal(RefusalCodes.SelectionInvalid, FailureReason.InvalidArgument, message));
+
+    private static CommandOutcome<RegressionEditResponse>? CheckLimitPlan(int? raise, IReadOnlyList<string>? setAside, out RegressionLimitPlan? plan)
+    {
+        plan = null;
+        if (raise is null && (setAside is null || setAside.Count == 0)) return null;
+        if (raise <= 0) return Invalid("The word limit must be above zero.");
+        var named = new List<string>();
+        foreach (var raw in setAside ?? [])
+        {
+            var form = (raw ?? "").Trim().Normalize(NormalizationForm.FormD);
+            if (form.Length == 0) return Invalid("A word to set aside cannot be empty.");
+            if (!named.Contains(form, StringComparer.Ordinal)) named.Add(form);
+        }
+        plan = new RegressionLimitPlan(raise, named);
+        return null;
+    }
+
+    private static CommandOutcome<RegressionEditResponse> OverLimitRefusal(string action, List<string> words, RegressionOverLimit over,
+        RegressionMeasuredCost measured)
+    {
+        var shown = over.Suggestions.Take(Math.Min(Math.Max(over.Over, Named), 50)).ToArray();
+        var verb = action == "restore" ? "Restoring" : "Adding";
+        var text = new StringBuilder();
+        text.Append(CultureInfo.InvariantCulture,
+            $"Nothing was changed. {verb} {words.Count:N0} {(words.Count == 1 ? "word" : "words")} would leave {over.Needed:N0} Active words against a limit of {over.Limit:N0} ({over.Over:N0} over). ");
+        text.Append(CultureInfo.InvariantCulture,
+            $"Raise the limit to at least {over.Needed:N0} with --raise-limit, or name at least {over.Over:N0} Active {(over.Over == 1 ? "word" : "words")} to set aside with --set-aside. ");
+        if (shown.Length > 0)
+            text.Append("Suggested to set aside, most suitable first; none is set aside unless you name it, and redundancy is judged one word at a time, so setting several aside together can leave a grammar object unused: ")
+                .Append(string.Join("; ", shown.Select(Describe))).Append('.');
+        if (measured.MeanMilliseconds is { } mean)
+            text.Append(CultureInfo.InvariantCulture,
+                $" At {over.Needed:N0} words a Trial's regression parse is about {mean * over.Needed / 1000.0:N1} s, from {measured.Measured:N0} timed words at a mean of {mean:N1} ms.");
+        return CommandOutcome<RegressionEditResponse>.Refused(new Refusal(RefusalCodes.SelectionRegressionOverLimit, FailureReason.Refused,
+            text.ToString(), new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["limit"] = over.Limit.ToString(CultureInfo.InvariantCulture),
+                ["needed"] = over.Needed.ToString(CultureInfo.InvariantCulture),
+                ["over"] = over.Over.ToString(CultureInfo.InvariantCulture),
+                ["suggested"] = string.Join(' ', shown.Select(suggestion => suggestion.Word)),
+            }));
+    }
+
+    private static string Describe(RegressionSuggestion suggestion) =>
+        suggestion.Redundant
+            ? $"{suggestion.Word} (redundant: every grammar object its analyses use is also used by another Active word)"
+            : suggestion.ResultChangedUtc is { } utc
+                ? $"{suggestion.Word} (result unchanged since {utc})"
+                : $"{suggestion.Word} (no Baseline parse has measured it)";
 
     private static string LogLine(RegressionAudit audit, List<string> words, RegressionEditResult result) =>
         $"Regression Selection {audit.Operation} by {audit.By} ({audit.Kind}): {string.Join(' ', result.Changed.Count > 0 ? result.Changed : words)}" +

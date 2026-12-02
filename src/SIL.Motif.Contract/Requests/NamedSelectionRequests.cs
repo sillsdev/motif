@@ -34,7 +34,10 @@ public sealed record ReadRegressionSelectionRequest(string ProjectPath, string? 
 /// <param name="Words">The word forms to add. They are stored in NFD, so spellings that differ only in Unicode composition are one word.</param>
 /// <param name="Reason">Why the words belong in the Regression Selection; kept with each word.</param>
 /// <param name="By">The person or lane adding them; defaults to the signed-in user.</param>
-public sealed record AddRegressionWordsRequest(string ProjectPath, IReadOnlyList<string> Words, string Reason, string? By = null);
+/// <param name="RaiseLimit">A new word limit above the current one, so an add that would pass the limit proceeds; recorded.</param>
+/// <param name="SetAside">Active words to set aside in the same edit to make room under the limit; each is recorded as set aside.</param>
+public sealed record AddRegressionWordsRequest(string ProjectPath, IReadOnlyList<string> Words, string Reason, string? By = null,
+    int? RaiseLimit = null, IReadOnlyList<string>? SetAside = null);
 
 /// <summary>Sets Active Regression Selection words aside as Dormant. Each keeps its record, and a Trial no longer measures it.</summary>
 /// <param name="ProjectPath">The recorded project path.</param>
@@ -47,7 +50,10 @@ public sealed record SetAsideRegressionWordsRequest(string ProjectPath, IReadOnl
 /// <param name="ProjectPath">The recorded project path.</param>
 /// <param name="Words">The Dormant words to restore.</param>
 /// <param name="By">The person or lane restoring them; defaults to the signed-in user.</param>
-public sealed record RestoreRegressionWordsRequest(string ProjectPath, IReadOnlyList<string> Words, string? By = null);
+/// <param name="RaiseLimit">A new word limit above the current one, so a restore that would pass the limit proceeds; recorded.</param>
+/// <param name="SetAside">Active words to set aside in the same edit to make room under the limit; each is recorded as set aside.</param>
+public sealed record RestoreRegressionWordsRequest(string ProjectPath, IReadOnlyList<string> Words, string? By = null,
+    int? RaiseLimit = null, IReadOnlyList<string>? SetAside = null);
 
 /// <summary>
 /// Deletes words from the Regression Selection for good, whether Active or Dormant; their records go with them. The reason
@@ -58,3 +64,14 @@ public sealed record RestoreRegressionWordsRequest(string ProjectPath, IReadOnly
 /// <param name="Reason">Why they are deleted.</param>
 /// <param name="By">The person or lane deleting them; defaults to the signed-in user.</param>
 public sealed record RemoveRegressionWordsRequest(string ProjectPath, IReadOnlyList<string> Words, string Reason, string? By = null);
+
+/// <summary>
+/// Shows the Regression Selection's word limit with the Active count and the measured parse cost at that size, or sets the
+/// limit. Setting the limit is recorded with who, when and why; a limit below the Active count is allowed and makes every
+/// later add or restore refuse until words are set aside.
+/// </summary>
+/// <param name="ProjectPath">The recorded project path.</param>
+/// <param name="Set">The new word limit, above zero; null to only show it.</param>
+/// <param name="Reason">Why the limit changes; required with <paramref name="Set"/>.</param>
+/// <param name="By">The person or lane setting it; defaults to the signed-in user.</param>
+public sealed record RegressionLimitRequest(string ProjectPath, int? Set = null, string? Reason = null, string? By = null);

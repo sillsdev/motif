@@ -248,6 +248,7 @@ public static class CommandCatalog
         new CommandDescriptor("selection regression set-aside", typeof(SetAsideRegressionWordsRequest), typeof(RegressionEditResponse), CommandSurface.Released, AgentClass.Draft),
         new CommandDescriptor("selection regression restore", typeof(RestoreRegressionWordsRequest), typeof(RegressionEditResponse), CommandSurface.Released, AgentClass.Draft),
         new CommandDescriptor("selection regression remove", typeof(RemoveRegressionWordsRequest), typeof(RegressionEditResponse), CommandSurface.Released, AgentClass.Draft),
+        new CommandDescriptor("selection regression limit", typeof(RegressionLimitRequest), typeof(RegressionLimitResponse), CommandSurface.Released, AgentClass.Draft),
         new CommandDescriptor("selection set-default", typeof(SetDefaultSelectionRequest), typeof(DefaultSelectionResponse), CommandSurface.Released, AgentClass.HumanOnly),
         new CommandDescriptor("selection set-parsimony", typeof(SetParsimonySelectionRequest), typeof(DefaultSelectionResponse), CommandSurface.Released, AgentClass.HumanOnly),
         new CommandDescriptor("selection set-limits", typeof(SetSelectionLimitsRequest), typeof(NamedSelectionProjection), CommandSurface.Released, AgentClass.HumanOnly),

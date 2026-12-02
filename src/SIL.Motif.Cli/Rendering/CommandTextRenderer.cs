@@ -131,6 +131,7 @@ public static class CommandTextRenderer
             DefaultSelectionResponse r => RenderDefaultSelection(r),
             RegressionSelectionResponse r => RenderRegressionSelection(r),
             RegressionEditResponse r => RenderRegressionEdit(r),
+            RegressionLimitResponse r => RenderRegressionLimit(r),
             ProjectInitializationResponse r => RenderProjectInitialization(r),
             ProjectTagResponse r => "Project tag: " + r.Tag + Environment.NewLine,
             ProjectCreatedResponse r => RenderProjectCreated(r),
@@ -1582,8 +1583,45 @@ public static class CommandTextRenderer
             text.Append(CultureInfo.InvariantCulture, $"Already in the Selection, left as they were ({response.Unchanged.Count:N0}):{Environment.NewLine}");
             foreach (var word in response.Unchanged) text.Append("  ").Append(word).Append(Environment.NewLine);
         }
+        if (response.LimitRaisedFrom is { } from)
+            text.Append(CultureInfo.InvariantCulture, $"Raised the word limit from {from:N0} to {response.Limit:N0}.{Environment.NewLine}");
+        if (response.SetAside is { Count: > 0 } setAside)
+        {
+            text.Append(CultureInfo.InvariantCulture, $"Set aside to stay within the limit ({setAside.Count:N0}):{Environment.NewLine}");
+            foreach (var word in setAside) text.Append("  ").Append(word).Append(Environment.NewLine);
+        }
         text.Append(CultureInfo.InvariantCulture,
             $"Regression Selection: {response.ActiveCount:N0} Active, {response.DormantCount:N0} Dormant; limit {response.Limit:N0}, headroom {response.Headroom:N0}.{Environment.NewLine}");
+        if (response.Cost is { } cost) text.Append(RenderRegressionCost(cost));
+        return text.ToString();
+    }
+
+    private static string RenderRegressionCost(RegressionCostProjection cost) =>
+        cost.MeanMilliseconds is { } mean && cost.EstimatedSeconds is { } seconds
+            ? string.Create(CultureInfo.InvariantCulture,
+                $"Parse cost at {cost.Words:N0} Active words: about {seconds:N1} s, from {cost.MeasuredWords:N0} timed words at a mean of {mean:N1} ms.{Environment.NewLine}")
+            : "Parse cost: no Active word has a recorded parse time yet, so none is stated." + Environment.NewLine;
+
+    private static string RenderRegressionLimit(RegressionLimitResponse response)
+    {
+        var text = new System.Text.StringBuilder();
+        if (response.PreviousLimit is { } previous)
+            text.Append(CultureInfo.InvariantCulture, $"Set the word limit from {previous:N0} to {response.Limit:N0}.{Environment.NewLine}");
+        if (!response.Exists)
+            text.Append("This project has no Regression Selection yet; the limit shown is the default a new one starts with." + Environment.NewLine);
+        text.Append(CultureInfo.InvariantCulture,
+            $"Regression Selection word limit {response.Limit:N0}: {response.ActiveCount:N0} Active, {response.DormantCount:N0} Dormant, headroom {response.Headroom:N0}.{Environment.NewLine}");
+        text.Append(RenderRegressionCost(response.Cost));
+        if (response.History.Count > 0)
+        {
+            text.Append(CultureInfo.InvariantCulture, $"Limit changes ({response.History.Count:N0}):{Environment.NewLine}");
+            foreach (var change in response.History)
+            {
+                text.Append(CultureInfo.InvariantCulture, $"  {change.Utc}  {change.OldLimit:N0} to {change.NewLimit:N0}  by {change.Kind} {change.ChangedBy}");
+                if (change.Reason is not null) text.Append(CultureInfo.InvariantCulture, $": {change.Reason}");
+                text.Append(Environment.NewLine);
+            }
+        }
         return text.ToString();
     }
 

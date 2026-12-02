@@ -25,7 +25,8 @@ public sealed record RegressionWordRecord(
     IReadOnlyList<RegressionDerivedSource>? DerivedObjects = null);
 
 /// <summary>
-/// What one edit found and did. When <see cref="Missing"/> or <see cref="WrongState"/> names a word, the edit wrote nothing.
+/// What one edit found and did. When <see cref="Missing"/>, <see cref="WrongState"/>, <see cref="OverLimit"/> or
+/// <see cref="NotARaise"/> names something, the edit wrote nothing.
 /// </summary>
 /// <param name="Created">Whether the edit created the Regression Selection.</param>
 /// <param name="Changed">The words the edit changed, in NFD, in the order given.</param>
@@ -34,13 +35,42 @@ public sealed record RegressionWordRecord(
 /// <param name="WrongState">The words held in a state the edit cannot act on.</param>
 /// <param name="ActiveCount">Active words after the edit.</param>
 /// <param name="DormantCount">Dormant words after the edit.</param>
-/// <param name="Limit">The word limit.</param>
+/// <param name="Limit">The word limit after the edit.</param>
+/// <param name="SetAside">The words the edit set aside to make room under the limit.</param>
+/// <param name="LimitRaisedFrom">The limit before the edit raised it; null when it did not.</param>
+/// <param name="OverLimit">What the limit refused, when it did.</param>
+/// <param name="NotARaise">The current limit, when a raise was asked for that does not exceed it.</param>
 public sealed record RegressionEditResult(bool Created, IReadOnlyList<string> Changed, IReadOnlyList<string> Unchanged,
-    IReadOnlyList<string> Missing, IReadOnlyList<string> WrongState, int ActiveCount, int DormantCount, int Limit)
+    IReadOnlyList<string> Missing, IReadOnlyList<string> WrongState, int ActiveCount, int DormantCount, int Limit,
+    IReadOnlyList<string>? SetAside = null, int? LimitRaisedFrom = null, RegressionOverLimit? OverLimit = null, int? NotARaise = null)
 {
     /// <summary>Whether the edit was refused and wrote nothing.</summary>
-    public bool Refused => Missing.Count > 0 || WrongState.Count > 0;
+    public bool Refused => Missing.Count > 0 || WrongState.Count > 0 || OverLimit is not null || NotARaise is not null;
 }
+
+/// <summary>An edit the word limit refused: how far over it would go and the words to consider setting aside.</summary>
+/// <param name="Limit">The limit that applied, after any raise the edit asked for.</param>
+/// <param name="Needed">The Active count the edit would have left, which is the smallest limit that would allow it.</param>
+/// <param name="Suggestions">Every Active word not already named, ranked, most suitable to set aside first.</param>
+public sealed record RegressionOverLimit(int Limit, int Needed, IReadOnlyList<RegressionSuggestion> Suggestions)
+{
+    /// <summary>How many words over the limit the edit would leave.</summary>
+    public int Over => Needed - Limit;
+}
+
+/// <summary>What an add or restore does about the word limit when it would pass it.</summary>
+/// <param name="RaiseTo">A new limit to set in the same edit, or null.</param>
+/// <param name="SetAside">Active words to set aside in the same edit, already NFD.</param>
+public sealed record RegressionLimitPlan(int? RaiseTo, IReadOnlyList<string> SetAside);
+
+/// <summary>One row of the record of word-limit changes.</summary>
+public sealed record RegressionLimitEditRecord(long EditId, string Utc, string EditedBy, string Kind, int OldLimit, int NewLimit, string? Reason);
+
+/// <summary>The recorded parse time of the Active words, from their latest finished measurement.</summary>
+/// <param name="Active">Active words.</param>
+/// <param name="Measured">Active words with a recorded parse time.</param>
+/// <param name="MeanMilliseconds">The mean parse time of the measured words; null when none is measured.</param>
+public sealed record RegressionMeasuredCost(int Active, int Measured, double? MeanMilliseconds);
 
 /// <summary>Who made one edit, how, when and why; written with each changed word in the edit's transaction.</summary>
 /// <param name="Operation"><c>add</c>, <c>set-aside</c>, <c>restore</c> or <c>remove</c>.</param>
@@ -186,100 +216,263 @@ public sealed class RegressionSelectionRepository(MotifDatabase database)
 
     /// <summary>
     /// Adds words (already NFD) as Active, creating the Regression Selection first when the project has none. A word already
-    /// stored is left as it was and reported in <see cref="RegressionEditResult.Unchanged"/>. One transaction.
+    /// stored is left as it was and reported in <see cref="RegressionEditResult.Unchanged"/>. One transaction. An add that
+    /// would pass the word limit is refused unless <paramref name="plan"/> raises the limit or sets words aside.
     /// </summary>
-    public RegressionEditResult AddWords(IReadOnlyList<string> words, RegressionAudit audit) =>
-        Edit(words, audit, createIfMissing: true, (connection, transaction, states, changed, unchanged, _, _) =>
+    public RegressionEditResult AddWords(IReadOnlyList<string> words, RegressionAudit audit, RegressionLimitPlan? plan = null) =>
+        Edit(words, audit, createIfMissing: true, context =>
         {
+            var fresh = words.Distinct(StringComparer.Ordinal).Where(word => !context.States.ContainsKey(word)).ToList();
+            if (!ApplyLimit(context, fresh.Count, plan, audit)) return;
             foreach (var word in words)
             {
-                if (states.ContainsKey(word)) { unchanged.Add(word); continue; }
-                using var insert = connection.CreateCommand();
-                insert.Transaction = transaction;
-                insert.CommandText = """
+                if (context.States.ContainsKey(word)) { context.Unchanged.Add(word); continue; }
+                Write(context.Connection, context.Transaction, """
                     INSERT INTO RegressionWords (Word, State, AddedSource, AddedBy, AddedUtc, AddedReason)
                     VALUES ($word, 'Active', $source, $by, $utc, $reason);
-                    """;
-                insert.Parameters.AddWithValue("$word", word);
-                insert.Parameters.AddWithValue("$source", audit.Kind);
-                insert.Parameters.AddWithValue("$by", audit.By);
-                insert.Parameters.AddWithValue("$utc", audit.Utc);
-                insert.Parameters.AddWithValue("$reason", audit.Reason!);
-                insert.ExecuteNonQuery();
-                changed.Add(word);
+                    """, ("$word", word), ("$source", audit.Kind), ("$by", audit.By), ("$utc", audit.Utc), ("$reason", audit.Reason!));
+                context.Changed.Add(word);
             }
         });
 
     /// <summary>Sets Active words (already NFD) aside as Dormant; the edit writes nothing when a word is not Active or not stored.</summary>
     public RegressionEditResult SetAsideWords(IReadOnlyList<string> words, RegressionAudit audit) =>
-        Edit(words, audit, createIfMissing: false, (connection, transaction, states, changed, _, missing, wrong) =>
+        Edit(words, audit, createIfMissing: false, context =>
         {
-            Classify(words, states, "Active", missing, wrong);
-            if (missing.Count > 0 || wrong.Count > 0) return;
+            Classify(words, context.States, "Active", context.Missing, context.Wrong);
+            if (context.Missing.Count > 0 || context.Wrong.Count > 0) return;
             foreach (var word in words)
             {
-                Write(connection, transaction,
-                    "UPDATE RegressionWords SET State = 'Dormant', SetAsideUtc = $utc, SetAsideReason = $reason WHERE Word = $word;",
-                    ("$word", word), ("$utc", audit.Utc), ("$reason", audit.Reason!));
-                changed.Add(word);
+                SetDormant(context, word, audit.Utc, audit.Reason!);
+                context.Changed.Add(word);
             }
         });
 
-    /// <summary>Returns Dormant words (already NFD) to Active; the edit writes nothing when a word is not Dormant or not stored.</summary>
-    public RegressionEditResult RestoreWords(IReadOnlyList<string> words, RegressionAudit audit) =>
-        Edit(words, audit, createIfMissing: false, (connection, transaction, states, changed, _, missing, wrong) =>
+    /// <summary>
+    /// Returns Dormant words (already NFD) to Active; the edit writes nothing when a word is not Dormant or not stored, or
+    /// when the restore would pass the word limit and <paramref name="plan"/> neither raises the limit nor sets words aside.
+    /// </summary>
+    public RegressionEditResult RestoreWords(IReadOnlyList<string> words, RegressionAudit audit, RegressionLimitPlan? plan = null) =>
+        Edit(words, audit, createIfMissing: false, context =>
         {
-            Classify(words, states, "Dormant", missing, wrong);
-            if (missing.Count > 0 || wrong.Count > 0) return;
+            Classify(words, context.States, "Dormant", context.Missing, context.Wrong);
+            if (context.Missing.Count > 0 || context.Wrong.Count > 0) return;
+            if (!ApplyLimit(context, words.Count, plan, audit)) return;
             foreach (var word in words)
             {
-                Write(connection, transaction,
+                Write(context.Connection, context.Transaction,
                     "UPDATE RegressionWords SET State = 'Active', SetAsideUtc = NULL, SetAsideReason = NULL WHERE Word = $word;",
                     ("$word", word));
-                changed.Add(word);
+                context.Changed.Add(word);
             }
         });
 
     /// <summary>Deletes words (already NFD) in either state; the edit writes nothing when a word is not stored.</summary>
     public RegressionEditResult RemoveWords(IReadOnlyList<string> words, RegressionAudit audit) =>
-        Edit(words, audit, createIfMissing: false, (connection, transaction, states, changed, _, missing, wrong) =>
+        Edit(words, audit, createIfMissing: false, context =>
         {
-            Classify(words, states, null, missing, wrong);
-            if (missing.Count > 0 || wrong.Count > 0) return;
+            Classify(words, context.States, null, context.Missing, context.Wrong);
+            if (context.Missing.Count > 0 || context.Wrong.Count > 0) return;
             foreach (var word in words)
             {
-                Write(connection, transaction, "DELETE FROM RegressionWords WHERE Word = $word;", ("$word", word));
-                changed.Add(word);
+                Write(context.Connection, context.Transaction, "DELETE FROM RegressionWords WHERE Word = $word;", ("$word", word));
+                context.Changed.Add(word);
             }
         });
 
-    private delegate void EditStep(SqliteConnection connection, SqliteTransaction transaction,
-        Dictionary<string, string> states, List<string> changed, List<string> unchanged, List<string> missing, List<string> wrong);
+    /// <summary>
+    /// Sets the word limit of the existing Regression Selection, creating it first when the project has none, and records the
+    /// change. Returns the limit before, or null when the limit is already <paramref name="limit"/> and nothing was written.
+    /// </summary>
+    public int? SetLimitRecorded(int limit, RegressionAudit audit)
+    {
+        if (limit <= 0) throw new ArgumentOutOfRangeException(nameof(limit), "The word limit must be above zero.");
+        using var connection = _database.OpenConnection();
+        using var transaction = connection.BeginTransaction(deferred: false);
+        var previous = ReadLimit(connection, transaction);
+        if (previous is null)
+        {
+            CreateSelection(connection, transaction, DefaultLimit);
+            previous = DefaultLimit;
+        }
+        if (previous == limit)
+        {
+            transaction.Commit();
+            return null;
+        }
+        Write(connection, transaction, "UPDATE NamedSelections SET RegressionWordLimit = $limit WHERE Kind = 'regression';", ("$limit", limit));
+        RecordLimit(connection, transaction, audit, previous.Value, limit);
+        transaction.Commit();
+        return previous;
+    }
 
-    private RegressionEditResult Edit(IReadOnlyList<string> words, RegressionAudit audit, bool createIfMissing, EditStep step)
+    /// <summary>The record of word-limit changes, oldest first.</summary>
+    public IReadOnlyList<RegressionLimitEditRecord> LimitHistory()
+    {
+        using var connection = _database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT EditId, Utc, EditedBy, Kind, OldLimit, NewLimit, Reason FROM RegressionLimitEdits ORDER BY EditId;";
+        var rows = new List<RegressionLimitEditRecord>();
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+            rows.Add(new RegressionLimitEditRecord(reader.GetInt64(0), reader.GetString(1), reader.GetString(2), reader.GetString(3),
+                reader.GetInt32(4), reader.GetInt32(5), reader.IsDBNull(6) ? null : reader.GetString(6)));
+        return rows;
+    }
+
+    /// <summary>
+    /// The recorded parse time of each Active word's latest finished measurement in any stored Assessment, and the mean over
+    /// the measured words. A word never measured has none and is not counted in the mean.
+    /// </summary>
+    public RegressionMeasuredCost MeasuredCost()
+    {
+        using var connection = _database.OpenConnection();
+        using var transaction = connection.BeginTransaction(deferred: false);
+        Write(connection, transaction, "CREATE TEMP TABLE IF NOT EXISTS RegressionCostForms (Form TEXT PRIMARY KEY, Word TEXT NOT NULL) WITHOUT ROWID;");
+        Write(connection, transaction, "DELETE FROM RegressionCostForms;");
+        var active = new List<string>();
+        using (var read = connection.CreateCommand())
+        {
+            read.Transaction = transaction;
+            read.CommandText = "SELECT Word FROM RegressionWords WHERE State = 'Active';";
+            using var reader = read.ExecuteReader();
+            while (reader.Read()) active.Add(reader.GetString(0));
+        }
+        foreach (var word in active)
+            foreach (var form in new[] { word.Normalize(NormalizationForm.FormD), word.Normalize(NormalizationForm.FormC) }.Distinct(StringComparer.Ordinal))
+                Write(connection, transaction, "INSERT OR IGNORE INTO RegressionCostForms (Form, Word) VALUES ($form, $word);", ("$form", form), ("$word", word));
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            SELECT COUNT(*), AVG(Milliseconds)
+            FROM (
+                SELECT forms.Word AS Word, aw.AssessedWordId AS Id, COALESCE(aw.ElapsedNs / 1000000.0, aw.ElapsedMs) AS Milliseconds
+                FROM AssessedWords aw JOIN RegressionCostForms forms ON forms.Form = aw.Word
+                WHERE aw.Outcome IN ('analysed', 'no-analysis') AND aw.IsIncomplete = 0
+                    AND (aw.ElapsedNs IS NOT NULL OR aw.ElapsedMs IS NOT NULL))
+            WHERE Id IN (SELECT MAX(latest.AssessedWordId) FROM AssessedWords latest
+                JOIN RegressionCostForms f ON f.Form = latest.Word
+                WHERE latest.Outcome IN ('analysed', 'no-analysis') AND latest.IsIncomplete = 0
+                    AND (latest.ElapsedNs IS NOT NULL OR latest.ElapsedMs IS NOT NULL)
+                GROUP BY f.Word);
+            """;
+        using var result = command.ExecuteReader();
+        result.Read();
+        var cost = new RegressionMeasuredCost(active.Count, result.GetInt32(0), result.IsDBNull(1) ? null : result.GetDouble(1));
+        result.Close();
+        transaction.Rollback();
+        return cost;
+    }
+
+    private sealed class EditContext(SqliteConnection connection, SqliteTransaction transaction, Dictionary<string, string> states)
+    {
+        public SqliteConnection Connection { get; } = connection;
+        public SqliteTransaction Transaction { get; } = transaction;
+        public Dictionary<string, string> States { get; } = states;
+        public List<string> Changed { get; } = [];
+        public List<string> Unchanged { get; } = [];
+        public List<string> Missing { get; } = [];
+        public List<string> Wrong { get; } = [];
+        public List<string> SetAside { get; } = [];
+        public int? LimitRaisedFrom { get; set; }
+        public int? NewLimit { get; set; }
+        public RegressionOverLimit? OverLimit { get; set; }
+        public int? NotARaise { get; set; }
+    }
+
+    private static int? ReadLimit(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        using var read = connection.CreateCommand();
+        read.Transaction = transaction;
+        read.CommandText = "SELECT RegressionWordLimit FROM NamedSelections WHERE Kind = 'regression';";
+        return read.ExecuteScalar() switch { null => null, DBNull => DefaultLimit, var value => Convert.ToInt32(value, CultureInfo.InvariantCulture) };
+    }
+
+    private static void CreateSelection(SqliteConnection connection, SqliteTransaction transaction, int limit) =>
+        Write(connection, transaction, """
+            INSERT INTO NamedSelections (SelectionName, TextIdsJson, AddedWordsJson, CreatedUtc, UpdatedUtc, TimeLimitMode,
+                Revision, Kind, RegressionWordLimit)
+            VALUES ('regression', '[]', '[]', $now, $now, 'Estimated', 1, 'regression', $limit);
+            """, ("$now", DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture)), ("$limit", limit));
+
+    private static void RecordLimit(SqliteConnection connection, SqliteTransaction transaction, RegressionAudit audit, int oldLimit, int newLimit) =>
+        Write(connection, transaction,
+            "INSERT INTO RegressionLimitEdits (Utc, EditedBy, Kind, OldLimit, NewLimit, Reason) VALUES ($utc, $by, $kind, $old, $new, $reason);",
+            ("$utc", audit.Utc), ("$by", audit.By), ("$kind", audit.Kind), ("$old", oldLimit), ("$new", newLimit),
+            ("$reason", (object?)audit.Reason ?? DBNull.Value));
+
+    private static void SetDormant(EditContext context, string word, string utc, string reason) =>
+        Write(context.Connection, context.Transaction,
+            "UPDATE RegressionWords SET State = 'Dormant', SetAsideUtc = $utc, SetAsideReason = $reason WHERE Word = $word;",
+            ("$word", word), ("$utc", utc), ("$reason", reason));
+
+    private static bool ApplyLimit(EditContext context, int growth, RegressionLimitPlan? plan, RegressionAudit audit)
+    {
+        var limit = ReadLimit(context.Connection, context.Transaction) ?? DefaultLimit;
+        var named = (plan?.SetAside ?? []).Distinct(StringComparer.Ordinal).ToArray();
+        Classify(named, context.States, "Active", context.Missing, context.Wrong);
+        if (context.Missing.Count > 0 || context.Wrong.Count > 0) return false;
+        if (plan?.RaiseTo is { } raise && raise <= limit)
+        {
+            context.NotARaise = limit;
+            return false;
+        }
+        var active = context.States.Count(pair => pair.Value == "Active");
+        var after = active - named.Length + growth;
+        var effective = plan?.RaiseTo ?? limit;
+        if (after > effective && after > active)
+        {
+            var remaining = ActiveWords(context).Where(word => !named.Contains(word.Word, StringComparer.Ordinal)).ToArray();
+            context.OverLimit = new RegressionOverLimit(effective, after, RegressionSetAsideSuggestions.Rank(remaining));
+            return false;
+        }
+        if (plan?.RaiseTo is { } to)
+        {
+            Write(context.Connection, context.Transaction,
+                "UPDATE NamedSelections SET RegressionWordLimit = $limit WHERE Kind = 'regression';", ("$limit", to));
+            RecordLimit(context.Connection, context.Transaction, audit, limit, to);
+            context.LimitRaisedFrom = limit;
+            context.NewLimit = to;
+        }
+        foreach (var word in named)
+        {
+            SetDormant(context, word, audit.Utc, $"Set aside to stay within the word limit: {audit.Reason ?? "restore"}");
+            context.SetAside.Add(word);
+        }
+        return true;
+    }
+
+    private static List<RegressionWordRecord> ActiveWords(EditContext context)
+    {
+        using var read = context.Connection.CreateCommand();
+        read.Transaction = context.Transaction;
+        read.CommandText = """
+            SELECT Word, State, AddedSource, AddedBy, AddedUtc, AddedReason, SetAsideUtc, SetAsideReason,
+                GrammarObjectsJson, ResultChangedUtc, AnalysesDigest, ParseState, DerivedObjectsJson
+            FROM RegressionWords WHERE State = 'Active';
+            """;
+        var words = new List<RegressionWordRecord>();
+        using var reader = read.ExecuteReader();
+        while (reader.Read())
+            words.Add(new RegressionWordRecord(reader.GetString(0), reader.GetString(1), reader.GetString(2),
+                reader.GetString(3), reader.GetString(4), reader.GetString(5),
+                reader.IsDBNull(6) ? null : reader.GetString(6), reader.IsDBNull(7) ? null : reader.GetString(7),
+                JsonSerializer.Deserialize<string[]>(reader.GetString(8))!, reader.IsDBNull(9) ? null : reader.GetString(9),
+                reader.IsDBNull(10) ? null : reader.GetString(10), reader.GetString(11),
+                JsonSerializer.Deserialize<RegressionDerivedSource[]>(reader.GetString(12))!));
+        return words;
+    }
+
+    private RegressionEditResult Edit(IReadOnlyList<string> words, RegressionAudit audit, bool createIfMissing, Action<EditContext> step)
     {
         using var connection = _database.OpenConnection();
         using var transaction = connection.BeginTransaction(deferred: false);
         var created = false;
-        using (var exists = connection.CreateCommand())
+        var present = ReadLimit(connection, transaction) is not null;
+        if (!present && createIfMissing)
         {
-            exists.Transaction = transaction;
-            exists.CommandText = "SELECT COUNT(*) FROM NamedSelections WHERE Kind = 'regression';";
-            var present = Convert.ToInt64(exists.ExecuteScalar(), CultureInfo.InvariantCulture) > 0;
-            if (!present && createIfMissing)
-            {
-                using var insert = connection.CreateCommand();
-                insert.Transaction = transaction;
-                insert.CommandText = """
-                    INSERT INTO NamedSelections (SelectionName, TextIdsJson, AddedWordsJson, CreatedUtc, UpdatedUtc, TimeLimitMode,
-                        Revision, Kind, RegressionWordLimit)
-                    VALUES ('regression', '[]', '[]', $now, $now, 'Estimated', 1, 'regression', $limit);
-                    """;
-                insert.Parameters.AddWithValue("$now", DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture));
-                insert.Parameters.AddWithValue("$limit", DefaultLimit);
-                insert.ExecuteNonQuery();
-                created = true;
-            }
+            CreateSelection(connection, transaction, DefaultLimit);
+            created = true;
         }
         var states = new Dictionary<string, string>(StringComparer.Ordinal);
         using (var read = connection.CreateCommand())
@@ -289,21 +482,24 @@ public sealed class RegressionSelectionRepository(MotifDatabase database)
             using var reader = read.ExecuteReader();
             while (reader.Read()) states[reader.GetString(0)] = reader.GetString(1);
         }
-        var changed = new List<string>();
-        var unchanged = new List<string>();
-        var missing = new List<string>();
-        var wrong = new List<string>();
-        step(connection, transaction, states, changed, unchanged, missing, wrong);
-        if (missing.Count > 0 || wrong.Count > 0)
+        var context = new EditContext(connection, transaction, states);
+        step(context);
+        if (context.Missing.Count > 0 || context.Wrong.Count > 0 || context.OverLimit is not null || context.NotARaise is not null)
         {
             transaction.Rollback();
-            return new RegressionEditResult(false, [], [], missing, wrong, 0, 0, DefaultLimit);
+            return new RegressionEditResult(false, [], [], context.Missing, context.Wrong, 0, 0, DefaultLimit,
+                OverLimit: context.OverLimit, NotARaise: context.NotARaise);
         }
-        foreach (var word in changed)
+        foreach (var word in context.Changed)
             Write(connection, transaction,
                 "INSERT INTO RegressionEdits (Utc, EditedBy, Kind, Operation, Word, Reason) VALUES ($utc, $by, $kind, $operation, $word, $reason);",
                 ("$utc", audit.Utc), ("$by", audit.By), ("$kind", audit.Kind), ("$operation", audit.Operation), ("$word", word),
                 ("$reason", (object?)audit.Reason ?? DBNull.Value));
+        foreach (var word in context.SetAside)
+            Write(connection, transaction,
+                "INSERT INTO RegressionEdits (Utc, EditedBy, Kind, Operation, Word, Reason) VALUES ($utc, $by, $kind, 'set-aside', $word, $reason);",
+                ("$utc", audit.Utc), ("$by", audit.By), ("$kind", audit.Kind), ("$word", word),
+                ("$reason", $"Set aside to stay within the word limit: {audit.Reason ?? "restore"}"));
         var active = 0;
         var dormant = 0;
         using (var count = connection.CreateCommand())
@@ -316,15 +512,10 @@ public sealed class RegressionSelectionRepository(MotifDatabase database)
                 if (reader.GetString(0) == "Active") active = reader.GetInt32(1); else dormant = reader.GetInt32(1);
             }
         }
-        var limit = DefaultLimit;
-        using (var limitRead = connection.CreateCommand())
-        {
-            limitRead.Transaction = transaction;
-            limitRead.CommandText = "SELECT RegressionWordLimit FROM NamedSelections WHERE Kind = 'regression';";
-            if (limitRead.ExecuteScalar() is long stored) limit = checked((int)stored);
-        }
+        var limit = ReadLimit(connection, transaction) ?? DefaultLimit;
         transaction.Commit();
-        return new RegressionEditResult(created, changed, unchanged, missing, wrong, active, dormant, limit);
+        return new RegressionEditResult(created, context.Changed, context.Unchanged, context.Missing, context.Wrong, active, dormant, limit,
+            context.SetAside, context.LimitRaisedFrom);
     }
 
     private static void Classify(IReadOnlyList<string> words, Dictionary<string, string> states, string? required,

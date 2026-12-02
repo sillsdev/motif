@@ -166,4 +166,27 @@ public sealed class RegressionObjectsRefreshTests : IDisposable
         Measure("ParseTime", Word("kitabu", "analysed", Analysis("cat-n", "m1")));
         Assert.DoesNotContain(Stored("kitabu").GrammarObjects, item => RegressionGrammarObjects.UnavailableKinds.Any(kind => item.StartsWith(kind + ":", StringComparison.Ordinal)));
     }
+
+    [Fact]
+    public void TheMeasuredCostIsTheMeanOfEachActiveWordsLatestTimedMeasurement()
+    {
+        Assert.Equal(new RegressionMeasuredCost(3, 0, null), _regression.MeasuredCost());
+
+        Measure("ParseTime", new AssessedWord("kitabu", "analysed", [Analysis("cat-n", "m1")], 200), new AssessedWord("vitabu", "analysed", [Analysis("cat-n", "m1")], 400));
+        Measure("ParseTime", new AssessedWord("kitabu", "analysed", [Analysis("cat-n", "m1")], 100));
+        Measure("ParseTime", new AssessedWord("stranger", "analysed", [Analysis("cat-n", "m1")], 9000), new AssessedWord("nope", "no-analysis", [], null));
+
+        Assert.Equal(new RegressionMeasuredCost(3, 2, 250.0), _regression.MeasuredCost());
+    }
+
+    [Fact]
+    public void ANonAsciiWordIsTimedWhetherTheAssessedFormIsComposedOrDecomposed()
+    {
+        var nfd = "cafe\u0301";
+        _regression.Add(new RegressionWordRecord(nfd, "Active", "person", "ana", "2026-01-02T00:00:00Z", "kept", null, null, [], null));
+
+        Measure("ParseTime", new AssessedWord("caf\u00e9", "analysed", [Analysis("cat-n", "m1")], 300));
+
+        Assert.Equal(new RegressionMeasuredCost(4, 1, 300.0), _regression.MeasuredCost());
+    }
 }

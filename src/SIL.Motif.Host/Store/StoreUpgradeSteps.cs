@@ -181,6 +181,8 @@ internal static class StoreUpgradeSteps
             Authored: [], Derived: ["AppliedIndex"], Changes: []),
         new(84, "The parse lease lives in a lock file outside the store, so ActiveParse is gone and the Evaluate verbs can open it read-only.",
             Authored: [], Derived: [], Changes: []),
+        new(85, "The Regression Selection's record of word-limit changes is authored and is carried; no Baseline or Assessment table changes.",
+            Authored: ["RegressionLimitEdits"], Derived: [], Changes: []),
     ];
 
     /// <summary>Every table the upgrade carries.</summary>

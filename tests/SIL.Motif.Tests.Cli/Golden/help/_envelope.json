@@ -626,6 +626,12 @@
           "helpTopic": "motif help selection regression add"
         },
         {
+          "name": "selection regression limit",
+          "summary": "Use only when you need the Regression Selection\u0027s word limit (default 5,000, set per project) wit...",
+          "gate": "Released",
+          "helpTopic": "motif help selection regression limit"
+        },
+        {
           "name": "selection regression remove",
           "summary": "Use only when a word never belonged, such as a non-word or a typo, and its record should go with...",
           "gate": "Released",

@@ -2915,7 +2915,12 @@
   },
   "selection regression add": {
     "title": "Add Regression words",
-    "description": "Use only when words should be measured by every Trial from now on, such as readings a change must not break; otherwise leave the set alone. Adds them as Active with who, when and why, creates the Regression Selection on first use, and reports any word already in it. Nothing else adds a word on its own: no Trial or Assessment does.",
+    "description": "Use only when words should be measured by every Trial from now on, such as readings a change must not break; otherwise leave the set alone. Adds them as Active with who, when and why, creates the Regression Selection on first use, and reports any word already in it; an add that would take the Active words past the project's word limit is refused with the count, the limit and ranked suggestions, unless it raises the limit (--raise-limit) or names words to set aside (--set-aside).",
+    "source": "Authored from the typed command contract and sillsdev/motif#830."
+  },
+  "selection regression limit": {
+    "title": "Regression word limit",
+    "description": "Use only when you need the Regression Selection's word limit (default 5,000, set per project) with its Active count, headroom and the measured parse cost at that size, or when it should change; otherwise add or restore words and let the limit refuse. With --set and a reason it sets the limit and records who, when and why; a limit below the Active count is allowed and refuses every later add or restore until words are set aside.",
     "source": "Authored from the typed command contract and sillsdev/motif#830."
   },
   "selection regression remove": {
@@ -2925,7 +2930,7 @@
   },
   "selection regression restore": {
     "title": "Restore Regression words",
-    "description": "Use only when a Dormant word should be measured by every Trial again; otherwise leave it set aside. Returns the named Dormant words to Active and refuses, naming it, any word that is not Dormant. Nothing is changed when any word is refused.",
+    "description": "Use only when a Dormant word should be measured by every Trial again; otherwise leave it set aside. Returns the named Dormant words to Active and refuses, naming it, any word that is not Dormant; a restore that would take the Active words past the project's word limit is refused unless it raises the limit (--raise-limit) or names words to set aside (--set-aside), and changes nothing when any word is refused.",
     "source": "Authored from the typed command contract and sillsdev/motif#830."
   },
   "selection regression set-aside": {

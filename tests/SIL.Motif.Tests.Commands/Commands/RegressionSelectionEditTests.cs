@@ -224,7 +224,7 @@ public sealed class RegressionSelectionEditTests : IDisposable
     }
 
     [Fact]
-    public void EveryEditStatesTheCountsAgainstTheLimitAndDoesNotEnforceIt()
+    public void EveryEditStatesTheCountsAgainstTheLimitAndAnAddOverItIsRefused()
     {
         var project = ProjectStoreCommand.Run(_project, "1.0", (database, _) =>
         {
@@ -233,14 +233,12 @@ public sealed class RegressionSelectionEditTests : IDisposable
         });
         Assert.True(project.Succeeded);
 
-        var result = Ok(Add("kept", "a", "b", "c"));
+        Assert.Equal(RefusalCodes.SelectionRegressionOverLimit, Add("kept", "a", "b", "c").Refusal!.Code);
+        var result = Ok(Add("kept", "a", "b"));
 
-        Assert.Equal(3, result.ActiveCount);
-        Assert.Equal(0, result.DormantCount);
-        Assert.Equal(2, result.Limit);
-        Assert.Equal(-1, result.Headroom);
-        var set = Ok(SetAside("rare", "c"));
-        Assert.Equal((2, 1, 2, 0), (set.ActiveCount, set.DormantCount, set.Limit, set.Headroom));
+        Assert.Equal((2, 0, 2, 0), (result.ActiveCount, result.DormantCount, result.Limit, result.Headroom));
+        var set = Ok(SetAside("rare", "b"));
+        Assert.Equal((1, 1, 2, 1), (set.ActiveCount, set.DormantCount, set.Limit, set.Headroom));
     }
 
     [Fact]

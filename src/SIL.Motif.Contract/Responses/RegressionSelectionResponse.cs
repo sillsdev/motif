@@ -82,7 +82,8 @@ public sealed record RegressionEditProjection(string Utc, string EditedBy, strin
 
 /// <summary>
 /// What one edit of the Regression Selection did: the words it changed, any it left alone, who made the change and when,
-/// and where the Selection stands against its word limit afterwards. The limit is reported, not enforced.
+/// and where the Selection stands against its word limit afterwards. An add or restore that would pass the limit is
+/// refused unless it raised the limit or set words aside, and the answer then says which it did.
 /// </summary>
 /// <param name="Action"><c>add</c>, <c>set-aside</c>, <c>restore</c> or <c>remove</c>.</param>
 /// <param name="Changed">The words the edit changed, in NFD.</param>
@@ -96,6 +97,9 @@ public sealed record RegressionEditProjection(string Utc, string EditedBy, strin
 /// <param name="DormantCount">How many words are Dormant after the edit.</param>
 /// <param name="Limit">The project's word limit.</param>
 /// <param name="Headroom">The limit less the Active words; negative when the Selection is over its limit.</param>
+/// <param name="SetAside">The words this edit set aside to stay within the limit, as named; empty when none.</param>
+/// <param name="LimitRaisedFrom">The limit before this edit raised it; null when it did not.</param>
+/// <param name="Cost">The measured parse cost at the new size.</param>
 public sealed record RegressionEditResponse(
     string Action,
     IReadOnlyList<string> Changed,
@@ -108,4 +112,48 @@ public sealed record RegressionEditResponse(
     int ActiveCount,
     int DormantCount,
     int Limit,
-    int Headroom);
+    int Headroom,
+    IReadOnlyList<string>? SetAside = null,
+    int? LimitRaisedFrom = null,
+    RegressionCostProjection? Cost = null);
+
+/// <summary>
+/// What the Active words cost to parse, from the last recorded parse time of each word. It is a measurement of the words
+/// that have one, scaled to the Active count; a word never timed is counted at the mean of those that were.
+/// </summary>
+/// <param name="Words">The Active words the cost is stated for.</param>
+/// <param name="MeasuredWords">How many of them have a recorded parse time.</param>
+/// <param name="MeanMilliseconds">The mean recorded parse time of the measured words, in milliseconds; null when none is measured.</param>
+/// <param name="EstimatedSeconds"><paramref name="Words"/> at the mean, in seconds; null when none is measured.</param>
+public sealed record RegressionCostProjection(int Words, int MeasuredWords, double? MeanMilliseconds, double? EstimatedSeconds);
+
+/// <summary>
+/// The Regression Selection's word limit against its Active words, with the measured parse cost at that size. Headroom is
+/// negative when the Active words are over a limit that was set below them.
+/// </summary>
+/// <param name="Exists">Whether the project has a Regression Selection; a project without one reports the default limit.</param>
+/// <param name="Limit">The project's word limit.</param>
+/// <param name="ActiveCount">How many words are Active.</param>
+/// <param name="DormantCount">How many words are Dormant.</param>
+/// <param name="Headroom">The limit less the Active words.</param>
+/// <param name="Cost">The measured parse cost at the Active count.</param>
+/// <param name="PreviousLimit">The limit before this call changed it; null when it only showed the limit or set the same value.</param>
+/// <param name="History">Every change of the limit, oldest first, with who, when and why.</param>
+public sealed record RegressionLimitResponse(
+    bool Exists,
+    int Limit,
+    int ActiveCount,
+    int DormantCount,
+    int Headroom,
+    RegressionCostProjection Cost,
+    int? PreviousLimit,
+    IReadOnlyList<RegressionLimitChangeProjection> History);
+
+/// <summary>One change of the word limit, as the limit's history reports it.</summary>
+/// <param name="Utc">When the limit changed.</param>
+/// <param name="ChangedBy">The name it was changed under.</param>
+/// <param name="Kind"><c>person</c> or <c>lane</c>.</param>
+/// <param name="OldLimit">The limit before.</param>
+/// <param name="NewLimit">The limit after.</param>
+/// <param name="Reason">Why; for a raise that rode on an add or restore, the reason of that edit.</param>
+public sealed record RegressionLimitChangeProjection(string Utc, string ChangedBy, string Kind, int OldLimit, int NewLimit, string? Reason);
