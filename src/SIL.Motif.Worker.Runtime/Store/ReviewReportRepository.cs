@@ -34,7 +34,7 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
     public const long DefaultDetailBudget = 100_000_000;
     private readonly long _budget = detailBudget;
 
-    // States what the budget did: older reports' detail was released, this report's is whole, and the Trial result is complete.
+    // Says what the budget did: older detail released, this report whole, the Trial result complete.
     private Limitation OverBudgetLimitation(long detailBytes) => new(ReviewReportRetention.OverBudgetCode, [],
         $"This report's detail is {FormatSize(detailBytes)}, over the {FormatSize(_budget)} review detail budget, so the detail of older reports was released to make room and this report's detail was kept whole. The Trial result itself is complete.", []);
 
