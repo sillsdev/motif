@@ -27,7 +27,7 @@ namespace SIL.Motif.Commands.Grammar;
 /// unavailable with the reason, and one measured before the project was last saved says it is stale and how old.
 /// </summary>
 /// <remarks>
-/// The measures are the ordered <c>Rows</c> of <see cref="Run(GrammarProgressRequest, DateTimeOffset, Func{ProjectLocator, BaselineRecord?, long, StructureDebt}?)"/>;
+/// The measures are the ordered <c>Rows</c> of <see cref="Run(GrammarProgressRequest, DateTimeOffset, Func{ProjectLocator, BaselineRecord?, long, StructureDebt}?, Func{string, IReadOnlyList{string}, RealizesParseIndex?}?)"/>;
 /// a measure added later, such as a may-parse screen over the whole corpus, is one more row there and changes no shape.
 /// </remarks>
 public static class GrammarProgressCommand
