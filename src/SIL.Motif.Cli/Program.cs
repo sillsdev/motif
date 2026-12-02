@@ -207,6 +207,9 @@ try
             "trial and apply.", flags.ContainsKey("json") || asJson);
     if (command is not null && !commandPolicy.IsAvailable(command))
         return RefuseUnavailableCommand(commandName, flags.ContainsKey("json"), error, command);
+    // One arity check from the usage lines, before any verb reads its arguments.
+    if (CliPositionalArity.StrayMessage(verb, flags, positionals) is { } strayMessage)
+        return Usage(strayMessage, flags.ContainsKey("json") || asJson);
 
     if ((verb == "apply" || flags.ContainsKey("apply")) &&
         ApplyAttributionCheck.Refusal(ApplyAttributionFromFlags(flags, environment), flags.ContainsKey("force"))
