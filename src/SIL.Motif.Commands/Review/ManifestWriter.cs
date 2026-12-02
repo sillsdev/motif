@@ -26,6 +26,37 @@ internal static class ManifestWriter
         ];
     }
 
+    /// <summary>The lines of the remapped file, in word then Reading order, and their sha256.</summary>
+    internal static (IReadOnlyList<string> Rows, long Readings, string Digest) RemappedRows(IReadOnlyList<ReadingDeltaForm> forms,
+        IReadOnlyDictionary<string, string>? aliases, bool keepCase)
+    {
+        var rows = forms.Where(form => form.EntryMergedPairs.Count > 0)
+            .SelectMany(form => form.EntryMergedPairs.Select(pair => (Word: keepCase ? form.Word : ManifestWord(form.Word), Pair: pair)))
+            .Select(item => ReadingManifestFormat.RemappedRow(item.Word, item.Pair.Retired, item.Pair.Added, item.Pair.Count, aliases))
+            .Order(StringComparer.Ordinal).ToArray();
+        var readings = forms.Sum(form => form.EntryMergedPairs.Sum(pair => pair.Count));
+        var digest = "sha256:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
+            new UTF8Encoding(false).GetBytes(string.Concat(rows.Select(row => row + "\n")))));
+        return (rows, readings, digest);
+    }
+
+    /// <summary>Writes the remapped file beside the manifests and summarises it.</summary>
+    internal static ReadingRemappedManifest WriteRemapped(string directory, IReadOnlyList<ReadingDeltaForm> forms,
+        IReadOnlyDictionary<string, string>? aliases, bool keepCase)
+    {
+        Directory.CreateDirectory(directory);
+        var (rows, readings, digest) = RemappedRows(forms, aliases, keepCase);
+        var path = Path.GetFullPath(Path.Combine(directory, ReadingManifestFormat.RemappedFile));
+        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllText(temporary, string.Concat(rows.Select(row => row + "\n")), new UTF8Encoding(false));
+            File.Move(temporary, path, overwrite: true);
+        }
+        finally { if (File.Exists(temporary)) File.Delete(temporary); }
+        return new ReadingRemappedManifest(path, rows.Count, readings, digest);
+    }
+
     /// <summary>The spelling the lane gate keys a word by: lower-cased, then composed.</summary>
     internal static string ManifestWord(string word) => word.ToLowerInvariant().Normalize(NormalizationForm.FormC);
 

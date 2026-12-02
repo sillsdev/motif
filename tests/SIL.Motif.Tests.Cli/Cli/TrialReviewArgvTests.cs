@@ -1197,7 +1197,7 @@ public sealed class TrialReviewArgvTests
     {
         TrialReceipt Build(string word) => TrialReceiptFile.Build("proposal/p", "intent", "baseline", "job/j", new TrialExpectations([], []),
             new ReadingDeltaCounts(1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0), "gate", [], [], [], [],
-            DeclaredWordSets.Of([DeclaredWordSet.Of("gold", "gold", [word])]));
+            DeclaredWordSets.Of([DeclaredWordSet.Of("gold", "gold", [word])]), 0, "");
         var one = Build("a");
         Assert.Equal(1, Assert.Single(one.DeclaredSets!.Sets).Count);
         Assert.NotEqual(one.ReceiptDigest, Build("b").ReceiptDigest);
@@ -1225,7 +1225,7 @@ public sealed class TrialReviewArgvTests
     public void ATrialReceiptCarriesTheDeclaredCappedWordsInItsDigest()
     {
         TrialReceipt Build(string[] capped) => TrialReceiptFile.Build("proposal/p", "intent", "baseline", "job/j", new TrialExpectations([], []),
-            new ReadingDeltaCounts(1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0), "gate", [], [], [], capped, DeclaredWordSets.Of([]));
+            new ReadingDeltaCounts(1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0), "gate", [], [], [], capped, DeclaredWordSets.Of([]), 0, "");
         var plain = Build([]);
         var declared = Build(["word"]);
         Assert.Equal(["word"], declared.ExpectedCapped);

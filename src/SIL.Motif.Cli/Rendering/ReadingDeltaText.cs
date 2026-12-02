@@ -22,7 +22,7 @@ internal static class ReadingDeltaText
                 $"each is one sense change, neither retired nor added, and needs no manifest row ({counts.ReadingChanges} Reading changes in all)."));
         if (counts.EntryMerged > 0)
             text.AppendLine(string.Create(CultureInfo.InvariantCulture,
-                $"{counts.EntryMerged} Readings remapped by entry merge: they differ from an added Reading only in the retired entry's id, so they are no change."));
+                $"{counts.EntryMerged} Readings remapped by entry merge: they equal an added Reading once the ids the merge absorbed (entry, sense, MSA, allomorph) are renamed, so they are no change; the remapped file lists each."));
         if (counts.RejectedNegatives > 0)
             text.AppendLine(string.Create(CultureInfo.InvariantCulture, $"{counts.RejectedNegatives} known non-words stopped parsing."));
         foreach (var group in delta.Classes)

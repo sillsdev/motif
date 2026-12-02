@@ -6,6 +6,7 @@ using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Canonicalization;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Contract.Review;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Store;
@@ -120,6 +121,31 @@ public static class TrialExportArtifact
         string? Side(string name) => version.TryGetProperty(name, out var side) && side.ValueKind == JsonValueKind.String
             ? side.GetString() : null;
         return (Side("before"), Side("after"));
+    }
+
+    /// <summary>
+    /// The entry merges the Trial recorded while it ran them, in step order, or null when the export is not retained or
+    /// predates the record. Reads only the provenance header.
+    /// </summary>
+    internal static IReadOnlyList<EntryMergeStep>? ReadEntryMerges(MotifDatabase database, string jobId)
+    {
+        if (LoadBinding(database, jobId) is not { } binding) return null;
+        var path = database.FullPath + FileSuffix(JobKey(jobId), binding.Sha256);
+        if (!File.Exists(path)) return null;
+        RequireRegular(path);
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        var header = binding.PageOffsets.Length > 0 ? binding.PageOffsets[0] : stream.Length;
+        var bytes = new byte[header + (binding.PageOffsets.Length > 0 ? 2 : 0)];
+        stream.ReadExactly(bytes, 0, (int)header);
+        if (binding.PageOffsets.Length > 0) { bytes[header] = (byte)']'; bytes[header + 1] = (byte)'}'; }
+        using var document = JsonDocument.Parse(bytes);
+        if (!document.RootElement.TryGetProperty("provenance", out var provenance) ||
+            !provenance.TryGetProperty("entryMerges", out var merges) || merges.ValueKind != JsonValueKind.Array) return null;
+        Dictionary<string, string> Table(JsonElement step, string name) => step.TryGetProperty(name, out var table) &&
+            table.ValueKind == JsonValueKind.Object
+            ? table.EnumerateObject().ToDictionary(item => item.Name, item => item.Value.GetString()!, StringComparer.Ordinal) : [];
+        return [.. merges.EnumerateArray().Select(step => new EntryMergeStep(step.GetProperty("entry").GetString()!,
+            step.GetProperty("into").GetString()!, Table(step, "senses"), Table(step, "msas"), Table(step, "allomorphs")))];
     }
 
     private static ArtifactBinding? LoadBinding(MotifDatabase database, string jobId)

@@ -25,4 +25,11 @@ public sealed record ExpectedEffect(
     string Field,
     IReadOnlyDictionary<string, string> Before,
     IReadOnlyDictionary<string, string> After,
-    JsonElement? Preview = null);
+    JsonElement? Preview = null)
+{
+    /// <summary>
+    /// What the operation recorded while it ran, such as which objects an entry merge absorbed into which. It is in no
+    /// digest and not in the published effects; only a reader holding the effect in memory sees it.
+    /// </summary>
+    public JsonElement? Recorded { get; init; }
+}

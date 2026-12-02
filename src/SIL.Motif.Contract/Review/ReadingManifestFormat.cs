@@ -21,6 +21,9 @@ public static class ReadingManifestFormat
     /// <summary>The file name of the added manifest.</summary>
     public const string AddedFile = "expect-added.jsonl";
 
+    /// <summary>The file name of the Readings an entry merge only renamed, which are in neither manifest.</summary>
+    public const string RemappedFile = "remapped.jsonl";
+
     /// <summary>Whether every morpheme names its entry, MSA, allomorph and a resolved or ambiguous sense.</summary>
     /// <param name="signature">The Reading to test.</param>
     /// <returns>False when a manifest row could not state the Reading completely.</returns>
@@ -88,6 +91,22 @@ public static class ReadingManifestFormat
         return text.Append(", \"signature\": ").Append(Encode(Lane(signature, aliases), compact: false))
             .Append(", \"count\": ").Append(count.ToString(CultureInfo.InvariantCulture))
             .Append(mechanism is null ? "" : ", \"mechanism\": \"" + mechanism + "\"").Append('}').ToString();
+    }
+
+    /// <summary>One line of the remapped file: a retired Reading, the added Reading it equals once the merge's ids are renamed, and the copies.</summary>
+    /// <param name="word">The measured spelling.</param>
+    /// <param name="retired">The retired Reading as it was.</param>
+    /// <param name="added">The added Reading it equals after renaming.</param>
+    /// <param name="count">The copies dropped.</param>
+    /// <param name="aliases">Ids to rename one at a time, or null to keep real ids.</param>
+    public static string RemappedRow(string word, ReadingSignature retired, ReadingSignature added, long count,
+        IReadOnlyDictionary<string, string>? aliases = null)
+    {
+        var text = new StringBuilder("{\"word\": ");
+        Quote(text, word);
+        return text.Append(", \"retired\": ").Append(Encode(Lane(retired, aliases), compact: false))
+            .Append(", \"added\": ").Append(Encode(Lane(added, aliases), compact: false))
+            .Append(", \"count\": ").Append(count.ToString(CultureInfo.InvariantCulture)).Append('}').ToString();
     }
 
     /// <summary>Reads one manifest line into the word, the Reading's <see cref="Key"/> and its copy count.</summary>

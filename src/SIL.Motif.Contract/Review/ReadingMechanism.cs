@@ -27,8 +27,9 @@ public static class ReadingMechanisms
     public const string InflectionTypeChange = "inflection-type-change";
 
     /// <summary>
-    /// A Proposal's entry merge renamed the entry and moved the MSA, allomorph or features onto the survivor's, and nothing
-    /// else differs; the row's change is the survivor's MSA, as when it carries a feature value the retired one lacked.
+    /// Once every id the Proposal's entry merges recorded is renamed to its survivor, the retired and added Readings differ
+    /// only in the feature values of the renamed morphemes: the survivor's MSA carries a value the retired one lacked.
+    /// An MSA or allomorph change the merge did not make is not this class.
     /// </summary>
     public const string EntryMerge = "entry-merge";
 
@@ -53,8 +54,9 @@ public static class ReadingMechanisms
         var after = added.Morphemes;
         if (before.Length == after.Length)
         {
-            if (before.Zip(after).Any(pair => merges.Map(pair.First.EntryId) != pair.Second.EntryId)) return Reanalysis;
-            if (EntryMergeReadings.SameCore(retired, added, merges)) return EntryMerge;
+            if (EntryMergeReadings.ExplainedByMerge(retired, added, merges)) return EntryMerge;
+            before = merges.Remap(retired).Morphemes;
+            if (before.Zip(after).Any(pair => pair.First.EntryId != pair.Second.EntryId)) return Reanalysis;
             if (before.Zip(after).Any(pair => pair.First.MsaId != pair.Second.MsaId)) return MsaRetarget;
             if (before.Zip(after).Any(pair => pair.First.AllomorphId != pair.Second.AllomorphId)) return AllomorphChange;
             if (before.Zip(after).Any(pair => pair.First.InflectionTypeId != pair.Second.InflectionTypeId)) return InflectionTypeChange;
@@ -85,7 +87,7 @@ public static class ReadingMechanisms
         merges ??= EntryMergeMap.Empty;
         return [.. side.Select(reading => other
             .Select(candidate => (Mechanism: sideIsRetired ? Classify(reading, candidate, merges) : Classify(candidate, reading, merges),
-                Distance: Differences(reading, candidate, merges),
+                Distance: sideIsRetired ? Differences(reading, candidate, merges) : Differences(candidate, reading, merges),
                 Change: sideIsRetired ? EntryMergeReadings.FeatureChange(reading, candidate, merges)
                     : EntryMergeReadings.FeatureChange(candidate, reading, merges)))
             .OrderBy(item => item.Distance).ThenBy(item => item.Mechanism == Unclassified).ThenBy(item => Array.IndexOf([.. All], item.Mechanism))
@@ -93,10 +95,13 @@ public static class ReadingMechanisms
             .DefaultIfEmpty((Unclassified, null)).First())];
     }
 
-    private static int Differences(ReadingSignature left, ReadingSignature right, EntryMergeMap merges) =>
-        Math.Abs(left.Morphemes.Length - right.Morphemes.Length) * 4 + left.Morphemes.Zip(right.Morphemes)
-            .Count(pair => merges.Map(pair.First.EntryId) != merges.Map(pair.Second.EntryId) || pair.First.MsaId != pair.Second.MsaId ||
+    private static int Differences(ReadingSignature retired, ReadingSignature added, EntryMergeMap merges)
+    {
+        var left = merges.Remap(retired);
+        return Math.Abs(left.Morphemes.Length - added.Morphemes.Length) * 4 + left.Morphemes.Zip(added.Morphemes)
+            .Count(pair => pair.First.EntryId != pair.Second.EntryId || pair.First.MsaId != pair.Second.MsaId ||
                 pair.First.AllomorphId != pair.Second.AllomorphId || pair.First.InflectionTypeId != pair.Second.InflectionTypeId);
+    }
 
     // Whether the shorter Reading is the longer one with morphemes removed.
     private static bool IsSubsequence(System.Collections.Immutable.ImmutableArray<ReadingMorpheme> shorter,

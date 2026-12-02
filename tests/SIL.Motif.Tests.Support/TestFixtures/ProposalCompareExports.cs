@@ -60,7 +60,7 @@ public static class ProposalCompareExports
         string? sample = null, string? wordListDigest = null, int second = 0, string? jobId = null,
         string? parserBefore = null, string? parserAfter = null, IReadOnlyList<object>? operations = null,
         IReadOnlyList<string>? siblings = null, string siblingPattern = "per-form", IReadOnlyList<string>? expectedLosses = null,
-        IReadOnlyList<string>? expectedGoldDoubled = null)
+        IReadOnlyList<string>? expectedGoldDoubled = null, IReadOnlyList<JsonElement>? entryMerges = null)
     {
         proposalId ??= CanonicalId.Mint("proposal/").Value;
         jobId ??= "job/" + Guid.NewGuid().ToString("D");
@@ -95,7 +95,7 @@ public static class ProposalCompareExports
         var digest = BaselineDigest(baseline);
         var provenance = new TrialExportProvenance(null, proposalId, "revision-" + proposalId[^6..],
             new("motif-intent-v1", digest), new("project", digest, "test", "2026-01-01T00:00:00Z", digest),
-            null, null, new(parserBefore, parserAfter), new(null, null), null);
+            null, null, new(parserBefore, parserAfter), new(null, null), null) { EntryMerges = entryMerges };
         TrialExportArtifact.Publish(database, jobId, new TrialExportDenominators(words.Length, words.Length, words.Length,
             new(words.Length, words.Length), new(words.Length, words.Length)), provenance, [], words);
         return proposalId;

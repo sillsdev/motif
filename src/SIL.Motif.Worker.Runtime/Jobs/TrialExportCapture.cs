@@ -26,6 +26,7 @@ public sealed class TrialExportCapture
     private readonly SideEvidence _after = new();
     private string? _candidatePath;
     private bool _published;
+    private IReadOnlyList<System.Text.Json.JsonElement> _entryMerges = [];
 
     internal TrialExportCapture(MotifDatabase database, ReviewInputArtifact input, TrialJobInput job)
     {
@@ -50,6 +51,12 @@ public sealed class TrialExportCapture
     }
 
     internal void BindCandidate(string path) => _candidatePath = path;
+
+    /// <summary>Keeps the retired-to-survivor ids the Proposal's entry merges recorded while the dry run executed them.</summary>
+    internal void BindEntryMerges(IEnumerable<SIL.Motif.Model.Effects.ExpectedEffect> effects) =>
+        _entryMerges = [.. effects.Where(effect => effect.Recorded is { } recorded && recorded.ValueKind == System.Text.Json.JsonValueKind.Object &&
+            recorded.TryGetProperty("entry", out _)).Select(effect => effect.Recorded!.Value)];
+
 
     internal void Before(string? writingSystem, IEnumerable<AssessedWord> words, IEnumerable<BatchInvocationEvidence?> invocations,
         bool retained, bool fresh)
@@ -178,7 +185,7 @@ public sealed class TrialExportCapture
             _revision, new(IntentDigest.Algorithm, _intentDigest), baseline, _input.BaselineFileDigest,
             CanonicalSidecarDigest(_input.BaselineSidecarDigest), new(_before.Version, _after.Version),
             new(_before.ExecutableSha256, _after.ExecutableSha256),
-            _input.Inputs.DeclaredGate);
+            _input.Inputs.DeclaredGate) { EntryMerges = _entryMerges };
         var interruption = _before.Causes.Select(cause => new TrialExportInterruption("before", cause))
             .Concat(_after.Causes.Select(cause => new TrialExportInterruption("after", cause))).ToArray();
         TrialExportArtifact.Publish(database, jobId,

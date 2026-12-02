@@ -18,11 +18,11 @@ public sealed partial class TrialReadingDeltaTests
     private static readonly ReadingFeatureValue Plural = new(ReadingFeatureRole.Inflection, [Id(7)], [Id(9)]);
     private static readonly ReadingFeatureValue Class5 = new(ReadingFeatureRole.Inflection, [Id(6)], [Id(5)]);
 
-    // A stem followed by an affix of the given entry, MSA and allomorph numbers.
-    private static ReadingSignature StemAffix(int stem, int affixEntry, int msa, int allomorph, params ReadingFeatureValue[] features) =>
+    // A stem followed by an affix of the given entry, sense, MSA and allomorph numbers.
+    private static ReadingSignature StemAffix(int stem, int affixEntry, int sense, int msa, int allomorph, params ReadingFeatureValue[] features) =>
         new([
             new ReadingMorpheme(Id(stem), Id(900001), [], ReadingSenseStatus.Resolved, Id(stem + 100), Id(stem + 200), null, true, null, []),
-            new ReadingMorpheme(Id(affixEntry), Id(900002), [], ReadingSenseStatus.Resolved, Id(msa), Id(allomorph), null, false, null, [.. features]),
+            new ReadingMorpheme(Id(affixEntry), Id(sense), [], ReadingSenseStatus.Resolved, Id(msa), Id(allomorph), null, false, null, [.. features]),
         ]);
 
     private static object Merge(int retired, int survivor) => new
@@ -31,12 +31,24 @@ public sealed partial class TrialReadingDeltaTests
         after = new { lexicon = Id(1), into = Id(survivor) },
     };
 
-    private static string PublishMerge(string project, object[] operations, params ProposalCompareExports.FormSpec[] forms)
+    // What the merge recorded while the Trial ran it: each absorbed sense, MSA and allomorph with the survivor object.
+    private static System.Text.Json.JsonElement Recorded(int retired, int survivor, (int From, int To)[]? senses = null,
+        (int From, int To)[]? msas = null, (int From, int To)[]? allomorphs = null)
+    {
+        Dictionary<string, string> Table((int From, int To)[]? pairs) => (pairs ?? []).ToDictionary(pair => Id(pair.From), pair => Id(pair.To));
+        return System.Text.Json.JsonSerializer.SerializeToElement(new
+        {
+            entry = Id(retired), into = Id(survivor), senses = Table(senses), msas = Table(msas), allomorphs = Table(allomorphs),
+        });
+    }
+
+    private static string PublishMerge(string project, object[] operations, System.Text.Json.JsonElement[]? recorded,
+        params ProposalCompareExports.FormSpec[] forms)
     {
         var id = "";
         var result = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, located) =>
         {
-            id = ProposalCompareExports.AddTrial(database, located, forms, operations: operations);
+            id = ProposalCompareExports.AddTrial(database, located, forms, operations: operations, entryMerges: recorded);
             ProposalCompareExports.RecordCurrentBaseline(database, located);
             return CommandOutcome<string>.Success("");
         });
@@ -47,14 +59,18 @@ public sealed partial class TrialReadingDeltaTests
     private static ProposalCompareExports.FormSpec Swap(string word, ReadingSignature before, ReadingSignature after) =>
         new(word, [], []) { BeforeSignatures = [before], AfterSignatures = [after] };
 
+    // The F1 shape: the merge renames the entry, absorbs the sense, the MSA and the allomorph.
+    private static System.Text.Json.JsonElement[] AbsorbAll() =>
+        [Recorded(11, 12, [(900002, 900012)], [(111, 112)], [(211, 212)])];
+
     [Fact]
-    public void ReadingsThatOnlyRenameTheRetiredEntryAreRemappedAndLeaveNoSwapNoManifestRow()
+    public void ReadingsThatOnlyRenameRecordedMergeIdsAreRemappedListedAndLeaveNoSwapNoManifestRow()
     {
         using var fixture = new ReviewAcceptanceFixture();
-        var proposal = PublishMerge(fixture.Project, [Merge(11, 12)],
-            Swap("a", StemAffix(21, 11, 111, 211, Plural), StemAffix(21, 12, 112, 212, Plural)),
-            Swap("b", StemAffix(22, 11, 111, 211, Plural), StemAffix(22, 12, 112, 212, Plural)),
-            Swap("c", StemAffix(23, 11, 111, 211, Plural), StemAffix(23, 12, 112, 212, Plural)));
+        var proposal = PublishMerge(fixture.Project, [Merge(11, 12)], AbsorbAll(),
+            Swap("a", StemAffix(21, 11, 900002, 111, 211, Plural), StemAffix(21, 12, 900012, 112, 212, Plural)),
+            Swap("b", StemAffix(22, 11, 900002, 111, 211, Plural), StemAffix(22, 12, 900012, 112, 212, Plural)),
+            Swap("c", StemAffix(23, 11, 900002, 111, 211, Plural), StemAffix(23, 12, 900012, 112, 212, Plural)));
         var directory = Path.Combine(fixture.Root, "remap");
 
         var result = TrialReadingDelta.ReadAndWrite(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), directory);
@@ -66,7 +82,11 @@ public sealed partial class TrialReadingDeltaTests
         Assert.All(delta.Classes, item => Assert.Equal(0, item.Total));
         Assert.Empty(Rows(directory, "expect-retired.jsonl"));
         Assert.Empty(Rows(directory, "expect-added.jsonl"));
-        Assert.Equal(0, delta.Manifests[0].Rows);
+        var remapped = Rows(directory, "remapped.jsonl");
+        Assert.Equal(3, remapped.Length);
+        Assert.All(remapped, line => Assert.Contains("\"retired\":", line, StringComparison.Ordinal));
+        Assert.Equal((3L, 3L), (delta.Remapped!.Rows, delta.Remapped.Readings));
+        Assert.StartsWith("sha256:", delta.Remapped.Digest, StringComparison.Ordinal);
         Assert.Equal(3, System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(delta, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)))
             .RootElement.GetProperty("counts").GetProperty("entryMerged").GetInt64());
     }
@@ -76,8 +96,9 @@ public sealed partial class TrialReadingDeltaTests
     {
         using var fixture = new ReviewAcceptanceFixture();
         var proposal = PublishMerge(fixture.Project, [Merge(11, 12), Merge(12, 13)],
-            Swap("a", StemAffix(21, 11, 111, 211), StemAffix(21, 13, 113, 213)),
-            Swap("b", StemAffix(22, 12, 112, 212), StemAffix(22, 13, 113, 213)));
+            [Recorded(11, 12, [(900002, 900012)], [(111, 112)], [(211, 212)]), Recorded(12, 13, [(900012, 900013)], [(112, 113)], [(212, 213)])],
+            Swap("a", StemAffix(21, 11, 900002, 111, 211), StemAffix(21, 13, 900013, 113, 213)),
+            Swap("b", StemAffix(22, 12, 900012, 112, 212), StemAffix(22, 13, 900013, 113, 213)));
 
         var delta = TrialReadingDelta.Read(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal)).Value!;
 
@@ -89,10 +110,10 @@ public sealed partial class TrialReadingDeltaTests
     public void ASurvivorMsaThatCarriesAnExtraFeatureIsAnEntryMergeRowGroupedByTheGainedFeature()
     {
         using var fixture = new ReviewAcceptanceFixture();
-        var proposal = PublishMerge(fixture.Project, [Merge(11, 12)],
-            Swap("a", StemAffix(21, 11, 111, 211, Plural), StemAffix(21, 12, 112, 212, Plural, Class5)),
-            Swap("b", StemAffix(22, 11, 111, 211, Plural), StemAffix(22, 12, 112, 212, Plural, Class5)),
-            Swap("c", StemAffix(23, 11, 111, 211, Plural), StemAffix(23, 12, 112, 212, Plural)));
+        var proposal = PublishMerge(fixture.Project, [Merge(11, 12)], AbsorbAll(),
+            Swap("a", StemAffix(21, 11, 900002, 111, 211, Plural), StemAffix(21, 12, 900012, 112, 212, Plural, Class5)),
+            Swap("b", StemAffix(22, 11, 900002, 111, 211, Plural), StemAffix(22, 12, 900012, 112, 212, Plural, Class5)),
+            Swap("c", StemAffix(23, 11, 900002, 111, 211, Plural), StemAffix(23, 12, 900012, 112, 212, Plural)));
         var directory = Path.Combine(fixture.Root, "gain");
 
         var result = TrialReadingDelta.ReadAndWrite(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), directory);
@@ -116,10 +137,10 @@ public sealed partial class TrialReadingDeltaTests
     public void AnUnrelatedChangeInTheSameProposalStillShowsAndAMergedMorphemeThatAlsoChangesStemIsNotDropped()
     {
         using var fixture = new ReviewAcceptanceFixture();
-        var proposal = PublishMerge(fixture.Project, [Merge(11, 12)],
-            Swap("same", StemAffix(21, 11, 111, 211), StemAffix(21, 12, 112, 212)),
-            Swap("real", StemAffix(22, 31, 131, 231), StemAffix(22, 32, 132, 232)),
-            Swap("stem", StemAffix(23, 11, 111, 211), StemAffix(24, 12, 112, 212)));
+        var proposal = PublishMerge(fixture.Project, [Merge(11, 12)], AbsorbAll(),
+            Swap("same", StemAffix(21, 11, 900002, 111, 211), StemAffix(21, 12, 900012, 112, 212)),
+            Swap("real", StemAffix(22, 31, 900031, 131, 231), StemAffix(22, 32, 900032, 132, 232)),
+            Swap("stem", StemAffix(23, 11, 900002, 111, 211), StemAffix(24, 12, 900012, 112, 212)));
 
         var delta = TrialReadingDelta.Read(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal)).Value!;
 
@@ -129,15 +150,64 @@ public sealed partial class TrialReadingDeltaTests
     }
 
     [Fact]
+    public void ASlotRetargetOnTheMergedEntryInTheSameProposalIsNeverDroppedNorCalledAnEntryMerge()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        // The merge absorbs MSA 111 into 112, but the Proposal also retargets the sense to MSA 150, whose features are equal.
+        var proposal = PublishMerge(fixture.Project, [Merge(11, 12)], AbsorbAll(),
+            Swap("a", StemAffix(21, 11, 900002, 111, 211, Plural), StemAffix(21, 12, 900012, 150, 212, Plural)));
+        var directory = Path.Combine(fixture.Root, "retarget");
+
+        var delta = TrialReadingDelta.ReadAndWrite(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), directory).Value!;
+
+        Assert.Equal(0, delta.Counts.EntryMerged);
+        Assert.Equal((1, 1), (delta.Counts.RetiredReadings, delta.Counts.AddedReadings));
+        Assert.Empty(Rows(directory, "remapped.jsonl"));
+        Assert.All(Rows(directory, "expect-retired.jsonl").Concat(Rows(directory, "expect-added.jsonl")),
+            line => Assert.Contains("\"mechanism\": \"msa-retarget\"", line, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AnAllomorphChangeOnTheMergedEntryInTheSameProposalIsNeverDropped()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        var proposal = PublishMerge(fixture.Project, [Merge(11, 12)], AbsorbAll(),
+            Swap("a", StemAffix(21, 11, 900002, 111, 211), StemAffix(21, 12, 900012, 112, 250)));
+        var directory = Path.Combine(fixture.Root, "allomorph");
+
+        var delta = TrialReadingDelta.ReadAndWrite(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), directory).Value!;
+
+        Assert.Equal(0, delta.Counts.EntryMerged);
+        Assert.Equal((1, 1), (delta.Counts.RetiredReadings, delta.Counts.AddedReadings));
+        Assert.All(Rows(directory, "expect-retired.jsonl").Concat(Rows(directory, "expect-added.jsonl")),
+            line => Assert.Contains("\"mechanism\": \"allomorph-change\"", line, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ATrialWithNoRecordedMergeDropsNothingAndReportsTheLimitation()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        var proposal = PublishMerge(fixture.Project, [Merge(11, 12)], null,
+            Swap("a", StemAffix(21, 11, 900002, 111, 211), StemAffix(21, 12, 900012, 112, 212)));
+
+        var delta = TrialReadingDelta.Read(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal)).Value!;
+
+        Assert.Equal(0, delta.Counts.EntryMerged);
+        Assert.Equal((1, 1), (delta.Counts.RetiredReadings, delta.Counts.AddedReadings));
+        Assert.Contains("entry-merges-unrecorded", delta.Limitations);
+    }
+
+    [Fact]
     public void WithoutAMergeTheSameRenameStaysASwap()
     {
         using var fixture = new ReviewAcceptanceFixture();
-        var proposal = PublishMerge(fixture.Project, [],
-            Swap("a", StemAffix(21, 11, 111, 211), StemAffix(21, 12, 112, 212)));
+        var proposal = PublishMerge(fixture.Project, [], null,
+            Swap("a", StemAffix(21, 11, 900002, 111, 211), StemAffix(21, 12, 900012, 112, 212)));
 
         var delta = TrialReadingDelta.Read(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal)).Value!;
 
         Assert.Equal(0, delta.Counts.EntryMerged);
         Assert.Equal(1, delta.Counts.RetiredReadings);
+        Assert.DoesNotContain("entry-merges-unrecorded", delta.Limitations);
     }
 }
