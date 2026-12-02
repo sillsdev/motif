@@ -389,6 +389,8 @@ public static class CommandCatalog
             CommandSurface.Developer, AgentClass.HumanOnly),
         new CommandDescriptor("proposal picture show", typeof(ShowPicturesRequest), typeof(ProposalPicturesResponse),
             CommandSurface.Developer, AgentClass.HumanOnly),
+        new CommandDescriptor("proposal regression", typeof(ProposalRegressionRequest), typeof(ProposalRegressionResponse),
+            CommandSurface.Released, AgentClass.Draft),
         new CommandDescriptor("proposal looked-at", typeof(ReviewMarkRequest), typeof(ReviewMarkResponse),
             CommandSurface.Developer, AgentClass.HumanOnly),
         // RequestCommands

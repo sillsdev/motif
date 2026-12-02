@@ -526,9 +526,12 @@ public sealed record ShowRecordGrouping(string Sort = "path", bool RefusedOnly =
 /// <param name="Force">Whether to override the requested command constraint.</param>
 /// <param name="Attribution">The mode, message and note choice; <see langword="null"/> is a person with no message.</param>
 /// <param name="NoBackground">True applies in the foreground only: no Source index job is queued, so nothing commits after the command returns; the Source index reads as pending until a later default-mode command refreshes it.</param>
+/// <param name="RaiseLimit">A new Regression Selection word limit above the current one, so the Proposal's added words fit under it; recorded.</param>
+/// <param name="SetAside">Active Regression Selection words to set aside in the same Apply to make room under the word limit.</param>
 public sealed record ApplyRequest(
     string FwDataPath, string ProductVersion, string ProposalId, bool Force = false,
-    ApplyAttribution? Attribution = null, bool NoBackground = false);
+    ApplyAttribution? Attribution = null, bool NoBackground = false, int? RaiseLimit = null,
+    IReadOnlyList<string>? SetAside = null);
 
 /// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
 /// <param name="ProductVersion">The Motif product version used to open its paired store.</param>

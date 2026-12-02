@@ -63,6 +63,12 @@ public sealed record RegressionOverLimit(int Limit, int Needed, IReadOnlyList<Re
 /// <param name="SetAside">Active words to set aside in the same edit, already NFD.</param>
 public sealed record RegressionLimitPlan(int? RaiseTo, IReadOnlyList<string> SetAside);
 
+/// <summary>One change a Proposal makes to the Regression Selection when it is Applied.</summary>
+/// <param name="Word">The word, already NFD.</param>
+/// <param name="Operation"><c>add</c>, <c>set-aside</c> or <c>remove</c>.</param>
+/// <param name="Reason">Why, kept with the word.</param>
+public sealed record ProposalWordChange(string Word, string Operation, string Reason);
+
 /// <summary>One row of the record of word-limit changes.</summary>
 public sealed record RegressionLimitEditRecord(long EditId, string Utc, string EditedBy, string Kind, int OldLimit, int NewLimit, string? Reason);
 
@@ -75,7 +81,7 @@ public sealed record RegressionMeasuredCost(int Active, int Measured, double? Me
 /// <summary>Who made one edit, how, when and why; written with each changed word in the edit's transaction.</summary>
 /// <param name="Operation"><c>add</c>, <c>set-aside</c>, <c>restore</c> or <c>remove</c>.</param>
 /// <param name="By">The name the edit is made under.</param>
-/// <param name="Kind"><c>person</c> or <c>lane</c>.</param>
+/// <param name="Kind"><c>person</c>, <c>lane</c> or <c>proposal</c>; a Proposal's edit names the Proposal in <paramref name="By"/>.</param>
 /// <param name="Reason">Why; null for a restore.</param>
 /// <param name="Utc">When, as round-trip UTC text.</param>
 public sealed record RegressionAudit(string Operation, string By, string Kind, string? Reason, string Utc);
@@ -281,6 +287,62 @@ public sealed class RegressionSelectionRepository(MotifDatabase database)
         });
 
     /// <summary>
+    /// Carries out one Applied Proposal's lists in one transaction: removes, then set-asides, then adds, so the room the first two
+    /// free counts toward the word limit. The adds are held to the word limit; <paramref name="plan"/> raises the
+    /// limit or names more Active words to set aside, as an add does. Each word is recorded as the Proposal's, with its own reason;
+    /// the edit writes nothing when a word is missing or in the wrong state, or when the limit is exceeded. With <paramref name="dryRun"/>
+    /// the edit is judged exactly as it would be and nothing is written.
+    /// </summary>
+    public RegressionEditResult ApplyProposalWords(string proposalId, IReadOnlyList<ProposalWordChange> changes, string utc,
+        RegressionLimitPlan? plan = null, bool dryRun = false)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(proposalId);
+        ArgumentNullException.ThrowIfNull(changes);
+        var audit = new RegressionAudit("add", proposalId, "proposal", $"Proposal {proposalId} adds words", utc);
+        var adds = changes.Where(change => change.Operation == "add").ToList();
+        return Edit([], audit, createIfMissing: adds.Count > 0, context =>
+        {
+            context.OwnEditRows = true;
+            void Record(ProposalWordChange change) =>
+                Write(context.Connection, context.Transaction,
+                    "INSERT INTO RegressionEdits (Utc, EditedBy, Kind, Operation, Word, Reason) VALUES ($utc, $by, 'proposal', $operation, $word, $reason);",
+                    ("$utc", utc), ("$by", proposalId), ("$operation", change.Operation), ("$word", change.Word), ("$reason", change.Reason));
+            var removes = changes.Where(change => change.Operation == "remove").ToList();
+            var setAsides = changes.Where(change => change.Operation == "set-aside").ToList();
+            Classify(removes.Select(change => change.Word).ToList(), context.States, null, context.Missing, context.Wrong);
+            Classify(setAsides.Select(change => change.Word).ToList(), context.States, "Active", context.Missing, context.Wrong);
+            if (context.Missing.Count > 0 || context.Wrong.Count > 0) return;
+            foreach (var change in removes)
+            {
+                Write(context.Connection, context.Transaction, "DELETE FROM RegressionWords WHERE Word = $word;", ("$word", change.Word));
+                context.States.Remove(change.Word);
+                Record(change);
+                context.Changed.Add(change.Word);
+            }
+            foreach (var change in setAsides)
+            {
+                SetDormant(context, change.Word, utc, change.Reason);
+                context.States[change.Word] = "Dormant";
+                Record(change);
+                context.Changed.Add(change.Word);
+            }
+            var fresh = adds.Select(change => change.Word).Distinct(StringComparer.Ordinal).Count(word => !context.States.ContainsKey(word));
+            if (!ApplyLimit(context, fresh, plan, audit)) return;
+            foreach (var change in adds)
+            {
+                if (context.States.ContainsKey(change.Word)) { context.Unchanged.Add(change.Word); continue; }
+                Write(context.Connection, context.Transaction, """
+                    INSERT INTO RegressionWords (Word, State, AddedSource, AddedBy, AddedUtc, AddedReason)
+                    VALUES ($word, 'Active', 'proposal', $by, $utc, $reason);
+                    """, ("$word", change.Word), ("$by", proposalId), ("$utc", utc), ("$reason", change.Reason));
+                context.States[change.Word] = "Active";
+                Record(change);
+                context.Changed.Add(change.Word);
+            }
+        }, dryRun);
+    }
+
+    /// <summary>
     /// Sets the word limit of the existing Regression Selection, creating it first when the project has none, and records the
     /// change. Returns the limit before, or null when the limit is already <paramref name="limit"/> and nothing was written.
     /// </summary>
@@ -378,6 +440,7 @@ public sealed class RegressionSelectionRepository(MotifDatabase database)
         public int? NewLimit { get; set; }
         public RegressionOverLimit? OverLimit { get; set; }
         public int? NotARaise { get; set; }
+        public bool OwnEditRows { get; set; }
     }
 
     private static int? ReadLimit(SqliteConnection connection, SqliteTransaction transaction)
@@ -463,7 +526,8 @@ public sealed class RegressionSelectionRepository(MotifDatabase database)
         return words;
     }
 
-    private RegressionEditResult Edit(IReadOnlyList<string> words, RegressionAudit audit, bool createIfMissing, Action<EditContext> step)
+    private RegressionEditResult Edit(IReadOnlyList<string> words, RegressionAudit audit, bool createIfMissing, Action<EditContext> step,
+        bool dryRun = false)
     {
         using var connection = _database.OpenConnection();
         using var transaction = connection.BeginTransaction(deferred: false);
@@ -490,7 +554,7 @@ public sealed class RegressionSelectionRepository(MotifDatabase database)
             return new RegressionEditResult(false, [], [], context.Missing, context.Wrong, 0, 0, DefaultLimit,
                 OverLimit: context.OverLimit, NotARaise: context.NotARaise);
         }
-        foreach (var word in context.Changed)
+        foreach (var word in context.OwnEditRows ? (IEnumerable<string>)[] : context.Changed)
             Write(connection, transaction,
                 "INSERT INTO RegressionEdits (Utc, EditedBy, Kind, Operation, Word, Reason) VALUES ($utc, $by, $kind, $operation, $word, $reason);",
                 ("$utc", audit.Utc), ("$by", audit.By), ("$kind", audit.Kind), ("$operation", audit.Operation), ("$word", word),
@@ -513,7 +577,7 @@ public sealed class RegressionSelectionRepository(MotifDatabase database)
             }
         }
         var limit = ReadLimit(connection, transaction) ?? DefaultLimit;
-        transaction.Commit();
+        if (dryRun) transaction.Rollback(); else transaction.Commit();
         return new RegressionEditResult(created, context.Changed, context.Unchanged, context.Missing, context.Wrong, active, dormant, limit,
             context.SetAside, context.LimitRaisedFrom);
     }

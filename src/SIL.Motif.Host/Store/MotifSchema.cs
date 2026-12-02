@@ -17,7 +17,7 @@ public static class MotifSchema
     public const int ApplicationId = 0x4D4F5446;
 
     /// <summary>The schema generation this assembly creates and requires.</summary>
-    public const int CurrentSchema = 85;
+    public const int CurrentSchema = 86;
 
     /// <summary>The worker version an open at the given schema ceiling requires.</summary>
     internal static Version MinimumWorkerVersion(int schema) => schema is >= 1 and <= CurrentSchema
@@ -152,7 +152,7 @@ public static class MotifSchema
             "ParsedAnalyses", "AssessmentPins", "Proposals", "ProposalRevisions",
             "ProposalRationaleRevisions", "ProposalComments", "ProposalPictures",
             "Receipts", "Reports", "Jobs", "Baselines", "RetainedInvocations",
-            "RetainedInvocationMembers", "NamedSelections", "RegressionWords", "RegressionEdits", "RegressionLimitEdits", "DefaultSelection", "ParsimonySelection", "AssessmentObjectTimings",
+            "RetainedInvocationMembers", "NamedSelections", "RegressionWords", "RegressionEdits", "RegressionLimitEdits", "ProposalRegressionWords", "DefaultSelection", "ParsimonySelection", "AssessmentObjectTimings",
             "BaselineSummaries", "BaselineTextWords", "BaselineTextWordforms", "BaselineTextReadIndex", "ProgressState", "ProgressTexts", "GrammarChecks", "PendingChangeFits", "ReviewMarks",
             "ReadOccurrences", "ParserRefusals", "ParsimonyBundles", "ParsimonyBundleReferences",
             "ParsimonyFrozenViews", "ParsimonyReaderLeases", "ParsimonyBuildClaims", "CurrentParsimonyBundles",
@@ -619,7 +619,7 @@ public static class MotifSchema
         "ParsimonyReaderLeases" => [new("ParsimonyBundles", "BundleId", "BundleId", "NO ACTION", "CASCADE", "NONE")],
         "CurrentParsimonyBundles" => [new("ParsimonyBundles", "BundleId", "BundleId", "NO ACTION", "CASCADE", "NONE")],
         "ProposalRevisions" => [new("Proposals", "ProposalId", "ProposalId", "NO ACTION", "NO ACTION", "NONE")],
-        "ProposalRationaleRevisions" or "ProposalComments" =>
+        "ProposalRationaleRevisions" or "ProposalComments" or "ProposalRegressionWords" =>
             [new("Proposals", "ProposalId", "ProposalId", "NO ACTION", "NO ACTION", "NONE")],
         "ProposalPictures" => [new("ProposalComments", "CommentId", "CommentId", "NO ACTION", "NO ACTION", "NONE"),
             new("Proposals", "ProposalId", "ProposalId", "NO ACTION", "NO ACTION", "NONE")],
@@ -704,6 +704,9 @@ public static class MotifSchema
         "RegressionLimitEdits" =>
         [C("EditId", "INTEGER", false, 1), C("Utc", "TEXT", true), C("EditedBy", "TEXT", true), C("Kind", "TEXT", true),
             C("OldLimit", "INTEGER", true), C("NewLimit", "INTEGER", true), C("Reason", "TEXT")],
+        "ProposalRegressionWords" =>
+        [C("ProposalId", "TEXT", true, 1), C("Word", "TEXT", true, 2), C("Action", "TEXT", true), C("Reason", "TEXT"),
+            C("ListedBy", "TEXT", true), C("ListedUtc", "TEXT", true), C("AppliedUtc", "TEXT")],
         "DefaultSelection" or "ParsimonySelection" => [C("Id", "INTEGER", false, 1), C("SelectionName", "TEXT", true)],
         "ParserRefusals" => [C("BaselineToken", "TEXT", false, 1), C("RefusalJson", "TEXT", true)],
         "GrammarChecks" =>
@@ -1319,7 +1322,7 @@ public static class MotifSchema
             EditId INTEGER PRIMARY KEY AUTOINCREMENT,
             Utc TEXT NOT NULL,
             EditedBy TEXT NOT NULL,
-            Kind TEXT NOT NULL CHECK (Kind IN ('person', 'lane')),
+            Kind TEXT NOT NULL CHECK (Kind IN ('person', 'lane', 'proposal')),
             Operation TEXT NOT NULL CHECK (Operation IN ('add', 'set-aside', 'restore', 'remove')),
             Word TEXT NOT NULL CHECK (length(Word) > 0),
             Reason TEXT NULL
@@ -1329,10 +1332,22 @@ public static class MotifSchema
             EditId INTEGER PRIMARY KEY AUTOINCREMENT,
             Utc TEXT NOT NULL,
             EditedBy TEXT NOT NULL,
-            Kind TEXT NOT NULL CHECK (Kind IN ('person', 'lane')),
+            Kind TEXT NOT NULL CHECK (Kind IN ('person', 'lane', 'proposal')),
             OldLimit INTEGER NOT NULL CHECK (OldLimit > 0),
             NewLimit INTEGER NOT NULL CHECK (NewLimit > 0),
             Reason TEXT NULL
+        );
+
+        CREATE TABLE ProposalRegressionWords (
+            ProposalId TEXT NOT NULL REFERENCES Proposals(ProposalId),
+            Word TEXT NOT NULL CHECK (length(Word) > 0),
+            Action TEXT NOT NULL CHECK (Action IN ('add', 'set-aside', 'remove', 'measure')),
+            Reason TEXT NULL,
+            ListedBy TEXT NOT NULL,
+            ListedUtc TEXT NOT NULL,
+            AppliedUtc TEXT NULL,
+            CHECK ((Action = 'measure') = (Reason IS NULL)),
+            PRIMARY KEY (ProposalId, Word)
         );
 
         CREATE TABLE DefaultSelection (

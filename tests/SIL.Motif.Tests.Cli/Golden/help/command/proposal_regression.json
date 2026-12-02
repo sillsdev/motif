@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "proposal regression",
+  "slug": "proposal-regression",
+  "title": "List Regression words",
+  "description": "Use only when a Proposal should add, set aside or remove Regression Selection words when it is applied, or when a Trial of it should also measure words it does not add (--measure); otherwise leave the Selection to its own verbs. Records each word with who, when and why on the open Proposal and shows the lists as part of it; nothing reaches the Selection until Apply, and a Proposal that closes unapplied changes nothing. Apply stops over the word limit with the Selection\u0027s own refusal.",
+  "usage": [
+    "Usage: motif proposal regression \u003CproposalId\u003E --project \u003Cfwdata\u003E [--add \u003Cword\u003E,\u003Cword\u003E...] [--set-aside \u003Cword\u003E,\u003Cword\u003E...] [--remove \u003Cword\u003E,\u003Cword\u003E...] [--measure \u003Cword\u003E,\u003Cword\u003E...] [--drop \u003Cword\u003E,\u003Cword\u003E...] [--reason \u003Cwhy\u003E] [--by \u003Cname\u003E] [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/proposal-regression/"
+}

@@ -510,6 +510,12 @@
           "helpTopic": "motif help proposal rationale"
         },
         {
+          "name": "proposal regression",
+          "summary": "Use only when a Proposal should add, set aside or remove Regression Selection words when it is ap...",
+          "gate": "Released",
+          "helpTopic": "motif help proposal regression"
+        },
+        {
           "name": "proposal review",
           "summary": "Lists every change in one Proposal in the order to read them: grammar changes first, then word ch...",
           "gate": "Released",

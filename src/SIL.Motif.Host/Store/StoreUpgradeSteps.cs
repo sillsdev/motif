@@ -183,6 +183,8 @@ internal static class StoreUpgradeSteps
             Authored: [], Derived: [], Changes: []),
         new(85, "The Regression Selection's record of word-limit changes is authored and is carried; no Baseline or Assessment table changes.",
             Authored: ["RegressionLimitEdits"], Derived: [], Changes: []),
+        new(86, "A Proposal's lists of Regression Selection words to add, set aside and remove, and the words it measures, are authored and are carried; the edit tables also accept a Proposal as the source of an edit.",
+            Authored: ["ProposalRegressionWords"], Derived: [], Changes: []),
     ];
 
     /// <summary>Every table the upgrade carries.</summary>

@@ -132,6 +132,7 @@ public static class CommandTextRenderer
             RegressionSelectionResponse r => RenderRegressionSelection(r),
             RegressionEditResponse r => RenderRegressionEdit(r),
             RegressionLimitResponse r => RenderRegressionLimit(r),
+            ProposalRegressionResponse r => RenderProposalRegression(r),
             ProjectInitializationResponse r => RenderProjectInitialization(r),
             ProjectTagResponse r => "Project tag: " + r.Tag + Environment.NewLine,
             ProjectCreatedResponse r => RenderProjectCreated(r),
@@ -1601,6 +1602,23 @@ public static class CommandTextRenderer
             ? string.Create(CultureInfo.InvariantCulture,
                 $"Parse cost at {cost.Words:N0} Active words: about {seconds:N1} s, from {cost.MeasuredWords:N0} timed words at a mean of {mean:N1} ms.{Environment.NewLine}")
             : "Parse cost: no Active word has a recorded parse time yet, so none is stated." + Environment.NewLine;
+
+    private static string RenderProposalRegression(ProposalRegressionResponse response)
+    {
+        var text = new System.Text.StringBuilder();
+        text.Append(CultureInfo.InvariantCulture, $"Proposal {response.ProposalId}: listed {response.Listed.Count:N0}, dropped {response.Dropped.Count:N0}.{Environment.NewLine}");
+        text.Append("Nothing reaches the Regression Selection until the Proposal is applied." + Environment.NewLine);
+        foreach (var (title, words) in new[] { ("Add", response.Lists.Add), ("Set aside", response.Lists.SetAside),
+            ("Remove", response.Lists.Remove), ("Measure only", response.Lists.Measure) })
+        {
+            if (words.Count == 0) continue;
+            text.Append(CultureInfo.InvariantCulture, $"{title} ({words.Count:N0}):{Environment.NewLine}");
+            foreach (var word in words)
+                text.Append("  ").Append(word.Word).Append(word.Reason is null ? "" : ": " + word.Reason)
+                    .Append(word.AppliedUtc is null ? "" : " (applied)").Append(Environment.NewLine);
+        }
+        return text.ToString();
+    }
 
     private static string RenderRegressionLimit(RegressionLimitResponse response)
     {

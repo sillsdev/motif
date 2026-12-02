@@ -1636,6 +1636,7 @@ public static partial class ProposalCommands
                 request.WithCurrent ? seen => content = seen : null);
             if (!result.Succeeded) return result;
             var detail = result.Value!;
+            detail = detail with { RegressionWords = ProposalRegressionCommands.Read(database, detail.ProposalId) };
             if (string.Equals(detail.Status, ProposalLifecycle.ToWire(ProposalStatus.Applied), StringComparison.Ordinal))
                 detail = detail with { AppliedRecord = ProposalAppliedRecord.Read(database, detail.ProposalId) };
             detail = detail with
@@ -1792,7 +1793,7 @@ public static partial class ProposalCommands
     internal static CommandOutcome<ApplyProjection> ApplyWithinLease(ApplyRequest request) =>
         ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
             BuildApplyProjection(database, project, request.ProposalId, request.Force, request.Attribution,
-                request.NoBackground));
+                request.NoBackground, request.RaiseLimit, request.SetAside));
 
     /// <summary>Lets a test give the calling flow its own loader to control the save; other flows are unaffected.</summary>
     internal static AsyncLocal<Func<FwDataProjectLoader>?> ApplyLoaderOverride { get; } = new();
@@ -2261,7 +2262,8 @@ public static partial class ProposalCommands
 
     internal static CommandOutcome<ApplyProjection> BuildApplyProjection(
         MotifDatabase database, ProjectLocator project, string proposalId, bool force = false,
-        ApplyAttribution? attribution = null, bool noBackground = false)
+        ApplyAttribution? attribution = null, bool noBackground = false, int? raiseLimit = null,
+        IReadOnlyList<string>? setAside = null)
     {
         LcmCache? cache = null;
         var receiptRecorded = false;
@@ -2360,6 +2362,11 @@ public static partial class ProposalCommands
                     DescribeCandidate(candidate, authorization.Considered, authorization.Unread),
                     Fact(("proposalId", id), ("assessmentId", candidate?.AssessmentId))));
             }
+
+            // Judge the word limit before the project changes.
+            if (record.Status != ManifestStatus.Applied &&
+                ProposalRegressionCommands.Check(database, canonicalId.Value, raiseLimit, setAside) is { } regressionRefusal)
+                return CommandOutcome<ApplyProjection>.Refused(regressionRefusal);
 
             var loader = ApplyLoaderFactory();
             if (IsTestTarget("MOTIF_TEST_FAIL_LIVE_APPLY_WRITING_SYSTEM_FOR", project.FullFwDataPath))
@@ -2497,6 +2504,12 @@ public static partial class ProposalCommands
                     "project may measure its Before state again.";
                 var cleanupNext = "Older Assessments of this Proposal were not removed; they are harmless and may stay.";
 
+                TryPostApplyStep("the Regression Selection edit",
+                    $"Run `motif apply --proposal {canonicalId.Value} --project <fwdata>` again to carry the Proposal's Regression Selection words; add --raise-limit or --set-aside when it is over the word limit.", () =>
+                {
+                    if (ProposalRegressionCommands.Carry(database, canonicalId.Value, raiseLimit, setAside) is { } failure)
+                        throw new InvalidOperationException(failure);
+                });
                 TryPostApplyStep("Source index queueing", refreshVerb, () =>
                 {
                     IReadOnlyList<SIL.Motif.Scripture.SourceListEntry> sources;
@@ -2809,7 +2822,7 @@ public static partial class ProposalCommands
         new("draft.not-found", FailureReason.NotFound, DraftNotFoundMessage(draftName),
             Fact(("draftName", draftName)));
 
-    private static Refusal ProposalNotFound(string proposalId) =>
+    internal static Refusal ProposalNotFound(string proposalId) =>
         new("proposal.not-found", FailureReason.NotFound, ProposalNotFoundMessage(proposalId),
             Fact(("proposalId", proposalId)));
 

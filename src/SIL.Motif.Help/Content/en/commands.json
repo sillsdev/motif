@@ -31,7 +31,7 @@
   },
   "apply": {
     "title": "Apply with Readiness override",
-    "description": "Applies one Proposal using its bound Dry Run; --force skips Readiness checks only, and Autonomous mode refuses it and requires a project-declared gate and the newest Trial's green verdict for its required words, current policy and live project state. The optional --message must be one line of at most 128 characters. Text summarizes counts and points to the full effects file; --effects prints it, --json keeps the full effects array, and MCP never applies.",
+    "description": "Applies one Proposal using its bound Dry Run, then carries out its Regression Selection word lists under the word limit (--raise-limit, or --set-aside to set the named Active words aside in the same Apply, when it is over); --force skips Readiness checks only, and Autonomous mode refuses it and requires a project-declared gate and the newest Trial's green verdict for its required words, current policy and live project state. The optional --message must be one line of at most 128 characters. Text summarizes counts and points to the full effects file; --effects prints it, --json keeps the full effects array, and MCP never applies.",
     "source": "Hand-written from command behavior."
   },
   "apply --all-pending": {
@@ -41,7 +41,7 @@
   },
   "apply --proposal": {
     "title": "Apply one Proposal",
-    "description": "Applies one Proposal to the FieldWorks project as one unit of work, using its latest Trial; Autonomous mode requires a project-declared gate and the newest Trial's green verdict for its required words, current policy and live project state. The optional --message must be one line of at most 128 characters. Text summarizes counts and points to the full effects file; --effects prints it, --json keeps the full effects array, and MCP never applies or offers a Readiness override here.",
+    "description": "Applies one Proposal to the FieldWorks project as one unit of work, using its latest Trial and then its Regression Selection word lists under the word limit (--raise-limit, or --set-aside to set the named Active words aside in the same Apply, when it is over); Autonomous mode requires a project-declared gate and the newest Trial's green verdict for its required words, current policy and live project state. The optional --message must be one line of at most 128 characters. Text summarizes counts and points to the full effects file; --effects prints it, --json keeps the full effects array, and MCP never applies or offers a Readiness override here.",
     "source": "Hand-written from command behavior."
   },
   "assess": {
@@ -2758,6 +2758,11 @@
     "title": "Write a Proposal's Rationale",
     "description": "Writes or replaces what a Proposal changes and why, in Markdown. The Rationale stays outside the Proposal's content, so rewriting it never changes what the Proposal does, and it can be rewritten until the Proposal is applied or closed.",
     "source": "Hand-written from command behavior."
+  },
+  "proposal regression": {
+    "title": "List Regression words",
+    "description": "Use only when a Proposal should add, set aside or remove Regression Selection words when it is applied, or when a Trial of it should also measure words it does not add (--measure); otherwise leave the Selection to its own verbs. Records each word with who, when and why on the open Proposal and shows the lists as part of it; nothing reaches the Selection until Apply, and a Proposal that closes unapplied changes nothing. Apply stops over the word limit with the Selection's own refusal.",
+    "source": "Authored from the typed command contract and sillsdev/motif#830."
   },
   "proposal review": {
     "title": "Review a Proposal's changes",

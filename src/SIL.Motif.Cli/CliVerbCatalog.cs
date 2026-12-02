@@ -324,7 +324,7 @@ public static class CliVerbCatalog
             }),
         new CliVerbDescriptor(
             "Commands", "apply", "apply",
-            new[] { "apply <proposalId> --project <fwdata> [--force] [--receipt <file>] [--autonomous] [--message <text>] [--note] [--no-background] [--effects] [--json]" }),
+            new[] { "apply <proposalId> --project <fwdata> [--force] [--receipt <file>] [--autonomous] [--message <text>] [--note] [--raise-limit <n>] [--set-aside <word>,<word>...] [--no-background] [--effects] [--json]" }),
         new CliVerbDescriptor(
             "Commands", "apply", "apply --all-pending",
             new[] { "apply --all-pending --project <fwdata> [--revision <r>] [--autonomous] [--message <text>] [--note] [--no-background] [--effects] [--json]" }),
@@ -814,6 +814,12 @@ public static class CliVerbCatalog
             new[] { "request withdraw <requestId> --project <fwdata> [--json]" }),
         new CliVerbDescriptor("Commands", "request", "request ask-again",
             new[] { "request ask-again <proposalId> --project <fwdata> [--json]" }),
+        new CliVerbDescriptor("Commands", "proposal", "proposal regression",
+            new[]
+            {
+                "proposal regression <proposalId> --project <fwdata> [--add <word>,<word>...] [--set-aside <word>,<word>...] " +
+                "[--remove <word>,<word>...] [--measure <word>,<word>...] [--drop <word>,<word>...] [--reason <why>] [--by <name>] [--json]",
+            }),
         new CliVerbDescriptor("Commands", "proposal", "proposal looked-at",
             new[]
             {
@@ -821,7 +827,7 @@ public static class CliVerbCatalog
                 "--evidence-digest <digest>] [--clear] [--json]",
             }),
         new CliVerbDescriptor("Commands", "apply", "apply --proposal",
-            new[] { "apply --proposal <id> --project <fwdata> [--revision <r>] [--receipt <file>] [--autonomous] [--message <text>] [--note] [--no-background] [--effects] [--json]" }),
+            new[] { "apply --proposal <id> --project <fwdata> [--revision <r>] [--receipt <file>] [--autonomous] [--message <text>] [--note] [--raise-limit <n>] [--set-aside <word>,<word>...] [--no-background] [--effects] [--json]" }),
     }.Concat(SIL.Motif.Commands.ProposalCommands.ComposerDescriptors.Where(composer => composer.CliVerb).Select(composer =>
         new CliVerbDescriptor("Commands", composer.Verb, composer.Verb, new[] { ComposerUsage(composer.Verb) })))
         .ToArray());

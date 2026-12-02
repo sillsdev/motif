@@ -1335,6 +1335,14 @@ try
                     "--refresh-report --expect-loss <file>', then run apply again.", asJson);
             var applyAttribution = ApplyAttributionFromFlags(flags, environment);
             var applyNoBackground = flags.ContainsKey("no-background");
+            int? applyRaise = null;
+            if (flags.TryGetValue("raise-limit", out var applyRaiseText))
+            {
+                if (!int.TryParse(applyRaiseText, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var parsedApplyRaise))
+                    return Usage("--raise-limit takes a whole number above the current word limit. " + UsageLineFor("apply"), asJson);
+                applyRaise = parsedApplyRaise;
+            }
+            var applySetAside = flags.GetValueOrDefault("set-aside")?.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
             if (ApplyAttributionCheck.Refusal(applyAttribution, flags.ContainsKey("force")) is { } applyAttributionRefusal)
             {
                 result = RenderProposal(CommandOutcome<ApplyPendingResult>.Refused(applyAttributionRefusal));
@@ -1345,6 +1353,9 @@ try
             if (flags.TryGetValue("receipt", out var receiptFlag)) applyAttribution = applyAttribution with { ReceiptPath = receiptFlag };
             if (flags.ContainsKey("all-pending"))
             {
+                if (flags.ContainsKey("raise-limit") || flags.ContainsKey("set-aside"))
+                    return Usage("--raise-limit and --set-aside name words for one Proposal, so they do not go with --all-pending. " +
+                        UsageLineFor("apply --proposal"), asJson);
                 if (positionals.Count != 0 || flags.ContainsKey("user") ||
                     !flags.TryGetValue("project", out var pendingApplyProject))
                     return Usage(
@@ -1366,7 +1377,7 @@ try
                     string.IsNullOrWhiteSpace(flags["proposal"]))
                     return Usage(UsageLineFor("apply --proposal"), asJson);
                 var proposalRequest = new ApplyProposalRequest(proposalApplyProject, flags["proposal"],
-                    flags.GetValueOrDefault("revision"), applyAttribution, applyNoBackground);
+                    flags.GetValueOrDefault("revision"), applyAttribution, applyNoBackground, applyRaise, applySetAside);
                 result = RunWithConsoleCancellation(cancellationToken => RenderProposal(
                     WriteApplyEffectsArtifact(PendingChangesWorkflow.Apply(proposalRequest, cancellationToken),
                         proposalApplyProject), includeEffects: flags.ContainsKey("effects")));
@@ -1385,7 +1396,7 @@ try
             result = RenderProposal(WriteApplyEffectsArtifact(
                     PendingChangesWorkflow.Apply(
                         new ApplyRequest(applyProject, CliProductVersion(), positionals[0], applyForce,
-                            applyAttribution, applyNoBackground)), applyProject),
+                            applyAttribution, applyNoBackground, applyRaise, applySetAside)), applyProject),
                 includeEffects: flags.ContainsKey("effects"));
             if (result.ExitCode == 0 && !applyNoBackground) startRunner(applyProject, error.WriteLine);
             break;
@@ -2179,6 +2190,21 @@ try
                 result = RenderCommand(ProposalTexts.SetRationale(new SetRationaleRequest(
                     textProject, CliProductVersion(), positionals[1], textBody, rationaleAuthor,
                     rationaleAuthor is null ? null : flags.GetValueOrDefault("person") ?? Environment.UserName)));
+                break;
+            }
+            if (positionals.Count == 2 && positionals[0] == "regression")
+            {
+                var regressionProposalUsage = UsageLineFor("proposal regression");
+                if (!flags.TryGetValue("project", out var regressionProposalProject) || regressionProposalProject == "true" ||
+                    flags.Keys.Any(flag => flag is not ("project" or "add" or "set-aside" or "remove" or "measure" or "drop" or "reason" or "by" or "json" or "autonomous")) ||
+                    new[] { "add", "set-aside", "remove", "measure", "drop", "reason", "by" }.Any(flag => flags.GetValueOrDefault(flag) == "true"))
+                    return Usage(regressionProposalUsage, asJson);
+                string[]? Listed(string flag) => flags.GetValueOrDefault(flag)?.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+                var (regressionProposalCaller, regressionProposalBy) = RegressionSelectionCommands.Identify(name => environment.GetValueOrDefault(name),
+                    commandPolicy.AutonomousEnabled, flags.GetValueOrDefault("by"));
+                result = RenderCommand(ProposalRegressionCommands.Edit(new ProposalRegressionRequest(regressionProposalProject, positionals[1],
+                    Listed("add"), Listed("set-aside"), Listed("remove"), Listed("measure"), Listed("drop"), flags.GetValueOrDefault("reason"),
+                    regressionProposalBy), regressionProposalCaller));
                 break;
             }
             if (positionals.Count == 1 && positionals[0] == "looked-at")

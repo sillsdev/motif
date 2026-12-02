@@ -2,6 +2,8 @@
 
 `motif apply --all-pending` applies all changes in the current pending Draft Proposal to the FieldWorks project in one unit of work. Motif records a Receipt when it writes changes.
 
+`--raise-limit` and `--set-aside` are not taken here; a pending change carries no Regression Selection word lists, and a Proposal that does is applied with `apply --proposal <id>`.
+
 ## When to use it
 
 Use this command after reviewing the pending Proposal and while FieldWorks has released the project. FieldWorks should reload the project after Motif reports a write.

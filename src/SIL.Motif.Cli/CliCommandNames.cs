@@ -37,7 +37,7 @@ internal static class CliCommandNames
         if (verb == "proposal" && positionals is ["trial", "delta", ..]) return "proposal trial delta";
         if (verb == "proposal" && positionals is ["trial", "export", ..])
             return "proposal trial export";
-        if (verb == "proposal" && positionals.FirstOrDefault() is "trial" or "review" or "looked-at" or "rationale" or "note" or "why-lost")
+        if (verb == "proposal" && positionals.FirstOrDefault() is "trial" or "review" or "looked-at" or "rationale" or "note" or "why-lost" or "regression")
             return "proposal " + positionals[0];
         if (verb == "selection" && positionals is ["regression", "show" or "add" or "set-aside" or "restore" or "remove" or "limit", ..])
             return "selection regression " + positionals[1];
