@@ -121,6 +121,13 @@ public sealed record ProposalCard(
 
     /// <summary>The earliest recorded revision time, if the Proposal has been finalized.</summary>
     public DateTimeOffset? FirstFinalizedUtc { get; init; }
+    /// <summary>
+    /// For an applied Proposal read with <c>--applied</c> or <c>--composer</c>: the composers that made its changes and the
+    /// objects each changed (only the named composer's when one was asked for); null otherwise.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<AppliedComposerView>? AppliedComposers { get; init; }
+
     /// <summary>The id of the Request this Proposal answers, or null.</summary>
     public string? RequestId { get; init; }
 }

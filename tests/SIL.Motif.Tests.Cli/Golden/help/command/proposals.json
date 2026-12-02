@@ -5,7 +5,7 @@
   "title": "List Proposals",
   "description": "Lists every Proposal with what it changes and the numbers its latest Trial measured beside today\u0027s. Proposals are grouped by what to do next; applied and set-aside ones are counted unless asked for. Add --include-set-aside to list closed ones too, or --status to list one status.",
   "usage": [
-    "Usage: motif proposals --project \u003Cfwdata\u003E [--include-set-aside | --status \u003Cstatus\u003E] [--json]"
+    "Usage: motif proposals --project \u003Cfwdata\u003E [--include-set-aside | --status \u003Cstatus\u003E | --applied [--composer \u003Cname\u003E]] [--json]"
   ],
   "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/proposals/"

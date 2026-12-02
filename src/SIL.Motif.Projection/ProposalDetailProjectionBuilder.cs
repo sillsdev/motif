@@ -29,7 +29,10 @@ public static class ProposalDetailProjectionBuilder
     public static ProposalDetailProjection Build(string proposalId, ManifestDocument manifest, Proposal envelope,
         bool rationaleLookedAt = false, Func<string, Proposal?>? revisionOf = null)
     {
-        var operations = envelope.Operations.Select(ProposalOperationView.From).ToArray();
+        var composers = OperationComposers.Read(envelope);
+        var operations = envelope.Operations.Select(operation => composers.TryGetValue(operation.OperationId.Value, out var made)
+            ? ProposalOperationView.From(operation) with { Composer = made.Composer, ChangeId = made.ChangeId }
+            : ProposalOperationView.From(operation)).ToArray();
 
         var current = IntentDigest.Compute(envelope);
         RationaleView? rationale = manifest.Rationale is null ? null : new RationaleView(

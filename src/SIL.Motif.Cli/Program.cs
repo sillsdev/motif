@@ -2964,8 +2964,11 @@ try
                 return Usage(UsageLineFor("proposals"), asJson);
             if (flags.TryGetValue("status", out var proposalsStatus) && string.IsNullOrWhiteSpace(proposalsStatus))
                 return Usage(UsageLineFor("proposals"), asJson);
+            if (flags.TryGetValue("composer", out var proposalsComposer) && string.IsNullOrWhiteSpace(proposalsComposer))
+                return Usage(UsageLineFor("proposals"), asJson);
             result = RenderCommand(ProposalStandingsCommand.Read(new ProposalStandingsRequest(
-                proposalsProject, flags.ContainsKey("include-set-aside"), proposalsStatus)));
+                proposalsProject, flags.ContainsKey("include-set-aside"), proposalsStatus,
+                flags.ContainsKey("applied"), proposalsComposer)));
             break;
 
         case "request":

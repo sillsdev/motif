@@ -20,6 +20,13 @@ public sealed record OperationEffectSummary(
     string? ProjectHashAfter,
     string? EffectsFile)
 {
+    /// <summary>
+    /// How many effects each composer made, with <c>unknown</c> for effects no composer recorded; the counts sum to
+    /// <see cref="EffectCount"/>. Null for a result that does not attribute effects.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, int>? ByComposer { get; init; }
+
     /// <summary>The total number of warnings before presentation limits.</summary>
     public int WarningCount { get; init; } = Warnings.Count;
 
@@ -29,7 +36,7 @@ public sealed record OperationEffectSummary(
     /// <summary>Builds sorted counts from operation kinds and the supplied result metadata.</summary>
     public static OperationEffectSummary Create(IEnumerable<string> operationKinds, int effectCount,
         IReadOnlyList<string>? warnings = null, string? projectHashBefore = null,
-        string? projectHashAfter = null, string? effectsFile = null)
+        string? projectHashAfter = null, string? effectsFile = null, IEnumerable<string?>? effectComposers = null)
     {
         var counts = new SortedDictionary<string, int>(System.StringComparer.Ordinal);
         foreach (var kind in operationKinds)
@@ -44,6 +51,13 @@ public sealed record OperationEffectSummary(
             return new string(text.Select(character => char.IsControl(character) ? ' ' : character).ToArray());
         }).ToArray();
         return new OperationEffectSummary(counts.Values.Sum(), counts, effectCount, shown,
-            projectHashBefore, projectHashAfter, effectsFile) { WarningCount = allWarnings.Count };
+            projectHashBefore, projectHashAfter, effectsFile)
+        {
+            WarningCount = allWarnings.Count,
+            ByComposer = effectComposers is null ? null : effectComposers
+                .GroupBy(composer => composer ?? SIL.Motif.Contract.Model.OperationComposers.Unknown)
+                .OrderBy(group => group.Key, System.StringComparer.Ordinal)
+                .ToDictionary(group => group.Key, group => group.Count(), System.StringComparer.Ordinal),
+        };
     }
 }

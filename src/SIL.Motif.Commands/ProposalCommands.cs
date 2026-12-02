@@ -1905,6 +1905,23 @@ public static partial class ProposalCommands
         return (recorded, unresolved);
     }
 
+    /// <summary>Adds the composers that made the Apply's effects to its Receipt.</summary>
+    private static SIL.Motif.Model.Receipts.Receipt WithComposers(SIL.Motif.Model.Receipts.Receipt receipt,
+        SIL.Motif.Contract.Model.Proposal envelope)
+    {
+        if (receipt.AlreadyApplied) return receipt;
+        var rows = SIL.Motif.Projection.EffectProjectionBuilder.Build(receipt.ActualEffects, envelope)
+            .Where(effect => effect.Field != SIL.Motif.Model.Effects.ExpectedEffect.WarningField);
+        var composers = rows.GroupBy(effect => effect.Composer ?? SIL.Motif.Contract.Model.OperationComposers.Unknown,
+                StringComparer.Ordinal)
+            .OrderBy(group => group.Key, StringComparer.Ordinal)
+            .Select(group => new SIL.Motif.Model.Receipts.AppliedComposer(group.Key,
+                group.Select(effect => effect.ChangeId).OfType<string>().Distinct(StringComparer.Ordinal).ToArray(),
+                group.Select(effect => effect.CanonicalId).Distinct(StringComparer.Ordinal).ToArray()))
+            .ToArray();
+        return receipt with { Composers = composers };
+    }
+
     /// <summary>Adds a record-import Proposal's saved file digests to its Receipt.</summary>
     private static SIL.Motif.Model.Receipts.Receipt WithRecordFiles(SIL.Motif.Model.Receipts.Receipt receipt,
         SIL.Motif.Contract.Model.Proposal envelope, LcmCache applied)
@@ -2492,7 +2509,7 @@ public static partial class ProposalCommands
                         throw new IOException("Injected receipt write failure.", unchecked((int)0x80070020));
                     if (IsTestTarget("MOTIF_TEST_BUSY_RECEIPT_WRITE_FOR", project.FullFwDataPath))
                         throw new Microsoft.Data.Sqlite.SqliteException("database is locked", 5);
-                    repository.RecordAppliedReceipt(WithRecordFiles(gateWaiver is null ? receipt : receipt with { TrialGateWaiver = gateWaiver }, envelope, cache));
+                    repository.RecordAppliedReceipt(WithComposers(WithRecordFiles(gateWaiver is null ? receipt : receipt with { TrialGateWaiver = gateWaiver }, envelope, cache), envelope));
                 }
                 catch (Exception ex)
                 {
@@ -2614,7 +2631,7 @@ public static partial class ProposalCommands
                         .ToArray();
                     projection = ApplyProjectionBuilder.Build(id, receipt, readinessProjection,
                         citations.Length == 0 ? null : citations,
-                        envelope.Operations.Select(operation => operation.Kind).ToArray());
+                        envelope.Operations.Select(operation => operation.Kind).ToArray(), envelope);
                 }
                 catch (Exception exception)
                 {

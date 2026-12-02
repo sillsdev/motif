@@ -21,9 +21,21 @@ public static class EffectProjectionBuilder
         var shared = effects.GroupBy(effect => (effect.CanonicalId, effect.Field)).Where(group => group.Count() > 1)
             .Select(group => group.Key).ToHashSet();
         var aimed = new OperationsByObject(proposal);
-        return effects.Select(effect => BuildOne(effect) with
+        var composers = OperationComposers.Read(proposal);
+        var position = proposal.Operations.Select((operation, index) => (operation.OperationId.Value, index))
+            .ToDictionary(item => item.Value, item => item.index, System.StringComparer.Ordinal);
+        return effects.Select(effect =>
         {
-            OperationIds = LinkOperations(effect, aimed, shared.Contains((effect.CanonicalId, effect.Field))),
+            var operationIds = LinkOperations(effect, aimed, shared.Contains((effect.CanonicalId, effect.Field)));
+            // One composer per effect, the earliest operation's, so counts by composer sum to the effect count.
+            var made = operationIds.Where(composers.ContainsKey)
+                .OrderBy(id => position.GetValueOrDefault(id, int.MaxValue)).FirstOrDefault();
+            return BuildOne(effect) with
+            {
+                OperationIds = operationIds,
+                Composer = made is null ? null : composers[made].Composer,
+                ChangeId = made is null ? null : composers[made].ChangeId,
+            };
         }).ToList();
     }
 

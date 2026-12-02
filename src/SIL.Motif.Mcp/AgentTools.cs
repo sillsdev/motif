@@ -1118,6 +1118,8 @@ internal static class AgentTools
             Schema.Object([("proposal", Schema.String("A Draft name or Proposal id to show in full. Omit to list."), false),
                 ("include_set_aside", Schema.Boolean("Also list applied, rejected, superseded and deferred."), false),
                 ("status", Schema.String("List only Proposals in this status, open or closed.", ProposalStandingsCommand.Statuses.ToArray()), false),
+                ("applied", Schema.Boolean("List only applied Proposals, each with the composers that made its changes and the object ids each changed."), false),
+                ("composer", Schema.String("List only applied Proposals this composer made changes in, with the object ids it changed; unknown names changes no composer recorded. Implies applied."), false),
                 ("current", Schema.Boolean("With proposal: also read the value each change's field holds in the saved project now, before any Trial."), false),
                 ("records", Schema.Boolean("With proposal: list a record import's files, one row each (path, record, kind, create or update, operations, batch edges), instead of its operations."), false),
                 ("sort", Schema.String("With records: order the rows by path (the default), kind or batch-edges."), false),
@@ -1133,7 +1135,8 @@ internal static class AgentTools
                         ? new ShowRecordGrouping(a.Optional("sort") ?? "path", a.Flag("refused")) : null))
                     .Map(detail => a.HasPaging ? a.Page(detail.Window) : detail.WithTotal()))
                 : ToolOutcome.From(ProposalStandingsCommand.Read(
-                    new ProposalStandingsRequest(c.ProjectPath, a.Flag("include_set_aside"), a.Optional("status")), c.JobParserPath)
+                    new ProposalStandingsRequest(c.ProjectPath, a.Flag("include_set_aside"), a.Optional("status"),
+                        a.Flag("applied"), a.Optional("composer")), c.JobParserPath)
                     .Map(standings => a.Page(standings.Window, SIL.Motif.Contract.Responses.ResultPaging.DefaultLimit))))) { Requests = [typeof(ProposalStandingsRequest), typeof(ShowProposalRequest)] },
 
         new("motif_activity",

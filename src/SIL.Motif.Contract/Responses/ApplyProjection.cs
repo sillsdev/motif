@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json.Serialization;
 
 namespace SIL.Motif.Contract.Responses;
@@ -60,7 +61,8 @@ public sealed record ApplyProjection(
 
     /// <summary>The operation counts, warning previews and effects-file path for this result.</summary>
     public OperationEffectSummary EffectsSummary => OperationEffectSummary.Create(
-        OperationKinds, Effects.Count, Warnings, effectsFile: EffectsFile);
+        OperationKinds, Effects.Count, Warnings, effectsFile: EffectsFile,
+        effectComposers: Effects.Select(effect => effect.Composer));
 }
 
 /// <summary>What Apply did with the Trial's after-evidence so the next Trial can reuse it.</summary>
