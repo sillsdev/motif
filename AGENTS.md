@@ -270,7 +270,7 @@ For PR review, PR copy, review-comment responses, or Jira bug work, read
 [`respond-to-review-comments`](.claude/skills/respond-to-review-comments/SKILL.md), or
 [`jira-bugfix`](.claude/skills/jira-bugfix/SKILL.md). These are software-development workflows;
 they do not replace Motif's Proposal, Dry Run, or Assessment contracts.
-A known flake is quarantined when its issue is filed: `[Trait("Quarantine", "#NNN")]` (see the development workflow).
+A known flake is quarantined when its issue is filed: `[Trait("Quarantine", "#NNN")]` (see the development workflow), or `[Trait("QuarantineOffLinux", "#NNN")]` when it fails only on Windows and macOS: Linux keeps gating on it.
 
 Before you add, change, rename or remove a CLI verb, MCP tool, option or output shape, read
 [`agent-api-design`](.claude/skills/agent-api-design/SKILL.md): first check the call log (what are agents

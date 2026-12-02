@@ -38,7 +38,8 @@
   Run Unit, Integration and System tests. This is the merge-gate mode.
 
   .PARAMETER Quarantined
-  Run only the quarantined tests, at every level. A known flake is tagged [Trait("Quarantine", "#NNN")] (NNN is its
+  Run only the quarantined tests, at every level. A known flake is tagged [Trait("Quarantine", "#NNN")], or [Trait("QuarantineOffLinux", "#NNN")] when it fails only on
+  Windows and macOS and Linux keeps gating on it (NNN is its
   issue) and is excluded from every other run, so it cannot fail the merge gate; CI reads it in the non-failing
   quarantined step of each pull request's build-and-test job. Without -Project, only the test projects that hold a quarantined test run. Remove the
   trait in the PR that fixes the flake.
@@ -223,23 +224,27 @@ foreach ($line in Get-Content $solution) {
     }
 }
 
-# A quarantined test carries [Trait("Quarantine", "#NNN")]; every run but -Quarantined filters those out.
+# A quarantined test carries [Trait("Quarantine", "#NNN")] (every platform) or [Trait("QuarantineOffLinux", "#NNN")] (Windows
+# and macOS only; Linux runs it in the gate as usual). Every run but -Quarantined filters the ones that apply here out.
 $quarantineIssues = @{}
 $quarantineProjects = @{}
 $solutionTestDirs = @($solutionProjectPaths.Keys | ForEach-Object { $_.Substring($testsRoot.Length).Split([char[]]@('\', '/'))[0] })
 foreach ($sourceFile in Get-ChildItem -LiteralPath $testsRoot -Filter '*.cs' -File -Recurse |
     Where-Object { $_.FullName -notmatch '[\\/](obj|bin)[\\/]' -and
         $solutionTestDirs -contains $_.FullName.Substring($testsRoot.Length).Split([char[]]@('\', '/'))[0] }) {
-    foreach ($m in [regex]::Matches([IO.File]::ReadAllText($sourceFile.FullName), 'Trait\(\s*"Quarantine"\s*,\s*"([^"]*)"')) {
-        if ($m.Groups[1].Value -notmatch '\A#[0-9]+\z') {
-            throw "Quarantine trait '$($m.Groups[1].Value)' in $($sourceFile.FullName) must be the open issue, like [Trait(""Quarantine"", ""#123"")]."
+    foreach ($m in [regex]::Matches([IO.File]::ReadAllText($sourceFile.FullName), 'Trait\(\s*"(Quarantine|QuarantineOffLinux)"\s*,\s*"([^"]*)"')) {
+        $trait = $m.Groups[1].Value
+        if ($m.Groups[2].Value -notmatch '\A#[0-9]+\z') {
+            throw "$trait trait '$($m.Groups[2].Value)' in $($sourceFile.FullName) must be the open issue, like [Trait(""$trait"", ""#123"")]."
         }
-        $quarantineIssues[$m.Groups[1].Value] = $true
+        # The trait name is part of the key: the same issue can quarantine one test everywhere and another off Linux.
+        if ($trait -eq 'QuarantineOffLinux' -and $IsLinux) { continue }
+        $quarantineIssues["${trait}!=$($m.Groups[2].Value)"] = $trait
         $quarantineProjects[$sourceFile.FullName.Substring($testsRoot.Length).Split([char[]]@('\', '/'))[0]] = $true
     }
 }
-$quarantineFilter = if ($Quarantined) { 'Quarantine~#' }
-    else { (@($quarantineIssues.Keys | Sort-Object | ForEach-Object { "Quarantine!=$_" }) -join '&') }
+$quarantineFilter = if ($Quarantined) { (@($quarantineIssues.Values | Sort-Object -Unique | ForEach-Object { "$_~#" }) -join '|') }
+    else { (@($quarantineIssues.Keys | Sort-Object | ForEach-Object { $_ }) -join '&') }
 if ($Quarantined) {
     if ($System -or $Changed -or $BuildMap) { throw '-Quarantined runs by itself; do not combine it with -System, -Changed or -BuildMap.' }
     if ($quarantineIssues.Count -eq 0) { Write-Host 'No quarantined tests.'; return }

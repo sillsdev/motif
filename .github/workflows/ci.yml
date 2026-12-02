@@ -408,11 +408,11 @@ jobs:
       # Known flakes, tagged [Trait("Quarantine", "#NNN")], are excluded from the full suite above so they cannot evict a
       # merge-queue group. They run here, on the build the suite just used (they used to rebuild everything in two extra
       # jobs), and never gate: continue-on-error keeps the job green, and the warning step below puts a failure on the run
-      # page. The queue does not run them; a pull request does. Not on macOS (the flaky tests are Linux and Windows ones).
+      # page. The queue does not run them; a pull request does. [Trait("QuarantineOffLinux", "#NNN")] tests are excluded on Windows and macOS only: the Linux gate runs them, and this step skips them there.
       # The fix PR for the issue removes the trait. A pull request that runs only affected test projects skips this step.
       - name: Test (quarantined tests only)
         id: quarantined
-        if: env.CODE != 'false' && runner.os != 'macOS' && github.event_name != 'merge_group' && steps.affected.outputs.all != 'false'
+        if: env.CODE != 'false' && github.event_name != 'merge_group' && steps.affected.outputs.all != 'false'
         continue-on-error: true
         timeout-minutes: 20
         shell: pwsh
