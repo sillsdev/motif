@@ -139,6 +139,13 @@ public sealed record ReadingDeltaCounts(long Measured, long ParsedBefore, long L
 
     /// <summary>Approved (gold) words of the new-competing-parse class.</summary>
     public long NewCompetingParse { get; init; }
+
+    /// <summary>
+    /// Reading copies the Proposal's entry merges only renamed: the retired Reading equals an added one once the retired
+    /// entry, and the MSA and allomorph the merge absorbed, name the survivor's. Each is no change, in none of the counts
+    /// above and in no manifest.
+    /// </summary>
+    public long EntryMerged { get; init; }
 }
 
 /// <summary>Reading copies grouped by one object a manifest row names.</summary>
@@ -154,9 +161,17 @@ public sealed record ReadingDeltaObject(string Id, long Readings, long Words);
 /// <param name="Readings">Reading copies across the rows.</param>
 /// <param name="ByObject">Reading and word counts per entry, MSA and allomorph, keyed by level.</param>
 /// <param name="ByMechanism">Rows and Reading copies per <see cref="ReadingMechanisms"/> class, every class listed, in that order.</param>
+/// <param name="EntryMergeGroups">The <see cref="ReadingMechanisms.EntryMerge"/> rows grouped by the senses the added Reading now lists, largest first; empty when there are none.</param>
 public sealed record ReadingManifestSummary(string Kind, string? Path, long Rows, long Readings,
     IReadOnlyDictionary<string, IReadOnlyList<ReadingDeltaObject>> ByObject,
-    IReadOnlyList<ReadingMechanismCount> ByMechanism);
+    IReadOnlyList<ReadingMechanismCount> ByMechanism, IReadOnlyList<EntryMergeGroup> EntryMergeGroups);
+
+/// <summary>The entry-merge manifest rows that share one sense change the merge caused.</summary>
+/// <param name="Change">For example <c>sense now ambiguous between S_A and S_B</c>.</param>
+/// <param name="Rows">Manifest rows of the group.</param>
+/// <param name="Readings">Reading copies across those rows.</param>
+/// <param name="Words">Distinct words the rows belong to.</param>
+public sealed record EntryMergeGroup(string Change, long Rows, long Readings, long Words);
 
 /// <summary>The manifest rows of one mechanism class.</summary>
 /// <param name="Mechanism">One of <see cref="ReadingMechanisms.All"/>.</param>
@@ -178,6 +193,7 @@ public sealed record ReadingMechanismCount(string Mechanism, long Rows, long Rea
 /// <param name="Receipt">The receipt written for a green Trial, present only when the read was asked to write one and it earned one.</param>
 /// <param name="Siblings">The sibling words the Trial measured beside its own list and how they fared, present only when it sampled any.</param>
 /// <param name="Groups">The changed Readings grouped by cause, present only when the read asked for a grouping; the class rows are then left out.</param>
+/// <param name="Remapped">The file listing the Readings an entry merge only renamed, present only when manifests were written.</param>
 public sealed record ReadingDelta(int SchemaVersion, string JobId, string ProposalRevision, ReadingDeltaCounts Counts,
     IReadOnlyList<ReadingDeltaClass> Classes, IReadOnlyList<ReadingManifestSummary> Manifests,
     IReadOnlyList<string> Limitations,
@@ -188,11 +204,20 @@ public sealed record ReadingDelta(int SchemaVersion, string JobId, string Propos
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     TrialSiblings? Siblings = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    ReadingDeltaGroups? Groups = null)
+    ReadingDeltaGroups? Groups = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    ReadingRemappedManifest? Remapped = null)
 {
     /// <summary>The current version of this shape.</summary>
     public const int Version = 1;
 }
+
+/// <summary>The manifest of Readings an entry merge only renamed, so a gate can account for every dropped Reading.</summary>
+/// <param name="Path">The file.</param>
+/// <param name="Rows">Rows: one per retired Reading and the added Reading it equals.</param>
+/// <param name="Readings">Reading copies across the rows; equals <see cref="ReadingDeltaCounts.EntryMerged"/>.</param>
+/// <param name="Digest">The sha256 of the rows, as the receipt records it.</param>
+public sealed record ReadingRemappedManifest(string Path, long Rows, long Readings, string Digest);
 
 /// <summary>A Reading copy on one side of a measured form, ready for comparison.</summary>
 /// <param name="Id">The signature's canonical identity.</param>
@@ -222,6 +247,15 @@ public sealed record ReadingDeltaForm(string Word, string CaseKey, long BeforeCo
     IReadOnlySet<string> Classes,
     IReadOnlyList<(ReadingSignature Before, ReadingSignature After, long Count)>? SenseChanges = null)
 {
+    /// <summary>The entries the Proposal merges away, so a manifest classifies a row against them; null when it merges none.</summary>
+    public EntryMergeMap? EntryMerges { get; init; }
+
+    /// <summary>Reading copies dropped from this form because the entry merge only renamed them.</summary>
+    public long EntryMerged { get; init; }
+
+    /// <summary>The retired Reading, the added Reading it equals once recorded ids are renamed, and the copies dropped.</summary>
+    public IReadOnlyList<(ReadingSignature Retired, ReadingSignature Added, long Count)> EntryMergedPairs { get; init; } = [];
+
     /// <summary>The Reading copies that changed only in sense resolution.</summary>
     public long SenseChanged => SenseChanges?.Sum(item => item.Count) ?? 0;
 }
@@ -236,17 +270,27 @@ public static class ReadingDeltaBuilder
     /// </summary>
     /// <param name="forms">The measured forms; a spelling that appears twice keeps its first row.</param>
     /// <returns>One delta per spelling, ordered by spelling.</returns>
-    public static IReadOnlyList<ReadingDeltaForm> Compute(IEnumerable<ReadingDeltaInput> forms)
+    /// <param name="merges">The entries the Proposal merges away; a retired Reading that equals an added one once they are renamed is no change.</param>
+    public static IReadOnlyList<ReadingDeltaForm> Compute(IEnumerable<ReadingDeltaInput> forms, EntryMergeMap? merges = null)
     {
         ArgumentNullException.ThrowIfNull(forms);
+        merges = merges is { IsEmpty: false } ? merges : null;
         var result = new List<ReadingDeltaForm>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var form in forms.Where(item => seen.Add(item.Word)).OrderBy(item => item.Word, StringComparer.Ordinal))
+        var measured = forms.Where(item => seen.Add(item.Word)).OrderBy(item => item.Word, StringComparer.Ordinal).ToArray();
+        foreach (var form in measured)
         {
             var before = Tally(form.Before);
             var after = Tally(form.After);
             var retired = Minus(before, after);
             var added = Minus(after, before);
+            var pairs = merges is null ? [] : RemapRenamed(before, retired, added, merges);
+            var remapped = pairs.Sum(pair => pair.Count);
+            if (remapped > 0)
+            {
+                retired = Minus(before, after);
+                added = Minus(after, before);
+            }
             var senseChanges = PairSenseChanges(retired, added);
             var beforeCount = before.Values.Sum(item => item.Count);
             var afterCount = after.Values.Sum(item => item.Count);
@@ -258,9 +302,29 @@ public static class ReadingDeltaBuilder
             if (beforeCount > 0 && retired.Count == 0 && afterCount > beforeCount) classes.Add(ReadingDeltaClasses.Doubled);
             if (senseChanges.Count > 0) classes.Add(ReadingDeltaClasses.SenseChanged);
             result.Add(new ReadingDeltaForm(form.Word, form.CaseKey, beforeCount, afterCount, Ordered(retired), Ordered(added), classes,
-                senseChanges));
+                senseChanges) { EntryMerges = merges, EntryMerged = remapped, EntryMergedPairs = pairs });
         }
         return result;
+    }
+
+    // Cancels each retired copy that the recorded ids rename into an added copy; returns the pairs.
+    private static List<(ReadingSignature Retired, ReadingSignature Added, long Count)> RemapRenamed(
+        Dictionary<string, (ReadingSignature Signature, long Count)> before,
+        Dictionary<string, (ReadingSignature Signature, long Count)> retired,
+        Dictionary<string, (ReadingSignature Signature, long Count)> added, EntryMergeMap merges)
+    {
+        var pairs = new List<(ReadingSignature, ReadingSignature, long)>();
+        foreach (var old in retired.Values.OrderBy(item => item.Signature.Id, StringComparer.Ordinal).ToArray())
+        {
+            var renamed = merges.Remap(old.Signature);
+            if (ReferenceEquals(renamed, old.Signature) || !added.TryGetValue(renamed.Id, out var target)) continue;
+            var take = Math.Min(old.Count, target.Count);
+            Take(before, old.Signature.Id, take);
+            before[renamed.Id] = (target.Signature, (before.TryGetValue(renamed.Id, out var present) ? present.Count : 0) + take);
+            Take(added, renamed.Id, take);
+            pairs.Add((old.Signature, target.Signature, take));
+        }
+        return pairs;
     }
 
     /// <summary>Adds the new-competing-parse class to each approved word that gained an unapproved Reading.</summary>
@@ -305,7 +369,7 @@ public static class ReadingDeltaBuilder
     }
 
     // Each sense the before side resolves or lists is still resolved or listed after.
-    private static bool SensesKept(ReadingSignature before, ReadingSignature after)
+    internal static bool SensesKept(ReadingSignature before, ReadingSignature after)
     {
         if (before.SenseFree() != after.SenseFree()) return false;
         for (var index = 0; index < before.Morphemes.Length; index++)

@@ -172,8 +172,10 @@ internal sealed class LexEntryMergeHandler : IOperationHandler
         touchedTargets.Add(CanonicalId.FromGuid(survivor.Guid));
         touchedTargets.AddRange(merged.AllOwnedObjects.Select(item => CanonicalId.FromGuid(item.Guid)));
         // Keep differing notes together, pinned by `DifferentEntryNotesAreJoinedWithoutLosingEitherText`.
+        var recorder = LexEntryMergeIdRecorder.Begin(cache, merged, survivor);
         new LexEntryMergeFormGuard(merged, survivor).Shielded(() => survivor.MergeObject(merged, true));
-        return new ExpectedEffect(lexicon, SnapshotFields.LexDbEntries, before, Membership(cache, id), preview);
+        var recorded = recorder.Finish(id, CanonicalId.FromGuid(survivor.Guid));
+        return new ExpectedEffect(lexicon, SnapshotFields.LexDbEntries, before, Membership(cache, id), preview) { Recorded = recorded };
     }
 
     public ExpectedEffect ReadCurrentFootprint(LcmCache cache, OperationEnvelope operation)

@@ -128,14 +128,15 @@ public static class TrialReadingDelta
         var job = JobDeclarations(database, receipt);
         // Only declared gold sets are approved words; sampled siblings are corpus words and stay under the doubled cap.
         var goldWords = declaredSets.Where(set => TrialGateVerdict.KindOf(set.Role) == "gold").SelectMany(set => set.Words).ToArray();
-        var forms = ReadingDeltaBuilder.MarkCompetingParses(ReadingDeltaBuilder.Compute(inputs), goldWords,
+        var merges = EntryMerges(database, receipt, limitations);
+        var forms = ReadingDeltaBuilder.MarkCompetingParses(ReadingDeltaBuilder.Compute(inputs, merges), goldWords,
             TrialCoverage.Comparer(options.KeepCase));
         var counts = new ReadingDeltaCounts(forms.Count, forms.Count(form => form.BeforeCount > 0),
             Count(forms, ReadingDeltaClasses.Lost), Count(forms, ReadingDeltaClasses.Gained),
             Count(forms, ReadingDeltaClasses.Changed), Count(forms, ReadingDeltaClasses.Doubled),
             Count(forms, ReadingDeltaClasses.Rejected), forms.Sum(form => form.Retired.Sum(item => item.Count)),
             forms.Sum(form => form.Added.Sum(item => item.Count)), unmeasured.Count, forms.Sum(form => form.SenseChanged))
-        { NewCompetingParse = Count(forms, ReadingDeltaClasses.NewCompetingParse) };
+        { NewCompetingParse = Count(forms, ReadingDeltaClasses.NewCompetingParse), EntryMerged = forms.Sum(form => form.EntryMerged) };
         var grouped = request.GroupBy is not null;
         // One alias table names the created ids in every row kind, the manifests and the expectations alike.
         var (aliases, aliasRefusal) = manifestDirectory is not null || expectations is not null
@@ -168,13 +169,18 @@ public static class TrialReadingDelta
         }
 
         IReadOnlyList<ReadingManifestSummary> manifests = [];
+        ReadingRemappedManifest? remapped = null;
         if (manifestDirectory is not null)
         {
             if (unmeasured.Count > 0)
                 return CommandOutcome<ReadingDelta>.Refused(new Refusal(RefusalCodes.TrialDeltaIncomplete, FailureReason.Refused,
                     $"{unmeasured.Count} forms were not measured on both sides or have no complete Reading identity " +
                     "(" + string.Join(", ", limitations) + "), so a manifest would not enumerate the whole delta."));
-            try { manifests = ManifestWriter.Write(manifestDirectory, forms, aliases, options.KeepCase); }
+            try
+            {
+                manifests = ManifestWriter.Write(manifestDirectory, forms, aliases, options.KeepCase);
+                remapped = ManifestWriter.WriteRemapped(manifestDirectory, forms, aliases, options.KeepCase);
+            }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
                 ArgumentException or NotSupportedException)
             {
@@ -231,20 +237,21 @@ public static class TrialReadingDelta
                 if (TrialGateVerdict.Vacuous(forms, judgedSets, options.KeepCase))
                     return CommandOutcome<ReadingDelta>.Refused(new Refusal(RefusalCodes.TrialDeltaIncomplete, FailureReason.Refused,
                         "No gold word parsed before the Trial, so a receipt would vouch for nothing; declare a reference or regression set that parses."));
-                var issued = IssueReceipt(database, receipt, expectations, counts, held, resolved, job.GoldDoubled);
+                var issued = IssueReceipt(database, receipt, expectations, counts, held, resolved, job.GoldDoubled, forms, aliases, options.KeepCase);
                 if (issued.Refusal is not null) return CommandOutcome<ReadingDelta>.Refused(issued.Refusal);
                 if (TrialReceiptFile.Write(receiptPath, issued.Receipt!) is { } unwritable) return CommandOutcome<ReadingDelta>.Refused(unwritable);
                 written = new TrialReceiptSummary(Path.GetFullPath(receiptPath), issued.Receipt!.ReceiptDigest, issued.Receipt.GateCodeDigest);
             }
         }
         return CommandOutcome<ReadingDelta>.Success(new ReadingDelta(ReadingDelta.Version, receipt.JobId,
-            receipt.ProposalRevision, counts, shown, manifests, [.. limitations], held, written, siblings, groups));
+            receipt.ProposalRevision, counts, shown, manifests, [.. limitations], held, written, siblings, groups, remapped));
     }
 
     // The receipt of a green Trial, bound to the revision and Baseline just proved current.
     private static (TrialReceipt? Receipt, Refusal? Refusal) IssueReceipt(MotifDatabase database, TrialExportReceipt receipt,
         TrialExpectations expectations, ReadingDeltaCounts counts, ReadingExpectationResult held,
-        IReadOnlyList<ResolvedGateSet> resolved, IReadOnlyList<string> queuedGoldDoubled)
+        IReadOnlyList<ResolvedGateSet> resolved, IReadOnlyList<string> queuedGoldDoubled, IReadOnlyList<ReadingDeltaForm> forms,
+        IReadOnlyDictionary<string, string>? aliases, bool keepCase)
     {
         try
         {
@@ -259,7 +266,7 @@ public static class TrialReadingDelta
                 [.. held.Sets.Select(set => new TrialReceiptSet(set.Id, set.Role, set.Words, set.State))],
                 held.IntendedLosses?.Waived ?? [], WaivedWithReasons(expectations, queuedGoldDoubled, held),
                 (TrialJobInput.Parse(job.InputJson).ExpectedCapped ?? []).Select(line => line.Split('\t', 2)[0].Trim()).Where(word => word.Length > 0).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray(),
-                FrozenDeclaredSets(database, job)), null);
+                FrozenDeclaredSets(database, job), counts.EntryMerged, ManifestWriter.RemappedRows(forms, aliases, keepCase).Digest), null);
         }
         catch (Exception exception) when (exception is JsonException or InvalidDataException or KeyNotFoundException or
             ArgumentException or ContractParseException or InvalidOperationException)
@@ -477,6 +484,27 @@ public static class TrialReadingDelta
             return (null, CommandOutcome<ReadingDelta>.Refused(new Refusal(RefusalCodes.TrialDeltaIncomplete, FailureReason.Refused,
                 "The Proposal's operations could not be read to alias the ids it creates; " +
                 "pass --alias-created false to write real ids. " + exception.Message)));
+        }
+    }
+
+    // The ids the merge steps recorded while the Trial ran; with no record nothing is dropped.
+    private static EntryMergeMap EntryMerges(MotifDatabase database, TrialExportReceipt receipt, SortedSet<string> limitations)
+    {
+        try
+        {
+            if (TrialExportArtifact.ReadEntryMerges(database, receipt.JobId) is { } recorded) return EntryMergeMap.From(recorded);
+            var job = new JobRepository(database).Get(receipt.JobId) ?? throw new InvalidDataException("The Trial job is gone.");
+            var proposal = ProposalJsonParser.Parse(TrialJobInput.Parse(job.InputJson).ProposalJson);
+            if (proposal.Operations.Any(operation => operation.Kind == SIL.Motif.Runner.Operations.LexEntryMergeOperationKinds.Merge))
+                limitations.Add("entry-merges-unrecorded");
+            return EntryMergeMap.Empty;
+        }
+        catch (Exception exception) when (exception is JsonException or InvalidDataException or ArgumentException or
+            ContractParseException or InvalidOperationException or KeyNotFoundException or IOException or
+            UnauthorizedAccessException or FormatException)
+        {
+            limitations.Add("entry-merges-unreadable");
+            return EntryMergeMap.Empty;
         }
     }
 

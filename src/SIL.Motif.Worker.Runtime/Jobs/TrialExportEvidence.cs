@@ -13,6 +13,9 @@ internal sealed record TrialExportProvenance(string? BuildSha, string ProposalId
 {
     [JsonPropertyOrder(-1)]
     public string? ProjectKey { get; init; }
+
+    /// <summary>The ids each entry merge of the Proposal absorbed, recorded when the merge ran, in step order.</summary>
+    public IReadOnlyList<System.Text.Json.JsonElement>? EntryMerges { get; init; }
 }
 
 internal sealed record TrialExportIntent(string Algorithm, string Digest);

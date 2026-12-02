@@ -26,25 +26,37 @@ public static class ReadingMechanisms
     /// <summary>Same entries, MSAs and allomorphs, a different inflection type on at least one morpheme.</summary>
     public const string InflectionTypeChange = "inflection-type-change";
 
+    /// <summary>
+    /// Once every id the Proposal's entry merges recorded is renamed to its survivor, the retired Reading differs from the
+    /// added one only in sense: the merge moved the retired entry's senses onto the survivor's MSA, so the added Reading
+    /// lists them beside the survivor's own. Sense resolution really changed, so the row is kept; a difference in
+    /// features, MSA or allomorph is not this class.
+    /// </summary>
+    public const string EntryMerge = "entry-merge";
+
     /// <summary>The row fits no class above; it is never guessed.</summary>
     public const string Unclassified = "unclassified";
 
     /// <summary>Every class, in the order a summary lists them.</summary>
     public static readonly IReadOnlyList<string> All =
-        [GhostCollapse, MsaRetarget, Reanalysis, AllomorphChange, InflectionTypeChange, Unclassified];
+        [GhostCollapse, MsaRetarget, Reanalysis, AllomorphChange, InflectionTypeChange, EntryMerge, Unclassified];
 
     /// <summary>Classifies a retired Reading against the added Reading it was swapped for.</summary>
     /// <param name="retired">The Reading that stopped parsing.</param>
     /// <param name="added">The Reading that started parsing.</param>
     /// <returns>One of <see cref="All"/>.</returns>
-    public static string Classify(ReadingSignature retired, ReadingSignature added)
+    /// <param name="merges">The entries the Proposal merges away; null for none.</param>
+    public static string Classify(ReadingSignature retired, ReadingSignature added, EntryMergeMap? merges = null)
     {
         ArgumentNullException.ThrowIfNull(retired);
         ArgumentNullException.ThrowIfNull(added);
+        merges ??= EntryMergeMap.Empty;
         var before = retired.Morphemes;
         var after = added.Morphemes;
         if (before.Length == after.Length)
         {
+            if (EntryMergeReadings.ExplainedByMerge(retired, added, merges)) return EntryMerge;
+            before = merges.Remap(retired).Morphemes;
             if (before.Zip(after).Any(pair => pair.First.EntryId != pair.Second.EntryId)) return Reanalysis;
             if (before.Zip(after).Any(pair => pair.First.MsaId != pair.Second.MsaId)) return MsaRetarget;
             if (before.Zip(after).Any(pair => pair.First.AllomorphId != pair.Second.AllomorphId)) return AllomorphChange;
@@ -60,19 +72,37 @@ public static class ReadingMechanisms
     /// <param name="side">The Readings to classify.</param>
     /// <param name="other">The other side's Readings of the same form.</param>
     /// <param name="sideIsRetired">Whether <paramref name="side"/> is the retired one.</param>
+    /// <param name="merges">The entries the Proposal merges away; null for none.</param>
     /// <returns>A class for each Reading of <paramref name="side"/>, in order; unclassified when the other side is empty.</returns>
     public static IReadOnlyList<string> ClassifyAgainst(IReadOnlyList<ReadingSignature> side,
-        IReadOnlyList<ReadingSignature> other, bool sideIsRetired) =>
-        [.. side.Select(reading => other
-            .Select(candidate => (Mechanism: sideIsRetired ? Classify(reading, candidate) : Classify(candidate, reading),
-                Distance: Differences(reading, candidate)))
-            .OrderBy(item => item.Distance).ThenBy(item => item.Mechanism == Unclassified).ThenBy(item => Array.IndexOf([.. All], item.Mechanism))
-            .Select(item => item.Mechanism).DefaultIfEmpty(Unclassified).First())];
+        IReadOnlyList<ReadingSignature> other, bool sideIsRetired, EntryMergeMap? merges = null) =>
+        [.. ClassifyWithChange(side, other, sideIsRetired, merges).Select(item => item.Mechanism)];
 
-    private static int Differences(ReadingSignature left, ReadingSignature right) =>
-        Math.Abs(left.Morphemes.Length - right.Morphemes.Length) * 4 + left.Morphemes.Zip(right.Morphemes)
+    /// <summary>
+    /// Classifies like <see cref="ClassifyAgainst"/> and, for an <see cref="EntryMerge"/> row, names the senses the added
+    /// Reading now lists.
+    /// </summary>
+    public static IReadOnlyList<(string Mechanism, string? Change)> ClassifyWithChange(IReadOnlyList<ReadingSignature> side,
+        IReadOnlyList<ReadingSignature> other, bool sideIsRetired, EntryMergeMap? merges = null)
+    {
+        merges ??= EntryMergeMap.Empty;
+        return [.. side.Select(reading => other
+            .Select(candidate => (Mechanism: sideIsRetired ? Classify(reading, candidate, merges) : Classify(candidate, reading, merges),
+                Distance: sideIsRetired ? Differences(reading, candidate, merges) : Differences(candidate, reading, merges),
+                Change: sideIsRetired ? EntryMergeReadings.SenseChange(reading, candidate)
+                    : EntryMergeReadings.SenseChange(candidate, reading)))
+            .OrderBy(item => item.Distance).ThenBy(item => item.Mechanism == Unclassified).ThenBy(item => Array.IndexOf([.. All], item.Mechanism))
+            .Select(item => (item.Mechanism, item.Mechanism == EntryMerge ? item.Change : null))
+            .DefaultIfEmpty((Unclassified, null)).First())];
+    }
+
+    private static int Differences(ReadingSignature retired, ReadingSignature added, EntryMergeMap merges)
+    {
+        var left = merges.Remap(retired);
+        return Math.Abs(left.Morphemes.Length - added.Morphemes.Length) * 4 + left.Morphemes.Zip(added.Morphemes)
             .Count(pair => pair.First.EntryId != pair.Second.EntryId || pair.First.MsaId != pair.Second.MsaId ||
                 pair.First.AllomorphId != pair.Second.AllomorphId || pair.First.InflectionTypeId != pair.Second.InflectionTypeId);
+    }
 
     // Whether the shorter Reading is the longer one with morphemes removed.
     private static bool IsSubsequence(System.Collections.Immutable.ImmutableArray<ReadingMorpheme> shorter,

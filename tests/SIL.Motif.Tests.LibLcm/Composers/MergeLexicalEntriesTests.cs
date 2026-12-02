@@ -75,6 +75,26 @@ public sealed class MergeLexicalEntriesTests : IDisposable
     }
 
     [Fact]
+    public void TheMergeRecordsWhichSurvivorObjectAbsorbedEachRetiredSenseMsaAndForm()
+    {
+        var retired = AddInflectionalPrefix(_cache, "ra", _category);
+        var survivor = AddInflectionalPrefix(_cache, "ra", _category);
+        var wordforms = _cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances().Count();
+
+        var proposal = Proposal(MergeLexicalEntriesComposer.Build(_cache, new MergeLexicalEntriesIntent(retired.Entry, survivor.Entry)));
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        var effect = Assert.Single(dryRun.ExpectedEffects, e => e.Field == SnapshotFields.LexDbEntries);
+
+        Assert.Equal(wordforms, _cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances().Count());
+        var recorded = effect.Recorded!.Value;
+        Assert.Equal(retired.Entry.Value, recorded.GetProperty("entry").GetString());
+        Assert.Equal(survivor.Entry.Value, recorded.GetProperty("into").GetString());
+        Assert.Equal(survivor.Msa.Value, recorded.GetProperty("msas").GetProperty(retired.Msa.Value).GetString());
+        Assert.Equal(survivor.Form.Value, recorded.GetProperty("allomorphs").GetProperty(retired.Form.Value).GetString());
+        Assert.False(recorded.TryGetProperty("senses", out _));
+    }
+
+    [Fact]
     public void AnEntryMergedIntoItselfIsRefusedByName()
     {
         var stem = AddStem(_cache, "tal", _category);

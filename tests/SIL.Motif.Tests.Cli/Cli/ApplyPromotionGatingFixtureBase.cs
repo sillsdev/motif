@@ -224,7 +224,7 @@ public abstract class ApplyPromotionGatingFixtureBase
         var receipt = TrialReceiptFile.Build(proposalId, Trials.ReadCurrentIntentDigest(record)!, baseline.SemanticSnapshotDigest,
             job.JobId, new TrialExpectations([], []), new ReadingDeltaCounts(1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0),
             TrialCoverage.GateDigest(TrialCoverage.Resolve(database, project).Sets, TrialCoverage.SampledSiblings(database, job)), [], waivedLosses ?? [], [], [],
-            TrialCoverage.FrozenDeclaredSets(database, job).Sets);
+            TrialCoverage.FrozenDeclaredSets(database, job).Sets, 0, "");
         var path = Path.Combine(Path.GetDirectoryName(_fwDataPath)!, name);
         Assert.Null(TrialReceiptFile.Write(path, receipt));
         return path;

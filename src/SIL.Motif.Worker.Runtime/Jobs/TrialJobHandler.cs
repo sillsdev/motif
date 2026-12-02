@@ -465,6 +465,7 @@ internal sealed class TrialJobHandler
             }
             phases.Add(TrialPhaseNames.ScratchPrepare, candidate.PrepareSeconds);
             export?.BindCandidate(candidate.GrammarPath);
+            export?.BindEntryMerges(candidate.DryRun.ExpectedEffects);
             review?.BindCandidate(candidate.GrammarPath);
             review?.SetGdrSync(candidate.GdrSync, candidate.GdrClaimScopes);
         }
