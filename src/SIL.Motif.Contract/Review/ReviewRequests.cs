@@ -28,7 +28,7 @@ public readonly record struct ReviewReportId
 /// <param name="Trace">Read a trace for the selected word or case.</param>
 /// <param name="Side">Select the before or after readings.</param>
 /// <param name="Cursor">Continuation from the same report and filters. On a summary read it continues the retirement signature rows.</param>
-/// <param name="Limit">Maximum page items. Default 50.</param>
+/// <param name="Limit">Page items (default 50), and with it the words a gate, loss or regression list names (MCP default 5; the CLI lists them whole unless this is given).</param>
 public sealed record ReviewReadRequest(
     string ProjectKey, string ProposalId, string? JobId = null, string? ReportId = null,
     DetailLevel? Detail = null, string? Section = null, string? Set = null, string? Outcome = null,

@@ -83,7 +83,7 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
                 () => RegressionContext.Load(_database, request.ProjectKey, request.ProposalId));
         if (request.EffectiveDetail == DetailLevel.Failures)
         {
-            try { report = report with { Sections = FailureSections(repository, report, request.Section, request.Set) }; }
+            try { report = report with { Sections = FailureSections(repository, report, request.Section, request.Set, request.Limit) }; }
             catch (ReviewDetailUnavailableException) { }
             catch (ArgumentException exception) { return Invalid(exception.Message); }
         }
@@ -214,7 +214,7 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
             Flag: request.Flag, Filter: request.Filter, Cursor: request.Cursor, Limit: request.Limit));
     }
 
-    private static IReadOnlyList<SectionView> FailureSections(ReviewReportRepository repository, ReportView report, string? selected, string? set)
+    private static IReadOnlyList<SectionView> FailureSections(ReviewReportRepository repository, ReportView report, string? selected, string? set, int? limit)
     {
         var groups = new (string Section, string Label, string Cause, string Outcome)[]
         {
@@ -228,7 +228,7 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
             ("incomplete", "Incomplete", "incomplete/invalid-evidence", "incomplete/invalid-evidence"),
         };
         var sections = new List<SectionView>();
-        var remaining = 30;
+        var remaining = limit ?? 30;
         foreach (var section in groups.Where(group => selected is null || group.Section == selected).GroupBy(group => (group.Section, group.Label)))
         {
             var causes = new List<CauseGroup>();

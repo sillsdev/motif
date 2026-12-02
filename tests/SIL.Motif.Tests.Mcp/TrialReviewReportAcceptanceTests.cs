@@ -91,14 +91,23 @@ public sealed class TrialReviewReportAcceptanceTests
                 Assert.NotEqual(true, result.IsError);
                 return result.StructuredContent!.Value.GetProperty("result").GetProperty("report").Clone();
             }
+            // Only a failures read carries the parsimony summaries; all else is level-independent.
+            static System.Text.Json.Nodes.JsonNode WithoutParsimony(JsonElement summary)
+            {
+                var node = System.Text.Json.Nodes.JsonNode.Parse(summary.GetRawText())!.AsObject();
+                node.Remove("parsimony");
+                return node;
+            }
             var summary = await Read("summary");
-            Assert.True(JsonElement.DeepEquals(summary.GetProperty("summary"), (await Read("failures")).GetProperty("summary")));
+            Assert.True(System.Text.Json.Nodes.JsonNode.DeepEquals(WithoutParsimony(summary.GetProperty("summary")),
+                WithoutParsimony((await Read("failures")).GetProperty("summary"))));
             var keys = new List<string>();
             string? cursor = null;
             do
             {
                 var report = await Read("full", cursor);
-                Assert.True(JsonElement.DeepEquals(summary.GetProperty("summary"), report.GetProperty("summary")));
+                Assert.True(System.Text.Json.Nodes.JsonNode.DeepEquals(WithoutParsimony(summary.GetProperty("summary")),
+                    WithoutParsimony(report.GetProperty("summary"))));
                 var page = report.GetProperty("page");
                 keys.AddRange(page.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("caseKey").GetString()!));
                 cursor = page.GetProperty("nextCursor").GetString();

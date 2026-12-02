@@ -57,7 +57,7 @@ public sealed record RegressionGroup(
 /// <param name="TouchedBy">
 /// Proposal operations that name an object a Baseline analysis of this word uses. An overlap of ids, never a cause:
 /// an operation may overlap and not matter, and a cause may touch no id the analysis holds. An empty list means the
-/// overlap was computed and found none; null means it was not computed, and a report Limitation says why.
+/// overlap was computed and found none; null means it was not computed (a report Limitation says why) or that the read left it out; read the word with <c>word</c> for it.
 /// </param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record RegressedWord(

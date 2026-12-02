@@ -2371,8 +2371,8 @@ try
             {
                 var commands = new TrialReviewCommands(database, JobRunnerLaunchOptions.ResolveParserPath());
                 var key = ProjectWorkspaceKey.Compute(project);
-                return refresh ? commands.ProduceAsync(new ReviewProduceRequest(key, positionals[1], reviewRequest.JobId,
-                        reviewRequest.ReportId, declaredLosses, expectedDeclaredSets)).GetAwaiter().GetResult() : commands.Read(reviewRequest with { ProjectKey = key });
+                return TrialReadBounds.Apply(refresh ? commands.ProduceAsync(new ReviewProduceRequest(key, positionals[1], reviewRequest.JobId,
+                        reviewRequest.ReportId, declaredLosses, expectedDeclaredSets)).GetAwaiter().GetResult() : commands.Read(reviewRequest with { ProjectKey = key }), reviewRequest);
             });
             result = RenderCommand(TrialCostCli.Apply(reviewRead, readCostTop));
             break;
