@@ -149,7 +149,7 @@ internal static class LexEntryMerging
 /// <summary>
 /// Merges an entry into another with LibLCM's own entry merge, which FieldWorks' Merge Entry runs, except that equal-text
 /// forms that are not true duplicates stay apart, where LibLCM would join them into one form holding the union of
-/// their inflection classes and environments.
+/// their inflection classes and environments, which restricts a form that had none and can widen one that had some.
 /// </summary>
 internal sealed class LexEntryMergeHandler : IOperationHandler
 {

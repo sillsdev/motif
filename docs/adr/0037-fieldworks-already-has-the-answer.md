@@ -69,10 +69,11 @@ would model it, and the motif-cli lead records the FieldWorks answer on the issu
   nor `MoAffixAllomorph` overrides `MergeObject`, so the generic merge adds each item of the source's reference
   collections to the survivor's (`CmObject.cs` 1054-1061): the joined form's inflection classes and environments
   become the union of the two forms' sets. A reference atom the survivor already holds wins.
-- **Why that fails:** the form restricted to one class or environment no longer exists on its own, and a parser
-  accepts combinations neither original form allowed. The Tamil merge of ten per-class suffix entries changed the
-  Trial and lost 784 words (#943). The union is the verified mechanism; Motif's synthetic reproduction shows the
-  widening, not the loss, so the Tamil loss itself is not traced to one cause.
+- **Why that fails:** the union changes what a form accepts in both directions. A form with no environment or class
+  fits every stem; once it gains the survivor's three environments or six classes it is restricted to them, and a word
+  it parsed (அசைவான்) goes from one output to none. A restricted form can also widen. The Tamil merge of ten per-class
+  suffix entries lost 784 words this way (#943). Separately, merged forms are allomorphs of one entry, and the parser
+  uses only the first that fits, so stems that take two of them lose readings; Motif does not change that.
 - **What Motif does:** `compose-merge-lexical-entries` joins forms only when they are true duplicates (every field
   equal) and lists each pair it kept apart in the Dry Run. The result is plain LibLCM data.
 - **Interop cost:** none. FLEx, C# Hermit Crab and PanGloss read the result as written. Motif drops the exception
