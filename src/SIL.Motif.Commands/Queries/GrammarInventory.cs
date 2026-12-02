@@ -163,6 +163,24 @@ internal sealed class GrammarInventory
             .OrderBy(item => GuideFrame.Kinds.ToList().IndexOf(item.Kind)).ThenBy(item => item.Name, StringComparer.Ordinal).ToArray();
     }
 
+    /// <summary>
+    /// Each affix template's slot names in word order: prefix slots outermost first (FieldWorks stores them nearest the stem
+    /// first), then suffix slots nearest the stem first. A slot named twice in one template keeps its first place.
+    /// </summary>
+    internal static IReadOnlyList<GuideFrameTemplate> FrameTemplates(LcmCache cache)
+    {
+        ArgumentNullException.ThrowIfNull(cache);
+        var categories = Categories(cache.LangProject.PartsOfSpeechOA?.PossibilitiesOS ?? Enumerable.Empty<ICmPossibility>());
+        return [.. categories.SelectMany(category => category.AffixTemplatesOS.Select(template =>
+        {
+            var categoryName = Composed(Name(cache, category.Name, ""));
+            var name = Composed(Name(cache, template.Name, ""));
+            var slots = template.PrefixSlotsRS.Reverse().Concat(template.SuffixSlotsRS)
+                .Select(slot => Composed(Name(cache, slot.Name, ""))).Where(text => text.Length > 0).Distinct().ToArray();
+            return new GuideFrameTemplate(name.Length > 0 ? name : categoryName, categoryName, slots);
+        })).Where(item => item.Slots.Count > 1)];
+    }
+
     private static GuideFrameObject Entry(string kind, string name) => new(kind, Composed(name));
 
     private static string Composed(string name) => name.Trim().Normalize(System.Text.NormalizationForm.FormC);

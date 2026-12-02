@@ -18,8 +18,72 @@ internal static class GuideFrameCheck
     internal static (IReadOnlyList<GdrSyncFinding> Findings, IReadOnlyList<GdrCoverageKind> Coverage) Check(LcmCache cache)
     {
         ArgumentNullException.ThrowIfNull(cache);
-        return Compare(GdrSyncChecker.ReadFrame(cache), GrammarInventory.FrameObjects(cache));
+        var frame = GdrSyncChecker.ReadFrame(cache);
+        var (findings, coverage) = Compare(frame, GrammarInventory.FrameObjects(cache));
+        return ([.. findings, .. SlotOrder(frame, GrammarInventory.FrameTemplates(cache))], coverage);
     }
+
+    /// <summary>
+    /// Per template whose slots the Frame lists in another order, one finding naming the template, the order the template has
+    /// and the order the Frame gives, and the first Frame bullet out of place. Slots the Frame does not name are left out of
+    /// the comparison (the unnamed finding covers them), and so are templates the Frame names fewer than two slots of.
+    /// </summary>
+    internal static IReadOnlyList<GdrSyncFinding> SlotOrder(GuideFrame? frame, IReadOnlyList<GuideFrameTemplate> templates)
+    {
+        if (frame is null) return [];
+        var framed = frame.Entries.Where(item => item.Kind == "slot").Select(item => item.Name).ToList();
+        var findings = new List<GdrSyncFinding>();
+        var conflicts = Conflicts(templates, out var contested);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var template in templates)
+        {
+            var expected = template.Slots.Where(item => framed.Contains(item) && !contested.Contains(item)).ToArray();
+            if (expected.Length < 2) continue;
+            var actual = framed.Where(expected.Contains).ToArray();
+            if (expected.SequenceEqual(actual) || !seen.Add($"{template.Name}|{string.Join("|", expected)}")) continue;
+            var at = Enumerable.Range(0, expected.Length).First(index => expected[index] != actual[index]);
+            findings.Add(new GdrSyncFinding(GdrSyncCodes.FrameSlotOrder,
+                $"The Frame lists the slots of template '{template.Name}' ({template.Category}) as {Order(actual)}, but the template has them as {Order(expected)} " +
+                $"(prefix slots outermost first, then suffix slots). The first bullet out of place is '- {actual[at]} (slot)': the template has '{expected[at]}' there. Reorder the slot bullets to match.",
+                null, GdrTemplate.FramePartTitle, "slot", 1, [template.Name, .. expected.Take(SubjectCap)]));
+        }
+        if (findings.Count <= SubjectCap) return [.. findings, .. conflicts.Take(SubjectCap)];
+        var extra = findings.Count - SubjectCap;
+        return [.. conflicts.Take(SubjectCap), .. findings.Take(SubjectCap - 1), new GdrSyncFinding(GdrSyncCodes.FrameSlotOrder,
+            $"{extra + 1} more templates list their slots in a different order in the Frame than the template has them: {string.Join(", ", findings.Skip(SubjectCap - 1).Take(SubjectCap).Select(item => item.Subjects[0]))}.",
+            null, GdrTemplate.FramePartTitle, "slot", extra + 1, findings.Skip(SubjectCap - 1).Take(SubjectCap).Select(item => item.Subjects[0]).ToArray())];
+    }
+
+    // Slots two templates order oppositely are left out of the Frame comparison: no Frame can satisfy both.
+    private static List<GdrSyncFinding> Conflicts(IReadOnlyList<GuideFrameTemplate> templates, out HashSet<string> contested)
+    {
+        contested = new HashSet<string>(StringComparer.Ordinal);
+        var found = new List<GdrSyncFinding>();
+        for (var i = 0; i < templates.Count; i++)
+            for (var j = i + 1; j < templates.Count; j++)
+            {
+                var first = templates[i];
+                var second = templates[j];
+                var order = second.Slots.ToList();
+                var shared = first.Slots.Where(second.Slots.Contains).ToArray();
+                for (var a = 0; a < shared.Length; a++)
+                    for (var b = a + 1; b < shared.Length; b++)
+                    {
+                        if (order.IndexOf(shared[a]) < order.IndexOf(shared[b])) continue;
+                        contested.Add(shared[a]);
+                        contested.Add(shared[b]);
+                        if (found.Count(item => item.Subjects[0] == first.Name && item.Subjects[1] == second.Name) > 0) continue;
+                        found.Add(new GdrSyncFinding(GdrSyncCodes.FrameSlotConflict,
+                            $"Templates '{first.Name}' and '{second.Name}' order slots '{shared[a]}' and '{shared[b]}' differently, so no Frame can match both; the Frame's order of those slots is not compared. " +
+                            "Make the templates agree, or accept the difference.",
+                            null, GdrTemplate.FramePartTitle, "slot", 1, [first.Name, second.Name, shared[a], shared[b]]));
+                    }
+            }
+        return found;
+    }
+
+    private static string Order(IReadOnlyList<string> names) =>
+        string.Join(" > ", names.Take(SubjectCap)) + (names.Count > SubjectCap ? $" > ... ({names.Count} slots)" : "");
 
     internal static (IReadOnlyList<GdrSyncFinding> Findings, IReadOnlyList<GdrCoverageKind> Coverage) Compare(
         GuideFrame? frame, IReadOnlyList<GuideFrameObject> objects)
@@ -52,6 +116,9 @@ internal static class GuideFrameCheck
         return (findings, coverage);
     }
 }
+
+/// <summary>An affix template and its slot names in word order.</summary>
+internal sealed record GuideFrameTemplate(string Name, string Category, IReadOnlyList<string> Slots);
 
 /// <summary>A grammar object the Frame has to name: its shown name, and other spellings the Frame may use for it.</summary>
 /// <param name="Kind">One of <see cref="GuideFrame.Kinds"/>.</param>

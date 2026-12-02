@@ -112,7 +112,7 @@ public static class GdrQuery
         (IReadOnlyList<GdrClaimRun> Runs, IReadOnlyList<GdrSyncFinding> Findings)? claims = claimSources is null ? null : GuideClaimCheck.Check(claimSources, request.ProjectPath, request.RunBlocks,
             TimeSpan.FromSeconds(Math.Max(1, request.BlockTimeoutSeconds)), parserPath, request.Approved, request.BuildIndex);
         var findings = response.Findings.Concat(blocks.Findings).Concat(advice).Concat(claims?.Findings ?? (IReadOnlyList<GdrSyncFinding>)[]).ToArray();
-        return CommandOutcome<GdrCheckResponse>.Success(response with { Findings = findings, InSync = findings.All(finding => finding.Code == GdrSyncCodes.FrameMissing), QueryBlocks = blocks.Runs, Claims = claims?.Runs });
+        return CommandOutcome<GdrCheckResponse>.Success(response with { Findings = findings, InSync = findings.All(finding => finding.Code is GdrSyncCodes.FrameMissing or GdrSyncCodes.FrameSlotConflict), QueryBlocks = blocks.Runs, Claims = claims?.Runs });
     }
 
     /// <summary>

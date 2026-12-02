@@ -67,6 +67,106 @@ public sealed class GuideFrameCheckTests(PristineProjectFixture pristine)
         Assert.Equal(500, Assert.Single(findings).Count);
     }
 
+    private static GuideFrameTemplate T(string name, params string[] slots) => new(name, "Noun", slots);
+
+    private static IReadOnlyList<GdrSyncFinding> Order(string[] bullets, params GuideFrameTemplate[] templates) =>
+        GuideFrameCheck.SlotOrder(GuideFrame.Parse(bullets), templates);
+
+    [Fact]
+    public void AFrameThatListsATemplatesSlotsInItsOrderPasses()
+    {
+        Assert.Empty(Order(["- Possessor (slot)", "- Number (slot)", "- Case (slot)"], T("Noun", "Possessor", "Number", "Case")));
+    }
+
+    [Fact]
+    public void ASwappedPairIsFoundAndNamesTheTemplateTheOrdersAndTheFirstBulletOutOfPlace()
+    {
+        var finding = Assert.Single(Order(["- Number (slot)", "- Possessor (slot)", "- Case (slot)"], T("Noun", "Possessor", "Number", "Case")));
+
+        Assert.Equal(GdrSyncCodes.FrameSlotOrder, finding.Code);
+        Assert.Contains("template 'Noun'", finding.Message);
+        Assert.Contains("Number > Possessor > Case", finding.Message);
+        Assert.Contains("Possessor > Number > Case", finding.Message);
+        Assert.Contains("'- Number (slot)'", finding.Message);
+        Assert.Equal(["Noun", "Possessor", "Number", "Case"], finding.Subjects);
+    }
+
+    [Fact]
+    public void SlotsTheFrameDoesNotNameAreLeftOutOfTheOrder()
+    {
+        Assert.Empty(Order(["- Possessor (slot)", "- Case (slot)", "- Other (slot)"], T("Noun", "Possessor", "Number", "Case")));
+        Assert.Single(Order(["- Case (slot)", "- Possessor (slot)"], T("Noun", "Possessor", "Number", "Case")));
+    }
+
+    [Fact]
+    public void ATemplateTheFrameNamesFewerThanTwoSlotsOfIsNotCompared()
+    {
+        Assert.Empty(Order(["- Number (slot)"], T("Noun", "Possessor", "Number")));
+        Assert.Empty(Order(["- Noun (word class)"], T("Noun", "Possessor", "Number")));
+        Assert.Empty(GuideFrameCheck.SlotOrder(null, [T("Noun", "Possessor", "Number")]));
+        Assert.Empty(Order(["- Number (slot)", "- Possessor (slot)"]));
+    }
+
+    [Fact]
+    public void TwoTemplatesThatOrderASharedPairDifferentlyGiveAnAdvisoryAndNoBlameOnTheFrame()
+    {
+        var findings = Order(["- A (slot)", "- B (slot)", "- C (slot)"], T("X", "A", "B", "C"), T("Y", "B", "A"));
+
+        var conflict = Assert.Single(findings);
+        Assert.Equal(GdrSyncCodes.FrameSlotConflict, conflict.Code);
+        Assert.Equal(["X", "Y", "A", "B"], conflict.Subjects);
+        Assert.Contains("order slots 'A' and 'B' differently", conflict.Message);
+    }
+
+    [Fact]
+    public void ASlotListedTwiceInTheFrameIsComparedOnceAtItsFirstPlace()
+    {
+        Assert.Empty(Order(["- A (slot)", "- B (slot)", "- A (slot)"], T("X", "A", "B")));
+        Assert.Single(Order(["- B (slot)", "- A (slot)", "- B (slot)"], T("X", "A", "B")));
+    }
+
+    [Fact]
+    public void ManyBadTemplatesGiveAtMostTenFindings()
+    {
+        var templates = Enumerable.Range(0, 30).Select(index => T("T" + index, "a" + index, "b" + index)).ToArray();
+        var bullets = templates.SelectMany(item => new[] { $"- {item.Slots[1]} (slot)", $"- {item.Slots[0]} (slot)" }).ToArray();
+
+        var findings = Order(bullets, templates);
+
+        Assert.Equal(10, findings.Count);
+        Assert.Equal(21, findings[^1].Count);
+    }
+
+    [Fact]
+    public void TheCheckReadsTemplateSlotsFromTheProjectInWordOrder()
+    {
+        using var cache = pristine.NewScratch();
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            Seed(cache);
+            var services = cache.ServiceLocator;
+            var noun = cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.OfType<IPartOfSpeech>().Single();
+            IMoInflAffixSlot Slot(string name, bool optional)
+            {
+                var slot = services.GetInstance<IMoInflAffixSlotFactory>().Create();
+                noun.AffixSlotsOC.Add(slot);
+                slot.Name.set_String(cache.DefaultAnalWs, name);
+                slot.Optional = optional;
+                return slot;
+            }
+            var template = services.GetInstance<IMoInflAffixTemplateFactory>().Create();
+            noun.AffixTemplatesOS.Add(template);
+            template.Name.set_String(cache.DefaultAnalWs, "Noun template");
+            template.PrefixSlotsRS.Add(Slot("Inner", false));
+            template.PrefixSlotsRS.Add(Slot("Outer", true));
+            template.SuffixSlotsRS.Add(Slot("Suffix", false));
+            AddFrame(cache, "Frame", "- Inner (slot)", "- Outer (slot)", "- Suffix (slot)");
+        });
+
+        var finding = Assert.Single(GuideFrameCheck.Check(cache).Findings, item => item.Code == GdrSyncCodes.FrameSlotOrder);
+        Assert.Equal(["Noun template", "Outer", "Inner", "Suffix"], finding.Subjects);
+    }
+
     private static void Seed(LcmCache cache)
     {
         var services = cache.ServiceLocator;

@@ -39,7 +39,7 @@ names the grammar may use, one bullet each, as `- <name> (<kind>)`: a `word clas
 slot, in template order), a `class` (an inflection class), a `phoneme`, or a `gloss` (the abbreviation of a closed inflection feature's value, which is what
 FieldWorks shows as a morpheme's gloss; FieldWorks has no separate closed gloss list). A paragraph that does not end in one
 of those kinds in brackets is prose. `guide check` compares the bullets with the grammar's own objects and reports objects the Frame
-does not name (`guide.frame-object-unnamed`), Frame entries that name no object (`guide.frame-entry-no-object`), and a Guide with no Frame
+does not name (`guide.frame-object-unnamed`), Frame entries that name no object (`guide.frame-entry-no-object`), templates whose slots the Frame lists in another order than the template has them (`guide.frame-slot-order`; two templates that order a slot pair differently give the advisory `guide.frame-slot-conflict` instead), and a Guide with no Frame
 (`guide.frame-missing`, advisory: it does not make the check out of sync). Existing sections are not changed.
 
 #### Grouping commands

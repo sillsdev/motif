@@ -66,6 +66,12 @@ public static class GdrSyncCodes
     /// <summary>Frame entries of one kind that name no object in the grammar.</summary>
     public const string FrameEntryNoObject = "guide.frame-entry-no-object";
 
+    /// <summary>The Frame lists the slots of an affix template in a different order than the template has them.</summary>
+    public const string FrameSlotOrder = "guide.frame-slot-order";
+
+    /// <summary>Two affix templates order the same two slots differently, so no Frame can match both. It is advisory: it is reported but does not make the check out of sync.</summary>
+    public const string FrameSlotConflict = "guide.frame-slot-conflict";
+
     /// <summary>A <c>motif-query</c> or <c>motif-show</c> block is malformed (a bad line, key, id or value).</summary>
     public const string QueryBlockInvalid = "guide.query-block-invalid";
 
@@ -182,7 +188,7 @@ public sealed record GdrSyncTiming(long LoadMilliseconds, long CheckMilliseconds
 
 /// <summary>The sync check of the Grammar Guide against the grammar in the current Baseline.</summary>
 /// <param name="HasBaseline">Whether the project has a Baseline to check.</param>
-/// <param name="InSync">True when there is no finding other than <see cref="GdrSyncCodes.FrameMissing"/>; the Finalize warning and the loop's completion test read this.</param>
+/// <param name="InSync">True when there is no finding other than <see cref="GdrSyncCodes.FrameMissing"/> and <see cref="GdrSyncCodes.FrameSlotConflict"/>; the Finalize warning and the loop's completion test read this.</param>
 /// <param name="Coverage">Each kind that needs a section, with the counts.</param>
 /// <param name="Findings">The warnings.</param>
 /// <param name="Counts">What was read.</param>
