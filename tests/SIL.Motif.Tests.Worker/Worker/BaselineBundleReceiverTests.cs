@@ -521,6 +521,11 @@ public sealed class BaselineBundleReceiverTests : IDisposable
         Assert.Empty(Directory.GetDirectories(target.BaselineRoot, ".incoming-*", SearchOption.TopDirectoryOnly));
     }
 
+    // The hook blocks its thread; the shared pool can starve a queued publisher on a loaded runner.
+    private static Task<BaselinePublication> RunOnDedicatedThread(Func<Task<BaselinePublication>> publish) =>
+        Task.Factory.StartNew(publish, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)
+            .Unwrap();
+
     [Fact]
     public async Task PublishVerifiedAsync_AllowsDifferentRootsToPublishIndependently()
     {
@@ -539,10 +544,10 @@ public sealed class BaselineBundleReceiverTests : IDisposable
         {
             firstIncomingReady.TrySetResult(Directory.GetDirectories(
                 firstTarget.BaselineRoot, ".incoming-*", SearchOption.TopDirectoryOnly).Single());
-            if (!releaseFirst.Wait(TimeSpan.FromSeconds(10)))
+            if (!releaseFirst.Wait(TimeSpan.FromSeconds(90)))
                 throw new TimeoutException("The held Baseline publication was not released.");
         });
-        var firstTask = Task.Run(() => firstReceiver.PublishVerifiedAsync(
+        var firstTask = RunOnDedicatedThread(() => firstReceiver.PublishVerifiedAsync(
             first, Token(first.Sha256), firstTarget, CancellationToken.None));
         Task<BaselinePublication>? secondTask = null;
         string? firstIncoming = null;
@@ -551,16 +556,16 @@ public sealed class BaselineBundleReceiverTests : IDisposable
 
         try
         {
-            firstIncoming = await firstIncomingReady.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            firstIncoming = await firstIncomingReady.Task.WaitAsync(TimeSpan.FromSeconds(60));
             var secondReceiver = new BaselineBundleReceiver(beforePublicationMove: _ =>
             {
                 secondReachedMove.TrySetResult();
-                if (!releaseSecond.Wait(TimeSpan.FromSeconds(10)))
+                if (!releaseSecond.Wait(TimeSpan.FromSeconds(90)))
                     throw new TimeoutException("The second Baseline publication was not released.");
             });
-            secondTask = Task.Run(() => secondReceiver.PublishVerifiedAsync(
+            secondTask = RunOnDedicatedThread(() => secondReceiver.PublishVerifiedAsync(
                 second, Token(second.Sha256), secondTarget, CancellationToken.None));
-            await secondReachedMove.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await secondReachedMove.Task.WaitAsync(TimeSpan.FromSeconds(60));
             Assert.False(secondTask.IsCompleted, "The second publication hook should precede its directory move.");
             Assert.True(Directory.Exists(firstIncoming));
         }
