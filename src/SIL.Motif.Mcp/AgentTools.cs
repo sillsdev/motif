@@ -2016,7 +2016,8 @@ internal static class AgentTools
         {
             ["profile"] = context.Profile.Name,
             ["calls"] = JsonNode.Parse(ProjectionJson.Serialize(ActivityQuery.Summarize(
-                entries.Select(entry => new ActivityCall(entry.Tool, entry.IsError, entry.Code, entry.FollowedNext))))),
+                entries.Select(entry => new ActivityCall(entry.Tool, entry.IsError, entry.Code, entry.FollowedNext,
+                    Lane: context.Activity.Lane, Session: context.Activity.Session, Profile: context.Profile.Name))))),
             ["recent"] = new JsonArray(entries.TakeLast(10).Select(entry => (JsonNode)new JsonObject
             {
                 ["tool"] = entry.Tool,

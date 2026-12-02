@@ -19,7 +19,7 @@ Set the `MOTIF_CALL_LOG` environment variable:
 | `off` | Write nothing. |
 | `full` | Also record argument values. Do not use it with real grammar work. |
 
-`MOTIF_LANE` and `MOTIF_AGENT` name who made the calls. `MOTIF_SESSION` names a session for command line calls.
+`MOTIF_LANE` and `MOTIF_AGENT` name who made the calls. `MOTIF_SESSION` names a session; when it is unset, command line calls started by one parent process share a derived session. `activity` also splits the calls by lane, profile and session, and says how many have no lane.
 
 ## Read it
 

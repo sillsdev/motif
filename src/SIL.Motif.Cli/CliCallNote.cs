@@ -44,7 +44,7 @@ internal sealed class CliCallNote
     {
         var calls = CallLog.FromEnvironment(name => environment.GetValueOrDefault(name),
             environment.TryGetValue(RunnerOptions.RootVariable, out var root) && !string.IsNullOrWhiteSpace(root)
-                ? root : RunnerOptions.DefaultRoot);
+                ? root : RunnerOptions.DefaultRoot, CallLog.ParentSession);
         if (!calls.Enabled) return invoke();
         var note = new CliCallNote();
         Active.Value = note;

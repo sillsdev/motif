@@ -36,6 +36,44 @@ public sealed class ActivityQueryTests : IDisposable
     }
 
     [Fact]
+    public void SummarizeSplitsByLaneSessionAndProfileAndCountsCallsWithNoLane()
+    {
+        var summary = ActivityQuery.Summarize(
+        [
+            new("t", false, null, null, "tam", "s1", "builtin"),
+            new("t", false, null, null, "tam", "s1", "builtin"),
+            new("t", false, null, null, "swh", "s2"),
+            new("t", false, null, null),
+        ]);
+
+        Assert.Equal(2, summary.ByLane["tam"]);
+        Assert.Equal(1, summary.ByLane["swh"]);
+        Assert.Equal(2, summary.BySession["s1"]);
+        Assert.Equal(2, summary.ByProfile["unknown"]);
+        Assert.Equal(2, summary.ByProfile["builtin"]);
+        Assert.Equal(1, summary.NoLane);
+    }
+
+    [Fact]
+    public void ReadTakesLaneSessionAndProfileFromALineAndCallsAnOldLineUnknown()
+    {
+        var path = Path.Combine(_root, "calls-2026-01-01.jsonl");
+        File.WriteAllLines(path,
+        [
+            "{\"tool\":\"a\",\"outcome\":\"ok\",\"lane\":\"tam\",\"session\":\"s1\",\"profile\":\"p\"}",
+            "{\"tool\":\"b\",\"outcome\":\"ok\"}",
+        ]);
+
+        var summary = ActivityQuery.Read(new ActivityRequest(path)).Value!;
+
+        Assert.Equal(1, summary.ByLane["tam"]);
+        Assert.Equal(1, summary.ByLane["unknown"]);
+        Assert.Equal(1, summary.BySession["unknown"]);
+        Assert.Equal(1, summary.ByProfile["p"]);
+        Assert.Equal(1, summary.NoLane);
+    }
+
+    [Fact]
     public void ReadSummarizesTheLinesOfACallLogAndSkipsLinesItCannotRead()
     {
         var path = Path.Combine(_root, "calls-2026-01-01.jsonl");
