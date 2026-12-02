@@ -63,10 +63,17 @@ would model it, and the motif-cli lead records the FieldWorks answer on the issu
 
 #### Named exception: merging entries keeps forms that differ in restrictions (#943)
 
-- **What FieldWorks does:** `LexEntry.MergeObject` (LibLCM `OverridesLing_Lex.cs`, 3503-3520) joins alternate forms
-  of one class, text and morph type, and joins equal-text lexeme forms of one class, without comparing inflection
-  classes, environments or stem name.
-- **Why that fails:** one Tamil merge of ten per-class suffix entries lost 784 words in the Trial (#943).
+- **What FieldWorks does:** `LexEntry.MergeObject` (LibLCM `OverridesLing_Lex.cs` at da7140f0, lines 3455-3457 and
+  3503-3522) joins a lexeme form with the merged entry's lexeme form when their classes match, and joins alternate
+  forms whose type, default-vernacular text and morph type are equal. It compares nothing else. Neither `MoForm`
+  nor `MoAffixAllomorph` overrides `MergeObject`, so the generic merge adds each item of the source's reference
+  collections to the survivor's (`CmObject.cs` 1054-1061): the joined form's inflection classes and environments
+  become the union of the two forms' sets. A reference atom the survivor already holds wins.
+- **Why that fails:** the union changes what a form accepts in both directions. A form with no environment or class
+  fits every stem; once it gains the survivor's three environments or six classes it is restricted to them, and a word
+  it parsed (அசைவான்) goes from one output to none. A restricted form can also widen. The Tamil merge of ten per-class
+  suffix entries lost 784 words this way (#943). Separately, merged forms are allomorphs of one entry, and the parser
+  uses only the first that fits, so stems that take two of them lose readings; Motif does not change that.
 - **What Motif does:** `compose-merge-lexical-entries` joins forms only when they are true duplicates (every field
   equal) and lists each pair it kept apart in the Dry Run. The result is plain LibLCM data.
 - **Interop cost:** none. FLEx, C# Hermit Crab and PanGloss read the result as written. Motif drops the exception
