@@ -25,7 +25,12 @@ public class ReviewReportContractTests
         {
             var missing = node.DeepClone().AsObject();
             missing.Remove(property.Key);
-            Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(missing.ToJsonString(), type, ReviewJson.Options));
+            if (type == typeof(TrialGateDeclaration) && property.Key == "declaredSets")
+            {
+                var legacy = Assert.IsType<TrialGateDeclaration>(JsonSerializer.Deserialize(missing.ToJsonString(), type, ReviewJson.Options));
+                Assert.Empty(legacy.DeclaredSets.Sets);
+            }
+            else Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(missing.ToJsonString(), type, ReviewJson.Options));
             var nulled = node.DeepClone().AsObject();
             nulled[property.Key] = null;
             Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(nulled.ToJsonString(), type, ReviewJson.Options));

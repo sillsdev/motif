@@ -27,9 +27,11 @@ public sealed record TrialGateSet(
 public sealed record TrialGateDeclaration(
     [property: JsonRequired] string PolicyDigest,
     [property: JsonRequired] string ScopeDigest,
-    [property: JsonRequired] IReadOnlyList<TrialGateSet> WordSets,
-    [property: JsonRequired] DeclaredWordSets DeclaredSets) : IJsonOnDeserialized, IJsonOnSerializing
+    [property: JsonRequired] IReadOnlyList<TrialGateSet> WordSets) : IJsonOnDeserialized, IJsonOnSerializing
 {
+    /// <summary>The declared word sets the Trial gated; a report stored before they were recorded has none, which reads as an empty list.</summary>
+    public DeclaredWordSets DeclaredSets { get; init; } = DeclaredWordSets.Of([]);
+
     void IJsonOnDeserialized.OnDeserialized() => Validate();
     void IJsonOnSerializing.OnSerializing() => Validate();
 

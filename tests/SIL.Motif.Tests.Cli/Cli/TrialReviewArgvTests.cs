@@ -377,8 +377,8 @@ public sealed class TrialReviewArgvTests
             {
                 GainGate = gainGate, ParsimonyBlockOn = blockOn, RecordImport = recordImport,
                 DeclaredGate = declaredGate ? new TrialGateDeclaration("policy", "scope",
-                    [new TrialGateSet("gold", "source", "members", "expectations")],
-                    DeclaredWordSets.Of([DeclaredWordSet.Of("gold", "gold", ["word"])])) : null,
+                    [new TrialGateSet("gold", "source", "members", "expectations")])
+                    { DeclaredSets = DeclaredWordSets.Of([DeclaredWordSet.Of("gold", "gold", ["word"])]) } : null,
             };
             var digest = "sha256:" + new string('a', 64);
             var baseline = new BaselineToken(key, digest, "v1", "2026-01-01T00:00:00Z", digest);

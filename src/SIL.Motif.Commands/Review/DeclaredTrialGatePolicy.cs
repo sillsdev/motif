@@ -41,7 +41,7 @@ internal static class DeclaredTrialGatePolicy
         if (gainTargets?.ToArray() is { Length: > 0 } targets)
             declaredSets.Add(DeclaredWordSet.Of(GainTargetSetId, GainTargetKind, targets));
         var declared = DeclaredWordSets.Of(declaredSets);
-        return new TrialGateDeclaration(Digest(configuration), Hash(new { sets, cases }), sets, declared);
+        return new TrialGateDeclaration(Digest(configuration), Hash(new { sets, cases }), sets) { DeclaredSets = declared };
     }
 
     internal static bool Current(MotifDatabase database, ProjectLocator project, ProjectConfiguration configuration,
