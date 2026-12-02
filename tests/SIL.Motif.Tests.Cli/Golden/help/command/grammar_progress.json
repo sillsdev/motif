@@ -3,7 +3,7 @@
   "code": "grammar progress",
   "slug": "grammar-progress",
   "title": "Show where a grammar stands",
-  "description": "Reads one row per progress measure from the stored corpus parse, the declared gold and negative sets, the Receipts of applied Proposals, the Trial records and the lexicon: coverage, per-band coverage, gold and negatives, doubled share, parse cost and structure debt. The corpus is the word list the project declares as \u0060[corpus] source\u0060 in its \u0060.motif.toml\u0060 (parsed once by \u0060query corpus forms\u0060), or else the default Selection; the gold and negatives are the review word sets of \u0060[gate] word-sets\u0060. Each row gives its definition, source and as-of; a missing source is unavailable and names the key to set, never a number. Use only when you want where the grammar stands as measures; otherwise read one thing with \u0060query corpus forms\u0060, \u0060trial\u0060 or \u0060overview\u0060.",
+  "description": "Reads one row per progress measure (coverage, per-band coverage, gold and negatives, doubled share, parse cost and structure debt) from the stored parse of the corpus the project declares as \u0060[corpus] source\u0060 or of its default Selection, the review word sets of \u0060[gate] word-sets\u0060, the Receipts of applied Proposals, the Trial records and the lexicon. Each row gives its definition, source and as-of; a missing source is unavailable and names the key to set, never a number. Use only when you want where the grammar stands as measures; otherwise read one thing with \u0060query corpus forms\u0060, \u0060trial\u0060 or \u0060overview\u0060.",
   "usage": [
     "Usage: motif grammar progress --project \u003Cfwdata\u003E [--json]"
   ],

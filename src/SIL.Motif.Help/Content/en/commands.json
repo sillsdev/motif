@@ -2281,7 +2281,7 @@
   },
   "grammar progress": {
     "title": "Show where a grammar stands",
-    "description": "Reads one row per progress measure from the stored corpus parse, the declared gold and negative sets, the Receipts of applied Proposals, the Trial records and the lexicon: coverage, per-band coverage, gold and negatives, doubled share, parse cost and structure debt. The corpus is the word list the project declares as `[corpus] source` in its `.motif.toml` (parsed once by `query corpus forms`), or else the default Selection; the gold and negatives are the review word sets of `[gate] word-sets`. Each row gives its definition, source and as-of; a missing source is unavailable and names the key to set, never a number. Use only when you want where the grammar stands as measures; otherwise read one thing with `query corpus forms`, `trial` or `overview`.",
+    "description": "Reads one row per progress measure (coverage, per-band coverage, gold and negatives, doubled share, parse cost and structure debt) from the stored parse of the corpus the project declares as `[corpus] source` or of its default Selection, the review word sets of `[gate] word-sets`, the Receipts of applied Proposals, the Trial records and the lexicon. Each row gives its definition, source and as-of; a missing source is unavailable and names the key to set, never a number. Use only when you want where the grammar stands as measures; otherwise read one thing with `query corpus forms`, `trial` or `overview`.",
     "source": "Authored from the typed grammar progress contract."
   },
   "grammar read": {

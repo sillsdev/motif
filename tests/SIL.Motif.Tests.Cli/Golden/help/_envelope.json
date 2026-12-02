@@ -120,7 +120,7 @@
         },
         {
           "name": "grammar progress",
-          "summary": "Reads one row per progress measure from the stored corpus parse, the declared gold and negative s...",
+          "summary": "Reads one row per progress measure (coverage, per-band coverage, gold and negatives, doubled shar...",
           "gate": "Released",
           "helpTopic": "motif help grammar progress"
         },
