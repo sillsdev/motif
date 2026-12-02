@@ -54,7 +54,7 @@ public static class WhyLostQuery
     {
         if (Check(request) is { } invalid) return invalid;
         var maxPaths = request.MaxPaths ?? DefaultPaths;
-        return ProjectStoreCommand.Run(request.ProjectPath, MotifProductVersion.CurrentText, (database, project) =>
+        return ProjectStoreCommand.ReadExisting(request.ProjectPath, TracedGrammar.NoBaseline<WhyLostResponse>(request.ProjectPath), (database, project) =>
         {
             using var parseLease = ProjectParseLease.TryAcquire(database);
             if (parseLease is null) return CommandOutcome<WhyLostResponse>.Refused(ProjectParseLease.BusyRefusal());

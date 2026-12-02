@@ -179,6 +179,8 @@ internal static class StoreUpgradeSteps
             Authored: ["RegressionEdits"], Derived: [], Changes: []),
         new(83, "A Regression Selection word's analyses digest, parse state and derived objects are authored with its record; the table is already carried, so the new columns take their defaults. The unused AppliedIndex table is dropped.",
             Authored: [], Derived: ["AppliedIndex"], Changes: []),
+        new(84, "The parse lease lives in a lock file outside the store, so ActiveParse is gone and the Evaluate verbs can open it read-only.",
+            Authored: [], Derived: [], Changes: []),
     ];
 
     /// <summary>Every table the upgrade carries.</summary>

@@ -116,7 +116,7 @@ internal static class AssessmentRetention
         removedInvocations = [];
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(keepPerKind);
         ArgumentNullException.ThrowIfNull(currentEvidence);
-        lease.EnsureHeld(connection, transaction);
+        lease.EnsureHeld(connection);
         BeforeAssessmentBindingRepository.Prune(connection, transaction);
         var all = ReadIds(connection, transaction, "SELECT AssessmentId FROM Assessments;");
         var removable = ReadIds(connection, transaction, """
@@ -176,7 +176,7 @@ internal static class AssessmentRetention
     {
         removedInvocations = [];
         cancellationToken.ThrowIfCancellationRequested();
-        lease.EnsureHeld(connection, transaction);
+        lease.EnsureHeld(connection);
         var all = ReadIds(connection, transaction, "SELECT AssessmentId FROM Assessments;");
         var removable = ReadIds(connection, transaction, "SELECT AssessmentId FROM Assessments WHERE ProposalId IS NOT NULL;");
         removable.IntersectWith(SupersededTrials.Find(connection, transaction).SelectMany(trial => trial.AssessmentIds));
@@ -199,7 +199,7 @@ internal static class AssessmentRetention
         out IReadOnlyList<string> removedInvocations)
     {
         removedInvocations = [];
-        lease.EnsureHeld(connection, transaction);
+        lease.EnsureHeld(connection);
         if (proposalIds.Count == 0) return 0;
         var owners = proposalIds.ToHashSet(StringComparer.Ordinal);
         var all = ReadIds(connection, transaction, "SELECT AssessmentId FROM Assessments;");

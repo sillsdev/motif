@@ -47,7 +47,7 @@ public static class WhyNotQuery
         var checkedRequest = Check(request);
         if (checkedRequest.Candidates is not { } candidates) return checkedRequest.Refusal!;
         var proposalId = string.IsNullOrWhiteSpace(request.At) || request.At == "baseline" ? null : request.At;
-        return ProjectStoreCommand.Run(request.ProjectPath, MotifProductVersion.CurrentText, (database, project) =>
+        return ProjectStoreCommand.ReadExisting(request.ProjectPath, TracedGrammar.NoBaseline<WhyNotResponse>(request.ProjectPath), (database, project) =>
         {
             using var parseLease = ProjectParseLease.TryAcquire(database);
             if (parseLease is null) return CommandOutcome<WhyNotResponse>.Refused(ProjectParseLease.BusyRefusal());

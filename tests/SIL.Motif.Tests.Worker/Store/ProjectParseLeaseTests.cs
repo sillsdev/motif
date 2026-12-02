@@ -25,20 +25,63 @@ public sealed class ProjectParseLeaseTests : IDisposable
     }
 
     [Fact]
-    public void APidReusedByAnotherProcessDoesNotKeepACrashedCallersAdmission()
+    public void TakingTheLeaseDoesNotWriteTheStore()
     {
         using var database = Open();
-        using (var connection = database.OpenConnection())
+        var before = File.ReadAllBytes(database.FullPath);
+        using (var lease = ProjectParseLease.TryAcquire(database)) Assert.NotNull(lease);
+        Assert.Equal(before, File.ReadAllBytes(database.FullPath));
+    }
+
+    [Fact]
+    public void ALeaseCanBeTakenOnAStoreOpenedReadOnly()
+    {
+        Open().Dispose();
+        using var readOnly = MotifDatabase.OpenExistingReadOnly(Path.Combine(_root, "project.motif.db"),
+            new ProjectLocator(Path.Combine(_root, "project.fwdata"), "project"));
+        using var lease = ProjectParseLease.TryAcquire(readOnly);
+        Assert.NotNull(lease);
+    }
+
+    [Fact]
+    public void ReleasingEarlyFreesTheStoreAndDisposeAfterwardsDoesNothing()
+    {
+        using var database = Open();
+        var lease = ProjectParseLease.TryAcquire(database)!;
+        lease.Release();
+        using var next = ProjectParseLease.TryAcquire(database);
+        Assert.NotNull(next);
+        lease.Dispose();
+        Assert.Null(ProjectParseLease.TryAcquire(database));
+    }
+
+    [Fact]
+    public void ACrashedHoldersLeaseDoesNotBlockTheNextParse()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        using var database = Open();
+        var lockPath = SIL.Motif.Host.PanGloss.UnixFileLock.GetLockPath(ProjectParseLease.LockName(database.OpenConnection().DataSource), true);
+        var start = new ProcessStartInfo("bash")
         {
-            using var process = Process.GetCurrentProcess();
-            using var insert = connection.CreateCommand();
-            insert.CommandText = "INSERT INTO ActiveParse VALUES (1, 'abandoned', $pid, $start);";
-            insert.Parameters.AddWithValue("$pid", process.Id);
-            insert.Parameters.AddWithValue("$start", "another-process-start");
-            insert.ExecuteNonQuery();
+            RedirectStandardOutput = true,
+        };
+        start.ArgumentList.Add("-c");
+        start.ArgumentList.Add("exec 9>\"$0\"; flock -n 9 || exit 3; echo held; exec sleep 600");
+        start.ArgumentList.Add(lockPath);
+        using var holder = Process.Start(start)!;
+        try
+        {
+            Assert.Equal("held", holder.StandardOutput.ReadLine());
+            Assert.Null(ProjectParseLease.TryAcquire(database));
+            holder.Kill();
+            holder.WaitForExit();
+            using var recovered = ProjectParseLease.TryAcquire(database);
+            Assert.NotNull(recovered);
         }
-        using var recovered = ProjectParseLease.TryAcquire(database);
-        Assert.NotNull(recovered);
+        finally
+        {
+            if (!holder.HasExited) holder.Kill();
+        }
     }
 
     [Fact]
@@ -52,24 +95,6 @@ public sealed class ProjectParseLeaseTests : IDisposable
 
         Assert.NotNull(firstLease);
         Assert.NotNull(secondLease);
-    }
-
-    [Fact]
-    public void TransactionalReleaseRollsBackWithItsTransaction()
-    {
-        using var database = Open();
-        using var lease = ProjectParseLease.TryAcquire(database)!;
-        using (var connection = database.OpenConnection())
-        using (var transaction = connection.BeginTransaction())
-        {
-            lease.ReleaseInTransaction(connection, transaction);
-            transaction.Rollback();
-        }
-
-        Assert.Null(ProjectParseLease.TryAcquire(database));
-        lease.Dispose();
-        using var next = ProjectParseLease.TryAcquire(database);
-        Assert.NotNull(next);
     }
 
     [RequiresSymbolicLinkFact]
@@ -86,8 +111,9 @@ public sealed class ProjectParseLeaseTests : IDisposable
         using var lease = ProjectParseLease.TryAcquire(database)!;
         using var connection = database.OpenConnection();
         using var transaction = connection.BeginTransaction();
-        lease.EnsureHeld(connection, transaction);
-        lease.ReleaseInTransaction(connection, transaction);
+        lease.EnsureHeld(connection);
+        lease.Release();
+        Assert.Throws<ObjectDisposedException>(() => lease.EnsureHeld(connection));
         transaction.Commit();
     }
 
@@ -99,7 +125,7 @@ public sealed class ProjectParseLeaseTests : IDisposable
         using var lease = ProjectParseLease.TryAcquire(first)!;
         using var connection = second.OpenConnection();
         using var transaction = connection.BeginTransaction();
-        Assert.Throws<InvalidOperationException>(() => lease.EnsureHeld(connection, transaction));
+        Assert.Throws<InvalidOperationException>(() => lease.EnsureHeld(connection));
     }
 
     private MotifDatabase Open(string name = "project")

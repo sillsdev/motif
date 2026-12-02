@@ -57,8 +57,8 @@ public sealed class JobRepository
                     expectedDraftJson, expectedIntentDigest))
                 throw new TrialProposalGoneException(id.Value, draftName);
             Insert(connection, transaction, record);
-            admission?.ReleaseInTransaction(connection, transaction);
             transaction.Commit();
+            admission?.Release();
             return record;
         }
         catch

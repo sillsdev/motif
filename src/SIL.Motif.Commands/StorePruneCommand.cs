@@ -91,7 +91,7 @@ public static class StorePruneCommand
             ClosedEvidenceEviction closedEvicted;
             using (var transaction = connection.BeginTransaction())
             {
-                lease.EnsureHeld(connection, transaction);
+                lease.EnsureHeld(connection);
                 var current = EvidenceSets.ResolveCurrent(database, project, true, connection, transaction);
                 if (!current.Succeeded) return CommandOutcome<StorePruneResponse>.Refused(current.Refusal!);
                 var set = current.Value!.Set;

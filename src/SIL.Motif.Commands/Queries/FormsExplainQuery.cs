@@ -110,7 +110,7 @@ public static class FormsExplainQuery
             analyses = WordAnalyses(traced.Value!);
         }
 
-        return ProjectStoreCommand.Run(request.ProjectPath, MotifProductVersion.CurrentText, (database, project) =>
+        return ProjectStoreCommand.ReadExisting(request.ProjectPath, TracedGrammar.NoBaseline<FormsExplainResponse>(request.ProjectPath), (database, project) =>
         {
             using var parseLease = ProjectParseLease.TryAcquire(database);
             if (parseLease is null) return CommandOutcome<FormsExplainResponse>.Refused(ProjectParseLease.BusyRefusal());

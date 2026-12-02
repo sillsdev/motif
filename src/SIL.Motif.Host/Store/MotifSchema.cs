@@ -17,7 +17,7 @@ public static class MotifSchema
     public const int ApplicationId = 0x4D4F5446;
 
     /// <summary>The schema generation this assembly creates and requires.</summary>
-    public const int CurrentSchema = 83;
+    public const int CurrentSchema = 84;
 
     /// <summary>The worker version an open at the given schema ceiling requires.</summary>
     internal static Version MinimumWorkerVersion(int schema) => schema is >= 1 and <= CurrentSchema
@@ -35,7 +35,7 @@ public static class MotifSchema
             command.CommandText = IndexedCorpusDdl + SourceIndexDdl + MetadataDdl + CorpusDdl + GrammarCoverageDdl + ProposalWorkflowDdl + SelectionDdl + AssessmentDdl + JobDdl +
                 BaselineDdl + BaselineTextWordsDdl + BaselineTextReadIndexDdl + ProgressDdl + RetainedInvocationDdl + ParsimonyBundleDdl + ParsimonyBundleLifetimeDdl +
                 GrammarCheckDdl + PendingChangeFitDdl + ReviewMarkDdl +
-                ReadOccurrenceDdl + ActiveParseDdl + ParserRefusalDdl + ProposalDifferenceDdl + PhonologyExampleDdl +
+                ReadOccurrenceDdl + ParserRefusalDdl + ProposalDifferenceDdl + PhonologyExampleDdl +
                 PhonologyAssessmentDdl + BeforeAssessmentBindingDdl + ReviewReportDdl + RequestDdl + HypothesisDdl + QueryDdl + StoreRelocationDdl + WordTypeDispositionDdl + CorpusScreenSummaryDdl + StoreIdentityDdl;
             command.ExecuteNonQuery();
         }
@@ -154,7 +154,7 @@ public static class MotifSchema
             "Receipts", "Reports", "Jobs", "Baselines", "RetainedInvocations",
             "RetainedInvocationMembers", "NamedSelections", "RegressionWords", "RegressionEdits", "DefaultSelection", "ParsimonySelection", "AssessmentObjectTimings",
             "BaselineSummaries", "BaselineTextWords", "BaselineTextWordforms", "BaselineTextReadIndex", "ProgressState", "ProgressTexts", "GrammarChecks", "PendingChangeFits", "ReviewMarks",
-            "ReadOccurrences", "ActiveParse", "ParserRefusals", "ParsimonyBundles", "ParsimonyBundleReferences",
+            "ReadOccurrences", "ParserRefusals", "ParsimonyBundles", "ParsimonyBundleReferences",
             "ParsimonyFrozenViews", "ParsimonyReaderLeases", "ParsimonyBuildClaims", "CurrentParsimonyBundles",
             "ProposalDifferences", "ProposalDifferenceCases", "ProposalDifferenceOccurrences", "ProposalDifferenceBuckets",
             "ReviewReports", "ReviewReportCases", "ReviewReportMemberships", "ReviewReportEvents",
@@ -331,7 +331,7 @@ public static class MotifSchema
     {
         var requiredSql = table switch
         {
-            "MotifMetadata" or "MotifStoreIdentity" or "DefaultSelection" or "ParsimonySelection" or "ActiveParse" => "CHECK (Id = 1)",
+            "MotifMetadata" or "MotifStoreIdentity" or "DefaultSelection" or "ParsimonySelection" => "CHECK (Id = 1)",
             "AssessedWords" => "AUTOINCREMENT",
             "RetainedInvocationMembers" => "UNIQUE (AssessmentId)",
             "ReadOccurrences" => "CHECK (WordIndex >= 0)",
@@ -713,9 +713,6 @@ public static class MotifSchema
         "ReviewMarks" =>
         [C("ProposalId", "TEXT", true, 1), C("EntryKey", "TEXT", true, 2), C("ContentDigest", "TEXT", true),
             C("EvidenceDigest", "TEXT", true), C("LookedAtUtc", "TEXT", true)],
-        "ActiveParse" =>
-        [C("Id", "INTEGER", false, 1), C("Token", "TEXT", true), C("ProcessId", "INTEGER", true),
-            C("ProcessStartIdentity", "TEXT", true)],
         "ReadOccurrences" =>
         [C("TextId", "TEXT", true, 1), C("ParagraphId", "TEXT", true, 2),
             C("SegmentId", "TEXT", true, 3), C("WordIndex", "INTEGER", true, 4),
@@ -1089,15 +1086,6 @@ public static class MotifSchema
         CREATE TABLE ParserRefusals (
             BaselineToken TEXT PRIMARY KEY,
             RefusalJson TEXT NOT NULL
-        );
-        """;
-
-    private const string ActiveParseDdl = """
-        CREATE TABLE ActiveParse (
-            Id INTEGER PRIMARY KEY CHECK (Id = 1),
-            Token TEXT NOT NULL,
-            ProcessId INTEGER NOT NULL,
-            ProcessStartIdentity TEXT NOT NULL
         );
         """;
 

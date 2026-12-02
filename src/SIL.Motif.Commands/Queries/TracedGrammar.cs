@@ -19,6 +19,11 @@ internal sealed record TracedGrammar(string FwDataPath, string TracedAgainst, st
     /// The one route every single-word PanGloss question takes to its grammar: the current published Baseline, or the
     /// latest Trial copy of a Proposal. It never exports a new snapshot.
     /// </summary>
+    /// <summary>What a question gets when the project has no Motif store, and so no Baseline: nothing is created to say so.</summary>
+    internal static CommandOutcome<T> NoBaseline<T>(string fwDataPath) where T : class? =>
+        CommandOutcome<T>.Refused(new Refusal(RefusalCodes.WordTraceNoBaseline, FailureReason.Refused,
+            BaselineAdvice.Missing("The project has no Baseline yet, so a word cannot be traced.", fwDataPath)));
+
     internal static CommandOutcome<TracedGrammar> Resolve(MotifDatabase database, ProjectLocator project, string? proposalId)
     {
         var workspaceKey = ProjectWorkspaceKey.Compute(project);
