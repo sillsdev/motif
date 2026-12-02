@@ -2,11 +2,13 @@
 
 Warnings carry PanGloss's explanation and advice so someone can read the same finding in Motif, an exported report, or the parser's documentation. Motif preserves the reported subject's state rather than resolving a missing reference against a later project.
 
-Motif accepts only a grammar-health document whose `schema` is `pangloss.grammar-health` and whose `schemaVersion` is 6, documented by the PanGloss v0.37.0 source tag named in `pangloss-release.json`. Earlier versions and unknown future versions are refused with an instruction to update PanGloss and Motif together.
+Motif accepts only a grammar-health document whose `schema` is `pangloss.grammar-health` and whose `schemaVersion` is 6, documented by the PanGloss v0.37.1 source tag named in `pangloss-release.json`. Earlier versions and unknown future versions are refused with an instruction to update PanGloss and Motif together.
 
 PanGloss reports an unreadable phonological environment as a warning. Roots ignore that restriction but keep valid ones; ordinary affixes add an unrestricted pass beside valid passes; an infix with no valid position is skipped. Missing references and unrelated fatal conversion issues still refuse.
 
 A duplicate phoneme or boundary representation is a warning (`grammar.phoneme.nfd-collision`, `grammar.boundary.nfd-collision`): the first object wins and the later one is left out, so Motif lists both codes as dropped grammar rather than refusing the load.
+
+A part of a phonological rule that names a phoneme, boundary or natural class the parser could not load is left out while the rule keeps its other nodes (`grammar.rule.node-dropped`); Motif lists it as dropped grammar too. The same holds for `grammar.environment.invalid`, `grammar.allomorph.process-build-failed` and `grammar.rule.build-failed`, which a grammar with a dangling reference now produces instead of failing to load.
 
 Each finding retains its producer `title`, `description`, nullable `explanation` and `guidance`, report `locale`, `scope`, nullable `help_path` and CommonMark `help_body`, and structured `fieldworks_places` (`tool`, `field`). Motif displays these fields without deriving advice or destinations from prose. Its reference link uses the interface source tag and producer help path.
 

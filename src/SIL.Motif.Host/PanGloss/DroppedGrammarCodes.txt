@@ -14,6 +14,7 @@ fwdata.unknown-morph-type-guid
 grammar.msa.build-failed
 grammar.variant.component-unresolved
 grammar.rule.build-failed
+grammar.rule.node-dropped
 grammar.natclass.segments-member-unresolved
 grammar.phoneme.no-representation
 grammar.boundary.no-representation

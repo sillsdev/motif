@@ -1,6 +1,6 @@
 {
-  "tag": "v0.37.0",
-  "source": "PanGloss tag v0.37.0, commit da765421967b243428a2dc0f429933133f84bb32, rust/crates/pg-snapshot/src/warning.rs import_warning_codes! and docs/diagnostics/",
+  "tag": "v0.37.1",
+  "source": "PanGloss tag v0.37.1, commit efcb252e923653c992c46351d4b3eb238dd39713, rust/crates/pg-snapshot/src/warning.rs import_warning_codes! and docs/diagnostics/",
   "codes": [
     "conversion.source-provenance-unknown",
     "conversion.unsegmentable-form",
@@ -65,6 +65,7 @@
     "grammar.phoneme.nfd-collision",
     "grammar.phoneme.no-representation",
     "grammar.rule.build-failed",
+    "grammar.rule.node-dropped",
     "grammar.rule.feature-constraint-phon-feature-unresolved",
     "grammar.rule.feature-constraint-unresolved",
     "grammar.rule.rule-feature-unresolved",
