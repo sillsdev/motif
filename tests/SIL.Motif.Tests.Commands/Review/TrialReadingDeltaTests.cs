@@ -425,7 +425,7 @@ public sealed partial class TrialReadingDeltaTests
         Assert.Equal("unclassified", Mechanism("expect-retired.jsonl", "lost"));
         var retired = result.Value!.Manifests[0].ByMechanism;
         Assert.Equal(ReadingMechanisms.All, retired.Select(item => item.Mechanism));
-        Assert.Equal([1L, 1L, 1L, 0L, 0L, 1L], retired.Select(item => item.Rows));
+        Assert.Equal([1L, 1L, 1L, 0L, 0L, 0L, 1L], retired.Select(item => item.Rows));
         Assert.Equal(4, retired.Sum(item => item.Readings));
         Assert.All(Rows(directory, "expect-retired.jsonl"), line => Assert.True(ReadingManifestFormat.TryParseRow(line, out _, out _, out _)));
     }

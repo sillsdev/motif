@@ -103,4 +103,29 @@ public sealed class ReadingMechanismTests
         Assert.Equal([ReadingMechanisms.Unclassified, ReadingMechanisms.Unclassified], ReadingMechanisms.ClassifyAgainst(readings, [], false));
         Assert.Equal([ReadingMechanisms.Unclassified, ReadingMechanisms.Unclassified], ReadingMechanisms.ClassifyAgainst(readings, [], true));
     }
+
+    [Fact]
+    public void ARowThatOnlyMovesTheMergedEntryMsaIsAnEntryMergeAndOneThatAlsoChangesAnotherMorphemeIsNot()
+    {
+        var merges = EntryMergeMap.From([(Id(5), Id(6))]);
+        var retired = Reading(Morph(1), Morph(5, msa: 1));
+
+        Assert.Equal(ReadingMechanisms.EntryMerge, ReadingMechanisms.Classify(retired, Reading(Morph(1), Morph(6, msa: 2)), merges));
+        Assert.Equal(ReadingMechanisms.Reanalysis, ReadingMechanisms.Classify(retired, Reading(Morph(1), Morph(6, msa: 2)), null));
+        Assert.Equal(ReadingMechanisms.Reanalysis, ReadingMechanisms.Classify(retired, Reading(Morph(1), Morph(7, msa: 2)), merges));
+        Assert.Equal(ReadingMechanisms.InflectionTypeChange, ReadingMechanisms.Classify(
+            Reading(Morph(1), Morph(8, inflection: 1), Morph(5)), Reading(Morph(1), Morph(8, inflection: 2), Morph(6)), merges));
+        Assert.Contains(ReadingMechanisms.EntryMerge, ReadingMechanisms.All);
+    }
+
+    [Fact]
+    public void ChainsOfMergesResolveTransitivelyAndACycleDoesNotHang()
+    {
+        var chain = EntryMergeMap.From([(Id(1), Id(2)), (Id(2), Id(3))]);
+        Assert.Equal(Id(3), chain.Map(Id(1)));
+        Assert.Equal(Id(3), chain.Map(Id(2)));
+        Assert.Equal(Id(9), chain.Map(Id(9)));
+        Assert.True(EntryMergeMap.From([(Id(1), Id(1))]).IsEmpty);
+        Assert.NotNull(EntryMergeMap.From([(Id(1), Id(2)), (Id(2), Id(1))]).Map(Id(1)));
+    }
 }

@@ -26,26 +26,35 @@ public static class ReadingMechanisms
     /// <summary>Same entries, MSAs and allomorphs, a different inflection type on at least one morpheme.</summary>
     public const string InflectionTypeChange = "inflection-type-change";
 
+    /// <summary>
+    /// A Proposal's entry merge renamed the entry and moved the MSA, allomorph or features onto the survivor's, and nothing
+    /// else differs; the row's change is the survivor's MSA, as when it carries a feature value the retired one lacked.
+    /// </summary>
+    public const string EntryMerge = "entry-merge";
+
     /// <summary>The row fits no class above; it is never guessed.</summary>
     public const string Unclassified = "unclassified";
 
     /// <summary>Every class, in the order a summary lists them.</summary>
     public static readonly IReadOnlyList<string> All =
-        [GhostCollapse, MsaRetarget, Reanalysis, AllomorphChange, InflectionTypeChange, Unclassified];
+        [GhostCollapse, MsaRetarget, Reanalysis, AllomorphChange, InflectionTypeChange, EntryMerge, Unclassified];
 
     /// <summary>Classifies a retired Reading against the added Reading it was swapped for.</summary>
     /// <param name="retired">The Reading that stopped parsing.</param>
     /// <param name="added">The Reading that started parsing.</param>
     /// <returns>One of <see cref="All"/>.</returns>
-    public static string Classify(ReadingSignature retired, ReadingSignature added)
+    /// <param name="merges">The entries the Proposal merges away; null for none.</param>
+    public static string Classify(ReadingSignature retired, ReadingSignature added, EntryMergeMap? merges = null)
     {
         ArgumentNullException.ThrowIfNull(retired);
         ArgumentNullException.ThrowIfNull(added);
+        merges ??= EntryMergeMap.Empty;
         var before = retired.Morphemes;
         var after = added.Morphemes;
         if (before.Length == after.Length)
         {
-            if (before.Zip(after).Any(pair => pair.First.EntryId != pair.Second.EntryId)) return Reanalysis;
+            if (before.Zip(after).Any(pair => merges.Map(pair.First.EntryId) != pair.Second.EntryId)) return Reanalysis;
+            if (EntryMergeReadings.SameCore(retired, added, merges)) return EntryMerge;
             if (before.Zip(after).Any(pair => pair.First.MsaId != pair.Second.MsaId)) return MsaRetarget;
             if (before.Zip(after).Any(pair => pair.First.AllomorphId != pair.Second.AllomorphId)) return AllomorphChange;
             if (before.Zip(after).Any(pair => pair.First.InflectionTypeId != pair.Second.InflectionTypeId)) return InflectionTypeChange;
@@ -60,18 +69,33 @@ public static class ReadingMechanisms
     /// <param name="side">The Readings to classify.</param>
     /// <param name="other">The other side's Readings of the same form.</param>
     /// <param name="sideIsRetired">Whether <paramref name="side"/> is the retired one.</param>
+    /// <param name="merges">The entries the Proposal merges away; null for none.</param>
     /// <returns>A class for each Reading of <paramref name="side"/>, in order; unclassified when the other side is empty.</returns>
     public static IReadOnlyList<string> ClassifyAgainst(IReadOnlyList<ReadingSignature> side,
-        IReadOnlyList<ReadingSignature> other, bool sideIsRetired) =>
-        [.. side.Select(reading => other
-            .Select(candidate => (Mechanism: sideIsRetired ? Classify(reading, candidate) : Classify(candidate, reading),
-                Distance: Differences(reading, candidate)))
-            .OrderBy(item => item.Distance).ThenBy(item => item.Mechanism == Unclassified).ThenBy(item => Array.IndexOf([.. All], item.Mechanism))
-            .Select(item => item.Mechanism).DefaultIfEmpty(Unclassified).First())];
+        IReadOnlyList<ReadingSignature> other, bool sideIsRetired, EntryMergeMap? merges = null) =>
+        [.. ClassifyWithChange(side, other, sideIsRetired, merges).Select(item => item.Mechanism)];
 
-    private static int Differences(ReadingSignature left, ReadingSignature right) =>
+    /// <summary>
+    /// Classifies like <see cref="ClassifyAgainst"/> and, for an <see cref="EntryMerge"/> row, names the feature values the
+    /// survivor's MSA gains (+) or loses (-) as the added Reading differs from the retired one.
+    /// </summary>
+    public static IReadOnlyList<(string Mechanism, string? Change)> ClassifyWithChange(IReadOnlyList<ReadingSignature> side,
+        IReadOnlyList<ReadingSignature> other, bool sideIsRetired, EntryMergeMap? merges = null)
+    {
+        merges ??= EntryMergeMap.Empty;
+        return [.. side.Select(reading => other
+            .Select(candidate => (Mechanism: sideIsRetired ? Classify(reading, candidate, merges) : Classify(candidate, reading, merges),
+                Distance: Differences(reading, candidate, merges),
+                Change: sideIsRetired ? EntryMergeReadings.FeatureChange(reading, candidate, merges)
+                    : EntryMergeReadings.FeatureChange(candidate, reading, merges)))
+            .OrderBy(item => item.Distance).ThenBy(item => item.Mechanism == Unclassified).ThenBy(item => Array.IndexOf([.. All], item.Mechanism))
+            .Select(item => (item.Mechanism, item.Mechanism == EntryMerge ? item.Change : null))
+            .DefaultIfEmpty((Unclassified, null)).First())];
+    }
+
+    private static int Differences(ReadingSignature left, ReadingSignature right, EntryMergeMap merges) =>
         Math.Abs(left.Morphemes.Length - right.Morphemes.Length) * 4 + left.Morphemes.Zip(right.Morphemes)
-            .Count(pair => pair.First.EntryId != pair.Second.EntryId || pair.First.MsaId != pair.Second.MsaId ||
+            .Count(pair => merges.Map(pair.First.EntryId) != merges.Map(pair.Second.EntryId) || pair.First.MsaId != pair.Second.MsaId ||
                 pair.First.AllomorphId != pair.Second.AllomorphId || pair.First.InflectionTypeId != pair.Second.InflectionTypeId);
 
     // Whether the shorter Reading is the longer one with morphemes removed.

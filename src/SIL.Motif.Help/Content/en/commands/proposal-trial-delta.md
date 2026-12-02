@@ -28,8 +28,13 @@ Each manifest row ends with `"mechanism"`, the class of the swap it belongs to, 
 | `msa-retarget` | Same count, same entries, some MSA differs. |
 | `allomorph-change` | Same count, entries and MSAs, some allomorph differs. |
 | `inflection-type-change` | Same count, entries, MSAs and allomorphs, some inflection type differs. |
+| `entry-merge` | A Proposal merge step retired one of the entries, and once each merged morpheme's entry is renamed to its survivor, the Readings differ only in the MSA, allomorph or feature values of those morphemes (for example the survivor's MSA carries one more feature value). The manifest summary lists these rows in `entryMergeGroups`, one group per set of feature values gained (`+`) or lost (`-`). Nothing approves them automatically. |
 | `ghost-collapse` | The added Reading is the retired one with one or more morphemes removed, every kept morpheme unchanged in entry, MSA, allomorph and inflection type. |
 | `unclassified` | Anything else: no Reading on the other side (a plain loss or gain), a Reading that only gains morphemes, or a difference only in features, stem flag or derivation. Never guessed. |
+
+## Readings an entry merge only renamed
+
+A Proposal that merges entries (the `lexical/lexEntry/merge` step names the retired entry and the survivor; chained merges resolve to the last survivor) leaves every Reading that used the retired entry naming the survivor. A retired Reading that equals an added Reading of the same word once the retired entry, and the MSA and allomorph that moved with it, are renamed is no change: it is in no class, manifest, receipt row or swap review, and `counts.entryMerged` (plain output: "N Readings remapped by entry merge") says how many were dropped. An MSA or allomorph id is renamed only where one retired and one added Reading of a word pair off unambiguously and agree on every other fact. A Reading that still differs in anything else keeps its row.
 
 ## Group the changes by cause
 

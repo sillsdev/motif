@@ -128,14 +128,15 @@ public static class TrialReadingDelta
         var job = JobDeclarations(database, receipt);
         // Only declared gold sets are approved words; sampled siblings are corpus words and stay under the doubled cap.
         var goldWords = declaredSets.Where(set => TrialGateVerdict.KindOf(set.Role) == "gold").SelectMany(set => set.Words).ToArray();
-        var forms = ReadingDeltaBuilder.MarkCompetingParses(ReadingDeltaBuilder.Compute(inputs), goldWords,
+        var merges = EntryMerges(database, receipt, limitations);
+        var forms = ReadingDeltaBuilder.MarkCompetingParses(ReadingDeltaBuilder.Compute(inputs, merges), goldWords,
             TrialCoverage.Comparer(options.KeepCase));
         var counts = new ReadingDeltaCounts(forms.Count, forms.Count(form => form.BeforeCount > 0),
             Count(forms, ReadingDeltaClasses.Lost), Count(forms, ReadingDeltaClasses.Gained),
             Count(forms, ReadingDeltaClasses.Changed), Count(forms, ReadingDeltaClasses.Doubled),
             Count(forms, ReadingDeltaClasses.Rejected), forms.Sum(form => form.Retired.Sum(item => item.Count)),
             forms.Sum(form => form.Added.Sum(item => item.Count)), unmeasured.Count, forms.Sum(form => form.SenseChanged))
-        { NewCompetingParse = Count(forms, ReadingDeltaClasses.NewCompetingParse) };
+        { NewCompetingParse = Count(forms, ReadingDeltaClasses.NewCompetingParse), EntryMerged = forms.Sum(form => form.EntryMerged) };
         var grouped = request.GroupBy is not null;
         // One alias table names the created ids in every row kind, the manifests and the expectations alike.
         var (aliases, aliasRefusal) = manifestDirectory is not null || expectations is not null
@@ -477,6 +478,29 @@ public static class TrialReadingDelta
             return (null, CommandOutcome<ReadingDelta>.Refused(new Refusal(RefusalCodes.TrialDeltaIncomplete, FailureReason.Refused,
                 "The Proposal's operations could not be read to alias the ids it creates; " +
                 "pass --alias-created false to write real ids. " + exception.Message)));
+        }
+    }
+
+    // The entries the Trial's Proposal merges away; unreadable is a limitation.
+    private static EntryMergeMap EntryMerges(MotifDatabase database, TrialExportReceipt receipt, SortedSet<string> limitations)
+    {
+        try
+        {
+            var job = new JobRepository(database).Get(receipt.JobId) ?? throw new InvalidDataException("The Trial job is gone.");
+            var proposal = ProposalJsonParser.Parse(TrialJobInput.Parse(job.InputJson).ProposalJson);
+            return EntryMergeMap.From(proposal.Operations
+                .Where(operation => operation.Kind == SIL.Motif.Runner.Operations.LexEntryMergeOperationKinds.Merge &&
+                    operation.Target is not null && operation.After is { ValueKind: JsonValueKind.Object } after &&
+                    after.TryGetProperty("into", out var into) && into.ValueKind == JsonValueKind.String &&
+                    CanonicalId.TryParse(into.GetString(), out _))
+                .Select(operation => (CanonicalId.FromGuid(operation.Target!.Value.ToGuid()).Value,
+                    CanonicalId.FromGuid(CanonicalId.Parse(operation.After!.Value.GetProperty("into").GetString()!).ToGuid()).Value)));
+        }
+        catch (Exception exception) when (exception is JsonException or InvalidDataException or ArgumentException or
+            ContractParseException or InvalidOperationException or KeyNotFoundException)
+        {
+            limitations.Add("entry-merges-unreadable");
+            return EntryMergeMap.Empty;
         }
     }
 

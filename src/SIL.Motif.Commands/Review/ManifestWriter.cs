@@ -40,18 +40,27 @@ internal static class ManifestWriter
         var groups = Levels.ToDictionary(level => level,
             _ => new Dictionary<string, (long Readings, HashSet<string> Words)>(StringComparer.Ordinal), StringComparer.Ordinal);
         var mechanisms = ReadingMechanisms.All.ToDictionary(name => name, _ => (Rows: 0L, Readings: 0L), StringComparer.Ordinal);
+        var mergeGroups = new Dictionary<string, (long Rows, long Readings, HashSet<string> Words)>(StringComparer.Ordinal);
         foreach (var form in forms)
         {
             var ordered = pick(form).OrderBy(item => ReadingManifestFormat.Key(item.Signature, aliases), StringComparer.Ordinal).ToArray();
-            var classes = ReadingMechanisms.ClassifyAgainst([.. ordered.Select(item => item.Signature)],
-                [.. pickOther(form).Select(item => item.Signature)], isRetired);
+            var classes = ReadingMechanisms.ClassifyWithChange([.. ordered.Select(item => item.Signature)],
+                [.. pickOther(form).Select(item => item.Signature)], isRetired, form.EntryMerges);
             for (var row = 0; row < ordered.Length; row++)
             {
                 var (signature, count) = ordered[row];
-                text.Append(ReadingManifestFormat.Row(form.Word, signature, count, aliases, classes[row])).Append('\n');
+                text.Append(ReadingManifestFormat.Row(form.Word, signature, count, aliases, classes[row].Mechanism)).Append('\n');
                 rows++;
                 readings += count;
-                mechanisms[classes[row]] = (mechanisms[classes[row]].Rows + 1, mechanisms[classes[row]].Readings + count);
+                var mechanism = classes[row].Mechanism;
+                mechanisms[mechanism] = (mechanisms[mechanism].Rows + 1, mechanisms[mechanism].Readings + count);
+                if (classes[row].Change is { } change)
+                {
+                    mergeGroups.TryGetValue(change, out var group);
+                    group.Words ??= new HashSet<string>(StringComparer.Ordinal);
+                    group.Words.Add(form.Word);
+                    mergeGroups[change] = (group.Rows + 1, group.Readings + count, group.Words);
+                }
                 foreach (var morpheme in signature.Morphemes)
                     foreach (var (level, id) in new[] { (Levels[0], morpheme.EntryId), (Levels[1], morpheme.MsaId), (Levels[2], morpheme.AllomorphId) })
                     {
@@ -77,6 +86,8 @@ internal static class ManifestWriter
                 .Select(item => new ReadingDeltaObject(item.Key, item.Value.Readings, item.Value.Words.Count))],
             StringComparer.Ordinal);
         return new ReadingManifestSummary(kind, path, rows, readings, byObject,
-            [.. mechanisms.Select(item => new ReadingMechanismCount(item.Key, item.Value.Rows, item.Value.Readings))]);
+            [.. mechanisms.Select(item => new ReadingMechanismCount(item.Key, item.Value.Rows, item.Value.Readings))],
+            [.. mergeGroups.OrderByDescending(item => item.Value.Readings).ThenBy(item => item.Key, StringComparer.Ordinal)
+                .Select(item => new EntryMergeGroup(item.Key, item.Value.Rows, item.Value.Readings, item.Value.Words.Count))]);
     }
 }
