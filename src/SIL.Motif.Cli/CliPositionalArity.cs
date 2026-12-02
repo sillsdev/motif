@@ -37,7 +37,11 @@ internal static class CliPositionalArity
                 .Distinct(StringComparer.Ordinal).ToArray();
             var hint = words.Length == 1 ? $" Did you mean --{words[0]} {stray}?" : string.Empty;
             var takes = max == 0 ? "takes no positional argument" : $"takes at most {max} positional argument{(max == 1 ? string.Empty : "s")}";
-            return $"motif {commandName} {takes}, but got '{stray}'.{hint} Run `motif help {commandName.Split(' ')[0]}` for its usage.";
+            var usage = CliVerbCatalog.All.Where(descriptor => descriptor.CommandName == commandName)
+                .SelectMany(descriptor => descriptor.UsageLines.Where(line => IsUsageOf(descriptor, line)))
+                .Select(line => line.StartsWith("Usage: motif ", StringComparison.Ordinal) ? line[13..] : line)
+                .Select(line => line.StartsWith("motif ", StringComparison.Ordinal) ? line[6..] : line);
+            return $"motif {commandName} {takes}, but got '{stray}'.{hint}\nUsage: motif {string.Join("\nOR motif ", usage)}";
         }
         return null;
     }
