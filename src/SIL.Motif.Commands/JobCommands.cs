@@ -1150,9 +1150,8 @@ public static class JobCommands
     /// Every active job in every reachable Known project, in global QueueOrder-then-JobId order.
     private static IReadOnlyList<GlobalQueueEntry> ReadGlobalActiveQueue(string productVersion)
     {
-        using var machine = MachineDatabase.Open(RunnerOptions.ResolveRoot());
         var entries = new List<GlobalQueueEntry>();
-        foreach (var known in new KnownProjectRegistry(machine).List())
+        foreach (var known in KnownProjectRegistry.ListExisting(RunnerOptions.ResolveRoot()))
         {
             if (!File.Exists(known.FullFwDataPath)) continue;
             var locator = new ProjectLocator(known.FullFwDataPath, Path.GetFileNameWithoutExtension(known.FullFwDataPath));

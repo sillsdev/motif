@@ -1144,7 +1144,7 @@ internal static class AgentTools
             false,
             false,
             (c, a, ct) => Task.FromResult(Activity(c))),
-        new("motif_open", string.Empty, AgentClass.Read,
+        new("motif_open", string.Empty, AgentClass.Draft,
             Schema.Object(("path", Schema.String("Path to an existing FieldWorks .fwdata project."), true)),
             false, true, false, true,
             (c, a, ct) => Task.Run(() => OpenProject(a), ct))

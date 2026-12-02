@@ -47,14 +47,12 @@ public static class KnownProjectsQuery
     /// <summary>Lists Known projects under an explicitly supplied managed root, for a test's own disposable root.</summary>
     public static IReadOnlyList<KnownProjectSummary> List(string managedRoot)
     {
-        using var machine = MachineDatabase.Open(managedRoot);
-        var registry = new KnownProjectRegistry(machine);
         var kept = new List<KnownProjectSummary>();
         var pathComparer = OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
         var listedPaths = new HashSet<string>(pathComparer);
         var metadataTime = TimeSpan.Zero;
         var metadataBlocked = false;
-        foreach (var known in registry.List().OrderByDescending(project => project.LastSeenUtc))
+        foreach (var known in KnownProjectRegistry.ListExisting(managedRoot).OrderByDescending(project => project.LastSeenUtc))
         {
             // An unavailable file can return, so browsing Recent never forgets its registry entry.
             if (!File.Exists(known.FullFwDataPath) || !listedPaths.Add(Path.GetFullPath(known.FullFwDataPath))) continue;
