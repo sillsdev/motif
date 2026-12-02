@@ -3,8 +3,8 @@ $ErrorActionPreference = 'Stop'
 
 function Assert-True([bool] $Condition, [string] $Message) { if (-not $Condition) { throw $Message } }
 
-# A small repository: Tests.A reaches Mid then Low, Tests.B reaches Other, none reaches Lonely.
-$root = Join-Path ([IO.Path]::GetTempPath()) ("MotifAffected-" + [guid]::NewGuid().ToString('N'))
+# Tests.A reaches Mid then Low, Tests.B reaches Other, none reaches Lonely; the root sits under bin/ as in CI.
+$root = Join-Path ([IO.Path]::GetTempPath()) ("MotifAffected-" + [guid]::NewGuid().ToString('N') + '/bin/repo')
 function New-Project([string] $Path, [string[]] $Reference = @(), [bool] $Test = $false, [string] $Items = '') {
     $directory = Join-Path $root (Split-Path -Parent $Path)
     New-Item -ItemType Directory -Path $directory -Force | Out-Null

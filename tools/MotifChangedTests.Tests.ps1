@@ -122,8 +122,11 @@ $mapPath = Join-Path $outside 'map.json'
 
     # A missing, foreign or old map runs everything.
     Assert-True (Select-MotifChangedTests -RepoRoot $root -MapPath (Join-Path $outside 'none.json') -Base $commit).Full 'no map'
+    Assert-True ((Select-MotifChangedTests -RepoRoot $root -MapPath (Join-Path $outside 'none.json') -Base $commit).MapProblem -match 'no coverage map') 'no map is a map problem test.ps1 stops on'
+    Assert-True (-not (Select-Now).MapProblem) 'a usable map has no problem'
     Add-Content -LiteralPath (Join-Path $root 'src/SIL.Motif.A/One.cs') -Value '// edit'
     Assert-True (Select-Now @{ MaxMapAge = -1 }).Full 'a map older than the limit'
+    Assert-True ((Select-Now @{ MaxMapAge = -1 }).MapProblem -match 'commits old') 'a map older than the limit is a map problem'
     Invoke-Git checkout -q -- .
     $stale = $map | ConvertTo-Json -Depth 5 | ConvertFrom-Json -AsHashtable
     $stale.commit = '0' * 40

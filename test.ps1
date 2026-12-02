@@ -38,7 +38,8 @@
   Run Unit, Integration and System tests. This is the merge-gate mode.
 
   .PARAMETER Quarantined
-  Run only the quarantined tests, at every level. A known flake is tagged [Trait("Quarantine", "#NNN")] (NNN is its
+  Run only the quarantined tests, at every level. A known flake is tagged [Trait("Quarantine", "#NNN")], or [Trait("QuarantineOffLinux", "#NNN")] when it fails only on
+  Windows and macOS and Linux keeps gating on it (NNN is its
   issue) and is excluded from every other run, so it cannot fail the merge gate; CI reads it in the non-failing
   quarantined step of each pull request's build-and-test job. Without -Project, only the test projects that hold a quarantined test run. Remove the
   trait in the PR that fixes the flake.
@@ -77,7 +78,7 @@
   source file, when it is declared in a changed or added test file, or when it is in the smoke set
   (tests/test-smoke-classes.txt); every selected class runs at every level, as under -All. Each selected class is
   printed with its seconds and the reason. Anything the map cannot vouch for runs the full suite instead, with the
-  reason printed: no map, a map from another history or more than -MaxMapAge commits old, a build, project or
+  reason printed: no map, a map from another history or more than -MaxMapAge commits old (-Changed then stops instead of running the suite: get a map with tools/Get-TestMap.ps1), a build, project or
   tooling file, new shared test code, a source file outside src/ and tests/, or a data file no source names. The
   tooling regression scripts run only in that fallback. -All stays the full gate; docs/testing-changed-files.md has
   the rules.
@@ -92,14 +93,15 @@
   Build the coverage map -Changed reads: one full-suite run under coverlet (restored on demand; no project references
   it) in which every test process runs one class at a time in a private copy of its test folder, and
   SIL.Motif.Tests.Support records which source files each class executed. It takes about as long as the full gate
-  plus instrumentation, so run it on request, not per landing; no scheduled job builds it. The map goes to
+  plus instrumentation, so the daily slow.yml run builds it and uploads it as the test-map-<sha> artifact;
+  tools/Get-TestMap.ps1 downloads the newest one for an ancestor of HEAD. The map goes to
   bin/.cache/test-map/coverage-map.json, keyed by HEAD, or to -MapPath.
 
   .PARAMETER MapPath
   The coverage map file -Changed reads and -BuildMap writes.
 
   .PARAMETER MaxMapAge
-  The most commits the map's commit may trail HEAD before -Changed runs everything. Default 40.
+  The most commits the map's commit may trail HEAD before -Changed stops. Default 200.
 
   .PARAMETER NoProcessSweep
   Keep the worktree lock and process policy but skip stale-process cleanup.
@@ -125,7 +127,7 @@ param(
     [switch] $Explain,
     [switch] $BuildMap,
     [string] $MapPath,
-    [int] $MaxMapAge = 40,
+    [int] $MaxMapAge = 200,
     [switch] $NoProcessSweep,
     [ValidatePattern('\A[A-Za-z0-9-]+\z')]
     [string] $ResultsSuffix
@@ -222,23 +224,26 @@ foreach ($line in Get-Content $solution) {
     }
 }
 
-# A quarantined test carries [Trait("Quarantine", "#NNN")]; every run but -Quarantined filters those out.
+# Quarantine traits (see -Quarantined) are filtered out of every run but -Quarantined.
 $quarantineIssues = @{}
 $quarantineProjects = @{}
 $solutionTestDirs = @($solutionProjectPaths.Keys | ForEach-Object { $_.Substring($testsRoot.Length).Split([char[]]@('\', '/'))[0] })
 foreach ($sourceFile in Get-ChildItem -LiteralPath $testsRoot -Filter '*.cs' -File -Recurse |
     Where-Object { $_.FullName -notmatch '[\\/](obj|bin)[\\/]' -and
         $solutionTestDirs -contains $_.FullName.Substring($testsRoot.Length).Split([char[]]@('\', '/'))[0] }) {
-    foreach ($m in [regex]::Matches([IO.File]::ReadAllText($sourceFile.FullName), 'Trait\(\s*"Quarantine"\s*,\s*"([^"]*)"')) {
-        if ($m.Groups[1].Value -notmatch '\A#[0-9]+\z') {
-            throw "Quarantine trait '$($m.Groups[1].Value)' in $($sourceFile.FullName) must be the open issue, like [Trait(""Quarantine"", ""#123"")]."
+    foreach ($m in [regex]::Matches([IO.File]::ReadAllText($sourceFile.FullName), 'Trait\(\s*"(Quarantine|QuarantineOffLinux)"\s*,\s*"([^"]*)"')) {
+        $trait = $m.Groups[1].Value
+        if ($m.Groups[2].Value -notmatch '\A#[0-9]+\z') {
+            throw "$trait trait '$($m.Groups[2].Value)' in $($sourceFile.FullName) must be the open issue, like [Trait(""$trait"", ""#123"")]."
         }
-        $quarantineIssues[$m.Groups[1].Value] = $true
+        # The trait name is part of the key: the same issue can quarantine one test everywhere and another off Linux.
+        if ($trait -eq 'QuarantineOffLinux' -and $IsLinux) { continue }
+        $quarantineIssues["${trait}!=$($m.Groups[2].Value)"] = $trait
         $quarantineProjects[$sourceFile.FullName.Substring($testsRoot.Length).Split([char[]]@('\', '/'))[0]] = $true
     }
 }
-$quarantineFilter = if ($Quarantined) { 'Quarantine~#' }
-    else { (@($quarantineIssues.Keys | Sort-Object | ForEach-Object { "Quarantine!=$_" }) -join '&') }
+$quarantineFilter = if ($Quarantined) { (@($quarantineIssues.Values | Sort-Object -Unique | ForEach-Object { "$_~#" }) -join '|') }
+    else { (@($quarantineIssues.Keys | Sort-Object | ForEach-Object { $_ }) -join '&') }
 if ($Quarantined) {
     if ($System -or $Changed -or $BuildMap) { throw '-Quarantined runs by itself; do not combine it with -System, -Changed or -BuildMap.' }
     if ($quarantineIssues.Count -eq 0) { Write-Host 'No quarantined tests.'; return }
@@ -263,6 +268,12 @@ if ($Changed) {
     $changedPlan = Get-MotifChangedPlan -Selection $changedSelection `
         -WeightsPath (Join-Path $repoRoot 'tests/test-shard-weights.json')
     Write-MotifChangedSelection -Selection $changedSelection -Plan $changedPlan
+    # Without a usable map -Changed would run everything; stop instead.
+    if ($changedSelection.MapProblem) {
+        Write-Host "  coverage map unusable: $($changedSelection.MapProblem). Run ./tools/Get-TestMap.ps1 (newest daily map for an ancestor of HEAD), or ./test.ps1 -BuildMap." -ForegroundColor Red
+        exit 1
+    }
+    Write-Host "  coverage map used: $($changedSelection.MapCommit) ($($changedSelection.MapAge) commits behind HEAD)" -ForegroundColor Cyan
     if ($Explain) { return }
     if ($changedSelection.Full) { $All = [switch]::Present }
 }
@@ -325,6 +336,8 @@ if (-not $Project -and -not $changedClasses) {
         @{ Name = 'shard weights regression'; Title = 'shard weight merge regression'; Script = 'Update-TestShardWeights.Tests.ps1' }
         @{ Name = 'slow-scale list regression'; Title = 'slow-scale required-list regression'; Script = 'Assert-SlowScaleRan.Tests.ps1' }
         @{ Name = 'affected projects regression'; Title = 'affected test project selection regression'; Script = 'Select-AffectedTestProjects.Tests.ps1' }
+        @{ Name = 'test map download regression'; Title = 'coverage map download regression'; Script = 'Get-TestMap.Tests.ps1' }
+        @{ Name = 'grammar-data range regression'; Title = 'grammar-data range resolution regression'; Script = 'Resolve-GrammarDataRange.Tests.ps1' }
         @{ Name = 'flaky retry regression'; Title = 'failed-test retry regression'; Script = 'MotifFlakyRetry.Tests.ps1' }
     )
     if ($All) {

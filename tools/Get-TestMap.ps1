@@ -1,0 +1,68 @@
+<#
+  .SYNOPSIS
+  Download the newest coverage map built for an ancestor of HEAD, into the path ./test.ps1 -Changed reads.
+
+  .DESCRIPTION
+  The daily slow.yml run builds the map (./test.ps1 -BuildMap) and uploads it as the artifact test-map-<sha>, where
+  <sha> is the main commit it measured. This script lists the completed runs of that workflow (a failed slow-scale job does not
+  lose the map), takes the newest whose commit is an ancestor of HEAD, not more than -MaxMapAge commits behind it, and
+  holding the artifact, and downloads it to
+  bin/.cache/test-map/coverage-map.json. It fails, and leaves any existing map alone, when no such run exists.
+  Needs the gh CLI signed in with read access to the repository.
+
+  .PARAMETER RunsJson
+  A file holding the run list (id, headSha, createdAt) instead of asking gh; for the regression test.
+#>
+[CmdletBinding()]
+param(
+    [string] $RepositoryRoot = (Split-Path -Parent $PSScriptRoot),
+    [string] $Workflow = 'slow.yml',
+    [int] $MaxMapAge = 200,
+    [int] $RunLimit = 60,
+    [string] $RunsJson,
+    [string] $OutputPath
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+if (-not $OutputPath) { $OutputPath = Join-Path $RepositoryRoot 'bin/.cache/test-map/coverage-map.json' }
+
+function Get-MapRuns {
+    if ($RunsJson) { return @(Get-Content -LiteralPath $RunsJson -Raw | ConvertFrom-Json) }
+    $json = & gh run list --workflow $Workflow --status completed --limit $RunLimit --json databaseId,headSha,createdAt 2>&1
+    if ($LASTEXITCODE -ne 0) { throw "gh run list failed: $json" }
+    return @(($json -join "`n") | ConvertFrom-Json)
+}
+
+function Get-MapCandidates {
+    param($Runs, [string] $Root, [int] $MaxAge)
+    # Newest first; a candidate's commit must be an ancestor of HEAD and close enough.
+    foreach ($run in @($Runs | Sort-Object { [datetime] $_.createdAt } -Descending)) {
+        $sha = [string] $run.headSha
+        & git -C $Root cat-file -e "$sha^{commit}" 2>$null
+        if ($LASTEXITCODE -ne 0) { continue }
+        & git -C $Root merge-base --is-ancestor $sha HEAD 2>$null
+        if ($LASTEXITCODE -ne 0) { continue }
+        $behind = [int] (& git -C $Root rev-list --count "$sha..HEAD")
+        if ($behind -le $MaxAge) { [pscustomobject]@{ Run = $run; Sha = $sha; Behind = $behind } }
+    }
+}
+
+$runs = Get-MapRuns
+$staging = Join-Path ([IO.Path]::GetTempPath()) "motif-test-map-$([guid]::NewGuid().ToString('N'))"
+try {
+    foreach ($choice in @(Get-MapCandidates -Runs $runs -Root $RepositoryRoot -MaxAge $MaxMapAge)) {
+        $directory = Join-Path $staging ([string] $choice.Run.databaseId)
+        & gh run download ([string] $choice.Run.databaseId) --name "test-map-$($choice.Sha)" --dir $directory 2>$null
+        $downloaded = Join-Path $directory 'coverage-map.json'
+        # A run with no such artifact (the map job failed, or it expired) is skipped; the next older run is tried.
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $downloaded -PathType Leaf)) { continue }
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $OutputPath) | Out-Null
+        Copy-Item -LiteralPath $downloaded -Destination $OutputPath -Force
+        Write-Host "Test map for $($choice.Sha) ($($choice.Behind) commits behind HEAD, run $($choice.Run.databaseId)) written to $OutputPath"
+        return
+    }
+}
+finally { Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue }
+Write-Error "No $Workflow run holds a test map for an ancestor of HEAD within $MaxMapAge commits ($(@($runs).Count) runs read; run 'git fetch origin' if main has moved, or build one with ./test.ps1 -BuildMap)."
+exit 1

@@ -43,12 +43,12 @@ function Select-Affected {
     $Root = [IO.Path]::GetFullPath($Root)
     $prefix = $Root.TrimEnd('/', '\') + [IO.Path]::DirectorySeparatorChar
 
-    # Every project in the repository, with its direct references.
+    # Every project with its direct references; build output is judged by its path below the root.
     $links = [System.Collections.Generic.List[object]]::new()
     $references = @{}
     $folders = @{}
     foreach ($file in Get-ChildItem -LiteralPath $Root -Filter '*.csproj' -File -Recurse |
-        Where-Object { $_.FullName -notmatch '[\\/](obj|bin|node_modules)[\\/]' }) {
+        Where-Object { [IO.Path]::GetRelativePath($Root, $_.FullName) -notmatch '(^|[\\/])(obj|bin|node_modules)[\\/]' }) {
         $path = [IO.Path]::GetFullPath($file.FullName)
         [xml] $document = [IO.File]::ReadAllText($path)
         $targets = foreach ($node in $document.SelectNodes("//*[local-name()='ProjectReference']")) {

@@ -22,9 +22,11 @@ test once (`tools/Invoke-TestsWithRetry.ps1`; a pass on retry is reported as fla
 
 **`./test.ps1 -Changed` is the quick landing check; `-All` stays the gate.** It runs only the test classes the
 diff against the merge-base with `origin/main` can affect, chosen from a coverage map that `./test.ps1 -BuildMap`
-measures (one instrumented full run, on request; no scheduled job builds it), prints why each class was selected,
-and runs the full suite instead when anything is unknown (no map, an old map, a build, project or tooling file, new
-shared test code, a data file no source names). `-Changed -Explain` shows the selection without building. See
+measures (one instrumented full run) and prints why each class was selected. The daily `slow.yml` run builds the map
+and uploads it as `test-map-<sha>`; `./tools/Get-TestMap.ps1` downloads the newest one for an ancestor of HEAD into
+`bin/.cache/test-map/` (needs `gh`). `-Changed` prints the map sha it used and stops, rather than run the suite, when
+there is no map or it is over 200 commits behind; it runs the full suite when a build, project or tooling file, new
+shared test code or a data file no source names changed. `-Changed -Explain` shows the selection without building. See
 [docs/testing-changed-files.md](docs/testing-changed-files.md).
 
 **Ten tests and two layout cells run only in the scheduled slow run, and landing does not prove them.**
@@ -268,7 +270,7 @@ For PR review, PR copy, review-comment responses, or Jira bug work, read
 [`respond-to-review-comments`](.claude/skills/respond-to-review-comments/SKILL.md), or
 [`jira-bugfix`](.claude/skills/jira-bugfix/SKILL.md). These are software-development workflows;
 they do not replace Motif's Proposal, Dry Run, or Assessment contracts.
-A known flake is quarantined when its issue is filed: `[Trait("Quarantine", "#NNN")]` (see the development workflow).
+A known flake is quarantined when its issue is filed: `[Trait("Quarantine", "#NNN")]` (see the development workflow), or `[Trait("QuarantineOffLinux", "#NNN")]` when it fails only on Windows and macOS: Linux keeps gating on it.
 
 Before you add, change, rename or remove a CLI verb, MCP tool, option or output shape, read
 [`agent-api-design`](.claude/skills/agent-api-design/SKILL.md): first check the call log (what are agents

@@ -191,27 +191,17 @@ jobs:
         if: env.CODE != 'false'
         shell: pwsh
         run: |
-          $event = Get-Content -LiteralPath $env:GITHUB_EVENT_PATH -Raw | ConvertFrom-Json
-          $qualifiedBase = '52c1c239ffb3437684a65662ab5395b23eab37fc'
-          switch ($env:GITHUB_EVENT_NAME) {
-            'pull_request' {
-              $base = [string] $event.pull_request.base.sha
-              $head = [string] $event.pull_request.head.sha
-            }
-            'merge_group' {
-              $base = [string] $event.merge_group.base_sha
-              $head = [string] $event.merge_group.head_sha
-            }
-            default {
-              $base = $qualifiedBase
-              $head = $env:GITHUB_SHA
-            }
-          }
-          if ([string]::IsNullOrWhiteSpace($base) -or [string]::IsNullOrWhiteSpace($head)) { throw 'The event has no authoritative grammar-data base and head.' }
+          # A dispatch walks from the merge-base with origin/main, not a fixed base (tools/Resolve-GrammarDataRange.ps1).
+          $range = ./tools/Resolve-GrammarDataRange.ps1 -EventName $env:GITHUB_EVENT_NAME -EventPath $env:GITHUB_EVENT_PATH -Sha $env:GITHUB_SHA -RepositoryRoot (Get-Location).Path
+          $base = $range.Base
+          $head = $range.Head
           "base=$base" >> $env:GITHUB_OUTPUT
           "head=$head" >> $env:GITHUB_OUTPUT
-          ./tools/Check-GrammarData.ps1 -Mode Range -RepositoryRoot (Get-Location).Path -Base $base -Head $head
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($range.EmptyRange) { Write-Host 'Empty range (dispatch on main): tip and worktree only.' }
+          if (-not $range.EmptyRange) {
+            ./tools/Check-GrammarData.ps1 -Mode Range -RepositoryRoot (Get-Location).Path -Base $base -Head $head
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
           ./tools/Check-GrammarData.ps1 -Mode Tip -RepositoryRoot (Get-Location).Path -Head $env:GITHUB_SHA
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./tools/Check-GrammarData.ps1 -Mode Worktree -RepositoryRoot (Get-Location).Path
@@ -401,8 +391,10 @@ jobs:
           GRAMMAR_DATA_BASE: ${{ steps.grammar-data.outputs.base }}
           GRAMMAR_DATA_HEAD: ${{ steps.grammar-data.outputs.head }}
         run: |
-          ./tools/Check-GrammarData.ps1 -Mode Range -RepositoryRoot (Get-Location).Path -Base $env:GRAMMAR_DATA_BASE -Head $env:GRAMMAR_DATA_HEAD
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($env:GRAMMAR_DATA_BASE -ne $env:GRAMMAR_DATA_HEAD) {
+            ./tools/Check-GrammarData.ps1 -Mode Range -RepositoryRoot (Get-Location).Path -Base $env:GRAMMAR_DATA_BASE -Head $env:GRAMMAR_DATA_HEAD
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
           ./tools/Check-GrammarData.ps1 -Mode Tip -RepositoryRoot (Get-Location).Path -Head $env:GITHUB_SHA
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./tools/Check-GrammarData.ps1 -Mode Worktree -RepositoryRoot (Get-Location).Path
@@ -416,11 +408,11 @@ jobs:
       # Known flakes, tagged [Trait("Quarantine", "#NNN")], are excluded from the full suite above so they cannot evict a
       # merge-queue group. They run here, on the build the suite just used (they used to rebuild everything in two extra
       # jobs), and never gate: continue-on-error keeps the job green, and the warning step below puts a failure on the run
-      # page. The queue does not run them; a pull request does. Not on macOS (the flaky tests are Linux and Windows ones).
+      # page. The queue does not run them; a pull request does. [Trait("QuarantineOffLinux", "#NNN")] tests are excluded on Windows and macOS only: the Linux gate runs them, and this step skips them there.
       # The fix PR for the issue removes the trait. A pull request that runs only affected test projects skips this step.
       - name: Test (quarantined tests only)
         id: quarantined
-        if: env.CODE != 'false' && runner.os != 'macOS' && github.event_name != 'merge_group' && steps.affected.outputs.all != 'false'
+        if: env.CODE != 'false' && github.event_name != 'merge_group' && steps.affected.outputs.all != 'false'
         continue-on-error: true
         timeout-minutes: 20
         shell: pwsh

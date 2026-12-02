@@ -169,7 +169,7 @@ function Find-MotifWordMentions {
 
   .OUTPUTS
   An object with Full (bool), FullReasons, Classes (name -> Project, Seconds, Reasons), Ignored, Changes, MapCommit,
-  MapAge and Base.
+  MapAge, Base and MapProblem (empty when the map is usable; otherwise why it is not).
 #>
 function Select-MotifChangedTests {
     [CmdletBinding()]
@@ -186,12 +186,16 @@ function Select-MotifChangedTests {
     $selection = [pscustomobject]@{
         Full = $false; FullReasons = [System.Collections.Generic.List[string]]::new()
         Classes = [ordered]@{}; Ignored = [System.Collections.Generic.List[string]]::new()
-        Changes = @(); MapCommit = ''; MapAge = -1; Base = ''
+        Changes = @(); MapCommit = ''; MapAge = -1; Base = ''; MapProblem = ''
     }
     function Add-Full([string] $reason) { $selection.Full = $true; $selection.FullReasons.Add($reason) }
 
     $map = Read-MotifCoverageMap -Path $MapPath
-    if ($null -eq $map) { Add-Full "no coverage map at $MapPath (build one with ./test.ps1 -BuildMap)"; return $selection }
+    if ($null -eq $map) {
+        $selection.MapProblem = "no coverage map at $MapPath"
+        Add-Full "no coverage map at $MapPath (download the newest with ./tools/Get-TestMap.ps1, or build one with ./test.ps1 -BuildMap)"
+        return $selection
+    }
     $selection.MapCommit = [string] $map.commit
 
     if (-not $Base) {
@@ -208,12 +212,14 @@ function Select-MotifChangedTests {
     if (-not $IgnoreMapAge) {
         & git -C $RepoRoot merge-base --is-ancestor $map.commit $target 2>$null
         if ($LASTEXITCODE -ne 0) {
+            $selection.MapProblem = "the map's commit $($map.commit.Substring(0, 9)) is not an ancestor of $target"
             Add-Full "the map's commit $($map.commit.Substring(0, 9)) is not an ancestor of $target"
         }
         else {
             $selection.MapAge = [int] (@(Invoke-MotifGit $RepoRoot @('rev-list', '--count', "$($map.commit)..$target"))[0])
             if ($selection.MapAge -gt $MaxMapAge) {
-                Add-Full "the map is $($selection.MapAge) commits old (limit $MaxMapAge); rebuild it with ./test.ps1 -BuildMap"
+                $selection.MapProblem = "the map is $($selection.MapAge) commits old (limit $MaxMapAge)"
+                Add-Full "the map is $($selection.MapAge) commits old (limit $MaxMapAge); download a newer one with ./tools/Get-TestMap.ps1 or rebuild it with ./test.ps1 -BuildMap"
             }
         }
     }
