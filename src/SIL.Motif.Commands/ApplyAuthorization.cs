@@ -19,6 +19,13 @@ using DryRunModel = SIL.Motif.Model.DryRun.DryRun;
 
 namespace SIL.Motif.Commands;
 
+internal static class ApplyAuthorizationWords
+{
+    /// <summary>Said when a stored Dry Run was skipped because its effect digest no longer matches its effects.</summary>
+    internal const string StaleDryRun =
+        "its stored Dry Run's effect digest no longer matches its effects (the digest rule changed); run a fresh Dry Run";
+}
+
 /// <summary>What <c>apply</c> decided about one Proposal, with the evidence the decision used.</summary>
 /// <param name="Readiness">The Readiness reasons, or none when the Proposal is ready.</param>
 /// <param name="Candidate">The Correctness Assessment covering the Proposal's current content, if any.</param>
@@ -129,7 +136,7 @@ internal static class ApplyAuthorization
         var baseline = baselines.GetCurrent(projectKey);
 
         var boundDryRun = ProposalCommands.FindCurrentBoundDryRun(database, project, record.ProposalJson!, manifest,
-                content) ?? ProposalCommands.FindTrialBoundDryRun(database, project, record.ProposalId, manifest, parserPath);
+                content, out var digestStale) ?? ProposalCommands.FindTrialBoundDryRun(database, project, record.ProposalId, manifest, parserPath);
         var gdrTitles = new Lazy<HashSet<string>>(() => ProjectReadCache.ReadSaved(project, (_, cache) =>
             GdrReader.List(cache).Select(item => item.Id).ToHashSet(StringComparer.Ordinal)));
         var exemptionReason = boundDryRun is null
@@ -191,6 +198,9 @@ internal static class ApplyAuthorization
         var choice = ProposalCommands.ChooseCandidate(candidateIds, assessments.Get, EvaluateFor);
         var candidate = choice.Candidate;
         var readiness = choice.Decision;
+        if (boundDryRun is null && digestStale)
+            readiness = readiness with { Reasons = [.. readiness.Reasons,
+                ApplyAuthorizationWords.StaleDryRun] };
         if (workingSetOnly)
             readiness = readiness with { Reasons = [.. readiness.Reasons,
                 "its only Trials are working-set Trials that measured a chosen word list, so none can stand as evidence; " +

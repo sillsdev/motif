@@ -75,23 +75,56 @@ public sealed class ApplyDryRunWarningParityTests(PristineProjectFixture pristin
     [Fact]
     public void EveryWarningProducerIsListedInTheSharedFunction()
     {
-        var runnerSource = Path.Combine(FindRepositoryRoot(), "src", "SIL.Motif.Runner");
-        var shared = File.ReadAllText(Path.Combine(runnerSource, "Operations", "DryRunWarnings.cs"));
-        var producers = DryRunWarnings.Producers.Select(type => type.Name).ToArray();
-        var emitters = Directory.EnumerateFiles(runnerSource, "*.cs", SearchOption.AllDirectories)
-            .Where(path => !path.EndsWith("DryRunWarnings.cs", StringComparison.Ordinal))
-            .Where(path => File.ReadAllText(path).Contains("ExpectedEffect.WarningField", StringComparison.Ordinal))
-            .ToArray();
+        var source = Path.Combine(FindRepositoryRoot(), "src");
+        var files = Directory.EnumerateFiles(source, "*.cs", SearchOption.AllDirectories)
+            .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            .Select(path => (path, File.ReadAllText(path))).ToArray();
 
-        Assert.NotEmpty(emitters);
-        foreach (var path in emitters)
+        Assert.Empty(Violations(files, DryRunWarnings.Producers.Select(type => type.Name).ToArray()));
+        Assert.Contains(files, file => file.path.EndsWith("DryRunWarnings.cs", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AnEmitterOutsideTheProducerListIsReported()
+    {
+        var producers = new[] { "GoodWarnings" };
+        const string Shared = "internal static class DryRunWarnings { static void Append() { GoodWarnings.Append(); } }";
+        (string, string) Shared1 = ("src/SIL.Motif.Runner/Operations/DryRunWarnings.cs", Shared);
+        (string, string) Good = ("src/A/GoodWarnings.cs",
+            "class GoodWarnings { void F() { effects.Add(new(id, ExpectedEffect.WarningField, a, b)); } }");
+
+        Assert.Empty(Violations([Shared1, Good], producers));
+        Assert.NotEmpty(Violations([Shared1, Good, ("src/SIL.Motif.Projection/Other.cs",
+            "class OtherWarnings { void F() { effects.Add(new(id, ExpectedEffect.WarningField, a, b)); } }")], producers));
+        Assert.NotEmpty(Violations([Shared1, Good, ("src/B/Literal.cs", "var x = \"dryRunWarning\";")], producers));
+        Assert.NotEmpty(Violations([Shared1, ("src/A/GoodWarnings.cs",
+            "class GoodWarningsX { void F() { effects.Add(new(id, ExpectedEffect.WarningField, a, b)); } }")], producers));
+        Assert.NotEmpty(Violations([("src/SIL.Motif.Runner/Operations/DryRunWarnings.cs",
+            "// GoodWarnings.Append(cache);\nclass DryRunWarnings { }"), Good], producers));
+    }
+
+    private static string StripComments(string text) =>
+        System.Text.RegularExpressions.Regex.Replace(text, @"/\*.*?\*/|//[^\r\n]*", "",
+            System.Text.RegularExpressions.RegexOptions.Singleline);
+
+    private static IReadOnlyList<string> Violations(IEnumerable<(string Path, string Text)> files, IReadOnlyList<string> producers)
+    {
+        var found = new List<string>();
+        var all = files.Select(file => (file.Path, Code: StripComments(file.Text))).ToArray();
+        var shared = all.Where(file => file.Path.EndsWith("DryRunWarnings.cs", StringComparison.Ordinal)).Select(file => file.Code).SingleOrDefault() ?? "";
+        foreach (var (path, code) in all)
         {
-            var text = File.ReadAllText(path);
-            Assert.True(producers.Any(name => text.Contains("class " + name, StringComparison.Ordinal)),
-                $"{Path.GetFileName(path)} emits Dry Run warnings but its class is not in DryRunWarnings.Producers.");
+            if (code.Contains("\"dryRunWarning\"", StringComparison.Ordinal) && !path.EndsWith("ExpectedEffect.cs", StringComparison.Ordinal))
+                found.Add($"{path} spells the warning field instead of using ExpectedEffect.WarningField");
+            var emits = System.Text.RegularExpressions.Regex.IsMatch(code, @"new\s*(ExpectedEffect)?\s*\([^;]*?\bWarningField\b",
+                System.Text.RegularExpressions.RegexOptions.Singleline);
+            if (emits && !producers.Any(name => System.Text.RegularExpressions.Regex.IsMatch(code, $@"\bclass\s+{name}\b")))
+                found.Add($"{path} emits Dry Run warnings but no class in it is in DryRunWarnings.Producers");
         }
         foreach (var name in producers)
-            Assert.Contains(name + ".", shared, StringComparison.Ordinal);
+            if (!System.Text.RegularExpressions.Regex.IsMatch(shared, $@"\b{name}\s*\.\s*\w+\s*\("))
+                found.Add($"DryRunWarnings does not call {name}");
+        return found;
     }
 
     private static string FindRepositoryRoot()
