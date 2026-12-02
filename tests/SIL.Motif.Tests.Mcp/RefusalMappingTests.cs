@@ -184,7 +184,7 @@ public sealed class RefusalNextStepTests
         var commands = SIL.Motif.Commands.Catalog.CommandCatalog.All.Select(command => command.Name).ToHashSet();
         var defaults = MotifMcpServer.Expose(ToolProfile.Load("full"));
 
-        Assert.Equal(22, HintedCodes.Distinct().Count());
+        Assert.Equal(21, HintedCodes.Distinct().Count());
         foreach (var code in HintedCodes)
         {
             var spec = RefusalCatalog.Specs[code];
