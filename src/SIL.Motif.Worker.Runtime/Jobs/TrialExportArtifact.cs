@@ -145,7 +145,7 @@ public static class TrialExportArtifact
             table.ValueKind == JsonValueKind.Object
             ? table.EnumerateObject().ToDictionary(item => item.Name, item => item.Value.GetString()!, StringComparer.Ordinal) : [];
         return [.. merges.EnumerateArray().Select(step => new EntryMergeStep(step.GetProperty("entry").GetString()!,
-            step.GetProperty("into").GetString()!, Table(step, "senses"), Table(step, "msas"), Table(step, "allomorphs")))];
+            step.GetProperty("into").GetString()!, Table(step, "msas"), Table(step, "allomorphs")))];
     }
 
     private static ArtifactBinding? LoadBinding(MotifDatabase database, string jobId)

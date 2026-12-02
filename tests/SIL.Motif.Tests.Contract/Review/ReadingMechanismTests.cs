@@ -104,18 +104,25 @@ public sealed class ReadingMechanismTests
         Assert.Equal([ReadingMechanisms.Unclassified, ReadingMechanisms.Unclassified], ReadingMechanisms.ClassifyAgainst(readings, [], true));
     }
 
-    private static EntryMergeStep Step(int retired, int survivor, (int From, int To)[]? msas = null, (int From, int To)[]? senses = null) =>
-        new(Id(retired), Id(survivor), (senses ?? []).ToDictionary(pair => Id(pair.From), pair => Id(pair.To)),
+    private static EntryMergeStep Step(int retired, int survivor, (int From, int To)[]? msas = null) =>
+        new(Id(retired), Id(survivor),
             (msas ?? []).ToDictionary(pair => Id(1000 + pair.From), pair => Id(1000 + pair.To)), new Dictionary<string, string>());
 
+    // The survivor's morpheme once its MSA lists the retired entry's sense beside its own.
+    private static ReadingMorpheme Ambiguous(int entry, int msa) =>
+        Morph(entry, msa) with { SenseId = null, SenseStatus = ReadingSenseStatus.Ambiguous, SenseCandidates = [Id(900001), Id(900002)] };
+
     [Fact]
-    public void ARowThatDiffersOnlyByRecordedIdsAndSurvivorFeaturesIsAnEntryMergeAndAnyOtherDifferenceIsNot()
+    public void ARowThatDiffersOnlyByRecordedIdsAndSensesNowListedIsAnEntryMergeAndAnyOtherDifferenceIsNot()
     {
         var merges = EntryMergeMap.From([Step(5, 6, [(11, 12)])]);
         var retired = Reading(Morph(1), Morph(5, msa: 11));
-        Assert.Equal(ReadingMechanisms.EntryMerge, ReadingMechanisms.Classify(retired, Reading(Morph(1), Morph(6, msa: 12)), merges));
-        Assert.Equal(ReadingMechanisms.Reanalysis, ReadingMechanisms.Classify(retired, Reading(Morph(1), Morph(6, msa: 12)), null));
-        Assert.Equal(ReadingMechanisms.Reanalysis, ReadingMechanisms.Classify(retired, Reading(Morph(1), Morph(7, msa: 12)), merges));
+        Assert.Equal(ReadingMechanisms.EntryMerge, ReadingMechanisms.Classify(retired, Reading(Morph(1), Ambiguous(6, 12)), merges));
+        Assert.Equal(ReadingMechanisms.Reanalysis, ReadingMechanisms.Classify(retired, Reading(Morph(1), Ambiguous(6, 12)), null));
+        Assert.Equal(ReadingMechanisms.Reanalysis, ReadingMechanisms.Classify(retired, Reading(Morph(1), Ambiguous(7, 12)), merges));
+        // A feature difference is never the merge's.
+        Assert.Equal(ReadingMechanisms.Unclassified, ReadingMechanisms.Classify(retired,
+            Reading(Morph(1), Morph(6, msa: 12) with { FeatureValues = [new(ReadingFeatureRole.Inflection, [Id(7)], [Id(9)])] }), merges));
         // An MSA the merge did not record is a retarget, not an entry merge.
         Assert.Equal(ReadingMechanisms.MsaRetarget, ReadingMechanisms.Classify(retired, Reading(Morph(1), Morph(6, msa: 9)), merges));
         Assert.Equal(ReadingMechanisms.AllomorphChange, ReadingMechanisms.Classify(retired, Reading(Morph(1), Morph(6, msa: 12, allomorph: 9)), merges));

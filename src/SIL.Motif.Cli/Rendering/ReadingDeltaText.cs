@@ -22,7 +22,7 @@ internal static class ReadingDeltaText
                 $"each is one sense change, neither retired nor added, and needs no manifest row ({counts.ReadingChanges} Reading changes in all)."));
         if (counts.EntryMerged > 0)
             text.AppendLine(string.Create(CultureInfo.InvariantCulture,
-                $"{counts.EntryMerged} Readings remapped by entry merge: they equal an added Reading once the ids the merge absorbed (entry, sense, MSA, allomorph) are renamed, so they are no change; the remapped file lists each."));
+                $"{counts.EntryMerged} Readings remapped by entry merge: they equal an added Reading once the ids the merge recorded (entry, absorbed MSA and allomorph) are renamed, so they are no change; the remapped file lists each."));
         if (counts.RejectedNegatives > 0)
             text.AppendLine(string.Create(CultureInfo.InvariantCulture, $"{counts.RejectedNegatives} known non-words stopped parsing."));
         foreach (var group in delta.Classes)
@@ -55,6 +55,8 @@ internal static class ReadingDeltaText
             foreach (var group in manifest.EntryMergeGroups)
                 text.AppendLine(string.Create(CultureInfo.InvariantCulture,
                     $"  entry-merge ({manifest.Kind}) {group.Change}: {group.Rows} rows, {group.Readings} Readings, {group.Words} words"));
+        if (delta.Manifests.Any(manifest => manifest.EntryMergeGroups.Count > 0))
+            text.AppendLine("entry-merge rows: the merge left duplicate senses on one MSA; merge the duplicate senses next to resolve them.");
         if (delta.Expectations is { } gate)
         {
             text.AppendLine("Expectations: " + gate.State + (gate.Reason is null ? "" : " - " + gate.Reason));

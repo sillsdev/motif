@@ -6,27 +6,26 @@ namespace SIL.Motif.Contract.Review;
 /// <summary>One entry merge as the merge recorded it while it ran.</summary>
 /// <param name="Entry">The entry that was merged away.</param>
 /// <param name="Into">The entry that survived.</param>
-/// <param name="Senses">Each sense LibLCM absorbed into a survivor sense, retired id to survivor id; a sense that moved keeps its id and is not listed.</param>
 /// <param name="Msas">Each MSA absorbed into a survivor MSA.</param>
 /// <param name="Allomorphs">Each form absorbed into a survivor form.</param>
 public sealed record EntryMergeStep(string Entry, string Into,
-    IReadOnlyDictionary<string, string> Senses, IReadOnlyDictionary<string, string> Msas, IReadOnlyDictionary<string, string> Allomorphs);
+    IReadOnlyDictionary<string, string> Msas, IReadOnlyDictionary<string, string> Allomorphs);
 
 /// <summary>
-/// What a Proposal's entry merges did to ids, as recorded when the merges ran: the entries merged away, and the senses, MSAs
+/// What a Proposal's entry merges did to ids, as recorded when the merges ran: the entries merged away, and the MSAs
 /// and allomorphs LibLCM absorbed into survivor objects. A Reading that equals another once these ids are renamed is the
 /// same Reading. Nothing here is inferred from Readings.
 /// </summary>
 public sealed class EntryMergeMap
 {
     /// <summary>A map of no merges.</summary>
-    public static readonly EntryMergeMap Empty = new([], [], [], []);
+    public static readonly EntryMergeMap Empty = new([], [], []);
 
-    private readonly IReadOnlyDictionary<string, string> entries, senses, msas, allomorphs;
+    private readonly IReadOnlyDictionary<string, string> entries, msas, allomorphs;
 
-    private EntryMergeMap(Dictionary<string, string> entries, Dictionary<string, string> senses,
+    private EntryMergeMap(Dictionary<string, string> entries,
         Dictionary<string, string> msas, Dictionary<string, string> allomorphs) =>
-        (this.entries, this.senses, this.msas, this.allomorphs) = (entries, senses, msas, allomorphs);
+        (this.entries, this.msas, this.allomorphs) = (entries, msas, allomorphs);
 
     /// <summary>Whether the Proposal merges no entry.</summary>
     public bool IsEmpty => entries.Count == 0;
@@ -34,13 +33,10 @@ public sealed class EntryMergeMap
     /// <summary>The retired entries, each with the survivor of its chain of merges.</summary>
     public IReadOnlyDictionary<string, string> Survivors => entries;
 
-    /// <summary>The senses, MSAs and allomorphs that were absorbed, each with the object that holds it after every step.</summary>
-    public IReadOnlyDictionary<string, string> Senses => senses;
-
-    /// <inheritdoc cref="Senses"/>
+    /// <summary>The MSAs and allomorphs that were absorbed, each with the object that holds it after every step.</summary>
     public IReadOnlyDictionary<string, string> Msas => msas;
 
-    /// <inheritdoc cref="Senses"/>
+    /// <inheritdoc cref="Msas"/>
     public IReadOnlyDictionary<string, string> Allomorphs => allomorphs;
 
     /// <summary>Builds the map from merge steps in the order they ran; an object absorbed by an object that a later step absorbs resolves to the last one.</summary>
@@ -48,17 +44,16 @@ public sealed class EntryMergeMap
     public static EntryMergeMap From(IEnumerable<EntryMergeStep> steps)
     {
         ArgumentNullException.ThrowIfNull(steps);
-        Dictionary<string, string> entries = new(StringComparer.Ordinal), senses = new(StringComparer.Ordinal),
-            msas = new(StringComparer.Ordinal), allomorphs = new(StringComparer.Ordinal);
+        Dictionary<string, string> entries = new(StringComparer.Ordinal), msas = new(StringComparer.Ordinal), allomorphs = new(StringComparer.Ordinal);
         foreach (var step in steps)
         {
             if (step.Entry == step.Into) continue;
             entries[step.Entry] = step.Into;
-            foreach (var (table, absorbed) in new[] { (senses, step.Senses), (msas, step.Msas), (allomorphs, step.Allomorphs) })
+            foreach (var (table, absorbed) in new[] { (msas, step.Msas), (allomorphs, step.Allomorphs) })
                 foreach (var (retired, survivor) in absorbed)
                     if (retired != survivor) table[retired] = survivor;
         }
-        return entries.Count == 0 ? Empty : new EntryMergeMap(Resolve(entries), Resolve(senses), Resolve(msas), Resolve(allomorphs));
+        return entries.Count == 0 ? Empty : new EntryMergeMap(Resolve(entries), Resolve(msas), Resolve(allomorphs));
     }
 
     // Each id maps to the last survivor of its chain; a cycle leaves the id unmapped.
@@ -96,15 +91,12 @@ public sealed class EntryMergeMap
 
     /// <summary>Whether the merges rename an id of the morpheme.</summary>
     public bool Touches(ReadingMorpheme morpheme) =>
-        Lookup(entries, morpheme.EntryId) != morpheme.EntryId || Lookup(senses, morpheme.SenseId) != morpheme.SenseId ||
-        Lookup(msas, morpheme.MsaId) != morpheme.MsaId || Lookup(allomorphs, morpheme.AllomorphId) != morpheme.AllomorphId ||
-        morpheme.SenseCandidates.Any(id => Lookup(senses, id) != id);
+        Lookup(entries, morpheme.EntryId) != morpheme.EntryId ||
+        Lookup(msas, morpheme.MsaId) != morpheme.MsaId || Lookup(allomorphs, morpheme.AllomorphId) != morpheme.AllomorphId;
 
     private ReadingMorpheme Rename(ReadingMorpheme morpheme) => morpheme with
     {
         EntryId = Lookup(entries, morpheme.EntryId),
-        SenseId = Lookup(senses, morpheme.SenseId),
-        SenseCandidates = [.. morpheme.SenseCandidates.Select(id => Lookup(senses, id)!)],
         MsaId = Lookup(msas, morpheme.MsaId),
         AllomorphId = Lookup(allomorphs, morpheme.AllomorphId),
     };
@@ -117,37 +109,28 @@ public sealed class EntryMergeMap
 internal static class EntryMergeReadings
 {
     /// <summary>
-    /// Whether the retired Reading, with every recorded id renamed, equals the added Reading except in the feature values of
-    /// the morphemes the merge renamed: the survivor's MSA carries values the retired one lacked, or the reverse.
+    /// Whether the retired Reading, with every recorded id renamed, equals the added Reading except that each sense it
+    /// resolved or listed is still resolved or listed there (the survivor's MSA now has the moved senses beside its own).
+    /// A feature or any other difference is not explained by the merge.
     /// </summary>
     internal static bool ExplainedByMerge(ReadingSignature retired, ReadingSignature added, EntryMergeMap merges)
     {
         if (merges.IsEmpty || retired.Morphemes.Length != added.Morphemes.Length) return false;
+        if (!retired.Morphemes.Any(merges.Touches)) return false;
         var renamed = merges.Remap(retired);
-        var touched = retired.Morphemes.Select(merges.Touches).ToArray();
-        if (!touched.Contains(true)) return false;
-        return WithoutFeatures(renamed, touched).Id == WithoutFeatures(added, touched).Id;
+        return renamed.Id != added.Id && ReadingDeltaBuilder.SensesKept(renamed, added);
     }
 
-    private static ReadingSignature WithoutFeatures(ReadingSignature reading, bool[] positions) =>
-        new([.. reading.Morphemes.Select((morpheme, index) => positions[index] ? morpheme with { FeatureValues = [] } : morpheme)]);
-
-    /// <summary>The feature values the added Reading gains (+) and loses (-) at the morphemes the merge renamed, sorted.</summary>
-    internal static string FeatureChange(ReadingSignature retired, ReadingSignature added, EntryMergeMap merges)
+    /// <summary>Names the senses the added Reading now lists where the retired one had a resolved sense.</summary>
+    internal static string SenseChange(ReadingSignature retired, ReadingSignature added)
     {
-        var changes = new SortedSet<string>(StringComparer.Ordinal);
+        var changes = new List<string>();
         for (var index = 0; index < Math.Min(retired.Morphemes.Length, added.Morphemes.Length); index++)
         {
-            if (!merges.Touches(retired.Morphemes[index])) continue;
-            var before = Labels(retired.Morphemes[index].FeatureValues);
-            var after = Labels(added.Morphemes[index].FeatureValues);
-            foreach (var label in after.Except(before)) changes.Add("+" + label);
-            foreach (var label in before.Except(after)) changes.Add("-" + label);
+            var kept = added.Morphemes[index];
+            if (kept.SenseStatus == ReadingSenseStatus.Ambiguous && kept.SenseCandidates.Length > 1)
+                changes.Add("sense now ambiguous between " + string.Join(" and ", kept.SenseCandidates.Order(StringComparer.Ordinal)));
         }
-        return changes.Count == 0 ? "no-feature-change" : string.Join("; ", changes);
+        return changes.Count == 0 ? "sense unchanged" : string.Join("; ", changes);
     }
-
-    private static HashSet<string> Labels(ImmutableArray<ReadingFeatureValue> features) =>
-        [.. features.SelectMany(feature => feature.ValueIds.Select(value =>
-            $"{feature.Role.ToString().ToLowerInvariant()} {string.Join('/', feature.FeaturePath)}={value}"))];
 }

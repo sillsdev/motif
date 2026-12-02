@@ -27,9 +27,10 @@ public static class ReadingMechanisms
     public const string InflectionTypeChange = "inflection-type-change";
 
     /// <summary>
-    /// Once every id the Proposal's entry merges recorded is renamed to its survivor, the retired and added Readings differ
-    /// only in the feature values of the renamed morphemes: the survivor's MSA carries a value the retired one lacked.
-    /// An MSA or allomorph change the merge did not make is not this class.
+    /// Once every id the Proposal's entry merges recorded is renamed to its survivor, the retired Reading differs from the
+    /// added one only in sense: the merge moved the retired entry's senses onto the survivor's MSA, so the added Reading
+    /// lists them beside the survivor's own. Sense resolution really changed, so the row is kept; a difference in
+    /// features, MSA or allomorph is not this class.
     /// </summary>
     public const string EntryMerge = "entry-merge";
 
@@ -78,8 +79,8 @@ public static class ReadingMechanisms
         [.. ClassifyWithChange(side, other, sideIsRetired, merges).Select(item => item.Mechanism)];
 
     /// <summary>
-    /// Classifies like <see cref="ClassifyAgainst"/> and, for an <see cref="EntryMerge"/> row, names the feature values the
-    /// survivor's MSA gains (+) or loses (-) as the added Reading differs from the retired one.
+    /// Classifies like <see cref="ClassifyAgainst"/> and, for an <see cref="EntryMerge"/> row, names the senses the added
+    /// Reading now lists.
     /// </summary>
     public static IReadOnlyList<(string Mechanism, string? Change)> ClassifyWithChange(IReadOnlyList<ReadingSignature> side,
         IReadOnlyList<ReadingSignature> other, bool sideIsRetired, EntryMergeMap? merges = null)
@@ -88,8 +89,8 @@ public static class ReadingMechanisms
         return [.. side.Select(reading => other
             .Select(candidate => (Mechanism: sideIsRetired ? Classify(reading, candidate, merges) : Classify(candidate, reading, merges),
                 Distance: sideIsRetired ? Differences(reading, candidate, merges) : Differences(candidate, reading, merges),
-                Change: sideIsRetired ? EntryMergeReadings.FeatureChange(reading, candidate, merges)
-                    : EntryMergeReadings.FeatureChange(candidate, reading, merges)))
+                Change: sideIsRetired ? EntryMergeReadings.SenseChange(reading, candidate)
+                    : EntryMergeReadings.SenseChange(candidate, reading)))
             .OrderBy(item => item.Distance).ThenBy(item => item.Mechanism == Unclassified).ThenBy(item => Array.IndexOf([.. All], item.Mechanism))
             .Select(item => (item.Mechanism, item.Mechanism == EntryMerge ? item.Change : null))
             .DefaultIfEmpty((Unclassified, null)).First())];

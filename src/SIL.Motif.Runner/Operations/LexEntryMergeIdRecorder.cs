@@ -7,11 +7,12 @@ namespace SIL.Motif.Runner.Operations;
 
 /// <summary>
 /// Records which objects an entry merge absorbed into which survivor objects, as LibLCM's own merge repointed them.
-/// Before the merge, one throwaway morph bundle references each sense and form of the merged entry; LibLCM's merge
-/// repoints a reference to an absorbed sense or form at the object that absorbed it, so the bundle names the survivor
-/// object afterwards. An MSA is replaced on its senses by LibLCM's <c>EqualsMsa</c> match rather than by repointing, so
-/// each MSA is paired before the merge with the survivor's one equal MSA and recorded when the merge deleted it. An object
-/// whose survivor cannot be named is not recorded. The bundles are deleted before the merge step ends.
+/// Before the merge, one throwaway morph bundle references each form of the merged entry; LibLCM's merge repoints a
+/// reference to an absorbed form at the form that absorbed it, so the bundle names the survivor form afterwards. An MSA is
+/// replaced on its senses by LibLCM's <c>EqualsMsa</c> match rather than by repointing, so each MSA is paired before the
+/// merge with the survivor's one equal MSA and recorded when the merge deleted it. Senses are never absorbed: LibLCM
+/// moves them with their ids. An object whose survivor cannot be named is not recorded. The bundles are deleted before the
+/// merge step ends, in the same unit of work, so this runs at Apply as well as in a Trial and leaves nothing behind.
 /// </summary>
 internal sealed class LexEntryMergeIdRecorder
 {
@@ -37,12 +38,6 @@ internal sealed class LexEntryMergeIdRecorder
             analysis.MorphBundlesOS.Add(bundle);
             return bundle;
         }
-        foreach (var sense in merged.AllSenses.ToArray())
-        {
-            var bundle = Bundle();
-            bundle.SenseRA = sense;
-            recorder._bundles.Add(("senses", Id(sense.Guid), bundle));
-        }
         foreach (var msa in merged.MorphoSyntaxAnalysesOC.ToArray())
             recorder._msas.Add((Id(msa.Guid), msa, [.. survivor.MorphoSyntaxAnalysesOC
                 .Where(other => other.ClassID == msa.ClassID && other.EqualsMsa(msa))]));
@@ -63,10 +58,10 @@ internal sealed class LexEntryMergeIdRecorder
     internal JsonElement Finish(CanonicalId retiredEntry, CanonicalId survivorEntry)
     {
         var absorbed = new SortedDictionary<string, SortedDictionary<string, string>>(StringComparer.Ordinal)
-            { ["senses"] = new(StringComparer.Ordinal), ["msas"] = new(StringComparer.Ordinal), ["allomorphs"] = new(StringComparer.Ordinal) };
+            { ["msas"] = new(StringComparer.Ordinal), ["allomorphs"] = new(StringComparer.Ordinal) };
         foreach (var (kind, retired, bundle) in _bundles)
         {
-            ICmObject? now = kind == "senses" ? bundle.SenseRA : bundle.MorphRA;
+            ICmObject? now = bundle.MorphRA;
             if (now is { IsValidObject: true } && Id(now.Guid) != retired) absorbed[kind][retired] = Id(now.Guid);
         }
         foreach (var (retired, msa, matches) in _msas)
@@ -76,7 +71,6 @@ internal sealed class LexEntryMergeIdRecorder
         {
             entry = retiredEntry.Value,
             into = survivorEntry.Value,
-            senses = absorbed["senses"],
             msas = absorbed["msas"],
             allomorphs = absorbed["allomorphs"],
         });

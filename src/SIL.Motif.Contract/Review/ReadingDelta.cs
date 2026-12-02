@@ -142,7 +142,7 @@ public sealed record ReadingDeltaCounts(long Measured, long ParsedBefore, long L
 
     /// <summary>
     /// Reading copies the Proposal's entry merges only renamed: the retired Reading equals an added one once the retired
-    /// entry, and the MSA and allomorph that moved with it, name the survivor's. Each is no change, in none of the counts
+    /// entry, and the MSA and allomorph the merge absorbed, name the survivor's. Each is no change, in none of the counts
     /// above and in no manifest.
     /// </summary>
     public long EntryMerged { get; init; }
@@ -161,13 +161,13 @@ public sealed record ReadingDeltaObject(string Id, long Readings, long Words);
 /// <param name="Readings">Reading copies across the rows.</param>
 /// <param name="ByObject">Reading and word counts per entry, MSA and allomorph, keyed by level.</param>
 /// <param name="ByMechanism">Rows and Reading copies per <see cref="ReadingMechanisms"/> class, every class listed, in that order.</param>
-/// <param name="EntryMergeGroups">The <see cref="ReadingMechanisms.EntryMerge"/> rows grouped by the feature values they gain or lose, largest first; empty when there are none.</param>
+/// <param name="EntryMergeGroups">The <see cref="ReadingMechanisms.EntryMerge"/> rows grouped by the senses the added Reading now lists, largest first; empty when there are none.</param>
 public sealed record ReadingManifestSummary(string Kind, string? Path, long Rows, long Readings,
     IReadOnlyDictionary<string, IReadOnlyList<ReadingDeltaObject>> ByObject,
     IReadOnlyList<ReadingMechanismCount> ByMechanism, IReadOnlyList<EntryMergeGroup> EntryMergeGroups);
 
-/// <summary>The entry-merge manifest rows that share one change to the survivor's features.</summary>
-/// <param name="Change">The feature values gained (+) and lost (-), as <c>role path=value</c>, or <c>no-feature-change</c>.</param>
+/// <summary>The entry-merge manifest rows that share one sense change the merge caused.</summary>
+/// <param name="Change">For example <c>sense now ambiguous between S_A and S_B</c>.</param>
 /// <param name="Rows">Manifest rows of the group.</param>
 /// <param name="Readings">Reading copies across those rows.</param>
 /// <param name="Words">Distinct words the rows belong to.</param>
@@ -369,7 +369,7 @@ public static class ReadingDeltaBuilder
     }
 
     // Each sense the before side resolves or lists is still resolved or listed after.
-    private static bool SensesKept(ReadingSignature before, ReadingSignature after)
+    internal static bool SensesKept(ReadingSignature before, ReadingSignature after)
     {
         if (before.SenseFree() != after.SenseFree()) return false;
         for (var index = 0; index < before.Morphemes.Length; index++)
