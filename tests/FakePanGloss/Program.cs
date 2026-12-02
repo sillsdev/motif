@@ -682,7 +682,7 @@ internal static class Program
     {
         var interfaces = new Dictionary<string, object>
         {
-            ["serve"] = new { schema = "pangloss.serve", schemaVersion = 3, form = "jsonl" },
+            ["serve"] = new { schema = "pangloss.serve", schemaVersion = 4, form = "jsonl" },
             ["batchTsv"] = new { schema = "pangloss.batch-tsv", schemaVersion = 5, form = "tsv" },
             ["diagnostic"] = new { schema = "pangloss.diagnostic", schemaVersion = 2, modes = new[] { "lineage" } },
         };
@@ -761,7 +761,7 @@ internal static class Program
         }
         if (behaviour.ServeCrashOnLoad) Environment.Exit(77);
         output.WriteLine("{\"type\":\"ready\",\"schema\":\"pangloss.serve\",\"schemaVersion\":" + behaviour.ServeProtocol.ToString(CultureInfo.InvariantCulture) +
-            ",\"loadMs\":5}");
+            ",\"loadMs\":5,\"diagnostics\":[]}");
         byte[]? hog = null;
         if (behaviour.ServeAllocateBytes > 0)
         {
@@ -1159,7 +1159,7 @@ internal static class Program
         public bool ServeCrashOnLoad { get; init; }
         public int ServeLoadDelayMs { get; init; }
         public int ServeRequestDelayMs { get; init; }
-        public int ServeProtocol { get; init; } = 3;
+        public int ServeProtocol { get; init; } = 4;
         public string? ServeArgvLog { get; init; }
         public int ServeExitCode { get; init; }
         public long? ServeParserWork { get; init; }

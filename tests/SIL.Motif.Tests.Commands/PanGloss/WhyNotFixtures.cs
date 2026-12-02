@@ -8,7 +8,7 @@ internal static class WhyNotFixtures
 {
     internal static string Describe(string? whyNot, bool command = true, bool hidden = false)
     {
-        var interfaces = "\"serve\": { \"schema\": \"pangloss.serve\", \"schemaVersion\": 3 }, \"batchTsv\": { \"schema\": \"pangloss.batch-tsv\", \"schemaVersion\": 5 }" + (whyNot is null ? "" : ", \"whyNot\": " + whyNot);
+        var interfaces = "\"serve\": { \"schema\": \"pangloss.serve\", \"schemaVersion\": 4 }, \"batchTsv\": { \"schema\": \"pangloss.batch-tsv\", \"schemaVersion\": 5 }" + (whyNot is null ? "" : ", \"whyNot\": " + whyNot);
         var rows = new List<string>
         {
             "{ \"name\": \"parse\", \"positionals\": [\"grammar\", \"word\"], \"flags\": [ { \"name\": \"--trace\", \"takes_value\": true } ] }",

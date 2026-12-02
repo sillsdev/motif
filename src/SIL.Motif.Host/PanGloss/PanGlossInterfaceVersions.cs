@@ -6,7 +6,7 @@ namespace SIL.Motif.Host.PanGloss;
 public static class PanGlossInterfaceVersions
 {
     /// <summary>The PanGloss source tag that defines the formats Motif reads.</summary>
-    public const string SourceTag = "v0.36.1";
+    public const string SourceTag = "v0.37.0";
     /// <summary>The schema id of the object returned by <c>pangloss --describe</c>.</summary>
     public const string DescribeSchemaId = "pangloss.describe";
     /// <summary>The version of the object returned by <c>pangloss --describe</c>.</summary>
@@ -66,7 +66,7 @@ public static class PanGlossInterfaceVersions
     /// <summary>The schema id of <c>serve</c>'s ready line, which <c>--describe</c> declares at <c>interfaces.serve</c>.</summary>
     public const string ServeSchemaId = "pangloss.serve";
     /// <summary>The version of <c>serve</c>'s ready line and protocol.</summary>
-    public const int ServeSchemaVersion = 3;
+    public const int ServeSchemaVersion = 4;
     /// <summary>The schema id of the batch TSV, which <c>--describe</c> declares at <c>interfaces.batchTsv</c>.</summary>
     public const string BatchTsvSchemaId = "pangloss.batch-tsv";
     /// <summary>The schema id of <c>batch --analyses</c> rows.</summary>
