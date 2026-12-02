@@ -126,7 +126,7 @@ public sealed class GuideClaimCheckTests : IDisposable
         return GuideClaimCheck.Check(sources, Path.Combine(_folder, "p.fwdata"), run, TimeSpan.FromSeconds(60), null, file, false, seams, projectApproved, atGrammar);
     }
 
-    // What the project holds for a word: one key per approved analysis, each morph as form|msa|inflection type (the recording's morphs all have form "x").
+    // One key per approved analysis: each morph as form|msa|infl (the recording's forms are all "x").
     private static string Key(params string[] msas) => string.Join(" + ", msas.Select(msa => $"x|{msa}|"));
 
     private static Dictionary<string, IReadOnlyList<string>> Held() => new(StringComparer.Ordinal)
@@ -348,7 +348,7 @@ public sealed class GuideClaimCheckTests : IDisposable
         var claim = Assert.Single(runs);
         Assert.Equal(1L, claim.Outside);
         Assert.Equal(["mice"], claim.OutsideExamples);
-        // The recording has no analysis for two words of the block, so its parse is incomplete and the count says "at least".
+        // Two words of the block have no recorded analysis, so the parse is incomplete.
         Assert.Equal(false, claim.OutsideComplete);
         Assert.Contains("outside: at least 1 approved word(s) not in pl-words fit (mice)", claim.Message, StringComparison.Ordinal);
         Assert.Empty(findings);

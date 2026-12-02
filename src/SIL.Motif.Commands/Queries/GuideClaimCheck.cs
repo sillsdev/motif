@@ -229,7 +229,7 @@ public static class GuideClaimCheck
             unverifiable is null ? neverForms.Length : 0, neverAccepted, unverifiable, approvals, outsideFound);
     }
 
-    // The reverse check: approved words the words block leaves out, tried against the predicate as the Examples are, a small corpus of their own.
+    // The reverse check: approved words outside the words block, tried as a small corpus of their own.
     private static Outside? OutsideCheck(CorpusFormsRequest request, GuideClaimDefinition claim, CorpusFormsResponse all, string? approvedFile,
         IReadOnlyDictionary<string, IReadOnlyList<string>>? held, TimeSpan timeout, string? parserPath, bool buildIndex, Seams? seams, bool wordsComplete)
     {
