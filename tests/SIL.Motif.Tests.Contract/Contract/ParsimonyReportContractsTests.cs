@@ -142,14 +142,13 @@ public sealed class ParsimonyReportContractsTests
     [Fact]
     public void ReportResponseRoundTripsWithoutAnAssessmentLink()
     {
-        var expected = new ReportResponse("report/1", null, "parsimony", "advisory findings");
+        var expected = new ReportResponse(null, "parsimony", "advisory findings");
 
         var json = JsonSerializer.Serialize(expected, MotifJson.CreateOptions());
         var actual = JsonSerializer.Deserialize<ReportResponse>(json, MotifJson.CreateOptions());
 
         Assert.NotNull(actual);
         Assert.Null(actual.AssessmentId);
-        Assert.Equal(expected.ReportId, actual.ReportId);
         Assert.Equal(expected.Kind, actual.Kind);
         Assert.Equal(expected.Text, actual.Text);
     }

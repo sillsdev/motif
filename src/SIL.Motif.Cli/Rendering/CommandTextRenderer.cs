@@ -1260,7 +1260,7 @@ public static class CommandTextRenderer
     private static string RenderReport(ReportResponse response)
     {
         var text = new StringBuilder();
-        text.AppendLine("Report " + response.ReportId);
+        text.AppendLine("Report");
         text.AppendLine("  Assessment: " + response.AssessmentId);
         text.AppendLine("  Kind:       " + response.Kind);
         if (response.GrammarExportFormat is { } format)

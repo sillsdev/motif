@@ -71,11 +71,7 @@ public sealed class ReleasedExecutableTests(PristineProjectFixture pristine) : I
                 Assert.Equal(["motifa", "motifb"], report.SelectionWords);
                 Assert.Contains("2 searches completed; 0 incomplete", report.Text, StringComparison.Ordinal);
                 Assert.Contains("1 of 2 completed searches", report.Text, StringComparison.Ordinal);
-                var storedReport = new ReportRepository(database).Get(report.ReportId);
-                Assert.NotNull(storedReport);
-                Assert.Equal(report.AssessmentId, storedReport.AssessmentId);
-                Assert.Equal(report.Kind, storedReport.Kind);
-                Assert.Equal(report.Text, storedReport.RenderedText);
+                Assert.Null(new ReportRepository(database).GetLatest("coverage"));
                 break;
             case "report --list-kinds":
                 var kinds = Json<ReportKindListResponse>(result);

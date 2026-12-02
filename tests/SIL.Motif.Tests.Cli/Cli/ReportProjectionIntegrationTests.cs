@@ -171,7 +171,7 @@ public sealed class ReportProjectionIntegrationTests
     }
 
     [Fact]
-    public void StoredAssessmentReportRetainsItsAssessmentLink()
+    public void StoredAssessmentReportStoresNothing()
     {
         var word = CorrectnessFixture.Word("reported", matched: true);
         var assessmentId = CanonicalId.Mint("assessment/").Value;
@@ -209,9 +209,7 @@ public sealed class ReportProjectionIntegrationTests
         using var database = MotifDatabase.OpenOwned(AssessmentDatabasePath(),
             new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath)),
             MotifSchema.CurrentSchema, new Version(1, 0));
-        var stored = new ReportRepository(database).Get(report.ReportId);
-        Assert.NotNull(stored);
-        Assert.Equal(assessmentId, stored!.AssessmentId);
+        Assert.Null(new ReportRepository(database).GetLatest("correctness"));
     }
 
     [Fact]

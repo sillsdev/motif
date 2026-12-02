@@ -52,7 +52,6 @@ public sealed class ReadStoreAccessContractTests
         new Dictionary<string, string>
         {
             ["motif_compare"] = Identity(typeof(CompareCommands), "ProduceStored", typeof(ProduceComparisonRequest)),
-            ["motif_report"] = Identity(typeof(ReportCommands), "ProduceStored", typeof(ProduceReportRequest)),
             ["motif_parsimony_view"] = Identity(typeof(ParsimonyViewsCommand), "ReadWithArtifactLease",
                 typeof(ReadParsimonyViewRequest), typeof(CancellationToken)),
         };
@@ -60,7 +59,6 @@ public sealed class ReadStoreAccessContractTests
     private static readonly Dictionary<string, string> ExplicitWrites = new()
     {
         [StoreWritingTools["motif_compare"]] = "Persists a newly computed Difference Assessment.",
-        [StoreWritingTools["motif_report"]] = "Persists the generated report rendering.",
         [StoreWritingTools["motif_parsimony_view"]] = "Maintains a persisted artifact reader lease.",
         [Identity(typeof(ReadStateCommands), "Change", typeof(WordReadStateRequest))] =
             "Explicit IsRead requests change saved occurrence marks.",
@@ -107,7 +105,7 @@ public sealed class ReadStoreAccessContractTests
 
     private static IEnumerable<MethodInfo> Writers() => new[]
         {
-            typeof(CompareCommands), typeof(ReportCommands), typeof(ParsimonyViewsCommand), typeof(ReadStateCommands),
+            typeof(CompareCommands), typeof(ParsimonyViewsCommand), typeof(ReadStateCommands),
             typeof(JobWait), typeof(TrialReviewTools),
         }.SelectMany(type => type.GetMethods(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public));
 

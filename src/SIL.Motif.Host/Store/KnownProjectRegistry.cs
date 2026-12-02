@@ -15,6 +15,9 @@ public sealed class KnownProjectRegistry
     public KnownProjectRegistry(MachineDatabase database) =>
         _database = database ?? throw new ArgumentNullException(nameof(database));
 
+    /// <summary>How stale <c>LastSeenUtc</c> may get before a repeat sighting of an unchanged project rewrites it.</summary>
+    internal static readonly TimeSpan SeenResolution = TimeSpan.FromHours(1);
+
     /// <summary>Records a project, preserving its tag when the same workspace key is recorded again.</summary>
     public KnownProjectRecord Record(string workspaceKey, string fullFwDataPath, DateTimeOffset lastSeenUtc)
     {
@@ -27,6 +30,10 @@ public sealed class KnownProjectRegistry
         if (existing is not null)
         {
             var tag = existing.ProjectTag ?? TryDefaultTag(connection, transaction, path);
+            // Nothing changed and the last sighting is recent: leave the row, and the file, as they are.
+            if (existing.FullFwDataPath == path && existing.ProjectTag == tag &&
+                (lastSeenUtc - existing.LastSeenUtc).Duration() < SeenResolution)
+                return existing;
             using var update = connection.CreateCommand();
             update.Transaction = transaction;
             update.CommandText = "UPDATE KnownProjects SET FullFwDataPath = $path, LastSeenUtc = $seen, " +

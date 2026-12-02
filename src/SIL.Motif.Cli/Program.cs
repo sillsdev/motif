@@ -212,8 +212,8 @@ try
         return refusal.ExitCode;
     }
 
-    // Every invocation naming a project upserts it into the machine store (ADR 0023 decision 4).
-    if (flags.TryGetValue("project", out var projectForRegistry) &&
+    // A named project is upserted into the machine store (ADR 0023 decision 4), never by a Read verb.
+    if (flags.TryGetValue("project", out var projectForRegistry) && command?.Agent != AgentClass.Read &&
         commandName is not ("project initialize" or "project tag" or "project tag --set" or "hand-analysis check"))
     {
         var recordFailure = RecordKnownProject(projectForRegistry, ResolveRoot(), error);
