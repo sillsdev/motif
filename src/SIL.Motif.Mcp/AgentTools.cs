@@ -60,6 +60,10 @@ internal static class AgentTools
         "compose-edit-analysis-decision",
     ];
 
+    /// <summary>The one list of verbs a compose step or batch entry may name: the hand-written composers and every typed one.</summary>
+    internal static IReadOnlySet<string> StepVerbs { get; } =
+        BatchComposerVerbs.Concat(ComposerTools.StepVerbs).ToHashSet(StringComparer.Ordinal);
+
     public static IReadOnlyList<AgentTool> All { get; } = BuildAll();
 
     private static IReadOnlyList<AgentTool> BuildAll()
@@ -71,7 +75,7 @@ internal static class AgentTools
                 ? tool with { InputSchema = batchSchema }
                 : tool.Name == "motif_compose" ? tool with { InputSchema = composeSchema } : tool)
             .Select(tool => tool.Name == FindComposerTool ? FindComposerSchema(tool) : tool)
-            .Select(tool => Exposure.ToolRoutes.Derive(tool, [.. BatchComposerVerbs.Concat(ComposerTools.BatchVerbs).Distinct()]))
+            .Select(tool => Exposure.ToolRoutes.Derive(tool, [.. StepVerbs]))
             .ToArray();
     }
 
@@ -1367,10 +1371,10 @@ internal static class AgentTools
         return schema;
     }
 
-    private static (string Verb, JsonObject Schema)[] StepIntentSchemas(IReadOnlyList<AgentTool> tools, bool forCompose)
+    private static (string Verb, JsonObject Schema)[] StepIntentSchemas(IReadOnlyList<AgentTool> tools)
     {
         var typedIntents = ProposalCommands.ComposerDescriptors
-            .Where(composer => forCompose ? composer.InCompose : composer.InBatch)
+            .Where(composer => composer.InSteps)
             .Select(ComposerTools.BatchIntentSchema);
         var supportedIntents = BatchComposerVerbs
             .Select(verb =>
@@ -1401,7 +1405,7 @@ internal static class AgentTools
 
     private static JsonObject ComposeBatchSchema(IReadOnlyList<AgentTool> tools)
     {
-        var supportedIntents = StepIntentSchemas(tools, forCompose: false);
+        var supportedIntents = StepIntentSchemas(tools);
         var citation = Schema.Object(
             ("source", Schema.String("Where this change came from."), true),
             ("locator", Schema.String("Optional page, section or other source location."), false));
@@ -1424,13 +1428,13 @@ internal static class AgentTools
             ("project", Schema.String("Known project name or recorded .fwdata path."), true));
     }
 
-    // A step offers every batch verb, and the composers the retiring batch leaves out.
+    // A step offers the same verbs a batch entry does: every composer an agent may use.
     private static JsonObject ComposeSchema(IReadOnlyList<AgentTool> tools)
     {
         var citation = Schema.Object(
             ("source", Schema.String("Where this change came from."), true),
             ("locator", Schema.String("Optional page, section or other source location."), false));
-        var branches = new JsonArray(StepIntentSchemas(tools, forCompose: true).Select(pair => (JsonNode)Schema.Object(
+        var branches = new JsonArray(StepIntentSchemas(tools).Select(pair => (JsonNode)Schema.Object(
             ("verb", Schema.String("Composing verb for this step.", pair.Verb), true),
             ("intent", pair.Schema.DeepClone().AsObject(), true),
             ("as", Schema.String("Optional label, for compose-author-phonological-rule only, that a later step's " +
@@ -1461,7 +1465,7 @@ internal static class AgentTools
             if (steps[index] is not JsonObject step || step["verb"] is not JsonValue verbValue ||
                 !verbValue.TryGetValue<string>(out var verb) || string.IsNullOrWhiteSpace(verb))
                 refusals.Add($"Step {index} must have a string 'verb'.");
-            else if (!BatchComposerVerbs.Contains(verb, StringComparer.Ordinal) && !ComposerTools.ComposeVerbs.Contains(verb))
+            else if (!StepVerbs.Contains(verb))
                 refusals.Add($"Step {index} uses unsupported verb '{verb}'.");
         }
         if (refusals.Count > 0)
@@ -1512,7 +1516,7 @@ internal static class AgentTools
                 continue;
             }
 
-            if (!BatchComposerVerbs.Contains(verb, StringComparer.Ordinal) && !ComposerTools.BatchVerbs.Contains(verb))
+            if (!StepVerbs.Contains(verb))
                 refusals.Add($"Intent {index} uses unsupported batch verb '{verb}'.");
         }
 

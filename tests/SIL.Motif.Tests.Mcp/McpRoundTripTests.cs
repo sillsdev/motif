@@ -780,7 +780,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     }
 
     [Fact]
-    public async Task DefaultBatchRefusesValidRetirementIntentBeforeComposingEarlierAllowedIntent()
+    public async Task TheBatchStagesARetirementIntentWithTheOrdinaryIntentBeforeIt()
     {
         using var project = new WalkthroughProject(pristine);
         var retirementIntent = AddDuplicateAffixRetirementIntent(project, pristine.Seed);
@@ -803,10 +803,9 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
             ("name", "T1SafeRetirement"), ("representations", new[] { "t1r" }));
         Assert.True(safe.GetProperty("result").GetProperty("operationCount").GetInt32() > 0);
 
-        const string batchDraft = "batch-retirement-refusal";
+        const string batchDraft = "batch-retirement-staged";
         await session.CallAsync("motif_start_proposal", ("draft", batchDraft),
-            ("label", "Keep this Draft unchanged"), ("rationale", "A restricted intent must refuse atomically."));
-        var before = ReadDraftState(project.FwDataPath, batchDraft);
+            ("label", "Stage both"), ("rationale", "The batch takes every composer verb the CLI file does."));
         using var parsedRetirement = JsonDocument.Parse(retirementIntent);
         var result = await session.Client.CallToolAsync("motif_compose_batch", new Dictionary<string, object?>
         {
@@ -819,8 +818,11 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
             },
         });
 
-        AssertTypedBatchRefusal(result);
-        AssertDraftStateUnchanged(before, ReadDraftState(project.FwDataPath, batchDraft));
+        Assert.True(result.IsError != true, ((TextContentBlock)result.Content[0]).Text);
+        var batched = result.StructuredContent!.Value.GetProperty("result");
+        Assert.Equal(new[] { "AuthorPhoneme", "RetireAllomorph" }, batched.GetProperty("intents").EnumerateArray()
+            .Select(intent => intent.GetProperty("composerName").GetString()!).ToArray());
+        Assert.True(batched.GetProperty("operationCount").GetInt32() > 0);
     }
 
     private static string ComposeProfile(string folder)
@@ -842,7 +844,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         });
 
     [Fact]
-    public async Task ACompositionStepRunsARetirementThatTheDefaultBatchRefuses()
+    public async Task ACompositionStepRunsARetirement()
     {
         using var project = new WalkthroughProject(pristine);
         var retirementIntent = AddDuplicateAffixRetirementIntent(project, pristine.Seed);
@@ -2294,12 +2296,6 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         Assert.Equal(before.ProposalJson, after.ProposalJson);
         Assert.True(before.ProposalJsonBytes.AsSpan().SequenceEqual(after.ProposalJsonBytes));
         Assert.Equal(before.Revision, after.Revision);
-    }
-
-    private static void AssertTypedBatchRefusal(CallToolResult result)
-    {
-        Assert.True(result.IsError);
-        Assert.Equal("tool.invalid-argument", result.StructuredContent!.Value.GetProperty("code").GetString());
     }
 
     private static string AddDuplicateAffixRetirementIntent(WalkthroughProject project, SeededProject seed)

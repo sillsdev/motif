@@ -28,7 +28,7 @@ internal sealed class RetireRedundantZeroAffixDefinition : ComposerDefinition<Re
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } = new(CommandSurface.Released, AgentClass.Draft,
-        InBatch: false, ToolName: "motif_retire_redundant_zero_affix", HandWrittenTool: true);
+        ToolName: "motif_retire_redundant_zero_affix", HandWrittenTool: true);
 
     /// <inheritdoc />
     public override RetireRedundantZeroAffixIntentDocument Parse(JsonElement authored) =>
