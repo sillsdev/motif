@@ -87,9 +87,9 @@ public sealed class MotifStoreUpgradeTests : IDisposable
     }
 
     [Theory]
-    [InlineData(55, new[] { 56, 60, 62, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85 })]
-    [InlineData(61, new[] { 62, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85 })]
-    [InlineData(78, new[] { 79, 80, 81, 82, 83, 84, 85 })]
+    [InlineData(55, new[] { 56, 60, 62, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86 })]
+    [InlineData(61, new[] { 62, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86 })]
+    [InlineData(78, new[] { 79, 80, 81, 82, 83, 84, 85, 86 })]
     public void AStoreCrossesEveryStepNewerThanItself(int source, int[] crossed) =>
         Assert.Equal(crossed, StoreUpgradeSteps.PlanFor(source).Crossed.Select(step => step.To).ToArray());
 

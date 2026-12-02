@@ -68,7 +68,8 @@ internal static class ProposalDeletion
         }
         RefuseIfRetainedByExampleSet(connection, transaction, proposalId);
         ProposalDiscussionRepository.RemoveAll(connection, transaction, proposalId);
-        foreach (var sql in new[] { "DELETE FROM GrammarChecks WHERE ProposalId = $id;",
+        foreach (var sql in new[] { "DELETE FROM ProposalRegressionWords WHERE ProposalId = $id;",
+            "DELETE FROM GrammarChecks WHERE ProposalId = $id;",
             "DELETE FROM ProposalRevisions WHERE ProposalId = $id;" })
             Execute(connection, transaction, sql, proposalId);
     }
