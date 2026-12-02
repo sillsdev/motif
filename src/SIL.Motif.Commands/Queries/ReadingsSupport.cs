@@ -70,6 +70,16 @@ internal sealed class MorphCatalog
             .Select(pair => pair.known).Take(5)];
     }
 
+    /// <summary>The categories one value names by name and others it abbreviates, as "Name (abbr)" each; empty when it is not both.</summary>
+    public IReadOnlyList<LexiconCategory> AmbiguousCategories(string name)
+    {
+        var wanted = name.Normalize(NormalizationForm.FormD);
+        bool Is(string? text) => text is not null && string.Equals(text, wanted, StringComparison.OrdinalIgnoreCase);
+        var named = _categories.Where(category => Is(category.Name)).ToList();
+        var abbreviated = _categories.Where(category => Is(category.Abbreviation) && !Is(category.Name)).ToList();
+        return named.Count > 0 && abbreviated.Count > 0 ? [.. named.Concat(abbreviated).Distinct()] : [];
+    }
+
     /// <summary>Every category name that is a name or an abbreviation of a category, each once.</summary>
     public IReadOnlyList<string> CategoryNames() =>
         [.. _categories.SelectMany(category => new[] { category.Name, category.Abbreviation }).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase)];
@@ -305,6 +315,16 @@ internal static class RootClassRefusals
                 : known.Count == 0 ? "The project has no parts of speech." : "No category name is near it; the project's first are " + string.Join(", ", known.Take(8)) + "."),
             new Dictionary<string, string>(StringComparer.Ordinal) { ["item"] = item.Text, ["suggestions"] = string.Join(", ", near) }));
     }
+}
+
+/// <summary>The refusal of <c>root.class:</c> naming one category and abbreviating another.</summary>
+internal static class RootClassAmbiguity
+{
+    public static QueryRefusalException Of(MorphItem item, IReadOnlyList<LexiconCategory> categories) => new(new Refusal(RefusalCodes.QueryRootClassAmbiguous,
+        FailureReason.InvalidArgument,
+        $"'{item.Text}' is ambiguous: it is the name of one part of speech and the abbreviation of another ({string.Join("; ", categories.Select(category => $"{category.Name ?? "(no name)"} / {category.Abbreviation ?? "(no abbreviation)"}"))}). " +
+        "Rename one in the project, or ask by the other's abbreviation or name.",
+        new Dictionary<string, string>(StringComparer.Ordinal) { ["item"] = item.Text }));
 }
 
 /// <summary>Further refusals of the readings queries.</summary>

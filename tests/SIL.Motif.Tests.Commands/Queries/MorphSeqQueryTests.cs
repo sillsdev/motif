@@ -264,6 +264,25 @@ public sealed class MorphSeqQueryTests : IDisposable
     }
 
     [Fact]
+    public void RootClassWorksAsAnItemOfSeq()
+    {
+        Assert.Equal(["fanya", "pika", "pikisha"], Matched(RunRootClass("seq(root.class:verb, SM)")));
+        Assert.Equal(["pikisha"], Matched(RunRootClass("seq(root.class:vt, CAUS, SM)")));
+        Assert.Empty(Matched(RunRootClass("seq(SM, root.class:verb)")));
+    }
+
+    [Fact]
+    public void AValueThatIsOneCategorysNameAndAnothersAbbreviationIsRefusedNamingBoth()
+    {
+        var catalog = CategorisedCatalog().WithCategories([(Root, ["Verb", "v"])],
+            [new LexiconCategory("Verb", "v"), new LexiconCategory("Noun", "n"), new LexiconCategory("Adverb", "Verb")]);
+        var refused = Run("morph(root.class:verb)", recording: RootClassRecording(), words: RootClassWords, catalog: catalog).Refusal!;
+        Assert.Equal(RefusalCodes.QueryRootClassAmbiguous, refused.Code);
+        Assert.Contains("Verb / v", refused.Message);
+        Assert.Contains("Adverb / Verb", refused.Message);
+    }
+
+    [Fact]
     public void ARootClassNeedsTheProject()
     {
         Assert.Equal(RefusalCodes.QueryReadingsNeedsProject, RunRootClass("morph(root.class:verb)", withCatalog: false).Refusal!.Code);
