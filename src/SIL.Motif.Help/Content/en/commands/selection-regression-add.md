@@ -9,7 +9,8 @@ motif selection regression add kitabu café --project <fwdata> --reason "reading
 - The first add creates the Regression Selection. Until then [selection regression show](cmd:selection%20regression%20show) says there is none.
 - Words are stored in NFD, so two spellings that differ only in Unicode composition are one word.
 - A word already in the Selection, Active or Dormant, is left exactly as it was and listed under `unchanged`; it does not need a second reason. A Dormant word comes back with [selection regression restore](cmd:selection%20regression%20restore).
-- Each new word records who added it, when, and your reason. `--by` names the person or lane; it defaults to the signed-in user. A caller that does not show it is a person is recorded as a lane.
+- Each new word records who added it, when, and your reason. `--by` names the person or lane; it defaults to `MOTIF_AGENT`, then `MOTIF_LANE`, then the signed-in user. On the command line the edit is recorded as a lane when `--autonomous` is set or `MOTIF_LANE` or `MOTIF_AGENT` is; otherwise as a person. A caller that does not show it is a person is recorded as a lane. Every edit, with its reason, is also kept in the store's edit history, which [selection regression show](cmd:selection%20regression%20show) reads with `--history`.
+- A reason or name with a newline or other control character is refused, and so is a word with one.
 - The answer states the Active count against the project's word limit. The limit is reported but not enforced yet, so the headroom can be negative.
 - If any word is invalid, nothing is added and the Selection is not created.
 

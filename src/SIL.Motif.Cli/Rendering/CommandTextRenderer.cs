@@ -1603,6 +1603,16 @@ public static class CommandTextRenderer
                 text.Append(CultureInfo.InvariantCulture, $"; set aside {word.SetAsideUtc}: {word.SetAsideReason}");
             text.Append(Environment.NewLine);
         }
+        if (response.History is { } history)
+        {
+            text.Append(CultureInfo.InvariantCulture, $"History ({history.Count:N0} edit(s)):{Environment.NewLine}");
+            foreach (var edit in history)
+            {
+                text.Append(CultureInfo.InvariantCulture, $"  {edit.Utc}  {edit.Operation}  {edit.Word}  by {edit.Kind} {edit.EditedBy}");
+                if (edit.Reason is not null) text.Append(CultureInfo.InvariantCulture, $": {edit.Reason}");
+                text.Append(Environment.NewLine);
+            }
+        }
         return text.ToString();
     }
 

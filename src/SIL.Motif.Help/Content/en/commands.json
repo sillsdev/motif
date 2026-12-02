@@ -2886,7 +2886,7 @@
   },
   "selection regression remove": {
     "title": "Remove Regression words",
-    "description": "Use only when a word never belonged, such as a non-word or a typo, and its record should go with it; otherwise set it aside with selection regression set-aside so its record stays. Deletes the words for good and needs a reason, which is returned and written to the project's log.",
+    "description": "Use only when a word never belonged, such as a non-word or a typo, and its record should go with it; otherwise set it aside with selection regression set-aside so its record stays. Deletes the words for good and needs a reason, which the edit history keeps.",
     "source": "Authored from the typed command contract and sillsdev/motif#830."
   },
   "selection regression restore": {
@@ -2901,7 +2901,7 @@
   },
   "selection regression show": {
     "title": "Show the Regression Selection",
-    "description": "Use only when you need the words every Trial measures whole, with each word's state (Active or Dormant), why it was added, the Active and Dormant counts, the word limit and the headroom under it; otherwise read the Default Selection with selection show. A project with no Regression Selection says so, and no word is assumed.",
+    "description": "Use only when you need the words every Trial measures whole, with each word's state (Active or Dormant), why it was added, the Active and Dormant counts, the word limit and the headroom under it; otherwise read the Default Selection with selection show. Add --history to see who added, set aside, restored or removed a word, when and why. A project with no Regression Selection says so, and no word is assumed.",
     "source": "Authored from the typed command contract and sillsdev/motif#830."
   },
   "selection set-default": {

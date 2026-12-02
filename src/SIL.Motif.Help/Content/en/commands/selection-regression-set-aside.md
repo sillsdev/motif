@@ -10,6 +10,7 @@ motif selection regression set-aside kitabu --project <fwdata> --reason "no long
 - A word that is already Dormant, or that is not in the Selection, refuses the whole call and is named. Nothing is changed.
 - The answer states the Active count against the word limit.
 - Use [selection regression remove](cmd:selection%20regression%20remove) instead when a word should not be kept at all.
+- The edit records who made it, when and why in the store's edit history (`selection regression show --history`); `--by` and the lane rules are as for [add](cmd:selection%20regression%20add).
 
 ## Related commands
 

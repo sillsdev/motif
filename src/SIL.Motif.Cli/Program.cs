@@ -3403,13 +3403,12 @@ try
                 var regressionUsage = UsageLineFor("selection regression " + regressionVerb);
                 if (positionals.Count < 3 || !flags.TryGetValue("project", out var editProject) || editProject == "true" ||
                     flags.Keys.Any(flag => flag is not ("project" or "reason" or "by" or "json" or "autonomous")) ||
-                    flags.ContainsKey("reason") != needsReason || flags.GetValueOrDefault("reason") == "true" ||
-                    flags.GetValueOrDefault("by") == "true")
+                    !needsReason && flags.ContainsKey("reason") || flags.GetValueOrDefault("by") == "true")
                     return Usage(regressionUsage, asJson);
                 var editWords = positionals.Skip(2).ToArray();
-                var editReason = flags.GetValueOrDefault("reason") ?? "";
-                var editBy = flags.GetValueOrDefault("by");
-                var editCaller = commandPolicy.AutonomousEnabled ? RegressionCaller.Lane : RegressionCaller.Person;
+                var editReason = flags.GetValueOrDefault("reason") is { } given && given != "true" ? given : "";
+                var (editCaller, editBy) = RegressionSelectionCommands.Identify(name => environment.GetValueOrDefault(name),
+                    commandPolicy.AutonomousEnabled, flags.GetValueOrDefault("by"));
                 result = regressionVerb switch
                 {
                     "add" => RenderCommand(RegressionSelectionCommands.Add(
@@ -3426,11 +3425,13 @@ try
             if (positionals is ["regression", "show"])
             {
                 if (!flags.TryGetValue("project", out var regressionProject) || regressionProject == "true" ||
-                    flags.Keys.Any(flag => flag is not ("project" or "state" or "json" or "autonomous")) ||
+                    flags.Keys.Any(flag => flag is not ("project" or "state" or "history" or "json" or "autonomous")) ||
                     flags.TryGetValue("state", out var regressionStateCheck) && regressionStateCheck == "true")
                     return Usage(UsageLineFor("selection regression show"), asJson);
-                result = RenderCommand(SelectionCommands.ReadRegression(
-                    new ReadRegressionSelectionRequest(regressionProject, flags.GetValueOrDefault("state"))));
+                var historyWord = flags.GetValueOrDefault("history");
+                result = RenderCommand(SelectionCommands.ReadRegression(new ReadRegressionSelectionRequest(
+                    regressionProject, flags.GetValueOrDefault("state"), flags.ContainsKey("history"),
+                    historyWord is null or "true" ? null : historyWord)));
                 break;
             }
             if (positionals.Count != 1 || !flags.TryGetValue("project", out var selectionProject))

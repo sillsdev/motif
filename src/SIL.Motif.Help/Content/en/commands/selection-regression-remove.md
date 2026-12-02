@@ -7,7 +7,7 @@ motif selection regression remove kitbau --project <fwdata> --reason "a typo for
 ```
 
 - Use it for words that never belonged, such as non-words and typos. A word that only stopped mattering is set aside instead, with [selection regression set-aside](cmd:selection%20regression%20set-aside), so its record stays.
-- The reason is required. The answer returns it, and the project's log, `<project>.motif.log` beside the project file, records who removed which words and why. The Selection does not store the reason, and a removed word is not in [selection regression show](cmd:selection%20regression%20show).
+- The reason is required. The answer returns it, and the store's edit history keeps who removed which words and why; read it with `selection regression show --history <word>` (see [selection regression show](cmd:selection%20regression%20show)). A removed word is no longer in the Selection's word list.
 - A word not in the Selection refuses the whole call and is named. Nothing is changed.
 
 ## Related commands

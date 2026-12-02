@@ -9,6 +9,7 @@ motif selection regression restore kitabu --project <fwdata>
 - The word keeps the record it had; the set-aside date and reason are cleared.
 - A word that is already Active, or that is not in the Selection, refuses the whole call and is named. Nothing is changed.
 - The answer states the Active count against the word limit, which is reported and not enforced yet.
+- The edit records who made it, when and why in the store's edit history (`selection regression show --history`); `--by` and the lane rules are as for [add](cmd:selection%20regression%20add).
 
 ## Related commands
 

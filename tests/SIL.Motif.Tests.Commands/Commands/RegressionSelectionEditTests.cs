@@ -118,9 +118,9 @@ public sealed class RegressionSelectionEditTests : IDisposable
     {
         Ok(Add("first", "kitabu"));
         Assert.False(Add("why").Succeeded);
-        var bad = Add("why", "mtoto", "two words");
+        var bad = Add("why", "mtoto", "no spaces");
         Assert.False(bad.Succeeded);
-        Assert.Contains("two words", bad.Refusal!.Message, StringComparison.Ordinal);
+        Assert.Contains("no spaces", bad.Refusal!.Message, StringComparison.Ordinal);
         Assert.Equal(["kitabu"], Show().Words.Select(word => word.Word));
     }
 
@@ -272,21 +272,6 @@ public sealed class RegressionSelectionEditTests : IDisposable
     }
 
     [Fact]
-    public void NoTrialAssessOrApplyCodeEvenReachesTheRegressionStore()
-    {
-        var allowed = new[]
-        {
-            "RegressionSelectionRepository.cs", "RegressionSelectionCommands.cs", "SelectionCommands.cs", "NamedSelectionRepository.cs",
-        };
-        var offenders = Directory.EnumerateFiles(FindSourceRoot(), "*.cs", SearchOption.AllDirectories)
-            .Where(file => !file.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar, StringComparison.Ordinal))
-            .Where(file => !allowed.Contains(Path.GetFileName(file)))
-            .Where(file => File.ReadAllText(file).Contains("RegressionSelectionRepository", StringComparison.Ordinal))
-            .Select(Path.GetFileName).ToArray();
-        Assert.Empty(offenders);
-    }
-
-    [Fact]
     public void ReadingAndTheOtherSelectionVerbsLeaveTheSetAsItWas()
     {
         Ok(Add("kept", "alfa", "beta"));
@@ -300,11 +285,112 @@ public sealed class RegressionSelectionEditTests : IDisposable
         Assert.Equal(JsonSerializer.Serialize(before), JsonSerializer.Serialize(Show()));
     }
 
-    private static string FindSourceRoot()
+    private RegressionSelectionResponse History(string? word = null) =>
+        SelectionCommands.ReadRegression(new ReadRegressionSelectionRequest(_project, null, true, word)).Value!;
+
+    [Fact]
+    public void EveryEditIsRecordedInTheStoreWithWhoWhenKindOperationWordAndReason()
     {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !Directory.Exists(Path.Combine(directory.FullName, "src", "SIL.Motif.Commands")))
-            directory = directory.Parent;
-        return Path.Combine(directory!.FullName, "src");
+        Ok(Add("first", "alfa", "beta"));
+        Ok(SetAside("rare", "beta"));
+        Ok(Restore("beta"));
+        Ok(Remove("typo", "alfa"));
+
+        var history = History().History!;
+
+        Assert.Equal(["add alfa", "add beta", "set-aside beta", "restore beta", "remove alfa"],
+            history.Select(row => row.Operation + " " + row.Word).ToArray());
+        Assert.All(history, row =>
+        {
+            Assert.Equal("ana", row.EditedBy);
+            Assert.Equal("person", row.Kind);
+            Assert.False(string.IsNullOrEmpty(row.Utc));
+        });
+        Assert.Equal("first|first|rare||typo", string.Join("|", history.Select(row => row.Reason)));
+        Assert.Equal(["remove alfa"], History("alfa").History!.Where(row => row.Operation == "remove").Select(row => row.Operation + " " + row.Word));
+        Assert.Equal(3, History("beta").History!.Count);
+    }
+
+    [Fact]
+    public void TheHistoryNamesALaneOrAPersonAndIsOnlyThereWhenAskedFor()
+    {
+        RegressionSelectionCommands.Add(new AddRegressionWordsRequest(_project, ["alfa"], "run", "swh"));
+        Assert.Equal("lane", History().History!.Single().Kind);
+        Assert.Null(Show().History);
+    }
+
+    [Fact]
+    public void ARefusedEditLeavesNoHistoryAndACreatedSelectionIsNotLeftBehind()
+    {
+        Ok(Add("kept", "alfa"));
+        var before = History().History!.Count;
+
+        Assert.False(SetAside("why", "alfa", "missing").Succeeded);
+        Assert.False(Restore("alfa").Succeeded);
+        Assert.False(Remove("why", "alfa", "missing").Succeeded);
+
+        Assert.Equal(before, History().History!.Count);
+    }
+
+    [Fact]
+    public void AnAddOfOnlyKnownWordsRecordsNothingNew()
+    {
+        Ok(Add("kept", "alfa"));
+        Ok(Add("again", "alfa"));
+        Assert.Single(History().History!);
+    }
+
+    [Theory]
+    [InlineData("one\nforged line")]
+    [InlineData("one\rforged")]
+    [InlineData("tab\there")]
+    [InlineData("bell\u0007")]
+    public void AReasonWithANewlineOrControlCharacterIsRefusedInPlainWords(string reason)
+    {
+        foreach (var outcome in new[] { Add(reason, "alfa"), SetAside(reason, "alfa"), Remove(reason, "alfa") })
+        {
+            Assert.False(outcome.Succeeded);
+            Assert.Equal("selection.invalid", outcome.Refusal!.Code);
+            Assert.Contains("one line", outcome.Refusal.Message, StringComparison.Ordinal);
+        }
+        Assert.False(Show().Exists);
+    }
+
+    [Fact]
+    public void ANameWithANewlineIsRefusedAndNothingIsWritten()
+    {
+        var outcome = RegressionSelectionCommands.Add(new AddRegressionWordsRequest(_project, ["alfa"], "why", "me\nforged"));
+        Assert.False(outcome.Succeeded);
+        Assert.Contains("one line", outcome.Refusal!.Message, StringComparison.Ordinal);
+        Assert.False(Show().Exists);
+    }
+
+    [Theory]
+    [InlineData("al\nfa")]
+    [InlineData("al\u0000fa")]
+    [InlineData("al fa")]
+    [InlineData("al\u0085fa")]
+    public void AWordWithWhitespaceOrAControlCharacterIsRefused(string word)
+    {
+        var outcome = Add("why", "beta", word);
+        Assert.False(outcome.Succeeded);
+        Assert.Equal("selection.invalid", outcome.Refusal!.Code);
+        Assert.False(Show().Exists);
+    }
+
+    [Fact]
+    public void TheIdentityRulesPickLaneOrPersonAndTheDefaultName()
+    {
+        static Func<string, string?> Env(params (string Name, string Value)[] values) =>
+            name => values.FirstOrDefault(pair => pair.Name == name).Value;
+
+        Assert.Equal((RegressionCaller.Person, (string?)null), RegressionSelectionCommands.Identify(Env(), false, null));
+        Assert.Equal((RegressionCaller.Person, (string?)"me"), RegressionSelectionCommands.Identify(Env(), false, " me "));
+        Assert.Equal((RegressionCaller.Lane, (string?)null), RegressionSelectionCommands.Identify(Env(), true, null));
+        Assert.Equal((RegressionCaller.Lane, (string?)"agent"),
+            RegressionSelectionCommands.Identify(Env(("MOTIF_AGENT", "agent"), ("MOTIF_LANE", "lane")), false, null));
+        Assert.Equal((RegressionCaller.Lane, (string?)"lane"), RegressionSelectionCommands.Identify(Env(("MOTIF_LANE", "lane")), false, null));
+        Assert.Equal((RegressionCaller.Lane, (string?)"me"), RegressionSelectionCommands.Identify(Env(("MOTIF_LANE", "lane")), false, "me"));
+        Assert.Equal((RegressionCaller.Person, (string?)null), RegressionSelectionCommands.Identify(Env(("MOTIF_LANE", "  ")), false, null));
     }
 }

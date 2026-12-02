@@ -118,18 +118,24 @@ public static class SelectionCommands
         var addVerb = CommandCatalog.All.Single(command => command.RequestType == typeof(AddRegressionWordsRequest)).Name;
         var none = new RegressionSelectionResponse(false, request.State, [], 0, 0, RegressionSelectionRepository.DefaultLimit,
             RegressionSelectionRepository.DefaultLimit,
-            $"This project has no Regression Selection. Create it with `{addVerb} <words> --reason <reason>`; no word is assumed.");
+            $"This project has no Regression Selection. Create it with `{addVerb} <words> --reason <reason>`; no word is assumed.",
+            request.History ? [] : null);
         return ProjectStoreCommand.ReadExisting(request.ProjectPath, CommandOutcome<RegressionSelectionResponse>.Success(none),
             (database, _) =>
         {
-            var stored = new RegressionSelectionRepository(database).Get();
+            var repository = new RegressionSelectionRepository(database);
+            var stored = repository.Get();
             if (stored is null) return CommandOutcome<RegressionSelectionResponse>.Success(none);
             var active = stored.Words.Count(word => word.State == "Active");
             var words = stored.Words.Where(word => state is null || word.State == state)
                 .Select(word => new RegressionWordProjection(word.Word, word.State, word.AddedSource, word.AddedBy, word.AddedUtc,
                     word.AddedReason, word.SetAsideUtc, word.SetAsideReason, word.GrammarObjects, word.ResultChangedUtc)).ToArray();
             return CommandOutcome<RegressionSelectionResponse>.Success(new RegressionSelectionResponse(
-                true, request.State, words, active, stored.Words.Count - active, stored.Limit, stored.Limit - active, null));
+                true, request.State, words, active, stored.Words.Count - active, stored.Limit, stored.Limit - active, null,
+                request.History
+                    ? repository.History(request.Word).Select(row => new RegressionEditProjection(row.Utc, row.EditedBy, row.Kind,
+                        row.Operation, row.Word, row.Reason)).ToArray()
+                    : null));
         });
     }
 

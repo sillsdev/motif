@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using SIL.Motif.Host;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Mcp;
@@ -124,5 +125,107 @@ public sealed class RegressionSelectionEditParityTests : IDisposable
             Assert.False(tool.ReadOnly);
         }
         Assert.Equal(AgentClass.Draft, CommandCatalog.All.Single(c => c.Name == "selection regression add").Agent);
+    }
+
+    private async Task<JsonNode> CliWithEnvironment(string project, IReadOnlyDictionary<string, string?> environment, params string[] arguments)
+    {
+        var start = CliProcess.CreateStartInfo(Path.Combine(_root, "worker"), null, false,
+            ["selection", "regression", .. arguments, "--project", project, "--json"]);
+        start.Environment.Remove(CallLog.AgentVariable);
+        start.Environment.Remove(CallLog.LaneVariable);
+        foreach (var (name, value) in environment)
+            if (value is null) start.Environment.Remove(name); else start.Environment[name] = value;
+        var result = await CliProcess.RunAsync(start);
+        var text = result.Output.Length > 0 ? result.Output : result.Error;
+        Assert.True(text.Length > 0, result.Error);
+        return JsonNode.Parse(text)!;
+    }
+
+    [Fact]
+    public async Task TheCliRecordsALaneWhenTheEnvironmentNamesOneAndAPersonOtherwise()
+    {
+        var none = new Dictionary<string, string?>();
+        var person = await CliWithEnvironment(_cliProject, none, "add", "alfa", "--reason", "by hand", "--by", "ana");
+        Assert.Equal(("person", "ana"), (person["source"]!.GetValue<string>(), person["by"]!.GetValue<string>()));
+
+        var agent = await CliWithEnvironment(_cliProject, new Dictionary<string, string?> { [CallLog.AgentVariable] = "swh-agent", [CallLog.LaneVariable] = "swh" },
+            "add", "beta", "--reason", "agent run");
+        Assert.Equal(("lane", "swh-agent"), (agent["source"]!.GetValue<string>(), agent["by"]!.GetValue<string>()));
+
+        var lane = await CliWithEnvironment(_cliProject, new Dictionary<string, string?> { [CallLog.LaneVariable] = "tam" },
+            "add", "gamma", "--reason", "lane run");
+        Assert.Equal(("lane", "tam"), (lane["source"]!.GetValue<string>(), lane["by"]!.GetValue<string>()));
+
+        var named = await CliWithEnvironment(_cliProject, new Dictionary<string, string?> { [CallLog.LaneVariable] = "tam" },
+            "add", "delta", "--reason", "explicit name", "--by", "me");
+        Assert.Equal(("lane", "me"), (named["source"]!.GetValue<string>(), named["by"]!.GetValue<string>()));
+
+        var autonomous = await CliWithEnvironment(_cliProject, none, "add", "epsilon", "--reason", "unattended", "--autonomous");
+        Assert.Equal("lane", autonomous["source"]!.GetValue<string>());
+
+        var history = await CliWithEnvironment(_cliProject, none, "show", "--history");
+        Assert.Equal(["person ana", "lane swh-agent", "lane tam", "lane me", "lane " + Environment.UserName],
+            history["history"]!.AsArray().Select(row => row!["kind"] + " " + row["editedBy"]).ToArray());
+    }
+
+    [Fact]
+    public async Task AMissingReasonIsTheSayWhyRefusalNotAUsageError()
+    {
+        foreach (var verb in new[] { "add", "set-aside", "remove" })
+        {
+            var refused = await CliWithEnvironment(_cliProject, new Dictionary<string, string?>(), verb, "alfa");
+            Assert.Contains("Say why", refused.ToJsonString(), StringComparison.Ordinal);
+            Assert.DoesNotContain("Usage", refused.ToJsonString(), StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task AReasonOrNameWithANewlineIsRefusedOverTheCliAndMcp()
+    {
+        var cli = await CliWithEnvironment(_cliProject, new Dictionary<string, string?>(), "add", "alfa", "--reason", "one\nforged line");
+        Assert.Contains("one line", cli.ToJsonString(), StringComparison.Ordinal);
+
+        var tool = AgentTools.All.Single(t => t.Name == "motif_selection_regression_add");
+        var context = new ServerContext(_mcpProject, "1.0", new NoRunnerLauncher(new JobRunnerLaunchOptions(_root, null)),
+            new ActivityLog(), ToolProfile.Builtin, TextWriter.Null);
+        var refused = await tool.Run(context, new ToolArgs(
+            new JsonObject { ["words"] = new JsonArray("alfa"), ["reason"] = "fine", ["by"] = "me\nforged" }, tool.ArgumentNames), CancellationToken.None);
+        Assert.Equal("selection.invalid", refused.Refusal!.Code);
+        Assert.Contains("one line", refused.Refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TheHistoryIsTheSameDocumentOverTheCliAndMcp()
+    {
+        var steps = new (string Verb, string[] CliArguments, JsonObject McpArguments)[]
+        {
+            ("add", ["add", "kitabu", "mtoto", "--reason", "kept"],
+                new JsonObject { ["words"] = new JsonArray("kitabu", "mtoto"), ["reason"] = "kept" }),
+            ("set-aside", ["set-aside", "kitabu", "--reason", "rare"],
+                new JsonObject { ["words"] = new JsonArray("kitabu"), ["reason"] = "rare" }),
+            ("restore", ["restore", "kitabu"], new JsonObject { ["words"] = new JsonArray("kitabu") }),
+            ("remove", ["remove", "mtoto", "--reason", "typo"],
+                new JsonObject { ["words"] = new JsonArray("mtoto"), ["reason"] = "typo" }),
+        };
+        foreach (var (verb, cliArguments, mcpArguments) in steps)
+        {
+            await Cli(_cliProject, cliArguments);
+            await Mcp(verb, mcpArguments);
+        }
+
+        var cliAll = await Cli(_cliProject, "show", "--history");
+        var mcpAll = await Mcp("show", new JsonObject { ["history"] = true });
+        Assert.True(JsonNode.DeepEquals(WithoutTimes(cliAll), WithoutTimes(mcpAll)), cliAll.ToJsonString());
+        Assert.Equal(["add kitabu", "add mtoto", "set-aside kitabu", "restore kitabu", "remove mtoto"],
+            cliAll["history"]!.AsArray().Select(row => row!["operation"] + " " + row["word"]).ToArray());
+        Assert.Equal("typo", cliAll["history"]!.AsArray()[^1]!["reason"]!.GetValue<string>());
+
+        var cliOne = await Cli(_cliProject, "show", "--history", "mtoto");
+        var mcpOne = await Mcp("show", new JsonObject { ["history"] = true, ["word"] = "mtoto" });
+        Assert.True(JsonNode.DeepEquals(WithoutTimes(cliOne), WithoutTimes(mcpOne)));
+        Assert.Equal(2, cliOne["history"]!.AsArray().Count);
+
+        var without = await Cli(_cliProject, "show");
+        Assert.Null(without["history"]);
     }
 }

@@ -95,6 +95,8 @@ internal static class StoreUpgradeSteps
             Authored: ["CorpusScreenSummaries"], Derived: []),
         new(81, "The Regression Selection is an authored, curated word set and is carried.",
             Authored: ["RegressionWords"], Derived: [], BeforeCopy: RefuseSelectionNamedRegression),
+        new(82, "The Regression Selection's edit history is authored and is carried.",
+            Authored: ["RegressionEdits"], Derived: []),
     ];
 
     /// <summary>Every table the upgrade carries.</summary>
