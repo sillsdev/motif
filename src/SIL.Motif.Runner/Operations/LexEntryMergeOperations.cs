@@ -89,7 +89,15 @@ internal static class LexEntryMerging
             },
             outcome = "one entry: the merged entry's senses, analyses and alternate forms are added to the surviving entry, " +
                 "its lexeme form joins the surviving one or becomes an alternate form when the text differs, every reference to " +
-                "the merged entry points at the surviving entry, and equal alternate forms and analyses become one",
+                "the merged entry points at the surviving entry, and forms that are true duplicates (the same type, text, morph type, " +
+                "inflection classes, environments, stem name and every other field) and equal analyses become one; forms with equal " +
+                "text that differ in any field stay apart and are listed in keptApart",
+            keptApart = new LexEntryMergeFormGuard(merged, survivor).KeptApart.Select(pair => new
+            {
+                text = pair.Text,
+                forms = pair.Forms,
+                differ = pair.Differ,
+            }).ToArray(),
             reversal = "createEntries with the merged entry's id, then recreate its forms, senses and analyses from the " +
                 "ids and content listed here and repoint the references",
         });
@@ -138,7 +146,10 @@ internal static class LexEntryMerging
     }
 }
 
-/// <summary>Merges an entry into another with LibLCM's own entry merge, which FieldWorks' Merge Entry runs.</summary>
+/// <summary>
+/// Merges an entry into another with LibLCM's own entry merge, which FieldWorks' Merge Entry runs, except that equal-text
+/// forms that are not true duplicates stay apart.
+/// </summary>
 internal sealed class LexEntryMergeHandler : IOperationHandler
 {
     internal static readonly LexEntryMergeHandler Instance = new();
@@ -160,7 +171,7 @@ internal sealed class LexEntryMergeHandler : IOperationHandler
         touchedTargets.Add(CanonicalId.FromGuid(survivor.Guid));
         touchedTargets.AddRange(merged.AllOwnedObjects.Select(item => CanonicalId.FromGuid(item.Guid)));
         // Keep differing notes together, pinned by `DifferentEntryNotesAreJoinedWithoutLosingEitherText`.
-        survivor.MergeObject(merged, true);
+        new LexEntryMergeFormGuard(merged, survivor).Shielded(() => survivor.MergeObject(merged, true));
         return new ExpectedEffect(lexicon, SnapshotFields.LexDbEntries, before, Membership(cache, id), preview);
     }
 
