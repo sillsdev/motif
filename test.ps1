@@ -324,6 +324,7 @@ if (-not $Project -and -not $changedClasses) {
         @{ Name = 'shard weights regression'; Title = 'shard weight merge regression'; Script = 'Update-TestShardWeights.Tests.ps1' }
         @{ Name = 'slow-scale list regression'; Title = 'slow-scale required-list regression'; Script = 'Assert-SlowScaleRan.Tests.ps1' }
         @{ Name = 'affected projects regression'; Title = 'affected test project selection regression'; Script = 'Select-AffectedTestProjects.Tests.ps1' }
+        @{ Name = 'grammar-data range regression'; Title = 'grammar-data range resolution regression'; Script = 'Resolve-GrammarDataRange.Tests.ps1' }
         @{ Name = 'flaky retry regression'; Title = 'failed-test retry regression'; Script = 'MotifFlakyRetry.Tests.ps1' }
     )
     if ($All) {
