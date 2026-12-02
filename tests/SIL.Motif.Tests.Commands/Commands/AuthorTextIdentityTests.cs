@@ -4,8 +4,10 @@ using SIL.LCModel.Core.Text;
 using SIL.LCModel.DomainServices;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
+using SIL.Motif.Commands.Review;
 using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract.Canonicalization;
+using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
@@ -48,6 +50,149 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
         Assert.Equal(3, stored[0].Count);
         Assert.Equal(stored[0].Select(Describe), stored[1].Select(Describe));
         Assert.Equal(digests[0], digests[1]);
+    }
+
+    [Fact]
+    public void TheSameComposeStepsOnTwoCopiesGiveTheSameDigestAndSiblingSample()
+    {
+        var entry = CanonicalId.FromGuid(pristine.Seed.FirstEntryId).Value;
+        var digests = new List<string>();
+        var samples = new List<string>();
+        var corpus = Enumerable.Range(0, 60).Select(index => new CorpusType($"sita{index:D2}", index % 2 == 0)).ToArray();
+        foreach (var (path, ws) in new[] { Prepare(), Prepare() })
+        {
+            Assert.True(ProposalCommands.New(new(path, Version, "pair", "Synthetic pair")).Succeeded);
+            var result = ProposalCommands.ComposeBatch(new(path, Version, "pair", JsonSerializer.Serialize(new
+            {
+                intents = new object[]
+                {
+                    new { verb = "compose-delete-lexical-entry", intent = new { entry } },
+                    new { verb = TextVerb, intent = Text(ws, "Title", "novaform kitu", "novaform") },
+                },
+            })));
+            Assert.True(result.Succeeded, result.Refusal?.Message);
+            var digest = IntentDigest.Compute(LoadProposal(path, "pair"));
+            digests.Add(digest);
+            var drawn = TrialSiblingSampler.Sample(corpus, "sha", ["sita"], null, 5, digest, new HashSet<string>());
+            Assert.True(drawn.Succeeded, drawn.Refusal?.Message);
+            var sample = drawn.Value!;
+            samples.Add(sample.Seed + ":" + string.Join(",", sample.Words));
+        }
+
+        Assert.Equal(digests[0], digests[1]);
+        Assert.Equal(samples[0], samples[1]);
+    }
+
+    [Fact]
+    public void TheEntityCreatingVerbsOfALaneBatchGiveTheSameDigestOnTwoCopiesAndHomographsStayApart()
+    {
+        var category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value;
+        var entry = CanonicalId.FromGuid(pristine.Seed.FirstEntryId).Value;
+        var digests = new List<string>();
+        var ids = new List<string>();
+        foreach (var (path, _) in new[] { Prepare(), Prepare() })
+        {
+            using var cache = new FwDataProjectLoader().LoadScratchCache(path);
+            var vernacular = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
+            var ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
+            var stem = new { form = "kaun", formWs = vernacular, morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value,
+                gloss = "eat", analysisWs = ws, msa = new { kind = "stem", category } };
+            Assert.True(ProposalCommands.New(new(path, Version, "lane", "Synthetic lane")).Succeeded);
+            var first = ProposalCommands.ComposeBatch(new(path, Version, "lane", JsonSerializer.Serialize(new
+            {
+                intents = new object[]
+                {
+                    new { verb = "compose-author-exception-feature", intent = new { name = "Loan stem", ws } },
+                    new { verb = "compose-author-lexical-entry", intent = stem },
+                    new { verb = "compose-author-lexical-entry", intent = stem },
+                    new { verb = "compose-add-sense", intent = new { entry, gloss = "another", analysisWs = ws } },
+                    new { verb = "compose-author-alternate-form", intent = new { entry, form = "kauni", formWs = vernacular,
+                        morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value } },
+                    new { verb = "compose-author-affix-slot", intent = new { category, name = "Tense", ws, optional = true }, @as = "slot" },
+                    new { verb = "compose-author-compound-rule", intent = new { kind = "endocentric", name = "N+N", left = category, right = category } },
+                },
+            })));
+            Assert.True(first.Succeeded, first.Refusal?.Message);
+            var second = Compose(path, "lane", "compose-author-lexical-entry", stem);
+            Assert.True(second.Succeeded, second.Refusal?.Message);
+            var operations = Envelopes(path, "lane");
+            Assert.Equal(operations.Count, operations.Select(operation => operation.OperationId).Distinct().Count());
+            Assert.Equal(operations.Count(operation => operation.EntityId is not null),
+                operations.Where(operation => operation.EntityId is not null).Select(operation => operation.EntityId).Distinct().Count());
+            digests.Add(IntentDigest.Compute(LoadProposal(path, "lane")));
+            ids.Add(string.Join(",", operations.Select(Describe)));
+        }
+
+        Assert.Equal(digests[0], digests[1]);
+        Assert.Equal(ids[0], ids[1]);
+    }
+
+    [Fact]
+    public void AHomographIntentRepeatedInAFreshDraftAfterAnApplyAppliesAgain()
+    {
+        var category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value;
+        var (path, _) = Prepare();
+        string vernacular, ws;
+        using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
+        {
+            vernacular = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
+            ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
+        }
+        var stem = new { form = "kaun", formWs = vernacular, morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value,
+            gloss = "eat", analysisWs = ws, msa = new { kind = "stem", category } };
+        var created = new List<CanonicalId>();
+        foreach (var name in new[] { "first", "again" })
+        {
+            Assert.True(ProposalCommands.New(new(path, Version, name, "Synthetic")).Succeeded);
+            var composed = Compose(path, name, "compose-author-lexical-entry", stem);
+            Assert.True(composed.Succeeded, composed.Refusal?.Message);
+            var proposal = LoadProposal(path, name);
+            created.Add(proposal.Operations.First(operation => operation.Kind == "lexical/lexDb/createEntries").EntityId!.Value);
+            using var cache = new FwDataProjectLoader().LoadScratchCache(path);
+            using (var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCache(path), name))
+            {
+                var dry = ProposalDryRunner.Run(scratch, proposal);
+                ProposalApplier.Apply(cache, proposal, dry.Anchor, "tester");
+            }
+            new FwDataProjectLoader().Save(cache);
+        }
+
+        Assert.NotEqual(created[0], created[1]);
+    }
+
+    [Fact]
+    public void AnUnrelatedApplyOnTheLiveCopyBetweenTheScratchAndLiveComposeLeavesTheIdsTheSame()
+    {
+        var category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value;
+        var (scratch, _) = Prepare();
+        var (live, _) = Prepare();
+        string vernacular, ws;
+        using (var cache = new FwDataProjectLoader().LoadScratchCache(live))
+        {
+            vernacular = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
+            ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
+        }
+        object Entry(string form) => new { form, formWs = vernacular, morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value,
+            gloss = "eat", analysisWs = ws, msa = new { kind = "stem", category } };
+
+        Assert.True(ProposalCommands.New(new(scratch, Version, "mine", "Synthetic")).Succeeded);
+        Assert.True(Compose(scratch, "mine", "compose-author-lexical-entry", Entry("kaun")).Succeeded);
+
+        Assert.True(ProposalCommands.New(new(live, Version, "other", "Synthetic")).Succeeded);
+        Assert.True(Compose(live, "other", "compose-author-lexical-entry", Entry("zzzz")).Succeeded);
+        var other = LoadProposal(live, "other");
+        using (var cache = new FwDataProjectLoader().LoadScratchCache(live))
+        {
+            using (var dryScratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCache(live), "other"))
+                ProposalApplier.Apply(cache, other, ProposalDryRunner.Run(dryScratch, other).Anchor, "tester");
+            new FwDataProjectLoader().Save(cache);
+        }
+        Assert.True(ProposalCommands.New(new(live, Version, "mine", "Synthetic")).Succeeded);
+        Assert.True(Compose(live, "mine", "compose-author-lexical-entry", Entry("kaun")).Succeeded);
+
+        Assert.Equal(string.Join(",", Envelopes(scratch, "mine").Select(Describe)),
+            string.Join(",", Envelopes(live, "mine").Select(Describe)));
+        Assert.Equal(IntentDigest.Compute(LoadProposal(scratch, "mine")), IntentDigest.Compute(LoadProposal(live, "mine")));
     }
 
     [Fact]

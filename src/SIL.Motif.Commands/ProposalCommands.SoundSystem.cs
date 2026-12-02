@@ -9,6 +9,7 @@ using SIL.LCModel.Core.KernelInterfaces;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Retirement;
+using SIL.Motif.Contract.Canonicalization;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
@@ -392,6 +393,14 @@ public static partial class ProposalCommands
         name is not null && name.Normalize(NormalizationForm.FormD).Contains(
             reference.Normalize(NormalizationForm.FormD), StringComparison.OrdinalIgnoreCase);
 
+    // Canonical, so spacing and property order leave ids alone.
+    private static string CanonicalOrRaw(JsonElement input)
+    {
+        try { return CanonicalJson.Canonicalize(input.GetRawText()); }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or FormatException)
+        { return input.GetRawText(); }
+    }
+
     private static CommandOutcome<ComposedOperationsResponse> ComposeIntoDraft(
         MotifDatabase database,
         ProjectLocator project,
@@ -466,6 +475,12 @@ public static partial class ProposalCommands
             var repository = new ProposalRepository(database);
             if (!TryLoadDraft(repository, draftName, out var draft, out var loadedJson))
                 return CommandOutcome<ComposedOperationsResponse[]>.Refused(DraftNotFound(draftName));
+            // A removed operation's ids stay taken, so a step re-added in the same call never gets them back.
+            var removedIds = remove is { Count: > 0 }
+                ? ProposalJsonParser.Parse(BuildProposalJson(draft)).Operations
+                    .SelectMany(operation => new[] { operation.OperationId.Value, operation.EntityId?.Value }.OfType<string>())
+                    .ToHashSet(StringComparer.Ordinal)
+                : new HashSet<string>(StringComparer.Ordinal);
             // The removal is made on the loaded copy, so the one save below keeps it or drops it with the steps.
             if (remove is { Count: > 0 } &&
                 RemoveFromDraft(draft, draftName, remove, false, out _, out _) is { } removal)
@@ -590,16 +605,27 @@ public static partial class ProposalCommands
                             throw new InvalidOperationException(step.Definition!.Replaces!.DuplicateMessage);
                         JsonElement input;
                         IReadOnlyList<OperationEnvelope> operations;
-                        if (step.Definition is { } definition && normalized is { } authoredInput)
+                        // Authored steps mint ids from verb, input and place; a taken id is re-derived with a salt.
+                        var projectObjects = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
+                        var draftIds = validated.SelectMany(operation => operation.EntityId is { } entity
+                            ? new[] { operation.OperationId.Value, entity.Value } : new[] { operation.OperationId.Value })
+                            .ToHashSet(StringComparer.Ordinal);
+                        using (step.Authored is { } scopedInput ? DerivedIdScope.Begin(string.Join("\n", step.Verb,
+                                   CanonicalOrRaw(scopedInput), index.ToString(CultureInfo.InvariantCulture)),
+                                   id => draftIds.Contains(id.Value) || removedIds.Contains(id.Value) ||
+                                         projectObjects.TryGetObject(id.ToGuid(), out ICmObject? _taken)) : null)
                         {
-                            input = step.ResolvePlacementLabels && definition.Verb == PhonologicalRuleComposerVerb
-                                ? ResolveRulePlacementLabels(authoredInput, availableLabels, declaredLabels, index)
-                                : authoredInput;
-                            operations = definition.Compose(cache, input, proposalId, () => CanonicalId.Mint());
-                        }
-                        else
-                        {
-                            (input, operations) = step.Build(cache, proposalId);
+                            if (step.Definition is { } definition && normalized is { } authoredInput)
+                            {
+                                input = step.ResolvePlacementLabels && definition.Verb == PhonologicalRuleComposerVerb
+                                    ? ResolveRulePlacementLabels(authoredInput, availableLabels, declaredLabels, index)
+                                    : authoredInput;
+                                operations = definition.Compose(cache, input, proposalId, () => CanonicalId.Mint());
+                            }
+                            else
+                            {
+                                (input, operations) = step.Build(cache, proposalId);
+                            }
                         }
                         CanonicalId? labeledEntity = null;
                         if (step.Label is { } labelForPrincipal && step.Verb == PhonologicalRuleComposerVerb)

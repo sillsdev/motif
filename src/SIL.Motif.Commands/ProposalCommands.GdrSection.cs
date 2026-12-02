@@ -40,7 +40,7 @@ public static partial class ProposalCommands
         string? parentId = null;
         var listCreated = false;
         var stylesCreated = new List<string>();
-        var entity = CanonicalId.Mint();
+        CanonicalId entity = default;
         var outcome = ProjectStoreCommand.Run(projectPath, MotifProductVersion.CurrentText, (database, project) =>
         {
             var draftName = namedDraft ?? PendingChanges.DraftName;
@@ -74,10 +74,11 @@ public static partial class ProposalCommands
                         if (parentGuid is not null) payload["parent"] = parentGuid;
                         if (afterGuid is not null) payload["after"] = afterGuid;
                         var languageProject = CanonicalId.FromGuid(cache.LangProject.Guid);
+                        entity = DerivedIdentity.Derive("gdr-section", number, title.Trim());
                         var input = JsonSerializer.SerializeToElement(new { target = entity.Value, number, title = title.Trim(), ws });
                         return (input, new[]
                         {
-                            new OperationEnvelope(CanonicalId.Mint(), GdrSectionOperationKinds.Create, entityId: entity, target: languageProject,
+                            new OperationEnvelope(DerivedIdentity.Derive("gdr-section-operation", number, title.Trim()), GdrSectionOperationKinds.Create, entityId: entity, target: languageProject,
                                 after: JsonSerializer.SerializeToElement(payload)),
                         });
                     }),

@@ -3,6 +3,7 @@ using SIL.LCModel;
 using SIL.LCModel.Core.KernelInterfaces;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Runner.Composers;
 using SIL.Motif.Runner.Operations;
@@ -156,6 +157,24 @@ public sealed class AddSenseComposerTests : IDisposable
             SetSenseMsaComposer.Build(_cache, new(_stem, _verbMsa)));
         Assert.Contains("'sense' must name a sense", notASense.Message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void AuthoringTheSameEntryTwiceGivesTheSameOperationsAndDigest()
+    {
+        var intent = new AuthorLexicalEntryIntent("ig", Vern(_cache), MorphType(MoMorphTypeTags.kguidMorphSuffix), "not",
+            Anal(_cache), new LexicalEntryMsa(LexicalEntryMsaKind.Inflectional, _verb));
+        IReadOnlyList<OperationEnvelope> first, second;
+        using (DerivedIdScope.Begin("one compose step")) first = AuthorLexicalEntryComposer.Build(_cache, intent);
+        using (DerivedIdScope.Begin("one compose step")) second = AuthorLexicalEntryComposer.Build(_cache, intent);
+
+        Assert.Equal(first.Select(op => op.OperationId), second.Select(op => op.OperationId));
+        Assert.Equal(first.Select(op => op.EntityId), second.Select(op => op.EntityId));
+        Assert.Equal(DigestOf(first), DigestOf(second));
+    }
+
+    private static string DigestOf(IReadOnlyList<OperationEnvelope> operations) =>
+        SIL.Motif.Contract.Canonicalization.IntentDigest.Compute(new Proposal(
+            new Dictionary<string, string> { ["analysis"] = "1.0" }, CanonicalId.FromGuid(Guid.Empty), null, operations));
 
     [Fact]
     public void ARepointingKeepsAnAffixSenseOnAnAffixAnalysis()

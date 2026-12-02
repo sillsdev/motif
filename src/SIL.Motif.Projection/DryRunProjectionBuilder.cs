@@ -35,6 +35,7 @@ public static class DryRunProjectionBuilder
     {
         // Keyed by identity, so a dependency spelled with another prefix still names its operation (ADR 0012).
         var operations = proposal.Operations.ToDictionary(item => item.OperationId);
+        var authored = proposal.Operations.Select((item, index) => (item.OperationId, index)).ToDictionary(item => item.OperationId, item => item.index);
         if (operations.Values.SelectMany(operation => operation.DependsOn)
             .Any(dependency => !operations.ContainsKey(dependency.OperationId)))
             throw new System.IO.InvalidDataException("The Proposal dependency graph names an absent operation.");
@@ -45,7 +46,7 @@ public static class DryRunProjectionBuilder
             var ready = remaining.Select(id => operations[id])
                 .Where(operation => operation.DependsOn.All(dependency =>
                     !remaining.Contains(dependency.OperationId)))
-                .OrderBy(operation => operation.OperationId, CanonicalId.SpellingOrder).ToArray();
+                .OrderBy(operation => authored[operation.OperationId]).ToArray();
             if (ready.Length == 0) throw new System.IO.InvalidDataException("The Proposal dependency graph has a cycle.");
             foreach (var operation in ready)
             {
