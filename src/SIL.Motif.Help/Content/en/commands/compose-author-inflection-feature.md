@@ -9,7 +9,7 @@ motif compose-author-inflection-feature --project language.fwdata --draft number
 
 `values` must contain at least one object with a `name` and an optional `abbreviation`. Value names must be distinct after Unicode normalization, and the feature name must be new in that writing system. The writing system must be known to the project.
 
-The result names every created entity. The `createFeatures` operation supplies the feature id; each `createValues` operation supplies a value id. Existing feature-structure and feature-value composers attach these choices to a stem's grammatical info. This command makes no category or entry assignments.
+The result names every created entity. The `createFeatures` operation supplies the feature id; each `createValues` operation supplies a value id. Existing feature-structure and feature-value composers attach these choices to a stem's grammatical info. Use `categories` only when FieldWorks should offer the feature on a part of speech; otherwise leave it out and only the parser sees the feature. It lists existing part-of-speech ids, and one that is not in the project is refused with `inflection.unknown-category` naming it. This command makes no entry assignments.
 
 Add `--cite-source <text>` and optionally `--cite-locator <text>` (at most 300 characters) to record the source on every operation this command produces.
 

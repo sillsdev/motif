@@ -14,15 +14,17 @@ namespace SIL.Motif.Runner.Composers;
 public sealed record InflectionFeatureOption(string Name, string? Abbreviation = null);
 
 /// <summary>Authors a closed morphosyntactic feature and its explicit choices.</summary>
+/// <param name="Categories">The existing parts of speech whose Inflectable Features gain the feature, as FieldWorks' chooser shows it.</param>
 public sealed record AuthorInflectionFeatureIntent(string Name, string WritingSystem,
-    IReadOnlyList<InflectionFeatureOption> Values, string? Abbreviation = null);
+    IReadOnlyList<InflectionFeatureOption> Values, string? Abbreviation = null,
+    IReadOnlyList<CanonicalId>? Categories = null);
 
 /// <summary>Parses the closed feature input, including a nonempty list of named value objects.</summary>
 public static class AuthorInflectionFeatureIntentParser
 {
     public static AuthorInflectionFeatureIntent Parse(JsonElement input)
     {
-        SoundSystemIntentParsing.Object(input, "AuthorInflectionFeature", "name", "ws", "values", "abbreviation");
+        SoundSystemIntentParsing.Object(input, "AuthorInflectionFeature", "name", "ws", "values", "abbreviation", "categories");
         if (!input.TryGetProperty("values", out var values) || values.ValueKind != JsonValueKind.Array)
             throw new ContractParseException("'AuthorInflectionFeature': 'values' must be an array of named choices.");
         var choices = values.EnumerateArray().Select(value =>
@@ -32,7 +34,8 @@ public static class AuthorInflectionFeatureIntentParser
                 value.TryGetProperty("abbreviation", out _) ? SoundSystemIntentParsing.Text(value, "abbreviation") : null);
         }).ToArray();
         return new(SoundSystemIntentParsing.Text(input, "name"), SoundSystemIntentParsing.Text(input, "ws"), choices,
-            input.TryGetProperty("abbreviation", out _) ? SoundSystemIntentParsing.Text(input, "abbreviation") : null);
+            input.TryGetProperty("abbreviation", out _) ? SoundSystemIntentParsing.Text(input, "abbreviation") : null,
+            AuthorLexicalEntryIntentParser.NonEmptyIds(input, "categories"));
     }
 }
 
@@ -53,11 +56,17 @@ public static class AuthorInflectionFeatureComposer
             throw new InvalidOperationException("Feature value names must be distinct after normalization.");
         var abbreviations = intent.Values.Select(value => value.Abbreviation is null ? null :
             InflectionAuthoring.Text(value.Abbreviation, "value abbreviation")).ToArray();
+        var categories = (LexicalFormAuthoring.Normalize(intent.Categories) ?? [])
+            .Select(id => InflectionReferences.Category(cache, id, "AuthorInflectionFeature")).ToArray();
         var system = cache.LangProject.MsFeatureSystemOA ?? throw new InvalidOperationException("The project has no morphosyntactic feature system.");
         InflectionAuthoring.UniqueName(system.FeaturesOC, feature => feature.Name.get_String(ws)?.Text, name);
         var builder = new SoundSystemAuthoring.Builder(mintId, "Authored by the AuthorInflectionFeature composer.");
         var feature = builder.Create(FsFeatureSystemFeaturesOperationKinds.Create, CanonicalId.FromGuid(system.Guid),
             new { @class = "FsClosedFeature" });
+        var createFeature = builder.Operations[0];
+        foreach (var category in categories)
+            builder.Add(PartOfSpeechInflectableFeatsOperationKinds.AddRefInflectableFeats, CanonicalId.FromGuid(category.Guid),
+                new { member = feature.Value }, requires: [createFeature]);
         builder.Text(FsFeatDefnNameOperationKinds.SetName, feature, cache, ws, name);
         if (abbreviation is not null) builder.Text(FsFeatDefnAbbreviationOperationKinds.SetAbbreviation, feature, cache, ws, abbreviation);
         for (var index = 0; index < names.Length; index++)

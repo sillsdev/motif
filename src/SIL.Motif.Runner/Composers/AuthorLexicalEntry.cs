@@ -33,13 +33,18 @@ public enum LexicalEntryMsaKind
 /// For a stem only, the existing exception features the analysis carries; two stem analyses that differ only by these
 /// are distinct, as LibLCM holds them, so each can be the one a rule requires or excludes.
 /// </param>
+/// <param name="InflFeats">
+/// For an inflectional affix only, the closed feature values it adds to the word (its Inflection Features), each
+/// naming an existing feature and one of that feature's own values; a feature may occur once.
+/// </param>
 public sealed record LexicalEntryMsa(
     LexicalEntryMsaKind Kind,
     CanonicalId Category,
     CanonicalId? ToCategory = null,
     IReadOnlyList<CanonicalId>? Slots = null,
     CanonicalId? InflectionClass = null,
-    IReadOnlyList<CanonicalId>? ExceptionFeatures = null);
+    IReadOnlyList<CanonicalId>? ExceptionFeatures = null,
+    IReadOnlyList<InflectionFeatureChoice>? InflFeats = null);
 
 /// <summary>One new dictionary entry with one sense and typed grammatical info.</summary>
 /// <param name="Form">The lexeme form, without affix hyphens; an affix may leave it empty for a null allomorph, stored as ∅.</param>
@@ -75,7 +80,7 @@ public static class AuthorLexicalEntryIntentParser
         SoundSystemIntentParsing.Object(authored, ConstructName,
             "form", "formWs", "morphType", "gloss", "analysisWs", "definition", "msa", "inflectionClasses",
             "environments");
-        var parsedMsa = ParseMsa(authored, ConstructName, allowExceptionFeatures: true);
+        var parsedMsa = ParseMsa(authored, ConstructName, allowExceptionFeatures: true, allowInflFeats: true);
         return new AuthorLexicalEntryIntent(
             SoundSystemIntentParsing.Text(authored, "form"),
             SoundSystemIntentParsing.Text(authored, "formWs"),
@@ -88,11 +93,14 @@ public static class AuthorLexicalEntryIntentParser
     }
 
     internal static LexicalEntryMsa ParseMsa(JsonElement authored, string constructName,
-        bool allowExceptionFeatures = false)
+        bool allowExceptionFeatures = false, bool allowInflFeats = false)
     {
         if (!authored.TryGetProperty("msa", out var msa))
             throw new ContractParseException($"'{constructName}': 'msa' is required.");
-        if (allowExceptionFeatures)
+        if (allowExceptionFeatures && allowInflFeats)
+            SoundSystemIntentParsing.Object(msa, constructName + ".msa",
+                "kind", "category", "toCategory", "slots", "inflectionClass", "exceptionFeatures", "inflFeats");
+        else if (allowExceptionFeatures)
             SoundSystemIntentParsing.Object(msa, constructName + ".msa",
                 "kind", "category", "toCategory", "slots", "inflectionClass", "exceptionFeatures");
         else
@@ -112,6 +120,9 @@ public static class AuthorLexicalEntryIntentParser
         var inflectionClass = Optional(msa, "inflectionClass");
         var exceptionFeatures = msa.TryGetProperty("exceptionFeatures", out _)
             ? NonEmptyIds(msa, "exceptionFeatures") : null;
+        var inflFeats = msa.TryGetProperty("inflFeats", out _) ? ParseInflFeats(msa, constructName) : null;
+        if (inflFeats is not null && kind != LexicalEntryMsaKind.Inflectional)
+            throw new ContractParseException($"'{constructName}': only an inflectional msa takes 'inflFeats'.");
         if (exceptionFeatures is not null && kind != LexicalEntryMsaKind.Stem)
             throw new ContractParseException($"'{constructName}': only a stem msa takes 'exceptionFeatures'.");
         if (toCategory is not null && kind != LexicalEntryMsaKind.Derivational)
@@ -123,7 +134,22 @@ public static class AuthorLexicalEntryIntentParser
         if (inflectionClass is not null && kind != LexicalEntryMsaKind.Stem)
             throw new ContractParseException($"'{constructName}': only a stem msa takes 'inflectionClass'.");
         return new LexicalEntryMsa(kind, SoundSystemIntentParsing.Id(msa, "category"), toCategory, slots, inflectionClass,
-            exceptionFeatures);
+            exceptionFeatures, inflFeats);
+    }
+
+    private static InflectionFeatureChoice[] ParseInflFeats(JsonElement msa, string constructName)
+    {
+        if (msa.GetProperty("inflFeats").ValueKind != JsonValueKind.Array)
+            throw new ContractParseException($"'{constructName}': 'inflFeats' must be an array of feature and value pairs.");
+        var choices = msa.GetProperty("inflFeats").EnumerateArray().Select(choice =>
+        {
+            SoundSystemIntentParsing.Object(choice, constructName + ".msa.inflFeats", "feature", "value");
+            return new InflectionFeatureChoice(SoundSystemIntentParsing.Id(choice, "feature"),
+                SoundSystemIntentParsing.Id(choice, "value"));
+        }).ToArray();
+        if (choices.Length == 0)
+            throw new ContractParseException($"'{constructName}': 'inflFeats' must name at least one feature when present.");
+        return choices;
     }
 
     /// <summary>Reads an optional unordered identity list; present means nonempty and free of repeats.</summary>
@@ -214,6 +240,8 @@ public static class AuthorLexicalEntryComposer
                 ToCategory = intent.Msa.ToCategory is { } to ? LexicalFormAuthoring.Normalize(to) : null,
                 InflectionClass = intent.Msa.InflectionClass is { } cls ? LexicalFormAuthoring.Normalize(cls) : null,
                 Slots = LexicalFormAuthoring.Normalize(intent.Msa.Slots),
+                InflFeats = intent.Msa.InflFeats?.Select(choice => new InflectionFeatureChoice(
+                    LexicalFormAuthoring.Normalize(choice.Feature), LexicalFormAuthoring.Normalize(choice.Value))).ToArray(),
             },
         };
         if (withMsa) RequireMsaShape(intent.Msa, ConstructName);
@@ -267,6 +295,22 @@ public static class AuthorLexicalEntryComposer
             var afterMsa = new[] { new OperationDependency(createMsa) };
             foreach (var (kind, after) in MsaFieldWrites(msa, slots))
                 Add(kind, msaId, after, dependsOn: afterMsa);
+            if (msa.InflFeats is { Count: > 0 } choices)
+            {
+                var structure = Mint();
+                var createStructure = Add(MoInflAffMsaInflFeatsOperationKinds.CreateInflFeats, msaId, new { },
+                    entityId: structure, dependsOn: afterMsa);
+                foreach (var choice in choices.OrderBy(item => item.Feature.Value, StringComparer.Ordinal))
+                {
+                    var spec = Mint();
+                    var createSpec = Add(FsFeatStrucFeatureSpecsOperationKinds.CreateFeatureSpecs, structure, new { },
+                        entityId: spec, dependsOn: [new OperationDependency(createStructure)]);
+                    Add(FsFeatureSpecificationFeatureOperationKinds.SetFeature, spec, new { @ref = choice.Feature.Value },
+                        dependsOn: [new OperationDependency(createSpec)]);
+                    Add(FsClosedValueValueOperationKinds.SetValue, spec, new { @ref = choice.Value.Value },
+                        dependsOn: [new OperationDependency(createSpec)]);
+                }
+            }
         }
 
         if (!withSense) return operations;
@@ -319,6 +363,18 @@ public static class AuthorLexicalEntryComposer
             if (!LexicalFormAuthoring.InCategoryOrAncestor(LexicalFormAuthoring.OwningCategory(inflectionClass), category))
                 throw new InvalidOperationException(
                     $"'{construct}': inflection class '{classId.Value}' does not belong to the category.");
+        }
+        if (msa.InflFeats is { } inflFeats)
+        {
+            var seen = new HashSet<Guid>();
+            foreach (var choice in inflFeats)
+            {
+                var feature = InflectionReferences.Feature(cache, choice.Feature, construct);
+                InflectionReferences.Value(cache, feature, choice.Value, construct);
+                if (!seen.Add(feature.Guid))
+                    throw new InvalidOperationException(
+                        $"'{construct}': 'inflFeats' names feature '{choice.Feature.Value}' more than once.");
+            }
         }
         if (msa.ExceptionFeatures is { } features)
         {
@@ -379,6 +435,8 @@ public static class AuthorLexicalEntryComposer
             throw new InvalidOperationException($"'{construct}': only a stem msa takes 'inflectionClass'.");
         if (msa.ExceptionFeatures is not null && msa.Kind != LexicalEntryMsaKind.Stem)
             throw new InvalidOperationException($"'{construct}': only a stem msa takes 'exceptionFeatures'.");
+        if (msa.InflFeats is not null && msa.Kind != LexicalEntryMsaKind.Inflectional)
+            throw new InvalidOperationException($"'{construct}': only an inflectional msa takes 'inflFeats'.");
     }
 
     internal static string MsaClass(LexicalEntryMsaKind kind) => kind switch

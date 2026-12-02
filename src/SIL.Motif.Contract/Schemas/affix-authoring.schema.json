@@ -105,6 +105,26 @@
           "items": {
             "$ref": "#/$defs/CanonicalId"
           }
+        },
+        "inflFeats": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "feature": {
+                "$ref": "#/$defs/CanonicalId"
+              },
+              "value": {
+                "$ref": "#/$defs/CanonicalId"
+              }
+            },
+            "required": [
+              "feature",
+              "value"
+            ]
+          }
         }
       },
       "required": [
@@ -143,8 +163,17 @@
           },
           "else": {
             "not": {
-              "required": [
-                "slots"
+              "anyOf": [
+                {
+                  "required": [
+                    "slots"
+                  ]
+                },
+                {
+                  "required": [
+                    "inflFeats"
+                  ]
+                }
               ]
             }
           }
@@ -263,6 +292,9 @@
         },
         "placement": {
           "$ref": "#/$defs/Placement"
+        },
+        "stemName": {
+          "$ref": "#/$defs/CanonicalId"
         }
       },
       "required": [
