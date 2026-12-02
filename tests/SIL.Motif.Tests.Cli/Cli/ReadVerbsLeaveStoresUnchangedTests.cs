@@ -17,12 +17,17 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Cli;
 
-/// <summary>Every Read-class verb that takes <c>--project</c> leaves the project store and the machine store as it found them.</summary>
+/// <summary>
+/// Every Read-class verb that takes <c>--project</c> leaves both stores unchanged.
+/// The MustRun verbs run to exit 0, so a successful run writes nothing.
+/// The rest mostly refuse on this fixture, so for them equal digests prove only that a refusal writes nothing.
+/// Nothing here forces a Read verb to open its store with ReadExisting.
+/// </summary>
 public sealed class ReadVerbsLeaveStoresUnchangedTests : IDisposable
 {
     private static readonly string[] ProjectParameters = ["FwDataPath", "ProjectPath"];
 
-    // Verbs the fixture drives to success, so the digest compares a verb that ran, not one that refused.
+    // Verbs asserted to run to exit 0 on this fixture.
     private static readonly HashSet<string> MustRun =
     [
         "report", "config show", "corpora", "texts list", "evidence list", "list requests",
@@ -71,7 +76,7 @@ public sealed class ReadVerbsLeaveStoresUnchangedTests : IDisposable
 
     [Theory]
     [MemberData(nameof(ReadVerbsThatTakeAProject))]
-    public async Task ARepeatedReadVerbLeavesBothStoresUnchanged(string verb)
+    public async Task ReadVerbRunsToExit0OrRefusesAndLeavesBothStoresUnchanged(string verb)
     {
         var arguments = verb.Split(' ').Concat(["--project", _project]).ToList();
         if (verb == "report") arguments.AddRange(["--assessment", _assessmentId, "--kind", "coverage"]);
