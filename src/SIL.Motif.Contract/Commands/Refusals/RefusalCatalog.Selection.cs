@@ -24,6 +24,8 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.SelectionRevisionConflict, FailureReason.Refused),
         Spec(RefusalCodes.SelectionRegressionWordState, FailureReason.Refused),
         Spec(RefusalCodes.SelectionRegressionWordNotFound, FailureReason.NotFound),
+        Spec(RefusalCodes.SelectionRegressionOverLimit, FailureReason.Refused,
+            NextStep.Repeat(("raise_limit", NextArg.Fact("needed")))),
     ];
 
     private static IEnumerable<string> WindowCodesSelection() =>

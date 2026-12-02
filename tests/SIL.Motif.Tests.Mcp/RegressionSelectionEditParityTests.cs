@@ -228,4 +228,48 @@ public sealed class RegressionSelectionEditParityTests : IDisposable
         var without = await Cli(_cliProject, "show");
         Assert.Null(without["history"]);
     }
+
+    private async Task<JsonNode> CliPlain(string project, params string[] arguments)
+    {
+        var result = await CliProcess.RunAsync(Path.Combine(_root, "worker"), null, false,
+            ["selection", "regression", .. arguments, "--project", project, "--autonomous", "--by", "swh", "--json"]);
+        var text = result.Output.Length > 0 ? result.Output : result.Error;
+        Assert.True(text.Length > 0, result.FailureDetails);
+        return JsonNode.Parse(text)!;
+    }
+
+    private async Task<ToolOutcome> McpOutcome(string tool, JsonObject arguments)
+    {
+        var found = AgentTools.All.Single(t => t.Name == tool);
+        var context = new ServerContext(_mcpProject, "1.0", new NoRunnerLauncher(new JobRunnerLaunchOptions(_root, null)),
+            new ActivityLog(), ToolProfile.Builtin, TextWriter.Null);
+        arguments["by"] = "swh";
+        return await found.Run(context, new ToolArgs(arguments, found.ArgumentNames), CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task TheWordLimitIsShownSetAndEnforcedIdenticallyOverTheCliAndMcp()
+    {
+        var cliSet = await CliPlain(_cliProject, "limit", "--set", "2", "--reason", "small");
+        var mcpSet = await McpOutcome("motif_selection_regression_limit", new JsonObject { ["set"] = 2, ["reason"] = "small" });
+        Assert.Null(mcpSet.Refusal);
+        Assert.True(JsonNode.DeepEquals(WithoutTimes(cliSet), WithoutTimes(mcpSet.Value!["result"] ?? mcpSet.Value!)), cliSet.ToJsonString());
+        Assert.Equal(2, cliSet["limit"]!.GetValue<int>());
+
+        await CliPlain(_cliProject, "add", "a", "b", "--reason", "kept");
+        await McpOutcome("motif_selection_regression_add", new JsonObject { ["words"] = new JsonArray("a", "b"), ["reason"] = "kept" });
+
+        var cliOver = await CliPlain(_cliProject, "add", "c", "--reason", "more");
+        var mcpOver = await McpOutcome("motif_selection_regression_add", new JsonObject { ["words"] = new JsonArray("c"), ["reason"] = "more" });
+        Assert.Equal("selection.regression-over-limit", mcpOver.Refusal!.Code);
+        Assert.Contains("selection.regression-over-limit", cliOver.ToJsonString(), StringComparison.Ordinal);
+        Assert.Contains(mcpOver.Refusal.Message[..60], cliOver.ToJsonString(), StringComparison.Ordinal);
+
+        var cliSetAside = await CliPlain(_cliProject, "add", "c", "--reason", "more", "--set-aside", "a");
+        var mcpSetAside = await McpOutcome("motif_selection_regression_add",
+            new JsonObject { ["words"] = new JsonArray("c"), ["reason"] = "more", ["set_aside"] = new JsonArray("a") });
+        Assert.Null(mcpSetAside.Refusal);
+        Assert.True(JsonNode.DeepEquals(WithoutTimes(cliSetAside), WithoutTimes(mcpSetAside.Value!["result"] ?? mcpSetAside.Value!)), cliSetAside.ToJsonString());
+        Assert.Equal("a", cliSetAside["setAside"]![0]!.GetValue<string>());
+    }
 }

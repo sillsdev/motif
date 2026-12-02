@@ -32,4 +32,6 @@ public static partial class RefusalCodes
     public const string SelectionRegressionWordState = "selection.regression-word-state";
     /// <summary>A Regression Selection edit named a word the Selection does not hold.</summary>
     public const string SelectionRegressionWordNotFound = "selection.regression-word-not-found";
+    /// <summary>An add or restore would take the Regression Selection's Active words past the project's word limit, and neither raises the limit nor names words to set aside.</summary>
+    public const string SelectionRegressionOverLimit = "selection.regression-over-limit";
 }

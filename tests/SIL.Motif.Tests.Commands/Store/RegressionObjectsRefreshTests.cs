@@ -166,4 +166,16 @@ public sealed class RegressionObjectsRefreshTests : IDisposable
         Measure("ParseTime", Word("kitabu", "analysed", Analysis("cat-n", "m1")));
         Assert.DoesNotContain(Stored("kitabu").GrammarObjects, item => RegressionGrammarObjects.UnavailableKinds.Any(kind => item.StartsWith(kind + ":", StringComparison.Ordinal)));
     }
+
+    [Fact]
+    public void TheMeasuredCostIsTheMeanOfEachActiveWordsLatestTimedMeasurement()
+    {
+        Assert.Equal(new RegressionMeasuredCost(3, 0, null), _regression.MeasuredCost());
+
+        Measure("ParseTime", new AssessedWord("kitabu", "analysed", [Analysis("cat-n", "m1")], 200), new AssessedWord("vitabu", "analysed", [Analysis("cat-n", "m1")], 400));
+        Measure("ParseTime", new AssessedWord("kitabu", "analysed", [Analysis("cat-n", "m1")], 100));
+        Measure("ParseTime", new AssessedWord("stranger", "analysed", [Analysis("cat-n", "m1")], 9000), new AssessedWord("nope", "no-analysis", [], null));
+
+        Assert.Equal(new RegressionMeasuredCost(3, 2, 250.0), _regression.MeasuredCost());
+    }
 }

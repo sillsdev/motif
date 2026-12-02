@@ -17,7 +17,7 @@ public static class MotifSchema
     public const int ApplicationId = 0x4D4F5446;
 
     /// <summary>The schema generation this assembly creates and requires.</summary>
-    public const int CurrentSchema = 84;
+    public const int CurrentSchema = 85;
 
     /// <summary>The worker version an open at the given schema ceiling requires.</summary>
     internal static Version MinimumWorkerVersion(int schema) => schema is >= 1 and <= CurrentSchema
@@ -152,7 +152,7 @@ public static class MotifSchema
             "ParsedAnalyses", "AssessmentPins", "Proposals", "ProposalRevisions",
             "ProposalRationaleRevisions", "ProposalComments", "ProposalPictures",
             "Receipts", "Reports", "Jobs", "Baselines", "RetainedInvocations",
-            "RetainedInvocationMembers", "NamedSelections", "RegressionWords", "RegressionEdits", "DefaultSelection", "ParsimonySelection", "AssessmentObjectTimings",
+            "RetainedInvocationMembers", "NamedSelections", "RegressionWords", "RegressionEdits", "RegressionLimitEdits", "DefaultSelection", "ParsimonySelection", "AssessmentObjectTimings",
             "BaselineSummaries", "BaselineTextWords", "BaselineTextWordforms", "BaselineTextReadIndex", "ProgressState", "ProgressTexts", "GrammarChecks", "PendingChangeFits", "ReviewMarks",
             "ReadOccurrences", "ParserRefusals", "ParsimonyBundles", "ParsimonyBundleReferences",
             "ParsimonyFrozenViews", "ParsimonyReaderLeases", "ParsimonyBuildClaims", "CurrentParsimonyBundles",
@@ -335,7 +335,7 @@ public static class MotifSchema
             "AssessedWords" => "AUTOINCREMENT",
             "RetainedInvocationMembers" => "UNIQUE (AssessmentId)",
             "ReadOccurrences" => "CHECK (WordIndex >= 0)",
-            "ProposalRationaleRevisions" or "ProposalComments" or "ProposalPictures" or "WordTypeDispositions" or "CorpusScreenSummaries" or "RegressionEdits" => "AUTOINCREMENT",
+            "ProposalRationaleRevisions" or "ProposalComments" or "ProposalPictures" or "WordTypeDispositions" or "CorpusScreenSummaries" or "RegressionEdits" or "RegressionLimitEdits" => "AUTOINCREMENT",
             _ => null
         };
         using var command = connection.CreateCommand();
@@ -701,6 +701,9 @@ public static class MotifSchema
         "RegressionEdits" =>
         [C("EditId", "INTEGER", false, 1), C("Utc", "TEXT", true), C("EditedBy", "TEXT", true), C("Kind", "TEXT", true),
             C("Operation", "TEXT", true), C("Word", "TEXT", true), C("Reason", "TEXT")],
+        "RegressionLimitEdits" =>
+        [C("EditId", "INTEGER", false, 1), C("Utc", "TEXT", true), C("EditedBy", "TEXT", true), C("Kind", "TEXT", true),
+            C("OldLimit", "INTEGER", true), C("NewLimit", "INTEGER", true), C("Reason", "TEXT")],
         "DefaultSelection" or "ParsimonySelection" => [C("Id", "INTEGER", false, 1), C("SelectionName", "TEXT", true)],
         "ParserRefusals" => [C("BaselineToken", "TEXT", false, 1), C("RefusalJson", "TEXT", true)],
         "GrammarChecks" =>
@@ -1319,6 +1322,16 @@ public static class MotifSchema
             Kind TEXT NOT NULL CHECK (Kind IN ('person', 'lane')),
             Operation TEXT NOT NULL CHECK (Operation IN ('add', 'set-aside', 'restore', 'remove')),
             Word TEXT NOT NULL CHECK (length(Word) > 0),
+            Reason TEXT NULL
+        );
+
+        CREATE TABLE RegressionLimitEdits (
+            EditId INTEGER PRIMARY KEY AUTOINCREMENT,
+            Utc TEXT NOT NULL,
+            EditedBy TEXT NOT NULL,
+            Kind TEXT NOT NULL CHECK (Kind IN ('person', 'lane')),
+            OldLimit INTEGER NOT NULL CHECK (OldLimit > 0),
+            NewLimit INTEGER NOT NULL CHECK (NewLimit > 0),
             Reason TEXT NULL
         );
 

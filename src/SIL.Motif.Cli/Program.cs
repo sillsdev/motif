@@ -3397,15 +3397,44 @@ try
         }
 
         case "selection":
+            if (positionals is ["regression", "limit"])
+            {
+                if (!flags.TryGetValue("project", out var limitProject) || limitProject == "true" ||
+                    flags.Keys.Any(flag => flag is not ("project" or "set" or "reason" or "by" or "json" or "autonomous")) ||
+                    flags.GetValueOrDefault("by") == "true" || flags.GetValueOrDefault("reason") == "true")
+                    return Usage(UsageLineFor("selection regression limit"), asJson);
+                int? limitSet = null;
+                if (flags.TryGetValue("set", out var limitText))
+                {
+                    if (!int.TryParse(limitText, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var parsedLimit))
+                        return Usage(UsageLineFor("selection regression limit"), asJson);
+                    limitSet = parsedLimit;
+                }
+                var (limitCaller, limitBy) = RegressionSelectionCommands.Identify(name => environment.GetValueOrDefault(name),
+                    commandPolicy.AutonomousEnabled, flags.GetValueOrDefault("by"));
+                result = RenderCommand(RegressionSelectionCommands.Limit(
+                    new RegressionLimitRequest(limitProject, limitSet, flags.GetValueOrDefault("reason"), limitBy), limitCaller));
+                break;
+            }
             if (positionals is ["regression", "add" or "set-aside" or "restore" or "remove", ..])
             {
                 var regressionVerb = positionals[1];
                 var needsReason = regressionVerb != "restore";
                 var regressionUsage = UsageLineFor("selection regression " + regressionVerb);
                 if (positionals.Count < 3 || !flags.TryGetValue("project", out var editProject) || editProject == "true" ||
-                    flags.Keys.Any(flag => flag is not ("project" or "reason" or "by" or "json" or "autonomous")) ||
-                    !needsReason && flags.ContainsKey("reason") || flags.GetValueOrDefault("by") == "true")
+                    flags.Keys.Any(flag => flag is not ("project" or "reason" or "by" or "json" or "autonomous" or "raise-limit" or "set-aside")) ||
+                    !needsReason && flags.ContainsKey("reason") || flags.GetValueOrDefault("by") == "true" ||
+                    regressionVerb is not ("add" or "restore") && (flags.ContainsKey("raise-limit") || flags.ContainsKey("set-aside")) ||
+                    flags.GetValueOrDefault("set-aside") == "true")
                     return Usage(regressionUsage, asJson);
+                int? editRaise = null;
+                if (flags.TryGetValue("raise-limit", out var raiseText))
+                {
+                    if (!int.TryParse(raiseText, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var parsedRaise))
+                        return Usage(regressionUsage, asJson);
+                    editRaise = parsedRaise;
+                }
+                var editSetAside = flags.GetValueOrDefault("set-aside")?.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
                 var editWords = positionals.Skip(2).ToArray();
                 var editReason = flags.GetValueOrDefault("reason") is { } given && given != "true" ? given : "";
                 var (editCaller, editBy) = RegressionSelectionCommands.Identify(name => environment.GetValueOrDefault(name),
@@ -3413,11 +3442,11 @@ try
                 result = regressionVerb switch
                 {
                     "add" => RenderCommand(RegressionSelectionCommands.Add(
-                        new AddRegressionWordsRequest(editProject, editWords, editReason, editBy), editCaller)),
+                        new AddRegressionWordsRequest(editProject, editWords, editReason, editBy, editRaise, editSetAside), editCaller)),
                     "set-aside" => RenderCommand(RegressionSelectionCommands.SetAside(
                         new SetAsideRegressionWordsRequest(editProject, editWords, editReason, editBy), editCaller)),
                     "restore" => RenderCommand(RegressionSelectionCommands.Restore(
-                        new RestoreRegressionWordsRequest(editProject, editWords, editBy), editCaller)),
+                        new RestoreRegressionWordsRequest(editProject, editWords, editBy, editRaise, editSetAside), editCaller)),
                     _ => RenderCommand(RegressionSelectionCommands.Remove(
                         new RemoveRegressionWordsRequest(editProject, editWords, editReason, editBy), editCaller)),
                 };

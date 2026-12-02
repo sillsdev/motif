@@ -452,16 +452,19 @@ public static class CliVerbCatalog
             new[] { "selection regression show --project <fwdata> [--state active|dormant] [--history [<word>]] [--objects] [--json]" }),
         new CliVerbDescriptor(
             "Project", "selection", "selection regression add",
-            new[] { "selection regression add <word>... --project <fwdata> --reason <why> [--by <name>] [--json]" }),
+            new[] { "selection regression add <word>... --project <fwdata> --reason <why> [--raise-limit <n>] [--set-aside <word>,<word>...] [--by <name>] [--json]" }),
         new CliVerbDescriptor(
             "Project", "selection", "selection regression set-aside",
             new[] { "selection regression set-aside <word>... --project <fwdata> --reason <why> [--by <name>] [--json]" }),
         new CliVerbDescriptor(
             "Project", "selection", "selection regression restore",
-            new[] { "selection regression restore <word>... --project <fwdata> [--by <name>] [--json]" }),
+            new[] { "selection regression restore <word>... --project <fwdata> [--raise-limit <n>] [--set-aside <word>,<word>...] [--by <name>] [--json]" }),
         new CliVerbDescriptor(
             "Project", "selection", "selection regression remove",
             new[] { "selection regression remove <word>... --project <fwdata> --reason <why> [--by <name>] [--json]" }),
+        new CliVerbDescriptor(
+            "Project", "selection", "selection regression limit",
+            new[] { "selection regression limit --project <fwdata> [--set <n> --reason <why>] [--by <name>] [--json]" }),
         new CliVerbDescriptor(
             "Project", "selection", "selection set-default",
             new[]
