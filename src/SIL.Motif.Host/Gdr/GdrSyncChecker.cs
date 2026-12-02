@@ -82,6 +82,13 @@ public static class GdrSyncChecker
         return sources;
     }
 
+    /// <summary>The Frame the Guide holds, read from text only; null when the Guide has no Frame part.</summary>
+    public static GuideFrame? ReadFrame(LcmCache cache)
+    {
+        ArgumentNullException.ThrowIfNull(cache);
+        return GdrReader.FrameParagraphs(cache) is { } paragraphs ? GuideFrame.Parse(paragraphs) : null;
+    }
+
     /// <summary>
     /// The <c>motif-claim</c> blocks of every section, in Guide order, each with the block parser's problems and the words its record lists
     /// under Examples and Exceptions. It reads text only: nothing is run.

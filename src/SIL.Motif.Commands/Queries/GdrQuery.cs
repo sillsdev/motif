@@ -77,6 +77,12 @@ public static class GdrQuery
                 var ledger = new HypothesisRepository(database).PassedGdrLinks()
                     .Select(link => new GdrLedgerLink(link.HypothesisId, link.GdrId, link.GdrSection)).ToArray();
                 var checkedResponse = GdrSyncChecker.Check(reader.Cache, new GdrExampleEvidenceRepository(database), ledger);
+                var frame = GuideFrameCheck.Check(reader.Cache);
+                checkedResponse = checkedResponse with
+                {
+                    Findings = [.. checkedResponse.Findings, .. frame.Findings],
+                    Coverage = [.. checkedResponse.Coverage, .. frame.Coverage],
+                };
                 sources = GdrSyncChecker.ReadQueryBlocks(reader.Cache);
                 savedTables = GdrSavedTableReader.Read(reader.Cache);
                 if (request.Claims) claimSources = GdrSyncChecker.ReadClaimBlocks(reader.Cache);
@@ -106,7 +112,7 @@ public static class GdrQuery
         (IReadOnlyList<GdrClaimRun> Runs, IReadOnlyList<GdrSyncFinding> Findings)? claims = claimSources is null ? null : GuideClaimCheck.Check(claimSources, request.ProjectPath, request.RunBlocks,
             TimeSpan.FromSeconds(Math.Max(1, request.BlockTimeoutSeconds)), parserPath, request.Approved, request.BuildIndex);
         var findings = response.Findings.Concat(blocks.Findings).Concat(advice).Concat(claims?.Findings ?? (IReadOnlyList<GdrSyncFinding>)[]).ToArray();
-        return CommandOutcome<GdrCheckResponse>.Success(response with { Findings = findings, InSync = findings.Length == 0, QueryBlocks = blocks.Runs, Claims = claims?.Runs });
+        return CommandOutcome<GdrCheckResponse>.Success(response with { Findings = findings, InSync = findings.All(finding => finding.Code == GdrSyncCodes.FrameMissing), QueryBlocks = blocks.Runs, Claims = claims?.Runs });
     }
 
     /// <summary>

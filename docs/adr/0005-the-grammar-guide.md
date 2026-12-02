@@ -32,6 +32,16 @@ operation kinds and no Markdown profile beyond the two fenced block kinds under 
 [ADR 0006](0006-rich-text-is-fieldworks-markdown-in-the-shared-textediting-field.md) carry the edits. Tables
 use **Table Header**, **Table Row** and **Table Cell Separator**.
 
+#### The Frame
+
+The first part of a Guide is the **Frame**, a part titled `Frame` that the linguist writes before any rule section. It lists the
+names the grammar may use, one bullet each, as `- <name> (<kind>)`: a `word class` (a part of speech), a `slot` (an affix
+slot, in template order), a `class` (an inflection class), a `phoneme`, or a `gloss` (the abbreviation of a closed inflection feature's value, which is what
+FieldWorks shows as a morpheme's gloss; FieldWorks has no separate closed gloss list). A paragraph that does not end in one
+of those kinds in brackets is prose. `guide check` compares the bullets with the grammar's own objects and reports objects the Frame
+does not name (`guide.frame-object-unnamed`), Frame entries that name no object (`guide.frame-entry-no-object`), and a Guide with no Frame
+(`guide.frame-missing`, advisory: it does not make the check out of sync). Existing sections are not changed.
+
 #### Grouping commands
 
 **Grouping commands** holds queries that gather the corpus evidence behind the section's claims, such as the words

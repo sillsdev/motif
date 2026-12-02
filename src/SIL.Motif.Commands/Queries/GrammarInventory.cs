@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using SIL.LCModel;
+using SIL.Motif.Contract.Gdr;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Gdr;
@@ -137,6 +138,44 @@ internal sealed class GrammarInventory
             [WholeWordKind] = wholeWordRows,
         };
         return new GrammarInventory(counts, kinds);
+    }
+
+    /// <summary>
+    /// The names the Frame has to cover: word classes, affix slots, inflection classes, phonemes, and the abbreviations of the
+    /// closed inflection features' values, which FieldWorks shows as the glosses of inflectional morphemes. Each is a
+    /// (kind, name) from <see cref="GuideFrame.Kinds"/>, once, in a stable order.
+    /// </summary>
+    internal static IReadOnlyList<GuideFrameObject> FrameObjects(LcmCache cache)
+    {
+        ArgumentNullException.ThrowIfNull(cache);
+        var categories = Categories(cache.LangProject.PartsOfSpeechOA?.PossibilitiesOS ?? Enumerable.Empty<ICmPossibility>()).ToArray();
+        var featureSystem = cache.LangProject.MsFeatureSystemOA;
+        var entries = new List<GuideFrameObject>();
+        entries.AddRange(categories.Select(item => Entry("word class", Name(cache, item.Name, ""))));
+        entries.AddRange(categories.SelectMany(item => item.AffixSlotsOC).Select(item => Entry("slot", Name(cache, item.Name, ""))));
+        entries.AddRange(categories.SelectMany(item => item.InflectionClassesOC.SelectMany(Classes))
+            .Select(item => Entry("class", Name(cache, item.Name, ""))));
+        entries.AddRange((cache.LangProject.PhonologicalDataOA?.PhonemeSetsOS ?? Enumerable.Empty<IPhPhonemeSet>())
+            .SelectMany(set => set.PhonemesOC).Select(item => Phoneme(cache, item)));
+        entries.AddRange((featureSystem?.FeaturesOC ?? Enumerable.Empty<IFsFeatDefn>()).OfType<IFsClosedFeature>()
+            .SelectMany(feature => feature.ValuesOC).Select(item => Entry("gloss", Name(cache, item.Abbreviation, ""))));
+        return entries.Where(item => item.Name.Length > 0).GroupBy(item => (item.Kind, item.Name)).Select(group => group.First())
+            .OrderBy(item => GuideFrame.Kinds.ToList().IndexOf(item.Kind)).ThenBy(item => item.Name, StringComparer.Ordinal).ToArray();
+    }
+
+    private static GuideFrameObject Entry(string kind, string name) => new(kind, Composed(name));
+
+    private static string Composed(string name) => name.Trim().Normalize(System.Text.NormalizationForm.FormC);
+
+    // A phoneme is shown by its first code in FieldWorks, and its Name may describe it; the Frame may use either.
+    private static GuideFrameObject Phoneme(LcmCache cache, IPhPhoneme phoneme)
+    {
+        var spellings = phoneme.CodesOS.SelectMany(code => code.Representation.AvailableWritingSystemIds
+                .Select(ws => code.Representation.get_String(ws)?.Text)).OfType<string>().Select(Composed)
+            .Where(text => text.Length > 0).ToArray();
+        var name = Composed(Name(cache, phoneme.Name, ""));
+        var shown = name.Length > 0 ? name : spellings.FirstOrDefault() ?? "";
+        return new GuideFrameObject("phoneme", shown, [.. spellings.Where(text => text != shown).Distinct()]);
     }
 
     // The first morpheme or allomorph and the ones it may not meet.
