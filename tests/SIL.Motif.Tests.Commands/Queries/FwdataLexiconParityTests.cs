@@ -1,5 +1,6 @@
 using System.Text;
 using SIL.LCModel;
+using SIL.LCModel.Core.KernelInterfaces;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.DomainServices;
 using SIL.LCModel.Infrastructure;
@@ -132,6 +133,23 @@ public sealed class FwdataLexiconParityTests(PristineProjectFixture pristine)
             top.SensesOS.Add(sub);
             sub.MorphoSyntaxAnalysisRA = nestedMsa;
             sub.Gloss.set_String(anal, TsStringUtils.MakeString("inner", anal));
+            // A category with a subcategory, a stem under each, and a category with no abbreviation.
+            IPartOfSpeech Category(string name, string? abbreviation)
+            {
+                var category = services.GetInstance<IPartOfSpeechFactory>().Create();
+                cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.Add(category);
+                category.Name.set_String(anal, name);
+                if (abbreviation is not null) category.Abbreviation.set_String(anal, abbreviation);
+                return category;
+            }
+            var verb = Category("Verb", "v");
+            var transitive = services.GetInstance<IPartOfSpeechFactory>().Create();
+            verb.SubPossibilitiesOS.Add(transitive);
+            transitive.Name.set_String(anal, "Transitive \u00e9");
+            transitive.Abbreviation.set_String(anal, "vt");
+            stemMsa.PartOfSpeechRA = transitive;
+            citedMsa.PartOfSpeechRA = verb;
+            nestedMsa.PartOfSpeechRA = Category("Noun", null);
             var unused = Entry("ba", MoMorphTypeTags.kguidMorphStem, false);
             unused.MorphoSyntaxAnalysesOC.Add(services.GetInstance<IMoStemMsaFactory>().Create());
             unused.MorphoSyntaxAnalysesOC.Add(services.GetInstance<IMoStemMsaFactory>().Create());
@@ -146,6 +164,16 @@ public sealed class FwdataLexiconParityTests(PristineProjectFixture pristine)
 
     [Fact]
     public void ASyntheticProjectReadsAsLibLcmReadsIt() => AssertParity(Synthetic());
+
+    [Fact]
+    public void AStemTakesItsCategoryAndEveryCategoryAboveItAndABareStemTakesNone()
+    {
+        var lexicon = FwdataLexicon.Read(Synthetic(), withForms: false);
+        var stems = lexicon.Analyses.Where(row => row.Kind == MorphKinds.Stem && row.RootClasses is not null).Select(row => string.Join("|", row.RootClasses!)).Order(StringComparer.Ordinal).ToList();
+        Assert.Equal(["Noun", "Transitive e\u0301|vt|Verb|v", "Verb|v"], stems.Where(stem => !stem.StartsWith("Seeded", StringComparison.Ordinal)).Distinct());
+        Assert.Contains(lexicon.Analyses, row => row.Kind == MorphKinds.Stem && row.RootClasses is null);
+        Assert.Contains(lexicon.Categories, category => category.Name == "Noun" && category.Abbreviation is null);
+    }
 
     [Fact]
     public void EveryAllomorphOfTheFileIsReadWithoutTheForms()
@@ -279,7 +307,27 @@ public sealed class FwdataLexiconParityTests(PristineProjectFixture pristine)
         from msa in entry.MorphoSyntaxAnalysesOC
         let sense = entry.SensesOS.FirstOrDefault(candidate => candidate.MorphoSyntaxAnalysisRA == msa) ?? entry.SensesOS.FirstOrDefault()
         let gloss = sense?.Gloss?.BestAnalysisAlternative?.Text
-        select (msa.Guid.ToString("D"), entry.Guid.ToString("D"), MorphCatalog.KindOf(msa.ClassName), string.IsNullOrWhiteSpace(gloss) || gloss == "***" ? null : gloss));
+        select (msa.Guid.ToString("D"), entry.Guid.ToString("D"), MorphCatalog.KindOf(msa.ClassName), string.IsNullOrWhiteSpace(gloss) || gloss == "***" ? null : gloss))
+        .WithCategories(
+            from msa in cache.ServiceLocator.GetInstance<IMoStemMsaRepository>().AllInstances()
+            let classes = RootClassesOf(msa.PartOfSpeechRA)
+            where classes.Count > 0
+            select (msa.Guid.ToString("D"), (IReadOnlyList<string>)classes),
+            from category in cache.ServiceLocator.GetInstance<IPartOfSpeechRepository>().AllInstances()
+            select new LexiconCategory(Text(category.Name.BestAnalysisAlternative), Text(category.Abbreviation.BestAnalysisAlternative)));
+
+    private static string? Text(ITsString text) => string.IsNullOrWhiteSpace(text?.Text) || text.Text == "***" ? null : text.Text;
+
+    private static List<string> RootClassesOf(IPartOfSpeech? category)
+    {
+        var names = new List<string>();
+        for (ICmObject? at = category; at is IPartOfSpeech pos; at = pos.Owner)
+        {
+            if (Text(pos.Name.BestAnalysisAlternative) is { } name) names.Add(name);
+            if (Text(pos.Abbreviation.BestAnalysisAlternative) is { } abbreviation) names.Add(abbreviation);
+        }
+        return names;
+    }
 
     private static void AssertParity(string path)
     {
@@ -289,6 +337,7 @@ public sealed class FwdataLexiconParityTests(PristineProjectFixture pristine)
         var entries = read.Cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances().ToList();
         Assert.Equal(oracle.Analyses, streamed.Analyses);
         Assert.True(streamed.Analyses > 0);
+        Assert.Equal(oracle.CategoryNames().Order(StringComparer.Ordinal), streamed.CategoryNames().Order(StringComparer.Ordinal));
         var specs = new List<string>();
         foreach (var entry in entries)
         {
@@ -297,6 +346,7 @@ public sealed class FwdataLexiconParityTests(PristineProjectFixture pristine)
             foreach (var msa in entry.MorphoSyntaxAnalysesOC)
             {
                 Assert.Equal(oracle.Of(msa.Guid.ToString("D")), streamed.Of(msa.Guid.ToString("D")));
+                Assert.Equal(oracle.RootClassesOf(msa.Guid.ToString("D")), streamed.RootClassesOf(msa.Guid.ToString("D")));
                 specs.Add(id + ":" + msa.Guid.ToString("D"));
                 specs.Add(msa.Guid.ToString("D"));
             }

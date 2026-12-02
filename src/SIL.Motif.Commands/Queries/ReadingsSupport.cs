@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Text;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Query.Corpus;
@@ -14,6 +15,8 @@ internal sealed class MorphCatalog
     private readonly HashSet<string> _entries;
 
     private IReadOnlySet<string> _allomorphs = new HashSet<string>();
+    private IReadOnlyDictionary<string, IReadOnlyList<string>> _rootClasses = new Dictionary<string, IReadOnlyList<string>>();
+    private IReadOnlyList<LexiconCategory> _categories = [];
 
     private MorphCatalog(Dictionary<string, (string, string, string?)> byMsa, HashSet<string> entries, LexiconForms? forms = null)
     {
@@ -30,6 +33,62 @@ internal sealed class MorphCatalog
     {
         _allomorphs = new HashSet<string>(ids, StringComparer.OrdinalIgnoreCase);
         return this;
+    }
+
+    /// <summary>The same catalog that also knows which part of speech each stem analysis has and the project's categories; a test supplies them.</summary>
+    internal MorphCatalog WithCategories(IEnumerable<(string Msa, IReadOnlyList<string> Classes)> stems, IEnumerable<LexiconCategory> categories)
+    {
+        _rootClasses = stems.ToDictionary(stem => stem.Msa, stem => stem.Classes, StringComparer.OrdinalIgnoreCase);
+        _categories = [.. categories];
+        return this;
+    }
+
+    /// <summary>
+    /// The names and abbreviations of a stem analysis's part of speech and of every category above it; null for an analysis that is no stem,
+    /// a stem with no category, or an analysis the project lacks.
+    /// </summary>
+    public IReadOnlyList<string>? RootClassesOf(string msa) => _rootClasses.GetValueOrDefault(msa);
+
+    /// <summary>Whether a part of speech of the project has this name or abbreviation, ignoring case.</summary>
+    public bool HasCategory(string name) => CategoryNames().Any(known => string.Equals(known, name.Normalize(NormalizationForm.FormD), StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>At most five names or abbreviations of the project's categories that begin with, contain or are a few edits from <paramref name="name"/>, best first.</summary>
+    public IReadOnlyList<string> NearCategories(string name)
+    {
+        var wanted = name.Normalize(NormalizationForm.FormD).ToLowerInvariant();
+        var allowed = Math.Max(2, wanted.Length / 3);
+        return [.. CategoryNames().Select(known =>
+            {
+                var other = known.ToLowerInvariant();
+                var rank = other.StartsWith(wanted, StringComparison.Ordinal) || wanted.StartsWith(other, StringComparison.Ordinal) ? 0
+                    : other.Contains(wanted, StringComparison.Ordinal) || wanted.Contains(other, StringComparison.Ordinal) ? 1
+                    : Distance(wanted, other) is var distance && distance <= allowed ? 1 + distance : int.MaxValue;
+                return (known, rank);
+            })
+            .Where(pair => pair.rank != int.MaxValue)
+            .OrderBy(pair => pair.rank).ThenBy(pair => pair.known.Length).ThenBy(pair => pair.known, StringComparer.Ordinal)
+            .Select(pair => pair.known).Take(5)];
+    }
+
+    /// <summary>Every category name that is a name or an abbreviation of a category, each once.</summary>
+    public IReadOnlyList<string> CategoryNames() =>
+        [.. _categories.SelectMany(category => new[] { category.Name, category.Abbreviation }).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase)];
+
+    private static int Distance(string a, string b)
+    {
+        var row = Enumerable.Range(0, b.Length + 1).ToArray();
+        for (var i = 1; i <= a.Length; i++)
+        {
+            var diagonal = row[0];
+            row[0] = i;
+            for (var j = 1; j <= b.Length; j++)
+            {
+                var above = row[j];
+                row[j] = Math.Min(Math.Min(row[j] + 1, row[j - 1] + 1), diagonal + (a[i - 1] == b[j - 1] ? 0 : 1));
+                diagonal = above;
+            }
+        }
+        return row[b.Length];
     }
 
     /// <summary>The project's forms, by which <c>root:</c>, <c>pfx:</c> and <c>sfx:</c> items name entries; null unless the load asked for them.</summary>
@@ -70,7 +129,8 @@ internal sealed class MorphCatalog
     {
         var lexicon = FwdataLexicon.Read(path, withForms);
         var catalog = From(lexicon.Analyses.Select(row => (row.Msa, row.Entry, row.Kind, row.Gloss)));
-        return new MorphCatalog(catalog._byMsa, catalog._entries, lexicon.Forms) { _allomorphs = lexicon.Allomorphs };
+        var stems = lexicon.Analyses.Where(row => row.RootClasses is not null).ToDictionary(row => row.Msa, row => row.RootClasses!, StringComparer.OrdinalIgnoreCase);
+        return new MorphCatalog(catalog._byMsa, catalog._entries, lexicon.Forms) { _allomorphs = lexicon.Allomorphs, _rootClasses = stems, _categories = [.. lexicon.Categories] };
     }
 
     internal static string KindOf(string className) => className switch
@@ -182,7 +242,7 @@ internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? cat
         var placed = runs is { Count: > 0 };
         return new ReadingMorph(morph.Form, morph.Msa, placed ? string.Concat(runs!.Select(run => run.Text)) : "",
             placed ? runs![0].Start : -1, placed ? runs![^1].Start + runs[^1].Text.Length : -1, morph.InflType,
-            morph.Entry ?? known?.Entry, known?.Kind, morph.Signature, known?.Gloss);
+            morph.Entry ?? known?.Entry, known?.Kind, morph.Signature, known?.Gloss, catalog?.RootClassesOf(morph.Msa));
     }
 
     /// <summary>What the parse covers, and whether its counts can be trusted.</summary>
@@ -230,6 +290,21 @@ internal static class ReadingsRefusals
         $"{target} names an entry, and PanGloss's batch gives each morph its form and analysis ids but not its entry. An analysis belongs to exactly one entry, so " +
         "pass --project <fwdata> (or a .fwdata as --grammar) to map them, or name the morpheme as msa:<id> or form:<id>." + (failure is null ? "" : " " + failure),
         new Dictionary<string, string>(StringComparer.Ordinal) { ["flag"] = "--project", ["morpheme"] = target.ToString() }));
+}
+
+/// <summary>The refusal of <c>root.class:</c> naming a part of speech the project lacks.</summary>
+internal static class RootClassRefusals
+{
+    public static QueryRefusalException Unknown(MorphItem item, MorphCatalog catalog)
+    {
+        var near = catalog.NearCategories(item.Value);
+        var known = catalog.CategoryNames();
+        return new QueryRefusalException(new Refusal(RefusalCodes.QueryRootClassUnknown, FailureReason.InvalidArgument,
+            $"'{item.Text}' names a part of speech the project does not have, so the query would silently answer nothing. " +
+            (near.Count > 0 ? $"Near names: {string.Join(", ", near)}."
+                : known.Count == 0 ? "The project has no parts of speech." : "No category name is near it; the project's first are " + string.Join(", ", known.Take(8)) + "."),
+            new Dictionary<string, string>(StringComparer.Ordinal) { ["item"] = item.Text, ["suggestions"] = string.Join(", ", near) }));
+    }
 }
 
 /// <summary>Further refusals of the readings queries.</summary>

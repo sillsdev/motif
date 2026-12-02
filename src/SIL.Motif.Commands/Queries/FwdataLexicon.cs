@@ -9,7 +9,15 @@ using SIL.Motif.Contract.Responses;
 namespace SIL.Motif.Commands.Queries;
 
 /// <summary>One analysis of the project's lexicon as the readings queries need it.</summary>
-internal readonly record struct LexiconAnalysis(string Msa, string Entry, string Kind, string? Gloss);
+/// <param name="Msa">The analysis id.</param>
+/// <param name="Entry">The owning entry id.</param>
+/// <param name="Kind">The class of the analysis, one of <see cref="MorphKinds"/>.</param>
+/// <param name="Gloss">The gloss of the analysis's sense.</param>
+/// <param name="RootClasses">For a stem analysis with a part of speech, the names and abbreviations of that category and of every category above it; else null.</param>
+internal readonly record struct LexiconAnalysis(string Msa, string Entry, string Kind, string? Gloss, IReadOnlyList<string>? RootClasses = null);
+
+/// <summary>One part of speech of the project: its name and abbreviation, each null when the project has none in an analysis language.</summary>
+internal readonly record struct LexiconCategory(string? Name, string? Abbreviation);
 
 /// <summary>
 /// The lexicon fields the readings queries use, read by streaming the <c>.fwdata</c> XML without loading the project through LibLCM:
@@ -33,6 +41,13 @@ internal sealed class FwdataLexicon
         public readonly List<string> Alternates = [];
     }
 
+    private sealed class RawCategory
+    {
+        public string? Parent;
+        public readonly List<(string Ws, string Text)> Name = [];
+        public readonly List<(string Ws, string Text)> Abbreviation = [];
+    }
+
     private sealed class RawSense
     {
         public string? Msa;
@@ -47,6 +62,9 @@ internal sealed class FwdataLexicon
 
     /// <summary>Every analysis of every entry.</summary>
     public IReadOnlyList<LexiconAnalysis> Analyses { get; private init; } = [];
+
+    /// <summary>Every part of speech of the project, subcategories included.</summary>
+    public IReadOnlyList<LexiconCategory> Categories { get; private init; } = [];
 
     /// <summary>The id of every allomorph of the project, whether or not any parse carries it.</summary>
     public IReadOnlySet<string> Allomorphs { get; private init; } = new HashSet<string>();
@@ -91,6 +109,8 @@ internal sealed class FwdataLexicon
         var forms = new Dictionary<string, RawForm>(StringComparer.OrdinalIgnoreCase);
         var affixMarks = new Dictionary<string, (string Prefix, string Postfix)>(StringComparer.OrdinalIgnoreCase);
         var allomorphs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var categories = new Dictionary<string, RawCategory>(StringComparer.OrdinalIgnoreCase);
+        var stemCategory = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var analysisWss = new List<string>();
         var allAnalysisWss = new List<string>();
         var vernacularWss = new List<string>();
@@ -136,6 +156,28 @@ internal sealed class FwdataLexicon
                         else r.Skip();
                     });
                     senses[guid] = sense;
+                    break;
+                }
+                case "PartOfSpeech":
+                {
+                    var category = new RawCategory { Parent = reader.GetAttribute("ownerguid") };
+                    Children(reader, (name, r) =>
+                    {
+                        if (name == "Name") Alternatives(r, category.Name);
+                        else if (name == "Abbreviation") Alternatives(r, category.Abbreviation);
+                        else r.Skip();
+                    });
+                    categories[guid] = category;
+                    break;
+                }
+                case "MoStemMsa":
+                {
+                    msaClass[guid] = cls;
+                    Children(reader, (name, r) =>
+                    {
+                        if (name == "PartOfSpeech") { var list = new List<string>(); Objsurs(r, list); if (list.Count > 0) stemCategory[guid] = list[0]; }
+                        else r.Skip();
+                    });
                     break;
                 }
                 case "LangProject":
@@ -189,14 +231,16 @@ internal sealed class FwdataLexicon
             foreach (var msa in entry.Msas)
             {
                 var sense = own.FirstOrDefault(candidate => string.Equals(candidate!.Msa, msa, StringComparison.OrdinalIgnoreCase)) ?? own.FirstOrDefault();
-                rows.Add(new LexiconAnalysis(msa, entry.Guid, MorphCatalog.KindOf(msaClass.GetValueOrDefault(msa) ?? ""), sense is null ? null : GlossOf(sense.Gloss, analysisWss)));
+                rows.Add(new LexiconAnalysis(msa, entry.Guid, MorphCatalog.KindOf(msaClass.GetValueOrDefault(msa) ?? ""), sense is null ? null : GlossOf(sense.Gloss, analysisWss),
+                    stemCategory.TryGetValue(msa, out var category) ? ClassesOf(category, categories, analysisWss) : null));
             }
         }
-        var lexicon = new FwdataLexicon { Analyses = rows, Allomorphs = allomorphs };
+        var allCategories = categories.Values.Select(category => new LexiconCategory(GlossOf(category.Name, analysisWss), GlossOf(category.Abbreviation, analysisWss))).ToList();
+        var lexicon = new FwdataLexicon { Analyses = rows, Allomorphs = allomorphs, Categories = allCategories };
         if (!withForms) return lexicon;
         var known = entries.Select(entry => new LexiconEntry(entry.Guid, HeadWordOf(entry, forms, affixMarks, vernacularWss),
             FormsOf(entry, forms), [.. entry.Msas.Select(msa => (msa, msaClass.GetValueOrDefault(msa) ?? ""))])).ToList();
-        return new FwdataLexicon { Analyses = rows, Allomorphs = allomorphs, Forms = new LexiconForms(known, KnownIds(objectIds!)) };
+        return new FwdataLexicon { Analyses = rows, Allomorphs = allomorphs, Categories = allCategories, Forms = new LexiconForms(known, KnownIds(objectIds!)) };
     }
 
     // LibLCM hands back text in NFD, and the file holds NFC.
@@ -209,6 +253,19 @@ internal sealed class FwdataLexicon
             if (found.Text is not null) { text = found.Text; break; }
         }
         return string.IsNullOrWhiteSpace(text) || text == "***" ? null : text.Normalize(NormalizationForm.FormD);
+    }
+
+    // A category's names and abbreviations, then those of each owner above it.
+    private static IReadOnlyList<string>? ClassesOf(string guid, Dictionary<string, RawCategory> categories, List<string> analysisWss)
+    {
+        var names = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (var at = guid; at is not null && seen.Add(at) && categories.TryGetValue(at, out var category); at = category.Parent)
+        {
+            if (GlossOf(category.Name, analysisWss) is { } name) names.Add(name);
+            if (GlossOf(category.Abbreviation, analysisWss) is { } abbreviation) names.Add(abbreviation);
+        }
+        return names.Count == 0 ? null : names;
     }
 
     private static string? Best(List<(string Ws, string Text)> alternatives, List<string> order)

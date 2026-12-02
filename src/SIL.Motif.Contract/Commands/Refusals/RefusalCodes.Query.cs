@@ -66,6 +66,8 @@ public static partial class RefusalCodes
     public const string QuerySeqNegationIncomplete = "query.seq-negation-incomplete";
     /// <summary>An item of <c>morph(...)</c> or <c>seq(...)</c> matches no morph of the corpus parse, so the query would silently answer nothing.</summary>
     public const string QuerySeqItemUnknown = "query.seq-item-unknown";
+    /// <summary><c>root.class:</c> names a part of speech the project does not have; the refusal lists the near names.</summary>
+    public const string QueryRootClassUnknown = "query.root-class-unknown";
     /// <summary>A <c>phon</c> or <c>env</c> predicate ran with no grammar to segment words and name natural classes; corpus mode needs <c>--grammar</c>.</summary>
     public const string QueryPhonNeedsGrammar = "query.phon-needs-grammar";
     /// <summary>The installed PanGloss does not declare the <c>match</c> serve op, so <c>phon</c> and <c>env</c> cannot run.</summary>

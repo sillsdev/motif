@@ -74,7 +74,7 @@ public sealed record QueryEnv(string Environment) : QueryExpr;
 
 /// <summary>
 /// <c>morph(item)</c>: some reading of the word has a morph that matches the item. Running it reads the cached corpus parse, so it needs --grammar.
-/// An item is <c>entry:ID</c>, <c>msa:ID</c>, <c>form:ID</c>, a bare id, <c>root:FORM</c>, <c>pfx:FORM</c>, <c>sfx:FORM</c>, <c>text:SURFACE</c> or a class token.
+/// An item is <c>entry:ID</c>, <c>msa:ID</c>, <c>form:ID</c>, a bare id, <c>root:FORM</c>, <c>pfx:FORM</c>, <c>sfx:FORM</c>, <c>text:SURFACE</c>, <c>root.class:CATEGORY</c> or a class token.
 /// </summary>
 /// <param name="Item">The item, as written.</param>
 public sealed record QueryMorphIs(string Item) : QueryExpr;

@@ -252,6 +252,8 @@ public static class CorpusQueryCommand
                         formEntries[item.Kind + ":" + item.Value] = lexicon.EntryOf(item.Value, item.Kind == "root");
                 Phase("project", projectStart);
                 if (loaded is null && seqItems.FirstOrDefault(item => item.NeedsProject) is { } needy) throw MorphSeqRefusals.NeedsProject(needy, catalogFailure);
+                if (loaded is not null && seqItems.FirstOrDefault(item => item.Kind == "root.class" && !loaded.HasCategory(item.Value)) is { } noCategory)
+                    throw RootClassRefusals.Unknown(noCategory, loaded);
                 if (wantsCauses && loaded is null) throw ReadingsIdRefusals.CausesNeedProject(catalogFailure);
                 if (needsEntries.Count > 0 && loaded is null) throw ReadingsRefusals.NeedsProject(needsEntries[0], catalogFailure);
                 var catalogUsed = loaded;

@@ -3,7 +3,8 @@ namespace SIL.Motif.Contract.Query.Readings;
 /// <summary>
 /// One item of <c>morph(...)</c> or <c>seq(...)</c>, read from its text. The kinds are <c>entry</c>, <c>msa</c>, <c>form</c> (a guid),
 /// <c>id</c> (a bare guid, an analysis or a form id), <c>root</c>, <c>pfx</c>, <c>sfx</c> (a form of the project's lexicon, resolved to its entry),
-/// <c>text</c> (the morph's own surface text) and <c>class</c> (any other token: a gloss, class or inflection type).
+/// <c>text</c> (the morph's own surface text), <c>root.class</c> (the part of speech of a stem, or a category above it) and
+/// <c>class</c> (any other token: a gloss, class or inflection type).
 /// </summary>
 /// <param name="Kind">The kind.</param>
 /// <param name="Value">What follows the kind prefix.</param>
@@ -11,7 +12,7 @@ namespace SIL.Motif.Contract.Query.Readings;
 public sealed record MorphItem(string Kind, string Value, string Text)
 {
     /// <summary>The prefixes, in the order help lists them.</summary>
-    public static IReadOnlyList<string> Prefixes { get; } = ["entry", "msa", "form", "root", "pfx", "sfx", "text"];
+    public static IReadOnlyList<string> Prefixes { get; } = ["entry", "msa", "form", "root", "pfx", "sfx", "text", "root.class"];
 
     /// <summary>Reads an item; a bare guid is an <c>id</c> and any other bare token a <c>class</c>.</summary>
     public static MorphItem Parse(string text)
@@ -36,7 +37,7 @@ public sealed record MorphItem(string Kind, string Value, string Text)
     public bool NeedsLexiconForm => Kind is "root" or "pfx" or "sfx";
 
     /// <summary>Whether matching the item needs the project: its morphs' entries, glosses or classes.</summary>
-    public bool NeedsProject => Kind is "entry" or "root" or "pfx" or "sfx" or "class";
+    public bool NeedsProject => Kind is "entry" or "root" or "pfx" or "sfx" or "class" or "root.class";
 
     /// <summary>The test a morph must pass; <paramref name="entry"/> is the entry id a <c>root</c>, <c>pfx</c> or <c>sfx</c> item resolved to.</summary>
     public Func<ReadingMorph, bool> Matcher(string? entry = null)
@@ -50,6 +51,10 @@ public sealed record MorphItem(string Kind, string Value, string Text)
             case "root": case "pfx": case "sfx":
                 return morph => entry is not null && string.Equals(morph.Entry, entry, StringComparison.OrdinalIgnoreCase);
             case "text": return morph => string.Equals(morph.Text, Value, StringComparison.OrdinalIgnoreCase);
+            case "root.class":
+                var category = Value.Normalize(System.Text.NormalizationForm.FormD);
+                return morph => morph.Kind == MorphKinds.Stem && morph.RootClasses is { } classes &&
+                                classes.Any(name => string.Equals(name, category, StringComparison.OrdinalIgnoreCase));
             default:
                 return morph => string.Equals(morph.Gloss, Value, StringComparison.OrdinalIgnoreCase) ||
                                 string.Equals(morph.Kind, Value, StringComparison.OrdinalIgnoreCase) ||
