@@ -28,6 +28,20 @@ public sealed class DroppedGrammarClassifierTests
         Assert.Equal(0, result.PreExisting);
     }
 
+    [Theory]
+    [InlineData("grammar.phoneme.nfd-collision")]
+    [InlineData("grammar.boundary.nfd-collision")]
+    public void ADuplicateRepresentationWarningIsADroppedGrammarFindingWithItsOwnWording(string code)
+    {
+        var finding = Finding(code, Allomorph);
+
+        var result = DroppedGrammarClassifier.Classify(Check(finding), Check(), new HashSet<Guid>());
+
+        var introduced = Assert.Single(result.Introduced);
+        Assert.True(introduced.Listed);
+        Assert.Equal(finding.Description, introduced.Message);
+    }
+
     [Fact]
     public void AFindingTheBaselineAlreadyHadIsPreExistingAndNotIntroduced()
     {
@@ -237,7 +251,7 @@ public sealed class DroppedGrammarClassifierTests
     public void TheRecordedCodeListIsTheOneOfTheReleaseTheProjectPins()
     {
         using var pinned = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
-            "TestFixtures", "GrammarHealth", "import-warning-codes-v0.36.1.json")));
+            "TestFixtures", "GrammarHealth", "import-warning-codes-v0.37.0.json")));
         using var release = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepoPaths.FindRepoRoot(),
             "pangloss-release.json")));
 
@@ -250,7 +264,7 @@ public sealed class DroppedGrammarClassifierTests
     public void TheReleaseCatalogSeparatesImportCodesFromGrammarHealthCodes()
     {
         using var pinned = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
-            "TestFixtures", "GrammarHealth", "import-warning-codes-v0.36.1.json")));
+            "TestFixtures", "GrammarHealth", "import-warning-codes-v0.37.0.json")));
         var imports = pinned.RootElement.GetProperty("codes").EnumerateArray()
             .Select(code => code.GetString()!).ToArray();
         var health = pinned.RootElement.GetProperty("grammarHealthCodes").EnumerateArray()
@@ -270,7 +284,7 @@ public sealed class DroppedGrammarClassifierTests
     public void EveryDroppedGrammarCodeIsACodeOfThePinnedParserRelease()
     {
         using var pinned = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
-            "TestFixtures", "GrammarHealth", "import-warning-codes-v0.36.1.json")));
+            "TestFixtures", "GrammarHealth", "import-warning-codes-v0.37.0.json")));
         var released = pinned.RootElement.GetProperty("codes").EnumerateArray()
             .Select(code => code.GetString()!).ToHashSet(StringComparer.Ordinal);
 
@@ -278,7 +292,7 @@ public sealed class DroppedGrammarClassifierTests
 
         Assert.True(missing.Length == 0,
             "The pinned PanGloss release no longer has these dropped-grammar codes: " + string.Join(", ", missing));
-        Assert.Equal(44, DroppedGrammarClassifier.Codes.Count);
+        Assert.Equal(46, DroppedGrammarClassifier.Codes.Count);
     }
 
     private static GrammarWarning CompileFailure(string text) =>

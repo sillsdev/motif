@@ -42,3 +42,5 @@ grammar.msa.exception-feature-unresolved
 grammar.msa.inflection-class-unresolved
 grammar.msa.lex-entry-infl-type-unresolved
 grammar.msa.stem-name-unresolved
+grammar.phoneme.nfd-collision
+grammar.boundary.nfd-collision
