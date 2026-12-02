@@ -254,7 +254,7 @@ public static class TimingCommand
         if (saved is null)
             return RefusedWords("timing.word-set-not-found", $"No saved Selection named '{name}' exists.");
         if (currentEvidence.ProjectSummary is not { } summary)
-            return RefusedWords("timing.no-baseline", "A Baseline is required to resolve a saved Selection.");
+            return RefusedWords("timing.no-baseline", "A Baseline is required to resolve a saved Selection. Run: motif baseline capture --project <fwdata>");
         var resolved = CurrentEvidenceQuery.ResolveSelection(summary, saved);
         if (!resolved.Succeeded)
             return CommandOutcome<IReadOnlyList<AssessedWord>>.Refused(resolved.Refusal!);

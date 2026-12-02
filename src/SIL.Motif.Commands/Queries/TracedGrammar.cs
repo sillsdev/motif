@@ -39,7 +39,7 @@ internal sealed record TracedGrammar(string FwDataPath, string TracedAgainst, st
         }
         if (baseline is null)
             return CommandOutcome<TracedGrammar>.Refused(new Refusal(RefusalCodes.WordTraceNoBaseline, FailureReason.Refused,
-                "The project has no Baseline yet. Run 'motif baseline capture --project <fwdata>' before tracing a word."));
+                BaselineAdvice.Missing("The project has no Baseline yet, so a word cannot be traced.", project.FullFwDataPath)));
         return CommandOutcome<TracedGrammar>.Success(
             new TracedGrammar(baseline.FwDataPath, proposalId is null ? "baseline" : "proposal " + proposalId,
                 proposalId is null ? null : Trials.LatestFor(database, project, proposalId)?.JobId));

@@ -15,7 +15,12 @@ namespace SIL.Motif.Host.Store;
 /// <param name="RewriteColumns">Adds or changes the columns copied for a table when the store is older than <see cref="To"/>.</param>
 /// <param name="BeforeCopy">Runs once before any table is copied when the store is older than <see cref="To"/>, to refuse data the step cannot carry.</param>
 /// <param name="AfterCopy">Runs once after the copy when the store is older than <see cref="To"/>.</param>
-internal sealed record StoreUpgradeStep(int To, string Summary, string[] Authored, string[] Derived,
+/// <param name="Changes">
+/// Required. The computed tables of <see cref="StoreUpgradeSteps.KeepableComputed"/> whose shape or meaning this step changes, or
+/// <c>[]</c> when it changes none; a store older than <see cref="To"/> drops them. A computed table no crossed step names, whose
+/// definition is unchanged, is copied as it is.
+/// </param>
+internal sealed record StoreUpgradeStep(int To, string Summary, string[] Authored, string[] Derived, string[] Changes,
     string[]? ReadableFrom = null,
     StoreUpgradeStep.ColumnRewrite? RewriteColumns = null,
     Action<StoreUpgradeStep.Context>? AfterCopy = null,
@@ -56,10 +61,85 @@ internal static class StoreUpgradeSteps
     /// <summary>The oldest schema the steps know; tables listed here predate step tracking.</summary>
     internal const int BaseSchema = 1;
 
+    /// <summary>The Baseline tables: a closed group that references only itself and holds no schema version.</summary>
+    internal static readonly string[] BaselineTables =
+        ["Baselines", "BaselineSummaries", "BaselineTextReadIndex", "BaselineTextWordforms", "BaselineTextWords",
+         "ProgressState", "ProgressTexts"];
+
+    /// <summary>The Assessments a Baseline measured, with the rows only they use.</summary>
+    internal static readonly string[] AssessmentTables =
+        ["AssessmentInvocations", "Assessments", "AssessmentWordPayloads", "AssessmentWordSetBindings", "AssessedWords",
+         "ParsedAnalyses", "AssessmentObjectTimings", "AssessmentPins", "BeforeAssessmentBinding",
+         "PhonologyAssessmentBindings", "PhonologyAssessmentRows", "PhonologyAssessmentDependencies"];
+
+    /// <summary>One computed group an upgrade may copy as it is.</summary>
+    /// <param name="Name">The group, as a step's <see cref="StoreUpgradeStep.Changes"/> names its tables.</param>
+    /// <param name="Tables">Its tables; kept together or not at all.</param>
+    /// <param name="Requires">The group that must be kept too, or null.</param>
+    /// <param name="Rows">For a table kept in part, the <c>WHERE</c> choosing the rows copied (old tables are in schema <c>old</c>).</param>
+    internal sealed record KeepableGroup(string Name, string[] Tables, string? Requires,
+        IReadOnlyDictionary<string, string> Rows);
+
+    // Trial-made Assessments (ProposalId set) depend on dropped Jobs; keep only the rest.
+    private const string KeptAssessmentIds = "(WITH RECURSIVE kept(id) AS (" +
+        "SELECT AssessmentId FROM old.Assessments WHERE ProposalId IS NULL AND ReplacesAssessmentId IS NULL " +
+        "UNION SELECT a.AssessmentId FROM old.Assessments a JOIN kept ON a.ReplacesAssessmentId = kept.id WHERE a.ProposalId IS NULL) " +
+        "SELECT id FROM kept)";
+
+    private const string KeptWordIds = "(SELECT AssessedWordId FROM old.AssessedWords WHERE AssessmentId IN " + KeptAssessmentIds + ")";
+
+    private static string PayloadsOf(string column) =>
+        $"SELECT {column} FROM old.AssessedWords WHERE {column} IS NOT NULL AND AssessmentId IN " + KeptAssessmentIds;
+
+    /// <summary>The groups an upgrade copies as they are when nothing it crosses changes them.</summary>
+    internal static IReadOnlyList<KeepableGroup> KeepableComputed { get; } =
+    [
+        new("Baseline", BaselineTables, null, new Dictionary<string, string>()),
+        new("Assessments", AssessmentTables, "Baseline", new Dictionary<string, string>
+        {
+            ["AssessmentInvocations"] = "InvocationId IN (SELECT InvocationId FROM old.Assessments WHERE AssessmentId IN " + KeptAssessmentIds + ")",
+            ["Assessments"] = "AssessmentId IN " + KeptAssessmentIds,
+            ["AssessmentWordSetBindings"] = "AssessmentId IN " + KeptAssessmentIds + " AND OwnerAssessmentId IN " + KeptAssessmentIds,
+            ["AssessedWords"] = "AssessmentId IN " + KeptAssessmentIds,
+            ["ParsedAnalyses"] = "AssessedWordId IN " + KeptWordIds,
+            ["AssessmentObjectTimings"] = "AssessmentId IN " + KeptAssessmentIds,
+            ["AssessmentPins"] = "AssessmentId IN " + KeptAssessmentIds,
+            ["BeforeAssessmentBinding"] = "AssessmentId IN " + KeptAssessmentIds,
+            ["PhonologyAssessmentBindings"] = "AssessmentId IN " + KeptAssessmentIds,
+            ["PhonologyAssessmentRows"] = "AssessmentId IN " + KeptAssessmentIds,
+            ["PhonologyAssessmentDependencies"] = "AssessmentId IN " + KeptAssessmentIds,
+            ["AssessmentWordPayloads"] = "Hash IN (" + string.Join(" UNION ", new[]
+                { "MorphologyJson", "CorrectnessJson", "ReadingGradesJson", "AnalysisComparisonJson", "MissedApprovedJson" }
+                .Select(PayloadsOf)) + ")",
+        }),
+    ];
+
+    /// <summary>The <c>WHERE</c> that picks which rows of a computed table are copied, or null when it is copied whole.</summary>
+    internal static string? KeptRows(string table) =>
+        KeepableComputed.Select(group => group.Rows.GetValueOrDefault(table)).FirstOrDefault(rows => rows is not null);
+
+    /// <summary>The names every step's <see cref="StoreUpgradeStep.Changes"/> may use.</summary>
+    internal static IEnumerable<string> KeepableTables => KeepableComputed.SelectMany(group => group.Tables);
+
+    /// <summary>What is wrong with the declarations of <paramref name="steps"/>: a step that left <c>Changes</c> out, or named a table no group keeps.</summary>
+    internal static IReadOnlyList<string> Problems(IEnumerable<StoreUpgradeStep> steps)
+    {
+        var keepable = KeepableTables.ToHashSet(StringComparer.Ordinal);
+        var problems = new List<string>();
+        foreach (var step in steps)
+        {
+            if (step.Changes is null) problems.Add($"Step {step.To} does not say whether it changes the Baseline or Assessment tables; give Changes, or [] for none.");
+            else
+                foreach (var table in step.Changes.Where(table => !keepable.Contains(table)))
+                    problems.Add($"Step {step.To} names {table} in Changes, which no computed group keeps.");
+        }
+        return problems;
+    }
+
     internal static readonly IReadOnlyList<StoreUpgradeStep> All =
     [
         new(BaseSchema, "Tables present before steps were recorded.",
-            Authored: ["Corpora", "CorpusDocuments", "Proposals", "ProposalRevisions",
+            Changes: [], Authored: ["Corpora", "CorpusDocuments", "Proposals", "ProposalRevisions",
                 "ProposalRationaleRevisions", "ProposalPictures",
                 "Receipts", "AppliedIndex", "NamedSelections", "DefaultSelection", "ParsimonySelection", "ReviewMarks", "ReadOccurrences",
                 "PhonologyExampleSets", "PhonologyExampleSetRevisions", "PhonologyExamples", "ReviewReports", "Requests",
@@ -79,24 +159,24 @@ internal static class StoreUpgradeSteps
                 "query_snapshot", "query_forms", "query_stems", "query_uses", "query_objects",
                 "ReviewReportCases", "ReviewReportMemberships", "ReviewReportEvents"]),
         new(56, "Difference summaries take their standalone shape (ADR 0021); older summaries are dropped.",
-            Authored: ["ProposalDifferences"], Derived: [], ReadableFrom: ["ProposalDifferences"]),
+            Authored: ["ProposalDifferences"], Derived: [], Changes: [], ReadableFrom: ["ProposalDifferences"]),
         new(60, "A Named Selection's per-word limit counts parser work, not analysis attempts (x100).",
-            Authored: [], Derived: [], RewriteColumns: RescalePerWordLimit),
+            Authored: [], Derived: [], Changes: [], RewriteColumns: RescalePerWordLimit),
         new(62, "A Proposal's Note becomes a Comment by a person with no recorded name; blank Notes are dropped.",
-            Authored: ["ProposalComments"], Derived: [], AfterCopy: FoldNotesIntoComments),
+            Authored: ["ProposalComments"], Derived: [], Changes: [], AfterCopy: FoldNotesIntoComments),
         new(76, "Pinned Baselines and Assessments are derived and dropped, as for every other schema.",
-            Authored: [], Derived: []),
+            Authored: [], Derived: [], Changes: [.. BaselineTables, .. AssessmentTables]),
         new(77, "Coverage publication tables are derived and dropped; they are recomputed from a new Trial.",
-            Authored: [], Derived: ["GrammarCoverageSegmentations", "GrammarCoverageMeasurements", "GrammarCoverageNoAnalysisRank"]),
-        new(78, "The Corpus Source index is read in place and is derived.", Authored: [], Derived: []),
+            Authored: [], Derived: ["GrammarCoverageSegmentations", "GrammarCoverageMeasurements", "GrammarCoverageNoAnalysisRank"], Changes: []),
+        new(78, "The Corpus Source index is read in place and is derived.", Authored: [], Derived: [], Changes: []),
         new(79, "Word type dispositions are authored judgements and are carried.",
-            Authored: ["WordTypeDispositions"], Derived: []),
+            Authored: ["WordTypeDispositions"], Derived: [], Changes: []),
         new(80, "Corpus screen summaries are a history of past measurements and are carried.",
-            Authored: ["CorpusScreenSummaries"], Derived: []),
+            Authored: ["CorpusScreenSummaries"], Derived: [], Changes: []),
         new(81, "The Regression Selection is an authored, curated word set and is carried.",
-            Authored: ["RegressionWords"], Derived: [], BeforeCopy: RefuseSelectionNamedRegression),
+            Authored: ["RegressionWords"], Derived: [], Changes: [], BeforeCopy: RefuseSelectionNamedRegression),
         new(82, "The Regression Selection's edit history is authored and is carried.",
-            Authored: ["RegressionEdits"], Derived: []),
+            Authored: ["RegressionEdits"], Derived: [], Changes: []),
     ];
 
     /// <summary>Every table the upgrade carries.</summary>

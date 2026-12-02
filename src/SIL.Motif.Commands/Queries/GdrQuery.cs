@@ -146,7 +146,7 @@ public static class GdrQuery
             return CommandOutcome<GdrShownWithOperations>.Success(new GdrShownWithOperations(shown.Value!, []));
         var asOf = request.AsOf.Trim();
         return ProjectStoreCommand.ReadExisting(request.ProjectPath,
-            CommandOutcome<GdrShownWithOperations>.Refused(NoBaseline<GdrShowResponse>().Refusal!), (database, _) =>
+            CommandOutcome<GdrShownWithOperations>.Refused(NoBaseline<GdrShowResponse>(request.ProjectPath).Refusal!), (database, _) =>
         {
             var operations = ProposalCommands.OperationsOf(database, asOf);
             return operations.Succeeded
@@ -180,12 +180,12 @@ public static class GdrQuery
         if (string.IsNullOrWhiteSpace(request.Id))
             return EmptyId<GdrShowResponse>();
         var id = request.Id.Trim();
-        var absent = request.ExpectedBaseline is null ? NoBaseline<GdrShowResponse>() : BaselineChanged<GdrShowResponse>();
+        var absent = request.ExpectedBaseline is null ? NoBaseline<GdrShowResponse>(request.ProjectPath) : BaselineChanged<GdrShowResponse>();
         return ProjectStoreCommand.ReadExisting(request.ProjectPath, absent, (connection, transaction, project) =>
         {
             var baseline = BaselineRepository.ReadCurrent(connection, transaction, ProjectWorkspaceKey.Compute(project));
             if (request.ExpectedBaseline is { } expected && expected != baseline?.Token) return BaselineChanged<GdrShowResponse>();
-            if (baseline is null) return NoBaseline<GdrShowResponse>();
+            if (baseline is null) return NoBaseline<GdrShowResponse>(request.ProjectPath);
             if (!File.Exists(baseline.FwDataPath)) return BaselineUnavailable<GdrShowResponse>();
             using var reader = BaselineReadCache.Open(baseline.FwDataPath);
             try
@@ -211,12 +211,12 @@ public static class GdrQuery
     {
         ArgumentNullException.ThrowIfNull(request);
         return ProjectStoreCommand.ReadExisting(request.ProjectPath,
-            request.ExpectedBaseline is not null ? BaselineChanged<GdrPathLink>() : NoBaseline<GdrPathLink>(),
+            request.ExpectedBaseline is not null ? BaselineChanged<GdrPathLink>() : NoBaseline<GdrPathLink>(request.ProjectPath),
             (database, project) =>
         {
             var baseline = new BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(project));
             if (request.ExpectedBaseline is { } expected && expected != baseline?.Token) return BaselineChanged<GdrPathLink>();
-            if (baseline is null) return NoBaseline<GdrPathLink>();
+            if (baseline is null) return NoBaseline<GdrPathLink>(request.ProjectPath);
             if (!File.Exists(baseline.FwDataPath)) return BaselineUnavailable<GdrPathLink>();
             using var reader = BaselineReadCache.Open(baseline.FwDataPath);
             try
@@ -246,9 +246,9 @@ public static class GdrQuery
     private static CommandOutcome<T> NotFound<T>(string id) where T : class => CommandOutcome<T>.Refused(new Refusal(
         RefusalCodes.GdrNotFound, FailureReason.NotFound, $"No Grammar Guide section is named '{id}'."));
 
-    private static CommandOutcome<T> NoBaseline<T>() where T : class => CommandOutcome<T>.Refused(new Refusal(
+    private static CommandOutcome<T> NoBaseline<T>(string projectPath) where T : class => CommandOutcome<T>.Refused(new Refusal(
         RefusalCodes.GdrNoBaseline, FailureReason.NotFound,
-        "This project has no Baseline yet. Capture one to read its Grammar Guide."));
+        BaselineAdvice.Missing("This project has no Baseline yet, so its Grammar Guide cannot be read.", projectPath)));
 
     private static CommandOutcome<T> BaselineUnavailable<T>() where T : class => CommandOutcome<T>.Refused(new Refusal(
         RefusalCodes.GdrBaselineUnavailable, FailureReason.StoreInconsistent,

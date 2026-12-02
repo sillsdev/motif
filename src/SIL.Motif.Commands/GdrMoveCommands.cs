@@ -22,7 +22,7 @@ public static class GdrMoveCommands
         if (!list.Succeeded) return CommandOutcome<GdrMoveResponse>.Refused(list.Refusal!);
         if (!list.Value!.HasBaseline)
             return CommandOutcome<GdrMoveResponse>.Refused(new Refusal(RefusalCodes.GdrNoBaseline, FailureReason.NotFound,
-                "This project has no Baseline yet. Capture one to move sections of its Grammar Guide."));
+                Queries.BaselineAdvice.Missing("This project has no Baseline yet, so its Grammar Guide cannot be moved.", request.ProjectPath)));
         if (list.Value.UsesOldListName)
             return CommandOutcome<GdrMoveResponse>.Refused(new Refusal(RefusalCodes.GdrListNotWritable, FailureReason.Refused,
                 "The Guide list is still named 'Grammar Design Records', which Motif reads but does not change. Rename it 'Grammar Guide' in FieldWorks first."));

@@ -10,9 +10,34 @@ namespace SIL.Motif.Host.Store;
 /// <param name="ReceiptPath">The backup's receipt.</param>
 /// <param name="DroppedCounts">Each derived table dropped, with the rows it held.</param>
 /// <param name="StoreName">What the store is called in the message: the project store, or the machine store.</param>
+/// <param name="KeptCounts">Each computed table the upgrade copied as it was, with its rows.</param>
 public sealed record StoreUpgradeNotice(string StorePath, int FromSchema, int ToSchema, string? BackupDirectory,
-    string? ReceiptPath, IReadOnlyDictionary<string, long> DroppedCounts, string StoreName = "project store")
+    string? ReceiptPath, IReadOnlyDictionary<string, long> DroppedCounts, string StoreName = "project store",
+    IReadOnlyDictionary<string, long>? KeptCounts = null)
 {
+    /// <summary>The computed tables copied as they were, with their rows; empty when none was.</summary>
+    public IReadOnlyDictionary<string, long> Kept => KeptCounts ?? new Dictionary<string, long>();
+
+    /// <summary>The kept tables in one sentence, or empty when none was kept.</summary>
+    public string KeptSentence => Kept.Count == 0 ? "" :
+        " Kept as they were, because no step changes them: " + string.Join(", ", Kept.OrderBy(pair => pair.Key, StringComparer.Ordinal)
+            .Select(pair => $"{pair.Key} ({pair.Value.ToString(CultureInfo.InvariantCulture)})")) + ".";
+
+    /// <summary>What the upgrade dropped, as results, each with the command that makes it again.</summary>
+    public IReadOnlyList<DroppedResult> Rebuild => DroppedResults.For(DroppedCounts);
+
+    /// <summary>The rebuild commands in one sentence, or empty when nothing was dropped.</summary>
+    public string RebuildSentence
+    {
+        get
+        {
+            var parts = Rebuild.Select(result => result.Command is null
+                ? $"{result.What}: nothing to run, Motif recomputes it when a command needs it"
+                : $"{result.What}: run `{result.Command}`").ToArray();
+            return parts.Length == 0 ? "" : " To make them again: " + string.Join("; ", parts) + ".";
+        }
+    }
+
     /// <summary>The sentence a surface shows after an upgrade.</summary>
     public string Message
     {
@@ -24,7 +49,7 @@ public sealed record StoreUpgradeNotice(string StorePath, int FromSchema, int To
             return $"Your Motif {StoreName} was upgraded from schema {FromSchema} to {ToSchema}; " +
                 $"a backup is at {backup}; these derived results were dropped: " +
                 (dropped.Length == 0 ? "none" : string.Join(", ", dropped)) + ". " +
-                "They are recomputed when needed, and they stay in the backup.";
+                "They stay in the backup." + RebuildSentence + KeptSentence;
         }
     }
 }

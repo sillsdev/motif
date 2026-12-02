@@ -94,7 +94,7 @@ public static class SourceQuery
     internal static CommandOutcome<T> Read<T>(string projectPath, SIL.Motif.Contract.Baselines.BaselineToken? expected,
         Func<SourceReadContext, SIL.Motif.Contract.Baselines.BaselineToken, bool, CommandOutcome<T>> body) where T : class =>
         ProjectStoreCommand.ReadExisting(projectPath,
-            NoStoredBaseline<T>(expected),
+            NoStoredBaseline<T>(projectPath, expected),
             (database, project) =>
         {
             var baseline = new BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(project));
@@ -103,7 +103,7 @@ public static class SourceQuery
                     "The Baseline changed before the Sources were read. Refresh and try again."));
             if (baseline is null)
                 return CommandOutcome<T>.Refused(new Refusal(RefusalCodes.BaselineMissing, FailureReason.NotFound,
-                    "This project has no Baseline yet. Capture one to read its Sources."));
+                    BaselineAdvice.Missing("This project has no Baseline yet, so its Sources cannot be read.", projectPath)));
             if (!File.Exists(baseline.FwDataPath))
                 return CommandOutcome<T>.Refused(new Refusal(RefusalCodes.GdrBaselineUnavailable, FailureReason.StoreInconsistent,
                     "The exact Baseline file is unavailable. Capture a new Baseline to read its Sources."));
@@ -123,14 +123,14 @@ public static class SourceQuery
             return body(context, baseline.Token, stale);
         });
 
-    private static CommandOutcome<T> NoStoredBaseline<T>(SIL.Motif.Contract.Baselines.BaselineToken? expected)
+    private static CommandOutcome<T> NoStoredBaseline<T>(string projectPath, SIL.Motif.Contract.Baselines.BaselineToken? expected)
         where T : class
     {
         if (expected is not null)
             return CommandOutcome<T>.Refused(new Refusal(RefusalCodes.GdrBaselineChanged, FailureReason.Refused,
                 "The Baseline changed before the Sources were read. Refresh and try again."));
         return CommandOutcome<T>.Refused(new Refusal(RefusalCodes.BaselineMissing, FailureReason.NotFound,
-            "This project has no Baseline yet. Capture one to read its Sources."));
+            BaselineAdvice.Missing("This project has no Baseline yet, so its Sources cannot be read.", projectPath)));
     }
 
     internal static bool TryParseChapter(string? text, out ChapterRef chapter) => ChapterRef.TryParse(text, out chapter);

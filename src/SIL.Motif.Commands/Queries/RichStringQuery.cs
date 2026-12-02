@@ -16,13 +16,13 @@ public static class RichStringQuery
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectPath);
         return ProjectStoreCommand.ReadExisting(projectPath,
-            CommandOutcome<SenseDefinitionsResponse>.Refused(new Refusal(RefusalCodes.ChangeBaselineMissing, FailureReason.Refused, "This project has no Baseline yet. Capture one to read its senses.")),
+            CommandOutcome<SenseDefinitionsResponse>.Refused(new Refusal(RefusalCodes.ChangeBaselineMissing, FailureReason.Refused, BaselineAdvice.Missing("This project has no Baseline yet, so its senses cannot be read.", projectPath))),
             (database, project) =>
         {
             var baseline = new BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(project));
             if (baseline is null)
                 return CommandOutcome<SenseDefinitionsResponse>.Refused(new Refusal(RefusalCodes.ChangeBaselineMissing, FailureReason.Refused,
-                    "This project has no Baseline yet. Capture one to read its senses."));
+                    BaselineAdvice.Missing("This project has no Baseline yet, so its senses cannot be read.", projectPath)));
             if (!File.Exists(baseline.FwDataPath))
                 return CommandOutcome<SenseDefinitionsResponse>.Refused(new Refusal(RefusalCodes.ChangeBaselineMissing,
                     FailureReason.Refused, "The exact Baseline file is unavailable. Capture a new Baseline to read its senses."));

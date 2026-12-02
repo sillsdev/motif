@@ -579,7 +579,8 @@ internal sealed class MotifSqliteStore : IDisposable
 
     private static void Announce(string path, MotifStoreUpgrade.Report report) =>
         StoreUpgradeNotices.Record(new StoreUpgradeNotice(path, report.SourceSchema, report.TargetSchema,
-            report.BackupDirectory, report.BackupReceiptPath, report.DroppedCounts ?? new Dictionary<string, long>()));
+            report.BackupDirectory, report.BackupReceiptPath, report.DroppedCounts ?? new Dictionary<string, long>(),
+            KeptCounts: report.KeptComputed));
 
     private static void MoveSidecars(string path, string backup)
     {

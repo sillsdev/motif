@@ -3,7 +3,7 @@
   "source.index-stale": {"why": "Capture the saved project and wait for Source indexing to finish.", "source": "Hand-written from the Source Passage read contract."},
   "source.generation-changed": {"why": "Start at the first page of the current generation.", "source": "Hand-written from the Source Passage read contract."},
   "baseline.missing": {
-    "why": "No Baseline exists for this project, so there is nothing to compare against. Capture one first.",
+    "why": "No Baseline exists for this project, so there is nothing to compare against. Run `motif baseline capture --project <fwdata>`; when the message says a store upgrade dropped the Baseline, that is why it is missing.",
     "source": "Hand-written from the Motif MCP refusal advice."
   },
   "baseline.unavailable": {

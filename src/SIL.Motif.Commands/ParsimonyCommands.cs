@@ -182,7 +182,7 @@ public static class ParsimonyCommands
             if (current is null)
                 return CommandOutcome<JobEnqueuedResponse>.Refused(new Refusal(
                     RefusalCodes.BaselineMissing, FailureReason.NotFound,
-                    "No Baseline is recorded and one could not be captured."));
+                    SIL.Motif.Commands.Queries.BaselineAdvice.Missing("No Baseline is recorded.", project.FullFwDataPath)));
             if (assessmentIds.Count > 0)
             {
                 var invalid = ValidateAssessmentReferences(database, assessmentIds, current.Baseline.Token,

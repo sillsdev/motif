@@ -81,6 +81,22 @@ public sealed class RefusalMappingTests
     }
 
     [Fact]
+    public void ANoBaselineRefusalReadsTheSameForCliAndMcpAfterAKeptUpgrade()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "motif-918-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var text = SIL.Motif.Commands.Queries.BaselineAdvice.Missing("This project has no Baseline yet.", Path.Combine(dir, "p.fwdata"));
+            var refusal = new Refusal("baseline.missing", FailureReason.NotFound, text);
+            Assert.EndsWith("Run: motif baseline capture --project <fwdata>", refusal.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("store upgrade", refusal.Message, StringComparison.Ordinal);
+            Assert.Contains("motif_capture_baseline", RefusalMapper.NextFor(refusal, MotifMcpServer.Expose(ToolProfile.Load("full"))));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
     public async Task AnUnknownToolIsAnErrorTheModelCanReadNotAProtocolFailure()
     {
         var context = new ServerContext("absent.fwdata", "1.0", new SIL.Motif.Commands.NoRunnerLauncher(

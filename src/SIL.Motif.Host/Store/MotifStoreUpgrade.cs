@@ -63,22 +63,32 @@ public static class MotifStoreUpgrade
     /// <param name="BackupReceiptPath">That backup's <c>motif-backup.json</c>.</param>
     /// <param name="DroppedCounts">Each dropped table with the rows it held, so the receipt says what was lost.</param>
     /// <param name="Steps">The declared steps the store crossed, as <c>schema: what changed</c>, oldest first.</param>
+    /// <param name="KeptComputed">Each computed table copied as it was, because no step the store crossed changes it, with its rows.</param>
+    /// <param name="UpgradedUtc">When the upgrade finished, so a later refusal can say which upgrade dropped what.</param>
     public sealed record Report(int SourceSchema, int TargetSchema, string? BackupPath,
         Dictionary<string, long> Carried, List<string> Dropped,
         List<UnreadableRevision> UnreadableRevisions, string? BackupDirectory = null,
-        string? BackupReceiptPath = null, Dictionary<string, long>? DroppedCounts = null, List<string>? Steps = null);
+        string? BackupReceiptPath = null, Dictionary<string, long>? DroppedCounts = null, List<string>? Steps = null,
+        DateTimeOffset? UpgradedUtc = null, Dictionary<string, long>? KeptComputed = null);
 
     /// <summary>Copies an immutable source into a new output and writes a JSON report beside it.</summary>
     public static Report Copy(string source, string output) => Build(source, output, null, true, null);
 
     /// <summary>The rows one derived table of the old store held, so the report says what was dropped.</summary>
     private static Dictionary<string, long> CountDropped(SqliteConnection destination, SqliteTransaction transaction,
-        List<string> dropped, bool carriesSummaries)
+        List<string> dropped, bool carriesSummaries, string[] keptComputed)
     {
         var counts = new Dictionary<string, long>(StringComparer.Ordinal);
         foreach (var table in dropped)
             counts[table] = Scalar(destination, $"SELECT COUNT(*) FROM old.{Quote(table)};", transaction);
         // Summaries of undecided Proposals are not carried, and are dropped like any derived row.
+        foreach (var table in keptComputed)
+        {
+            if (StoreUpgradeSteps.KeptRows(table) is null) continue;
+            var left = Scalar(destination, $"SELECT COUNT(*) FROM old.{Quote(table)};", transaction) -
+                Scalar(destination, $"SELECT COUNT(*) FROM main.{Quote(table)};", transaction);
+            if (left > 0) counts[table] = left;
+        }
         if (carriesSummaries)
         {
             var notCarried = Scalar(destination, "SELECT COUNT(*) FROM old.ProposalDifferences;", transaction) -
@@ -145,8 +155,9 @@ public static class MotifStoreUpgrade
             // Summaries written before their current shape cannot be read, so they are dropped like any derived table.
             var plan = StoreUpgradeSteps.PlanFor(version, firstSummarySchema);
             var carriesSummaries = plan.CarriesSummaries;
-            var kept = plan.Kept;
-            bool IsDerived(string name) => plan.IsDerived(name);
+            var keptComputed = KeptComputedTables(destination, transaction, tables, plan);
+            var kept = plan.Kept.Concat(keptComputed).ToArray();
+            bool IsDerived(string name) => plan.IsDerived(name) && !keptComputed.Contains(name, StringComparer.Ordinal);
             var unknown = tables.Except(kept, StringComparer.Ordinal).Where(name => name is not ("MotifMetadata" or "MotifStoreIdentity") && !IsDerived(name)).ToArray();
             if (unknown.Length != 0) throw new InvalidDataException(StoreUpgradeMessages.Format("UnknownTable", string.Join(", ", unknown)));
             var carried = kept.ToDictionary(table => table, _ => 0L, StringComparer.Ordinal);
@@ -164,7 +175,8 @@ public static class MotifStoreUpgrade
                 var values = matching.Select(name => table == "Proposals" && name == "AnchorJson" ? "NULL" : Quote(name)).ToList();
                 foreach (var step in plan.Crossed) step.RewriteColumns?.Invoke(table, oldColumns, newColumns, names, values);
                 AddRequiredDefaults(destination, transaction, table, oldColumns, names, values);
-                var where = table == "ProposalDifferences" ? " WHERE " + DecidedDifferences : "";
+                var where = table == "ProposalDifferences" ? " WHERE " + DecidedDifferences
+                    : StoreUpgradeSteps.KeptRows(table) is { } rows ? " WHERE " + rows : "";
                 Execute(destination, $"INSERT INTO main.{Quote(table)} ({string.Join(",", names)}) SELECT {string.Join(",", values)} FROM old.{Quote(table)}{where};", transaction);
                 carried[table] = Scalar(destination, $"SELECT COUNT(*) FROM main.{Quote(table)};", transaction);
                 if (carried[table] != Scalar(destination, $"SELECT COUNT(*) FROM old.{Quote(table)}{where};", transaction))
@@ -181,7 +193,7 @@ public static class MotifStoreUpgrade
                 if (metadataColumns.Contains(column))
                     Execute(destination, $"UPDATE MotifMetadata SET {Quote(column)} = (SELECT {Quote(column)} FROM old.MotifMetadata WHERE Id=1);", transaction);
             var dropped = tables.Where(IsDerived).Order(StringComparer.Ordinal).ToList();
-            var droppedCounts = CountDropped(destination, transaction, dropped, carriesSummaries);
+            var droppedCounts = CountDropped(destination, transaction, dropped, carriesSummaries, keptComputed);
             var unreadable = CheckRevisions(destination, transaction);
             using (var check = destination.CreateCommand())
             {
@@ -201,7 +213,8 @@ public static class MotifStoreUpgrade
             transaction.Commit();
             var report = new Report(version, MotifSchema.CurrentSchema, backup, carried, dropped, unreadable,
                 safetyBackup?.Directory, safetyBackup?.ReceiptPath, droppedCounts,
-                plan.Crossed.Select(step => $"{step.To}: {step.Summary}").ToList());
+                plan.Crossed.Select(step => $"{step.To}: {step.Summary}").ToList(), DateTimeOffset.UtcNow,
+                keptComputed.ToDictionary(table => table, table => carried[table], StringComparer.Ordinal));
             File.WriteAllText(temporaryReport, JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
             File.Move(temporaryReport, output + ".upgrade.json");
             return report;
@@ -215,6 +228,37 @@ public static class MotifStoreUpgrade
         {
             if (File.Exists(temporaryReport)) File.Delete(temporaryReport);
         }
+    }
+
+    // A computed group no crossed step names, with unchanged definitions, is copied as it is.
+    private static string[] KeptComputedTables(SqliteConnection destination, SqliteTransaction transaction,
+        HashSet<string> oldTables, StoreUpgradePlan plan)
+    {
+        var result = new List<string>();
+        var keptGroups = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var group in StoreUpgradeSteps.KeepableComputed)
+        {
+            if (group.Requires is { } needed && !keptGroups.Contains(needed)) continue;
+            if (group.Tables.Any(table => !oldTables.Contains(table)) ||
+                plan.Crossed.Any(step => step.Changes.Intersect(group.Tables, StringComparer.Ordinal).Any())) continue;
+            if (!group.Tables.All(table => Definition(destination, transaction, "old", table) is { } old &&
+                    old == Definition(destination, transaction, "main", table))) continue;
+            // The Baseline is kept only when it was made by the projection this build reads.
+            if (group.Name == "Baseline" && Scalar(destination, "SELECT COUNT(*) FROM old.Baselines WHERE ProjectionVersion <> '" +
+                    SIL.Motif.Model.Snapshot.SnapshotFields.ProjectionVersion.Replace("'", "''") + "';", transaction) != 0) continue;
+            result.AddRange(group.Tables);
+            keptGroups.Add(group.Name);
+        }
+        return [.. result];
+    }
+
+    private static string? Definition(SqliteConnection db, SqliteTransaction tx, string schema, string table)
+    {
+        using var command = db.CreateCommand();
+        command.Transaction = tx;
+        command.CommandText = $"SELECT sql FROM {schema}.sqlite_master WHERE type='table' AND name=$name;";
+        command.Parameters.AddWithValue("$name", table);
+        return command.ExecuteScalar() is string sql ? string.Join(' ', sql.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) : null;
     }
 
     private static void AddRequiredDefaults(SqliteConnection db, SqliteTransaction transaction, string table,

@@ -21,7 +21,8 @@ public sealed class StoreUpgradeReportTests
 
         Assert.Equal("text\n", result.Output);
         Assert.Equal("Upgraded store schema 62 -> 79; backup: /p/a.motif-backups/pre-upgrade-schema62-x; " +
-            "dropped: Assessments (12), Baselines (3)" + Environment.NewLine, error.ToString());
+            "dropped: Assessments (12), Baselines (3); rebuild: the Baseline: motif baseline capture --project <fwdata>; " +
+            "Assessments and parser results: motif assess <fwdata>" + Environment.NewLine, error.ToString());
     }
 
     [Fact]
@@ -36,6 +37,21 @@ public sealed class StoreUpgradeReportTests
         Assert.Equal("/p/a.motif-backups/pre-upgrade-schema62-x", (string)upgrade["backupPath"]!);
         Assert.Equal(12, (long)upgrade["dropped"]!["Assessments"]!);
         Assert.Contains("a backup is at", (string)upgrade["message"]!);
+        Assert.Equal("motif baseline capture --project <fwdata>", (string)upgrade["rebuild"]![0]!["command"]!);
+        Assert.Contains("the Baseline: run `motif baseline capture --project <fwdata>`", (string)upgrade["message"]!);
+    }
+
+    [Fact]
+    public void AKeptBaselineIsListedAsKeptAndNotAsDropped()
+    {
+        var notice = new StoreUpgradeNotice("/p/a.motif.db", 79, 80, null, null,
+            new Dictionary<string, long> { ["Jobs"] = 2 }, KeptCounts: new Dictionary<string, long> { ["Baselines"] = 1 });
+
+        var line = StoreUpgradeReport.Line(notice);
+
+        Assert.Contains("dropped: Jobs (2)", line, StringComparison.Ordinal);
+        Assert.EndsWith("; kept: Baselines (1)", line, StringComparison.Ordinal);
+        Assert.DoesNotContain("motif baseline capture", line, StringComparison.Ordinal);
     }
 
     [Fact]

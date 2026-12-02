@@ -167,7 +167,7 @@ public static class WordTraceQuery
             {
                 return CommandOutcome<WordTraceResponse>.Refused(new Refusal(
                     "wordtrace.no-baseline", FailureReason.Refused,
-                    "The project has no Baseline yet. Run 'motif baseline capture --project <fwdata>' before tracing a word."));
+                    BaselineAdvice.Missing("The project has no Baseline yet, so a word cannot be traced.", project.FullFwDataPath)));
             }
 
             using var scriptCopy = ScriptSpellingLookup.OpenIfNeeded(database, project, baseline.FwDataPath);

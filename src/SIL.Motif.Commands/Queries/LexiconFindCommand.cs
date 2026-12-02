@@ -85,7 +85,7 @@ public static class LexiconFindCommand
             return CommandOutcome<T>.Refused(badAt);
         return ProjectStoreCommand.ReadExisting(projectPath,
             CommandOutcome<T>.Refused(new Refusal(RefusalCodes.LexiconFindBaselineMissing, FailureReason.NotFound,
-                "Capture a Baseline before reading the lexicon.")),
+                BaselineAdvice.Missing("There is no Baseline to read the lexicon from.", projectPath))),
             (database, project) =>
             {
                 if (proposalId is not null)
@@ -98,7 +98,7 @@ public static class LexiconFindCommand
                 var baseline = new BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(project));
                 if (baseline is null)
                     return CommandOutcome<T>.Refused(new Refusal(RefusalCodes.LexiconFindBaselineMissing,
-                        FailureReason.NotFound, "Capture a Baseline before reading the lexicon."));
+                        FailureReason.NotFound, BaselineAdvice.Missing("The project has no Baseline yet, so its lexicon cannot be read.", project.FullFwDataPath)));
                 if (!File.Exists(baseline.FwDataPath))
                     return CommandOutcome<T>.Refused(new Refusal(RefusalCodes.LexiconFindBaselineUnavailable,
                         FailureReason.StoreInconsistent, "The current Baseline file is missing. Capture a new Baseline before reading the lexicon."));

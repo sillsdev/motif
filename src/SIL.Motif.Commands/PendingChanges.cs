@@ -94,7 +94,7 @@ public static class PendingChanges
                     ("changeId", change.ChangeId));
             var baseline = new BaselineRepository(database).GetCurrentPublished(ProjectWorkspaceKey.Compute(project));
             if (baseline is null)
-                return Refuse("change.baseline-missing", "Capture a Baseline before collecting changes.",
+                return Refuse("change.baseline-missing", Queries.BaselineAdvice.Missing("The project has no Baseline yet, so changes cannot be collected.", project.FullFwDataPath),
                     ("changeId", change.ChangeId));
             if (request.ExpectedContext?.Trial is { } trial &&
                 (request.ProposalId is null || !IsTrialOf(trial, target)))
@@ -146,7 +146,7 @@ public static class PendingChanges
                 return Refuse("change.scope-invalid", "Choose a list of analyses or one Text to remove analyses from.");
             var baseline = new BaselineRepository(database).GetCurrentPublished(ProjectWorkspaceKey.Compute(project));
             if (baseline is null)
-                return Refuse("change.baseline-missing", "Capture a Baseline before collecting analysis removals.");
+                return Refuse("change.baseline-missing", Queries.BaselineAdvice.Missing("The project has no Baseline yet, so analysis removals cannot be collected.", project.FullFwDataPath));
             using var cache = LoadBaselineCache(baseline.FwDataPath);
             var targets = new List<IWfiAnalysis>();
             if (request.TextId is { } textId)
@@ -276,7 +276,7 @@ public static class PendingChanges
 
             var baseline = new BaselineRepository(database).GetCurrentPublished(ProjectWorkspaceKey.Compute(project));
             if (baseline is null)
-                return Refuse("change.baseline-missing", "Capture a Baseline before accepting parser readings.",
+                return Refuse("change.baseline-missing", Queries.BaselineAdvice.Missing("The project has no Baseline yet, so parser readings cannot be accepted.", project.FullFwDataPath),
                     ("assessmentId", request.AssessmentId));
             AssessmentRecord assessment;
             try { assessment = new AssessmentRepository(database).Get(request.AssessmentId); }

@@ -44,6 +44,9 @@ internal static class StoreSchemaFixtures
             INSERT INTO Jobs (JobId, ProjectKey, Kind, Status, LineageId, InputJson, CreatedUtc, UpdatedUtc)
                 VALUES ('j1', 'k', 'trial', 'done', 'l1', '{}', '2020', '2020');
             """);
+        Execute(db, "INSERT INTO Baselines (ProjectKey, ProjectIdentity, SemanticSnapshotDigest, ProjectionVersion, CapturedUtc, " +
+            "BundleDigest, RootDirectory, FwDataPath, PublishedUtc, SourceLastWriteUtc) VALUES ('k', 'id', 'd', '" + SIL.Motif.Model.Snapshot.SnapshotFields.ProjectionVersion + "', '2020', 'b', " +
+            "'/r', '/r/p.fwdata', '2020', '2020');");
         // Before schema 60 the limit counted analysis attempts, a hundredth of the parser work it counts now.
         var limit = Has(db, "NamedSelections", "PerWordStepLimit") ? "PerWordStepLimit" : "PerWordParserWorkLimit";
         Execute(db, $"INSERT INTO NamedSelections (SelectionName, TextIdsJson, AddedWordsJson, CreatedUtc, UpdatedUtc, TimeLimitMode, Revision, " +

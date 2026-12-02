@@ -69,7 +69,7 @@ public static class GroupQueryCommand
             var baseline = new BaselineRepository(database).GetCurrentPublished(key);
             if (baseline is null)
                 return Refuse(RefusalCodes.GroupAsOfUnavailable, FailureReason.Refused,
-                    "The project has no current Baseline. Run 'motif baseline capture --project <fwdata>' first.");
+                    BaselineAdvice.Missing("The project has no current Baseline.", project.FullFwDataPath));
             path = baseline.FwDataPath;
             label = "baseline";
         }

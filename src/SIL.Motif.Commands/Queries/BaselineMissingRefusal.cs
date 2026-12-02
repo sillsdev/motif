@@ -10,7 +10,7 @@ internal static class BaselineMissingRefusal
     internal static Refusal ForProject(string projectPath) => new(
         "baseline.missing",
         FailureReason.NotFound,
-        "A Baseline is required to check or read grammar findings. Run: " +
-        "motif baseline capture --project <fwdata>, then try again.",
+        BaselineAdvice.Missing("A Baseline is required to check or read grammar findings.", projectPath) +
+        ", then try again.",
         new Dictionary<string, string>(StringComparer.Ordinal) { ["fwDataPath"] = projectPath });
 }

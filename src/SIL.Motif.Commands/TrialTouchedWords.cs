@@ -82,7 +82,7 @@ public static class TrialTouchedWords
     private static CommandOutcome<TouchedWords> NoBaseline() => CommandOutcome<TouchedWords>.Refused(new Refusal(
         RefusalCodes.TrialTouchedNoBaseline, FailureReason.NotFound,
         "--touched reads the stored Baseline Assessment, and none matches the current Baseline. " +
-        "Next: run `motif baseline` and `motif assess`, or leave --touched out."));
+        "Next: run `motif baseline capture --project <fwdata>` and `motif assess <fwdata>`, or leave --touched out."));
 
     /// <summary>Reads the stored Proposal by id, finalized when it is a draft.</summary>
     internal static Proposal LoadProposal(MotifDatabase database, string proposalId)

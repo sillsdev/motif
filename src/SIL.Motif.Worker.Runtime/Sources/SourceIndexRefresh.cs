@@ -347,6 +347,14 @@ public static class SourceIndexRefresh
         var states = new List<(string Id, string Kind, string Identity, string Tokenizer, string Anchor, string Status)>();
         using (var rows = command.ExecuteReader())
             while (rows.Read()) states.Add((rows.GetString(0), rows.GetString(1), rows.GetString(2), rows.GetString(3), rows.GetString(4), rows.GetString(5)));
+        // No index state yet but a Baseline: an upgrade kept it and dropped the Source index, so queue it.
+        if (states.Count == 0)
+        {
+            using var baselines = connection.CreateCommand();
+            baselines.CommandText = "SELECT EXISTS (SELECT 1 FROM Baselines WHERE ProjectKey=$project);";
+            baselines.Parameters.AddWithValue("$project", workspace);
+            return Equals(baselines.ExecuteScalar(), 1L) && Enqueue(database, RefreshRequest.Reconcile);
+        }
         // A foreground-only command left the index deferred: only a later default-mode command may queue its refresh.
         if (states.Any(state => state.Status == SourceIndexRepository.DeferredStatus)) return false;
         var failedRefresh = states.FirstOrDefault(state => state.Id == FieldWorksTextsIndex.SourceId && state.Status == "failed");

@@ -22,7 +22,7 @@ public static class RuleAttemptCommands
     /// </summary>
     public static CommandOutcome<RuleAttemptSummary> Check(CheckRuleAttemptsRequest request) =>
         ProjectStoreCommand.ReadExisting(request.FwDataPath,
-            Refuse(RefusalCodes.RuleAttemptsNoBaseline, "A published Baseline is required to read the main entries' forms."),
+            Refuse(RefusalCodes.RuleAttemptsNoBaseline, BaselineAdvice.Missing("A published Baseline is required to read the main entries' forms.", request.FwDataPath)),
             (database, project) =>
         {
             try
@@ -38,7 +38,7 @@ public static class RuleAttemptCommands
                     includeResolvedReadings: false, includeWordContext: false);
                 if (!current.Succeeded) return CommandOutcome<RuleAttemptSummary>.Refused(current.Refusal!);
                 if (current.Value!.Baseline is not { } baseline || !File.Exists(baseline.FwDataPath))
-                    return Refuse(RefusalCodes.RuleAttemptsNoBaseline, "A published Baseline is required to read the main entries' forms.");
+                    return Refuse(RefusalCodes.RuleAttemptsNoBaseline, BaselineAdvice.Missing("A published Baseline is required to read the main entries' forms.", request.FwDataPath));
                 using var reader = BaselineReadCache.Open(baseline.FwDataPath);
                 var repository = reader.Cache.ServiceLocator.GetInstance<ICmObjectRepository>();
                 var shapes = VariantIntentShapes.FromIntents(intents.EnumerateArray().ToArray(),

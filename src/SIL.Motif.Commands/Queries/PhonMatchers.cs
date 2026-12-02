@@ -170,7 +170,7 @@ internal static class PhonMatchers
         var baseline = new SIL.Motif.Worker.Baselines.BaselineRepository(database).GetCurrentPublished(ProjectWorkspaceKey.Compute(project));
         if (baseline is null)
             return CommandOutcome<IPhonMatcher>.Refused(new Refusal(RefusalCodes.WordTraceNoBaseline, FailureReason.Refused,
-                "The project has no Baseline yet. Run 'motif baseline capture --project <fwdata>' before a phon or env query."));
+                BaselineAdvice.Missing("The project has no Baseline yet, so a phon or env query cannot run.", project.FullFwDataPath)));
         return CommandOutcome<IPhonMatcher>.Success(Resolving(new ResidentPhonMatcher(TryWordSessions.PoolFor(executable), projectKey,
             TryWordSessions.TokenText(baseline.Token), baseline.FwDataPath, ParserExecutableIdentity.ReadVersion(executable))));
     }

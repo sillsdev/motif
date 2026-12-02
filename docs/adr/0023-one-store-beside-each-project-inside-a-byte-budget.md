@@ -102,8 +102,13 @@ because the current operation registry cannot parse it.
 **A project store is upgraded across versions, always after a backup (amended 2026-11-25).** The steps are
 declared in one table keyed on the store's `user_version`, and the original is never touched.
 
-- Authored data is carried. Derived data (Trials, Assessments, Baselines, Jobs, indexes) is dropped for every
-  schema version and listed in the upgrade receipt; it stays in the backup.
+- Authored data is carried. Derived data (Trials, Jobs, indexes, parser-bound results) is dropped and listed in the
+  upgrade receipt with the command that rebuilds it; it stays in the backup. Two computed groups are the exception
+  (amended 2026-12-02, #918): the Baseline tables (with the progress tables made from them) and the Assessments that
+  have no Proposal. They are copied as they are (Assessments only the rows with no Proposal), with no transform, when no step the store crosses names them in its
+  required `Changes` (`[]` for none), their table definitions are the same in the old store and the new one, and every
+  stored Baseline has the current projection version. A step that changes how they are read must say so, and then they
+  are dropped like the rest.
 - A newer store is refused. Upgrade is not offered for it: install the newer Motif, or recover with
   `motif store restore <backup-dir> --project <fwdata>`. A corrupt store is recovered the same way. To discard a
   store deliberately, run `motif store backup` and then delete the store file by hand; there is no reset verb.
