@@ -5,7 +5,7 @@
   "title": "Generate many cells at once",
   "description": "Runs exact synthesis for a file of entries or senses and affix cells in one PanGloss run, and writes every surface with the ids and rules that made it, or none with its cause, to an artifact file. Use it to check many words at once instead of one at a time.",
   "usage": [
-    "Usage: motif generate --batch \u003Crows.jsonl\u003E --project \u003Cfwdata\u003E --out \u003Crows-out.jsonl\u003E [--at \u003Cbaseline|proposal-id\u003E] [--timeout-ms \u003Cn\u003E] [--max-work \u003Cn\u003E] [--json]"
+    "Usage: motif generate --batch \u003Crows.jsonl\u003E --project \u003Cfwdata\u003E --out \u003Crows-out.jsonl\u003E [--at \u003Cbaseline|proposal-id\u003E] [--timeout-ms \u003Cn\u003E] [--max-work \u003Cn\u003E] [--force] [--json]"
   ],
   "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/generate-batch/"

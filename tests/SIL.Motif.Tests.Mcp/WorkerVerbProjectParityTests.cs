@@ -59,7 +59,7 @@ public sealed class WorkerVerbProjectParityTests(PristineProjectFixture pristine
         {
             ["batch"] = new JsonArray(
                 new JsonObject { ["exact"] = SeededProject.FirstForm },
-                new JsonObject { ["form_regex"] = "(" },
+                new JsonObject { ["form-regex"] = "(" },
                 new JsonObject { ["suffix"] = "zzzz", ["limit"] = 5 },
                 new JsonObject { ["nonsense"] = "a" }),
         });
@@ -67,10 +67,9 @@ public sealed class WorkerVerbProjectParityTests(PristineProjectFixture pristine
         var actual = mcp.Value!.AsArray();
         Assert.Equal(expected.Length, actual.Count);
         Assert.True(JsonNode.DeepEquals(expected[0], actual[0]), expected[0] + "\n!=\n" + actual[0]);
-        Assert.Equal("lexicon-find.invalid-request", actual[1]!["refusal"]!["code"]!.GetValue<string>());
-        Assert.Equal(expected[1]["refusal"]!["code"]!.GetValue<string>(), actual[1]!["refusal"]!["code"]!.GetValue<string>());
+        Assert.True(JsonNode.DeepEquals(expected[1], actual[1]), expected[1] + "\n!=\n" + actual[1]);
         Assert.True(JsonNode.DeepEquals(expected[2], actual[2]), expected[2] + "\n!=\n" + actual[2]);
-        Assert.Equal(expected[3]["refusal"]!["code"]!.GetValue<string>(), actual[3]!["refusal"]!["code"]!.GetValue<string>());
+        Assert.True(JsonNode.DeepEquals(expected[3], actual[3]), expected[3] + "\n!=\n" + actual[3]);
     }
 
     [Fact]

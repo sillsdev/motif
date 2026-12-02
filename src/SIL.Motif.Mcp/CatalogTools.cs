@@ -158,7 +158,6 @@ internal static class CatalogTools
     private static readonly HashSet<(Type, string)> InlineJson =
         [(typeof(CorpusFormsRequest), "QueryJson"), (typeof(HandAnalysisCheckRequest), "InputJson")];
 
-    // Every property's argument name, so a field's documentation names the argument the caller sends.
     /// <summary>Renames a call's arguments to the request's own fields: the CLI-flag names back to properties, and an inline document to its text.</summary>
     internal static void ToRequestKeys(Type request, JsonObject json)
     {

@@ -58,14 +58,14 @@ internal static class LexiconFindBatch
                     LexiconFindCommand.BadBatchLine(number, "is not a JSON object")));
                 continue;
             }
-            var unknown = input.Select(pair => pair.Key).Where(name => !filters.Contains(name)).ToArray();
+            var unknown = input.Select(pair => pair.Key).Where(name => !filters.Contains(name.Replace('-', '_'))).ToArray();
             if (unknown.Length > 0)
             {
                 slots.Add(new(input.DeepClone(), null, LexiconFindCommand.BadBatchLine(number,
                     "names unknown filter(s) " + string.Join(", ", unknown))));
                 continue;
             }
-            var json = Schema.CamelKeys(input);
+            var json = Schema.CamelKeys(new JsonObject(input.Select(pair => KeyValuePair.Create(pair.Key.Replace('-', '_'), pair.Value?.DeepClone()))));
             CatalogTools.ToRequestKeys(typeof(LexiconFindRequest), json);
             json["projectPath"] = context.ProjectPath;
             try

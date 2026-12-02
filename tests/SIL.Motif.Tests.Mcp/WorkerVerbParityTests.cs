@@ -118,6 +118,39 @@ public sealed class WorkerVerbParityTests : IDisposable
     }
 
     [Fact]
+    public async Task GenerateBatchRefusesAnExistingOutFileUnlessForcedAsTheCliDoes()
+    {
+        var rows = Write("rows.jsonl", "{\"id\":\"r1\",\"entry\":\"missing\"}\n");
+        var existing = Write("existing-out.jsonl", "keep");
+        var cli = Cli("generate", "--batch", rows, "--out", existing, "--project", _project);
+        Assert.NotEqual(0, cli.ExitCode);
+        SameAnswer(cli, await Mcp(_root, _project, "motif_generate_batch", new JsonObject { ["batch"] = rows, ["out"] = existing }));
+        Assert.Equal("keep", File.ReadAllText(existing));
+        Assert.Contains("--force", cli.Error);
+        var forced = Cli("generate", "--batch", rows, "--out", existing, "--project", _project, "--force");
+        var forcedTool = await Mcp(_root, _project, "motif_generate_batch",
+            new JsonObject { ["batch"] = rows, ["out"] = existing, ["force"] = true });
+        Assert.DoesNotContain("exists; nothing was written", forced.Error);
+        Assert.DoesNotContain("exists; nothing was written", forcedTool.Refusal?.Message ?? "");
+    }
+
+    [Fact]
+    public async Task QueryCorpusFormsRefusesAnExistingWordsFileUnlessForcedAsTheCliDoes()
+    {
+        var corpus = Write("words.tsv", Words);
+        var existing = Write("existing-words.txt", "keep");
+        var cli = Cli("query", "--corpus", corpus, "forms", "--where", "tokens > 2", "--write-words", existing);
+        Assert.NotEqual(0, cli.ExitCode);
+        SameAnswer(cli, await Mcp(_root, _project, "motif_query_corpus_forms",
+            new JsonObject { ["corpus"] = corpus, ["where"] = "tokens > 2", ["write_words"] = existing }));
+        Assert.Equal("keep", File.ReadAllText(existing));
+        var forced = await Mcp(_root, _project, "motif_query_corpus_forms",
+            new JsonObject { ["corpus"] = corpus, ["where"] = "tokens > 2", ["write_words"] = existing, ["force"] = true });
+        Assert.Null(forced.Refusal);
+        Assert.NotEqual("keep", File.ReadAllText(existing));
+    }
+
+    [Fact]
     public async Task QueryValuesAnswersAsTheCliDoes()
     {
         var cli = Cli("query", "--values", "classes", "--project", _project);

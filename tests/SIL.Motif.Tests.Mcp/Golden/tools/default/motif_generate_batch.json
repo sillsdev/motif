@@ -1,6 +1,6 @@
 {
   "name": "motif_generate_batch",
-  "description": "Generate many cells at once. Runs exact synthesis for a file of entries or senses and affix cells in one PanGloss run, and writes every surface with the ids and rules that made it, or none with its cause, to an artifact file. Use it to check many words at once instead of one at a time.\nCommand: generate --batch. Agent class: Evaluate.\nbatch: A JSONL file: one row per line with entry and/or sense and an optional cell (see ).\nout: The artifact file the full rows are written to, one JSON row per line; replaced if present. A relative path resolves against the working directory of the process that runs the command (the server\u0027s, over MCP).\nat: baseline (the default) for the current published Baseline, or a Proposal id for its latest Trial copy.\ntimeout_ms: The wall-clock deadline for each input row, 1 through 240000; omitted sends none and PanGloss\u0027s own default applies.\nmax_work: Lowers PanGloss\u0027s generation work cap for each input row (shared by the row\u0027s cell combinations); omitted sends none.",
+  "description": "Generate many cells at once. Runs exact synthesis for a file of entries or senses and affix cells in one PanGloss run, and writes every surface with the ids and rules that made it, or none with its cause, to an artifact file. Use it to check many words at once instead of one at a time.\nCommand: generate --batch. Agent class: Evaluate.\nbatch: A JSONL file: one row per line with entry and/or sense and an optional cell (see ).\nout: The artifact file the full rows are written to, one JSON row per line; an existing file is refused unless . A relative path resolves against the working directory of the process that runs the command (the server\u0027s, over MCP).\nat: baseline (the default) for the current published Baseline, or a Proposal id for its latest Trial copy.\ntimeout_ms: The wall-clock deadline for each input row, 1 through 240000; omitted sends none and PanGloss\u0027s own default applies.\nmax_work: Lowers PanGloss\u0027s generation work cap for each input row (shared by the row\u0027s cell combinations); omitted sends none.\nforce: Overwrite when it exists; otherwise that is refused and nothing is written.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -21,6 +21,10 @@
       },
       "max_work": {
         "type": "integer"
+      },
+      "force": {
+        "type": "boolean",
+        "description": "Value for the request field."
       },
       "project": {
         "type": "string",

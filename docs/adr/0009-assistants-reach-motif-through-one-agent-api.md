@@ -8,7 +8,7 @@
 
 **Amended 2026-12-01:** D1: CLI and MCP expose the same operations. Autonomous commands become tools; only unattended Autonomous Apply stays outside MCP.
 
-**Amended 2026-12-02:** D1: every CLI verb is an MCP tool except a short explicit list for a person or the CLI (approvals, Apply, discarding another run's Drafts). A lane worker does its whole part through MCP; the lead approves, gates and Applies through the CLI.
+**Amended 2026-12-02:** D1: the target is that every CLI verb is an MCP tool except an explicit list for a person or the CLI (approvals, Apply, discarding another run's Drafts). The current list is longer than that target and is pinned by a test; the owner's target list is set in #980, which will cut it.
 
 ## Context
 
@@ -20,10 +20,15 @@ ChatGPT reach the same local server.
 
 ### D1. One catalog defines the CLI and MCP renderings
 
-Every CLI verb is an MCP tool, with the same arguments (snake_case of the flag names) and the same response JSON, except the
-explicit list of verbs a person or the CLI keeps: approvals, Apply, and discarding another run's Drafts. The list is short and grows only by an owner decision; the final list is pending one, and until then it is
-the HumanOnly class and unattended Autonomous Apply. A lane
-worker discovers, authors, runs Trials and reads results through MCP alone; the lead approves, gates and Applies through the CLI.
+The target is that every CLI verb is an MCP tool, with the same arguments (snake_case of the flag names) and the same
+response JSON, except an explicit list of verbs a person or the CLI keeps (approvals, Apply, discarding another run's
+Drafts). The list today is longer, and `ToolSurfaceTests` pins it: the HumanOnly verbs, `apply` and unattended
+Autonomous Apply, the store backup, restore, relocate, prune and artifacts verbs, `setup skip`, `worker stop`, and the
+`compose-*` editors and `project tag`, which are still opted out with `ExposeAsAgentTool = false`. The owner's target
+list is set in #980, which will cut it; until then the list is not short and the rule is not yet met. A lane worker
+discovers, authors, runs Trials and reads results through MCP alone; the lead approves, gates and Applies through the CLI.
+A file a tool writes (`out`, `write_words`) resolves a relative path against the server's working directory and is never
+overwritten without `force`, the same as on the CLI.
 Which tools a profile offers is separate (D11).
 
 The agent API consists of Released catalog commands whose agent class is not HumanOnly.

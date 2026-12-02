@@ -1,6 +1,6 @@
 # Generate many cells at once
 
-`generate --batch` runs exact synthesis for a file of rows in one PanGloss run. Each input line names an entry or a sense and, optionally, a cell of affixes. For every root analysis and cell combination it writes one row to the `--out` file: each surface PanGloss generated with the entry, analysis and allomorph ids and the rules that fired, or `none` with its cause. Standard output is a bounded summary, so a run of thousands of rows stays readable.
+`generate --batch` runs exact synthesis for a file of rows in one PanGloss run. Each input line names an entry or a sense and, optionally, a cell of affixes. For every root analysis and cell combination it writes one row to the `--out` file (an existing file is refused unless `--force`): each surface PanGloss generated with the entry, analysis and allomorph ids and the rules that fired, or `none` with its cause. Standard output is a bounded summary, so a run of thousands of rows stays readable.
 
 ```powershell
 motif generate --batch rows.jsonl --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" --out rows-out.jsonl --json
@@ -33,4 +33,4 @@ The summary lists the artifact path, the row and surface counts, rows per status
 
 - [Explain a morpheme's forms](cmd:forms%20explain) explains one root with the morphemes you list.
 
-The MCP tool `motif_generate_batch` takes `batch` (the rows file), `out`, `at`, `timeout_ms` and `max_work`, writes the `out` file as the flag does, and returns the `--json` summary.
+The MCP tool `motif_generate_batch` takes `batch` (the rows file), `out`, `at`, `timeout_ms`, `max_work` and `force`, writes the `out` file as the flag does, and returns the `--json` summary.
