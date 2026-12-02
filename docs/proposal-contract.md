@@ -632,7 +632,7 @@ way to say "all classes except X" (`docs/parser-help/workflow/inflection-classes
 entry of the step keeps its position; `addRefContent` and `removeRefContent` can only append and take away, so they cannot
 repoint an entry that is not last, and one operation per member slot forbids removing and re-adding the later entries. The
 step must still hold `member` (otherwise the Draft is stale) and must not already hold `with`, because a step holds each phoneme
-once. The slots are the step's `grammar/moInsertPhones/content` for both ids, and the effect is that field. The composer is
+once. A payload whose `member` and `with` are the same id replaces nothing and is refused when it is parsed. The slots are the step's `grammar/moInsertPhones/content` for both ids, and the effect is that field. The composer is
 `compose-merge-phoneme`, which repoints one step entry per operation.
 
 `compose-add-sense` and `compose-set-sense-msa` add no operation kind. The first lowers to `lexical/lexEntry/createSenses` with a gloss, an optional definition and `lexical/lexSense/setMorphoSyntaxAnalysis` pointing at one of the entry's existing analyses; the second lowers to that last operation alone, for a sense of the same entry. Both refuse an analysis that is not owned by the sense's entry and name the next command in the refusal.

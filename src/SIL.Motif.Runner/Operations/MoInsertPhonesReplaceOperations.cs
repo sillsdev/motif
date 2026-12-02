@@ -47,8 +47,12 @@ public static class MoInsertPhonesReplacePayload
         const string kind = MoInsertPhonesReplaceOperationKinds.ReplaceRefContent;
         ClosedPayloadParsing.RequireObject(after, kind);
         ClosedPayloadParsing.RejectUnknownProperties(after, AllowedProperties, kind);
-        return (ClosedPayloadParsing.GetRequiredCanonicalId(after, "member", kind),
-            ClosedPayloadParsing.GetRequiredCanonicalId(after, "with", kind));
+        var member = ClosedPayloadParsing.GetRequiredCanonicalId(after, "member", kind);
+        var with = ClosedPayloadParsing.GetRequiredCanonicalId(after, "with", kind);
+        if (member.Value == with.Value)
+            throw new ContractParseException(
+                $"'{kind}' names '{member.Value}' as both 'member' and 'with', so it would replace nothing; drop the operation.");
+        return (member, with);
     }
 }
 

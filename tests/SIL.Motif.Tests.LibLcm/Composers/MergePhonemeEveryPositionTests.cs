@@ -1,7 +1,9 @@
+using System.Text.Json;
 using SIL.LCModel;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Runner.Apply;
 using SIL.Motif.Runner.Composers;
 using SIL.Motif.Runner.Operations;
@@ -164,5 +166,105 @@ public sealed class MergePhonemeEveryPositionTests(PristineProjectFixture pristi
             SoundSystemComposerTests.Execute(cache, MergePhonemeComposer.Build(cache, new(Id(source), Id(target))));
 
         Assert.Equal([t1.Guid, t2.Guid, t3.Guid], Content(insert));
+    }
+    [Fact]
+    public void AnInsertStepThatHoldsTheSourceTwiceIsRefusedAsUnsupported()
+    {
+        using var cache = pristine.NewScratch();
+        var target = Phoneme(cache, "u");
+        var source = Phoneme(cache, "o");
+        var a = Phoneme(cache, "a");
+        var insert = Process(cache, a, [a, source]).Single();
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => insert.ContentRS.Add(source));
+
+        var message = Assert.Throws<InvalidOperationException>(
+            () => MergePhonemeComposer.Build(cache, new(Id(source), Id(target)))).Message;
+
+        Assert.StartsWith(MergePhonemeComposer.Unsupported, message);
+        Assert.Contains("more than once", message);
+    }
+
+    private static OperationEnvelope Replace(LcmCache cache, IPhPhoneme source, IPhPhoneme target) =>
+        MergePhonemeComposer.Build(cache, new(Id(source), Id(target)))
+            .Single(operation => operation.Kind == MoInsertPhonesReplaceOperationKinds.ReplaceRefContent);
+
+    private static void Apply(LcmCache cache, OperationEnvelope operation) =>
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            OperationHandlerRegistry.Resolve(operation.Kind, "replace handler test").ApplyAndCaptureEffect(cache, operation, []));
+
+    [Fact]
+    public void TheReplaceHandlerRefusesAStepThatNoLongerHoldsTheMember()
+    {
+        using var cache = pristine.NewScratch();
+        var target = Phoneme(cache, "u");
+        var source = Phoneme(cache, "o");
+        var a = Phoneme(cache, "a");
+        var b = Phoneme(cache, "b");
+        var insert = Process(cache, a, [a, source, b]).Single();
+        var replace = Replace(cache, source, target);
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => insert.ContentRS.Remove(source));
+
+        var message = Assert.Throws<InvalidOperationException>(() => Apply(cache, replace)).Message;
+
+        Assert.Contains("no longer holds", message);
+        Assert.Equal([a.Guid, b.Guid], Content(insert));
+    }
+
+    [Fact]
+    public void TheReplaceHandlerRefusesAStepThatAlreadyHoldsTheReplacement()
+    {
+        using var cache = pristine.NewScratch();
+        var target = Phoneme(cache, "u");
+        var source = Phoneme(cache, "o");
+        var a = Phoneme(cache, "a");
+        var insert = Process(cache, a, [source, a]).Single();
+        var replace = Replace(cache, source, target);
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => insert.ContentRS.Add(target));
+
+        var message = Assert.Throws<InvalidOperationException>(() => Apply(cache, replace)).Message;
+
+        Assert.Contains("twice", message);
+        Assert.Equal([source.Guid, a.Guid, target.Guid], Content(insert));
+    }
+
+    [Fact]
+    public void AReplacementOfAPhonemeWithItselfIsRefusedWhenParsed()
+    {
+        var phoneme = CanonicalId.Mint().Value;
+        using var payload = JsonDocument.Parse(JsonSerializer.Serialize(new { member = phoneme, with = phoneme }));
+
+        var message = Assert.Throws<ContractParseException>(() => MoInsertPhonesReplacePayload.Parse(payload.RootElement)).Message;
+
+        Assert.Contains("replace nothing", message);
+    }
+
+    [Fact]
+    public void TheMergeTakesEveryOperationIdFromTheInjectedMint()
+    {
+        using var cache = pristine.NewScratch();
+        var target = Phoneme(cache, "u");
+        var source = Phoneme(cache, "o");
+        var a = Phoneme(cache, "a");
+        Process(cache, a, [a, source]);
+        var minted = new List<CanonicalId>();
+        Func<CanonicalId> Mint()
+        {
+            var next = 0;
+            return () =>
+            {
+                var id = CanonicalId.FromGuid(new Guid(++next, 849, 0, new byte[8]));
+                minted.Add(id);
+                return id;
+            };
+        }
+
+        var first = MergePhonemeComposer.Build(cache, new(Id(source), Id(target)), Mint());
+        var firstMinted = minted.ToArray();
+        minted.Clear();
+        var second = MergePhonemeComposer.Build(cache, new(Id(source), Id(target)), Mint());
+
+        Assert.Contains(first, operation => operation.Kind == MoInsertPhonesReplaceOperationKinds.ReplaceRefContent);
+        Assert.All(first, operation => Assert.Contains(operation.OperationId, firstMinted));
+        Assert.Equal(first.Select(operation => operation.OperationId), second.Select(operation => operation.OperationId));
     }
 }
