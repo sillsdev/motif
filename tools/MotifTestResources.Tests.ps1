@@ -5,7 +5,7 @@ Import-Module (Join-Path $PSScriptRoot 'MotifRestore.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'MotifTestSlot.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'MotifTestRunPlan.psm1') -Force
 
-$names = 'CI', 'MOTIF_BUILD_NODES', 'MOTIF_TEST_SLOTS', 'MOTIF_TEST_THREADS', 'MOTIF_TEST_PROCESSES', 'MOTIF_TEST_SLOT_DIR', 'TMPDIR', 'TMP', 'TEMP'
+$names = 'CI', 'MOTIF_IDLE_CLASS', 'MOTIF_BUILD_NODES', 'MOTIF_TEST_SLOTS', 'MOTIF_TEST_THREADS', 'MOTIF_TEST_PROCESSES', 'MOTIF_TEST_SLOT_DIR', 'TMPDIR', 'TMP', 'TEMP'
 $saved = @{}
 $realTempPath = [IO.Path]::GetTempPath()
 foreach ($name in $names) { $saved[$name] = [Environment]::GetEnvironmentVariable($name) }
@@ -18,6 +18,7 @@ function Assert-Equal {
 function Set-Environment {
     param([hashtable] $Values)
     foreach ($name in $names) { [Environment]::SetEnvironmentVariable($name, $Values[$name]) }
+    if (-not $Values.ContainsKey('MOTIF_IDLE_CLASS')) { [Environment]::SetEnvironmentVariable('MOTIF_IDLE_CLASS', '0') }
 }
 
 try {
@@ -36,6 +37,21 @@ try {
     Assert-Equal (Get-MotifBuildNodeLimit -ProcessorCount 20) 5 'CI=false node cap'
     Set-Environment @{ CI = 'true'; MOTIF_BUILD_NODES = '4' }
     Assert-Equal (Get-MotifBuildNodeLimit -ProcessorCount 20) 4 'explicit node count beats CI'
+
+    # Idle scheduling class: caps rise toward the cores, bounded by memory; explicit settings and CI still win.
+    Set-Environment @{ MOTIF_IDLE_CLASS = '1' }
+    Assert-Equal (Get-MotifBuildNodeLimit -ProcessorCount 20 -MemoryBytes 32GB) 20 'idle nodes scale to the processors'
+    Assert-Equal (Get-MotifBuildNodeLimit -ProcessorCount 20 -MemoryBytes 8GB) 6 'idle nodes are bounded by memory'
+    Assert-Equal (Get-MotifBuildNodeLimit -ProcessorCount 4 -MemoryBytes 1GB) 2 'idle node floor'
+    Assert-Equal (Get-MotifTestThreadCount -ProjectConcurrency 1 -ProcessorCount 20 -MemoryBytes 32GB) 20 'idle single host takes every core'
+    Assert-Equal (Get-MotifTestThreadCount -ProjectConcurrency 1 -ProcessorCount 20 -MemoryBytes 4GB) 8 'idle threads are bounded by memory'
+    Assert-Equal (Get-MotifTestThreadCount -ProjectConcurrency 3 -ProcessorCount 20 -MemoryBytes 32GB) 6 'idle hosts share the cores'
+    Set-Environment @{ MOTIF_IDLE_CLASS = '1'; MOTIF_BUILD_NODES = '3'; MOTIF_TEST_THREADS = '1' }
+    Assert-Equal (Get-MotifBuildNodeLimit -ProcessorCount 20 -MemoryBytes 32GB) 3 'explicit nodes beat the idle class'
+    Assert-Equal (Get-MotifTestThreadCount -ProjectConcurrency 1 -ProcessorCount 20 -MemoryBytes 32GB) 1 'explicit threads beat the idle class'
+    Set-Environment @{ MOTIF_IDLE_CLASS = '1'; CI = 'true' }
+    Assert-Equal (Get-MotifBuildNodeLimit -ProcessorCount 20 -MemoryBytes 32GB) 0 'CI stays uncapped in the idle class'
+    Assert-Equal (Get-MotifTestThreadCount -ProjectConcurrency 1 -ProcessorCount 20 -MemoryBytes 32GB) 0 'CI keeps xUnit defaults in the idle class'
 
     Set-Environment @{}
     Assert-Equal (Get-MotifTestSlotCount -ProcessorCount 20) 4 'developer slots on 20 processors'

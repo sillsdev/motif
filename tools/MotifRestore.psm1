@@ -1,3 +1,5 @@
+Import-Module (Join-Path $PSScriptRoot 'MotifIdleClass.psm1') -Force
+
 function Get-MotifPackageVersion {
     param(
         [Parameter(Mandatory)][string] $ProjectPath,
@@ -29,15 +31,23 @@ function Get-MotifPackageVersion {
   MOTIF_BUILD_NODES, a positive whole number, wins. Otherwise CI (CI set to true, 1 or yes, any case) gets
   no cap, because a CI runner is one build on its own machine. Otherwise a developer machine gets a quarter
   of its processors, at least two: a dozen worktrees building at once would each start one node per
-  processor and starve one another.
+  processor and starve one another. An idle-class process (see Test-MotifIdleClass) starves no one, so it gets up
+  to one node per processor, bounded by one node per 1.25 GiB of its memory budget.
 #>
 function Get-MotifBuildNodeLimit {
     [CmdletBinding()]
-    param([int] $ProcessorCount = [Environment]::ProcessorCount)
+    param(
+        [int] $ProcessorCount = [Environment]::ProcessorCount,
+        [long] $MemoryBytes = [GC]::GetGCMemoryInfo().TotalAvailableMemoryBytes
+    )
 
     $nodes = 0
     if ([int]::TryParse([string] $env:MOTIF_BUILD_NODES, [ref] $nodes) -and $nodes -gt 0) { return $nodes }
     if ($env:CI -match '^(?i:true|1|yes)$') { return 0 }
+    if (Test-MotifIdleClass) {
+        $byMemory = [int][Math]::Floor($MemoryBytes / (1.25 * 1GB))
+        return [Math]::Max(2, [Math]::Min($ProcessorCount, $byMemory))
+    }
     return [Math]::Max(2, [int][Math]::Floor($ProcessorCount / 4))
 }
 

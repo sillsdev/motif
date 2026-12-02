@@ -32,7 +32,9 @@
   MSBuild configuration. Must match what build.ps1 produced, since the suite runs with --no-build.
 
   .PARAMETER SkipBuild
-  Reuse the existing binaries and skip the build gate. For re-running a suite you just built.
+  Reuse the existing binaries and skip the build gate. For re-running a suite you just built, or for several
+  filtered calls after one `build.ps1 -Project A,B`. It refuses, naming the newest source, when a selected test
+  assembly is missing or older than a source that feeds the build, so it cannot run stale binaries. CI is exempt.
 
   .PARAMETER All
   Run Unit, Integration and System tests. This is the merge-gate mode.
@@ -51,7 +53,7 @@
   Run only the named test project, and build only it (build.ps1 -Project) rather than Motif.sln. Name several as a
   comma-separated list (-Project A,B) to run them in one call, so they share the process cap and the machine-wide
   slot instead of adding their times together; each listed project is built, as a run of that project alone would.
-  -Filter takes one project. A -Project run also skips the tooling regression scripts (offline
+  -Filter applies to every listed project, so one call builds once and filters them all. A -Project run also skips the tooling regression scripts (offline
   restore, tool environment, resource sizing, test artifact plan, process hygiene, release version, publication
   policy, capture screens); a run without -Project is the full run that CI and landing batches use, and runs them.
 
@@ -59,7 +61,18 @@
   scheduler already admits runs.
 
   .PARAMETER Filter
-  Run only matching tests in the selected project, using the VSTest filter syntax.
+  Run only matching tests in the selected projects, using the VSTest filter syntax. Each project prints how many
+  of its discovered tests the filter matched ("matched N of M"). A run in which the filter matches no test in any
+  selected project fails: a typo must not read as green. A project that matches none while another matches some
+  is reported and does not fail the run.
+
+  .PARAMETER AllowEmptyFilter
+  Let a -Filter that matches nothing pass, for a filter that is expected to select nothing on this platform.
+
+  .NOTES
+  Idle scheduling class: when this process runs under SCHED_IDLE (chrt -i 0) or MOTIF_IDLE_CLASS=1, it takes the CPU
+  nobody else wants. MSBuild nodes, xUnit threads per host and the halved shards are raised toward the core count,
+  bounded by the memory budget; at normal priority the caps stay as they were. MOTIF_IDLE_CLASS=0 turns this off.
 
   .PARAMETER Coverage
   Collect line coverage with coverlet (restored on demand into the shared NuGet packages folder; no project
@@ -121,6 +134,7 @@ param(
     [switch] $System,
     [string[]] $Project,
     [string] $Filter,
+    [switch] $AllowEmptyFilter,
     [switch] $Coverage,
     [switch] $Changed,
     [string] $Base,
@@ -254,7 +268,6 @@ if ($Quarantined) {
 $runFilter = if ($quarantineFilter -and $Filter) { "($Filter)&$quarantineFilter" } elseif ($quarantineFilter) { $quarantineFilter } else { $Filter }
 
 if ($Filter -and -not $Project) { throw '-Filter requires -Project.' }
-if ($Filter -and $Project.Count -gt 1) { throw '-Filter belongs to one -Project; a filter that matches nothing in the others fails them.' }
 
 # -Changed picks classes from the diff and the coverage map; unknown means everything.
 $changedSelection = $null
@@ -296,9 +309,15 @@ $phaseClocks['build gate'] = [Diagnostics.Stopwatch]::StartNew()
 $buildExitCode = 0
 if ($SkipBuild) {
     Write-Step 'build gate -- SKIPPED (-SkipBuild)'
-    Write-Step 'grammar-data worktree guard'
-    & pwsh -NoProfile -File (Join-Path $repoRoot 'tools/Check-GrammarData.ps1') -Mode Worktree -RepositoryRoot $repoRoot -Changed
-    $buildExitCode = $LASTEXITCODE
+    Import-Module (Join-Path $repoRoot 'tools/MotifGateStamp.psm1') -Force
+    $guardGate = Get-MotifGrammarGuardGate -RepoRoot $repoRoot
+    if ($guardGate.Skip) { Write-Step 'grammar-data worktree guard -- skipped: inputs unchanged since its last pass' }
+    else {
+        Write-Step 'grammar-data worktree guard'
+        & pwsh -NoProfile -File (Join-Path $repoRoot 'tools/Check-GrammarData.ps1') -Mode Worktree -RepositoryRoot $repoRoot -Changed
+        $buildExitCode = $LASTEXITCODE
+        if ($buildExitCode -eq 0) { Complete-MotifGate $guardGate }
+    }
 }
 else {
     $buildArguments = @{ Configuration = $Configuration }
@@ -339,6 +358,7 @@ if (-not $Project -and -not $changedClasses) {
         @{ Name = 'test map download regression'; Title = 'coverage map download regression'; Script = 'Get-TestMap.Tests.ps1' }
         @{ Name = 'grammar-data range regression'; Title = 'grammar-data range resolution regression'; Script = 'Resolve-GrammarDataRange.Tests.ps1' }
         @{ Name = 'flaky retry regression'; Title = 'failed-test retry regression'; Script = 'MotifFlakyRetry.Tests.ps1' }
+        @{ Name = 'gate stamp regression'; Title = 'gate stamp and idle class regression'; Script = 'MotifGateStamp.Tests.ps1' }
     )
     if ($All) {
         $regressions += @{ Name = 'capture screen regression'; Title = 'capture screenshot tooling regression'; Script = 'Capture-Screens.Tests.ps1' }
@@ -378,13 +398,25 @@ if ($testProjects.Count -eq 0) {
 }
 $missingNames = @($Project | Where-Object { $_ -notin $testProjects.Name })
 if ($missingNames.Count -gt 0) { throw "No selected test project named '$($missingNames -join ', ')' was found under tests/ and listed in Motif.sln." }
+if ($SkipBuild -and $env:CI -notmatch '^(?i:true|1|yes)$') {
+    Import-Module (Join-Path $repoRoot 'tools/MotifGateStamp.psm1') -Force
+    try { Assert-MotifBuildOutputsCurrent -RepoRoot $repoRoot -Configuration $Configuration -AssemblyPath @($testProjects.Assembly) }
+    catch {
+        # A source touched without a content change leaves untouched projects older; build.ps1 vouches for those.
+        $builtTargets = if ($Project) { @($Project | ForEach-Object { "tests/$_/$_.csproj" }) } else { @('Motif.sln') }
+        $vouched = @($builtTargets | Where-Object { (Get-MotifCompileGate -RepoRoot $repoRoot -Configuration $Configuration -Target $_ -Peek).Skip })
+        if ($vouched.Count -ne $builtTargets.Count) { throw }
+    }
+}
 $duplicateNames = @($testProjects | Group-Object Name | Where-Object Count -gt 1)
 if ($duplicateNames.Count -gt 0) { throw "Test project names must be unique: $($duplicateNames.Name -join ', ')" }
 Import-Module (Join-Path $repoRoot 'tools/MotifTestRunPlan.psm1') -Force
+Import-Module (Join-Path $repoRoot 'tools/MotifIdleClass.psm1') -Force
 Import-Module (Join-Path $repoRoot 'tools/MotifShardVerdict.psm1') -Force
 $availableProcessors = [Environment]::ProcessorCount
 # 0.6 of the processors, one per 2 GB, at most twelve; see the help text. MOTIF_TEST_PROCESSES overrides.
 $projectConcurrency = Get-MotifTestProcessConcurrency -ProcessorCount $availableProcessors
+$projectConcurrencyCap = $projectConcurrency
 # Coverlet instruments the product directory in place: one instrumented process at a time.
 if ($Coverage -and -not $BuildMap) {
     $projectConcurrency = 1
@@ -402,11 +434,13 @@ $startOrder = @($testProjects | Sort-Object `
     @{ Expression = { if ($projectSeconds.ContainsKey($_.Name)) { $projectSeconds[$_.Name] / $_.Shards } else { 0 } }; Descending = $true }, `
     @{ Expression = { $_.Shards }; Descending = $true }, `
     @{ Expression = { $_.Name } })
+$idleClass = Test-MotifIdleClass
+if ($idleClass) { Write-Host 'Idle scheduling class: shards are not halved, and xUnit threads scale to the cores and memory.' }
 $testRuns = @(foreach ($testProject in $startOrder) {
     $runShards = $testProject.Shards
     if ($changedClasses) { $runShards = [Math]::Min($runShards, $changedPlan.Projects[$testProject.Name].Shards) }
     elseif ($Filter -or $Quarantined) { $runShards = 1 }
-    elseif (-not $All) { $runShards = [Math]::Max(1, [int][Math]::Ceiling($runShards / 2.0)) }
+    elseif (-not $All -and -not $idleClass) { $runShards = [Math]::Max(1, [int][Math]::Ceiling($runShards / 2.0)) }
     # With one project selected, shards past the process cap would only run as a short second wave.
     if ($Coverage -and -not $BuildMap) { $runShards = 1 }
     if ($testProjects.Count -eq 1) { $runShards = [Math]::Min($runShards, $projectConcurrency) }
@@ -420,8 +454,8 @@ $testRuns = @(foreach ($testProject in $startOrder) {
     }
 })
 # Sized from the cap, not the run count, so a one-project run still leaves room for other worktrees' suites.
-$testThreads = Get-MotifTestThreadCount -ProjectConcurrency $projectConcurrency -ProcessorCount $availableProcessors
 $projectConcurrency = [Math]::Min($testRuns.Count, $projectConcurrency)
+$testThreads = Get-MotifTestThreadCount -ProjectConcurrency $(if ($idleClass) { $projectConcurrency } else { $projectConcurrencyCap }) -ProcessorCount $availableProcessors
 
 $binRoot = [IO.Path]::GetFullPath((Join-Path $repoRoot 'bin')) + [IO.Path]::DirectorySeparatorChar
 $resultsName = if ($ResultsSuffix) { "test-results-$ResultsSuffix" } else { 'test-results' }
@@ -564,11 +598,24 @@ $jobs = foreach ($run in $testRuns) {
         -ArgumentList $run.Label, $runAssembly, $run.Shard, $runFilter, $levelSelection, $Configuration,
             $projectResults, $projectLog, $projectErrorLog, $projectInput, $inputToken, $coverageAdapter,
             $runSettings, $testThreads, $(if ($run.NeedsPortable) { $portablePrepare } else { $null }),
-            $mapDirectory, $classSelectionFile -ScriptBlock {
+            $mapDirectory, $classSelectionFile, ([bool] ($Filter -or $Quarantined)) -ScriptBlock {
         param($name, $assemblyPath, $shard, $filter, $levels, $configuration, $projectResults, $log, $errorLog,
             $inputPath, $inputToken, $coverageAdapter, $coverageSettings, $threads, $portablePrepare,
-            $mapDirectory, $classSelectionFile)
+            $mapDirectory, $classSelectionFile, $countMatches)
         $projectClock = [Diagnostics.Stopwatch]::StartNew()
+        # A filtered run counts discovered tests with two list-only hosts (unfiltered, then filtered) beside the tests.
+        $listings = @()
+        if ($countMatches) {
+            foreach ($listFilter in @($null, $filter)) {
+                $listLog = "$log.list-$($listings.Count).txt"
+                $listArguments = @('test', ('"{0}"' -f $assemblyPath), '--configuration', $configuration, '--nologo', '--no-build', '--list-tests')
+                if ($listFilter) { $listArguments += @('--filter', ('"{0}"' -f $listFilter)) }
+                $listProcess = Start-Process -FilePath 'dotnet' -ArgumentList $listArguments -PassThru -NoNewWindow `
+                    -RedirectStandardInput $inputPath -RedirectStandardOutput $listLog -RedirectStandardError "$listLog.err"
+                [void] $listProcess.Handle
+                $listings += [pscustomobject]@{ Process = $listProcess; Log = $listLog }
+            }
+        }
         if ($portablePrepare) {
             $portablePrepare.WaitForExit()
             if ($portablePrepare.ExitCode -ne 0) {
@@ -647,8 +694,21 @@ $jobs = foreach ($run in $testRuns) {
             }
             [void] $process.WaitForExit(1000)
         }
+        $discovered = @($null, $null)
+        for ($listIndex = 0; $listIndex -lt $listings.Count; $listIndex++) {
+            $listing = $listings[$listIndex]
+            if ($listing.Process.WaitForExit(300000) -and $listing.Process.ExitCode -eq 0 -and (Test-Path -LiteralPath $listing.Log)) {
+                $listText = [IO.File]::ReadAllLines($listing.Log)
+                $header = [Array]::IndexOf($listText, 'The following Tests are available:')
+                # Zero matches prints no header; an unreadable listing stays null so the TRX results decide.
+                $discovered[$listIndex] = if ($header -ge 0) { @($listText[($header + 1)..($listText.Count - 1)] | Where-Object { $_ -match '^\s{4}\S' }).Count } else { 0 }
+            }
+            elseif (-not $listing.Process.HasExited) { try { $listing.Process.Kill($true) } catch { } }
+        }
         [pscustomobject]@{
             Name = $name
+            Total = $discovered[0]
+            Matched = $discovered[1]
             ExitCode = if ($stopReason) { 124 } elseif ($process.HasExited) { $process.ExitCode } else { 125 }
             Seconds = $projectClock.Elapsed.TotalSeconds
             Log = $log
@@ -677,6 +737,7 @@ foreach ($run in $regressionRuns) {
 }
 
 $failed = $regressionFailed
+$emptyFilterProjects = 0
 $totals = @{ total = 0; passed = 0; failed = 0; notExecuted = 0 }
 $skipCategories = [ordered]@{ platform = 0; capture = 0; harness = 0; 'parser-absent' = 0; capability = 0; other = 0 }
 $incompleteCoverage = [System.Collections.Generic.List[string]]::new()
@@ -710,20 +771,32 @@ foreach ($outcome in $outcomes) {
     }
     foreach ($key in @($totals.Keys)) { $totals[$key] += $counters[$key] }
 
-    $stale = $counters.total -eq 0
+    # A filter that selects nothing is not a stale shard; the run-level rule below decides whether that fails.
+    $userFiltered = [bool] ($Filter -or $Quarantined)
+    $noneMatched = $userFiltered -and $counters.total -eq 0 -and ($null -eq $outcome.Matched -or $outcome.Matched -eq 0)
+    if ($noneMatched) { $emptyFilterProjects++ }
+    $stale = $counters.total -eq 0 -and -not $noneMatched
     # A host that Blame aborted still prints a passing summary for the tests that ran, so the evidence is read too.
     $abortReasons = @(Get-MotifShardAbortReasons -ResultsDirectory $outcome.ResultsDirectory `
         -LogPaths @($outcome.Log, $outcome.ErrorLog) -ExitCode $outcome.ExitCode)
     # A failed test still leaves full coverage; only crash evidence counts.
     $crashReasons = @($abortReasons | Where-Object { $_ -notmatch '^dotnet test exited with code' })
-    if ($crashReasons.Count -gt 0 -or $stale -or ($outcome.ExitCode -ne 0 -and $counters.failed -eq 0)) { $incompleteCoverage.Add($outcome.Name) }
-    $ok = $outcome.ExitCode -eq 0 -and -not $stale -and $abortReasons.Count -eq 0
+    # A host that ran no test exits 0, or 8 under the testing platform.
+    $exitOk = $outcome.ExitCode -eq 0 -or ($noneMatched -and $outcome.ExitCode -eq 8)
+    if ($crashReasons.Count -gt 0 -or $stale -or (-not $exitOk -and $counters.failed -eq 0)) { $incompleteCoverage.Add($outcome.Name) }
+    $ok = $exitOk -and -not $stale -and $abortReasons.Count -eq 0
     # The tests that never ran cannot be counted, so an aborted shard counts as one failure at least.
     if ($abortReasons.Count -gt 0 -and $counters.failed -eq 0) { $counters.failed = 1; $totals.failed++; $totals.total++ }
     $line = '  {0,-36} {1,6:N1} s  passed {2,5}  failed {3,3}  skipped {4,3}' -f $outcome.Name, $outcome.Seconds,
         $counters.passed, $counters.failed, $counters.notExecuted
     Write-Host $line -ForegroundColor $(if ($ok) { 'Gray' } else { 'Red' })
-    if ($stale) { Write-Host '    reported zero test results (a shard with none means too many shards)' -ForegroundColor Red }
+    if ($userFiltered) {
+        $matchedText = if ($null -ne $outcome.Matched) { "$($outcome.Matched) of $(if ($null -ne $outcome.Total) { $outcome.Total } else { '?' }) discovered tests" } else { 'an unknown number of the discovered tests' }
+        $levelHint = if ($counters.total -eq 0 -and $null -ne $outcome.Matched -and $outcome.Matched -gt 0) { '; none ran at the selected levels (-All or -System selects more)' } else { '' }
+        Write-Host ("    filter matched {0}; ran {1} results{2}" -f $matchedText, $counters.total, $levelHint) -ForegroundColor $(if ($counters.total -gt 0) { 'Gray' } else { 'Yellow' })
+    }
+    if ($stale -and $userFiltered) { Write-Host '    the filter matched tests but none ran at the selected levels' -ForegroundColor Red }
+    elseif ($stale) { Write-Host '    reported zero test results (a shard with none means too many shards)' -ForegroundColor Red }
     if (-not $ok) {
         $failed = $true
         if ($abortReasons.Count -gt 0) {
@@ -740,6 +813,13 @@ foreach ($outcome in $outcomes) {
             Write-Host "    $($_.Line)"
             $_.Context.PostContext | ForEach-Object { Write-Host "    $_" }
         }
+    }
+}
+if (($Filter -or $Quarantined) -and $outcomes.Count -gt 0 -and $emptyFilterProjects -eq $outcomes.Count) {
+    if ($AllowEmptyFilter) { Write-Host '  the filter matched no test in any selected project (allowed by -AllowEmptyFilter)' -ForegroundColor Yellow }
+    else {
+        Write-Host '  the filter matched no test in any selected project; fix the filter, or pass -AllowEmptyFilter if that is expected' -ForegroundColor Red
+        $failed = $true
     }
 }
 if ($totals.notExecuted -gt 0) {
