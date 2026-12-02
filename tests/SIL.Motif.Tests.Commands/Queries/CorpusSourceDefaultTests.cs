@@ -62,7 +62,7 @@ public sealed class CorpusSourceDefaultTests : IDisposable
 
     [Theory]
     [InlineData(null)]
-    [InlineData("[parser]\nwork-limit = \"1000\"\n")]
+    [InlineData("[apply]\npurge-on-apply = true\n")]
     public void WithNeitherTheRefusalNamesTheFlagAndTheKey(string? toml)
     {
         var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(null, "form ~ \".*\"", ProjectPath: Project(toml)));

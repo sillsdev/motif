@@ -46,7 +46,7 @@ public static class ProjectCorpusSource
         try { configuration = new ProjectConfigurationReader().Read(project); }
         catch (Exception exception) when (exception is ProjectConfigurationException or IOException or UnauthorizedAccessException)
         {
-            return Refuse($"{neither}; the configuration could not be read: {exception.Message}");
+            return Refuse($"The configuration {Path.GetFileName(configPath)} could not be read: {exception.Message}");
         }
         if (configuration.CorpusSource is not { } source)
             return Refuse($"{neither}; {Path.GetFileName(configPath)} declares none.");

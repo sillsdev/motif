@@ -88,6 +88,19 @@ public sealed class CorpusScreenTests(PristineProjectFixture pristine) : IDispos
     }
 
     [Fact]
+    public void AConfigurationThatCannotBeReadIsRefusedWithItsProblemAndTheTextsAreNotScreened()
+    {
+        var project = GroupCorpusFixture.Create(pristine);
+        File.WriteAllText(Path.ChangeExtension(project, ".motif.toml"), "[corpus\n");
+
+        var outcome = Screen(project, new RecordedBuilder());
+
+        Assert.False(outcome.Succeeded);
+        Assert.Contains("could not be read", outcome.Refusal!.Message);
+        Assert.DoesNotContain("No corpus", outcome.Refusal.Message);
+    }
+
+    [Fact]
     public void AGivenCorpusWinsOverTheDeclaredOne()
     {
         var project = GroupCorpusFixture.Create(pristine);
