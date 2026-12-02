@@ -1,0 +1,48 @@
+name: Surface delta
+
+# Posts one sticky comment on each pull request listing the CLI verbs and flags, MCP tools and parameters, refusal codes
+# and JSON output fields it adds and removes against its base. The logic is tools/Get-SurfaceDelta.ps1; run it locally
+# with `pwsh tools/Get-SurfaceDelta.ps1 -Base origin/main`. The report never fails the build: every step tolerates errors,
+# and a fork's read-only token just means no comment.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: surface-delta-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  report:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Report and comment
+        shell: pwsh
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $body = Join-Path $env:RUNNER_TEMP 'surface-delta.md'
+          ./tools/Get-SurfaceDelta.ps1 -Base $env:BASE_SHA -Head $env:HEAD_SHA | Out-File -FilePath $body -Encoding utf8
+          Get-Content -LiteralPath $body | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+          $existing = & gh api "repos/$env:REPO/issues/$env:PR/comments" --paginate --jq '.[] | select(.body | contains("<!-- surface-delta -->")) | .id' | Select-Object -First 1
+          if ($existing) {
+            & gh api -X PATCH "repos/$env:REPO/issues/comments/$existing" -F "body=@$body" | Out-Null
+          } else {
+            & gh api -X POST "repos/$env:REPO/issues/$env:PR/comments" -F "body=@$body" | Out-Null
+          }

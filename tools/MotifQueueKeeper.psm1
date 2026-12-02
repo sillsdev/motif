@@ -173,3 +173,19 @@ function Test-RequeueableEvictionReason {
     param([string] $Reason)
     $Reason -in 'failed_checks', 'merge_conflict'
 }
+
+# githubstatus.com components.json: the Actions component is anything but "operational" during an outage. Returns the
+# status text ("degraded_performance", "partial_outage", "major_outage"), or $null when Actions is operational or the
+# payload does not name an Actions component (an unreadable status page is not an outage).
+function Get-ActionsOutage {
+    [CmdletBinding()]
+    param([string] $StatusJson)
+
+    try { $doc = $StatusJson | ConvertFrom-Json } catch { return $null }
+    if (-not $doc -or -not $doc.PSObject.Properties['components']) { return $null }
+    $actions = @($doc.components | Where-Object { $_.name -eq 'Actions' } | Select-Object -First 1)
+    if ($actions.Count -eq 0 -or -not $actions[0]) { return $null }
+    $status = [string]$actions[0].status
+    if ($status -and $status -ne 'operational') { return $status }
+    $null
+}
