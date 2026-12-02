@@ -22,9 +22,11 @@ test once (`tools/Invoke-TestsWithRetry.ps1`; a pass on retry is reported as fla
 
 **`./test.ps1 -Changed` is the quick landing check; `-All` stays the gate.** It runs only the test classes the
 diff against the merge-base with `origin/main` can affect, chosen from a coverage map that `./test.ps1 -BuildMap`
-measures (one instrumented full run, on request; no scheduled job builds it), prints why each class was selected,
-and runs the full suite instead when anything is unknown (no map, an old map, a build, project or tooling file, new
-shared test code, a data file no source names). `-Changed -Explain` shows the selection without building. See
+measures (one instrumented full run) and prints why each class was selected. The daily `slow.yml` run builds the map
+and uploads it as `test-map-<sha>`; `./tools/Get-TestMap.ps1` downloads the newest one for an ancestor of HEAD into
+`bin/.cache/test-map/` (needs `gh`). `-Changed` prints the map sha it used and stops, rather than run the suite, when
+there is no map or it is over 200 commits behind; it runs the full suite when a build, project or tooling file, new
+shared test code or a data file no source names changed. `-Changed -Explain` shows the selection without building. See
 [docs/testing-changed-files.md](docs/testing-changed-files.md).
 
 **Ten tests and two layout cells run only in the scheduled slow run, and landing does not prove them.**

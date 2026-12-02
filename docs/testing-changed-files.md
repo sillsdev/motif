@@ -8,15 +8,18 @@ everything.
 ## Use
 
 ```
-./test.ps1 -BuildMap                  # on request, no scheduled job runs it: one instrumented full run, writes the map
+./tools/Get-TestMap.ps1               # download the newest daily map built for an ancestor of HEAD (needs gh)
+./test.ps1 -BuildMap                  # or build one yourself: one instrumented full run, writes the map
 ./test.ps1 -Changed                   # diff against the merge-base with origin/main, run the selected classes
 ./test.ps1 -Changed -Explain          # print the selection and the reasons; build and run nothing
 ./test.ps1 -Changed -Base <ref>       # diff against another base
 ```
 
 The map is `bin/.cache/test-map/coverage-map.json` (`-MapPath` names another), keyed by the commit it was built at.
-It is a cache, not a committed file: it is about 1 MB and changes on every build. Share it between worktrees or
-machines by copying that file and passing `-MapPath`.
+It is a cache, not a committed file: it is about 1 MB and changes on every build. The `test-map` job in `slow.yml`
+builds it daily on main and uploads it as the artifact `test-map-<sha>` (14 days); `tools/Get-TestMap.ps1` downloads the
+newest one whose commit is an ancestor of HEAD, within `-MaxMapAge` commits, and `-Changed` prints the sha it used. Share
+a map between worktrees or machines by copying that file and passing `-MapPath`.
 
 ## What -Changed runs
 
@@ -34,9 +37,11 @@ a build file or `test.ps1` selects the full suite anyway.
 
 ## When it runs everything
 
-Anything the map cannot vouch for selects the full suite, and the reason is printed:
+No map, a map whose commit is not an ancestor of HEAD, or one more than `-MaxMapAge` commits old (default 200) is not a
+full-suite fallback: `-Changed` prints the reason and exits 1, so a quick check never turns into a 25-minute run
+unannounced. Run `tools/Get-TestMap.ps1`. Anything else the map cannot vouch for selects the full suite, and the reason
+is printed:
 
-- no map, a map whose commit is not an ancestor of HEAD, or one more than `-MaxMapAge` commits old (default 40);
 - `build.ps1`, `test.ps1`, `Motif.sln`, `Directory.Build.*`, `*.csproj`, `*.props`, `*.targets`, `.config/`,
   `.github/workflows/`, and any script, JSON or other non-C# file under `tools/`;
 - a new or drifted file in `tests/SIL.Motif.Tests.Support` or `tests/Shared`, which every test project compiles;

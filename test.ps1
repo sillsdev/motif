@@ -77,7 +77,7 @@
   source file, when it is declared in a changed or added test file, or when it is in the smoke set
   (tests/test-smoke-classes.txt); every selected class runs at every level, as under -All. Each selected class is
   printed with its seconds and the reason. Anything the map cannot vouch for runs the full suite instead, with the
-  reason printed: no map, a map from another history or more than -MaxMapAge commits old, a build, project or
+  reason printed: no map, a map from another history or more than -MaxMapAge commits old (-Changed then stops instead of running the suite: get a map with tools/Get-TestMap.ps1), a build, project or
   tooling file, new shared test code, a source file outside src/ and tests/, or a data file no source names. The
   tooling regression scripts run only in that fallback. -All stays the full gate; docs/testing-changed-files.md has
   the rules.
@@ -92,14 +92,15 @@
   Build the coverage map -Changed reads: one full-suite run under coverlet (restored on demand; no project references
   it) in which every test process runs one class at a time in a private copy of its test folder, and
   SIL.Motif.Tests.Support records which source files each class executed. It takes about as long as the full gate
-  plus instrumentation, so run it on request, not per landing; no scheduled job builds it. The map goes to
+  plus instrumentation, so the daily slow.yml run builds it and uploads it as the test-map-<sha> artifact;
+  tools/Get-TestMap.ps1 downloads the newest one for an ancestor of HEAD. The map goes to
   bin/.cache/test-map/coverage-map.json, keyed by HEAD, or to -MapPath.
 
   .PARAMETER MapPath
   The coverage map file -Changed reads and -BuildMap writes.
 
   .PARAMETER MaxMapAge
-  The most commits the map's commit may trail HEAD before -Changed runs everything. Default 40.
+  The most commits the map's commit may trail HEAD before -Changed stops. Default 200.
 
   .PARAMETER NoProcessSweep
   Keep the worktree lock and process policy but skip stale-process cleanup.
@@ -125,7 +126,7 @@ param(
     [switch] $Explain,
     [switch] $BuildMap,
     [string] $MapPath,
-    [int] $MaxMapAge = 40,
+    [int] $MaxMapAge = 200,
     [switch] $NoProcessSweep,
     [ValidatePattern('\A[A-Za-z0-9-]+\z')]
     [string] $ResultsSuffix
@@ -263,6 +264,12 @@ if ($Changed) {
     $changedPlan = Get-MotifChangedPlan -Selection $changedSelection `
         -WeightsPath (Join-Path $repoRoot 'tests/test-shard-weights.json')
     Write-MotifChangedSelection -Selection $changedSelection -Plan $changedPlan
+    # No map, or one too old to trust, would otherwise run the whole suite for a quick check; stop and say how to get one.
+    if ($changedSelection.MapProblem) {
+        Write-Host "  coverage map unusable: $($changedSelection.MapProblem). Run ./tools/Get-TestMap.ps1 (newest daily map for an ancestor of HEAD), or ./test.ps1 -BuildMap." -ForegroundColor Red
+        exit 1
+    }
+    Write-Host "  coverage map used: $($changedSelection.MapCommit) ($($changedSelection.MapAge) commits behind HEAD)" -ForegroundColor Cyan
     if ($Explain) { return }
     if ($changedSelection.Full) { $All = [switch]::Present }
 }
@@ -324,6 +331,7 @@ if (-not $Project -and -not $changedClasses) {
         @{ Name = 'shard weights regression'; Title = 'shard weight merge regression'; Script = 'Update-TestShardWeights.Tests.ps1' }
         @{ Name = 'slow-scale list regression'; Title = 'slow-scale required-list regression'; Script = 'Assert-SlowScaleRan.Tests.ps1' }
         @{ Name = 'affected projects regression'; Title = 'affected test project selection regression'; Script = 'Select-AffectedTestProjects.Tests.ps1' }
+        @{ Name = 'test map download regression'; Title = 'coverage map download regression'; Script = 'Get-TestMap.Tests.ps1' }
         @{ Name = 'grammar-data range regression'; Title = 'grammar-data range resolution regression'; Script = 'Resolve-GrammarDataRange.Tests.ps1' }
         @{ Name = 'flaky retry regression'; Title = 'failed-test retry regression'; Script = 'MotifFlakyRetry.Tests.ps1' }
     )
