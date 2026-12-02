@@ -13,7 +13,7 @@ namespace SIL.Motif.Tests.Composers;
 
 /// <summary>
 /// Two suffix entries with one spelling and different inflection classes, merged, still parse as before: each stem
-/// class reads the suffix, and a stem of a third class does not.
+/// class reads the suffix, and each of three classes reads its own form.
 /// </summary>
 [Collection(LcmCacheParallelCollections.Group3)]
 public sealed class RealParserMergedSuffixClassesTests(PristineProjectFixture pristine)
@@ -35,9 +35,10 @@ public sealed class RealParserMergedSuffixClassesTests(PristineProjectFixture pr
             new AuthorAffixTemplateIntent(verb, "Template", ws, [], [slot], true)));
         var kat = AddStem(cache, "kat", verb, classA);
         var mot = AddStem(cache, "mot", verb, classB);
-        AddStem(cache, "sut", verb, classC);
+        var sut = AddStem(cache, "sut", verb, classC);
         var (forA, entryA) = Suffix(cache, "ra", slot, verb, [classA]);
         var (forB, entryB) = Suffix(cache, "ra", slot, verb, [classB]);
+        var (forC, entryC) = Suffix(cache, "ra", slot, verb, [classC]);
         var path = cache.ProjectId.Path;
         new FwDataProjectLoader().Save(cache);
         using var invoker = new PanGlossInvoker();
@@ -45,12 +46,17 @@ public sealed class RealParserMergedSuffixClassesTests(PristineProjectFixture pr
         Assert.Equal([[kat.Form, forA]], await Readings(tracer, path, "katra"));
         Assert.Equal([[mot.Form, forB]], await Readings(tracer, path, "motra"));
 
-        ApplyOps(cache, MergeLexicalEntriesComposer.Build(cache, new MergeLexicalEntriesIntent(entryB, entryA)));
+        ApplyOps(cache, [
+            .. MergeLexicalEntriesComposer.Build(cache, new MergeLexicalEntriesIntent(entryB, entryA)),
+            .. MergeLexicalEntriesComposer.Build(cache, new MergeLexicalEntriesIntent(entryC, entryA))]);
         new FwDataProjectLoader().Save(cache);
 
         Assert.Equal([[kat.Form, forA]], await Readings(tracer, path, "katra"));
         Assert.Equal([[mot.Form, forB]], await Readings(tracer, path, "motra"));
-        Assert.Empty(await Readings(tracer, path, "sutra"));
+        Assert.Equal([[sut.Form, forC]], await Readings(tracer, path, "sutra"));
+        var survivor = Get<ILexEntry>(cache, entryA);
+        Assert.DoesNotContain(survivor.AlternateFormsOS.Append(survivor.LexemeFormOA),
+            form => form.Form.VernacularDefaultWritingSystem.Text.Contains('\uE000'));
     }
 
     private static async Task<List<CanonicalId[]>> Readings(PanGlossTracer tracer, string path, string word)

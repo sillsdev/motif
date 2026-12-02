@@ -146,7 +146,10 @@ internal static class LexEntryMerging
     }
 }
 
-/// <summary>Merges an entry into another with LibLCM's own entry merge, which FieldWorks' Merge Entry runs.</summary>
+/// <summary>
+/// Merges an entry into another with LibLCM's own entry merge, which FieldWorks' Merge Entry runs, except that equal-text
+/// forms that are not true duplicates stay apart.
+/// </summary>
 internal sealed class LexEntryMergeHandler : IOperationHandler
 {
     internal static readonly LexEntryMergeHandler Instance = new();

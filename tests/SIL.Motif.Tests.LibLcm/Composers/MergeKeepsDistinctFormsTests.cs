@@ -171,4 +171,22 @@ public sealed class MergeKeepsDistinctFormsTests : IDisposable
         Assert.Contains(kept.Form.Value, pair.GetRawText(), StringComparison.Ordinal);
         Assert.Contains(merged.Form.Value, pair.GetRawText(), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void KeepingAFormApartLeavesTheHomographNumbersOfTheOtherEntriesRenumberedAsInLibLcm()
+    {
+        var first = AddInflectionalPrefix(_cache, "an", _category);
+        var second = AddInflectionalPrefix(_cache, "an", _category);
+        var third = AddInflectionalPrefix(_cache, "an", _category);
+        Restrict(first.Form, _classX);
+        Restrict(second.Form, _classY);
+        Assert.Equal([1, 2, 3], new[] { first, second, third }.Select(e => Get<ILexEntry>(_cache, e.Entry).HomographNumber));
+
+        ApplyOps(_cache, MergeLexicalEntriesComposer.Build(_cache, new(second.Entry, first.Entry)));
+
+        Assert.Equal(1, Get<ILexEntry>(_cache, first.Entry).HomographNumber);
+        Assert.Equal(2, Get<ILexEntry>(_cache, third.Entry).HomographNumber);
+        Assert.Equal("an", Get<ILexEntry>(_cache, first.Entry).AlternateFormsOS.Single().Form.VernacularDefaultWritingSystem.Text);
+        Assert.Equal("an", Get<ILexEntry>(_cache, first.Entry).LexemeFormOA.Form.VernacularDefaultWritingSystem.Text);
+    }
 }

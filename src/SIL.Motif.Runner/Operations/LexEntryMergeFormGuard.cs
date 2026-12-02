@@ -27,7 +27,6 @@ internal sealed class LexEntryMergeFormGuard
     private readonly List<KeptApartForms> _keptApart = [];
     private readonly List<List<IMoForm>> _distinctGroups = [];
     private readonly ILexEntry _merged;
-    private readonly ILexEntry _survivor;
 
     /// <summary>Whether the merged entry's lexeme form must become an alternate form first, to stay apart.</summary>
     internal bool MovesMergedLexemeForm { get; private set; }
@@ -38,8 +37,6 @@ internal sealed class LexEntryMergeFormGuard
     internal LexEntryMergeFormGuard(ILexEntry merged, ILexEntry survivor)
     {
         _merged = merged;
-        _survivor = survivor;
-        var lexemes = new List<IMoForm>();
         if (merged.LexemeFormOA is { } mergedLexeme && survivor.LexemeFormOA is { } survivorLexeme
             && mergedLexeme.ClassID == survivorLexeme.ClassID
             && Text(mergedLexeme) is { } text && Text(survivorLexeme) == text
@@ -82,16 +79,22 @@ internal sealed class LexEntryMergeFormGuard
             number++;
             foreach (var form in group)
             {
-                var original = form.Form.VernacularDefaultWritingSystem;
-                var ws = original.get_WritingSystem(0);
+                var ws = form.Cache.DefaultVernWs;
+                var original = form.Form.get_String(ws);
                 shielded.Add((form, original, ws));
-                form.Form.set_String(ws, original.Text + Separator + number.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                form.Form.set_String(ws, Text(form) + Separator + number.ToString(System.Globalization.CultureInfo.InvariantCulture));
             }
         }
-        merge();
-        foreach (var (form, original, ws) in shielded)
-            if (form.IsValidObject)
-                form.Form.set_String(ws, original);
+        try
+        {
+            merge();
+        }
+        finally
+        {
+            foreach (var (form, original, ws) in shielded)
+                if (form.IsValidObject)
+                    form.Form.set_String(ws, original);
+        }
     }
 
     private static bool LibLcmMovesMergedLexemeFormToAlternates(ILexEntry merged, ILexEntry survivor) =>
@@ -102,7 +105,8 @@ internal sealed class LexEntryMergeFormGuard
         _keptApart.Add(new KeptApartForms(text,
             [CanonicalId.FromGuid(first.Guid).Value, CanonicalId.FromGuid(second.Guid).Value], differ));
 
-    private static string? Text(IMoForm form) => form.Form.VernacularDefaultWritingSystem?.Text is { Length: > 0 } text ? text : null;
+    // Empty text is a text too: LibLCM collapses empty-text forms of one type and morph type like any other.
+    private static string? Text(IMoForm form) => form.Form.VernacularDefaultWritingSystem?.Text;
 
     /// <summary>The names of the fields on which two forms differ; empty when they are true duplicates.</summary>
     internal static List<string> Differences(IMoForm first, IMoForm second)

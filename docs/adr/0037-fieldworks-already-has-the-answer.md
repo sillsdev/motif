@@ -61,6 +61,17 @@ Design reviews, issue triage and PR reviews of linguistic features ask: "What do
 A missing answer is a review finding. A grammar lane that hits a modelling wall first asks how a FLEx user
 would model it, and the motif-cli lead records the FieldWorks answer on the issue before any Motif design.
 
+#### Named exception: merging entries keeps forms that differ in restrictions (#943)
+
+- **What FieldWorks does:** `LexEntry.MergeObject` (LibLCM `OverridesLing_Lex.cs`, 3503-3520) joins alternate forms
+  of one class, text and morph type, and joins equal-text lexeme forms of one class, without comparing inflection
+  classes, environments or stem name.
+- **Why that fails:** one Tamil merge of ten per-class suffix entries lost 784 words in the Trial (#943).
+- **What Motif does:** `compose-merge-lexical-entries` joins forms only when they are true duplicates (every field
+  equal) and lists each pair it kept apart in the Dry Run. The result is plain LibLCM data.
+- **Interop cost:** none. FLEx, C# Hermit Crab and PanGloss read the result as written. Motif drops the exception
+  if LibLCM adopts the same rule.
+
 ## Consequences
 
 - Fewer Motif-only concepts for agents and people to learn; FLEx users recognise the model.

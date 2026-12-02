@@ -1,6 +1,6 @@
 # Merge entries
 
-Merge one entry into another so the two become one entry. Use it when two entries are the same word, for example a duplicate left by an import or a spelling variant that is better kept as an alternate form. It is the Merge Entry of FieldWorks, run by LibLCM's own entry merge.
+Merge one entry into another so the two become one entry. Use it when two entries are the same word, for example a duplicate left by an import or a spelling variant that is better kept as an alternate form. It is FieldWorks' Merge Entry, run by LibLCM's own entry merge, with one deliberate difference: LibLCM joins alternate forms of one kind, text and morph type whatever their inflection classes or environments, and Motif joins them only when they are true duplicates (below).
 
 ```sh
 motif compose-merge-lexical-entries --project language.fwdata --draft duplicates \
@@ -9,7 +9,7 @@ motif compose-merge-lexical-entries --project language.fwdata --draft duplicates
 
 `entry` and `into` are required and the intent is closed. The entry named by `entry` ceases to exist; the entry named by `into` stays.
 
-What the merge does, as FieldWorks does it with no text lost:
+What the merge does, as FieldWorks does it with no text lost, except for the form rule below:
 
 - The senses, grammatical info (analyses) and alternate forms of the merged entry are added to the entry that stays.
 - When the two lexeme forms differ in text, the merged entry's lexeme form becomes an alternate form of the entry that stays; when they are equal in text, they become one form only if they are true duplicates (below); otherwise the merged entry's lexeme form becomes an alternate form and both forms stay.
