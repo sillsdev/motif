@@ -21,6 +21,9 @@ public static class DerivedIdScope
         return scope;
     }
 
+    /// <summary>Whether the open scope, if any, says this id is already taken.</summary>
+    public static bool IsTakenInScope(CanonicalId id) => Current.Value?.IsTaken?.Invoke(id) == true;
+
     /// <summary>The most salts tried for one id before the compose is refused.</summary>
     public const int MaxSalt = 1000;
 

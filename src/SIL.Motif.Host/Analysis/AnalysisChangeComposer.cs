@@ -19,9 +19,14 @@ namespace SIL.Motif.Host.Analysis;
 /// Entities the same Proposal creates, each mapped to its creating operation. A reading morph that names one is not
 /// looked up in the project, and the composed analysis declares a dependency on the creating operation.
 /// </param>
+/// <param name="IsTaken">
+/// Says whether an id names an object outside the live project: a Draft id, or one an applied Proposal created and later
+/// deleted. A new analysis never takes such an id. Inside a compose scope its predicate applies too.
+/// </param>
 public sealed record AnalysisChangeIntent(string Kind, CanonicalId WordformId, ParseAnalysis? Reading,
     CanonicalId? StoredAnalysisId = null, string? ChangeId = null,
-    IReadOnlyDictionary<CanonicalId, CanonicalId>? CreatedInProposal = null);
+    IReadOnlyDictionary<CanonicalId, CanonicalId>? CreatedInProposal = null,
+    Func<CanonicalId, bool>? IsTaken = null);
 
 /// <summary>Actions that a collected word change can request.</summary>
 public static class AnalysisChangeKinds
@@ -166,11 +171,12 @@ public static class AnalysisChangeComposer
                 intent.ChangeId, morphs = intent.Reading is null ? null : MorphPayload(intent.Reading).GetRawText(),
             }), subject.Value);
 
-    // The derived id, salted while the project already holds that object.
+    // The derived id, salted while the project, the Draft or applied history already holds that id.
     private static CanonicalId FreshAnalysisId(LcmCache cache, AnalysisChangeIntent intent)
     {
         var id = DerivedId(intent, "analysis", intent.WordformId);
-        for (var salt = 1; cache.ServiceLocator.GetInstance<ICmObjectRepository>().TryGetObject(id.ToGuid(), out _); salt++)
+        for (var salt = 1; cache.ServiceLocator.GetInstance<ICmObjectRepository>().TryGetObject(id.ToGuid(), out _) ||
+                   intent.IsTaken?.Invoke(id) == true || DerivedIdScope.IsTakenInScope(id); salt++)
         {
             if (salt > DerivedIdScope.MaxSalt) throw new InvalidOperationException(DerivedIdScope.SaltRefusal);
             id = DerivedId(intent, "analysis#" + salt, intent.WordformId);

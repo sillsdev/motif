@@ -391,7 +391,7 @@ public static class PendingChanges
                 {
                     operations = AnalysisChangeComposer.Build(cache, new AnalysisChangeIntent(
                         AnalysisChangeKinds.AddCandidate, CanonicalId.Parse(wordformKey), reading,
-                        ChangeId: changeId));
+                        ChangeId: changeId, IsTaken: TakenIds(repository, draft)));
                 }
                 catch (Exception exception) when (exception is InvalidOperationException or FormatException)
                 {
@@ -602,7 +602,7 @@ public static class PendingChanges
             operations = cancelUnstoredChoice ? [] : AnalysisChangeComposer.Build(cache,
                 new AnalysisChangeIntent(change.Kind, CanonicalId.Parse(change.WordformId), reading,
                     change.StoredAnalysisId is null ? null : CanonicalId.Parse(change.StoredAnalysisId),
-                    change.ChangeId, CreatedInProposal(draft)));
+                    change.ChangeId, CreatedInProposal(draft), TakenIds(repository, draft)));
         }
         catch (Exception exception) when (exception is InvalidOperationException or FormatException)
         {
@@ -672,6 +672,15 @@ public static class PendingChanges
             ? occupied.ChangeId ?? change.ChangeId : null;
         return CommandOutcome<PutDetails>.Success(
             new PutDetails(null, replacedChangeId, cancelledChangeId));
+    }
+
+    // A new analysis never takes a Draft id or an id an applied Proposal created.
+    private static Func<CanonicalId, bool> TakenIds(ProposalRepository repository, DraftDocument draft)
+    {
+        var applied = new Lazy<IReadOnlySet<string>>(repository.ListAppliedEntityIds);
+        var inDraft = draft.Operations.SelectMany(operation => new[] { operation.OperationId, operation.EntityId, operation.Target }
+            .OfType<string>()).ToHashSet(StringComparer.Ordinal);
+        return id => inDraft.Contains(id.Value) || applied.Value.Contains(id.Value);
     }
 
     private static IReadOnlyDictionary<CanonicalId, CanonicalId> CreatedInProposal(DraftDocument draft) =>
