@@ -100,6 +100,7 @@ public static partial class ProposalCommands
                     ApplyToScratch(cache, results[^1].Added);
                     lastApplied = true;
                 }
+                advisories.AddRange(CompoundFeatureAdvisories(cache, steps, results));
                 advisories.AddRange(Queries.CompoundStemNameAdvisories.Find(cache).Select(hit =>
                     new ComposeAdvisory(ComposeAdvisoryCodes.CompoundNonHeadStemName,
                         Queries.CompoundStemNameAdvisories.Message(hit), stemNameSteps)));
@@ -138,6 +139,22 @@ public static partial class ProposalCommands
                 OneStemInflectionClassMessage(inflectionClass.Name.BestAnalysisAlternative.Text, "after these intents"), at));
         }
         return advisories;
+    }
+
+    // A restricted member that no stem of its category satisfies cannot match; read from the scratch.
+    private static IEnumerable<ComposeAdvisory> CompoundFeatureAdvisories(LcmCache cache, IReadOnlyList<ComposeStep> steps,
+        IReadOnlyList<(JsonElement Input, OperationEnvelope[] Added)> results)
+    {
+        for (var index = 0; index < steps.Count && index < results.Count; index++)
+        {
+            if (steps[index].Verb != "compose-edit-compound-rule" || results[index].Input is not { ValueKind: JsonValueKind.Object } input ||
+                !input.TryGetProperty("target", out var target) || target.ValueKind != JsonValueKind.String ||
+                !CanonicalId.TryParse(target.GetString(), out var id) ||
+                !cache.ServiceLocator.ObjectRepository.TryGetObject(id.ToGuid(), out var found) ||
+                found is not IMoCompoundRule rule) continue;
+            foreach (var message in Runner.Operations.CompoundRule.FeatureWarnings(cache, rule))
+                yield return new(ComposeAdvisoryCodes.CompoundFeatureNoStem, message, [index]);
+        }
     }
 
     // Forms sharing a natural-class environment are Black's model (3.1), so only literal sounds are advised.

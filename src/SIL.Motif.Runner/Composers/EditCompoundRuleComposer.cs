@@ -1,45 +1,113 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json;
 using SIL.LCModel;
+using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Runner.Operations;
 
 namespace SIL.Motif.Runner.Composers;
 
-/// <summary>Builds one Disabled-field operation for a compound rule without changing the cache.</summary>
+/// <summary>Builds the Disabled write and the member restriction writes for a compound rule without changing the cache.</summary>
 public static class EditCompoundRuleComposer
 {
     private const string ConstructName = "EditCompoundRule";
     private const string Rationale = "Authored by the EditCompoundRule composer.";
 
     /// <summary>
-    /// Resolves the exact rule and expected value, then returns one unconditional write. A stale expected
-    /// value is refused before a Draft receives the operation.
+    /// Resolves the exact rule, then returns an unconditional Disabled write when asked (a stale expected value is
+    /// refused before a Draft receives it) and the reference writes that make each member's exception features and
+    /// the compound's inflection class what the intent says.
     /// </summary>
     public static IReadOnlyList<OperationEnvelope> Build(LcmCache cache, EditCompoundRuleIntent intent)
     {
         ArgumentNullException.ThrowIfNull(cache);
         ArgumentNullException.ThrowIfNull(intent);
+        if (!EditCompoundRuleIntentParser.HasChange(intent))
+            throw new InvalidOperationException($"'{ConstructName}': {EditCompoundRuleIntentParser.NothingToChange}");
+        if ((intent.ExpectedDisabled is null) != (intent.Disabled is null))
+            throw new InvalidOperationException($"'{ConstructName}': 'expectedDisabled' and 'disabled' go together.");
+        if (intent.ResultInflectionClass is not null && intent.ClearResultInflectionClass)
+            throw new InvalidOperationException(
+                $"'{ConstructName}': give 'resultInflectionClass' or 'clearResultInflectionClass', not both.");
 
         var target = ReferenceFieldLowering.Resolve<ICmObject>(cache, intent.Target, ConstructName);
         if (target is not IMoCompoundRule rule)
             throw new InvalidOperationException(
                 $"'{ConstructName}': target '{intent.Target.Value}' is not a compound rule. " +
-                "Only an endocentric or exocentric compound rule can be turned off or on here.");
+                "Only an endocentric or exocentric compound rule can be edited here.");
 
-        if (rule.Disabled != intent.ExpectedDisabled)
-            throw new InvalidOperationException(
-                $"'{ConstructName}': target '{intent.Target.Value}' has Disabled={rule.Disabled}; " +
-                $"the intent expected Disabled={intent.ExpectedDisabled}.");
+        var operations = new List<OperationEnvelope>();
+        if (intent.Disabled is { } disabled)
+        {
+            if (rule.Disabled != intent.ExpectedDisabled)
+                throw new InvalidOperationException(
+                    $"'{ConstructName}': target '{intent.Target.Value}' has Disabled={rule.Disabled}; " +
+                    $"the intent expected Disabled={intent.ExpectedDisabled}.");
+            operations.Add(new OperationEnvelope(
+                operationId: CanonicalId.Mint(),
+                kind: MoCompoundRuleDisabledOperationKinds.SetDisabled,
+                target: intent.Target,
+                after: JsonSerializer.SerializeToElement(new { value = disabled }),
+                rationale: Rationale));
+        }
 
-        var operation = new OperationEnvelope(
-            operationId: CanonicalId.Mint(),
-            kind: MoCompoundRuleDisabledOperationKinds.SetDisabled,
-            target: intent.Target,
-            after: JsonSerializer.SerializeToElement(new { value = intent.Disabled }),
-            rationale: Rationale);
-        return [operation];
+        if (rule is not IMoBinaryCompoundRule binary)
+            throw new InvalidOperationException($"'{ConstructName}': target '{intent.Target.Value}' is not a binary compound rule.");
+        if (intent.LeftExceptionFeatures is { } left)
+            operations.AddRange(SetFeatures(cache, binary.LeftMsaOA, "left", left));
+        if (intent.RightExceptionFeatures is { } right)
+            operations.AddRange(SetFeatures(cache, binary.RightMsaOA, "right", right));
+        if (intent.ResultInflectionClass is not null || intent.ClearResultInflectionClass)
+            operations.AddRange(SetResultClass(cache, rule, intent));
+        return operations;
+    }
+
+    private static IEnumerable<OperationEnvelope> SetFeatures(LcmCache cache, IMoStemMsa? member, string side,
+        IReadOnlyList<CanonicalId> wanted)
+    {
+        if (member is null)
+            throw new InvalidOperationException($"'{ConstructName}': the rule has no {side} member analysis to restrict.");
+        var features = CompoundRule.ResolveFeatures(cache, wanted, side)!;
+        var wantedGuids = features.Select(feature => feature.Guid).ToHashSet();
+        var memberId = CanonicalId.FromGuid(member.Guid);
+        foreach (var gone in member.ProdRestrictRC.Where(feature => !wantedGuids.Contains(feature.Guid))
+                     .OrderBy(feature => feature.Guid))
+            yield return Reference(MoStemMsaProdRestrictOperationKinds.RemoveRefProdRestrict, memberId, gone.Guid);
+        var present = member.ProdRestrictRC.Select(feature => feature.Guid).ToHashSet();
+        foreach (var added in features.Where(feature => !present.Contains(feature.Guid)).OrderBy(feature => feature.Guid))
+            yield return Reference(MoStemMsaProdRestrictOperationKinds.AddRefProdRestrict, memberId, added.Guid);
+    }
+
+    private static OperationEnvelope Reference(string kind, CanonicalId member, Guid feature) => new(CanonicalId.Mint(), kind,
+        target: member, after: JsonSerializer.SerializeToElement(new { member = CanonicalId.FromGuid(feature).Value }),
+        rationale: Rationale);
+
+    private static IEnumerable<OperationEnvelope> SetResultClass(LcmCache cache, IMoCompoundRule rule, EditCompoundRuleIntent intent)
+    {
+        var output = rule switch
+        {
+            IMoExoCompound exo => exo.ToMsaOA,
+            IMoEndoCompound endo => endo.OverridingMsaOA,
+            _ => null,
+        } ?? throw new InvalidOperationException($"'{ConstructName}': the rule has no result analysis to hold an inflection class.");
+        var outputId = CanonicalId.FromGuid(output.Guid);
+        if (intent.ClearResultInflectionClass)
+        {
+            if (output.InflectionClassRA is not null)
+                yield return new OperationEnvelope(CanonicalId.Mint(), MoStemMsaInflectionClassOperationKinds.ClearInflectionClass,
+                    target: outputId, after: JsonSerializer.SerializeToElement(new { }), rationale: Rationale);
+            yield break;
+        }
+        var category = CompoundRule.OutputCategory(rule) ?? throw new CompoundRuleRefusal(
+            RefusalCodes.CompoundRuleInvalidInflectionClass,
+            "The rule has no category for the compound, so there is no category to take an inflection class from.");
+        var wanted = CompoundRule.ResolveClass(cache, intent.ResultInflectionClass!.Value, category);
+        if (output.InflectionClassRA?.Guid != wanted.Guid)
+            yield return new OperationEnvelope(CanonicalId.Mint(), MoStemMsaInflectionClassOperationKinds.SetInflectionClass,
+                target: outputId, after: JsonSerializer.SerializeToElement(new { @ref = CanonicalId.FromGuid(wanted.Guid).Value }),
+                rationale: Rationale);
     }
 }

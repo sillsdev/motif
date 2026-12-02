@@ -217,6 +217,21 @@ public sealed class AuthorCompoundRuleComposerTests : IDisposable
     }
 
     [Fact]
+    public void TheDryRunWarnsWhenNoStemInAMemberCategoryCarriesTheMembersExceptionFeatures()
+    {
+        var stem = SeedStem("aaa", _noun);
+        var (feature, _) = NewFeatures("Compoundable", "Other");
+        var warning = Assert.Single(Warnings(AuthorCompoundRuleComposer.Build(_cache, new(CompoundRulePayload.Endocentric, null,
+            Id(_noun), Id(_noun), true, null, [Id(feature)], null, null))));
+        Assert.Contains("carries any of the exception features 'Compoundable'", warning, StringComparison.Ordinal);
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+            _cache.ServiceLocator.GetInstance<IMoStemMsaRepository>().AllInstances()
+                .First(msa => msa.Owner is ILexEntry && msa.PartOfSpeechRA?.Guid == stem.Guid).ProdRestrictRC.Add(feature));
+        Assert.Empty(Warnings(AuthorCompoundRuleComposer.Build(_cache, new(CompoundRulePayload.Endocentric, null,
+            Id(_noun), Id(_noun), true, null, [Id(feature)], null, null))));
+    }
+
+    [Fact]
     public void ARuleWithDifferentMemberFeaturesOrClassIsNotADuplicate()
     {
         var (feature, _) = NewFeatures("Compoundable", "Other");

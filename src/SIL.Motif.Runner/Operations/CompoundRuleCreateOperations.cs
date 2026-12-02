@@ -159,6 +159,15 @@ public static class CompoundRule
             Restrictions(categories);
     }
 
+    /// <summary>The category the compound has: the override or result category, else the head member's.</summary>
+    internal static IPartOfSpeech? OutputCategory(IMoCompoundRule rule) => rule switch
+    {
+        IMoExoCompound exo => exo.ToMsaOA?.PartOfSpeechRA,
+        IMoEndoCompound endo => endo.OverridingMsaOA?.PartOfSpeechRA
+            ?? (endo.HeadLast ? endo.RightMsaOA?.PartOfSpeechRA : endo.LeftMsaOA?.PartOfSpeechRA),
+        _ => null,
+    };
+
     private static string Restrictions(Categories categories)
     {
         var parts = new List<string>();
@@ -182,25 +191,49 @@ public static class CompoundRule
 
     /// <summary>
     /// Sentences saying the rule cannot yet match anything, because no entry holds a stem analysis in a member's
-    /// category (or one of its subcategories), or an empty list. Read at Dry Run, so earlier operations of the same
-    /// Proposal count.
+    /// category (or one of its subcategories) that carries one of the member's exception features, or an empty list.
+    /// Read at Dry Run, so earlier operations of the same Proposal count.
     /// </summary>
     public static IReadOnlyList<string> Warnings(LcmCache cache, Categories categories)
     {
         var warnings = new List<string>();
-        foreach (var (side, category) in new[] { ("left", categories.Left), ("right", categories.Right) })
-            if (!HasStem(cache, category))
+        foreach (var (side, category, features) in new[]
+                 { ("left", categories.Left, categories.LeftFeatures), ("right", categories.Right, categories.RightFeatures) })
+        {
+            if (!HasStem(cache, category, null))
                 warnings.Add($"No entry has a stem analysis in the {side} category '{Label(category)}', so this rule has " +
                     $"nothing to join on the {side}; the parser cannot use it until one exists.");
+            else if (features is { Count: > 0 } && !HasStem(cache, category, features))
+                warnings.Add($"No stem in the {side} category '{Label(category)}' carries any of the exception features " +
+                    $"{Names(features)}, so this rule has nothing to join on the {side}; tag a stem with one of them.");
+        }
         return warnings;
     }
 
-    private static bool HasStem(LcmCache cache, IPartOfSpeech category)
+    /// <summary>Sentences for an existing rule whose member exception features no stem of the member category carries.</summary>
+    public static IReadOnlyList<string> FeatureWarnings(LcmCache cache, IMoCompoundRule rule)
+    {
+        var warnings = new List<string>();
+        if (rule is not IMoBinaryCompoundRule binary) return warnings;
+        foreach (var (side, member) in new[] { ("left", binary.LeftMsaOA), ("right", binary.RightMsaOA) })
+        {
+            if (member?.PartOfSpeechRA is not { } category || member.ProdRestrictRC.Count == 0) continue;
+            var features = member.ProdRestrictRC.ToList();
+            if (!HasStem(cache, category, features))
+                warnings.Add($"No stem in the {side} category '{Label(category)}' carries any of the exception features " +
+                    $"{Names(features)}, so this rule has nothing to join on the {side}; tag a stem with one of them.");
+        }
+        return warnings;
+    }
+
+    private static bool HasStem(LcmCache cache, IPartOfSpeech category, IReadOnlyList<ICmPossibility>? anyOf)
     {
         var wanted = new HashSet<Guid> { category.Guid };
         foreach (var sub in category.ReallyReallyAllPossibilities) wanted.Add(sub.Guid);
+        var needed = anyOf?.Select(feature => feature.Guid).ToHashSet();
         return cache.ServiceLocator.GetInstance<IMoStemMsaRepository>().AllInstances()
-            .Any(msa => msa.Owner is ILexEntry && msa.PartOfSpeechRA is { } pos && wanted.Contains(pos.Guid));
+            .Any(msa => msa.Owner is ILexEntry && msa.PartOfSpeechRA is { } pos && wanted.Contains(pos.Guid) &&
+                (needed is null || msa.ProdRestrictRC.Any(feature => needed.Contains(feature.Guid))));
     }
 
     private static IPartOfSpeech Resolve(LcmCache cache, CanonicalId id, string role)
@@ -252,7 +285,7 @@ public static class CompoundRule
             ? text : CanonicalId.FromGuid(inflectionClass.Guid).Value;
 
     /// <summary>Resolves exception features, each a member of the project's Exception Features list.</summary>
-    private static IReadOnlyList<ICmPossibility>? ResolveFeatures(LcmCache cache, IReadOnlyList<CanonicalId>? ids, string side)
+    internal static IReadOnlyList<ICmPossibility>? ResolveFeatures(LcmCache cache, IReadOnlyList<CanonicalId>? ids, string side)
     {
         if (ids is null) return null;
         var allowed = cache.LangProject.MorphologicalDataOA.ProdRestrictOA?.ReallyReallyAllPossibilities
@@ -263,7 +296,7 @@ public static class CompoundRule
     }
 
     /// <summary>Resolves the class, which must belong to the output category or an ancestor of it.</summary>
-    private static IMoInflClass ResolveClass(LcmCache cache, CanonicalId id, IPartOfSpeech outputCategory)
+    internal static IMoInflClass ResolveClass(LcmCache cache, CanonicalId id, IPartOfSpeech outputCategory)
     {
         IMoInflClass inflectionClass;
         try

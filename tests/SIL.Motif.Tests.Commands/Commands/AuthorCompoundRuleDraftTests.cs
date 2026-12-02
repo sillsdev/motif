@@ -103,6 +103,33 @@ public sealed class AuthorCompoundRuleDraftTests(PristineProjectFixture pristine
     }
 
     [Fact]
+    public void AFeatureStagedInTheDraftCanBeNamedByTheCompoundRuleAndApplied()
+    {
+        using var cache = pristine.NewScratch();
+        var path = cache.ProjectId.Path;
+        var ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
+        var noun = Id(pristine.Seed.PartOfSpeechId);
+        new FwDataProjectLoader().Save(cache);
+        Assert.True(ProposalCommands.New(new(path, Version, "staged", "Staged feature")).Succeeded);
+        var feature = ProposalCommands.ComposeIntent(new(path, Version, "staged", "compose-author-exception-feature",
+            Json(new { name = "Compoundable", ws })));
+        Assert.True(feature.Succeeded, feature.Refusal?.Message);
+        var featureId = Assert.Single(feature.Value!.Operations,
+            item => item.Kind == "lists/cmPossibilityList/createPossibilities").EntityId!;
+        var rule = ProposalCommands.ComposeIntent(new(path, Version, "staged", Verb,
+            Json(new { kind = "endocentric", left = noun, right = noun, leftExceptionFeatures = new[] { featureId } })));
+        Assert.True(rule.Succeeded, rule.Refusal?.Message);
+        Assert.True(DraftRationale.Write(path, Version, "staged", "Restricted compound.").Succeeded);
+
+        var proposal = ReadFinal(path, "staged");
+        using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCache(path), "staged compound");
+        var dry = ProposalDryRunner.Run(scratch, proposal);
+        ProposalApplier.Apply(cache, proposal, dry.Anchor, "tester");
+        var applied = Assert.IsAssignableFrom<IMoEndoCompound>(Assert.Single(cache.LangProject.MorphologicalDataOA.CompoundRulesOS));
+        Assert.Equal(CanonicalId.Parse(featureId).ToGuid(), Assert.Single(applied.LeftMsaOA.ProdRestrictRC).Guid);
+    }
+
+    [Fact]
     public void TheVerbIsOfferedToAnAgentAsADraftComposer()
     {
         var descriptor = Assert.Single(ProposalCommands.ComposerDescriptors, composer => composer.Verb == Verb);

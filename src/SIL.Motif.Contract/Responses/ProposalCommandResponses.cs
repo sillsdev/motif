@@ -134,6 +134,9 @@ public static class ComposeAdvisoryCodes
     /// </summary>
     public const string CompoundNonHeadStemName = "compose.compound-nonhead-stem-name";
 
+    /// <summary>A compound rule member's exception features that no stem of its category carries.</summary>
+    public const string CompoundFeatureNoStem = "compose.compound-feature-no-stem";
+
     /// <summary>An inflection class that a composed intent assigns and that then has exactly one stem.</summary>
     public const string OneStemInflectionClass = "compose.one-stem-inflection-class";
 

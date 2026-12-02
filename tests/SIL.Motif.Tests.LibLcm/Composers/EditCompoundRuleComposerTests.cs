@@ -4,7 +4,9 @@ using System.Text.Json;
 using SIL.LCModel;
 using SIL.LCModel.Core.KernelInterfaces;
 using SIL.LCModel.Infrastructure;
+using SIL.LCModel.Core.Text;
 using SIL.Motif.Contract.Canonicalization;
+using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Model.DryRun;
@@ -114,6 +116,139 @@ public sealed class EditCompoundRuleComposerTests : IDisposable
 
         Assert.False(rule.Disabled);
         Assert.Empty(ProjectAppliedLog.ReadAll(_cache));
+    }
+
+    [Fact]
+    public void FeaturesAreSetReplacedAndClearedOnEachMemberAndTheClassSetAndCleared()
+    {
+        var rule = CreateAuthoredRule(out var noun, out var first, out var second, out var nounClass);
+
+        Apply(Build(rule, left: [Id(first)], right: [Id(second)], resultClass: Id(nounClass)));
+        Assert.Equal(first.Guid, Assert.Single(rule.LeftMsaOA.ProdRestrictRC).Guid);
+        Assert.Equal(second.Guid, Assert.Single(rule.RightMsaOA.ProdRestrictRC).Guid);
+        Assert.Equal(nounClass.Guid, rule.OverridingMsaOA.InflectionClassRA.Guid);
+
+        Apply(Build(rule, left: [Id(second)]));
+        Assert.Equal(second.Guid, Assert.Single(rule.LeftMsaOA.ProdRestrictRC).Guid);
+        Assert.Single(rule.RightMsaOA.ProdRestrictRC);
+
+        Assert.Empty(Build(rule, left: [Id(second)], resultClass: Id(nounClass)));
+        Apply(Build(rule, left: [], right: [], clearClass: true));
+        Assert.Empty(rule.LeftMsaOA.ProdRestrictRC);
+        Assert.Empty(rule.RightMsaOA.ProdRestrictRC);
+        Assert.Null(rule.OverridingMsaOA.InflectionClassRA);
+        Assert.NotNull(noun);
+    }
+
+    [Fact]
+    public void AnExocentricRuleTakesAResultClassOnItsResultAnalysis()
+    {
+        var rule = CreateAuthoredExocentricRule(out var verbClass);
+        Apply(Build(rule, resultClass: Id(verbClass)));
+        Assert.Equal(verbClass.Guid, rule.ToMsaOA.InflectionClassRA.Guid);
+    }
+
+    [Fact]
+    public void AnUnknownFeatureAndAnUnknownOrForeignClassAreRefusedWithTheCreateCodes()
+    {
+        var rule = CreateAuthoredRule(out var noun, out var first, out _, out _);
+        var verb = NewCategory("Verb");
+        var verbClass = NewClass(verb, "Class V");
+        Assert.Equal(RefusalCodes.CompoundRuleInvalidExceptionFeature,
+            Code(() => Build(rule, left: [Id(noun)])));
+        Assert.Equal(RefusalCodes.CompoundRuleInvalidExceptionFeature,
+            Code(() => Build(rule, right: [CanonicalId.Mint()])));
+        Assert.Equal(RefusalCodes.CompoundRuleInvalidInflectionClass,
+            Code(() => Build(rule, resultClass: Id(first))));
+        Assert.Equal(RefusalCodes.CompoundRuleInvalidInflectionClass,
+            Code(() => Build(rule, resultClass: Id(verbClass))));
+    }
+
+    [Fact]
+    public void ParsingRequiresAChangeAndKeepsTheDisabledPairTogether()
+    {
+        string Json(object value) => JsonSerializer.Serialize(value);
+        EditCompoundRuleIntent Parse(object value) =>
+            EditCompoundRuleIntentParser.Parse(JsonDocument.Parse(Json(value)).RootElement);
+        var target = CanonicalId.Mint().Value;
+        var feature = CanonicalId.Mint().Value;
+        Assert.Throws<SIL.Motif.Contract.Parsing.ContractParseException>(() => Parse(new { target }));
+        Assert.Throws<SIL.Motif.Contract.Parsing.ContractParseException>(() => Parse(new { target, disabled = true }));
+        Assert.Throws<SIL.Motif.Contract.Parsing.ContractParseException>(() => Parse(new
+            { target, resultInflectionClass = feature, clearResultInflectionClass = true }));
+        Assert.Empty(Parse(new { target, leftExceptionFeatures = Array.Empty<string>() }).LeftExceptionFeatures!);
+        var both = Parse(new { target, expectedDisabled = false, disabled = true, rightExceptionFeatures = new[] { feature } });
+        Assert.True(both.Disabled);
+        Assert.Single(both.RightExceptionFeatures!);
+    }
+
+    private IReadOnlyList<OperationEnvelope> Build(IMoCompoundRule rule, IReadOnlyList<CanonicalId>? left = null,
+        IReadOnlyList<CanonicalId>? right = null, CanonicalId? resultClass = null, bool clearClass = false) =>
+        EditCompoundRuleComposer.Build(_cache, new EditCompoundRuleIntent(Id(rule), null, null, left, right, resultClass, clearClass));
+
+    private void Apply(IReadOnlyList<OperationEnvelope> operations)
+    {
+        var proposal = new Proposal(new Dictionary<string, string> { ["grammar"] = "1.0" }, CanonicalId.Mint(), null, operations);
+        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "motif-tests");
+    }
+
+    private static string Code(Action action) => Assert.ThrowsAny<SIL.Motif.Runner.Execution.ProposalRefusalException>(action).Code;
+
+    private IPartOfSpeech NewCategory(string name)
+    {
+        IPartOfSpeech pos = null!;
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            pos = _cache.ServiceLocator.GetInstance<IPartOfSpeechFactory>().Create();
+            _cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.Add(pos);
+            pos.Name.set_String(_cache.DefaultAnalWs, name);
+        });
+        return pos;
+    }
+
+    private IMoInflClass NewClass(IPartOfSpeech category, string name)
+    {
+        IMoInflClass inflectionClass = null!;
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            inflectionClass = _cache.ServiceLocator.GetInstance<IMoInflClassFactory>().Create();
+            category.InflectionClassesOC.Add(inflectionClass);
+            inflectionClass.Name.set_String(_cache.DefaultAnalWs, name);
+        });
+        return inflectionClass;
+    }
+
+    private IMoEndoCompound CreateAuthoredRule(out IPartOfSpeech noun, out ICmPossibility first, out ICmPossibility second,
+        out IMoInflClass nounClass)
+    {
+        noun = NewCategory("Noun");
+        var made = new List<ICmPossibility>();
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            var morphology = _cache.LangProject.MorphologicalDataOA;
+            morphology.ProdRestrictOA ??= _cache.ServiceLocator.GetInstance<ICmPossibilityListFactory>().Create();
+            foreach (var name in new[] { "Compoundable", "Other" })
+            {
+                var feature = _cache.ServiceLocator.GetInstance<ICmPossibilityFactory>().Create();
+                morphology.ProdRestrictOA.PossibilitiesOS.Add(feature);
+                feature.Name.set_String(_cache.DefaultAnalWs, name);
+                made.Add(feature);
+            }
+        });
+        (first, second) = (made[0], made[1]);
+        nounClass = NewClass(noun, "Class A");
+        Apply(AuthorCompoundRuleComposer.Build(_cache,
+            new(CompoundRulePayload.Endocentric, null, Id(noun), Id(noun), true, null)));
+        return (IMoEndoCompound)_cache.LangProject.MorphologicalDataOA.CompoundRulesOS.Last();
+    }
+
+    private IMoExoCompound CreateAuthoredExocentricRule(out IMoInflClass verbClass)
+    {
+        var verb = NewCategory("Verb");
+        verbClass = NewClass(verb, "Class V");
+        Apply(AuthorCompoundRuleComposer.Build(_cache,
+            new(CompoundRulePayload.Exocentric, null, Id(verb), Id(verb), true, Id(verb))));
+        return (IMoExoCompound)_cache.LangProject.MorphologicalDataOA.CompoundRulesOS.Last();
     }
 
     private IMoEndoCompound CreateEndocentricRule(bool disabled)

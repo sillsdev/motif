@@ -1,11 +1,13 @@
-# Turn a compound rule off or on
+# Edit a compound rule
 
 ```sh
 motif compose-edit-compound-rule --project language.fwdata --draft <name> \
   --intent '{"target":"<portableId>","expectedDisabled":false,"disabled":true}'
 ```
 
-The closed intent names one existing endocentric or exocentric compound rule. `expectedDisabled` must match the value Motif reads while preparing the Draft; a stale value is refused. Set `disabled` to `true` to turn the rule off or `false` to turn it on again.
+The closed intent names one existing endocentric or exocentric compound rule and at least one change. `expectedDisabled` and `disabled` go together: `expectedDisabled` must match the value Motif reads while preparing the Draft (a stale value is refused), and `disabled` set to `true` turns the rule off or `false` turns it on again.
+
+To limit which stems may stand as a member, give `leftExceptionFeatures` or `rightExceptionFeatures`: the exact set of exception feature ids that member requires (a stem needs at least one, as in FieldWorks; see Black 2.2.6). The set replaces the member's current one, and an empty list removes the restriction. `resultInflectionClass` sets the inflection class the compound takes, and `"clearResultInflectionClass":true` removes it. An unknown feature or a class that does not belong to the category the compound has is refused with the same codes as `compose-author-compound-rule` (`compound-rule.invalid-exception-feature`, `compound-rule.invalid-inflection-class`). A feature staged earlier in the same Draft can be named. The compose step advises (`compose.compound-feature-no-stem`) when no stem in a member's category carries any of its features.
 
 FieldWorks compound rules can accept any two stems, so a rule that builds non-words can be switched off here. Turning it off removes every word it builds, real compounds included, so test known compounds before and after.
 
@@ -15,5 +17,5 @@ Add `--cite-source <text>` and optionally `--cite-locator <text>` (at most 300 c
 
 ## When not to use this
 
-- It turns an existing compound rule off or on and builds nothing; to create one use `compose-author-compound-rule`; it cannot repair a rule that builds the wrong words.
+- It edits an existing compound rule and builds nothing; to create one use `compose-author-compound-rule`; it cannot repair a rule that builds the wrong words.
 - Turning a rule off removes real compounds too, so Trial known compounds first and ask the linguist before switching one off.

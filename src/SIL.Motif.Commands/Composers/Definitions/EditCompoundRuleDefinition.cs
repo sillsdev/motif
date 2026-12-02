@@ -5,7 +5,7 @@ using SIL.Motif.Commands.Catalog;
 
 namespace SIL.Motif.Commands;
 
-/// <summary>Turns one compound rule off or on, so a rule that builds non-words can be switched out of the parse.</summary>
+/// <summary>Turns one compound rule off or on and sets its members' exception features and its result inflection class.</summary>
 internal sealed class EditCompoundRuleDefinition : ComposerDefinition<EditCompoundRuleIntent>
 {
     /// <inheritdoc />
@@ -20,8 +20,12 @@ internal sealed class EditCompoundRuleDefinition : ComposerDefinition<EditCompou
     /// <inheritdoc />
     public override IntentShape Shape { get; } = IntentShape.Of(
         Field.Id("target", IdRole.Target, required: true),
-        Field.Flag("expectedDisabled", required: true),
-        Field.Flag("disabled", required: true));
+        Field.Flag("expectedDisabled"),
+        Field.Flag("disabled"),
+        Field.Ids("leftExceptionFeatures", IdRole.Reference),
+        Field.Ids("rightExceptionFeatures", IdRole.Reference),
+        Field.Id("resultInflectionClass", IdRole.Reference),
+        Field.Flag("clearResultInflectionClass"));
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
