@@ -49,7 +49,7 @@
       },
       "at": {
         "type": "string",
-        "description": "What to read: \u0027baseline\u0027 (default) for the current Baseline, or a Proposal id for the grammar its latest Trial ran against, with the Proposal\u0027s edits applied. The result returns at, and for a Proposal also atLabel: the Trial\u0027s copy of the grammar, not the Baseline."
+        "description": "What to read: \u0027baseline\u0027 (default) for the current Baseline, or a Proposal id for the grammar after a Proposal (its Trial copy when current, otherwise a scratch build). The result returns at, and for a Proposal also atLabel: how that grammar was built, not the Baseline."
       },
       "detail": {
         "type": "string",

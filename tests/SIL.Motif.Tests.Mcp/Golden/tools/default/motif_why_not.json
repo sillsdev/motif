@@ -1,6 +1,6 @@
 {
   "name": "motif_why_not",
-  "description": "Why a word did not parse. Asks PanGloss whether a word parses as each morph sequence you expected, and for a rejection names the first failing constraint, the morphs and the grammar object it is about. Use it to see why a word did not parse as these morphs.\nCommand: why-not. Agent class: Evaluate.\nword: The exact word form.\nexpect: One to 16 candidates, each morph,morph|morph,\u2026; see the why-not Help page for the spelling.\nat: baseline (the default) for the current published Baseline, or a Proposal id for its latest Trial copy.",
+  "description": "Why a word did not parse. Asks PanGloss whether a word parses as each morph sequence you expected, and for a rejection names the first failing constraint, the morphs and the grammar object it is about. Use it to see why a word did not parse as these morphs.\nCommand: why-not. Agent class: Evaluate.\nword: The exact word form.\nexpect: One to 16 candidates, each morph,morph|morph,\u2026; see the why-not Help page for the spelling.\nat: baseline (the default) for the current published Baseline, or a Proposal id for the grammar after it: its Trial copy when current, otherwise a scratch build.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -17,7 +17,7 @@
       },
       "at": {
         "type": "string",
-        "description": "\u0027baseline\u0027 (default) for the current Baseline, or a proposal id for that Draft or Proposal\u0027s latest Trial copy."
+        "description": "\u0027baseline\u0027 (default) for the current Baseline, or a proposal id for the grammar after a Proposal (its Trial copy when current, otherwise a scratch build) of that Draft or Proposal."
       },
       "project": {
         "type": "string",

@@ -118,7 +118,7 @@ public sealed class GrammarReadLookupTests(PristineProjectFixture pristine) : ID
     }
 
     [Fact]
-    public void AtBaselineReadsTheBaselineAndAnythingElseThatIsNotAProposalIdOrHasNoTrialIsRefused()
+    public void AtBaselineReadsTheBaselineAndAnythingElseThatIsNotAProposalIdOrNamesNoProposalIsRefused()
     {
         using var project = CaptureProject();
 
@@ -133,7 +133,7 @@ public sealed class GrammarReadLookupTests(PristineProjectFixture pristine) : ID
         var noTrial = CliInProcess.Run(_root, null, developerCommands: true,
             ["grammar", "read", "--project", project.FwDataPath, "--kind", "lexical_entry", "--at", "AaHnUob1K5UlJwJZtEhh_w", "--json"]);
         Assert.NotEqual(0, noTrial.ExitCode);
-        Assert.Contains("trial.none", noTrial.Output + noTrial.Error, StringComparison.Ordinal);
+        Assert.Contains("proposal.not-found", noTrial.Output + noTrial.Error, StringComparison.Ordinal);
     }
 
     [Fact]

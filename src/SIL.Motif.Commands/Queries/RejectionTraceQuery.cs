@@ -52,20 +52,21 @@ public static class RejectionTraceQuery
             using var parseLease = ProjectParseLease.TryAcquire(database);
             if (parseLease is null)
                 return CommandOutcome<RejectionTraceResponse>.Refused(ProjectParseLease.BusyRefusal());
-            var resolved = TracedGrammar.Resolve(database, project, proposalId);
+            var resolved = TracedGrammar.Resolve(database, project, proposalId, cancellationToken);
             if (!resolved.Succeeded) return CommandOutcome<RejectionTraceResponse>.Refused(resolved.Refusal!);
+            using var traced = resolved.Value!;
             ResolvedWorkLimit workLimit;
             try
             {
-                workLimit = ProjectWorkLimit.ForTrace(database, project, resolved.Value!.TrialJobId);
+                workLimit = ProjectWorkLimit.ForTrace(database, project, traced.TrialJobId);
             }
             catch (ProjectConfigurationException exception)
             {
                 return CommandOutcome<RejectionTraceResponse>.Refused(ProjectWorkLimit.InvalidConfiguration(project, exception));
             }
-            var traced = Run(invoker, resolved.Value!.FwDataPath, request.ProjectPath, request.Word, maxPaths,
-                resolved.Value.TracedAgainst, cancellationToken, workLimit.Limit);
-            return traced.Succeeded ? CommandOutcome<RejectionTraceResponse>.Success(WithLimitNote(traced.Value!, workLimit)) : traced;
+            var answered = Run(invoker, traced.FwDataPath, request.ProjectPath, request.Word, maxPaths,
+                traced.Described, cancellationToken, workLimit.Limit);
+            return answered.Succeeded ? CommandOutcome<RejectionTraceResponse>.Success(WithLimitNote(answered.Value!, workLimit)) : answered;
         });
     }
 

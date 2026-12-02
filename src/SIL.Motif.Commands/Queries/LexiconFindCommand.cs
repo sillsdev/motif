@@ -90,10 +90,15 @@ public static class LexiconFindCommand
             {
                 if (proposalId is not null)
                 {
-                    var traced = TracedGrammar.Resolve(database, project, proposalId);
+                    var traced = TracedGrammar.Resolve(database, project, proposalId, CancellationToken.None);
                     if (!traced.Succeeded) return CommandOutcome<T>.Refused(traced.Refusal!);
-                    using var trialReader = BaselineReadCache.Open(traced.Value!.FwDataPath);
-                    return use(trialReader.Cache, page => page["at"] = traced.Value.TracedAgainst);
+                    using var after = traced.Value!;
+                    using var trialReader = BaselineReadCache.Open(after.FwDataPath);
+                    return use(trialReader.Cache, page =>
+                    {
+                        page["at"] = after.TracedAgainst;
+                        page["atLabel"] = after.BuiltFrom;
+                    });
                 }
                 var baseline = new BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(project));
                 if (baseline is null)

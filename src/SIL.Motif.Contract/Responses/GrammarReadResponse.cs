@@ -28,7 +28,7 @@ public sealed record GrammarReadResponse(
     /// <summary>Whether the live project file has a later save time than this Baseline.</summary>
     public bool IsStale { get; init; }
 
-    /// <summary>What was read: <c>baseline</c>, or <c>proposal &lt;id&gt;</c> for a Proposal's Trial copy.</summary>
+    /// <summary>What was read: <c>baseline</c>, or <c>after Proposal &lt;id&gt;</c>.</summary>
     public string? At { get; init; }
 
     /// <summary>For a read at a Proposal: what the copy is, so it is not mistaken for the current Baseline.</summary>

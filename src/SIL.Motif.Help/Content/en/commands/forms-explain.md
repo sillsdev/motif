@@ -1,6 +1,6 @@
 # Explain a morpheme's forms
 
-`forms explain <root>` answers one question: what does this root become, and which rules make it so? It asks the resident PanGloss to generate the root, alone or together with the morphemes you list, and reports every surface it reaches, the allomorph it chose for each morpheme, and the rules that fired in order with the word before and after each step. It reads the project's current Baseline, or a Proposal's Trial copy with `--at <proposal-id>`, and changes nothing. Motif reasons about no grammar itself: every step is something PanGloss reported. The MCP tool `motif_forms_explain` takes the same fields, with `with` as a list.
+`forms explain <root>` answers one question: what does this root become, and which rules make it so? It asks the resident PanGloss to generate the root, alone or together with the morphemes you list, and reports every surface it reaches, the allomorph it chose for each morpheme, and the rules that fired in order with the word before and after each step. It reads the project's current Baseline, or, with `--at <proposal-id>`, the grammar after a Proposal: its Trial copy when the latest Trial is current for the Proposal as it is now, otherwise a scratch build of the Proposal on a copy of the Baseline (the output says which), and changes nothing. Motif reasons about no grammar itself: every step is something PanGloss reported. The MCP tool `motif_forms_explain` takes the same fields, with `with` as a list.
 
 ```text
 motif forms explain kaon --project <fwdata> --with -an --with mag- --json

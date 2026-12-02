@@ -790,6 +790,7 @@ public static class CommandTextRenderer
     {
         var text = new StringBuilder();
         text.AppendLine($"Trial {trial.JobId}: {trial.Status} ({trial.Freshness})");
+        if (trial.FreshnessReasons is { Count: > 1 } reasons) text.AppendLine("Out of date because: " + string.Join(", ", reasons) + ".");
         if (trial.Population is { } population) text.AppendLine("Population: " + PopulationLine(population));
         if ((trial.Work?.PerWordParserWorkLimit ?? trial.Limits?.PerWordParserWorkLimit) is { } workLimit)
             text.AppendLine("Parser work limit: " + (workLimit.Work is { } limit

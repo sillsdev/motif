@@ -28,7 +28,7 @@ internal static class BaselineReads
 
     /// <summary>
     /// Runs <paramref name="read"/> at <paramref name="at"/>: the current Baseline (<c>baseline</c> or absent), or a
-    /// Proposal's id for the grammar its latest Trial ran against. The result says which it read.
+    /// Proposal's id for the grammar after it. The result says which it read.
     /// </summary>
     public static CommandOutcome<JsonObject> ReadAt(string projectPath, string? at, Func<LcmCache, JsonObject> read) =>
         ReadAtOutcome(projectPath, at, (cache, _) => CommandOutcome<JsonObject>.Success(read(cache)));

@@ -162,8 +162,8 @@ internal static class AgentTools
                 ("exact", Schema.String("Only objects whose name or abbreviation equals this text, ignoring case."), false),
                 ("id", Schema.String("Only the object with this canonical id."), false),
                 ("cursor", Schema.String("Opaque cursor from a previous response's nextCursor; omit for the first page."), false),
-                ("at", Schema.String("What to read: 'baseline' (default) for the current Baseline, or a Proposal id for the grammar its latest Trial ran against, with the Proposal's edits applied. " +
-                    "The result returns at, and for a Proposal also atLabel: the Trial's copy of the grammar, not the Baseline."), false),
+                ("at", Schema.String("What to read: 'baseline' (default) for the current Baseline, or a Proposal id for the grammar after a Proposal (its Trial copy when current, otherwise a scratch build). " +
+                    "The result returns at, and for a Proposal also atLabel: how that grammar was built, not the Baseline."), false),
                 ..Schema.Verbosity()]),
             true,
             true,
@@ -185,8 +185,8 @@ internal static class AgentTools
                 ("has_gloss", Schema.Boolean("True keeps entries with a gloss; false keeps those without one."), false),
                 ("class_restricted", Schema.Boolean("True keeps entries with an affix form restricted to an inflection class; false keeps entries with an affix form that has none. An entry matches if ANY affix form qualifies, so a mixed entry appears under both true and false; stem entries match neither."), false),
                 ("cursor", Schema.String("Opaque cursor from a previous response's nextCursor; omit for the first page."), false),
-                ("at", Schema.String("What to read: 'baseline' (default) for the current Baseline, or a Proposal id for the grammar its latest Trial ran against, with the Proposal's edits applied. " +
-                    "The result returns at, and for a Proposal also atLabel: the Trial's copy of the grammar, not the Baseline."), false),
+                ("at", Schema.String("What to read: 'baseline' (default) for the current Baseline, or a Proposal id for the grammar after a Proposal (its Trial copy when current, otherwise a scratch build). " +
+                    "The result returns at, and for a Proposal also atLabel: how that grammar was built, not the Baseline."), false),
                 ..Schema.Verbosity()]),
             true,
             true,
@@ -964,7 +964,7 @@ internal static class AgentTools
             string.Empty,
             AgentClass.Evaluate,
             Schema.Object([("word", Schema.String("The word to explain."), true),
-                ("at", Schema.String("'baseline' (default) for the current Baseline, or a proposal id for that Draft or Proposal's latest Trial copy."), false),
+                ("at", Schema.String("'baseline' (default) for the current Baseline, or a proposal id for the grammar after a Proposal (its Trial copy when current, otherwise a scratch build) of that Draft or Proposal."), false),
                 ("max_paths", Schema.Integer("Most terminal paths to show; default 16.", 1, 64), false)]),
             false,
             true,
@@ -984,7 +984,7 @@ internal static class AgentTools
                     "positions and '|' between choices at a position, such as 'kib,ak|ik,ek'. Name an entry by FieldWorks identity as " +
                     "'entryGuid:msaGuid' (a GUID or a Motif id), check an id's identity with 'id=entryGuid:msaGuid', and pin an " +
                     "allomorph with 'id@allomorphId'. One call reads candidates by id or by guid alone, not both."), true),
-                ("at", Schema.String("'baseline' (default) for the current Baseline, or a proposal id for that Draft or Proposal's latest Trial copy."), false)]),
+                ("at", Schema.String("'baseline' (default) for the current Baseline, or a proposal id for the grammar after a Proposal (its Trial copy when current, otherwise a scratch build) of that Draft or Proposal."), false)]),
             false,
             true,
             true,
@@ -1002,7 +1002,7 @@ internal static class AgentTools
             Schema.Object([("morpheme", Schema.String("The root: an entry guid or Motif id, 'entryGuid:msaGuid', or a form in the lexicon. Give this or word."), false),
                 ("with", Schema.StringArray("Morphemes to generate with the root, in order, each named like the root. Only with morpheme."), false),
                 ("word", Schema.String("A word to parse; each of its analyses is generated from its own morphemes. Give this or morpheme."), false),
-                ("at", Schema.String("'baseline' (default) for the current Baseline, or a proposal id for that Draft or Proposal's latest Trial copy."), false),
+                ("at", Schema.String("'baseline' (default) for the current Baseline, or a proposal id for the grammar after a Proposal (its Trial copy when current, otherwise a scratch build) of that Draft or Proposal."), false),
                 ("timeout_ms", Schema.Integer("Deadline for each generate request in milliseconds, 1 to 240000; default 30000. Past it the result is incomplete with stopReason 'deadline'.", 1, 240000), false),
                 ("max_work", Schema.Integer("Lowers PanGloss's generation work cap for each request; omitted leaves PanGloss's own cap. Past it the result is incomplete with stopReason 'work_limit'.", 1, int.MaxValue), false)]),
             true,
@@ -1020,7 +1020,7 @@ internal static class AgentTools
             string.Empty,
             AgentClass.Evaluate,
             Schema.Object([("word", Schema.String("The word that lost a Reading in the Trial."), true),
-                ("proposal", Schema.String("The proposal id whose latest Trial copy to compare with the Baseline."), true),
+                ("proposal", Schema.String("The proposal id whose after grammar (its Trial copy when current, otherwise a scratch build) to compare with the Baseline."), true),
                 ("max_paths", Schema.Integer("Most terminal paths to read per side; default 64.", 1, 64), false)]),
             false,
             true,

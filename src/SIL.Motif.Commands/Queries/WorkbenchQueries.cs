@@ -200,7 +200,7 @@ public sealed record WordTraceRequest(string ProjectPath, string Word, string? P
 /// <summary>Which word to explain: where PanGloss's parse of it stopped, path by path.</summary>
 /// <param name="ProjectPath">The recorded project path.</param>
 /// <param name="Word">The exact word form to parse.</param>
-/// <param name="At"><c>baseline</c> (the default) for the current published Baseline, or a Proposal id for its latest Trial copy.</param>
+/// <param name="At"><c>baseline</c> (the default) for the current published Baseline, or a Proposal id for the grammar after it: its Trial copy when current, otherwise a scratch build.</param>
 /// <param name="MaxPaths">The most terminal paths to show, 1 through 64; omitted shows 16.</param>
 public sealed record ParseTraceRequest(string ProjectPath, string Word, string? At = null, int? MaxPaths = null);
 

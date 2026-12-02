@@ -64,6 +64,7 @@ public static class GroupQueryCommand
         var key = ProjectWorkspaceKey.Compute(project);
         string path;
         string label;
+        TracedGrammar? after = null;
         if (asOf == "baseline")
         {
             var baseline = new BaselineRepository(database).GetCurrentPublished(key);
@@ -75,16 +76,13 @@ public static class GroupQueryCommand
         }
         else
         {
-            var trial = Trials.LatestFor(database, project, asOf);
-            if (trial is null)
-                return Refuse(RefusalCodes.GroupAsOfUnavailable, FailureReason.Refused, "No Trial is recorded for this Proposal.");
-            var scratch = TrialScratchPath.ProjectFile(TrialScratchPath.ForJob(trial.JobId));
-            if (scratch is null)
-                return Refuse(RefusalCodes.GroupAsOfUnavailable, FailureReason.Refused,
-                    "The Trial's details were cleared. Run the Trial again to bring them back.");
-            path = scratch;
-            label = "proposal " + asOf;
+            var traced = TracedGrammar.Resolve(database, project, asOf);
+            if (!traced.Succeeded) return CommandOutcome<GroupResponse>.Refused(traced.Refusal!);
+            after = traced.Value!;
+            path = after.FwDataPath;
+            label = after.Described;
         }
+        using var afterOwner = after;
         try
         {
             using var reader = BaselineReadCache.Open(path);

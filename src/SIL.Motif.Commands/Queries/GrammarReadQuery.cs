@@ -55,13 +55,14 @@ public static class GrammarReadQuery
         {
             if (proposalId is not null)
             {
-                var traced = TracedGrammar.Resolve(database, project, proposalId);
+                var traced = TracedGrammar.Resolve(database, project, proposalId, CancellationToken.None);
                 if (!traced.Succeeded) return CommandOutcome<GrammarReadResponse>.Refused(traced.Refusal!);
-                using var trialReader = BaselineReadCache.Open(traced.Value!.FwDataPath);
+                using var after = traced.Value!;
+                using var trialReader = BaselineReadCache.Open(after.FwDataPath);
                 return Read(trialReader.Cache, request).Map(page => page with
                 {
-                    At = traced.Value.TracedAgainst,
-                    AtLabel = TrialCopyLabel(traced.Value.TrialJobId),
+                    At = after.TracedAgainst,
+                    AtLabel = after.BuiltFrom,
                 });
             }
             var baseline = new BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(project));
@@ -108,8 +109,7 @@ public static class GrammarReadQuery
     }
 
     /// <summary>
-    /// Runs <paramref name="read"/> on the copy of the grammar that <paramref name="proposalId"/>'s latest Trial ran
-    /// against, and stamps <c>at</c> and <c>atLabel</c> on the result so the copy is not taken for the Baseline.
+    /// Runs <paramref name="read"/> on the grammar after <paramref name="proposalId"/>, and stamps <c>at</c> and <c>atLabel</c> on the result so the copy is not taken for the Baseline.
     /// </summary>
     public static CommandOutcome<JsonObject> ReadAtProposal(string projectPath, string proposalId,
         Func<LcmCache, CommandOutcome<JsonObject>> read) =>
@@ -118,20 +118,17 @@ public static class GrammarReadQuery
                 BaselineAdvice.Missing("There is no Baseline to read project grammar objects from.", projectPath))),
             (database, project) =>
             {
-                var traced = TracedGrammar.Resolve(database, project, proposalId);
+                var traced = TracedGrammar.Resolve(database, project, proposalId, CancellationToken.None);
                 if (!traced.Succeeded) return CommandOutcome<JsonObject>.Refused(traced.Refusal!);
-                using var trialReader = BaselineReadCache.Open(traced.Value!.FwDataPath);
+                using var after = traced.Value!;
+                using var trialReader = BaselineReadCache.Open(after.FwDataPath);
                 return read(trialReader.Cache).Map(result =>
                 {
-                    result["at"] = traced.Value.TracedAgainst;
-                    result["atLabel"] = TrialCopyLabel(traced.Value.TrialJobId);
+                    result["at"] = after.TracedAgainst;
+                    result["atLabel"] = after.BuiltFrom;
                     return result;
                 });
             });
-
-    private static string TrialCopyLabel(string? trialJobId) =>
-        $"the grammar the latest Trial of this Proposal ran against (Trial job {trialJobId}), " +
-        "with the Proposal's edits applied; not the Baseline";
 
     private static CommandOutcome<GrammarReadResponse> Read(LcmCache cache, GrammarReadRequest request)
     {

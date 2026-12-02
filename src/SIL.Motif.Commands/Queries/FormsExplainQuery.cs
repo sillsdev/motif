@@ -18,7 +18,7 @@ namespace SIL.Motif.Commands.Queries;
 /// <param name="Morpheme">The root: an entry guid or Motif id, <c>entry:msa</c>, or a form in the lexicon. Null when <paramref name="Word"/> is given.</param>
 /// <param name="With">Morphemes generated with the root, in request order, named like the root; empty for the root alone.</param>
 /// <param name="Word">A word to parse; each of its analyses is generated from its own morphemes. Null when <paramref name="Morpheme"/> is given.</param>
-/// <param name="At"><c>baseline</c> (the default) for the current published Baseline, or a Proposal id for its latest Trial copy.</param>
+/// <param name="At"><c>baseline</c> (the default) for the current published Baseline, or a Proposal id for the grammar after it: its Trial copy when current, otherwise a scratch build.</param>
 /// <param name="TimeoutMs">The wall-clock deadline for each generate request, 1 through 240000; omitted is 30000. Past it PanGloss stops with <c>deadline</c> and returns what it found.</param>
 /// <param name="MaxWork">Lowers PanGloss's generation work cap for each request; omitted sends none, so PanGloss's own cap applies.</param>
 public sealed record FormsExplainRequest(
@@ -114,9 +114,10 @@ public static class FormsExplainQuery
         {
             using var parseLease = ProjectParseLease.TryAcquire(database);
             if (parseLease is null) return CommandOutcome<FormsExplainResponse>.Refused(ProjectParseLease.BusyRefusal());
-            var resolved = TracedGrammar.Resolve(database, project, proposalId);
+            var resolved = TracedGrammar.Resolve(database, project, proposalId, cancellationToken);
             if (!resolved.Succeeded) return CommandOutcome<FormsExplainResponse>.Refused(resolved.Refusal!);
-            var grammarPath = resolved.Value!.FwDataPath;
+            using var traced = resolved.Value!;
+            var grammarPath = traced.FwDataPath;
 
             ResolvedPlan plan;
             try
@@ -136,7 +137,7 @@ public static class FormsExplainQuery
             using var pool = new WarmPanGlossPool(parserPath);
             var generator = new ResidentFormsGenerator(pool, grammarPath, grammarHash,
                 ParserExecutableIdentity.ReadVersion(parserPath));
-            return Run(generator, plan, grammarHash, resolved.Value.TracedAgainst, cancellationToken,
+            return Run(generator, plan, grammarHash, traced.Described, cancellationToken,
                 request.TimeoutMs ?? DefaultTimeoutMs, request.MaxWork);
         });
     }
