@@ -17,7 +17,7 @@ public static class MotifSchema
     public const int ApplicationId = 0x4D4F5446;
 
     /// <summary>The schema generation this assembly creates and requires.</summary>
-    public const int CurrentSchema = 82;
+    public const int CurrentSchema = 83;
 
     /// <summary>The worker version an open at the given schema ceiling requires.</summary>
     internal static Version MinimumWorkerVersion(int schema) => schema is >= 1 and <= CurrentSchema
@@ -151,7 +151,7 @@ public static class MotifSchema
             "GrammarCoverageMeasurements", "GrammarCoverageNoAnalysisRank", "Assessments", "AssessedWords", "AssessmentWordPayloads", "AssessmentWordSetBindings", "AssessmentInvocations",
             "ParsedAnalyses", "AssessmentPins", "Proposals", "ProposalRevisions",
             "ProposalRationaleRevisions", "ProposalComments", "ProposalPictures",
-            "Receipts", "Reports", "AppliedIndex", "Jobs", "Baselines", "RetainedInvocations",
+            "Receipts", "Reports", "Jobs", "Baselines", "RetainedInvocations",
             "RetainedInvocationMembers", "NamedSelections", "RegressionWords", "RegressionEdits", "DefaultSelection", "ParsimonySelection", "AssessmentObjectTimings",
             "BaselineSummaries", "BaselineTextWords", "BaselineTextWordforms", "BaselineTextReadIndex", "ProgressState", "ProgressTexts", "GrammarChecks", "PendingChangeFits", "ReviewMarks",
             "ReadOccurrences", "ActiveParse", "ParserRefusals", "ParsimonyBundles", "ParsimonyBundleReferences",
@@ -695,7 +695,9 @@ public static class MotifSchema
         "RegressionWords" =>
         [C("Word", "TEXT", false, 1), C("State", "TEXT", true), C("AddedSource", "TEXT", true), C("AddedBy", "TEXT", true),
             C("AddedUtc", "TEXT", true), C("AddedReason", "TEXT", true), C("SetAsideUtc", "TEXT"), C("SetAsideReason", "TEXT"),
-            C("GrammarObjectsJson", "TEXT", true, defaultValue: "'[]'"), C("ResultChangedUtc", "TEXT")],
+            C("GrammarObjectsJson", "TEXT", true, defaultValue: "'[]'"), C("ResultChangedUtc", "TEXT"), C("AnalysesDigest", "TEXT"),
+            C("ParseState", "TEXT", true, defaultValue: "'not-measured'"),
+            C("DerivedObjectsJson", "TEXT", true, defaultValue: "'[]'")],
         "RegressionEdits" =>
         [C("EditId", "INTEGER", false, 1), C("Utc", "TEXT", true), C("EditedBy", "TEXT", true), C("Kind", "TEXT", true),
             C("Operation", "TEXT", true), C("Word", "TEXT", true), C("Reason", "TEXT")],
@@ -890,9 +892,6 @@ public static class MotifSchema
         [C("ReportId", "TEXT", false, 1), C("ProposalId", "TEXT"), C("AssessmentId", "TEXT"),
             C("ReportJson", "TEXT", true), C("EvidenceJson", "TEXT"), C("CreatedUtc", "TEXT", true),
             C("Kind", "TEXT"), C("RenderedText", "TEXT")],
-        "AppliedIndex" =>
-        [C("ProposalId", "TEXT", false, 1), C("IntentDigest", "TEXT", true),
-            C("AppliedUtc", "TEXT", true), C("RecordJson", "TEXT")],
         "Jobs" =>
         [C("JobId", "TEXT", false, 1), C("ProjectKey", "TEXT", true), C("Kind", "TEXT", true), C("Status", "TEXT", true),
             C("Attempt", "INTEGER", true, defaultValue: "1"), C("LineageId", "TEXT", true), C("InputJson", "TEXT", true),
@@ -1285,13 +1284,6 @@ public static class MotifSchema
             RecordedUtc TEXT NOT NULL
         );
 
-        CREATE TABLE AppliedIndex (
-            ProposalId TEXT PRIMARY KEY,
-            IntentDigest TEXT NOT NULL,
-            AppliedUtc TEXT NOT NULL,
-            RecordJson TEXT NULL
-        );
-
         """;
 
     // This default repeats the Contract constant; MotifDatabaseOpenTests pins both.
@@ -1325,6 +1317,10 @@ public static class MotifSchema
             SetAsideReason TEXT NULL,
             GrammarObjectsJson TEXT NOT NULL DEFAULT '[]',
             ResultChangedUtc TEXT NULL,
+            AnalysesDigest TEXT NULL,
+            ParseState TEXT NOT NULL DEFAULT 'not-measured' CHECK (ParseState IN ('not-measured', 'no-parse', 'parsed')),
+            DerivedObjectsJson TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(DerivedObjectsJson)),
+            CHECK ((ParseState = 'not-measured') = (AnalysesDigest IS NULL)),
             CHECK ((State = 'Dormant') = (SetAsideUtc IS NOT NULL))
         );
 

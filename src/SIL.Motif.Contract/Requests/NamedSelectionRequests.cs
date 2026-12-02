@@ -21,7 +21,9 @@ public sealed record SkipSetupRequest(string ProjectPath);
 /// <param name="State"><c>active</c> or <c>dormant</c> to narrow the word list, or null for both.</param>
 /// <param name="History">Whether to return the edit history: who added, set aside, restored or removed a word, when and why.</param>
 /// <param name="Word">With <paramref name="History"/>, narrows the history to one word, which may since have been removed.</param>
-public sealed record ReadRegressionSelectionRequest(string ProjectPath, string? State = null, bool History = false, string? Word = null);
+/// <param name="Objects">True to list each word's grammar objects and name the kinds the parser does not report.</param>
+public sealed record ReadRegressionSelectionRequest(string ProjectPath, string? State = null, bool History = false, string? Word = null,
+    bool Objects = false);
 
 /// <summary>
 /// Adds words to the project's Regression Selection as Active words, creating the Selection on first use. A word already

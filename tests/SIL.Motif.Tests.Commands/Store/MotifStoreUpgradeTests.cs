@@ -87,9 +87,9 @@ public sealed class MotifStoreUpgradeTests : IDisposable
     }
 
     [Theory]
-    [InlineData(55, new[] { 56, 60, 62, 76, 77, 78, 79, 80, 81, 82 })]
-    [InlineData(61, new[] { 62, 76, 77, 78, 79, 80, 81, 82 })]
-    [InlineData(78, new[] { 79, 80, 81, 82 })]
+    [InlineData(55, new[] { 56, 60, 62, 76, 77, 78, 79, 80, 81, 82, 83 })]
+    [InlineData(61, new[] { 62, 76, 77, 78, 79, 80, 81, 82, 83 })]
+    [InlineData(78, new[] { 79, 80, 81, 82, 83 })]
     public void AStoreCrossesEveryStepNewerThanItself(int source, int[] crossed) =>
         Assert.Equal(crossed, StoreUpgradeSteps.PlanFor(source).Crossed.Select(step => step.To).ToArray());
 
@@ -416,6 +416,34 @@ public sealed class MotifStoreUpgradeTests : IDisposable
         using var upgraded = Connect(Path.Combine(_root, "copy.db"));
         Assert.Equal("a reading to keep", Text(upgraded, "SELECT AddedReason FROM RegressionWords WHERE Word = 'kitabu';"));
         Assert.Equal("123", Text(upgraded, "SELECT CAST(RegressionWordLimit AS TEXT) FROM NamedSelections WHERE Kind = 'regression';"));
+    }
+
+    [Fact]
+    public void ARealSchema82StoreKeepsItsRegressionWordsAndTheNewColumnsTakeTheirDefaults()
+    {
+        var project = new ProjectLocator(Path.Combine(_root, "project.fwdata"), "fixture-project");
+        Directory.CreateDirectory(Path.GetDirectoryName(Source)!);
+        StoreSchemaFixtures.Create(Source, project, 82);
+        using (var old = Connect(Source))
+            Execute(old, """
+                INSERT INTO NamedSelections (SelectionName, TextIdsJson, AddedWordsJson, CreatedUtc, UpdatedUtc, TimeLimitMode, Revision,
+                    Kind, RegressionWordLimit) VALUES ('regression', '[]', '[]', '2026-01-01', '2026-01-01', 'Estimated', 1, 'regression', 50);
+                INSERT INTO RegressionWords (Word, State, AddedSource, AddedBy, AddedUtc, AddedReason, GrammarObjectsJson, ResultChangedUtc)
+                    VALUES ('kitabu', 'Active', 'person', 'ana', '2026-01-02', 'keep', '["msa:m1"]', '2026-01-03');
+                INSERT INTO RegressionWords (Word, State, AddedSource, AddedBy, AddedUtc, AddedReason, SetAsideUtc, SetAsideReason)
+                    VALUES ('nope', 'Dormant', 'lane', 'l1', '2026-01-02', 'edge', '2026-01-04', 'later');
+                """);
+        SqliteConnection.ClearAllPools();
+
+        using (MotifDatabase.OpenOwned(Source, project, MotifSchema.CurrentSchema, new Version(1, 0))) { }
+        SqliteConnection.ClearAllPools();
+
+        using var upgraded = Connect(Source);
+        Assert.Equal(MotifSchema.CurrentSchema, Scalar(upgraded, "PRAGMA user_version;"));
+        Assert.Equal(2, Count(upgraded, "RegressionWords"));
+        Assert.Equal("[\"msa:m1\"]", Text(upgraded, "SELECT GrammarObjectsJson FROM RegressionWords WHERE Word = 'kitabu';"));
+        Assert.Equal("Dormant", Text(upgraded, "SELECT State FROM RegressionWords WHERE Word = 'nope';"));
+        Assert.Equal(2, Scalar(upgraded, "SELECT COUNT(*) FROM RegressionWords WHERE ParseState = 'not-measured' AND AnalysesDigest IS NULL AND DerivedObjectsJson = '[]';"));
     }
 
     [Fact]

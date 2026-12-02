@@ -307,7 +307,6 @@ public sealed class UserDataSweepTests : IDisposable
     [InlineData("Proposals", "AnchorJson")]
     [InlineData("ProposalRevisions", "ProposalJson")]
     [InlineData("Receipts", "ReceiptJson")]
-    [InlineData("AppliedIndex", "RecordJson")]
     public void ABaselineNamedOnlyByProposalMaterialIsKept(string table, string column)
     {
         var digest = new string('e', 64);

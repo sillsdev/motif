@@ -141,7 +141,7 @@ internal static class StoreUpgradeSteps
         new(BaseSchema, "Tables present before steps were recorded.",
             Changes: [], Authored: ["Corpora", "CorpusDocuments", "Proposals", "ProposalRevisions",
                 "ProposalRationaleRevisions", "ProposalPictures",
-                "Receipts", "AppliedIndex", "NamedSelections", "DefaultSelection", "ParsimonySelection", "ReviewMarks", "ReadOccurrences",
+                "Receipts", "NamedSelections", "DefaultSelection", "ParsimonySelection", "ReviewMarks", "ReadOccurrences",
                 "PhonologyExampleSets", "PhonologyExampleSetRevisions", "PhonologyExamples", "ReviewReports", "Requests",
                 "Hypotheses", "HypothesisProposals", "HypothesisTests", "StoreRelocations"],
             Derived: ["ActiveParse", "AssessedWords", "AssessmentInvocations", "AssessmentObjectTimings", "AssessmentPins",
@@ -177,6 +177,8 @@ internal static class StoreUpgradeSteps
             Authored: ["RegressionWords"], Derived: [], Changes: [], BeforeCopy: RefuseSelectionNamedRegression),
         new(82, "The Regression Selection's edit history is authored and is carried.",
             Authored: ["RegressionEdits"], Derived: [], Changes: []),
+        new(83, "A Regression Selection word's analyses digest, parse state and derived objects are authored with its record; the table is already carried, so the new columns take their defaults. The unused AppliedIndex table is dropped.",
+            Authored: [], Derived: ["AppliedIndex"], Changes: []),
     ];
 
     /// <summary>Every table the upgrade carries.</summary>

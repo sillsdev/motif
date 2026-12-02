@@ -11,6 +11,7 @@ using SIL.Motif.LiveHost.Baselines;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Texts;
 using SIL.Motif.Worker.Projects;
+using SIL.Motif.Worker.Store;
 
 namespace SIL.Motif.Worker.Baselines;
 
@@ -84,6 +85,7 @@ public sealed class BaselineRefresh
         try
         {
             var token = await WriteAsync(savedCache, bundlePath, cancellationToken).ConfigureAwait(false);
+            var regressionObjects = RegressionObjectsPublish.Prepare(_baselines.Database, savedCache, token.SemanticSnapshotDigest);
             var transfer = Verified(bundlePath);
             var publication = await new BaselineBundleReceiver().PublishVerifiedAsync(
                 transfer, token,
@@ -97,7 +99,7 @@ public sealed class BaselineRefresh
             var sourceIdentity = _loadedSidecars.TryGetValue(savedCache, out var loaded) &&
                 source?.SidecarDigest == loaded.Digest ? source.Serialize() : null;
             _baselines.Record(ProjectWorkspaceKey.Compute(project), publication, _now(), savedUtc,
-                textWords, summary, sourceIdentity);
+                textWords, summary, sourceIdentity, regressionObjects);
             IReadOnlyList<SIL.Motif.Scripture.SourceListEntry> sources;
             try { sources = SIL.Motif.Scripture.SourceList.Read(savedCache); }
             catch (SIL.Motif.Scripture.SourceListAmbiguousException) { sources = []; }

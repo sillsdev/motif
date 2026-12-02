@@ -1208,8 +1208,6 @@ public static class ArtifactRetentionCommands
             "parsimony-reader-unresolved", references);
         ReadIds(connection, transaction, "SELECT ReceiptId FROM Receipts ORDER BY ReceiptId;",
             "receipt-reference-unresolved", references);
-        ReadIds(connection, transaction, "SELECT ProposalId FROM AppliedIndex ORDER BY ProposalId;",
-            "applied-record-reference-unresolved", references);
         ReadIds(connection, transaction, "SELECT BaselineToken FROM GrammarChecks ORDER BY BaselineToken;",
             "grammar-baseline-reference-unresolved", references);
         ReadIds(connection, transaction, "SELECT ProposalId FROM Proposals ORDER BY ProposalId;",

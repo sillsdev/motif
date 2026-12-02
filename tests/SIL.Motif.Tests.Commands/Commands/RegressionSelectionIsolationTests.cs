@@ -50,13 +50,22 @@ public sealed class RegressionSelectionIsolationTests(PristineProjectFixture pri
 
     private static string Snapshot(string project)
     {
-        var shown = SelectionCommands.ReadRegression(new ReadRegressionSelectionRequest(project, null, true));
+        var shown = SelectionCommands.ReadRegression(new ReadRegressionSelectionRequest(project, null, History: true));
         Assert.True(shown.Succeeded, shown.Refusal?.Message);
-        return JsonSerializer.Serialize(shown.Value);
+        // The measured fields move when a Baseline parse measures a word; the rest is the set and its history.
+        var value = shown.Value!;
+        return JsonSerializer.Serialize(new
+        {
+            Words = value.Words.Select(word => word with { ResultChangedUtc = null, ParseState = "not-measured" }),
+            value.ActiveCount, value.DormantCount, value.Limit, value.History,
+        });
     }
 
+    private static RegressionWordProjection Word(string project, string word) =>
+        SelectionCommands.ReadRegression(new ReadRegressionSelectionRequest(project, null)).Value!.Words.Single(entry => entry.Word == word);
+
     [Fact]
-    public void AnAssessmentLeavesTheRegressionSelectionAndItsHistoryAsTheyWere()
+    public void AnAssessmentRecordsMeasurementsButLeavesMembershipAndHistory()
     {
         using var scratch = pristine.NewScratch();
         SeededProject.SeedText(scratch, pristine.Seed);
@@ -74,6 +83,12 @@ public sealed class RegressionSelectionIsolationTests(PristineProjectFixture pri
             reuseBefore: true);
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        // A Baseline parse measures the word it parsed, and only that; the set and the history stay as they were.
+        var measured = Word(project, "balay");
+        Assert.NotEqual("not-measured", measured.ParseState);
+        Assert.NotNull(measured.ResultChangedUtc);
+        Assert.Equal("not-measured", Word(project, "kitabu").ParseState);
+        Assert.Equal("not-measured", Word(project, "mtoto").ParseState);
         Assert.Equal(before, Snapshot(project));
     }
 

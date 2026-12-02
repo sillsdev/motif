@@ -1804,8 +1804,6 @@ internal static class GeneratedArtifactReferences
             () => CaptureReceipts(store, builder));
         CaptureTable(builder, ArtifactReferenceFamily.WorkflowRecords, store.StoreIdentity,
             () => CaptureReviewMarks(store, builder));
-        CaptureTable(builder, ArtifactReferenceFamily.WorkflowRecords, store.StoreIdentity,
-            () => CaptureAppliedIndex(store, builder));
     }
 
     private static void CaptureProposalAnchors(PrivateArtifactStoreSnapshot store, SnapshotBuilder builder)
@@ -1907,22 +1905,6 @@ internal static class GeneratedArtifactReferences
             var recordId = "ReviewMarks/" + reader.GetString(0) + "/" + reader.GetString(1);
             builder.Retain(ArtifactReferenceFamily.WorkflowRecords, store.StoreIdentity, recordId,
                 "review-decision-mark-has-no-artifact-binding");
-        }
-    }
-
-    private static void CaptureAppliedIndex(PrivateArtifactStoreSnapshot store, SnapshotBuilder builder)
-    {
-        using var command = Command(store, "SELECT ProposalId, IntentDigest, RecordJson FROM AppliedIndex " +
-            "ORDER BY ProposalId;");
-        using var reader = command.ExecuteReader();
-        while (reader.Read())
-        {
-            var recordId = "AppliedIndex/" + reader.GetString(0) + "/" + reader.GetString(1);
-            builder.Retain(ArtifactReferenceFamily.WorkflowRecords, store.StoreIdentity, recordId,
-                "applied-index-record");
-            if (!reader.IsDBNull(2))
-                builder.Incomplete(ArtifactReferenceFamily.WorkflowRecords, store.StoreIdentity,
-                    "applied-index-payload-has-no-typed-reader", recordId);
         }
     }
 

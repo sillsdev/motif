@@ -290,7 +290,6 @@ internal static class AssessmentRetention
             "SELECT DraftJson FROM Proposals WHERE DraftJson IS NOT NULL;",
             "SELECT AnchorJson FROM Proposals WHERE AnchorJson IS NOT NULL;",
             "SELECT ReceiptJson FROM Receipts;",
-            "SELECT RecordJson FROM AppliedIndex WHERE RecordJson IS NOT NULL;",
         })
             record.UnionWith(ReadJsonReferences(connection, transaction, sql, all));
         var holding = TrialJobsThatHold(SupersededTrials.Find(connection, transaction).Select(trial => trial.JobId));

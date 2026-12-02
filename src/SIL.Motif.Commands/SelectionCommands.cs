@@ -121,23 +121,37 @@ public static class SelectionCommands
             $"This project has no Regression Selection. Create it with `{addVerb} <words> --reason <reason>`; no word is assumed.",
             request.History ? [] : null);
         return ProjectStoreCommand.ReadExisting(request.ProjectPath, CommandOutcome<RegressionSelectionResponse>.Success(none),
-            (database, _) =>
+            (database, project) =>
         {
             var repository = new RegressionSelectionRepository(database);
             var stored = repository.Get();
             if (stored is null) return CommandOutcome<RegressionSelectionResponse>.Success(none);
             var active = stored.Words.Count(word => word.State == "Active");
-            var words = stored.Words.Where(word => state is null || word.State == state)
+            var shown = stored.Words.Where(word => state is null || word.State == state).ToArray();
+            var words = shown
                 .Select(word => new RegressionWordProjection(word.Word, word.State, word.AddedSource, word.AddedBy, word.AddedUtc,
-                    word.AddedReason, word.SetAsideUtc, word.SetAsideReason, word.GrammarObjects, word.ResultChangedUtc)).ToArray();
+                    word.AddedReason, word.SetAsideUtc, word.SetAsideReason,
+                    request.Objects ? word.GrammarObjects.Concat(DerivedItems(word)).Distinct(StringComparer.Ordinal)
+                        .Order(StringComparer.Ordinal).ToArray() : null,
+                    word.ResultChangedUtc, word.ParseState,
+                    request.Objects ? (word.DerivedObjects ?? []).Where(source => source.UnresolvedAt is not null)
+                        .Select(source => new RegressionUnresolvedProjection(source.Source, source.UnresolvedAt!)).ToArray() : null)).ToArray();
             return CommandOutcome<RegressionSelectionResponse>.Success(new RegressionSelectionResponse(
                 true, request.State, words, active, stored.Words.Count - active, stored.Limit, stored.Limit - active, null,
                 request.History
                     ? repository.History(request.Word).Select(row => new RegressionEditProjection(row.Utc, row.EditedBy, row.Kind,
                         row.Operation, row.Word, row.Reason)).ToArray()
-                    : null));
+                    : null,
+                request.Objects ? RegressionGrammarObjects.UnavailableKinds : null, request.Objects ? ObjectsNote : null));
         });
     }
+
+    private const string ObjectsNote = "Entry, inflection-class, feature, slot-declared and template-declared objects are declared on " +
+        "the MSAs and were resolved when a Baseline was last published; they are not what the parse filled. A word parsed since " +
+        "lists them after the next publish. An unresolved object no longer resolves; its earlier objects are kept.";
+
+    private static IEnumerable<string> DerivedItems(RegressionWordRecord word) =>
+        (word.DerivedObjects ?? []).SelectMany(source => source.Items);
 
     /// <summary>Saves named inputs and makes that Selection the default for Assessments.</summary>
     public static CommandOutcome<DefaultSelectionResponse> SetDefault(SetDefaultSelectionRequest request)

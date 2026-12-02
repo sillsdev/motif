@@ -102,4 +102,38 @@ public sealed class RegressionSelectionShowTests : IDisposable
         Assert.False(outcome.Succeeded);
         Assert.Equal("selection.invalid", outcome.Refusal!.Code);
     }
+
+    [Fact]
+    public void ObjectsListsEachWordsRecordNamesTheUnavailableKindsAndSaysWhenThereIsNoParse()
+    {
+        Seed(null, ("kitabu", "Active"), ("nope", "Active"), ("fresh", "Active"));
+        ProjectStoreCommand.Run(_project, "1.0", (database, _) =>
+        {
+            using var connection = database.OpenConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                UPDATE RegressionWords SET GrammarObjectsJson = '["category:c1","morpheme:m1"]', AnalysesDigest = 'd', ParseState = 'parsed', ResultChangedUtc = 't' WHERE Word = 'kitabu';
+                UPDATE RegressionWords SET AnalysesDigest = 'e', ParseState = 'no-parse', ResultChangedUtc = 't' WHERE Word = 'nope';
+                UPDATE RegressionWords SET DerivedObjectsJson = '[{"Source":"msa:m1","Items":["entry:e1"],"UnresolvedAt":"p2"}]' WHERE Word = 'kitabu';
+                """;
+            command.ExecuteNonQuery();
+            return CommandOutcome<string>.Success("ok");
+        });
+
+        var shown = SelectionCommands.ReadRegression(new ReadRegressionSelectionRequest(_project, null, Objects: true)).Value!;
+
+        var byWord = shown.Words.ToDictionary(word => word.Word);
+        Assert.Equal(["category:c1", "entry:e1", "morpheme:m1"], byWord["kitabu"].GrammarObjects);
+        var unresolved = Assert.Single(byWord["kitabu"].Unresolved!);
+        Assert.Equal(("msa:m1", "p2"), (unresolved.Object, unresolved.FirstFailedPublish));
+        Assert.Empty(byWord["nope"].Unresolved!);
+        Assert.Equal("parsed", byWord["kitabu"].ParseState);
+        Assert.Equal("no-parse", byWord["nope"].ParseState);
+        Assert.Empty(byWord["nope"].GrammarObjects!);
+        Assert.Equal("not-measured", byWord["fresh"].ParseState);
+        Assert.Equal(["rule-fired", "slot-filled"], shown.UnavailableKinds);
+        Assert.NotNull(shown.ObjectsNote);
+        Assert.All(SelectionCommands.ReadRegression(new ReadRegressionSelectionRequest(_project)).Value!.Words,
+            word => Assert.Null(word.GrammarObjects));
+    }
 }

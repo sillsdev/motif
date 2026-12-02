@@ -1295,10 +1295,6 @@ public sealed class GeneratedArtifactReferencesTests : IDisposable
                 "VALUES ('receipt-one', $proposal, $digest, $json, '2026-01-01T00:00:00Z');",
                 ("$proposal", proposalId.Value), ("$digest", receiptDigest),
                 ("$json", JsonSerializer.Serialize(receipt)));
-            Execute(connection, transaction,
-                "INSERT INTO AppliedIndex (ProposalId, IntentDigest, AppliedUtc, RecordJson) " +
-                "VALUES ($proposal, $digest, '2026-01-01T00:00:00Z', NULL);",
-                ("$proposal", proposalId.Value), ("$digest", receiptDigest));
             transaction.Commit();
         }
 
@@ -1311,7 +1307,6 @@ public sealed class GeneratedArtifactReferencesTests : IDisposable
         Assert.Contains(references.RetentionRecords, item => item.RecordId == $"Proposals/{proposalId.Value}/AnchorJson");
         Assert.Contains(references.RetentionRecords, item => item.RecordId == "ReviewMarks/" + proposalId.Value + "/entry-one");
         Assert.Contains(references.RetentionRecords, item => item.RecordId == "Receipts/receipt-one");
-        Assert.Contains(references.RetentionRecords, item => item.RecordId == "AppliedIndex/" + proposalId.Value + "/" + receiptDigest);
     }
 
     [Fact]

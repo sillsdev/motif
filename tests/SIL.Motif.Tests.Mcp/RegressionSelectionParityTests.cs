@@ -47,7 +47,7 @@ public sealed class RegressionSelectionParityTests : IDisposable
         return JsonNode.Parse(result.Output)!;
     }
 
-    private async Task<JsonNode> Mcp(params (string Name, string Value)[] more)
+    private async Task<JsonNode> Mcp(params (string Name, JsonNode Value)[] more)
     {
         var tool = AgentTools.All.Single(t => t.Name == "motif_selection_regression_show");
         var context = new ServerContext(_project, "1.0", new NoRunnerLauncher(new JobRunnerLaunchOptions(_root, null)),
@@ -66,7 +66,17 @@ public sealed class RegressionSelectionParityTests : IDisposable
         var cli = await Cli();
         Assert.Equal(2, cli["words"]!.AsArray().Count);
         Assert.True(JsonNode.DeepEquals(cli, await Mcp()));
-        Assert.True(JsonNode.DeepEquals(await Cli("--state", "dormant"), await Mcp(("state", "dormant"))));
+        Assert.True(JsonNode.DeepEquals(await Cli("--state", "dormant"), await Mcp(("state", JsonValue.Create("dormant")))));
+    }
+
+    [Fact]
+    public async Task CliAndMcpAgreeOnTheObjectsOfEachWord()
+    {
+        Seed();
+        var cli = await Cli("--objects");
+        Assert.NotNull(cli["unavailableKinds"]);
+        Assert.NotNull(cli["words"]![0]!["grammarObjects"]);
+        Assert.True(JsonNode.DeepEquals(cli, await Mcp(("objects", JsonValue.Create(true)))));
     }
 
     [Fact]
