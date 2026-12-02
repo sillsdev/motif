@@ -85,6 +85,34 @@ public sealed class StoreUpgradeFixtureTests : IDisposable
     }
 
     [Fact]
+    public void AReviewReportStoredBeforeDeclaredSetsExistedUpgradesAndReadsWithNoDeclaredSets()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Source)!);
+        Create(Source, Project, 80);
+        string json;
+        using (var stream = typeof(StoreSchemaFixtures).Assembly.GetManifestResourceStream("SIL.Motif.Tests.Commands.Store.review-report-before-declared-sets.json")!)
+        using (var reader = new StreamReader(stream)) json = reader.ReadToEnd();
+        Assert.DoesNotContain("declaredSets", json, StringComparison.Ordinal);
+        Assert.Contains("\"declaredGate\":{", json, StringComparison.Ordinal);
+        var digest = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(json)));
+        using (var db = Open(Source))
+            Execute(db, "INSERT INTO ReviewReports (ReportId, ProjectKey, ProposalId, TrialJobId, ManifestDigest, SummaryJson, SummaryDigest, " +
+                "InputReferencesJson, DetailAvailable, DetailBytes, CreatedUtc) VALUES ('report/old', 'k', 'p-open', 'j1', 'm', $json, $digest, '[]', 1, 10, '2020');",
+                ("$json", json), ("$digest", digest));
+        SqliteConnection.ClearAllPools();
+        using (MotifDatabase.OpenOwned(Source, Project, MotifSchema.CurrentSchema, new Version(1, 0))) { }
+        SqliteConnection.ClearAllPools();
+        using var upgraded = Open(Source);
+        Assert.Equal(1, Scalar(upgraded, "SELECT COUNT(*) FROM ReviewReports WHERE ReportId = 'report/old';"));
+        using var command = upgraded.CreateCommand();
+        command.CommandText = "SELECT SummaryJson FROM ReviewReports WHERE ReportId = 'report/old';";
+        var report = JsonSerializer.Deserialize<SIL.Motif.Contract.Review.ReportView>((string)command.ExecuteScalar()!, SIL.Motif.Contract.Review.ReviewJson.Options)!;
+        Assert.Equal("test", report.ReportDigest);
+        Assert.Equal("policy", report.DeclaredGate!.PolicyDigest);
+        Assert.Empty(report.DeclaredGate.DeclaredSets.Sets);
+    }
+
+    [Fact]
     public void KeptAssessmentsAreTheOnesWithNoProposalAndTrialMadeOnesAreDropped()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Source)!);
