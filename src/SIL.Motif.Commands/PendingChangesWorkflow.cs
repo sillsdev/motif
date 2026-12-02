@@ -59,7 +59,8 @@ public static class PendingChangesWorkflow
         if (request.DraftId is { } expectedDraft && expectedDraft != current.DraftId)
             return RefuseApply("apply.changes-changed", ChangesChanged(isPending: true));
         return ApplyOne(new ApplyTarget(request.ProjectPath, current.DraftId, request.Revision, Force: false,
-            DryRunSource.Fresh, request.Attribution, request.NoBackground), cancellationToken, dryRunTimeout, runnerLauncher);
+            DryRunSource.Fresh, request.Attribution, request.NoBackground, request.RaiseLimit, request.SetAside),
+            cancellationToken, dryRunTimeout, runnerLauncher);
     }
 
     /// <summary>
@@ -82,7 +83,8 @@ public static class PendingChangesWorkflow
             [PanGlossExecutable.PathVariable] = parserPath,
         });
         return ApplyOne(new ApplyTarget(request.ProjectPath, request.ProposalId, request.ExpectedRevision,
-            Force: false, DryRunSource.Trial, request.Attribution, request.NoBackground), cancellationToken, null, null);
+            Force: false, DryRunSource.Trial, request.Attribution, request.NoBackground, request.RaiseLimit, request.SetAside),
+            cancellationToken, null, null);
     }
 
     /// <summary>
@@ -94,14 +96,16 @@ public static class PendingChangesWorkflow
     {
         ArgumentNullException.ThrowIfNull(request);
         return ApplyOne(new ApplyTarget(request.FwDataPath, request.ProposalId, null, request.Force,
-            DryRunSource.Bound, request.Attribution, request.NoBackground), CancellationToken.None, null, null);
+            DryRunSource.Bound, request.Attribution, request.NoBackground, request.RaiseLimit, request.SetAside),
+            CancellationToken.None, null, null);
     }
 
     // Lets a test run a second Apply between this one's reads and its Finalize, the window two processes share.
     internal static readonly AsyncLocal<Action?> BeforeFinalizeForTests = new();
 
     private sealed record ApplyTarget(string ProjectPath, string ProposalId, string? ExpectedRevision, bool Force,
-        DryRunSource DryRun, ApplyAttribution? Attribution, bool NoBackground = false);
+        DryRunSource DryRun, ApplyAttribution? Attribution, bool NoBackground = false, int? RaiseLimit = null,
+        IReadOnlyList<string>? SetAside = null);
 
     // Where the Dry Run Apply binds comes from; it is the only thing the front doors choose.
     private enum DryRunSource
@@ -180,7 +184,7 @@ public static class PendingChangesWorkflow
         if (released.Value!.AlreadyInAppliedLog)
         {
             var retry = ApplyLeased(new ApplyRequest(target.ProjectPath, version,
-                identity.ProposalId, target.Force, target.Attribution, target.NoBackground));
+                identity.ProposalId, target.Force, target.Attribution, target.NoBackground, target.RaiseLimit, target.SetAside));
             return retry.Succeeded
                 ? CommandOutcome<ApplyPendingResult>.Success(ApplyPendingResult.AppliedWith(retry.Value!, identity.Summary!))
                 : CommandOutcome<ApplyPendingResult>.Refused(retry.Refusal!);
@@ -224,7 +228,7 @@ public static class PendingChangesWorkflow
         if (unbound is not null) return ReopenAfterRefusal(target.ProjectPath, identity, unbound);
 
         var applied = ApplyLeased(new ApplyRequest(target.ProjectPath, version, proposalId, target.Force,
-            target.Attribution, target.NoBackground));
+            target.Attribution, target.NoBackground, target.RaiseLimit, target.SetAside));
         if (applied.Succeeded)
             return CommandOutcome<ApplyPendingResult>.Success(ApplyPendingResult.AppliedWith(applied.Value!,
                 identity.Summary!));

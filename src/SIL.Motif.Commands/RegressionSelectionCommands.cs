@@ -92,22 +92,8 @@ public static class RegressionSelectionCommands
         {
             var repository = new RegressionSelectionRepository(database);
             var result = edit(repository);
-            if (result.OverLimit is { } over) return OverLimitRefusal(action, words, over, repository.MeasuredCost());
-            if (result.NotARaise is { } current)
-                return Invalid($"The word limit is {current.ToString("N0", CultureInfo.InvariantCulture)} already; --raise-limit must be above it.");
-            if (result.Missing.Count > 0)
-                return Refuse(RefusalCodes.SelectionRegressionWordNotFound, FailureReason.NotFound,
-                    $"Nothing was changed. {Quoted(result.Missing)} {(result.Missing.Count == 1 ? "is" : "are")} not in the Regression Selection.",
-                    result.Missing);
-            if (result.WrongState.Count > 0)
-            {
-                var (state, advice) = action == "restore"
-                    ? ("Active", "Restore takes Dormant words only.")
-                    : ("Dormant", "Set aside takes Active words only; restore it first if it should come back.");
-                return Refuse(RefusalCodes.SelectionRegressionWordState, FailureReason.Refused,
-                    $"Nothing was changed. {Quoted(result.WrongState)} {(result.WrongState.Count == 1 ? "is" : "are")} already {state}. {advice}",
-                    result.WrongState);
-            }
+            if (RefusalFor(action, words.Count, result, repository.MeasuredCost) is { } refusal)
+                return CommandOutcome<RegressionEditResponse>.Refused(refusal);
             ProjectDiagnosticLog.AppendLine(projectPath, LogLine(audit, words, result));
             return CommandOutcome<RegressionEditResponse>.Success(new RegressionEditResponse(action, result.Changed,
                 result.Unchanged, audit.Reason, audit.By, audit.Kind, audit.Utc, result.Created, result.ActiveCount, result.DormantCount, result.Limit,
@@ -185,14 +171,43 @@ public static class RegressionSelectionCommands
         return null;
     }
 
-    private static CommandOutcome<RegressionEditResponse> OverLimitRefusal(string action, List<string> words, RegressionOverLimit over,
+    /// <summary>
+    /// The refusal a refused edit carries, or null when the edit was not refused: the word limit with its count, options and
+    /// ranked suggestions; a limit raise that is no raise; a word the Selection lacks; or a word in the wrong state.
+    /// </summary>
+    internal static Refusal? RefusalFor(string action, int wordCount, RegressionEditResult result, Func<RegressionMeasuredCost> measured)
+    {
+        if (result.OverLimit is { } over) return OverLimitRefusal(action, wordCount, over, measured());
+        if (result.NotARaise is { } current)
+            return new Refusal(RefusalCodes.SelectionInvalid, FailureReason.InvalidArgument,
+                $"The word limit is {current.ToString("N0", CultureInfo.InvariantCulture)} already; --raise-limit must be above it.");
+        if (result.Missing.Count > 0)
+            return WordsRefusal(RefusalCodes.SelectionRegressionWordNotFound, FailureReason.NotFound,
+                $"Nothing was changed. {Quoted(result.Missing)} {(result.Missing.Count == 1 ? "is" : "are")} not in the Regression Selection.",
+                result.Missing);
+        if (result.WrongState.Count > 0)
+        {
+            var (state, advice) = action == "restore"
+                ? ("Active", "Restore takes Dormant words only.")
+                : ("Dormant", "Set aside takes Active words only; restore it first if it should come back.");
+            return WordsRefusal(RefusalCodes.SelectionRegressionWordState, FailureReason.Refused,
+                $"Nothing was changed. {Quoted(result.WrongState)} {(result.WrongState.Count == 1 ? "is" : "are")} already {state}. {advice}",
+                result.WrongState);
+        }
+        return null;
+    }
+
+    private static Refusal WordsRefusal(string code, FailureReason reason, string message, IReadOnlyList<string> words) =>
+        new(code, reason, message, new Dictionary<string, string>(StringComparer.Ordinal) { ["words"] = string.Join(' ', words) });
+
+    private static Refusal OverLimitRefusal(string action, int wordCount, RegressionOverLimit over,
         RegressionMeasuredCost measured)
     {
         var shown = over.Suggestions.Take(Math.Min(Math.Max(over.Over, Named), 50)).ToArray();
         var verb = action == "restore" ? "Restoring" : "Adding";
         var text = new StringBuilder();
         text.Append(CultureInfo.InvariantCulture,
-            $"Nothing was changed. {verb} {words.Count:N0} {(words.Count == 1 ? "word" : "words")} would leave {over.Needed:N0} Active words against a limit of {over.Limit:N0} ({over.Over:N0} over). ");
+            $"Nothing was changed. {verb} {wordCount:N0} {(wordCount == 1 ? "word" : "words")} would leave {over.Needed:N0} Active words against a limit of {over.Limit:N0} ({over.Over:N0} over). ");
         text.Append(CultureInfo.InvariantCulture,
             $"Raise the limit to at least {over.Needed:N0} with --raise-limit, or name at least {over.Over:N0} Active {(over.Over == 1 ? "word" : "words")} to set aside with --set-aside. ");
         if (shown.Length > 0)
@@ -201,14 +216,14 @@ public static class RegressionSelectionCommands
         if (measured.MeanMilliseconds is { } mean)
             text.Append(CultureInfo.InvariantCulture,
                 $" At {over.Needed:N0} words a Trial's regression parse is about {mean * over.Needed / 1000.0:N1} s, from {measured.Measured:N0} timed words at a mean of {mean:N1} ms.");
-        return CommandOutcome<RegressionEditResponse>.Refused(new Refusal(RefusalCodes.SelectionRegressionOverLimit, FailureReason.Refused,
+        return new Refusal(RefusalCodes.SelectionRegressionOverLimit, FailureReason.Refused,
             text.ToString(), new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["limit"] = over.Limit.ToString(CultureInfo.InvariantCulture),
                 ["needed"] = over.Needed.ToString(CultureInfo.InvariantCulture),
                 ["over"] = over.Over.ToString(CultureInfo.InvariantCulture),
                 ["suggested"] = string.Join(' ', shown.Select(suggestion => suggestion.Word)),
-            }));
+            });
     }
 
     private static string Describe(RegressionSuggestion suggestion) =>
@@ -229,32 +244,48 @@ public static class RegressionSelectionCommands
         return words.Count > Named ? $"{shown} and {words.Count - Named} more" : shown;
     }
 
-    private static CommandOutcome<RegressionEditResponse> Refuse(string code, FailureReason reason, string message,
-        IReadOnlyList<string> words) => CommandOutcome<RegressionEditResponse>.Refused(new Refusal(code, reason, message,
-        new Dictionary<string, string>(StringComparer.Ordinal) { ["words"] = string.Join(' ', words) }));
-
     private static CommandOutcome<RegressionEditResponse>? Check(IReadOnlyList<string>? given, string? reasonGiven, string verb,
         out List<string> words, out string? reason)
     {
-        words = [];
         reason = reasonGiven?.Trim();
-        if (given is null || given.Count == 0) return Invalid($"Name at least one word to {verb}.");
+        if (given is null || given.Count == 0) { words = []; return Invalid($"Name at least one word to {verb}."); }
+        if (WordsProblem(given, out words) is { } wordProblem) return Invalid(wordProblem);
+        if (verb == "restore") return null;
+        return ReasonProblem(reason, verb) is { } reasonProblem ? Invalid(reasonProblem) : null;
+    }
+
+    /// <summary>Normalizes words to NFD and drops repeats; returns what is wrong with the first bad word, or null.</summary>
+    internal static string? WordsProblem(IReadOnlyList<string> given, out List<string> words)
+    {
+        words = [];
         foreach (var raw in given)
         {
             var form = (raw ?? "").Trim().Normalize(NormalizationForm.FormD);
-            if (form.Length == 0) return Invalid("A word cannot be empty.");
-            if (form.Length > MaxWordLength) return Invalid($"A word can be at most {MaxWordLength} characters: '{form[..20]}...'.");
+            if (form.Length == 0) return "A word cannot be empty.";
+            if (form.Length > MaxWordLength) return $"A word can be at most {MaxWordLength} characters: '{form[..20]}...'.";
             if (form.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)))
-                return Invalid("A word is one word with no spaces, newlines or control characters.");
+                return "A word is one word with no spaces, newlines or control characters.";
             if (!words.Contains(form, StringComparer.Ordinal)) words.Add(form);
         }
-        if (verb == "restore") return null;
+        return null;
+    }
+
+    /// <summary>What is wrong with a required reason, or null.</summary>
+    internal static string? ReasonProblem(string? reason, string verb)
+    {
         if (string.IsNullOrEmpty(reason))
-            return Invalid(verb == "remove"
-                ? "Say why the words are deleted: a reason is required."
-                : $"Say why: a reason is required to {verb}.");
-        if (reason.Any(char.IsControl)) return Invalid("The reason is one line: no newlines or other control characters.");
-        return reason.Length > MaxReasonLength ? Invalid($"The reason can be at most {MaxReasonLength} characters.") : null;
+            return verb == "remove" ? "Say why the words are deleted: a reason is required." : $"Say why: a reason is required to {verb}.";
+        if (reason.Any(char.IsControl)) return "The reason is one line: no newlines or other control characters.";
+        return reason.Length > MaxReasonLength ? $"The reason can be at most {MaxReasonLength} characters." : null;
+    }
+
+    /// <summary>What is wrong with a name given for <c>--by</c>, or null.</summary>
+    internal static string? ByProblem(string? given)
+    {
+        var by = given?.Trim();
+        if (string.IsNullOrEmpty(by)) return null;
+        if (by.Any(char.IsControl)) return "The name given by --by is one line: no newlines or other control characters.";
+        return by.Length > MaxByLength ? $"The name can be at most {MaxByLength} characters." : null;
     }
 
     private static CommandOutcome<RegressionEditResponse> Invalid(string message) =>

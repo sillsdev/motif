@@ -2,6 +2,8 @@
 
 `motif apply --proposal <id>` applies one Proposal to the FieldWorks project in one unit of work, then records a Receipt. A Proposal that is still a Draft is finalized first. It takes the same path as `apply --all-pending`: every change is checked once against the project, and a refused Apply reopens the Draft under the same id. FieldWorks is checked first: while it holds the project, Apply is refused before anything else is done.
 
+A Proposal's Regression Selection word lists ([proposal regression](cmd:proposal%20regression)) are carried out with it, after the project is written. When the added words would take the Selection past its word limit, Apply stops before the project changes with `selection.regression-over-limit`; run it again with `--raise-limit <n>` or `--set-aside <word>,<word>`.
+
 ## When to use it
 
 Use it after reviewing a Proposal and trying it. The Proposal's latest Trial must be current: neither the Proposal nor the project may have changed since. Close the project in FieldWorks first, and reload it afterwards.

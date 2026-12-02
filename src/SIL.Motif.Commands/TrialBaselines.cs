@@ -155,6 +155,13 @@ public static class TrialBaselines
             words = [.. TrialDeclaredWords.Merge(words, declared.Select(word => word.Normalize(System.Text.NormalizationForm.FormD)))];
             request = request with { Words = words };
         }
+        // The Proposal's added words are measured, never added to the Selection.
+        if (!request.AllWords && words is not null &&
+            ProposalRegressionCommands.WorkingSet(request.FwDataPath, request.ProductVersion, request.ProposalId) is { Count: > 0 } workingSet)
+        {
+            words = [.. TrialDeclaredWords.Merge(words, workingSet)];
+            request = request with { Words = words };
+        }
         var frozen = JobCommands.FreezeTrialLimitsForReuse(request, expectedParserPath);
         if (!frozen.Succeeded) return CommandOutcome<JobEnqueuedResponse>.Refused(frozen.Refusal!);
         request = frozen.Value!;

@@ -3,9 +3,9 @@
   "code": "apply --proposal",
   "slug": "apply-proposal",
   "title": "Apply one Proposal",
-  "description": "Applies one Proposal to the FieldWorks project as one unit of work, using its latest Trial; Autonomous mode requires a project-declared gate and the newest Trial\u0027s green verdict for its required words, current policy and live project state. The optional --message must be one line of at most 128 characters. Text summarizes counts and points to the full effects file; --effects prints it, --json keeps the full effects array, and MCP never applies or offers a Readiness override here.",
+  "description": "Applies one Proposal to the FieldWorks project as one unit of work, using its latest Trial and then its Regression Selection word lists under the word limit (--raise-limit or --set-aside when it is over); Autonomous mode requires a project-declared gate and the newest Trial\u0027s green verdict for its required words, current policy and live project state. The optional --message must be one line of at most 128 characters. Text summarizes counts and points to the full effects file; --effects prints it, --json keeps the full effects array, and MCP never applies or offers a Readiness override here.",
   "usage": [
-    "Usage: motif apply --proposal \u003Cid\u003E --project \u003Cfwdata\u003E [--revision \u003Cr\u003E] [--receipt \u003Cfile\u003E] [--autonomous] [--message \u003Ctext\u003E] [--note] [--no-background] [--effects] [--json]"
+    "Usage: motif apply --proposal \u003Cid\u003E --project \u003Cfwdata\u003E [--revision \u003Cr\u003E] [--receipt \u003Cfile\u003E] [--autonomous] [--message \u003Ctext\u003E] [--note] [--raise-limit \u003Cn\u003E] [--set-aside \u003Cword\u003E,\u003Cword\u003E...] [--no-background] [--effects] [--json]"
   ],
   "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/apply-proposal/"
