@@ -113,6 +113,7 @@ internal static class CorpusFormsText
     {
         var text = new StringBuilder();
         var corpus = response.Corpus;
+        if (corpus.Origin is { } origin) text.AppendLine($"corpus: {corpus.Source} (from {origin})");
         text.AppendLine(string.Format(CultureInfo.InvariantCulture, "Corpus {0}: {1} types, {2} tokens, segmentation {3}{4}",
             corpus.Source, corpus.Types, corpus.Tokens, corpus.Segmentation, corpus.FoldCase ? ", case folded" : ""));
         foreach (var source in corpus.Sources ?? [])

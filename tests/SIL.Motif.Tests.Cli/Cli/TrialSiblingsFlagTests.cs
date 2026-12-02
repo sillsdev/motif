@@ -27,17 +27,22 @@ public sealed class TrialSiblingsFlagTests
     }
 
     [Fact]
-    public void AnySiblingOptionAsksForSiblingsAndSiblingsNeedTheFile()
+    public void AnySiblingOptionAsksForSiblingsAndWithoutTheFileTheProjectCorpusIsRead()
     {
-        foreach (var flags in new[]
+        foreach (var flags in new[] { Flags(("siblings", "true")), Flags(("siblings-max", "5")), Flags(("siblings-pattern", "x.*")) })
         {
-            Flags(("siblings", "true")), Flags(("siblings-max", "5")), Flags(("siblings-pattern", "x.*")), Flags(("siblings", "true"), ("corpus-types", "true")),
-        })
-        {
-            Assert.Null(TrialSiblingsCli.Read(flags, out var refusal));
-            Assert.Equal(RefusalCodes.TrialSiblingsInvalid, refusal!.Code);
-            Assert.Contains("--corpus-types", refusal.Message);
+            var request = TrialSiblingsCli.Read(flags, out var refusal);
+            Assert.Null(refusal);
+            Assert.Null(request!.CorpusTypesPath);
         }
+    }
+
+    [Fact]
+    public void AValuelessCorpusTypesFlagIsRefused()
+    {
+        Assert.Null(TrialSiblingsCli.Read(Flags(("siblings", "true"), ("corpus-types", "true")), out var refusal));
+        Assert.Equal(RefusalCodes.TrialSiblingsInvalid, refusal!.Code);
+        Assert.Contains("--corpus-types", refusal.Message);
     }
 
     [Theory]

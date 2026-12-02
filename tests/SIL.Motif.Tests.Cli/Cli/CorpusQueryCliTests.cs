@@ -52,6 +52,49 @@ public sealed class CorpusQueryCliTests : IDisposable
         Assert.DoesNotContain("TRUNCATED", output);
     }
 
+    private string DeclaredProject(string? toml)
+    {
+        Words();
+        var project = Write("lane.fwdata", "marker");
+        if (toml is not null) Write("lane.motif.toml", toml);
+        return project;
+    }
+
+    [Fact]
+    public void WithoutCorpusTheDeclaredSourceIsReadAndTheOutputSaysSo()
+    {
+        var project = DeclaredProject("[corpus]\nsource = \"words.tsv\"\n");
+        var words = Path.Combine(_folder, "words.tsv");
+
+        var pairs = Run("query", "pairs", "--project", project, "--differ", "suffix");
+        Assert.Equal(0, pairs.Code);
+        Assert.Contains($"corpus: {words} (from [corpus] source)", pairs.Output);
+
+        var forms = Run("query", "corpus", "forms", "--project", project, "forms", "where", "form ~ \"kaon.*\"");
+        Assert.Equal(0, forms.Code);
+        Assert.Contains($"corpus: {words} (from [corpus] source)", forms.Output);
+        Assert.Contains("kaonan", forms.Output);
+
+        var given = Run("query", "corpus", "forms", "--corpus", words, "--project", project, "forms", "where", "form ~ \"kaon.*\"");
+        Assert.DoesNotContain("from [corpus] source", given.Output);
+    }
+
+    [Fact]
+    public void WithNeitherCorpusNorDeclarationTheRefusalNamesTheFlagAndTheKey()
+    {
+        var project = DeclaredProject(null);
+        foreach (var run in new[]
+        {
+            Run("query", "pairs", "--project", project, "--differ", "suffix", "--json"),
+            Run("query", "corpus", "forms", "--project", project, "forms", "where", "form ~ \"a\"", "--json"),
+        })
+        {
+            Assert.Equal(1, run.Code);
+            Assert.Contains("--corpus", run.Error);
+            Assert.Contains("[corpus] source", run.Error);
+        }
+    }
+
     [Fact]
     public void JsonIsVersionedAndHavingSelectsBases()
     {
@@ -100,7 +143,7 @@ public sealed class CorpusQueryCliTests : IDisposable
     public void ABadInvocationPrintsUsage_AnUnreadableCorpusAndABadPatternAreRefused()
     {
         Assert.Equal(1, Run("query", "--corpus", Words(), "pairs").Code);
-        Assert.Contains("query pairs --corpus", Run("query", "--corpus", Words(), "pairs").Error);
+        Assert.Contains("query pairs [--corpus", Run("query", "--corpus", Words(), "pairs").Error);
         Assert.Equal(0, Run("query", "pairs", "--corpus", Words(), "--differ", "suffix").Code);
         Assert.Equal(1, Run("query", "--corpus", Words(), "forms", "--differ", "suffix").Code);
         var missing = Run("query", "--corpus", Path.Combine(_folder, "nope.tsv"), "pairs", "--differ", "suffix", "--json");

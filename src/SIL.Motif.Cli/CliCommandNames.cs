@@ -44,7 +44,9 @@ internal static class CliCommandNames
         if (verb == "query" && flags.ContainsKey("values")) return "query values";
         if (verb == "query" && positionals.FirstOrDefault() == "timing") return "query timing";
         if (verb == "query" && positionals is ["corpus", "screen"]) return "query corpus screen";
-        if (verb == "query" && flags.ContainsKey("corpus")) return positionals.FirstOrDefault() == "forms" ? "query corpus forms" : "query pairs";
+        if (verb == "query" && positionals is ["corpus", "forms", ..]) return "query corpus forms";
+        if (verb == "query" && (flags.ContainsKey("corpus") || positionals.FirstOrDefault() == "pairs"))
+            return positionals.FirstOrDefault() == "forms" ? "query corpus forms" : "query pairs";
         if (verb == "lexicon" && positionals.FirstOrDefault() == "find") return "lexicon find";
         if (verb == "forms" && positionals.FirstOrDefault() == "explain") return "forms explain";
         if (verb == "forms" && positionals.FirstOrDefault() == "transduce") return "forms transduce";

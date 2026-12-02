@@ -10,6 +10,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Query;
+using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Host.Baselines;
 using SIL.Motif.Contract.Responses;
@@ -19,7 +20,7 @@ using SIL.Motif.Projection;
 namespace SIL.Motif.Commands.Review;
 
 /// <summary>Asks a Trial to measure corpus words that share a form the Proposal touches.</summary>
-/// <param name="CorpusTypesPath">The corpus-types file the candidates come from; required.</param>
+/// <param name="CorpusTypesPath">The corpus-types file the candidates come from; null reads the project's <c>[corpus] source</c>.</param>
 /// <param name="Max">The most siblings to add, apart from any touched words.</param>
 /// <param name="Pattern">A regular expression replacing the default match; <c>{form}</c> stands for the touched forms joined by <c>|</c>.</param>
 public sealed record TrialSiblingsRequest(string? CorpusTypesPath, int Max = TrialSiblingSampler.DefaultMax, string? Pattern = null);
@@ -27,7 +28,11 @@ public sealed record TrialSiblingsRequest(string? CorpusTypesPath, int Max = Tri
 /// <summary>The types of a corpus-types file and the digest of its bytes.</summary>
 /// <param name="Types">The types, one per row.</param>
 /// <param name="Sha256">The file's digest, recorded with the sample.</param>
-internal sealed record CorpusTypes(IReadOnlyList<CorpusType> Types, string Sha256);
+internal sealed record CorpusTypes(IReadOnlyList<CorpusType> Types, string Sha256)
+{
+    /// <summary>The corpus path read when it came from <c>[corpus] source</c>; null when it was given.</summary>
+    public string? DeclaredPath { get; init; }
+}
 
 /// <summary>A corpus type and whether the corpus-types file marks it parsed.</summary>
 /// <param name="Word">The type in NFC and lower case.</param>
@@ -50,8 +55,11 @@ internal sealed record TrialSiblingSample(IReadOnlyList<string> Words, string Pa
     /// <summary>The referring entries' forms left out as too short or too common; null when none were.</summary>
     public IReadOnlyList<TrialSkippedForm>? SkippedReferrerForms { get; init; }
 
+    /// <summary>The corpus path read when it is the project's <c>[corpus] source</c>; null when a file was given.</summary>
+    public string? DeclaredCorpus { get; init; }
+
     /// <summary>The line the CLI prints on standard error.</summary>
-    public string Describe() => $"siblings: added {Words.Count} word(s) of {Candidates} corpus candidate(s) " +
+    public string Describe() => (DeclaredCorpus is null ? "" : $"corpus: {DeclaredCorpus} (from {ResolvedCorpus.Key}); ") + $"siblings: added {Words.Count} word(s) of {Candidates} corpus candidate(s) " +
         $"({ParsedCandidates} parsed) sharing {Forms.Count} touched form(s)" +
         (ReferrerForms is > 0 ? $" and {ReferrerForms} form(s) of the entries that use {Referrers!.Count} edited grammar object(s)" : "") +
         (SkippedReferrerForms is { Count: > 0 } ? $" ({SkippedReferrerForms.Count} form(s) skipped as too short or too common, or kept as an only form; see skippedReferrerForms)" : "") +
@@ -81,6 +89,20 @@ internal static class TrialSiblingSampler
     internal const int MaxSkippedShown = 50;
 
     private static readonly string[] UnparsedStates = ["open", "disposition", ""];
+
+    /// <summary>Reads the project's declared corpus, a word list file or folder, or several joined with commas, as types.</summary>
+    public static CommandOutcome<CorpusTypes> ReadDeclared(string path)
+    {
+        CorpusWordList list;
+        try { list = CorpusWordList.LoadMany(CorpusWordList.SplitSources(path), new CorpusOptions(), out _); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or CorpusFormatException or ArgumentException)
+        {
+            return Invalid<CorpusTypes>($"The corpus '{path}' could not be read: {exception.Message}");
+        }
+        if (list.Words.Count == 0) return Invalid<CorpusTypes>($"The corpus '{path}' holds no words.");
+        var sha256 = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("\n", list.Words.Select(word => word.Form)))));
+        return CommandOutcome<CorpusTypes>.Success(new CorpusTypes([.. list.Words.Select(word => new CorpusType(Key(word.Form), !UnparsedStates.Contains((word.ParseState ?? "").Trim().ToLowerInvariant())))], sha256));
+    }
 
     /// <summary>Reads an Assess JSON report (<c>words[]</c> with <c>outcome</c>), a ledger TSV with a header, or a plain word list.</summary>
     public static CommandOutcome<CorpusTypes> ReadCorpus(string path)
@@ -336,7 +358,7 @@ internal static class TrialSiblingResolver
     {
         if (Check(request) is { } invalid) return CommandOutcome<TrialSiblingSample>.Refused(invalid);
         var options = request.Siblings!;
-        var corpus = TrialSiblingSampler.ReadCorpus(options.CorpusTypesPath!);
+        var corpus = ResolveCorpus(request);
         if (!corpus.Succeeded) return CommandOutcome<TrialSiblingSample>.Refused(corpus.Refusal!);
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
         {
@@ -381,6 +403,7 @@ internal static class TrialSiblingResolver
                 ? CommandOutcome<TrialSiblingSample>.Success(sampled.Value! with
                 {
                     Warning = warning,
+                    DeclaredCorpus = corpus.Value.DeclaredPath,
                     Referrers = referrers is { Referrers.Count: > 0 } ? referrers.Referrers : null,
                 })
                 : sampled;
@@ -392,11 +415,27 @@ internal static class TrialSiblingResolver
     {
         if (request.Siblings is not { } options) return null;
         if (string.IsNullOrWhiteSpace(options.CorpusTypesPath))
-            return InvalidRefusal("Siblings are sampled from a corpus-types file, and none was given. Next: pass --corpus-types <file>, or leave --siblings out.");
+        {
+            var declared = ProjectCorpusSource.Resolve(null, request.FwDataPath, "--corpus-types");
+            if (!declared.Succeeded)
+                return declared.Refusal!.Code == RefusalCodes.QueryCorpusInvalid ? InvalidRefusal(declared.Refusal.Message + " Or leave --siblings out.") : declared.Refusal;
+        }
         if (options.Max < 1) return InvalidRefusal("--siblings-max must be one or more.");
         if (request.Words is not { Count: > 0 } || request.AllWords)
             return InvalidRefusal("Siblings add to a word list, and none was given. Next: pass --words <file>, or leave --siblings out.");
         return null;
+    }
+
+    /// <summary>The types siblings are drawn from: the given corpus-types file, or the project's <c>[corpus] source</c> when none was given.</summary>
+    internal static CommandOutcome<CorpusTypes> ResolveCorpus(EnqueueTrialRequest request)
+    {
+        var given = request.Siblings!.CorpusTypesPath;
+        if (!string.IsNullOrWhiteSpace(given)) return TrialSiblingSampler.ReadCorpus(given);
+        var declared = ProjectCorpusSource.Resolve(null, request.FwDataPath, "--corpus-types");
+        if (!declared.Succeeded)
+            return CommandOutcome<CorpusTypes>.Refused(declared.Refusal!.Code == RefusalCodes.QueryCorpusInvalid ? InvalidRefusal(declared.Refusal.Message) : declared.Refusal);
+        var read = TrialSiblingSampler.ReadDeclared(declared.Value!.Path);
+        return read.Succeeded ? CommandOutcome<CorpusTypes>.Success(read.Value! with { DeclaredPath = declared.Value.Path }) : read;
     }
 
     private static Refusal InvalidRefusal(string message) => new(RefusalCodes.TrialSiblingsInvalid, FailureReason.InvalidArgument, message);

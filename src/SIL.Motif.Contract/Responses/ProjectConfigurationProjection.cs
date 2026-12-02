@@ -26,6 +26,9 @@ public sealed record ProjectConfigurationProjection(
 
     /// <summary>The corpus the project declares (<c>[corpus] source</c>), as written; null when it declares none.</summary>
     public string? CorpusSource { get; init; }
+
+    /// <summary>Why the declared corpus cannot be read, such as a path that does not exist; null when it can be or none is declared.</summary>
+    public string? CorpusSourceProblem { get; init; }
 }
 
 /// <summary>One declared Assessment scope, as reported by <c>config show</c>.</summary>

@@ -5,7 +5,7 @@ using SIL.Motif.Contract.Query.Readings;
 namespace SIL.Motif.Contract.Query.Corpus;
 
 /// <summary>Asks a plain corpus which forms satisfy a query expression, with no project (<c>motif query --corpus &lt;words&gt; forms</c>).</summary>
-/// <param name="CorpusPath">A TSV word list or a folder of .txt files.</param>
+/// <param name="CorpusPath">A TSV word list or a folder of .txt files; null reads the <c>[corpus] source</c> of <paramref name="ProjectPath"/>.</param>
 /// <param name="Where">The expression text, <c>phon(C V C V)</c> or any v2 text expression; null with <paramref name="QueryJson"/>.</param>
 /// <param name="QueryJson">A <c>motif.query.v2</c> document over the <c>forms</c> source; its <c>where</c> and <c>limit</c> apply.</param>
 /// <param name="GrammarPath">The grammar PanGloss loads to segment words and name natural classes; needed by <c>phon</c> and <c>env</c>, and parsed with by <c>realizes</c>.</param>
@@ -34,7 +34,7 @@ namespace SIL.Motif.Contract.Query.Corpus;
 /// <param name="WhatIfDraft">A Draft name or Proposal id of the project (<paramref name="ProjectPath"/>): the answer reports, over the whole corpus parse and with no Trial, the words whose route runs through the objects its operations change; exact for retirements, candidates (needs parse) for the rest.</param>
 /// <param name="Out">With <paramref name="WhatIfDraft"/>, a file to write every affected word to, one <c>outcome&lt;TAB&gt;word&lt;TAB&gt;tokens&lt;TAB&gt;operations</c> line each; <paramref name="Force"/> overwrites it.</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record CorpusFormsRequest(string CorpusPath, string? Where = null, string? QueryJson = null, string? GrammarPath = null,
+public sealed record CorpusFormsRequest(string? CorpusPath, string? Where = null, string? QueryJson = null, string? GrammarPath = null,
     string? SegmentsPath = null, bool FoldCase = false, bool SplitHyphens = false, int? Limit = null, string? SegmentTest = null,
     string? ProjectPath = null, string? GroupBy = null, IReadOnlyList<string>? WhatIfRetire = null, bool Thorough = false, string? Sum = null, int? Sample = null,
     long? Seed = null, string? WriteWords = null, bool WithCounts = false, bool Force = false, string? CountBy = null, bool Adjacent = false, bool ByMorph = false,

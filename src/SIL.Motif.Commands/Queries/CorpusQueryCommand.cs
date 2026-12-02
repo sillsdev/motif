@@ -16,11 +16,13 @@ public static class CorpusQueryCommand
         ArgumentNullException.ThrowIfNull(request);
         var differ = request.Differ?.Trim().ToLowerInvariant() switch { "suffix" => PairsDiffer.Suffix, "prefix" => PairsDiffer.Prefix, _ => (PairsDiffer?)null };
         if (differ is null) return Refuse(RefusalCodes.QueryCorpusInvalid, "differ must be 'suffix' or 'prefix'.");
+        var resolved = ProjectCorpusSource.Resolve(request.CorpusPath, request.ProjectPath);
+        if (!resolved.Succeeded) return CommandOutcome<PairsQueryResponse>.Refused(resolved.Refusal!);
         CorpusWordList corpus;
         try
         {
             var segments = request.SegmentsPath is { Length: > 0 } path ? CorpusSegments.Load(path) : CorpusSegments.None;
-            corpus = CorpusWordList.LoadMany(CorpusWordList.SplitSources(request.CorpusPath), new CorpusOptions(request.FoldCase, segments, request.SplitHyphens), out _);
+            corpus = CorpusWordList.LoadMany(CorpusWordList.SplitSources(resolved.Value!.Path), new CorpusOptions(request.FoldCase, segments, request.SplitHyphens), out _);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or CorpusFormatException or ArgumentException)
         {
@@ -30,7 +32,7 @@ public static class CorpusQueryCommand
         try
         {
             var result = PairsAnalysis.Run(corpus, options);
-            var summary = new CorpusSummary(request.CorpusPath, corpus.TypeCount, corpus.TokenCount, corpus.SegmentationLabel, request.FoldCase);
+            var summary = new CorpusSummary(resolved.Value!.Path, corpus.TypeCount, corpus.TokenCount, corpus.SegmentationLabel, request.FoldCase, Origin: resolved.Value.Origin);
             return CommandOutcome<PairsQueryResponse>.Success(PairsQueryResponse.From(summary, result));
         }
         catch (QueryRefusalException refused)
@@ -183,13 +185,16 @@ public static class CorpusQueryCommand
             if (!stepsRead.Succeeded) return CommandOutcome<CorpusFormsResponse>.Refused(stepsRead.Refusal!);
             draftSteps = stepsRead.Value!;
         }
+        var resolved = ProjectCorpusSource.Resolve(request.CorpusPath, request.ProjectPath);
+        if (!resolved.Succeeded) return CommandOutcome<CorpusFormsResponse>.Refused(resolved.Refusal!);
+        var corpusPath = resolved.Value!.Path;
         CorpusWordList corpus;
         IReadOnlyList<CorpusSourceInfo> sources;
         var loadStart = clock.Elapsed.TotalMilliseconds;
         try
         {
             var segments = request.SegmentsPath is { Length: > 0 } path ? CorpusSegments.Load(path) : CorpusSegments.None;
-            corpus = CorpusWordList.LoadMany(CorpusWordList.SplitSources(request.CorpusPath), new CorpusOptions(request.FoldCase, segments, request.SplitHyphens), out sources);
+            corpus = CorpusWordList.LoadMany(CorpusWordList.SplitSources(corpusPath), new CorpusOptions(request.FoldCase, segments, request.SplitHyphens), out sources);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or CorpusFormatException or ArgumentException)
         {
@@ -340,8 +345,8 @@ public static class CorpusQueryCommand
             if (seqPlan is not null) lowered = OnlyViaLowering.Lower(seqPlan.Lowered);
             var rows = CorpusFormsQuery.Run(corpus, lowered, phon, readings, seqPlan?.Tests, twins, baseline);
             if (realizes is not null) rows = [.. rows.Select(row => row with { Realizes = realizes.HitsFor(row.Form) })];
-            var summary = new CorpusSummary(sources.Count > 1 ? string.Join(",", sources.Select(source => source.Path)) : request.CorpusPath, corpus.TypeCount, corpus.TokenCount,
-                phon is { Ran: true } ? "grammar" : corpus.SegmentationLabel, request.FoldCase, sources.Count > 1 ? sources : null);
+            var summary = new CorpusSummary(sources.Count > 1 ? string.Join(",", sources.Select(source => source.Path)) : corpusPath, corpus.TypeCount, corpus.TokenCount,
+                phon is { Ran: true } ? "grammar" : corpus.SegmentationLabel, request.FoldCase, sources.Count > 1 ? sources : null, resolved.Value.Origin);
             var matched = rows.Count;
             var matchedRows = rows;
             ValueGroups? groups = groupsColumns is null ? null : CorpusFormsQuery.Group(corpus, rows, groupsColumns, readings, twins, baseline);

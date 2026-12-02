@@ -35,8 +35,20 @@ public sealed class TrialSiblingRequestTests
     }
 
     [Theory]
-    [InlineData(null, 5, "Next: pass --corpus-types")]
-    [InlineData("", 5, "Next: pass --corpus-types")]
+    [InlineData(null)]
+    [InlineData("")]
+    public void SiblingsWithNoFileAndAMissingProjectAreRefusedAsAMissingProject(string? path)
+    {
+        var request = new EnqueueTrialRequest("missing.fwdata", "1.0", "proposal/one", Words: ["a"])
+            { Siblings = new TrialSiblingsRequest(path, 5) };
+
+        var refused = TrialWorkflow.Enqueue(request, Path.Combine(Path.GetTempPath(), "motif-siblings-none"), null,
+            BaselineMode.BestEffort, CancellationToken.None);
+
+        Assert.Equal("project.not-found", refused.Refusal!.Code);
+    }
+
+    [Theory]
     [InlineData("types.tsv", 0, "--siblings-max")]
     public void SiblingsNeedACorpusTypesFileAndAPositiveCap(string? path, int max, string expected)
     {

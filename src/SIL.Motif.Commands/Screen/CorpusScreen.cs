@@ -5,6 +5,7 @@ using System.Text.Json;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query;
+using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
@@ -66,16 +67,26 @@ public static class CorpusScreen
         var located = ProjectStoreCommand.LocateProject(request.ProjectPath);
         if (!located.Succeeded) return CommandOutcome<CorpusScreenResult>.Refused(located.Refusal!);
         var project = located.Value!;
-        var read = ProjectStoreCommand.RunOperation(request.ProjectPath, () => ProjectReadCache.ReadSaved(project, (_, cache) =>
+        ResolvedCorpus? declared = null;
+        if (!string.IsNullOrWhiteSpace(request.CorpusPath) || ProjectCorpusSource.Declares(request.ProjectPath))
         {
-            var words = GroupQueryCommand.ReadCorpus(cache, out var notes);
-            return CommandOutcome<CorpusRead>.Success(new CorpusRead(Merge(words), notes));
-        }));
+            var resolved = ProjectCorpusSource.Resolve(request.CorpusPath, request.ProjectPath);
+            if (!resolved.Succeeded) return CommandOutcome<CorpusScreenResult>.Refused(resolved.Refusal!);
+            declared = resolved.Value!;
+        }
+        var read = declared is null
+            ? ProjectStoreCommand.RunOperation(request.ProjectPath, () => ProjectReadCache.ReadSaved(project, (_, cache) =>
+            {
+                var words = GroupQueryCommand.ReadCorpus(cache, out var notes);
+                return CommandOutcome<CorpusRead>.Success(new CorpusRead(Merge(words), notes));
+            }))
+            : ReadList(declared);
         if (!read.Succeeded) return CommandOutcome<CorpusScreenResult>.Refused(read.Refusal!);
         var corpus = read.Value!.Words;
         if (corpus.Count == 0)
             return CommandOutcome<CorpusScreenResult>.Refused(new Refusal(RefusalCodes.ScreenCorpusEmpty, FailureReason.Refused,
-                "The project's Texts hold no word type to screen. Add Texts and refresh the project.",
+                declared is null ? "The project's Texts hold no word type to screen. Add Texts and refresh the project."
+                    : $"The corpus {declared.Path} holds no word type to screen.",
                 new Dictionary<string, string>(StringComparer.Ordinal) { ["project"] = project.FullFwDataPath }));
 
         var grammarPath = project.FullFwDataPath;
@@ -94,7 +105,8 @@ public static class CorpusScreen
         var baseline = CurrentBaselineQuery.Query(new CurrentBaselineRequest(request.ProjectPath)).Value?.Token?.SemanticSnapshotDigest;
         var notes = new List<string>(read.Value.Notes)
         {
-            "The corpus is the word types of the project's Texts, with their token counts; indexed corpora are not read yet.",
+            declared is null ? "The corpus is the word types of the project's Texts, with their token counts; indexed corpora are not read yet."
+                : declared.FromConfiguration ? declared.Statement : $"corpus: {declared.Path}",
         };
         if (undecided.Count > 0)
             notes.Add("Undecided words are not counted as parsed or as unparsed; a stopped parse is a lower bound (ADR 0019 D8).");
@@ -133,6 +145,19 @@ public static class CorpusScreen
     private static List<ScreenWord> Merge(IEnumerable<CorpusWord> words) =>
         [.. words.GroupBy(word => word.Form, StringComparer.Ordinal).OrderBy(group => group.Key, StringComparer.Ordinal)
             .Select(group => new ScreenWord(group.Key, group.Sum(word => (long)word.Tokens)))];
+
+    private static CommandOutcome<CorpusRead> ReadList(ResolvedCorpus declared)
+    {
+        try
+        {
+            var list = CorpusWordList.LoadMany(CorpusWordList.SplitSources(declared.Path), new CorpusOptions(), out _);
+            return CommandOutcome<CorpusRead>.Success(new CorpusRead([.. list.Words.Select(word => new ScreenWord(word.Form, word.Tokens))], []));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or CorpusFormatException or ArgumentException)
+        {
+            return CommandOutcome<CorpusRead>.Refused(new Refusal(RefusalCodes.QueryCorpusUnreadable, FailureReason.InvalidArgument, exception.Message));
+        }
+    }
 
     private static string Bare(string digest) => digest[(digest.IndexOf(':') + 1)..];
 

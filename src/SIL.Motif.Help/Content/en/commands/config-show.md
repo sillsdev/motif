@@ -44,14 +44,14 @@ The value is a positive whole number or `unbounded`. Trial, Assess and the Trial
 
 ## Declare the corpus
 
-`grammar progress` measures a project on the corpus it declares. Add this to `<project>.motif.toml`:
+The corpus a project declares is the default of every verb that takes `--corpus`: `grammar progress` measures it, and `query corpus forms`, `query pairs`, `query corpus screen` and the `trial` siblings read it when you leave the flag out, and say `corpus: <path> (from [corpus] source)`. Add this to `<project>.motif.toml`:
 
 ```toml
 [corpus]
 source = "corpus/types.tsv"
 ```
 
-`source` is a word list, a folder of `.txt` files, or several joined by commas, as `query corpus forms --corpus` takes it; a relative path resolves beside the TOML file. `config show --json` reports it as `corpusSource` when declared and omits that field otherwise.
+`source` is a word list, a folder of `.txt` files, or several joined by commas, as `query corpus forms --corpus` takes it; a relative path resolves beside the TOML file. `config show --json` reports it as `corpusSource` when declared and omits that field otherwise. When a path it names does not exist, `config show` prints a `Problem:` line naming it and `--json` carries `corpusSourceProblem`.
 
 ## Declare an Autonomous Apply gate
 

@@ -109,7 +109,7 @@ public static class CorpusRunLine
     {
         ArgumentNullException.ThrowIfNull(request);
         string? One(string? path) => string.IsNullOrWhiteSpace(path) ? path : Path.GetFullPath(path, baseDirectory);
-        var sources = request.CorpusPath.Split(['\n', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        var sources = request.CorpusPath!.Split(['\n', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(path => One(path)!);
         return request with
         {
@@ -130,7 +130,7 @@ public static class CorpusRunLine
         var root = Canonical(Path.GetFullPath(baseDirectory));
         if (root is null) { refusal = Invalid("The project folder could not be resolved.", "project"); return false; }
         var named = new List<(string Flag, string? Path)>();
-        named.AddRange(request.CorpusPath.Split(['\n', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(path => ("corpus", (string?)path)));
+        named.AddRange(request.CorpusPath!.Split(['\n', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(path => ("corpus", (string?)path)));
         named.Add(("grammar", request.GrammarPath));
         named.Add(("segments", request.SegmentsPath));
         named.Add(("project", request.ProjectPath));

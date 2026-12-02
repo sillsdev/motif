@@ -6,5 +6,6 @@ namespace SIL.Motif.Contract.Requests;
 /// It never changes the FieldWorks project.
 /// </summary>
 /// <param name="ProjectPath">The known project whose Texts supply the word types and whose grammar is screened.</param>
+/// <param name="CorpusPath">A word list or folder to screen in place of the Texts; null screens the project's <c>[corpus] source</c> when it declares one, and the Texts when it does not.</param>
 /// <param name="NoWait">Refuse at once when another query is building the same parse, in place of waiting for it.</param>
-public sealed record CorpusScreenRequest(string ProjectPath, bool NoWait = false);
+public sealed record CorpusScreenRequest(string ProjectPath, bool NoWait = false, string? CorpusPath = null);

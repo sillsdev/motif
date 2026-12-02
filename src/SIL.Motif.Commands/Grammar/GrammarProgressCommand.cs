@@ -181,9 +181,14 @@ public static class GrammarProgressCommand
     private static string NoCorpusMessage(ProjectLocator project, string? configurationProblem) =>
         "The project declares no corpus and has no default Selection. " +
         $"Declare the corpus in {Path.GetFileName(ProjectConfigurationReader.PathFor(project))}: [corpus] source = \"<words.tsv or folder>\" " +
-        "(the word list that `query corpus forms --corpus` reads, a path relative to that file), then run once " +
-        "`motif query corpus forms --project <fwdata> --grammar <fwdata> --corpus <that path> --group-by readings --sum tokens` to store its parse. " +
+        "(the word list that `query corpus forms` reads when it is given no --corpus, a path relative to that file), then run once " +
+        $"`{StoreParseCommand}` to store its parse. " +
         "Or choose Texts for a default Selection, then assess." + (configurationProblem is null ? "" : " " + configurationProblem);
+
+    // The index is keyed on the words as listed, so the command passes no --fold-case.
+    private const string StoreParseCommand = "motif query corpus forms --project <fwdata> --grammar <fwdata> --group-by readings --sum tokens";
+
+    private const string StoreParseFold = " Pass no --fold-case or --split-hyphens: the stored parse index is keyed on the words as listed, and progress reads them as listed.";
 
     private const string CorpusParseSource = "The stored parse index of the corpus named by [corpus] source in the project configuration, " +
         "cached for the current grammar and PanGloss build";
@@ -243,11 +248,7 @@ public static class GrammarProgressCommand
     private static (StoredParse? Parse, string? Missing) ReadCorpusParse(ProjectLocator project, string source,
         Func<string, IReadOnlyList<string>, RealizesParseIndex?>? corpusIndex)
     {
-        var directory = Path.GetDirectoryName(ProjectConfigurationReader.PathFor(project))!;
-        var whole = Path.GetFullPath(source, directory);
-        var paths = File.Exists(whole) || Directory.Exists(whole)
-            ? new List<string> { whole }
-            : CorpusWordList.SplitSources(source).Select(part => Path.GetFullPath(part, directory)).ToList();
+        var paths = ProjectCorpusSource.Absolute(project, source).ToList();
         CorpusWordList corpus;
         try { corpus = CorpusWordList.LoadMany(paths, new CorpusOptions(), out _); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or CorpusFormatException or ArgumentException)
@@ -259,7 +260,7 @@ public static class GrammarProgressCommand
         var index = (corpusIndex ?? CachedIndex)(project.FullFwDataPath, words);
         if (index is null)
             return (null, $"No stored parse of the corpus \"{source}\" matches the current grammar and PanGloss build. Run once: " +
-                $"motif query corpus forms --project <fwdata> --grammar <fwdata> --corpus {source} --group-by readings --sum tokens, which parses it and stores the index.");
+                $"`{StoreParseCommand}`, which reads the corpus named by [corpus] source, parses it and stores the index." + StoreParseFold);
         var measured = new Dictionary<string, AssessedWord>(StringComparer.Ordinal);
         foreach (var word in words)
         {

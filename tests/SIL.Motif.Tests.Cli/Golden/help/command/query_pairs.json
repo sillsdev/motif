@@ -5,7 +5,7 @@
   "title": "Find affix pairs in words",
   "description": "Reads a plain word list (a TSV of form and count, or a folder of text files) with no project and finds pairs of words that differ only by a suffix or prefix, with the bases, tokens and examples of each differing part and the parts each base takes. Optional regular expression on the differing part, bases having all of several parts, bounded and deterministic.",
   "usage": [
-    "Usage: motif query pairs --corpus \u003Cwords.tsv|folder\u003E --differ suffix|prefix [--x \u003Cregex\u003E] [--having \u003Cx1,x2\u003E] [--segments \u003Cfile\u003E] [--fold-case] [--split-hyphens] [--max-x \u003C1-12\u003E] [--limit \u003Cn\u003E] [--examples \u003Cn\u003E] [--json]"
+    "Usage: motif query pairs [--corpus \u003Cwords.tsv|folder\u003E] [--project \u003Cfwdata\u003E] --differ suffix|prefix [--x \u003Cregex\u003E] [--having \u003Cx1,x2\u003E] [--segments \u003Cfile\u003E] [--fold-case] [--split-hyphens] [--max-x \u003C1-12\u003E] [--limit \u003Cn\u003E] [--examples \u003Cn\u003E] [--json]"
   ],
   "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/query-pairs/"

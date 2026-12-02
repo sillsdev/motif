@@ -17,10 +17,11 @@ How a word is screened by the interim backend:
 - A finished parse with no reading is **cannot parse**.
 - A parse that stopped at the work limit (`capped`) or the word timeout (`timed-out`), a word the grammar's characters cannot segment (`unsegmentable`) and a word the batch did not answer (`failed`) are **undecided**, with that status as the reason. Undecided words are never counted as parsed or as unparsed, so each figure is a lower bound.
 
-The grammar identity is the parse-input digest: the SHA-256 of the project file and its writing-system (LDML) files, so a change to an exemplar character is a different grammar. The corpus is the word types of the project's Texts with their token counts; indexed corpora are not read yet.
+The grammar identity is the parse-input digest: the SHA-256 of the project file and its writing-system (LDML) files, so a change to an exemplar character is a different grammar. The corpus is the word types of the project's Texts with their token counts, unless `--corpus <words.tsv|folder>` names a word list or the project declares `[corpus] source`, which the screen then reads and states as `corpus: <path> (from [corpus] source)`; indexed corpora are not read yet.
 
 A screen is not a parse figure. It stands beside the real parser's results (the parse state of Texts, Assessment and Trial results), is never added to them, and is never called coverage.
 
+- `--corpus <words.tsv|folder>` screens that word list in place of the Texts and in place of `[corpus] source`.
 - `--words-out <words.tsv>` writes one line per word type, `word`, tokens, outcome and reason separated by tabs, after a header line.
 - `--no-wait` refuses at once, with `query.parse-index-busy`, when another query is already building the same parse. Without it the command waits and says who holds the build.
 - `--json` returns `{backend, grammar: {kind, digest}, corpusDigest, parserIdentity, baselineDigest, takenUtc, types: {mayParse, cannotParse, undecided}, tokens, undecidedByReason, bands, reused, seconds, statement, notes}`.
