@@ -41,9 +41,6 @@ public sealed class ReadVerbsLeaveStoresUnchangedTests : IDisposable
         "lexical-entry", "word-context", "grammar read", "guide list", "disposition show", "query forms",
     ];
 
-    // Read verbs known to write the machine store (`project tag` refreshes last-seen).
-    private static readonly HashSet<string> WritesMachineStore = ["project tag"];
-
     // Arguments beyond --project that let a verb reach its read path on this fixture.
     private IEnumerable<string> ExtraArguments(string verb) => verb switch
     {
@@ -118,7 +115,7 @@ public sealed class ReadVerbsLeaveStoresUnchangedTests : IDisposable
         }
 
         Assert.Equal(before.Item1, Dump(projectStore));
-        if (!WritesMachineStore.Contains(verb)) Assert.Equal(before.Item2, Dump(machineStore));
+        Assert.Equal(before.Item2, Dump(machineStore));
     }
 
     // The digest of every table's rows and the schema, in a stable order: what sqlite3's .dump would print.

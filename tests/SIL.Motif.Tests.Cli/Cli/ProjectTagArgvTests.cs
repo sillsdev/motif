@@ -56,20 +56,28 @@ public sealed class ProjectTagArgvTests : IDisposable
         Assert.Equal("wol", await Read(first));
 
         var invalidFolder = Project("###", "wol");
-        var invalid = await Run("project", "tag", "--project", invalidFolder, "--json");
-        Assert.True(invalid.ExitCode != 0, ProcessFailure(invalid));
-        Assert.Contains("project.tag-invalid", invalid.Error, StringComparison.Ordinal);
-        Assert.Contains("project tag --set", invalid.Error, StringComparison.Ordinal);
+        Assert.Equal(SIL.Motif.Host.Store.ProjectTagProblem.Invalid,
+            Assert.Throws<SIL.Motif.Host.Store.ProjectTagException>(() => Register(invalidFolder)).Problem);
 
         var folderOwner = Project("folder-owner", "eng");
         Assert.Equal("eng", await Read(folderOwner));
         var setFolderTag = await Run("project", "tag", "--project", folderOwner, "--set", "wolff", "--json");
         Assert.True(setFolderTag.ExitCode == 0, ProcessFailure(setFolderTag));
         var takenFolder = Project("nested/wolff", "wol");
-        var taken = await Run("project", "tag", "--project", takenFolder, "--json");
-        Assert.True(taken.ExitCode != 0, ProcessFailure(taken));
-        Assert.Contains("project.tag-taken", taken.Error, StringComparison.Ordinal);
-        Assert.Contains("project tag --set", taken.Error, StringComparison.Ordinal);
+        Assert.Equal(SIL.Motif.Host.Store.ProjectTagProblem.Taken,
+            Assert.Throws<SIL.Motif.Host.Store.ProjectTagException>(() => Register(takenFolder)).Problem);
+    }
+
+    [Fact]
+    public async Task ReadingTheTagOfAnUnregisteredProjectRefusesAndRegistersNothing()
+    {
+        var project = Project("cebuano", "ceb");
+
+        var read = await Run("project", "tag", "--project", project, "--json");
+
+        Assert.True(read.ExitCode != 0, ProcessFailure(read));
+        Assert.Contains("project.tag-unavailable", read.Error, StringComparison.Ordinal);
+        Assert.False(File.Exists(Path.Combine(_workerRoot, "motif.db")));
     }
 
     [Theory]
@@ -197,8 +205,18 @@ public sealed class ProjectTagArgvTests : IDisposable
         return path;
     }
 
+    // A Read verb registers nothing, so the project is registered the way a writing verb registers it.
+    private SIL.Motif.Contract.Projects.ProjectLocator Register(string project)
+    {
+        var locator = new SIL.Motif.Contract.Projects.ProjectLocator(
+            Path.GetFullPath(project), Path.GetFileNameWithoutExtension(project));
+        SIL.Motif.Worker.Store.KnownProjectRecorder.EnsureKnown(_workerRoot, locator);
+        return locator;
+    }
+
     private async Task<string> Read(string project)
     {
+        Register(project);
         var result = await Run("project", "tag", "--project", project, "--json");
         Assert.True(result.ExitCode == 0, ProcessFailure(result));
         return JsonDocument.Parse(result.Output).RootElement.GetProperty("tag").GetString()!;

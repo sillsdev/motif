@@ -21,10 +21,14 @@ public static class ProjectTagCommands
         ArgumentNullException.ThrowIfNull(request);
         return Run(request.ProjectPath, project =>
         {
-            // Reading the tag of an unregistered project registers it with its default tag: this verb's one write.
-            using var registers = SIL.Motif.Host.Store.ReadVerbStoreAccess.AllowWrites();
-            var known = KnownProjectRecorder.EnsureKnown(managedRoot, project);
-            return CommandOutcome<ProjectTagResponse>.Success(new ProjectTagResponse(known.ProjectTag!));
+            var tag = KnownProjectRecorder.ReadTag(managedRoot, project);
+            return tag is null
+                ? CommandOutcome<ProjectTagResponse>.Refused(new Refusal(RefusalCodes.ProjectTagUnavailable,
+                    FailureReason.Refused,
+                    "This project has no tag on this machine yet, because Motif has not registered it. Choose one with " +
+                    "`project tag --set`.",
+                    new Dictionary<string, string> { ["projectPath"] = project.FullFwDataPath }))
+                : CommandOutcome<ProjectTagResponse>.Success(new ProjectTagResponse(tag));
         });
     }
 

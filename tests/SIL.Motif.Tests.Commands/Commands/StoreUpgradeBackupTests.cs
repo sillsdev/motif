@@ -91,21 +91,13 @@ public sealed class StoreUpgradeBackupTests : IDisposable
     }
 
     [Fact]
-    public void AReadOfAnOlderStoreUpgradesItWhenTheRequestMayAndRefusesItWhenItMayNot()
+    public void AReadOfAnOlderStoreRefusesAndLeavesItOlder()
     {
-        CommandOutcome<string> Read() => ProjectStoreCommand.ReadExisting(Project, CommandOutcome<string>.Success("absent"),
+        var read = ProjectStoreCommand.ReadExisting(Project, CommandOutcome<string>.Success("absent"),
             (_, _) => CommandOutcome<string>.Success("read"));
 
-        Assert.Equal(RefusalCodes.StoreOtherVersion, Read().Refusal!.Code);
+        Assert.Equal(RefusalCodes.StoreOtherVersion, read.Refusal!.Code);
         Assert.Equal((long)_older, Scalar(Store, "PRAGMA user_version;"));
-
-        using (StoreUpgradeContext.UpgradeOnRead())
-        using (var upgrades = StoreUpgradeNotices.Begin())
-        {
-            Assert.Equal("read", Read().Value);
-            Assert.Single(upgrades.Notices);
-        }
-        Assert.Equal((long)MotifSchema.CurrentSchema, Scalar(Store, "PRAGMA user_version;"));
     }
 
     private CommandOutcome<string> Open() => ProjectStoreCommand.Run(Project, MotifProductVersion.CurrentText,

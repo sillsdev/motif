@@ -45,7 +45,6 @@ public static class MotifMcpServer
     public static async Task RunAsync(McpLaunchOptions options, Stream input, Stream output, TextWriter log,
         CancellationToken cancellation)
     {
-        using var upgradeOnRead = SIL.Motif.Host.Store.StoreUpgradeContext.UpgradeOnRead();
         using var ambient = options.Environment is null ? null : AmbientEnvironment.Push(options.Environment);
         var profile = options.Profile is null ? ToolProfile.Builtin : ToolProfile.Load(options.Profile);
         var context = new ServerContext(string.Empty, MotifProductVersion.CurrentText,
@@ -146,7 +145,6 @@ public static class MotifMcpServer
     internal static async ValueTask<CallToolResult> CallAsync(ServerContext context, IReadOnlyList<ExposedTool> tools,
         string name, IDictionary<string, JsonElement>? arguments, CancellationToken cancellation)
     {
-        using var upgradeOnRead = SIL.Motif.Host.Store.StoreUpgradeContext.UpgradeOnRead();
         using var upgrades = SIL.Motif.Host.Store.StoreUpgradeNotices.Begin();
         var clock = Stopwatch.StartNew();
         var args = new JsonObject();

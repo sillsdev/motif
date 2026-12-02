@@ -99,6 +99,10 @@ internal static int TrialGateExitCode(TrialGate gate) => gate.State switch
     _ => FailureEnvelope.ExitCodeFor(FailureReason.Refused),
 };
 
+/// <summary>The read-only store scope a catalog verb runs in, or <see langword="null"/> for a verb that may write.</summary>
+internal static IDisposable? ReadVerbScope(CommandDescriptor? command) =>
+    command?.Agent == AgentClass.Read ? ReadVerbStoreAccess.BeginRead(command.Name) : null;
+
 internal static int Run(
     string[] args,
     TextWriter output,
@@ -192,7 +196,7 @@ try
     var commandName = CliCommandNames.Resolve(verb, flags, positionals);
     var command = CommandCatalog.All.FirstOrDefault(item => item.Name == commandName);
     // A Read verb runs inside a read-only store scope.
-    using var readVerbStores = command?.Agent == AgentClass.Read ? ReadVerbStoreAccess.BeginRead(commandName) : null;
+    using var readVerbStores = ReadVerbScope(command);
     // A switch that promises nothing commits after the command returns must never be ignored or half-read.
     if (flags.Keys.Any(key => key.StartsWith("no-background", StringComparison.Ordinal)) &&
         (flags.Keys.Any(key => key.StartsWith("no-background", StringComparison.Ordinal) && key != "no-background") ||
