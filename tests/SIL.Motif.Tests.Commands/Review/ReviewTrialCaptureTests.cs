@@ -746,4 +746,51 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
         }
         finally { Directory.Delete(root, recursive: true); }
     }
+
+    [Fact]
+    public void SuppliedBeforeAssessmentIdsAreCarriedAsServed()
+    {
+        string projectPath;
+        using (var cache = pristine.NewScratch())
+        {
+            new FwDataProjectLoader().Save(cache);
+            projectPath = cache.ProjectId.Path;
+        }
+        var root = Directory.CreateTempSubdirectory("motif-review-supplied-").FullName;
+        try
+        {
+            Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), root).Succeeded);
+            var project = new ProjectLocator(projectPath, Path.GetFileNameWithoutExtension(projectPath));
+            var first = ReviewTrialCapture.Capture(new EnqueueTrialRequest(projectPath, "1.0", "proposal", Words: ["touched"])
+                { ReviewSetIds = [] }, ["touched"], null);
+            Assert.True(first.Succeeded, first.Refusal?.Message);
+            using var database = MotifDatabase.OpenOwned(ProjectDatabaseCatalog.DatabasePathFor(project), project,
+                MotifSchema.CurrentSchema, new Version(1, 0));
+            var artifact = ReviewInputArtifacts.Read(database, first.Value!.ReviewInputs!);
+            var beforeId = SIL.Motif.Contract.Ids.CanonicalId.Mint("assessment/").Value;
+            var invocation = new BatchInvocationEvidence("supplied-before", projectPath, "sha256:source",
+                BatchInvocationEvidence.DigestFile(FakeParser.ExecutablePath), "words", "sha256:words", "tsv", "sha256:tsv",
+                "err", "sha256:err", null, ParserWorkLimit.Default, 1, false);
+            new AssessmentRepository(database).Record(new NewAssessmentRecord(
+                AssessmentId: beforeId, ProposalId: null, ProposalIntentDigest: null,
+                Assessor: "pangloss", Kind: "Correctness",
+                ScopeJson: """{"perWordLimitMs":1000,"perWordParserWorkLimit":{"steps":200000,"isUnbounded":false}}""",
+                ScopeDigest: "scope",
+                Subject: new AssessmentSubject.Words(Selection.Create("test", ["touched"]), "none", "1"),
+                BaselineToken: JsonSerializer.Serialize(artifact.Baseline, MotifJson.CreateOptions()),
+                OutcomeDigest: "outcome", SemanticDigest: "semantic", GrammarSourceSha256: "grammar",
+                ModelFingerprint: "model", Pipeline: "pipeline", DiagnosticCount: 0,
+                Material: new AssessmentRecordMaterial.Words([CorrectnessFixture.Word("touched", true)], null, null, [])
+                    { Invocation = invocation }));
+
+            var supplied = ReviewTrialCapture.Capture(new EnqueueTrialRequest(projectPath, "1.0", "proposal", Words: ["touched"],
+                BaselineAssessmentIds: [beforeId]) { ReviewSetIds = [] }, ["touched"], null);
+
+            Assert.True(supplied.Succeeded, supplied.Refusal?.Message);
+            var partition = Assert.Single(supplied.Value!.ReviewBaselines!);
+            Assert.Equal([beforeId], partition.AssessmentIds);
+            Assert.Equal([beforeId], partition.ServedAssessmentIds);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
 }

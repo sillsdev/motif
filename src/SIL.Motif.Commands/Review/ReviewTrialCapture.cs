@@ -174,7 +174,7 @@ internal static class ReviewTrialCapture
                             throw new InvalidOperationException("The supplied Baseline Assessment does not match the captured review scope.");
                     }
                     if (partitions.Count == 1)
-                        suppliedBaselines = [new(partitions[0].WritingSystemId, partitions[0].CaseKeys, assessmentIds.ToArray())];
+                        suppliedBaselines = [new(partitions[0].WritingSystemId, partitions[0].CaseKeys, assessmentIds.ToArray(), assessmentIds.ToArray())];
                 }
                 foreach (var check in manifestChecks) check.Manifest.EnsureSourceUnchanged(check.Path);
                 foreach (var check in selectionChecks)
