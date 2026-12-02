@@ -26,7 +26,7 @@ public enum LexiconIdFormat
 /// <param name="Environment">Text the string form of an environment of some allomorph contains.</param>
 /// <param name="StemName">A stem name or id some allomorph carries.</param>
 /// <param name="UsedBy">An affix slot or template, by name or id, that an inflectional analysis of the entry reaches.</param>
-/// <param name="ClassRestricted">True keeps entries with an affix form restricted to an inflection class; false keeps entries with an affix form that has none.</param>
+/// <param name="ClassRestricted">True keeps entries with an affix form restricted to an inflection class; false keeps entries with an affix form that has none. An entry matches if any affix form qualifies, so a mixed entry appears under both; stem entries match neither.</param>
 /// <param name="Detail">True adds every allomorph (forms in each writing system, stem name, environments, inflection classes) and the slots and templates using the entry.</param>
 /// <param name="Cursor">Opaque cursor from a previous response's nextCursor; omit for the first page.</param>
 /// <param name="Limit">The most entries one page returns.</param>

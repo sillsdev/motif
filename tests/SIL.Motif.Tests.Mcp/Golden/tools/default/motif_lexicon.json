@@ -41,7 +41,7 @@
       },
       "class_restricted": {
         "type": "boolean",
-        "description": "True keeps entries with an affix form restricted to an inflection class; false keeps entries with an affix form that has none."
+        "description": "True keeps entries with an affix form restricted to an inflection class; false keeps entries with an affix form that has none. An entry matches if ANY affix form qualifies, so a mixed entry appears under both true and false; stem entries match neither."
       },
       "cursor": {
         "type": "string",

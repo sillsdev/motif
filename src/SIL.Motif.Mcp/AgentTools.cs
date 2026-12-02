@@ -183,7 +183,7 @@ internal static class AgentTools
                 ("headword", Schema.String("Only entries whose headword starts with this text."), false),
                 ("headword_contains", Schema.String("Only entries whose headword contains this text."), false),
                 ("has_gloss", Schema.Boolean("True keeps entries with a gloss; false keeps those without one."), false),
-                ("class_restricted", Schema.Boolean("True keeps entries with an affix form restricted to an inflection class; false keeps entries with an affix form that has none."), false),
+                ("class_restricted", Schema.Boolean("True keeps entries with an affix form restricted to an inflection class; false keeps entries with an affix form that has none. An entry matches if ANY affix form qualifies, so a mixed entry appears under both true and false; stem entries match neither."), false),
                 ("cursor", Schema.String("Opaque cursor from a previous response's nextCursor; omit for the first page."), false),
                 ("at", Schema.String("What to read: 'baseline' (default) for the current Baseline, or a Proposal id for the grammar its latest Trial ran against, with the Proposal's edits applied. " +
                     "The result returns at, and for a Proposal also atLabel: the Trial's copy of the grammar, not the Baseline."), false),

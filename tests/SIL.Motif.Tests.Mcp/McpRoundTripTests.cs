@@ -518,6 +518,53 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public async Task LexiconClassRestrictedFiltersEntriesByAffixFormClassesThroughTheTool()
+    {
+        using var project = new WalkthroughProject(pristine);
+        string restrictedId, freeId;
+        var loader = new FwDataProjectLoader();
+        using (var cache = loader.LoadCache(project.FwDataPath))
+        {
+            ILexEntry restricted = null!, free = null!;
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var services = cache.ServiceLocator;
+                var verb = services.GetInstance<IPartOfSpeechFactory>().Create();
+                cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.Add(verb);
+                var cls = services.GetInstance<IMoInflClassFactory>().Create();
+                verb.InflectionClassesOC.Add(cls);
+                ILexEntry Affix(string form, IMoInflClass? inflectionClass)
+                {
+                    var entry = services.GetInstance<ILexEntryFactory>().Create();
+                    var lexeme = services.GetInstance<IMoAffixAllomorphFactory>().Create();
+                    entry.LexemeFormOA = lexeme;
+                    lexeme.MorphTypeRA = services.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphSuffix);
+                    lexeme.Form.set_String(cache.DefaultVernWs, form);
+                    if (inflectionClass is not null) lexeme.InflectionClassesRC.Add(inflectionClass);
+                    return entry;
+                }
+                restricted = Affix("qzr", cls);
+                free = Affix("qzf", null);
+            });
+            restrictedId = CanonicalId.FromGuid(restricted.Guid).Value;
+            freeId = CanonicalId.FromGuid(free.Guid).Value;
+            loader.Save(cache);
+        }
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project.FwDataPath), project.ManagedRoot).Succeeded);
+        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
+
+        async Task<string[]> Ids(bool value) => (await session.CallAsync("motif_lexicon", ("class_restricted", value), ("limit", 200)))
+            .GetProperty("result").GetProperty("entries").EnumerateArray().Select(entry => entry.GetProperty("id").GetString()!).ToArray();
+
+        var withClass = await Ids(true);
+        var without = await Ids(false);
+        Assert.Contains(restrictedId, withClass);
+        Assert.DoesNotContain(freeId, withClass);
+        Assert.Contains(freeId, without);
+        Assert.DoesNotContain(restrictedId, without);
+    }
+
+    [Fact]
     public async Task LexiconRowsAndSourceStayBoundToTheCaptureUntilAReplacementBaseline()
     {
         using var project = new WalkthroughProject(pristine,
