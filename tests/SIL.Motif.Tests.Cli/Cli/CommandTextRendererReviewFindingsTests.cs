@@ -248,7 +248,7 @@ public sealed class CommandTextRendererReviewFindingsTests
                 new GrammarPartOfSpeechRead("category/one", "category-name", "category-abbr", null),
                 new GrammarInflectionFeatureRead("feature/one", "feature-name", "feature-abbr", "closed", []),
                 new GrammarLexicalEntryRead("entry/one", "headword", "stem", "stem-id",
-                    new GrammarFormRead("form/one", "stored-form", "qaa-x-private", "lexeme", "stem", "stem-id", []), [], []),
+                    new GrammarFormRead("form/one", "stored-form", "qaa-x-private", "lexeme", "stem", "stem-id", [], [], null), [], []),
             ])
         {
             Baseline = Baseline(),

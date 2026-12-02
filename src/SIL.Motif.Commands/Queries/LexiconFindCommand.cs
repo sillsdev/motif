@@ -55,7 +55,7 @@ public static class LexiconFindCommand
         if (Validate(request) is { } refusal) return CommandOutcome<JsonObject>.Refused(refusal);
         var filter = new LexiconFilter(request.Query, request.MorphTypes, request.Affix, request.Category, request.Headword,
             request.HeadwordContains, request.HasGloss, request.Exact, request.FormRegex, request.Suffix, request.InflectionClass,
-            request.Environment, request.StemName, request.UsedBy);
+            request.Environment, request.StemName, request.UsedBy, request.ClassRestricted);
         return ReadPage(cache, filter, request.Limit, request.CursorOffset(), detailed: false, withForms: true, request.IdFormat, withAllomorphs: request.Detail);
     }
 

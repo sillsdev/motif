@@ -135,6 +135,12 @@ internal static class GrammarReadTextRenderer
         foreach (var environment in form.Environments.Take(TextListLimit))
             text.AppendLine($"    Environment: {Display(environment.Notation)}  {environment.Id}");
         AppendOverflow(text, form.Environments.Count);
+        if (form.FormKind.Contains("Affix", StringComparison.Ordinal))
+            text.AppendLine(form.InflectionClasses.Count == 0
+                ? "    Inflection classes: no inflection class"
+                : "    Inflection classes: " + string.Join(", ", form.InflectionClasses.Select(cls => $"{Display(cls.Name)}  {cls.Id}")));
+        if (form.StemName is { } stemName)
+            text.AppendLine($"    Stem name: {Display(stemName.Name)}  {stemName.Id}");
     }
 
     private static string DisplayWithAbbreviation(string? name, string? abbreviation) =>

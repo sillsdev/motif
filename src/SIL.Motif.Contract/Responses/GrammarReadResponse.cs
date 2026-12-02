@@ -201,6 +201,8 @@ public sealed record GrammarSlotAffixRead(
 /// <param name="MorphType">The form's morph type, when present.</param>
 /// <param name="MorphTypeId">The morph type's canonical id, when present.</param>
 /// <param name="Environments">The environments the form references.</param>
+/// <param name="InflectionClasses">The inflection classes an affix allomorph is restricted to (FieldWorks InflectionClassesRC); empty means unrestricted, and a stem allomorph has none.</param>
+/// <param name="StemName">The stem name a stem allomorph carries (FieldWorks StemNameRA), when present.</param>
 public sealed record GrammarFormRead(
     string Id,
     string? Form,
@@ -208,7 +210,9 @@ public sealed record GrammarFormRead(
     string FormKind,
     string? MorphType,
     string? MorphTypeId,
-    IReadOnlyList<GrammarEnvironmentReferenceRead> Environments);
+    IReadOnlyList<GrammarEnvironmentReferenceRead> Environments,
+    IReadOnlyList<GrammarNamedObjectRead> InflectionClasses,
+    GrammarNamedObjectRead? StemName);
 
 /// <summary>An environment referenced by a form.</summary>
 /// <param name="Id">The environment's canonical id.</param>
