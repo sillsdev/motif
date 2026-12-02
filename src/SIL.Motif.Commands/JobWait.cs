@@ -306,7 +306,15 @@ public static class JobWait
         // A store that is not current holds no job to cancel.
         ProjectStoreCommand.RefuseUnlessStoreIsCurrent(projectPath, _ => CommandOutcome<JobStatusResponse>.Refused(
             JobCommands.JobNotFound(jobId)))
-        ?? JobCommands.CancelForWait(new CancelJobRequest(projectPath, jobId, productVersion), deadline, terminalCleanupDeadline);
+        ?? CancelCurrentStore(projectPath, jobId, productVersion, deadline, terminalCleanupDeadline);
+
+    // A wait that is cancelled or times out cancels its own durable job: the one write a Read verb makes.
+    private static CommandOutcome<JobStatusResponse> CancelCurrentStore(string projectPath, string jobId,
+        string productVersion, CancellationToken deadline, long? terminalCleanupDeadline)
+    {
+        using var writes = SIL.Motif.Host.Store.ReadVerbStoreAccess.AllowWrites();
+        return JobCommands.CancelForWait(new CancelJobRequest(projectPath, jobId, productVersion), deadline, terminalCleanupDeadline);
+    }
 
     private static Task<CommandOutcome<JobStatusResponse>> CancelJobAsync(string projectPath, string jobId,
         string productVersion) => Task.Run(() => CancelJob(projectPath, jobId, productVersion));

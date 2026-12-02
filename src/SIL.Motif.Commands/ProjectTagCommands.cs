@@ -21,6 +21,8 @@ public static class ProjectTagCommands
         ArgumentNullException.ThrowIfNull(request);
         return Run(request.ProjectPath, project =>
         {
+            // Reading the tag of an unregistered project registers it with its default tag: this verb's one write.
+            using var registers = SIL.Motif.Host.Store.ReadVerbStoreAccess.AllowWrites();
             var known = KnownProjectRecorder.EnsureKnown(managedRoot, project);
             return CommandOutcome<ProjectTagResponse>.Success(new ProjectTagResponse(known.ProjectTag!));
         });

@@ -327,9 +327,12 @@ public static class ProjectStoreCommand
     // Reached only through this delegate, and only under UpgradeOnRead, so a read never creates a store.
     private static readonly Func<string, CommandOutcome<object>> OlderStoreUpgrade = UpgradeOlderStore;
 
-    private static CommandOutcome<object> UpgradeOlderStore(string fwDataPath) =>
-        RunCore<object>(fwDataPath, MotifProductVersion.CurrentText,
+    private static CommandOutcome<object> UpgradeOlderStore(string fwDataPath)
+    {
+        using var writes = ReadVerbStoreAccess.AllowWrites();
+        return RunCore<object>(fwDataPath, MotifProductVersion.CurrentText,
             (_, _) => CommandOutcome<object>.Success(new object()), null, null, retainDatabase: false);
+    }
 
     private static CommandOutcome<T> RunOperationOnce<T>(string fwDataPath,
         Func<CommandOutcome<T>> operation) where T : class?

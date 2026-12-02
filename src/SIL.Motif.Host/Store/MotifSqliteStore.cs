@@ -746,6 +746,7 @@ internal sealed class MotifSqliteStore : IDisposable
         bool pooled = false,
         bool readOnly = false)
     {
+        if (!readOnly) ReadVerbStoreAccess.ThrowIfWriteForbidden();
         var connectionString = ConnectionString(path, pooled, readOnly);
         var connection = onDisposed is null
             ? new SqliteConnection(connectionString)

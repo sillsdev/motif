@@ -191,6 +191,8 @@ try
         : verb == "open" && positionals.Count == 1 ? positionals[0] : null;
     var commandName = CliCommandNames.Resolve(verb, flags, positionals);
     var command = CommandCatalog.All.FirstOrDefault(item => item.Name == commandName);
+    // A Read verb runs inside a read-only store scope.
+    using var readVerbStores = command?.Agent == AgentClass.Read ? ReadVerbStoreAccess.BeginRead(commandName) : null;
     // A switch that promises nothing commits after the command returns must never be ignored or half-read.
     if (flags.Keys.Any(key => key.StartsWith("no-background", StringComparison.Ordinal)) &&
         (flags.Keys.Any(key => key.StartsWith("no-background", StringComparison.Ordinal) && key != "no-background") ||
