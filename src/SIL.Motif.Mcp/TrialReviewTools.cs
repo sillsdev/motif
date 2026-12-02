@@ -59,7 +59,7 @@ internal static class TrialReviewTools
         if (!parsed.Succeeded) return ToolOutcome.Refused(parsed.Refusal!);
         var request = parsed.Value!;
         if (request.Trace) return ReadTrace(context, request);
-        return Render(TrialReviewReads.ReadStored(context.ProjectPath, request, context.JobParserPath));
+        return Render(BoundForMcp(TrialReviewReads.ReadStored(context.ProjectPath, request, context.JobParserPath), request));
     }
 
     // The Read-class tool: a trace is retained in the store, so a trace request goes to motif_trial.
@@ -71,7 +71,7 @@ internal static class TrialReviewTools
         if (parsed.Value!.Trace)
             return ToolOutcome.Refused("tool.invalid-argument", FailureReason.InvalidArgument,
                 "A trace is retained in the store, so it is not a read: use motif_trial with action read and trace.");
-        return Render(TrialReviewReads.ReadStored(context.ProjectPath, parsed.Value!, context.JobParserPath));
+        return Render(BoundForMcp(TrialReviewReads.ReadStored(context.ProjectPath, parsed.Value!, context.JobParserPath), parsed.Value!));
     }
 
     internal static ToolOutcome Refresh(ServerContext context, string proposal, ToolArgs args)
@@ -81,9 +81,9 @@ internal static class TrialReviewTools
         if (!parsed.Succeeded) return ToolOutcome.Refused(parsed.Refusal!);
         var request = parsed.Value!;
         var outcome = ProjectStoreCommand.Run<TrialReviewResult>(context.ProjectPath, context.ProductVersion,
-            (database, project) => new TrialReviewCommands(database, context.JobParserPath).ProduceAsync(new ReviewProduceRequest(
+            (database, project) => BoundForMcp(new TrialReviewCommands(database, context.JobParserPath).ProduceAsync(new ReviewProduceRequest(
                 ProjectWorkspaceKey.Compute(project), proposal, request.JobId, request.ReportId,
-                ExpectedDeclaredSets: args.Optional("expect_declared_sets"))).GetAwaiter().GetResult());
+                ExpectedDeclaredSets: args.Optional("expect_declared_sets"))).GetAwaiter().GetResult(), request));
         return Render(outcome);
     }
 
@@ -93,8 +93,8 @@ internal static class TrialReviewTools
         if (ProjectStoreCommand.RefuseUnlessStoreIsCurrent(context.ProjectPath, _ => TrialReviewReads.Absent(request)) is { } refused)
             return Render(refused);
         var outcome = ProjectStoreCommand.Run<TrialReviewResult>(context.ProjectPath, context.ProductVersion,
-            (database, project) => new TrialReviewCommands(database, context.JobParserPath).Read(
-                request with { ProjectKey = ProjectWorkspaceKey.Compute(project) }));
+            (database, project) => BoundForMcp(new TrialReviewCommands(database, context.JobParserPath).Read(
+                request with { ProjectKey = ProjectWorkspaceKey.Compute(project) }), request));
         return Render(outcome);
     }
 
@@ -142,9 +142,14 @@ internal static class TrialReviewTools
             Limit: args.OptionalInt("limit"), Latest: args.Flag("latest")));
     }
 
+    // An MCP read is bounded by its own limit, word or flag, else by the default limit.
+    private static CommandOutcome<TrialReviewResult> BoundForMcp(CommandOutcome<TrialReviewResult> read, ReviewReadRequest request) =>
+        TrialReadBounds.Apply(read, TrialReadBounds.McpDefault(request));
+
     internal static ToolOutcome ReadJob(ServerContext context, string proposal, string job)
     {
-        var outcome = TrialReviewReads.ReadJob(context.ProjectPath, context.ProductVersion, proposal, job, context.JobParserPath);
+        var outcome = BoundForMcp(TrialReviewReads.ReadJob(context.ProjectPath, context.ProductVersion, proposal, job, context.JobParserPath),
+            new ReviewReadRequest("project", proposal, JobId: job));
         return outcome.Succeeded ? ToolOutcome.Ok(JsonSerializer.SerializeToNode<TrialReviewResult>(outcome.Value!, ReviewJson.Options)!, jobId: job)
             : ToolOutcome.Refused(outcome.Refusal!);
     }

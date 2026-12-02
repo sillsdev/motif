@@ -18,10 +18,10 @@ public static class TrialReviewReads
     {
         ArgumentNullException.ThrowIfNull(request);
         return ProjectStoreCommand.ReadExisting(projectPath, Absent(request), (database, project) =>
-            TrialRetirementPaging.Apply(
+            TrialReadBounds.Apply(TrialRetirementPaging.Apply(
                 new TrialReviewCommands(database, parserPath).Read(request with { ProjectKey = ProjectWorkspaceKey.Compute(project) }),
                 request.EffectiveDetail == DetailLevel.Full ? null : request.Cursor,
-                request.EffectiveDetail == DetailLevel.Full ? null : request.Limit));
+                request.EffectiveDetail == DetailLevel.Full ? null : request.Limit), request));
     }
 
     /// <summary>Reads a saved report with every retirement row, unpaged, for a caller that writes them to a file.</summary>

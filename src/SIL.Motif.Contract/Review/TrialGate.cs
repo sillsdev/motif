@@ -29,6 +29,10 @@ public sealed record TrialGate(
     [property: JsonRequired] IReadOnlyList<string> UnexpectedLosses,
     [property: JsonRequired] IReadOnlyList<string> StoppedWords) : IJsonOnDeserialized, IJsonOnSerializing
 {
+    /// <summary>How many words the three lists leave out because a read bounded them; <see cref="LostWords"/> is the whole count. Absent when nothing was left out.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? OmittedWords { get; init; }
+
     void IJsonOnDeserialized.OnDeserialized() => Validate();
     void IJsonOnSerializing.OnSerializing() => Validate();
 
@@ -154,6 +158,10 @@ public sealed record TrialLosses(
     [property: JsonRequired] IReadOnlyList<string> NewApprovedLossWords,
     [property: JsonRequired] IReadOnlyList<TrialLostReading> NewlyLostReadings) : IJsonOnDeserialized, IJsonOnSerializing
 {
+    /// <summary>How many words the two word lists leave out because a read bounded them. Absent when nothing was left out.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? OmittedWords { get; init; }
+
     /// <summary>Present when the Trial waived words; see <see cref="TrialRetirementAttestation"/>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public TrialRetirementAttestation? RetirementAttestation { get; init; }
