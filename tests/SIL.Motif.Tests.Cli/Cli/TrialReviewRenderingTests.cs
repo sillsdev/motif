@@ -108,6 +108,20 @@ public sealed class TrialReviewRenderingTests
     }
 
     [Fact]
+    public void ATrialPrintsOneAdvisoryLinePerTouchedClaimEvenWhenTheGuideIsInSync()
+    {
+        var report = (ReportView)Create(typeof(ReportView));
+        var counts = new SIL.Motif.Contract.Responses.GdrSyncCounts(0, 0, 0, 0, 0, []);
+        var touch = new SIL.Motif.Contract.Responses.GdrClaimTouch("pl-s", "GDR-7", "Plural", 2, ["cats", "dogs"],
+            "Guide GDR-7, Plural claim pl-s: 2 changed word(s) match its words (cats, dogs); counts: motif guide check --claims --at PROP-1");
+        var check = new SIL.Motif.Contract.Responses.GdrCheckResponse(true, true, [], [], counts) { ClaimsTouched = [touch], ClaimsTouchedMore = 2 };
+        var text = TrialReviewTextRenderer.Render(new AvailableTrialResult(report with { Summary = report.Summary with { Flags = [], GdrSync = check } }));
+        Assert.Contains("Guide claim (advisory): Guide GDR-7, Plural claim pl-s: 2 changed word(s) match its words (cats, dogs)", text, StringComparison.Ordinal);
+        Assert.Contains("Guide claim (advisory): 2 more claim(s) touched", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Guide check", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ExplicitTraceShowsNodesAndContinuationWithoutRawCost()
     {
         var report = (ReportView)Create(typeof(ReportView));

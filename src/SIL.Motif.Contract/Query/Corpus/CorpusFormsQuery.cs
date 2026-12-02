@@ -39,7 +39,15 @@ public sealed record CorpusFormsRequest(string? CorpusPath, string? Where = null
     string? ProjectPath = null, string? GroupBy = null, IReadOnlyList<string>? WhatIfRetire = null, bool Thorough = false, string? Sum = null, int? Sample = null,
     long? Seed = null, string? WriteWords = null, bool WithCounts = false, bool Force = false, string? CountBy = null, bool Adjacent = false, bool ByMorph = false,
     IReadOnlyList<string>? Twin = null, string? BaselineGrammarPath = null, string? Approved = null, bool NoWait = false,
-    string? WhatIfDraft = null, string? Out = null);
+    string? WhatIfDraft = null, string? Out = null)
+{
+    /// <summary>
+    /// The approved analyses the project already holds, for a caller that has opened it: each word with one key per approved analysis (see <c>ApprovedAnalysisKey</c>),
+    /// compared with the readings of the parse as the <c>Approved</c> file is. Never sent by a person: it has no flag and is not in a request's JSON.
+    /// </summary>
+    [JsonIgnore]
+    public IReadOnlyDictionary<string, IReadOnlyList<string>>? ApprovedAnalyses { get; init; }
+}
 
 /// <summary>One word of a corpus that satisfied the query.</summary>
 /// <param name="Form">The word.</param>

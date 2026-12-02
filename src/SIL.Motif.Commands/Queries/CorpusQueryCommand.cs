@@ -109,7 +109,7 @@ public static class CorpusQueryCommand
         if (wantsDraft && structural?.Steps is null && string.IsNullOrWhiteSpace(request.ProjectPath)) return Invalid("what-if-draft reads the Draft from the project: give --project <fwdata>.");
         var readingsOnly = wantsCauses || wantsMorphSeqs || wantsDraft || request.WhatIfRetire is { Count: > 0 };
         if (request.WhatIfRetire is { Count: 0 }) return Invalid("what-if-retire needs at least one id.");
-        if ((request.Where is null) == (request.QueryJson is null) && !((readingsOnly || groupsColumns is not null || request.BaselineGrammarPath is not null || request.Approved is not null || request.Sum is not null || request.Sample is not null || request.WriteWords is not null) && request.Where is null && request.QueryJson is null))
+        if ((request.Where is null) == (request.QueryJson is null) && !((readingsOnly || groupsColumns is not null || request.BaselineGrammarPath is not null || request.Approved is not null || request.ApprovedAnalyses is not null || request.Sum is not null || request.Sample is not null || request.WriteWords is not null) && request.Where is null && request.QueryJson is null))
             return Invalid("Give the query as --where <expression> or as --query-json, one of the two.");
         if (limit < 1) return Invalid("limit is a positive whole number.");
         IReadOnlyList<DraftStep>? draftSteps = structural?.Steps;
@@ -121,6 +121,14 @@ public static class CorpusQueryCommand
                 if (string.IsNullOrWhiteSpace(approvedPath)) return Invalid("approved names a file of approved readings.");
                 if (string.IsNullOrWhiteSpace(request.GrammarPath)) return CommandOutcome<CorpusFormsResponse>.Refused(ReadingsRefusals.NeedsGrammar("--approved").Refusal);
                 approvedWords = ApprovedReadingsFile.Read(approvedPath, request.FoldCase);
+            }
+            else if (request.ApprovedAnalyses is { Count: > 0 } held)
+            {
+                if (string.IsNullOrWhiteSpace(request.GrammarPath)) return CommandOutcome<CorpusFormsResponse>.Refused(ReadingsRefusals.NeedsGrammar("the project's approved analyses").Refusal);
+                approvedWords = new ApprovedReadingsFile.Content(request.FoldCase
+                    ? held.GroupBy(pair => pair.Key.ToLowerInvariant(), StringComparer.Ordinal).ToDictionary(group => group.Key,
+                        group => (IReadOnlyList<string>)[.. group.SelectMany(pair => pair.Value).Distinct(StringComparer.Ordinal)], StringComparer.Ordinal)
+                    : held, 0, ApprovedAnalysisKey.Of);
             }
             if (request.Where is null && request.QueryJson is null) { where = null; segmentTest = PhonSegmentTest.Normalize(request.SegmentTest, "segment-test"); }
             else if (request.QueryJson is { } json)

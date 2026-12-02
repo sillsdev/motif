@@ -5,6 +5,7 @@ using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
+using SIL.Motif.Host.Analysis;
 using SIL.Motif.Host.Baselines;
 using SIL.Motif.Host.Gdr;
 using SIL.Motif.Worker.Baselines;
@@ -52,12 +53,31 @@ public static class GdrQuery
     /// without a section, links to deleted objects, and examples that no longer parse as their section says, read from the
     /// Trial and Assessment rows already stored. It parses nothing. The warning count is what the loop's completion test reads.
     /// </summary>
-    public static CommandOutcome<GdrCheckResponse> Check(GdrCheckRequest request, string? parserPath = null)
+    public static CommandOutcome<GdrCheckResponse> Check(GdrCheckRequest request, string? parserPath = null) => Check(request, parserPath, null);
+
+    internal static CommandOutcome<GdrCheckResponse> Check(GdrCheckRequest request, string? parserPath, ProposalAfterGrammar.TrialCopyLookup? afterLookup)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ProposalAfterGrammar? after = null;
+        try { return CheckAt(request, parserPath, afterLookup, a => after = a); }
+        finally { after?.Dispose(); }
+    }
+
+    private static CommandOutcome<GdrCheckResponse> CheckAt(GdrCheckRequest request, string? parserPath, ProposalAfterGrammar.TrialCopyLookup? afterLookup,
+        Action<ProposalAfterGrammar> keep)
+    {
         IReadOnlyList<GdrQueryBlockSource>? sources = null;
         IReadOnlyList<GdrSavedTableSource>? savedTables = null;
         IReadOnlyList<GdrClaimSource>? claimSources = null;
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? projectApproved = null;
+        string? atGrammar = null, atLabel = null;
+        string? proposalId = null;
+        if (request.At is not null)
+        {
+            if (!request.Claims)
+                return CommandOutcome<GdrCheckResponse>.Refused(new Refusal("grammar-read.invalid-request", FailureReason.InvalidArgument, "--at goes with --claims."));
+            if (GrammarReadQuery.ValidateAt(request.At, out proposalId) is { } badAt) return CommandOutcome<GdrCheckResponse>.Refused(badAt);
+        }
         var read = ProjectStoreCommand.ReadExisting(request.ProjectPath,
             request.ExpectedBaseline is not null ? BaselineChanged<GdrCheckResponse>() : CommandOutcome<GdrCheckResponse>.Success(new(false, true, [], [], new GdrSyncCounts(0, 0, 0, 0, 0, []))),
             (database, project) =>
@@ -69,7 +89,22 @@ public static class GdrQuery
                     new GdrSyncCounts(0, 0, 0, 0, 0, [])));
             if (!File.Exists(baseline.FwDataPath)) return BaselineUnavailable<GdrCheckResponse>();
             var clock = Stopwatch.StartNew();
-            using var reader = BaselineReadCache.Open(baseline.FwDataPath);
+            var readPath = baseline.FwDataPath;
+            if (request.At is not null)
+            {
+                if (proposalId is not null)
+                {
+                    var traced = afterLookup is null ? ProposalAfterGrammar.Resolve(database, project, baseline, proposalId, CancellationToken.None)
+                        : ProposalAfterGrammar.Resolve(database, baseline, project, proposalId, afterLookup, CancellationToken.None);
+                    if (!traced.Succeeded) return CommandOutcome<GdrCheckResponse>.Refused(traced.Refusal!);
+                    keep(traced.Value!);
+                    readPath = traced.Value!.FwDataPath;
+                    atLabel = $"{traced.Value.TracedAgainst} ({traced.Value.BuiltFrom})";
+                }
+                else atLabel = "baseline";
+                atGrammar = readPath;
+            }
+            using var reader = BaselineReadCache.Open(readPath);
             var loaded = clock.ElapsedMilliseconds;
             try
             {
@@ -85,7 +120,11 @@ public static class GdrQuery
                 };
                 sources = GdrSyncChecker.ReadQueryBlocks(reader.Cache);
                 savedTables = GdrSavedTableReader.Read(reader.Cache);
-                if (request.Claims) claimSources = GdrSyncChecker.ReadClaimBlocks(reader.Cache);
+                if (request.Claims)
+                {
+                    claimSources = GdrSyncChecker.ReadClaimBlocks(reader.Cache);
+                    if (request.Approved is null) projectApproved = ApprovedAnalysisKey.Words(ApprovedMorphologyReader.Read(reader.Cache));
+                }
                 return CommandOutcome<GdrCheckResponse>.Success(checkedResponse with
                 {
                     Baseline = baseline.Token,
@@ -110,9 +149,9 @@ public static class GdrQuery
             ? GdrSavedTableAdvice.Findings(savedTables, response.Baseline?.BundleDigest, table => kept.GetValueOrDefault(GdrQueryBlockCheck.EvidenceKey(table.Gdr, table.Query.Id)))
             : [];
         (IReadOnlyList<GdrClaimRun> Runs, IReadOnlyList<GdrSyncFinding> Findings)? claims = claimSources is null ? null : GuideClaimCheck.Check(claimSources, request.ProjectPath, request.RunBlocks,
-            TimeSpan.FromSeconds(Math.Max(1, request.BlockTimeoutSeconds)), parserPath, request.Approved, request.BuildIndex);
+            TimeSpan.FromSeconds(Math.Max(1, request.BlockTimeoutSeconds)), parserPath, request.Approved, request.BuildIndex, projectApproved, atGrammar);
         var findings = response.Findings.Concat(blocks.Findings).Concat(advice).Concat(claims?.Findings ?? (IReadOnlyList<GdrSyncFinding>)[]).ToArray();
-        return CommandOutcome<GdrCheckResponse>.Success(response with { Findings = findings, InSync = findings.All(finding => finding.Code is GdrSyncCodes.FrameMissing or GdrSyncCodes.FrameSlotConflict), QueryBlocks = blocks.Runs, Claims = claims?.Runs });
+        return CommandOutcome<GdrCheckResponse>.Success(response with { Findings = findings, InSync = findings.All(finding => finding.Code is GdrSyncCodes.FrameMissing or GdrSyncCodes.FrameSlotConflict), QueryBlocks = blocks.Runs, Claims = claims?.Runs, At = atLabel });
     }
 
     /// <summary>

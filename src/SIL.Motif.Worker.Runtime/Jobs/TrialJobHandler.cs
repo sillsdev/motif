@@ -359,10 +359,10 @@ internal sealed class TrialJobHandler
                 ShadowedAlternates = after.ShadowedAlternates };
             Save();
         }
-        public void SetGdrSync(GdrCheckResponse? check)
+        public void SetGdrSync(GdrCheckResponse? check, IReadOnlyList<GdrClaimScope>? claimScopes = null)
         {
             if (check is null) return;
-            Ledger = Ledger with { GdrSync = check };
+            Ledger = Ledger with { GdrSync = check, GdrClaimScopes = claimScopes };
             Save();
         }
         public void BindCandidate(string path)
@@ -466,7 +466,7 @@ internal sealed class TrialJobHandler
             phases.Add(TrialPhaseNames.ScratchPrepare, candidate.PrepareSeconds);
             export?.BindCandidate(candidate.GrammarPath);
             review?.BindCandidate(candidate.GrammarPath);
-            review?.SetGdrSync(candidate.GdrSync);
+            review?.SetGdrSync(candidate.GdrSync, candidate.GdrClaimScopes);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -775,7 +775,8 @@ internal sealed class TrialJobHandler
 
     private sealed record CandidateRun(DryRunModel DryRun, AssessmentScope.Words Scope, Selection Selection,
         string ExportedDirectory, string GrammarPath, IReadOnlyDictionary<string, string> ProjectStandings,
-        IReadOnlyList<CandidatePartition> Partitions, GdrCheckResponse? GdrSync = null, double PrepareSeconds = 0);
+        IReadOnlyList<CandidatePartition> Partitions, GdrCheckResponse? GdrSync = null, double PrepareSeconds = 0,
+        IReadOnlyList<GdrClaimScope>? GdrClaimScopes = null);
 
     private async Task<CandidateRun> RunCandidateAsync(ClaimedJob claim, ProjectLane lane,
         Contract.Model.Proposal proposal, IReadOnlyList<FrozenProposalRevision> frozenPrerequisites,
@@ -827,7 +828,8 @@ internal sealed class TrialJobHandler
                 candidate = new CandidateRun(dryRun, scope, Selection.Create(scopeConfiguration.Name, words),
                     exportedDirectory, Path.GetFullPath(cache?.ProjectId.Path
                         ?? throw new InvalidOperationException("A Trial requires a scratch project for grammar health.")),
-                    projectStandings, partitions, GdrSyncAdvisory(claim.JobId, () => GdrSyncCheck(claim.Database, cache)));
+                    projectStandings, partitions, GdrSyncAdvisory(claim.JobId, () => GdrSyncCheck(claim.Database, cache)),
+                    GdrClaimScopes: GdrClaimScopesAdvisory(claim.JobId, cache));
                 candidate = candidate with { PrepareSeconds = TrialPhaseLog.Since(prepareStarted) };
             }
             finally
@@ -846,6 +848,17 @@ internal sealed class TrialJobHandler
         var ledger = new HypothesisRepository(database).PassedGdrLinks()
             .Select(link => new GdrLedgerLink(link.HypothesisId, link.GdrId, link.GdrSection)).ToArray();
         return GdrSyncChecker.Check(cache, new GdrExampleEvidenceRepository(database), ledger);
+    }
+
+    private static IReadOnlyList<GdrClaimScope>? GdrClaimScopesAdvisory(string jobId, LcmCache? cache)
+    {
+        if (cache is null) return null;
+        try { return GdrClaimTouches.Scopes(GdrSyncChecker.ReadClaimBlocks(cache)); }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            ReportTrialMaintenanceFailure(jobId, "read the Guide's claims", exception);
+            return null;
+        }
     }
 
     // ADR 0005: advisory only, so a failed check is logged and leaves the report without it.

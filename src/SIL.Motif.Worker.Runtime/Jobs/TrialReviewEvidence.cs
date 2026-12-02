@@ -49,6 +49,8 @@ public sealed record TrialReviewLedger(string JobId, ReviewInputReference Inputs
     public SIL.Motif.Contract.Responses.ShadowedAlternatesReport? ShadowedAlternates { get; init; }
     /// <summary>The advisory Guide check of the post-Proposal scratch project, null when it could not run.</summary>
     public SIL.Motif.Contract.Responses.GdrCheckResponse? GdrSync { get; init; }
+    /// <summary>The Guide's claims in the post-Proposal scratch project, which the Trial's changed words are tested against; null when none were read.</summary>
+    public IReadOnlyList<SIL.Motif.Host.Gdr.GdrClaimScope>? GdrClaimScopes { get; init; }
 }
 
 /// <summary>Persists a Trial's attributed evidence independently of its terminal status.</summary>

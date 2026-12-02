@@ -55,7 +55,7 @@ public static class CliVerbCatalog
             new[] { "guide decide --project <fwdata> <GDR-n> --choosing <A> --over <B> --because <reason> [--draft <name>] [--json]",
                 "guide decide --project <fwdata> --from <file.jsonl|-> [--dry-run] [--draft <name>] [--json]" }),
         new CliVerbDescriptor("Project", "guide", "guide check",
-            new[] { "guide check --project <fwdata> [--no-run | --build] [--claims [--approved <file.jsonl>]] [--timeout <seconds>] [--json]" }),
+            new[] { "guide check --project <fwdata> [--no-run | --build] [--claims [--approved <file.jsonl>] [--at <baseline|proposal-id>]] [--timeout <seconds>] [--json]" }),
         new CliVerbDescriptor("Project", "source", "source list",
             new[] { "source list --project <fwdata> [--all] [--json]" }),
         new CliVerbDescriptor("Project", "source", "source show",

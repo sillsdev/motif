@@ -149,11 +149,29 @@ public sealed record GdrQueryBlockRun(
 /// <param name="NeverChecked">How many <c>never</c> forms were tried; 0 when the claim has none.</param>
 /// <param name="NeverAccepted">The <c>never</c> forms that do fit.</param>
 /// <param name="Milliseconds">How long the run took.</param>
+/// <param name="Approvals">Where the approved readings came from: <c>file</c> (<c>--approved</c>), <c>project</c> (the analyses the Baseline holds) or <c>none</c>; null when not run.</param>
+/// <param name="Outside">Approved words outside the words block that a parsed reading meets <c>expect</c> for, so the pattern is too narrow; the Outside check, reported and never a failure. Null when it did not run.</param>
+/// <param name="OutsideExamples">At most five of the <paramref name="Outside"/> words.</param>
+/// <param name="OutsideNotChecked">Why the Outside check could not run (a refusal, a timeout or an unreadable approvals file); null when it ran or had no approvals to use.</param>
+/// <param name="OutsideComplete">False when more approved words were left outside than the check tried, or the parse behind it is incomplete, so <paramref name="Outside"/> is a lower bound.</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record GdrClaimRun(
     string Id, string? Gdr, string? Section, string Status, string? Code, string Message, long? Words, bool? Complete,
     long Fits, long FitsUnverified, long DoesNotFit, long UnknownPredicted, long Unknown, int Support, bool? Supported, int NeverChecked,
-    IReadOnlyList<string> NeverAccepted, double Milliseconds);
+    IReadOnlyList<string> NeverAccepted, double Milliseconds, string? Approvals = null, long? Outside = null,
+    IReadOnlyList<string>? OutsideExamples = null, bool? OutsideComplete = null, string? OutsideNotChecked = null);
+
+/// <summary>
+/// One claim a Trial's changed words touch (a changed word matches the claim's <c>words</c> block), as the Trial prints it: a bounded line, advisory only.
+/// </summary>
+/// <param name="Id">The claim's id.</param>
+/// <param name="Gdr">The <c>GDR-n</c> of the record holding it.</param>
+/// <param name="Section">The heading it sits under.</param>
+/// <param name="Words">How many changed words match the claim's words block.</param>
+/// <param name="Examples">At most three of them.</param>
+/// <param name="Line">The one printed line.</param>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record GdrClaimTouch(string Id, string? Gdr, string? Section, long Words, IReadOnlyList<string> Examples, string Line);
 
 /// <summary>One thing out of sync between the Grammar Guide and the grammar.</summary>
 /// <param name="Code">A <see cref="GdrSyncCodes"/> value.</param>
@@ -213,4 +231,19 @@ public sealed record GdrCheckResponse(
     /// <summary>One entry per <c>motif-claim</c> block, in Guide order; null unless the check was asked for claims.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<GdrClaimRun>? Claims { get; init; }
+
+    /// <summary>What <c>--at</c> read: <c>baseline</c>, or <c>after Proposal &lt;id&gt;</c> with how that grammar was made (a current Trial copy or a scratch build); null without <c>--at</c>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? At { get; init; }
+
+    /// <summary>In a Trial's Guide check: one bounded line per claim the Trial's changed words touch, at most <see cref="ClaimTouchLimit"/>; null when there are none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<GdrClaimTouch>? ClaimsTouched { get; init; }
+
+    /// <summary>The most touched-claim lines a Trial prints; the rest are counted in <see cref="ClaimsTouchedMore"/>.</summary>
+    public const int ClaimTouchLimit = 5;
+
+    /// <summary>How many touched claims <see cref="ClaimsTouched"/> leaves out.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int ClaimsTouchedMore { get; init; }
 }

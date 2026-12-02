@@ -70,11 +70,13 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             .Where(item => !startKeys.Contains(item.Word)).ToArray();
         var retirement = new TrialRetirementEvidence(startLosses.Concat(declaredAfter.Select(item => item.Word)));
         var requiredIncomplete = false;
+        var changedWords = new List<string>();
         var required = inputs.DeclaredGate?.WordSets.Select(set => set.Id).ToHashSet(StringComparer.Ordinal);
         foreach (var item in Classify(inputs, before, after))
         {
             ct.ThrowIfCancellationRequested();
             accumulator.Add(item);
+            if (item.Changed == true) changedWords.Add(item.Word);
             named.Add(item, required);
             retirement.Add(item, before.GetValueOrDefault(item.CaseKey)?.Morphology, after.GetValueOrDefault(item.CaseKey)?.Morphology);
             if (required is not null && item.Memberships.Any(member => required.Contains(member.SetId)) &&
@@ -115,7 +117,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             Digest(inputs.Sets), Digest(inputs.Cases.Select(item => item.Assertions)), new WarningCheckPins(null, null),
             parsimony?.Pins ?? [], inputs.EvidenceManifestDigest, Algorithm);
         var summary = BuildSummary(facts, inputs, ledger, overlappingLosses.Count, negativeSets.Order(StringComparer.Ordinal).ToArray(), hasWarnings)
-            with { Gains = BuildGains(facts, inputs, proposal.Operations), RuleAttempts = BuildRuleAttempts(inputs, proposal.Operations, new HypothesisRuleAttemptLedger(new HypothesisRepository(_database))), GdrSync = ledger.GdrSync, ShadowedAlternates = ledger.ShadowedAlternates,
+            with { Gains = BuildGains(facts, inputs, proposal.Operations), RuleAttempts = BuildRuleAttempts(inputs, proposal.Operations, new HypothesisRuleAttemptLedger(new HypothesisRepository(_database))), GdrSync = ClaimsTouched(ledger, changedWords, proposal.ProposalId.Value), ShadowedAlternates = ledger.ShadowedAlternates,
                 ParseCost = work is null ? null : ParseCostBuilder.Build(inputs, before, after, work) };
         summary = summary with { SectionCounts = summary.SectionCounts.Select(section => section.Section == "parser-work"
             ? new SectionCount("parser-work", wordWorkRows is null ? null : work!.RequiredCases.Count + (ruleWorkRows?.Count ?? 0), "rows",
@@ -299,6 +301,11 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             if (!result.TryAdd(observation.CaseKey, observation)) throw new InvalidDataException("Duplicate Trial observation.");
         return result;
     }
+
+    // Advisory (ADR 0005): the claims the changed words touch ride on the Guide check and never change a gate.
+    internal static SIL.Motif.Contract.Responses.GdrCheckResponse? ClaimsTouched(TrialReviewLedger ledger, IReadOnlyList<string> changedWords, string proposalId) =>
+        ledger.GdrSync is { } check && ledger.GdrClaimScopes is { Count: > 0 } scopes && changedWords.Count > 0
+            ? SIL.Motif.Host.Gdr.GdrClaimTouches.With(check, scopes, changedWords, proposalId) : ledger.GdrSync;
 
     private static IEnumerable<ReviewCaseDelta> Classify(FrozenReviewInputs inputs,
         IReadOnlyDictionary<string, TrialReviewObservation> before, IReadOnlyDictionary<string, TrialReviewObservation> after)
