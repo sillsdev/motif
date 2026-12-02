@@ -125,19 +125,19 @@ public static class AuthorStemNameParadigmComposer
         // Resolve and check everything before authoring anything.
         var allomorphs = intent.Allomorphs.Select(id => Allomorph(cache, id)).ToArray();
         if (allomorphs.Select(item => item.Guid).Distinct().Count() != allomorphs.Length)
-            throw new InvalidOperationException($"'{ConstructName}': 'allomorphs' names a stem allomorph more than once.");
+            throw new InflectionReferenceRefusal(RefusalCodes.InflectionRepeatedAllomorph, ConstructName, "allomorph",
+                CanonicalId.FromGuid(allomorphs.GroupBy(item => item.Guid).First(group => group.Count() > 1).Key).Value,
+                "'allomorphs' names a stem allomorph more than once.");
         var affixes = intent.Affixes.Select(item => (item, msa: Affix(cache, item.Msa))).ToArray();
 
         OperationEnvelope? creation = null;
         CanonicalId nameId;
-        IReadOnlyList<IReadOnlyList<(Guid Feature, Guid Value)>> regions;
+        IReadOnlyList<IReadOnlyList<(Guid Feature, Guid Value)>>? regions;
         if (intent.StemName is { } existing)
         {
             nameId = LexicalFormAuthoring.Normalize(existing);
             var name = InflectionReferences.StemName(cache, nameId, ConstructName);
-            regions = name.RegionsOC.Select(region => (IReadOnlyList<(Guid, Guid)>)region.FeatureSpecsOC
-                .OfType<IFsClosedValue>().Where(spec => spec.FeatureRA is not null && spec.ValueRA is not null)
-                .Select(spec => (spec.FeatureRA.Guid, spec.ValueRA.Guid)).ToArray()).ToArray();
+            regions = ExistingRegions(name);
             foreach (var allomorph in allomorphs)
                 InflectionReferences.RequireStemNameFits(Entry(allomorph), name, nameId, ConstructName);
         }
@@ -170,15 +170,39 @@ public static class AuthorStemNameParadigmComposer
                 dependsOn: creation is null ? null : [new OperationDependency(creation.OperationId)], rationale: Rationale));
         }
 
+        var stemValues = allomorphs.Select(allomorph => StemValues(Entry(allomorph))).ToArray();
         foreach (var (item, msa) in affixes)
         {
             var wanted = Wanted(cache, item);
             var changes = InflFeatsOperations(msa, wanted, mint).ToList();
-            RequireInsideRegions(msa, wanted, regions, nameId);
+            RequireInsideRegions(msa, wanted, regions, stemValues, nameId);
             operations.AddRange(changes);
         }
         return operations;
     }
+
+    /// <summary>The closed values of each region FieldWorks loads, or null when none is readable.</summary>
+    private static IReadOnlyList<IReadOnlyList<(Guid Feature, Guid Value)>>? ExistingRegions(IMoStemName name)
+    {
+        var regions = new List<IReadOnlyList<(Guid, Guid)>>();
+        foreach (var region in name.RegionsOC.Where(region => region.FeatureSpecsOC.Count > 0))
+        {
+            var closed = region.FeatureSpecsOC.OfType<IFsClosedValue>()
+                .Where(spec => spec.FeatureRA is not null && spec.ValueRA is not null)
+                .Select(spec => (spec.FeatureRA.Guid, spec.ValueRA.Guid)).ToArray();
+            if (closed.Length != region.FeatureSpecsOC.Count) return null;
+            regions.Add(closed);
+        }
+        return regions.Count == 0 ? null : regions;
+    }
+
+    /// <summary>The closed values each stem analysis of the entry supplies to the word.</summary>
+    private static IReadOnlyList<IReadOnlyDictionary<Guid, Guid>> StemValues(ILexEntry entry) =>
+        entry.MorphoSyntaxAnalysesOC.OfType<IMoStemMsa>().Select(msa => (IReadOnlyDictionary<Guid, Guid>)
+            (msa.MsFeaturesOA?.FeatureSpecsOC.OfType<IFsClosedValue>()
+                .Where(spec => spec.FeatureRA is not null && spec.ValueRA is not null)
+                .GroupBy(spec => spec.FeatureRA.Guid).ToDictionary(group => group.Key, group => group.First().ValueRA.Guid)
+                ?? [])).ToArray();
 
     private static IMoStemAllomorph Allomorph(LcmCache cache, CanonicalId id) =>
         InflectionReferences.Find<IMoStemAllomorph>(cache, LexicalFormAuthoring.Normalize(id), ConstructName,
@@ -189,7 +213,8 @@ public static class AuthorStemNameParadigmComposer
             RefusalCodes.InflectionUnknownAffixMsa, "msa", "an inflectional affix analysis");
 
     private static ILexEntry Entry(IMoStemAllomorph allomorph) =>
-        allomorph.Owner as ILexEntry ?? throw new InvalidOperationException($"'{ConstructName}': a stem allomorph has no entry.");
+        allomorph.Owner as ILexEntry ?? throw new InflectionReferenceRefusal(RefusalCodes.InflectionAllomorphWithoutEntry,
+            ConstructName, "allomorph", CanonicalId.FromGuid(allomorph.Guid).Value, "a stem allomorph belongs to no lexical entry.");
 
     private static void RequireCategoryFits(ILexEntry entry, IPartOfSpeech category, CanonicalId categoryId, CanonicalId nameId)
     {
@@ -211,25 +236,47 @@ public static class AuthorStemNameParadigmComposer
             return (feature, InflectionReferences.Value(cache, feature, LexicalFormAuthoring.Normalize(choice.Value), ConstructName));
         }).ToArray();
         if (wanted.Select(pair => pair.feature.Guid).Distinct().Count() != wanted.Length)
-            throw new InvalidOperationException($"'{ConstructName}': affix '{item.Msa.Value}' names a feature more than once.");
+            throw new InflectionReferenceRefusal(RefusalCodes.InflectionRepeatedFeature, ConstructName, "msa", item.Msa.Value,
+                $"affix '{item.Msa.Value}' names a feature more than once.",
+                ("feature", CanonicalId.FromGuid(wanted.GroupBy(pair => pair.feature.Guid).First(group => group.Count() > 1).Key).Value));
         return wanted;
     }
 
+    /// <summary>An affix no stem allomorph could take is turned away.</summary>
     private static void RequireInsideRegions(IMoInflAffMsa msa, (IFsClosedFeature Feature, IFsSymFeatVal Value)[] wanted,
-        IReadOnlyList<IReadOnlyList<(Guid Feature, Guid Value)>> regions, CanonicalId nameId)
+        IReadOnlyList<IReadOnlyList<(Guid Feature, Guid Value)>>? regions, IReadOnlyList<IReadOnlyList<IReadOnlyDictionary<Guid, Guid>>> stemValues,
+        CanonicalId nameId)
     {
-        // The affix's own value for a feature wins; the new one fills a gap.
-        var given = new Dictionary<Guid, Guid>();
+        var affixValues = new Dictionary<Guid, Guid>();
         foreach (var spec in msa.InflFeatsOA?.FeatureSpecsOC.OfType<IFsClosedValue>() ?? [])
-            if (spec.FeatureRA is { } feature && spec.ValueRA is { } value) given[feature.Guid] = value.Guid;
-        foreach (var (feature, value) in wanted) given.TryAdd(feature.Guid, value.Guid);
-        var accepted = regions.Any(region => region.Any(pair => given.TryGetValue(pair.Feature, out var value) && value == pair.Value)
-            && region.All(pair => !given.TryGetValue(pair.Feature, out var value) || value == pair.Value));
+            if (spec.FeatureRA is { } feature && spec.ValueRA is { } value) affixValues[feature.Guid] = value.Guid;
+        foreach (var (feature, value) in wanted) affixValues.TryAdd(feature.Guid, value.Guid);
+        // SynthesisAffixProcessRule unifies the affix's required features with the stem's, so a clash never parses.
+        var usable = stemValues.SelectMany(perAllomorph => perAllomorph.DefaultIfEmpty(new Dictionary<Guid, Guid>()))
+            .Where(stem => affixValues.All(pair => !stem.TryGetValue(pair.Key, out var held) || held == pair.Value)).ToArray();
+        if (usable.Length == 0)
+        {
+            var affixId = CanonicalId.FromGuid(msa.Guid).Value;
+            var clash = stemValues.SelectMany(perAllomorph => perAllomorph).SelectMany(stem => stem)
+                .First(pair => affixValues.TryGetValue(pair.Key, out var asked) && asked != pair.Value);
+            throw new InflectionReferenceRefusal(RefusalCodes.InflectionAffixConflictsWithStem, ConstructName, "msa", affixId,
+                $"affix '{affixId}' requires a value of feature '{CanonicalId.FromGuid(clash.Key).Value}' that the stem analysis " +
+                $"holds with another value ('{CanonicalId.FromGuid(clash.Value).Value}'), so the word never parses.",
+                ("feature", CanonicalId.FromGuid(clash.Key).Value), ("stemValue", CanonicalId.FromGuid(clash.Value).Value));
+        }
+        if (regions is null) return;
+        var accepted = usable.Any(given =>
+        {
+            var word = new Dictionary<Guid, Guid>(given);
+            foreach (var pair in affixValues) word[pair.Key] = pair.Value;
+            return regions.Any(region => region.Any(pair => word.TryGetValue(pair.Feature, out var value) && value == pair.Value)
+                && region.All(pair => !word.TryGetValue(pair.Feature, out var value) || value == pair.Value));
+        });
         if (accepted) return;
         var affix = CanonicalId.FromGuid(msa.Guid).Value;
         throw new InflectionReferenceRefusal(RefusalCodes.InflectionAffixOutsideStemName, ConstructName, "msa", affix,
             $"affix '{affix}' gives the word no feature value that any region of stem name '{nameId.Value}' accepts, " +
-            "so the stem allomorph would never take it.", ("stemName", nameId.Value));
+            "even with the values its stem analysis supplies, so the stem allomorph would never take it.", ("stemName", nameId.Value));
     }
 
     private static IEnumerable<OperationEnvelope> InflFeatsOperations(IMoInflAffMsa msa,

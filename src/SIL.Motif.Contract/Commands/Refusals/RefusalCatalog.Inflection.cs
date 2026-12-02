@@ -7,7 +7,12 @@ public static partial class RefusalCatalog
     private static IEnumerable<RefusalSpec> SpecsInflection() =>
     [
         Spec(RefusalCodes.InflectionAffixOutsideStemName, FailureReason.Refused),
+        Spec(RefusalCodes.InflectionAffixConflictsWithStem, FailureReason.Refused),
+        Spec(RefusalCodes.InflectionAllomorphWithoutEntry, FailureReason.Refused),
+        Spec(RefusalCodes.InflectionEntryWithoutStemCategory, FailureReason.Refused),
         Spec(RefusalCodes.InflectionFeatureConflict, FailureReason.Refused),
+        Spec(RefusalCodes.InflectionRepeatedAllomorph, FailureReason.Refused),
+        Spec(RefusalCodes.InflectionRepeatedFeature, FailureReason.Refused),
         Spec(RefusalCodes.InflectionStemNameConflict, FailureReason.Refused),
         Spec(RefusalCodes.InflectionStemNameOnAffix, FailureReason.Refused),
         Spec(RefusalCodes.InflectionStemNameWrongCategory, FailureReason.Refused),

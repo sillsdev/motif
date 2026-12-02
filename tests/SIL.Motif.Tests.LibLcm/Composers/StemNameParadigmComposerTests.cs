@@ -1,5 +1,6 @@
 using System.Text.Json;
 using SIL.LCModel;
+using SIL.LCModel.Infrastructure;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Parsing;
@@ -186,6 +187,187 @@ public sealed class StemNameParadigmComposerTests : IDisposable
         Assert.Equal(RefusalCodes.InflectionAffixOutsideStemName, wrongCase.Code);
         Assert.Equal(nominative.Value, wrongCase.Facts["msa"]);
         Assert.Equal(RefusalCodes.InflectionAffixOutsideStemName, noCase.Code);
+    }
+
+    private CanonicalId ExistingName(IReadOnlyList<IReadOnlyList<InflectionFeatureChoice>> regions, string name = "EXIST") =>
+        Created(ApplyOps(_cache, AuthorStemNameComposer.Build(_cache, new(_pronoun, name, Anal(_cache), regions))),
+            PartOfSpeechStemNamesOperationKinds.Create);
+
+    private void Edit(Action edit) => NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, edit);
+
+    private IFsClosedValue NewClosedValue(IFsFeatStruc owner, CanonicalId? feature, CanonicalId? value)
+    {
+        var spec = _cache.ServiceLocator.GetInstance<IFsClosedValueFactory>().Create();
+        owner.FeatureSpecsOC.Add(spec);
+        if (feature is { } f) spec.FeatureRA = Get<IFsClosedFeature>(_cache, f);
+        if (value is { } v) spec.ValueRA = Get<IFsSymFeatVal>(_cache, v);
+        return spec;
+    }
+
+    [Fact]
+    public void AnExistingStemNameWithAnEmptyRegionRestrictsNothingAndIsNotRefused()
+    {
+        AddStem("he", out _, out var entry);
+        var ob = AddOblique(entry, "ob");
+        var suffix = AddSuffix("n", null);
+        var name = ExistingName([[new(_case, _gen)]]);
+        Edit(() => Get<IMoStemName>(_cache, name).RegionsOC.Single().FeatureSpecsOC.Clear());
+
+        var operations = AuthorStemNameParadigmComposer.Build(_cache, new([ob], [new(suffix, [new(_case, _nom)])], StemName: name));
+
+        Assert.Contains(operations, op => op.Kind == MoStemAllomorphStemNameOperationKinds.SetStemName);
+    }
+
+    [Fact]
+    public void AnExistingRegionWithAnUnvaluedSpecOrAComplexSpecIsNotRefused()
+    {
+        AddStem("he", out _, out var entry);
+        var ob = AddOblique(entry, "ob");
+        var suffix = AddSuffix("n", null);
+        var unvalued = ExistingName([[new(_case, _gen)]]);
+        var complex = ExistingName([[new(_case, _gen)]], "COMPLEX");
+        Edit(() =>
+        {
+            var region = Get<IMoStemName>(_cache, unvalued).RegionsOC.Single();
+            region.FeatureSpecsOC.Clear();
+            NewClosedValue(region, _case, null);
+            var other = Get<IMoStemName>(_cache, complex).RegionsOC.Single();
+            other.FeatureSpecsOC.Clear();
+            var group = _cache.ServiceLocator.GetInstance<IFsComplexFeatureFactory>().Create();
+            _cache.LanguageProject.MsFeatureSystemOA.FeaturesOC.Add(group);
+            var spec = _cache.ServiceLocator.GetInstance<IFsComplexValueFactory>().Create();
+            other.FeatureSpecsOC.Add(spec);
+            spec.FeatureRA = group;
+        });
+
+        foreach (var name in new[] { unvalued, complex })
+            Assert.NotEmpty(AuthorStemNameParadigmComposer.Build(_cache,
+                new([ob], [new(suffix, [new(_case, _nom)])], StemName: name)));
+    }
+
+    [Fact]
+    public void ARegionThatNeedsAValueTheStemItselfSuppliesIsNotRefused()
+    {
+        var number = ApplyOps(_cache, AuthorInflectionFeatureComposer.Build(_cache, new("Number", Anal(_cache), [new("PL")])));
+        var numberFeature = Created(number, FsFeatureSystemFeaturesOperationKinds.Create);
+        var pl = number.Operations.Single(op => op.Kind == FsClosedFeatureValuesOperationKinds.Create).EntityId!.Value;
+        AddStem("he", out _, out var entry);
+        var ob = AddOblique(entry, "ob");
+        var plural = AddSuffix("n", null);
+        Edit(() =>
+        {
+            var msa = Get<ILexEntry>(_cache, entry).MorphoSyntaxAnalysesOC.OfType<IMoStemMsa>().Single();
+            msa.MsFeaturesOA = _cache.ServiceLocator.GetInstance<IFsFeatStrucFactory>().Create();
+            NewClosedValue(msa.MsFeaturesOA, _case, _gen);
+        });
+        var intent = new AuthorStemNameParadigmIntent([ob], [new(plural, [new(numberFeature, pl)])],
+            Category: _pronoun, Name: "OBL", WritingSystem: Anal(_cache), Regions: [[new(_case, _gen)]]);
+
+        Assert.NotEmpty(AuthorStemNameParadigmComposer.Build(_cache, intent));
+        var wrongStem = intent with { Regions = [[new(_case, _dat)]] };
+        Assert.Equal(RefusalCodes.InflectionAffixOutsideStemName,
+            Refusal(() => AuthorStemNameParadigmComposer.Build(_cache, wrongStem)).Code);
+    }
+
+    [Fact]
+    public void AMultiFeatureRegionPassesWhenOnlyOneOfItsFeaturesIsGivenAndThatIsDocumented()
+    {
+        var number = ApplyOps(_cache, AuthorInflectionFeatureComposer.Build(_cache, new("Number", Anal(_cache), [new("PL")])));
+        var numberFeature = Created(number, FsFeatureSystemFeaturesOperationKinds.Create);
+        var pl = number.Operations.Single(op => op.Kind == FsClosedFeatureValuesOperationKinds.Create).EntityId!.Value;
+        AddStem("he", out _, out var entry);
+        var ob = AddOblique(entry, "ob");
+        var suffix = AddSuffix("n", null);
+
+        var operations = AuthorStemNameParadigmComposer.Build(_cache, new([ob], [new(suffix, [new(_case, _gen)])],
+            Category: _pronoun, Name: "OBL", WritingSystem: Anal(_cache),
+            Regions: [[new(_case, _gen), new(numberFeature, pl)]]));
+
+        Assert.Contains(operations, op => op.Kind == MoStemAllomorphStemNameOperationKinds.SetStemName);
+    }
+
+    [Fact]
+    public void ARepeatedAllomorphAndARepeatedFeatureAreRefusedWithRegisteredCodes()
+    {
+        AddStem("he", out _, out var entry);
+        var ob = AddOblique(entry, "ob");
+        var suffix = AddSuffix("n", null);
+
+        var repeatedAllomorph = Refusal(() => AuthorStemNameParadigmComposer.Build(_cache, New([ob, ob], (suffix, _gen))));
+        var repeatedFeature = Refusal(() => AuthorStemNameParadigmComposer.Build(_cache, new([ob],
+            [new(suffix, [new(_case, _gen), new(_case, _gen)])], Category: _pronoun, Name: "OBL", WritingSystem: Anal(_cache),
+            Regions: [[new(_case, _gen)]])));
+
+        Assert.Equal(RefusalCodes.InflectionRepeatedAllomorph, repeatedAllomorph.Code);
+        Assert.Equal(ob.Value, repeatedAllomorph.Facts["allomorph"]);
+        Assert.Equal(RefusalCodes.InflectionRepeatedFeature, repeatedFeature.Code);
+        Assert.Equal(suffix.Value, repeatedFeature.Facts["msa"]);
+        Assert.Equal(_case.Value, repeatedFeature.Facts["feature"]);
+    }
+
+    [Fact]
+    public void AnAffixValueThatContradictsTheStemsOwnValueIsRefused()
+    {
+        AddStem("he", out _, out var entry);
+        var ob = AddOblique(entry, "ob");
+        var suffix = AddSuffix("n", null);
+        Edit(() =>
+        {
+            var msa = Get<ILexEntry>(_cache, entry).MorphoSyntaxAnalysesOC.OfType<IMoStemMsa>().Single();
+            msa.MsFeaturesOA = _cache.ServiceLocator.GetInstance<IFsFeatStrucFactory>().Create();
+            NewClosedValue(msa.MsFeaturesOA, _case, _gen);
+        });
+
+        var refusal = Refusal(() => AuthorStemNameParadigmComposer.Build(_cache, new([ob], [new(suffix, [new(_case, _nom)])],
+            Category: _pronoun, Name: "OBL", WritingSystem: Anal(_cache), Regions: [[new(_case, _nom)]])));
+
+        Assert.Equal(RefusalCodes.InflectionAffixConflictsWithStem, refusal.Code);
+        Assert.Equal(suffix.Value, refusal.Facts["msa"]);
+        Assert.Equal(_case.Value, refusal.Facts["feature"]);
+    }
+
+    [Fact]
+    public void AnEmptyRegionNextToAClosedRegionIsDroppedAndTheClosedOneStillChecks()
+    {
+        AddStem("he", out _, out var entry);
+        var ob = AddOblique(entry, "ob");
+        var gen = AddSuffix("g", null);
+        var nom = AddSuffix("n", null);
+        var name = ExistingName([[new(_case, _gen)], [new(_case, _dat)]]);
+        Edit(() => Get<IMoStemName>(_cache, name).RegionsOC.First(region => region.FeatureSpecsOC
+            .OfType<IFsClosedValue>().Any(spec => spec.ValueRA.Guid == _dat.ToGuid())).FeatureSpecsOC.Clear());
+
+        Assert.NotEmpty(AuthorStemNameParadigmComposer.Build(_cache, new([ob], [new(gen, [new(_case, _gen)])], StemName: name)));
+        Assert.Equal(RefusalCodes.InflectionAffixOutsideStemName, Refusal(() => AuthorStemNameParadigmComposer.Build(_cache,
+            new([ob], [new(nom, [new(_case, _nom)])], StemName: name))).Code);
+    }
+
+    [Fact]
+    public void ARegionHoldingAClosedSpecAndAnUnvaluedSpecRestrictsNothingReadable()
+    {
+        AddStem("he", out _, out var entry);
+        var ob = AddOblique(entry, "ob");
+        var suffix = AddSuffix("n", null);
+        var name = ExistingName([[new(_case, _gen)]]);
+        Edit(() => NewClosedValue(Get<IMoStemName>(_cache, name).RegionsOC.Single(), _case, null));
+
+        Assert.NotEmpty(AuthorStemNameParadigmComposer.Build(_cache, new([ob], [new(suffix, [new(_case, _nom)])], StemName: name)));
+    }
+
+    [Fact]
+    public void AReusedStemNameForAnEntryWithNoStemCategoryIsRefusedByCode()
+    {
+        AddStem("he", out _, out var entry);
+        var ob = AddOblique(entry, "ob");
+        var suffix = AddSuffix("n", null);
+        var name = ExistingName([[new(_case, _gen)]]);
+        Edit(() => Get<ILexEntry>(_cache, entry).MorphoSyntaxAnalysesOC.OfType<IMoStemMsa>().Single().PartOfSpeechRA = null);
+
+        var refusal = Refusal(() => AuthorStemNameParadigmComposer.Build(_cache,
+            new([ob], [new(suffix, [new(_case, _gen)])], StemName: name)));
+
+        Assert.Equal(RefusalCodes.InflectionEntryWithoutStemCategory, refusal.Code);
+        Assert.Equal(entry.Value, refusal.Facts["entry"]);
     }
 
     [Fact]
