@@ -27,7 +27,8 @@ public sealed class ReadToolStorePreservationTests(PristineProjectFixture pristi
     public static IEnumerable<object[]> ReadCalls()
     {
         foreach (var tool in AgentTools.All
-            .Where(tool => tool.Class == AgentClass.Read || tool.Name is "motif_trial" or "motif_assess"))
+            .Where(tool => tool.Class == AgentClass.Read ||
+                tool.Name is "motif_trial" or "motif_assess" or "motif_generate_batch" or "motif_forms_transduce" or "motif_hand_analysis_check"))
         foreach (var state in new[] { "missing", "empty", "empty-without-lease", "older", "current", "current-without-lease" })
         foreach (var branch in Branches(tool.Name))
             yield return [tool.Name, state, branch];
