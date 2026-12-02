@@ -74,8 +74,8 @@ public sealed class ComposerOnEffectsCliTests : IDisposable
 
         var effects = applied["effects"]!.AsArray();
         var composers = effects.Select(effect => effect!["composer"]?.GetValue<string>()).ToArray();
-        Assert.Contains(composers, composer => composer is not null && composer.Contains("Phoneme", StringComparison.Ordinal));
-        Assert.Contains(composers, composer => composer is not null && composer.Contains("NaturalClass", StringComparison.Ordinal));
+        Assert.Contains("compose-author-phoneme", composers);
+        Assert.Contains("compose-author-natural-class", composers);
         Assert.All(effects, effect => Assert.NotEmpty(effect!["operationIds"]!.AsArray()));
         var byComposer = applied["effectsSummary"]!["byComposer"]!.AsObject();
         Assert.True(byComposer.Count >= 2);
@@ -101,7 +101,7 @@ public sealed class ComposerOnEffectsCliTests : IDisposable
     public void AppliedProposalsAreListedByComposerWithTheObjectsTheyChanged()
     {
         var id = AppliedTwoVerbProposal(out var applied);
-        var phoneme = applied["effects"]!.AsArray().First(effect => effect!["composer"]!.GetValue<string>().Contains("Phoneme"))!;
+        var phoneme = applied["effects"]!.AsArray().First(effect => effect!["composer"]!.GetValue<string>() == "compose-author-phoneme")!;
         var verb = phoneme["composer"]!.GetValue<string>();
 
         var listed = RunJson("proposals", "--project", _project, "--applied", "--composer", verb, "--json");
@@ -112,7 +112,7 @@ public sealed class ComposerOnEffectsCliTests : IDisposable
         Assert.Equal(verb, row["composer"]!.GetValue<string>());
         Assert.Contains(phoneme["canonicalId"]!.GetValue<string>(), row["objectIds"]!.AsArray().Select(item => item!.GetValue<string>()));
 
-        var unused = RunJson("proposals", "--project", _project, "--applied", "--composer", "NoSuchComposer", "--json");
+        var unused = RunJson("proposals", "--project", _project, "--applied", "--composer", "compose-author-environment", "--json");
         Assert.Empty(unused["proposals"]!.AsArray());
 
         var all = RunJson("proposals", "--project", _project, "--applied", "--json");
@@ -150,9 +150,28 @@ public sealed class ComposerOnEffectsCliTests : IDisposable
     }
 
     [Fact]
+    public void AnUnknownComposerVerbIsRefusedAndTheRefusalListsTheValidNames()
+    {
+        var refused = Run("proposals", "--project", _project, "--composer", "AuthorPhoneme", "--json");
+
+        Assert.NotEqual(0, refused.ExitCode);
+        var text = refused.Error + refused.Output;
+        Assert.Contains("proposal.unknown-composer", text, StringComparison.Ordinal);
+        Assert.Contains("compose-author-phoneme", text, StringComparison.Ordinal);
+        Assert.Contains("import", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EveryNamedComposerVerbIsACatalogVerb()
+    {
+        Assert.All(SIL.Motif.Commands.ComposerVerbNames.Known.Where(verb => verb != "unknown"),
+            verb => Assert.True(SIL.Motif.Commands.ComposerVerbNames.InCatalog(verb), verb));
+    }
+
+    [Fact]
     public void CommandsThatNameAnAppliedListRefuseAConflictingStatus()
     {
-        var refused = Run("proposals", "--project", _project, "--composer", "AuthorPhoneme", "--status", "rejected", "--json");
+        var refused = Run("proposals", "--project", _project, "--composer", "compose-author-phoneme", "--status", "rejected", "--json");
 
         Assert.NotEqual(0, refused.ExitCode);
         Assert.Contains("proposal.applied-status-conflict", refused.Error + refused.Output, StringComparison.Ordinal);

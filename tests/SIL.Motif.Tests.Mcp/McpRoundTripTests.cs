@@ -2052,7 +2052,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         Assert.Equal(id, card.GetProperty("proposalId").GetString());
         Assert.Equal(viaCli["proposals"]![0]!["appliedComposers"]!.ToJsonString(),
             JsonNode.Parse(card.GetProperty("appliedComposers").GetRawText())!.ToJsonString());
-        var none = (await session.CallAsync("motif_proposals", ("composer", "NoSuchComposer"))).GetProperty("result");
+        var none = (await session.CallAsync("motif_proposals", ("composer", "compose-author-environment"))).GetProperty("result");
         Assert.Equal(0, none.GetProperty("proposals").GetArrayLength());
     }
 

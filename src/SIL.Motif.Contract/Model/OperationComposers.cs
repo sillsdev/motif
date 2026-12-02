@@ -17,8 +17,12 @@ public static class OperationComposers
     /// <summary>The name that stands for a change no composer recorded, such as one from before composers were recorded.</summary>
     public const string Unknown = "unknown";
 
-    /// <summary>The composer of each operation the Proposal's provenance names, keyed by operation id; a later entry wins.</summary>
-    public static IReadOnlyDictionary<string, OperationComposer> Read(Proposal proposal)
+    /// <summary>
+/// The composer of each operation the Proposal's provenance names, keyed by operation id; a later entry wins.
+/// <paramref name="verbOf"/> turns a recorded name into the catalog verb, or null when it has none (then <see cref="Unknown"/>).
+/// </summary>
+    public static IReadOnlyDictionary<string, OperationComposer> Read(Proposal proposal,
+        Func<string, string?>? verbOf = null)
     {
         ArgumentNullException.ThrowIfNull(proposal);
         var found = new Dictionary<string, OperationComposer>(StringComparer.Ordinal);
@@ -34,7 +38,8 @@ public static class OperationComposers
                 continue;
             var changeId = entry.TryGetProperty("changeId", out var change) && change.ValueKind == JsonValueKind.String
                 ? change.GetString() : null;
-            var composer = new OperationComposer(name.GetString()!, changeId);
+            var recorded = name.GetString()!;
+            var composer = new OperationComposer(verbOf is null ? recorded : verbOf(recorded) ?? Unknown, changeId);
             foreach (var id in ids.EnumerateArray())
                 if (id.ValueKind == JsonValueKind.String) found[id.GetString()!] = composer;
         }

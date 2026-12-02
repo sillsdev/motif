@@ -12,10 +12,10 @@ public static class ApplyProjectionBuilder
 {
     public static ApplyProjection Build(string proposalId, Receipt receipt, ReadinessProjection? readiness = null,
         IReadOnlyList<CitedOperationRow>? citations = null, IReadOnlyList<string>? operationKinds = null,
-        SIL.Motif.Contract.Model.Proposal? proposal = null)
+        SIL.Motif.Contract.Model.Proposal? proposal = null, System.Func<string, string?>? verbOf = null)
     {
         var effects = proposal is null ? EffectProjectionBuilder.Build(receipt.ActualEffects) :
-            EffectProjectionBuilder.Build(receipt.ActualEffects, proposal);
+            EffectProjectionBuilder.Build(receipt.ActualEffects, proposal, verbOf);
         return new ApplyProjection(
             proposalId,
             receipt.AlreadyApplied,

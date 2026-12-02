@@ -44,8 +44,13 @@ public static class ProposalStandingsCommand
         if (request.Composer is not null && string.IsNullOrWhiteSpace(request.Composer))
             return CommandOutcome<ProposalStandings>.Refused(new Refusal("proposal.composer-blank",
                 FailureReason.InvalidArgument,
-                "--composer names a composer, such as AuthorPhoneme, or unknown for changes no composer recorded. " +
-                "Run `motif proposals --applied --json` to see the composers that applied Proposals name."));
+                "--composer names the verb that made the changes, such as compose-author-phoneme or import, " +
+                "or unknown for changes no verb recorded. Run `motif proposals --applied --json` to see the verbs applied Proposals name."));
+        if (request.Composer is not null && !ComposerVerbNames.Known.Contains(request.Composer, StringComparer.Ordinal))
+            return CommandOutcome<ProposalStandings>.Refused(new Refusal("proposal.unknown-composer",
+                FailureReason.InvalidArgument,
+                $"'{request.Composer}' is not a composer verb. Use one of: {string.Join(", ", ComposerVerbNames.Known)}.",
+                new Dictionary<string, string> { ["composer"] = request.Composer }));
         if (attributed && request.Status is not null && request.Status != ManifestStatus.Applied)
             return CommandOutcome<ProposalStandings>.Refused(new Refusal("proposal.applied-status-conflict",
                 FailureReason.InvalidArgument,

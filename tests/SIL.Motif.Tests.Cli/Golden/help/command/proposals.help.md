@@ -12,14 +12,14 @@ Use it to see what is waiting for review, what needs another try, and which chan
 motif proposals --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" --json
 motif proposals --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" --include-set-aside --json
 motif proposals --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" --status rejected --json
-motif proposals --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" --applied --composer AuthorPhoneme --json
+motif proposals --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" --applied --composer compose-author-phoneme --json
 ```
 
 ## What it prints
 
 Each Proposal carries its label, status and group: **WaitingForYou** (a complete Trial matches the project and the Proposal as they are now), **NeedsAnotherTry** (the project or the Proposal moved since the Trial, or its latest Trial is running or did not finish), **NotTried** (no Trial exists), **NotAppliedYet** (your own collected changes) or **SetAside** (closed: applied, rejected, superseded or withdrawn). Closed Proposals are counted in `setAsideCount` and listed only with `--include-set-aside`. `--status <status>` lists only the Proposals in one stored status, open or closed: `draft`, `proposed`, `deferred`, `applied`, `rejected`, `superseded` or `withdrawn`; any other value is refused with `proposal.unknown-status`. A deferred Proposal is still open and is grouped by its Trial like a proposed one.
 
-`--applied` lists only applied Proposals, and each card carries `appliedComposers`: one row per composer that made changes, with the `changeIds` it recorded and the `objectIds` it changed. `--composer <name>` (which implies `--applied`) lists only the Proposals that composer changed something in, with only that composer's row; a composer no applied Proposal used returns an empty list. `--composer unknown` lists Proposals whose changes no composer recorded, which includes every Proposal applied before composers were kept. `--applied` and `--composer` do not go with `--status` other than `applied`. In the MCP tool `motif_proposals` they are `applied` and `composer`.
+`--applied` lists only applied Proposals, and each card carries `appliedComposers`: one row per composer that made changes, with the `changeIds` it recorded and the `objectIds` it changed. `--composer <verb>` (which implies `--applied`) lists only the Proposals that verb made changes in, with only that verb's row. It takes the verb a person typed: a `compose-*` verb, or `import` for a record import. A verb no applied Proposal used returns an empty list; a name that is no composer verb is refused with `proposal.unknown-composer`, which lists the valid names. `--composer unknown` lists Proposals whose changes no verb is recorded for: every Proposal applied before composers were kept, and pending-change edits, which have no single verb. `--applied` and `--composer` do not go with `--status` other than `applied`. In the MCP tool `motif_proposals` they are `applied` and `composer`.
 
 A stored Proposal or Draft whose content cannot be read is left out of the list and named in `unreadable`, with its id, its label when it has one, its draft name when it is a Draft, and why. Motif does not change or delete it. The window says how many could not be read and names them.
 

@@ -352,7 +352,7 @@ public static class Trials
                 .Distinct(StringComparer.Ordinal).ToArray()
             ?? rows.SelectMany(record => record.Selection.Words).Distinct(StringComparer.Ordinal).ToArray();
         var dryRunResult = job.DryRunJson is null ? null : JobCommands.ParsePublishedDryRun(job.DryRunJson);
-        var dryRun = dryRunResult is null ? null : DryRunProjectionBuilder.Build(proposalId, dryRunResult, proposal)
+        var dryRun = dryRunResult is null ? null : DryRunProjectionBuilder.Build(proposalId, dryRunResult, proposal, ComposerVerbNames.Of)
             with
             {
                 EvidenceCurrent = completion is not null && JobCommands.IsDryRunEvidenceCurrent(database,

@@ -1710,7 +1710,7 @@ public static partial class ProposalCommands
             var manifest = ProposalRecordMapping.ToManifest(record, CommentsOf(marksDatabase, canonicalId));
             return CommandOutcome<ProposalDetailProjection>.Success(ProposalDetailProjectionBuilder.Build(
                 canonicalId.Value, manifest, envelope, RationaleLookedAt(marksDatabase, manifest),
-                RevisionLookup(repository, canonicalId)));
+                RevisionLookup(repository, canonicalId), ComposerVerbNames.Of));
         }
         catch (Exception ex) when (ex is not ProjectWritingSystemsUnavailableException)
         {
@@ -1745,7 +1745,8 @@ public static partial class ProposalCommands
         var manifest = ProposalRecordMapping.ToManifest(record with { Label = draft.Label },
             CommentsOf(marksDatabase, record.ProposalId));
         var detail = ProposalDetailProjectionBuilder.Build(record.ProposalId.Value, manifest, proposal,
-            RationaleLookedAt(marksDatabase, manifest), RevisionLookup(repository, record.ProposalId));
+            RationaleLookedAt(marksDatabase, manifest), RevisionLookup(repository, record.ProposalId),
+            ComposerVerbNames.Of);
         return CommandOutcome<ProposalDetailProjection>.Success(detail with
         {
             DraftName = draftName,
@@ -1910,7 +1911,7 @@ public static partial class ProposalCommands
         SIL.Motif.Contract.Model.Proposal envelope)
     {
         if (receipt.AlreadyApplied) return receipt;
-        var rows = SIL.Motif.Projection.EffectProjectionBuilder.Build(receipt.ActualEffects, envelope)
+        var rows = SIL.Motif.Projection.EffectProjectionBuilder.Build(receipt.ActualEffects, envelope, ComposerVerbNames.Of)
             .Where(effect => effect.Field != SIL.Motif.Model.Effects.ExpectedEffect.WarningField);
         var composers = rows.GroupBy(effect => effect.Composer ?? SIL.Motif.Contract.Model.OperationComposers.Unknown,
                 StringComparer.Ordinal)
@@ -2631,7 +2632,7 @@ public static partial class ProposalCommands
                         .ToArray();
                     projection = ApplyProjectionBuilder.Build(id, receipt, readinessProjection,
                         citations.Length == 0 ? null : citations,
-                        envelope.Operations.Select(operation => operation.Kind).ToArray(), envelope);
+                        envelope.Operations.Select(operation => operation.Kind).ToArray(), envelope, ComposerVerbNames.Of);
                 }
                 catch (Exception exception)
                 {

@@ -557,7 +557,7 @@ public static class JobCommands
                     dryRun.IntentDigest, completion.BaselineToken);
                 if (current) repository.SetAnchor(canonicalId, JsonSerializer.Serialize(dryRun.Anchor));
 
-                return CommandOutcome<DryRunProjection>.Success(DryRunProjectionBuilder.Build(id, dryRun, proposal) with
+                return CommandOutcome<DryRunProjection>.Success(DryRunProjectionBuilder.Build(id, dryRun, proposal, ComposerVerbNames.Of) with
                 {
                     Baseline = completion.BaselineToken,
                     EvidenceCurrent = current,

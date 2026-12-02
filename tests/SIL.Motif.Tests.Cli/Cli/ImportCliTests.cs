@@ -191,6 +191,28 @@ public sealed class ImportCliTests : IDisposable
     }
 
     [Fact]
+    public void AnAppliedImportReportsTheImportVerbAsItsComposer()
+    {
+        var staged = Run("import", "--project", _project, "--file", _file, "--limit", "25", "--draft", "composer-import", "--json");
+        Assert.True(staged.ExitCode == 0, staged.Error + staged.Output);
+        var id = JsonNode.Parse(staged.Output)!["proposalId"]!.GetValue<string>();
+        Assert.Equal(0, Run("proposal", "rationale", id, "--project", _project, "--text", "Imported edit.").ExitCode);
+        Assert.Equal(0, Run("label", "--project", _project, "--draft", "composer-import", "Imported").ExitCode);
+        var finalized = Run("finalize", "--project", _project, "--draft", "composer-import");
+        Assert.True(finalized.ExitCode == 0, finalized.Error + finalized.Output);
+        Assert.True(DryRunJobRunner.Run(_project, "1.0", id).Succeeded);
+
+        var applied = Run("apply", id, "--project", _project, "--force", "--json");
+
+        Assert.True(applied.ExitCode == 0, applied.Error + applied.Output);
+        var effects = JsonNode.Parse(applied.Output)!["receipt"]!["effects"]!.AsArray();
+        Assert.NotEmpty(effects);
+        Assert.All(effects, effect => Assert.Equal("import", effect!["composer"]!.GetValue<string>()));
+        var listed = JsonNode.Parse(Run("proposals", "--project", _project, "--composer", "import", "--json").Output)!;
+        Assert.Equal(id, Assert.Single(listed["proposals"]!.AsArray())!["proposalId"]!.GetValue<string>());
+    }
+
+    [Fact]
     public void AFileForANewEntryIsCheckedAndThenStagedAsOneDraftWithTheProjectUnchanged()
     {
         var (project, file) = CreatedEntryFile.Build(_pristine);
