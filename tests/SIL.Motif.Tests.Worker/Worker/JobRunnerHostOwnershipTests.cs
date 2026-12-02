@@ -290,7 +290,6 @@ public sealed class JobRunnerHostOwnershipTests
     }
 
     [Fact]
-    [Trait("Quarantine", "#888")]
     public async Task SeveralQueuedJobsLeaveAtMostOneKickedWaiterBehindAnOwner()
     {
         var root = Path.Combine(Path.GetTempPath(), "motif-wake-waiters-" + Guid.NewGuid().ToString("N"));
@@ -331,6 +330,8 @@ public sealed class JobRunnerHostOwnershipTests
 
                 owner.Dispose();
                 var waiter = Array.FindIndex(attempts, attempt => !attempt.IsCompleted);
+                // An advance before the waiter re-arms its poll timer finds none due and is lost.
+                await clocks[waiter].WaitForSecondTimerAsync();
                 clocks[waiter].Advance(TimeSpan.FromMilliseconds(50));
                 Assert.True(await attempts[waiter].WaitAsync(TimeSpan.FromSeconds(10)));
             }
