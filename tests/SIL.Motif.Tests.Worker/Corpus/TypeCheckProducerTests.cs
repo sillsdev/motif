@@ -175,7 +175,7 @@ public sealed class TypeCheckProducerTests : IDisposable
     public void AnUnsupportedGrammarWarningKeepsAMissFromProvingAnything()
     {
         var invocation = new BatchInvocationEvidence("inv", "s.fwdata", "sha", "sha", "w.txt", "sha", "r.tsv", "sha", "e.txt", "sha",
-            1000, 200000, 1, true) { GrammarWarnings = "capability: unsupported feature" };
+            1000, 200000, 1, true) { GrammarWarnings = "warning: an affix cannot be loaded as an affix rule" };
         var record = Saved("a", Revision, "2026-01-01T00:00:00Z", Miss("w")) with
         {
             Details = new AssessmentRecordDetails.Words([Miss("w")], null, null, [], invocation),

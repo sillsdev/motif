@@ -112,27 +112,4 @@ public class ParserOutputTests
         // The message must name where to add the status, or the refusal is a dead end rather than a hand-off.
         Assert.Contains(nameof(BatchTsvParser), ex.Message);
     }
-
-    [Fact]
-    public void TheRealBudgetRefusal_IsRecognisedAsAGrammarFactSoTheFallbackCanFire()
-    {
-        var refusal = ParserRefusalRecognizer.Recognize(Fixture("refusal-budget.txt"));
-
-        Assert.NotNull(refusal);
-        Assert.Equal(ParserRefusalKind.FstEnumerationBudgetExceeded, refusal!.Kind);
-
-        // The parser's own numbers survive into the diagnostic: a reviewer needs to see how far over the limit it is.
-        Assert.Contains("200500", refusal.Detail);
-        Assert.Contains("200000", refusal.Detail);
-    }
-
-    [Fact]
-    public void AMissingExecutableOrBadPath_IsNotMistakenForARefusedGrammar()
-    {
-        // Must stay distinguishable: "use the other engine" vs "your build is wrong" — conflating mislabels the cause.
-        Assert.Null(ParserRefusalRecognizer.Recognize("No such file or directory"));
-        Assert.Null(ParserRefusalRecognizer.Recognize(""));
-        Assert.Null(ParserRefusalRecognizer.Recognize("thread 'main' panicked at src/main.rs:1:1"));
-    }
-
 }

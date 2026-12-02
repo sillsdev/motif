@@ -26,12 +26,12 @@ public sealed class ProjectionRenderingTests
                     new ParseWordEvidence("test", 0, "word", 1, false, false, false,
                         System.Array.Empty<ParseAnalysis>(), System.Array.Empty<string>()), null),
             ],
-            GrammarWarnings = ["warning: dropped rule", "capability: ignored feature"],
+            GrammarWarnings = ["warning: dropped rule", "warning: ignored feature"],
         };
 
         var text = CommandTextRenderer.Render(projection);
 
-        Assert.Contains("PanGloss messages: 2\n  warning: dropped rule\n  capability: ignored feature",
+        Assert.Contains("PanGloss messages: 2\n  warning: dropped rule\n  warning: ignored feature",
             text.ReplaceLineEndings("\n"));
         var emptyCase = text[text.IndexOf("Case 0", System.StringComparison.Ordinal)..
             text.IndexOf("PanGloss messages", System.StringComparison.Ordinal)];

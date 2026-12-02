@@ -1168,7 +1168,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
         {
             Respond = _ => new PanGlossOutcome.Completed(
                 report,
-                "warning: stderr-only warning\ncapability: stderr-only capability\n", TimeSpan.Zero),
+                "warning: stderr-only warning\n", TimeSpan.Zero),
         };
 
         var outcome = GrammarCheckQuery.Query(new GrammarCheckRequest(fwDataPath), invoker, CancellationToken.None);

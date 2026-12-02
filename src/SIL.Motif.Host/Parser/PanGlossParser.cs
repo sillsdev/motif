@@ -5,9 +5,8 @@ namespace SIL.Motif.Host.Parser;
 
 /// <summary>The outcome of asking the parser to analyse a batch.</summary>
 /// <param name="Analysis">The results, when the run completed. <c>null</c> otherwise.</param>
-/// <param name="Refusal">Why the FST path declined, when the parser's exit was a recognised refusal.</param>
 /// <param name="Outcome">The invocation's own outcome, which explains every case where <paramref name="Analysis"/> is null.</param>
-public sealed record ParserRunResult(BatchAnalysis? Analysis, ParserRefusal? Refusal, PanGlossOutcome Outcome)
+public sealed record ParserRunResult(BatchAnalysis? Analysis, PanGlossOutcome Outcome)
 {
     public bool Succeeded => Analysis is not null;
 }
@@ -63,11 +62,9 @@ public sealed class PanGlossParser
                 {
                     PerWordParserWorkLimit = perWordParserWorkLimit ?? ParserWorkLimit.Default,
                 };
-                return new ParserRunResult(analysis, null, outcome);
-            case PanGlossOutcome.Refused refused when ParserRefusalRecognizer.Recognize(refused.StandardError) is { } refusal:
-                return new ParserRunResult(null, refusal, outcome);
+                return new ParserRunResult(analysis, outcome);
             default:
-                return new ParserRunResult(null, null, outcome);
+                return new ParserRunResult(null, outcome);
         }
     }
 
@@ -75,7 +72,6 @@ public sealed class PanGlossParser
     private static IReadOnlyList<string> ExtractWarnings(string stdErr) =>
         stdErr.Split('\n')
             .Select(l => l.Trim())
-            .Where(l => l.StartsWith("warning:", StringComparison.OrdinalIgnoreCase)
-                        || l.StartsWith("capability:", StringComparison.OrdinalIgnoreCase))
+            .Where(l => l.StartsWith("warning:", StringComparison.OrdinalIgnoreCase))
             .ToList();
 }

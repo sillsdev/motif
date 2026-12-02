@@ -85,16 +85,13 @@ public sealed record BatchInvocationEvidence(
     internal static string? ExtractWarnings(string stderr)
     {
         var warnings = SplitWarnings(stderr).Where(line =>
-            line.StartsWith("warning:", StringComparison.OrdinalIgnoreCase) ||
-            line.StartsWith("capability:", StringComparison.OrdinalIgnoreCase)).ToArray();
+            line.StartsWith("warning:", StringComparison.OrdinalIgnoreCase)).ToArray();
         return warnings.Length == 0 ? null : string.Join('\n', warnings);
     }
 
     /// <summary>Identifies a batch diagnostic that can prevent the grammar search from being complete.</summary>
     public static bool IsUnsupportedGrammarWarning(string warning) =>
-        warning.StartsWith("capability:", StringComparison.OrdinalIgnoreCase) ||
-        warning.Contains("cannot be loaded as an affix rule", StringComparison.OrdinalIgnoreCase) ||
-        warning.Contains("cannot be checked against the phoneme inventory", StringComparison.OrdinalIgnoreCase);
+        warning.Contains("cannot be loaded as an affix rule", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Hashes a file's bytes, independently of parser semantic identities.</summary>
     public static string DigestFile(string path)

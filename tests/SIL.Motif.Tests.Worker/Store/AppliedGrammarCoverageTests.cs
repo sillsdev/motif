@@ -39,7 +39,7 @@ public sealed class AppliedGrammarCoverageTests(PristineProjectFixture pristine)
     [Fact]
     public void RetryOnlyCapabilityWarningWithholdsNegativeCoverageOnlyForRetriedWords()
     {
-        const string warning = "capability: an affix rule was omitted on retry";
+        const string warning = "warning: an affix cannot be loaded as an affix rule on retry";
         var root = Directory.CreateTempSubdirectory("motif-retry-grammar-coverage-").FullName;
         try
         {
@@ -110,7 +110,7 @@ public sealed class AppliedGrammarCoverageTests(PristineProjectFixture pristine)
     [Fact]
     public void LimitedRetryKeepsTheMatchedApprovedReadingAndLeavesTheOtherUnmeasured()
     {
-        const string warning = "capability: an affix rule was omitted on retry";
+        const string warning = "warning: an affix cannot be loaded as an affix rule on retry";
         const string word = "approved";
         var root = Directory.CreateTempSubdirectory("motif-retry-correctness-").FullName;
         try
@@ -189,7 +189,7 @@ public sealed class AppliedGrammarCoverageTests(PristineProjectFixture pristine)
     [Fact]
     public void FirstPassCapabilityWarningLeavesAnAnalysedRowsCorrectnessUnmeasured()
     {
-        const string warning = "capability: an affix rule was omitted in the first pass";
+        const string warning = "warning: an affix cannot be loaded as an affix rule in the first pass";
         const string word = "approved";
         var root = Directory.CreateTempSubdirectory("motif-firstpass-correctness-").FullName;
         try
