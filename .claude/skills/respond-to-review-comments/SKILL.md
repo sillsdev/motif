@@ -25,8 +25,8 @@ the thread is not disputed, and no question remains. Preserve unresolved dispute
 or unverified threads. Use Motif checks from the shared policy, including Proposal atomicity, LibLCM
 authority, exact identity/normalization, Dry Run versus Assessment, CLI/JSON, Avalonia, and `net10.0`.
 
-Use `./build.ps1` and `./test.ps1` when code or tests require them; `test.ps1` has no filter/project
-switches. For Markdown, instruction, or skill-only edits, use proportional link/structure/whitespace
+Use `./build.ps1` and `./test.ps1` when code or tests require them; `test.ps1 -Project <name>[,<name>] -Filter <vstest filter>`
+runs a slice. For Markdown, instruction, or skill-only edits, use proportional link/structure/whitespace
 checks and report skipped full-suite validation. Commit, push, post replies, resolve threads, or edit
 the PR description only with explicit authority. End with fixed, reply-only, unresolved blockers,
 verification, and any commit/push result.

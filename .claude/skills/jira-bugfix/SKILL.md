@@ -30,7 +30,7 @@ For an authorized code fix:
    before claiming a fix. Add relevant negative,
    boundary, isolation, or related-path tests when the risk warrants them.
 3. Verify with `./build.ps1` and `./test.ps1` as applicable. These scripts are the repository commands;
-   `test.ps1` has no `TestFilter` or `TestProject` switches.
+   `test.ps1 -Project <name>[,<name>] -Filter <vstest filter>` runs a slice, and prints `matched N of M`.
 4. Obtain an independent review when risk, ambiguity, or cross-boundary impact justifies it. Check LibLCM
    lifecycle/authority, atomic Proposal behavior, exact identity and normalization, Dry Run versus
    Assessment, CLI/JSON contracts, Avalonia, `net10.0`, and the pre-1.0 ban on migration/back-compat

@@ -1,5 +1,7 @@
 Set-StrictMode -Version Latest
 
+Import-Module (Join-Path $PSScriptRoot 'MotifIdleClass.psm1') -Force
+
 function Get-MotifTestArtifactRequirements {
     [CmdletBinding()]
     param(
@@ -66,19 +68,28 @@ function Get-MotifTestProcessConcurrency {
   xUnit defaults to one thread per processor in every host, so three hosts at once on 20 processors would
   ask for 60. MOTIF_TEST_THREADS, a positive whole number, wins; otherwise CI gets 0, meaning xUnit's own
   default, and each developer-machine host gets its share, the
-  processors divided by how many hosts run at once, and never fewer than two.
+  processors divided by how many hosts run at once, and never fewer than two. An idle-class process (see
+  Test-MotifIdleClass) is sized from the hosts that really run, not the cap, and by memory too: one thread per
+  0.5 GiB shared across them.
 #>
 function Get-MotifTestThreadCount {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][int] $ProjectConcurrency,
-        [int] $ProcessorCount = [Environment]::ProcessorCount
+        [int] $ProcessorCount = [Environment]::ProcessorCount,
+        [long] $MemoryBytes = [GC]::GetGCMemoryInfo().TotalAvailableMemoryBytes
     )
 
     $threads = 0
     if ([int]::TryParse([string] $env:MOTIF_TEST_THREADS, [ref] $threads) -and $threads -gt 0) { return $threads }
     if ($env:CI -match '^(?i:true|1|yes)$') { return 0 }
-    return [Math]::Max(2, [int][Math]::Floor($ProcessorCount / [Math]::Max(1, $ProjectConcurrency)))
+    $hosts = [Math]::Max(1, $ProjectConcurrency)
+    $byCores = [int][Math]::Floor($ProcessorCount / $hosts)
+    if (Test-MotifIdleClass) {
+        $byMemory = [int][Math]::Floor($MemoryBytes / (0.5 * 1GB) / $hosts)
+        return [Math]::Max(2, [Math]::Min($byCores, $byMemory))
+    }
+    return [Math]::Max(2, $byCores)
 }
 
 Export-ModuleMember -Function Get-MotifTestArtifactRequirements, Get-MotifTestProcessConcurrency, Get-MotifTestThreadCount

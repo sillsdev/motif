@@ -63,11 +63,13 @@ their commit SHAs and the passed, failed and skipped counts for each project.
 
 **One machine, many worktrees: the scripts size themselves.** `build.ps1` passes `-m:N` to restore and build, with
 `N = MOTIF_BUILD_NODES` or, on a developer machine, a quarter of the processors (minimum two). CI is uncapped: no `-m`, no slot, and xUnit keeps its own thread default.
+Under the idle scheduling class (`chrt -i 0`, or `MOTIF_IDLE_CLASS=1`; `0` denies it) the caps rise toward the core count, bounded by memory: build nodes, xUnit threads per host, and unhalved shards.
 `test.ps1` gives each xUnit host `MaxParallelThreads = MOTIF_TEST_THREADS` or its share of the processors (minimum
-two). `./test.ps1 -Project <name>` (with or without `-Filter`; a comma-separated list runs several in one call, `-Filter` takes one) builds the named test project and its
+two). `./test.ps1 -Project <name>` (with or without `-Filter`; a comma-separated list runs several in one call, and `-Filter` applies to each, printing `matched N of M` per project; a run that matches nothing fails unless `-AllowEmptyFilter`) builds the named test project and its
 references through `./build.ps1 -Project <name>`; the runtime interface gate separately builds
 `tools/SampleProjects` outside that reference graph to generate disposable probe projects. It skips the
 tooling regression scripts, which a run without `-Project` still runs.
+`build.ps1` skips a gate (grammar guard, the hygiene gates, restore, compile, interface gate, Help golden) only when a hash of all its inputs and the outputs it ran against match its last pass, kept under `bin/.cache/gate-stamps` (never in CI; `-Force` or `MOTIF_GATE_STAMPS=0` runs everything; a failed gate leaves no stamp). So after one `./build.ps1 -Project A,B`, repeat filtered runs cost no gate time, and `./test.ps1 -SkipBuild` refuses when a source is newer than the test assemblies.
 A test project's `SIL.Motif.Tests.Support` reference builds the `motif` and `SIL.Motif.Worker` apphosts; a project
 that starts another apphost by path needs its own `ProjectReference` to it.
 

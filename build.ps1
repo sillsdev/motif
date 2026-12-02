@@ -41,6 +41,11 @@
 .PARAMETER NoProcessSweep
 Keep the worktree lock and process policy but skip stale-process cleanup.
 
+.PARAMETER Force
+  Run every gate, ignoring the stamps under bin/.cache/gate-stamps. Without it, a gate is skipped only when the hash of
+  all its inputs equals the hash at its last pass; a gate whose last run failed has no stamp and always runs. CI never
+  uses stamps (MOTIF_GATE_STAMPS=1 turns them on, 0 off).
+
   .NOTES
   MSBuild node count: restore and build pass -m:N. N is MOTIF_BUILD_NODES when that is a positive whole
   number; otherwise there is no cap on CI (the CI variable is true, 1 or yes) and a quarter of the
@@ -58,7 +63,8 @@ param(
     [string[]] $Project,
     [switch] $SkipHygiene,
     [switch] $FullGrammarScan,
-    [switch] $NoProcessSweep
+    [switch] $NoProcessSweep,
+    [switch] $Force
 )
 
 Set-StrictMode -Version Latest
@@ -106,10 +112,36 @@ try {
         Stop-MotifStaleProcesses -RepoRoot $repoRoot -LockHandle $processLock
     }
 
+$stepTimes = [System.Collections.Generic.List[object]]::new()
+$stepClock = $null
+$stepName = $null
 function Write-Step {
     param([string] $Text)
+    if ($null -ne $script:stepClock) { $script:stepTimes.Add([pscustomobject]@{ Name = $script:stepName; Seconds = $script:stepClock.Elapsed.TotalSeconds }) }
+    $script:stepName = $Text
+    $script:stepClock = [Diagnostics.Stopwatch]::StartNew()
     Write-Host ''
     Write-Host "==> $Text" -ForegroundColor Cyan
+}
+
+function Write-StepTimes {
+    if ($null -ne $script:stepClock) { $script:stepTimes.Add([pscustomobject]@{ Name = $script:stepName; Seconds = $script:stepClock.Elapsed.TotalSeconds }); $script:stepClock = $null }
+    Write-Host ''
+    Write-Host 'Build gate step times:'
+    foreach ($step in $script:stepTimes) { Write-Host ('  {0,7:N1} s  {1}' -f $step.Seconds, $step.Name) }
+}
+
+Import-Module (Join-Path $repoRoot 'tools/MotifGateStamp.psm1') -Force
+# One hash of the whole working tree (edits and new files included) keys every gate that reads the tree.
+$treeSnapshot = Get-MotifTreeSnapshot -RepoRoot $repoRoot
+function Get-GateKey {
+    param([string] $Name, [string[]] $Extra = @())
+    if ($null -eq $treeSnapshot) { return $null }
+    Get-MotifGateKey -Part (@($Name, $treeSnapshot.Hash, $Configuration) + $Extra)
+}
+function Write-GateSkipped {
+    param([string] $Text)
+    Write-Step "$Text -- skipped: inputs unchanged since its last pass (build.ps1 -Force runs it)"
 }
 
 if ($env:LOCAL_NUGET_REPO -and (Test-Path $env:LOCAL_NUGET_REPO)) {
@@ -119,48 +151,73 @@ elseif ($env:LOCAL_NUGET_REPO) {
     Write-Host "==> LOCAL_NUGET_REPO is set but '$env:LOCAL_NUGET_REPO' does not exist -- ignoring" -ForegroundColor Yellow
 }
 
-Write-Step 'grammar-data worktree guard'
-$grammarGuardArguments = @('-Mode', 'Worktree', '-RepositoryRoot', $repoRoot)
-if (-not $FullGrammarScan) { $grammarGuardArguments += '-Changed' }
-& pwsh -NoProfile -File (Join-Path $repoRoot 'tools/Check-GrammarData.ps1') @grammarGuardArguments
-if ($LASTEXITCODE -ne 0) {
-    Write-Host 'Grammar-data worktree guard failed.' -ForegroundColor Red
-    exit $LASTEXITCODE
+$grammarGate = Get-MotifGrammarGuardGate -RepoRoot $repoRoot -Snapshot $treeSnapshot -FullScan:$FullGrammarScan -Force:$Force
+if ($grammarGate.Skip) { Write-GateSkipped 'grammar-data worktree guard' }
+else {
+    Write-Step 'grammar-data worktree guard'
+    $grammarGuardArguments = @('-Mode', 'Worktree', '-RepositoryRoot', $repoRoot)
+    if (-not $FullGrammarScan) { $grammarGuardArguments += '-Changed' }
+    & pwsh -NoProfile -File (Join-Path $repoRoot 'tools/Check-GrammarData.ps1') @grammarGuardArguments
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host 'Grammar-data worktree guard failed.' -ForegroundColor Red
+        exit $LASTEXITCODE
+    }
+    Complete-MotifGate $grammarGate
 }
 
 if ($SkipHygiene) {
     Write-Step 'comment and design-token hygiene -- SKIPPED (-SkipHygiene)'
 }
 else {
-    Write-Step 'comment hygiene'
-    Push-Location $repoRoot
-    try { & dotnet run --file tools/CommentHygiene/comment-hygiene.cs --artifacts-path (Get-MotifToolArtifactsPath $repoRoot 'comment-hygiene') }
-    finally { Pop-Location }
-    if ($LASTEXITCODE -ne 0) {
-        Write-Host ''
-        Write-Host 'Comment hygiene failed. Run: dotnet run tools/CommentHygiene/comment-hygiene.cs -- -List' -ForegroundColor Red
-        exit 1
+    $commentGate = Start-MotifGate -RepoRoot $repoRoot -Name 'comment-hygiene' -Key (Get-GateKey 'comment-hygiene') -Force:$Force
+    if ($commentGate.Skip) { Write-GateSkipped 'comment hygiene' }
+    else {
+        Write-Step 'comment hygiene'
+        Push-Location $repoRoot
+        try { & dotnet run --file tools/CommentHygiene/comment-hygiene.cs --artifacts-path (Get-MotifToolArtifactsPath $repoRoot 'comment-hygiene') }
+        finally { Pop-Location }
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host ''
+            Write-Host 'Comment hygiene failed. Run: dotnet run tools/CommentHygiene/comment-hygiene.cs -- -List' -ForegroundColor Red
+            exit 1
+        }
+        Complete-MotifGate $commentGate
     }
 
-    Write-Step 'documentation hygiene'
-    & (Join-Path $repoRoot 'tools/DocsHygiene/Check-Docs.ps1') -Root $repoRoot
-    if ($LASTEXITCODE -ne 0) { exit 1 }
-
-    Write-Step 'design-token hygiene'
-    Push-Location $repoRoot
-    try { & dotnet run --file tools/TokenHygiene/token-hygiene.cs --artifacts-path (Get-MotifToolArtifactsPath $repoRoot 'token-hygiene') }
-    finally { Pop-Location }
-    if ($LASTEXITCODE -ne 0) {
-        Write-Host ''
-        Write-Host 'Design-token hygiene failed. Run: dotnet run --file tools/TokenHygiene/token-hygiene.cs' -ForegroundColor Red
-        exit 1
+    $docsGate = Start-MotifGate -RepoRoot $repoRoot -Name 'docs-hygiene' -Key (Get-GateKey 'docs-hygiene') -Force:$Force
+    if ($docsGate.Skip) { Write-GateSkipped 'documentation hygiene' }
+    else {
+        Write-Step 'documentation hygiene'
+        & (Join-Path $repoRoot 'tools/DocsHygiene/Check-Docs.ps1') -Root $repoRoot
+        if ($LASTEXITCODE -ne 0) { exit 1 }
+        Complete-MotifGate $docsGate
     }
 
-    Write-Step 'localization hygiene (report only)'
-    Push-Location $repoRoot
-    try { & dotnet run --file tools/LocalizationHygiene/localization-hygiene.cs --artifacts-path (Get-MotifToolArtifactsPath $repoRoot 'localization-hygiene') }
-    finally { Pop-Location }
-    $global:LASTEXITCODE = 0
+    $tokenGate = Start-MotifGate -RepoRoot $repoRoot -Name 'token-hygiene' -Key (Get-GateKey 'token-hygiene') -Force:$Force
+    if ($tokenGate.Skip) { Write-GateSkipped 'design-token hygiene' }
+    else {
+        Write-Step 'design-token hygiene'
+        Push-Location $repoRoot
+        try { & dotnet run --file tools/TokenHygiene/token-hygiene.cs --artifacts-path (Get-MotifToolArtifactsPath $repoRoot 'token-hygiene') }
+        finally { Pop-Location }
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host ''
+            Write-Host 'Design-token hygiene failed. Run: dotnet run --file tools/TokenHygiene/token-hygiene.cs' -ForegroundColor Red
+            exit 1
+        }
+        Complete-MotifGate $tokenGate
+    }
+
+    $localizationGate = Start-MotifGate -RepoRoot $repoRoot -Name 'localization-hygiene' -Key (Get-GateKey 'localization-hygiene') -Force:$Force
+    if ($localizationGate.Skip) { Write-GateSkipped 'localization hygiene (report only)' }
+    else {
+        Write-Step 'localization hygiene (report only)'
+        Push-Location $repoRoot
+        try { & dotnet run --file tools/LocalizationHygiene/localization-hygiene.cs --artifacts-path (Get-MotifToolArtifactsPath $repoRoot 'localization-hygiene') }
+        finally { Pop-Location }
+        $global:LASTEXITCODE = 0
+        Complete-MotifGate $localizationGate
+    }
 }
 
 $restoreModule = Join-Path $repoRoot 'tools/MotifRestore.psm1'
@@ -170,44 +227,56 @@ $buildNodes = Get-MotifBuildNodeLimit
 $nodeText = if ($buildNodes -gt 0) { "-m:$buildNodes" } else { 'no node cap' }
 $nodeArguments = @(if ($buildNodes -gt 0) { "-m:$buildNodes" })
 
-foreach ($buildTarget in $buildTargets) {
-    $targetName = if ($Project) { [IO.Path]::GetFileNameWithoutExtension($buildTarget) } else { 'Motif.sln' }
-    Write-Step "dotnet restore $targetName ($nodeText)"
-    $restore = Invoke-MotifRestore -Target $buildTarget -MaxNodes $buildNodes
+# Restore runs again when project, props or NuGet inputs, or any assets file it wrote, changed.
+$restoreInputsHash = if ($treeSnapshot) { Get-MotifSubsetHash -Snapshot $treeSnapshot -Pattern '(?i)(\.(csproj|props|targets)|(^|/)(nuget\.config|global\.json|packages\.lock\.json))$' } else { '' }
+$userNuGetConfig = Join-Path $profileRoot '.nuget/NuGet/NuGet.Config'
+$userNuGetHash = if (Test-Path -LiteralPath $userNuGetConfig -PathType Leaf) { (Get-FileHash -LiteralPath $userNuGetConfig).Hash } else { '' }
+$assetsFiles = if ($treeSnapshot) { @(Get-MotifAssetsFiles -Snapshot $treeSnapshot) } else { @() }
+function Invoke-StampedRestore {
+    param([string] $Target, [string] $Label, [string] $FailureText)
+    $relativeTarget = [IO.Path]::GetRelativePath($repoRoot, $Target) -replace '\\', '/'
+    $restoreKey = if ($treeSnapshot) {
+        Get-MotifGateKey -Part @('restore', $restoreInputsHash, $relativeTarget, $env:LOCAL_NUGET_REPO, $env:NUGET_PACKAGES, $userNuGetHash)
+    }
+    $restoreGate = Start-MotifGate -RepoRoot $repoRoot -Name "restore-$($relativeTarget -replace '[/\\]', '_')" -Key $restoreKey -Force:$Force
+    if ($restoreGate.Skip) { Write-GateSkipped "dotnet restore $Label"; return }
+    Write-Step "dotnet restore $Label ($nodeText)"
+    $restore = Invoke-MotifRestore -Target $Target -MaxNodes $buildNodes
     $restore.Output | ForEach-Object { Write-Host $_ }
     if ($restore.ExitCode -ne 0) {
         Write-Host ''
-        Write-Host 'Restore failed.' -ForegroundColor Red
+        Write-Host $FailureText -ForegroundColor Red
         exit 1
     }
+    Complete-MotifGate $restoreGate -State @(Get-MotifFileState -RepoRoot $repoRoot -RelativePath $assetsFiles)
+}
 
-    Write-Step "dotnet build $targetName ($Configuration, $nodeText)"
-    & dotnet build $buildTarget --configuration $Configuration --nologo --no-restore @nodeArguments
+# The compile is skipped only when the tree is unchanged and the assemblies it left are the ones it left.
+function Invoke-StampedBuild {
+    param([string] $Target, [string] $Label, [string] $FailureText)
+    $relativeTarget = [IO.Path]::GetRelativePath($repoRoot, $Target) -replace '\\', '/'
+    $buildGate = Get-MotifCompileGate -RepoRoot $repoRoot -Configuration $Configuration -Target $relativeTarget -Snapshot $treeSnapshot -Force:$Force
+    if ($buildGate.Skip) { Write-GateSkipped "dotnet build $Label"; return }
+    Write-Step "dotnet build $Label ($Configuration, $nodeText)"
+    & dotnet build $Target --configuration $Configuration --nologo --no-restore @nodeArguments
     if ($LASTEXITCODE -ne 0) {
         Write-Host ''
-        Write-Host 'Build failed.' -ForegroundColor Red
+        Write-Host $FailureText -ForegroundColor Red
         exit 1
     }
+    Complete-MotifGate $buildGate -State @(Get-MotifFileState -RepoRoot $repoRoot -RelativePath @(Get-MotifOutputAssemblies -RepoRoot $repoRoot -Configuration $Configuration))
+}
+
+foreach ($buildTarget in $buildTargets) {
+    $targetName = if ($Project) { [IO.Path]::GetFileNameWithoutExtension($buildTarget) } else { 'Motif.sln' }
+    Invoke-StampedRestore -Target $buildTarget -Label $targetName -FailureText 'Restore failed.'
+    Invoke-StampedBuild -Target $buildTarget -Label $targetName -FailureText 'Build failed.'
 }
 
 if ($Project) {
     $sampleProjectsTarget = Join-Path $repoRoot 'tools/SampleProjects/SIL.Motif.SampleProjects.csproj'
-    Write-Step "dotnet restore SIL.Motif.SampleProjects ($nodeText)"
-    $sampleProjectsRestore = Invoke-MotifRestore -Target $sampleProjectsTarget -MaxNodes $buildNodes
-    $sampleProjectsRestore.Output | ForEach-Object { Write-Host $_ }
-    if ($sampleProjectsRestore.ExitCode -ne 0) {
-        Write-Host ''
-        Write-Host 'SampleProjects restore failed.' -ForegroundColor Red
-        exit 1
-    }
-
-    Write-Step "dotnet build SIL.Motif.SampleProjects ($Configuration, $nodeText)"
-    & dotnet build $sampleProjectsTarget --configuration $Configuration --nologo --no-restore @nodeArguments
-    if ($LASTEXITCODE -ne 0) {
-        Write-Host ''
-        Write-Host 'SampleProjects build failed.' -ForegroundColor Red
-        exit 1
-    }
+    Invoke-StampedRestore -Target $sampleProjectsTarget -Label 'SIL.Motif.SampleProjects' -FailureText 'SampleProjects restore failed.'
+    Invoke-StampedBuild -Target $sampleProjectsTarget -Label 'SIL.Motif.SampleProjects' -FailureText 'SampleProjects build failed.'
 }
 
 if (-not $IsWindows) {
@@ -242,6 +311,14 @@ catch {
     Write-Host 'The window and CLI from this build need MOTIF_PANGLOSS_EXE until it is.' -ForegroundColor Yellow
 }
 
+$parserHashes = foreach ($parserFile in @($parserTarget, $env:MOTIF_PANGLOSS_EXE)) {
+    if (-not [string]::IsNullOrWhiteSpace($parserFile) -and (Test-Path -LiteralPath $parserFile -PathType Leaf)) { (Get-FileHash -LiteralPath $parserFile).Hash } else { 'absent' }
+}
+$interfaceStrict = $Configuration -eq 'Release' -or $env:CI -match '^(?i:true|1|yes)$'
+$interfaceGate = Start-MotifGate -RepoRoot $repoRoot -Name "interface-gate-$Configuration" `
+    -Key (Get-GateKey 'interface-gate' @("strict=$interfaceStrict", "parsers=$($parserHashes -join ',')", "exe=$($env:MOTIF_PANGLOSS_EXE)")) -Force:$Force
+if ($interfaceGate.Skip) { Write-GateSkipped 'PanGloss interface gate' }
+else {
 Write-Step 'PanGloss interface gate'
 $interfaceGateArguments = @{
     RepositoryRoot = $repoRoot
@@ -259,17 +336,25 @@ if ($LASTEXITCODE -ne 0) {
     Write-Host 'PanGloss interface gate failed.' -ForegroundColor Red
     exit 1
 }
-
-Write-Step 'Help golden'
-Import-Module (Join-Path $repoRoot 'tools/MotifHelpGolden.psm1') -Force
-$helpDiffers = Compare-MotifHelpGolden -RepoRoot $repoRoot -Configuration $Configuration
-if ($helpDiffers) {
-    Write-Host ''
-    Write-Host "Help golden is stale; entries that differ: $($helpDiffers -join ', ')" -ForegroundColor Red
-    Write-Host "Regenerate with: pwsh ./tools/Update-HelpGolden.ps1 -Configuration $Configuration" -ForegroundColor Red
-    exit 1
+Complete-MotifGate $interfaceGate -State @(Get-MotifFileState -RepoRoot $repoRoot -RelativePath @(Get-MotifOutputAssemblies -RepoRoot $repoRoot -Configuration $Configuration))
 }
 
+$helpGate = Start-MotifGate -RepoRoot $repoRoot -Name "help-golden-$Configuration" -Key (Get-GateKey 'help-golden') -Force:$Force
+if ($helpGate.Skip) { Write-GateSkipped 'Help golden' }
+else {
+    Write-Step 'Help golden'
+    Import-Module (Join-Path $repoRoot 'tools/MotifHelpGolden.psm1') -Force
+    $helpDiffers = Compare-MotifHelpGolden -RepoRoot $repoRoot -Configuration $Configuration
+    if ($helpDiffers) {
+        Write-Host ''
+        Write-Host "Help golden is stale; entries that differ: $($helpDiffers -join ', ')" -ForegroundColor Red
+        Write-Host "Regenerate with: pwsh ./tools/Update-HelpGolden.ps1 -Configuration $Configuration" -ForegroundColor Red
+        exit 1
+    }
+    Complete-MotifGate $helpGate -State @(Get-MotifFileState -RepoRoot $repoRoot -RelativePath @(Get-MotifOutputAssemblies -RepoRoot $repoRoot -Configuration $Configuration))
+}
+
+Write-StepTimes
 Write-Host ''
 $hygieneText = if ($SkipHygiene) { 'hygiene skipped' } else { 'comment, documentation and design-token hygiene' }
 Write-Host "Build OK: $hygieneText, restore, $targetText compiles, PanGloss interface gate and Help golden all passed." -ForegroundColor Green
