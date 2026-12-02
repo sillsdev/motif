@@ -1252,15 +1252,19 @@ public sealed class TrialReviewArgvTests
         finally { Directory.Delete(seed.Root, recursive: true); }
     }
 
-    // The gold word retires one signed Reading and gains two.
-    private static (string Project, string Proposal, string Job, string Root) SeedRetireAndGain(bool signed, string[]? waiver)
+    // The gold word retires one signed Reading (Third, or the approved Form) and gains two.
+    private static (string Project, string Proposal, string Job, string Root) SeedRetireAndGain(bool signed, string[]? waiver,
+        bool retireApprovedForm = false, bool approveForm = false)
     {
         const string word = "word";
         var first = AnalysedAs(word, Form, signed);
         ParseAnalysis Other(string form) => AnalysedAs(word, form, signed).Analyses[0];
-        return SeedTrial(_ => ([new("case-" + word, word, "analysed", first with { Analyses = [first.Analyses[0], Other(ThirdForm)] })],
-            [new("case-" + word, word, "analysed", first with { Analyses = [first.Analyses[0], Other(OtherForm), Other(FourthForm)] })]),
-            [word], declaredGate: true, expectedGoldDoubled: waiver);
+        var before = new[] { first.Analyses[0], Other(ThirdForm) };
+        var after = retireApprovedForm ? new[] { Other(ThirdForm), Other(OtherForm), Other(FourthForm) }
+            : new[] { first.Analyses[0], Other(OtherForm), Other(FourthForm) };
+        return SeedTrial(_ => ([new("case-" + word, word, "analysed", first with { Analyses = before })],
+            [new("case-" + word, word, "analysed", first with { Analyses = after })]),
+            [word], approveForm ? [Approved(Form)] : null, declaredGate: true, expectedGoldDoubled: waiver);
     }
 
     [Fact]
@@ -1293,6 +1297,32 @@ public sealed class TrialReviewArgvTests
             Assert.Equal(TrialGateState.Green, result.Gate!.State);
             Assert.Empty(result.Report.HeldWords!);
             Assert.Equal(waiver, result.Report.HeldWaivedWords);
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ARetiredNonGoldReadingIsHeldAndWaivableButARetiredGoldReadingIsALossEvenWhenWaived(bool retireApprovedForm)
+    {
+        var waiver = new[] { "word\tdeclared on purpose" };
+        var seed = SeedRetireAndGain(signed: true, waiver, retireApprovedForm, approveForm: true);
+        try
+        {
+            var read = TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job);
+            Assert.True(read.Succeeded, read.Refusal?.Message);
+            var result = Assert.IsType<AvailableTrialResult>(read.Value);
+            if (retireApprovedForm)
+            {
+                Assert.Equal(TrialGateState.Loss, result.Gate!.State);
+                Assert.Contains("word", result.Report.Losses!.Words);
+            }
+            else
+            {
+                Assert.Equal(TrialGateState.Green, result.Gate!.State);
+                Assert.Equal(waiver, result.Report.HeldWaivedWords);
+            }
         }
         finally { Directory.Delete(seed.Root, recursive: true); }
     }

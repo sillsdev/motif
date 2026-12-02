@@ -96,8 +96,9 @@ internal sealed class TrialGateEvidence
             _held.Add(item.Word);
         else if (before.Length > 0 && morePossible && CompetingParse.Gains(unapprovedBefore, mostAfter))
         {
-            // Every Reading signed: a retirement with a net gain is held; an unsigned one leaves it undecided.
-            if (novelUnsignedBefore.Length == 0 && novelUnsignedAfter.Length == 0) _held.Add(item.Word);
+            // A word that keeps a Baseline Reading and has every Reading signed is held; an unsigned one leaves it undecided.
+            var keepsOne = exactBefore.Any(old => exactAfter.Any(now => now.IdentityDigest == old.IdentityDigest));
+            if (keepsOne && novelUnsignedBefore.Length == 0 && novelUnsignedAfter.Length == 0) _held.Add(item.Word);
             else HoldIdentityUnavailable = true;
         }
     }

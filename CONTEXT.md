@@ -957,7 +957,7 @@ _Avoid_: developer commands, developer surface, agent commands
 The project's own verdict on a Trial, declared once in its configuration: **green** when no declared word was lost
 and every declared word was measured, **loss** when a new word failure or a lost confirmed reading was found, and
 **unmeasured** when a word that parsed before was stopped by a budget or timeout. A new second reading on an
-attested word is held for review and keeps the Gate from being green; so is a gold word that retires a reading and nets more, when every reading has an exact identity, and `--expect-gold-doubled` waives either. Only a reading without an exact identity leaves the hold undecided and the Gate unmeasured (`reading-hold-identity-unavailable`). `apply --autonomous` refuses without a green Gate. The Trial review
+attested word is held for review and keeps the Gate from being green; so is a gold word that retires a reading, keeps at least one Baseline reading and nets more, when every reading has an exact identity, and `--expect-gold-doubled` waives either. Only a reading without an exact identity leaves the hold undecided and the Gate unmeasured (`reading-hold-identity-unavailable`). `apply --autonomous` refuses without a green Gate. The Trial review
 report itself still gives people no verdict ([ADR 0021](docs/adr/0021-a-trial-review-report-has-three-levels-and-no-verdict.md) D16).
 _Avoid_: verdict (for people), pass/fail, quality gate, gain gate (a different, advisory check)
 

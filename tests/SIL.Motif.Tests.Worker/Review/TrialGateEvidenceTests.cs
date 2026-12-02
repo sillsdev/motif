@@ -73,9 +73,20 @@ public sealed class TrialGateEvidenceTests
     }
 
     [Fact]
-    public void AGoldWordWithNoApprovalThatRetiresAReadingAndGainsMoreIsHeldWhenEveryReadingIsExact() =>
+    public void AGoldWordWithNoApprovalThatKeepsAReadingRetiresAnotherAndGainsMoreIsHeldWhenEveryReadingIsExact() =>
         Assert.Equal(["w"], Held(Case("w", false, "reference",
-            Row(Side.Before, "a", false), Row(Side.After, "b", false), Row(Side.After, "c", false))));
+            Row(Side.Before, "a", false), Row(Side.Before, "k", false),
+            Row(Side.After, "k", false), Row(Side.After, "b", false), Row(Side.After, "c", false))));
+
+    [Fact]
+    public void AGoldWordWhoseEveryReadingIsReplacedIsNotHeldAndKeepsTheUndecidedResult()
+    {
+        var evidence = new TrialGateEvidence();
+        evidence.Add(Case("w", false, "reference", Row(Side.Before, "a", false), Row(Side.After, "b", false), Row(Side.After, "c", false)),
+            new HashSet<string> { "set" });
+        Assert.Empty(evidence.HeldWords);
+        Assert.True(evidence.HoldIdentityUnavailable);
+    }
 
     [Fact]
     public void AWordWithNoApprovalIsNeverHeld() =>
@@ -113,6 +124,16 @@ public sealed class TrialGateEvidenceTests
         var evidence = new TrialGateEvidence();
         evidence.Add(Case("w", true, Row(Side.Before, "a", true), Row(Side.Before, "b", false),
             Row(Side.After, "a", true), Row(Side.After, "c", false), Row(Side.After, "x", false, exact: false)), new HashSet<string> { "set" });
+        Assert.Empty(evidence.HeldWords);
+        Assert.True(evidence.HoldIdentityUnavailable);
+    }
+
+    [Fact]
+    public void ARetirementWithAnUnsignedReadingOnTheBeforeSideIsUndecidedAndNotHeld()
+    {
+        var evidence = new TrialGateEvidence();
+        evidence.Add(Case("w", true, Row(Side.Before, "a", true), Row(Side.Before, "x", false, exact: false),
+            Row(Side.After, "a", true), Row(Side.After, "c", false), Row(Side.After, "d", false)), new HashSet<string> { "set" });
         Assert.Empty(evidence.HeldWords);
         Assert.True(evidence.HoldIdentityUnavailable);
     }
