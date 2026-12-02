@@ -167,7 +167,7 @@ public sealed class RefusalNextStepTests
     private static readonly string[] HintedCodes =
     [
         RefusalCodes.BaselineMissing, HostRefusalCodes.BaselineUnavailable, RefusalCodes.ProjectBusy,
-        RefusalCodes.ProjectInUse, HostRefusalCodes.ProjectRegistrationFailed, RefusalCodes.ChangeProjectSaving,
+        RefusalCodes.ProjectInUse, RefusalCodes.ChangeProjectSaving,
         RefusalCodes.ProjectNotFound, RefusalCodes.JobWaitTimeout, RefusalCodes.JobWaitCancelled,
         RefusalCodes.ProposalNotFound, RefusalCodes.ProposalInvalidId, RefusalCodes.DraftRevisionConflict,
         RefusalCodes.JobDryRunIncomplete, RefusalCodes.StoreOtherVersion, RefusalCodes.ParseAlreadyRunning,

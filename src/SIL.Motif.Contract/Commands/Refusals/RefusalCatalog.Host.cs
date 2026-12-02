@@ -16,8 +16,6 @@ public static partial class RefusalCatalog
         Spec(HostRefusalCodes.CliPickPath, FailureReason.InvalidArgument),
         Spec(HostRefusalCodes.GrammarUnknownKind, FailureReason.InvalidArgument),
         Spec(HostRefusalCodes.GuideUnknownTopic, FailureReason.InvalidArgument),
-        Spec(HostRefusalCodes.ProjectRegistrationFailed, FailureReason.Refused,
-            Command("open", Caller("path"))),
         Spec(HostRefusalCodes.ProjectUnknown, FailureReason.InvalidArgument),
         Spec(HostRefusalCodes.ToolCancelled, FailureReason.Cancelled),
         Spec(HostRefusalCodes.ToolOutOfMemory, FailureReason.Refused),

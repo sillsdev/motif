@@ -49,4 +49,15 @@ public sealed class ReadToolScopeWiringTests : IDisposable
     [Fact]
     public async Task ADraftToolMayOpenTheStoreForWriting() =>
         Assert.NotEqual(true, (await Call(AgentClass.Draft)).IsError);
+
+    [Fact]
+    public void ReadingAReportResourceLeavesTheMachineStoreAlone()
+    {
+        Directory.CreateDirectory(_root);
+
+        Assert.Throws<ModelContextProtocol.McpProtocolException>(() => ReviewReportResources.Read(
+            "motif://projects/key/trial-reports/report", "1.0", _root));
+
+        Assert.Empty(Directory.GetFileSystemEntries(_root));
+    }
 }

@@ -74,6 +74,15 @@ public sealed class McpOpenProjectTests
             Assert.Equal(0, opened.StructuredContent!.Value.GetProperty("result")
                 .GetProperty("lexicalEntryCount").GetInt32());
 
+            var stillUnregistered = await client.CallToolAsync("motif_list_projects", new Dictionary<string, object?>());
+            Assert.Equal(0, stillUnregistered.StructuredContent!.Value.GetProperty("result").GetArrayLength());
+            Assert.False(File.Exists(Path.Combine(workerRoot, "motif.db")));
+
+            // A write verb registers the project; capture does so through this same recorder call.
+            var fullPath = Path.GetFullPath(fwDataPath);
+            Assert.Null(KnownProjectRecorder.TryRecord(workerRoot,
+                new ProjectLocator(fullPath, Path.GetFileNameWithoutExtension(fullPath))));
+
             var registered = await client.CallToolAsync("motif_list_projects", new Dictionary<string, object?>());
             Assert.True(registered.IsError != true, ErrorText(registered));
             Assert.Equal(1, registered.StructuredContent!.Value.GetProperty("result").GetArrayLength());
@@ -101,118 +110,6 @@ public sealed class McpOpenProjectTests
             Assert.True(started.IsError != true, ErrorText(started));
             Assert.Equal("opened-scratch-project", started.StructuredContent!.Value.GetProperty("result")
                 .GetProperty("draftName").GetString());
-            Assert.Equal(sourceHash, HashProject(fwDataPath));
-        }
-        finally
-        {
-            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
-        }
-    }
-
-    [Fact]
-    public async Task FailedMachineStoreRegistrationIsReturnedAsTypedMcpRefusal()
-    {
-        var root = Path.Combine(Path.GetTempPath(), "motif-mcp-open-registration-" + Guid.NewGuid().ToString("N"));
-        var projectRoot = Path.Combine(root, "scratch-project");
-        Directory.CreateDirectory(projectRoot);
-        Directory.CreateDirectory(root);
-
-        try
-        {
-            var fwDataPath = CreateBlankProject(projectRoot);
-            var sourceHash = HashProject(fwDataPath);
-            var workerRootParent = Path.Combine(root, "worker-root-parent");
-            File.WriteAllText(workerRootParent, "A file prevents creation of the worker root.");
-            var workerRoot = Path.Combine(workerRootParent, "worker");
-
-            await using var client = await StartClient(workerRoot);
-            var result = await client.CallToolAsync("motif_open", new Dictionary<string, object?>
-            {
-                ["path"] = fwDataPath,
-            });
-
-            Assert.True(result.IsError, ErrorText(result));
-            var refusal = result.StructuredContent!.Value;
-            Assert.False(refusal.GetProperty("ok").GetBoolean());
-            Assert.Equal("project.registration-failed", refusal.GetProperty("code").GetString());
-            Assert.Equal("Refused", refusal.GetProperty("reason").GetString());
-            var facts = refusal.GetProperty("facts");
-            Assert.Equal(Path.GetFullPath(workerRoot), facts.GetProperty("workerRoot").GetString());
-            Assert.Equal(Path.Combine(Path.GetFullPath(workerRoot), "motif.db"),
-                facts.GetProperty("machineStorePath").GetString());
-            Assert.False(string.IsNullOrWhiteSpace(facts.GetProperty("cause").GetString()));
-            var next = refusal.GetProperty("next").GetString()!;
-            Assert.Contains(Path.Combine(Path.GetFullPath(workerRoot), "motif.db"), next, StringComparison.Ordinal);
-            Assert.Contains("motif_open", next, StringComparison.Ordinal);
-            Assert.Equal(sourceHash, HashProject(fwDataPath));
-        }
-        finally
-        {
-            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
-        }
-    }
-
-    [Fact]
-    public async Task SqliteInsertFailureDuringOpenReturnsTypedMcpRegistrationRefusal()
-    {
-        var root = Path.Combine(Path.GetTempPath(), "motif-mcp-open-sqlite-" + Guid.NewGuid().ToString("N"));
-        var workerRoot = Path.Combine(root, "worker");
-        var projectRoot = Path.Combine(root, "scratch-project");
-        Directory.CreateDirectory(workerRoot);
-        Directory.CreateDirectory(projectRoot);
-
-        try
-        {
-            var fwDataPath = CreateBlankProject(projectRoot);
-            var sourceHash = HashProject(fwDataPath);
-            await using var client = await StartClient(workerRoot, Path.Combine(workerRoot, "motif.db"));
-
-            var initiallyKnown = await client.CallToolAsync("motif_list_projects", new Dictionary<string, object?>());
-            Assert.True(initiallyKnown.IsError != true, ErrorText(initiallyKnown));
-            Assert.Empty(initiallyKnown.StructuredContent!.Value.GetProperty("result").EnumerateArray());
-
-            using var machine = MachineDatabase.Open(workerRoot);
-            using var writer = machine.OpenConnection();
-            using var writeLock = writer.BeginTransaction(deferred: false);
-            try
-            {
-                using (var readableMachine = MachineDatabase.Open(workerRoot))
-                {
-                    Assert.Empty(new KnownProjectRegistry(readableMachine).List());
-                }
-
-                var result = await client.CallToolAsync("motif_open", new Dictionary<string, object?>
-                {
-                    ["path"] = fwDataPath,
-                });
-
-                Assert.True(result.IsError, ErrorText(result));
-                var refusal = result.StructuredContent!.Value;
-                Assert.False(refusal.GetProperty("ok").GetBoolean());
-                Assert.Equal("project.registration-failed", refusal.GetProperty("code").GetString());
-                Assert.Equal("Refused", refusal.GetProperty("reason").GetString());
-                var facts = refusal.GetProperty("facts");
-                Assert.Equal(Path.GetFullPath(workerRoot), facts.GetProperty("workerRoot").GetString());
-                var machineStorePath = Path.Combine(Path.GetFullPath(workerRoot), "motif.db");
-                Assert.Equal(machineStorePath, facts.GetProperty("machineStorePath").GetString());
-                var cause = facts.GetProperty("cause").GetString()!;
-                Assert.True(cause.Contains("locked", StringComparison.OrdinalIgnoreCase) ||
-                    cause.Contains("busy", StringComparison.OrdinalIgnoreCase), cause);
-                var next = refusal.GetProperty("next").GetString()!;
-                Assert.Contains(Path.GetFullPath(workerRoot), next, StringComparison.Ordinal);
-                Assert.Contains(machineStorePath, next, StringComparison.Ordinal);
-                Assert.Contains("motif_open", next, StringComparison.Ordinal);
-                Assert.Contains("writer", next, StringComparison.OrdinalIgnoreCase);
-                Assert.Equal(sourceHash, HashProject(fwDataPath));
-            }
-            finally
-            {
-                writeLock.Rollback();
-            }
-
-            var afterRelease = await client.CallToolAsync("motif_list_projects", new Dictionary<string, object?>());
-            Assert.True(afterRelease.IsError != true, ErrorText(afterRelease));
-            Assert.Empty(afterRelease.StructuredContent!.Value.GetProperty("result").EnumerateArray());
             Assert.Equal(sourceHash, HashProject(fwDataPath));
         }
         finally

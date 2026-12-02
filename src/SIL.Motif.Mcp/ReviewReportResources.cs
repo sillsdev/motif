@@ -42,8 +42,8 @@ internal static class ReviewReportResources
             throw Invalid("This profile does not expose report drill-downs.");
         var projectKey = parts[0];
         var reportId = new ReviewReportId(parts[2]);
-        using var machine = MachineDatabase.Open(managedRoot);
-        var path = new KnownProjectRegistry(machine).List().SingleOrDefault(project => project.WorkspaceKey == projectKey)?.FullFwDataPath
+        using var readOnlyStores = ReadVerbStoreAccess.BeginRead("report resource");
+        var path = KnownProjectRegistry.ListExisting(managedRoot).SingleOrDefault(project => project.WorkspaceKey == projectKey)?.FullFwDataPath
             ?? throw Invalid("The report's project is not Known.");
         var query = ParseQuery(parsed.Query);
         if (parts.Length == 3 && query.Count != 0 || parts.Length == 5 && parts[3] == "cases" && query.ContainsKey("cursor"))

@@ -27,8 +27,6 @@ public static class HostRefusalCodes
     /// <summary>An MCP tool was asked for a guide topic that does not exist.</summary>
     public const string GuideUnknownTopic = "guide.unknown-topic";
 
-    /// <summary>A disposable project copy opened but could not be registered as Known.</summary>
-    public const string ProjectRegistrationFailed = "project.registration-failed";
     /// <summary>The command named a project Motif does not know.</summary>
     public const string ProjectUnknown = "project.unknown";
 
