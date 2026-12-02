@@ -43,7 +43,7 @@ public sealed class TraceFailureProjectTests(PristineProjectFixture pristine, IT
         var captured = BaselineCaptureCommand.Capture(new(project), _root);
         Assert.True(captured.Succeeded, captured.Refusal?.Message);
         var parser = PanGlossExecutable.TryLocate()!;
-        var result = await CliInProcess.RunAsync(_root, parser, false, "trace", "--project", project, "--word", "mtu", "--json");
+        var result = await RunStepsJson(parser, project, "mtu");
         Assert.True(result.ExitCode == 0, result.Error);
         var response = ProjectionJson.Deserialize<StandaloneTraceProjection>(result.Output)!;
         Assert.True(response.Complete);
@@ -52,7 +52,7 @@ public sealed class TraceFailureProjectTests(PristineProjectFixture pristine, IT
         Assert.Equal(0, response.LexiconEntryCount);
         const string reason = "No lexical root matched 'mtu'; the traced grammar's lexicon has 0 entries.";
         Assert.Equal(reason, Assert.Single(response.NoParseReasons));
-        var text = await CliInProcess.RunAsync(_root, parser, false, "trace", "--project", project, "--word", "mtu");
+        var text = await CliInProcess.RunAsync(_root, parser, false, "explain", "--project", project, "--word", "mtu", "--show", "steps");
         Assert.True(text.ExitCode == 0, text.Error);
         Assert.Contains(reason, text.Output);
         output.WriteLine(text.Output);
@@ -79,12 +79,12 @@ public sealed class TraceFailureProjectTests(PristineProjectFixture pristine, IT
                      ("nbaya", "builds a form that differs from the word being parsed"),
                  })
         {
-            var text = await CliInProcess.RunAsync(_root, parser, false, "trace", "--project", project, "--word", word);
+            var text = await CliInProcess.RunAsync(_root, parser, false, "explain", "--project", project, "--word", word, "--show", "steps");
             output.WriteLine(word + ":\n" + text.Output + text.Error);
             Assert.True(text.ExitCode == 0, text.Error);
             Assert.Contains(expected, text.Output);
             reasons.Add(expected);
-            var json = await CliInProcess.RunAsync(_root, parser, false, "trace", "--project", project, "--word", word, "--json");
+            var json = await RunStepsJson(parser, project, word);
             Assert.True(json.ExitCode == 0, json.Error);
             var response = ProjectionJson.Deserialize<StandaloneTraceProjection>(json.Output)!;
             Assert.True(response.Complete);
@@ -100,7 +100,7 @@ public sealed class TraceFailureProjectTests(PristineProjectFixture pristine, IT
             }
         }
         Assert.Equal(3, reasons.Distinct().Count());
-        var control = await CliInProcess.RunAsync(_root, parser, false, "trace", "--project", project, "--word", "mbaya", "--json");
+        var control = await RunStepsJson(parser, project, "mbaya");
         Assert.True(control.ExitCode == 0, control.Error);
         Assert.True(ProjectionJson.Deserialize<StandaloneTraceProjection>(control.Output)!.Parsed);
         output.WriteLine("Recorded diagnostics: " + _root);
@@ -175,5 +175,13 @@ public sealed class TraceFailureProjectTests(PristineProjectFixture pristine, IT
         try { Directory.Delete(_root, recursive: true); }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
+    }
+
+    // The printed JSON stops at 8 KB, so the whole document is read back from the --out file.
+    private async Task<(int ExitCode, string Output, string Error)> RunStepsJson(string parser, string project, string word)
+    {
+        var file = Path.Combine(_root, "steps-" + word + ".json");
+        var run = await CliInProcess.RunAsync(_root, parser, false, "explain", "--project", project, "--word", word, "--show", "steps", "--json", "--out", file, "--force");
+        return (run.ExitCode, run.ExitCode == 0 ? File.ReadAllText(file) : run.Output, run.Error);
     }
 }

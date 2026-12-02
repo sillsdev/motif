@@ -2309,6 +2309,11 @@
     "description": "Reads why a program, not a person, decided about one wordform or analysis: its tier, the cited sources, the named non-human agent and the Proposal that staged it. It never shows a person's decision as source-validated.",
     "source": "Authored from the decision evidence contract."
   },
+  "explain": {
+    "title": "Explain a word or a morpheme",
+    "description": "Says why the parser did what it did for one word or one morpheme, in the Baseline or after a Proposal: where each candidate path stopped, the full trace, the forms generated, why a word did not parse as morphs you expected, which Readings a Proposal lost, every form of a root, a batch of roots, or a saved trace. JSON answers stop at 8 KB with a cursor; --out writes everything.",
+    "source": "Hand-written from command behavior."
+  },
   "finalize": {
     "title": "Finalize a Proposal",
     "description": "Finalizes a Draft as an immutable Proposal revision for a person to review. The Draft needs both a short label and a Rationale. Evidence for unchanged content on the same Baseline remains current.",
@@ -2319,19 +2324,9 @@
     "description": "Finds the composing commands that fit a goal in a linguist's words, or lists every composer that serves a Subject. Each result gives its title, when to use it, its Subjects and its intent schema; detailed adds a worked example and the Subject's page. Reads only; nothing is staged.",
     "source": "Hand-written from command behavior."
   },
-  "forms explain": {
-    "title": "Explain a morpheme's forms",
-    "description": "Asks PanGloss to generate every form of a root, alone or with the morphemes you list, and shows each surface, the allomorphs chosen and the rules that fired in order. Use it to see why a morpheme surfaces as it does, and to learn whether a cap stopped the generation.",
-    "source": "Hand-written from command behavior."
-  },
   "forms transduce": {
     "title": "Fill forms by converting",
     "description": "Fills one vernacular writing system's forms from another's with an ICU transliterator such as Tamil-Latin or a file of custom ICU rules (--converter-rules), once, and stores the result, as FieldWorks' Bulk Edit, Transduce does. It covers lexeme forms, allomorphs, phoneme codes and wordforms. Without --write it counts what it would fill, skip and fail; --write --draft stages the writes in a Draft for a person to Apply.",
-    "source": "Hand-written from command behavior."
-  },
-  "generate --batch": {
-    "title": "Generate many cells at once",
-    "description": "Runs exact synthesis for a file of entries or senses and affix cells in one PanGloss run, and writes every surface with the ids and rules that made it, or none with its cause, to an artifact file. Use it to check many words at once instead of one at a time.",
     "source": "Hand-written from command behavior."
   },
   "grammar check": {
@@ -2595,11 +2590,6 @@
     "description": "Displays the latest saved counts, Text Coverage, manual-analysis agreement, timing, and warnings. It reads stored evidence and does not start a new run.",
     "source": "Hand-written from docs/cli-api.md and command behavior."
   },
-  "parse": {
-    "title": "Explain a word's parse",
-    "description": "Shows where PanGloss's parse of one word stopped, path by path, with each grammar object named by canonical id or marked unknown. Use it to see why a word does not parse.",
-    "source": "Hand-written from command behavior."
-  },
   "parsimony": {
     "title": "Review grammar parsimony",
     "description": "Runs a registered Parsimony measure, every measure with --measure all, or a whole group with --group grammar|text|all, over the current Baseline, or compares a completed Proposal Dry Run against that Baseline. Candidate evidence uses a private copy and stores before and after Reports. Use parsimony measures to list checks and their evidence needs.",
@@ -2794,11 +2784,6 @@
     "title": "Read a Trial export",
     "description": "Finds the retained evidence file for an exact Trial job. The file contains the observed forms and Readings on both sides, the completion counts and the provenance used to measure the Trial.",
     "source": "Authored from the typed command contract."
-  },
-  "proposal why-lost": {
-    "title": "Why a word lost a Reading",
-    "description": "Compares a word's parse at the Baseline with its parse on the grammar after a Proposal and, for each lost Reading, reports the stop PanGloss recorded and the Proposal operations that overlap the earlier form it names. The overlap is not a cause; use it to find which edits to look at.",
-    "source": "Hand-written from command behavior."
   },
   "proposals": {
     "title": "List Proposals",
@@ -3103,16 +3088,6 @@
     "description": "Lists Text records from the project's current Baseline with their identity and interlinearization data. Use it to find Text ids for a Default Selection or Assessment.",
     "source": "Hand-written from docs/cli-api.md and command behavior."
   },
-  "trace": {
-    "title": "Trace a word",
-    "description": "Runs PanGloss for one word against the project's current Baseline and returns its diagnostic. Use it to inspect recorded analyses and trace events.",
-    "source": "Hand-written from command behavior."
-  },
-  "trace --load": {
-    "title": "Load a saved trace",
-    "description": "Reads a saved diagnostic without opening a project or starting PanGloss. Use it to inspect earlier trace evidence with the same reader as a live trace.",
-    "source": "Hand-written from command behavior."
-  },
   "trial": {
     "title": "Trial a Proposal",
     "description": "Measures a Proposal on a throwaway copy and records review evidence, always including declared gate word sets. Read named losses, incomplete cases and new second readings held for review before deciding what to do.",
@@ -3135,11 +3110,6 @@
     "title": "Read grammar warnings",
     "description": "Reads stored grammar findings and allomorph refusals from parsing, with filters by code or warning level. Confirmed uses of Selection words stay separate from spelling and membership matches. It returns the first 10 findings with the full counts and names the next offset; --limit, --offset, --page and --all read the rest.",
     "source": "Hand-written from docs/cli-api.md and command behavior."
-  },
-  "why-not": {
-    "title": "Why a word did not parse",
-    "description": "Asks PanGloss whether a word parses as each morph sequence you expected, and for a rejection names the first failing constraint, the morphs and the grammar object it is about. Use it to see why a word did not parse as these morphs.",
-    "source": "Hand-written from command behavior."
   },
   "withdraw": {
     "title": "Withdraw a Proposal",

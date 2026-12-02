@@ -119,7 +119,7 @@ public static class CliVerbCatalog
             new[] { "phonology-examples save --project <fwdata> --file <examples.json> [--json]" }),
         new CliVerbDescriptor("Project", "phonology-examples", "phonology-examples list",
             new[] { "phonology-examples list --project <fwdata> [--limit <1-100>] " +
-                "[--cursor <c>] [--json]" }),
+                "[--cursor <c>] [--limit <rows>] [--json]" }),
         new CliVerbDescriptor("Project", "phonology-examples", "phonology-examples show",
             new[] { "phonology-examples show --project <fwdata> <revisionId> [--limit <1-100>] " +
                 "[--cursor <c>] [--json]" }),
@@ -603,57 +603,21 @@ public static class CliVerbCatalog
             }),
 
         new CliVerbDescriptor(
-            "Trace", "trace", "trace",
-            new[] { "trace --project <fwdata> --word <word> [--proposal <id>] [--json]" }),
-        new CliVerbDescriptor(
-            "Trace", "trace", "trace --load",
-            new[] { "trace --load <file> [--json]" }),
-
-        new CliVerbDescriptor(
-            "Trace", "parse", "parse",
+            "Trace", "explain", "explain",
             new[]
             {
-                "parse <word> --project <fwdata> --trace [--at <baseline|proposal-id>] [--max-paths <1-64>] [--json]",
-                "Where PanGloss's parse of the word stopped, path by path: each candidate's earliest recorded stop, with",
-                "grammar objects named by canonical id, or by an explicit unknown where PanGloss could not bind them.",
-            }),
-        new CliVerbDescriptor(
-            "Trace", "why-not", "why-not",
-            new[]
-            {
-                "why-not <word> --project <fwdata> --expect <morphs> [--expect <morphs> ...] [--at <baseline|proposal-id>] [--json]",
-                "Whether PanGloss parses the word as each expected morph sequence, and for a rejection the first failing",
-                "constraint with the morphs and grammar object it is about. Write a candidate as kib,ak|ik,ek.",
-            }),
-        new CliVerbDescriptor(
-            "Trace", "proposal why-lost", "proposal why-lost",
-            new[]
-            {
-                "proposal why-lost <word> --project <fwdata> --proposal <id> [--max-paths <1-64>] [--json]",
-                "Which Readings of the word the grammar after the Proposal lost against the Baseline, and for each the stop",
-                "PanGloss recorded and the Proposal operations that overlap the earlier form (not a cause), or that nothing was recorded.",
-            }),
-        new CliVerbDescriptor(
-            "Trace", "generate", "generate --batch",
-            new[]
-            {
-                "generate --batch <rows.jsonl> --project <fwdata> --out <rows-out.jsonl> [--at <baseline|proposal-id>] [--timeout-ms <n>] [--max-work <n>] [--force] [--json]",
-                "Exact synthesis for many cells in one PanGloss run. Each input line is {\"id\":\"r1\",\"entry\":\"<entry guid or Motif id, or entry:msa>\"," +
-                "\"sense\":\"<sense id>\",\"cell\":[\"<affix>\",...]}: an entry or a sense, and a cell of affix names (an array of arrays is one cell each).",
-                "--out receives one row per root analysis and cell: every surface with the entry, analysis and allomorph ids and the rules that fired, or none with its cause.",
-                "Stdout is a bounded summary: counts per status and cause, the first none and error rows, and the out path. A missing surface is never read as impossible: a row a cap stopped says so.",
-            }),
-        new CliVerbDescriptor(
-            "Trace", "forms", "forms explain",
-            new[]
-            {
-                "forms explain <root> --project <fwdata> [--with <morpheme> ...] [--at <baseline|proposal-id>] [--timeout-ms <n>] [--max-work <n>] [--json|--md] OR " +
-                "motif forms explain --word <form> --project <fwdata> [--at <baseline|proposal-id>] [--timeout-ms <n>] [--max-work <n>] [--json|--md]",
-                "Every form PanGloss generates for a root, alone or with the listed morphemes: each surface, the allomorphs",
-                "chosen, and the rules that fired in order with the word before and after each. With --word, parses the word and",
-                "explains each analysis from its own morphemes. A root is an entry guid or Motif id, entry:msa, or a form in the",
-                "lexicon. Each request has a deadline of 30000 ms (--timeout-ms) and PanGloss's own work cap unless --max-work lowers it.",
-                "Says when a cap stopped the generation, so a missing form is never read as an impossible one.",
+                "explain --word <word> --project <fwdata> [--at <baseline|proposal-id>] [--max-paths <1-64>] [--show paths|steps|forms] [--out <file> [--force]] [--cursor <c>] [--json|--format md]",
+                "explain --word <word> --expect <morphs> [--expect <morphs> ...] --project <fwdata> [--at <baseline|proposal-id>] [--json]",
+                "explain --word <word> --at <proposal-id> --vs baseline --project <fwdata> [--max-paths <1-64>] [--json]",
+                "explain --morpheme <root> [--with <morpheme> ...] --project <fwdata> [--at <baseline|proposal-id>] [--timeout-ms <n>] [--max-work <n>] [--json|--format md]",
+                "explain --batch <rows.jsonl> --project <fwdata> --out <rows-out.jsonl> [--at <baseline|proposal-id>] [--timeout-ms <n>] [--max-work <n>] [--force] [--json]",
+                "explain --load <trace.json> [--json]",
+                "Why the parser did what it did for one word or one morpheme. --word alone shows where each candidate path stopped (paths),",
+                "its full trace of attempts (--show steps) or the forms generated from each analysis (--show forms); with --expect it asks why the",
+                "word did not parse as those morphs; with --at <proposal> --vs baseline it says why the Proposal lost Readings. --morpheme generates every",
+                "form for a root, alone or with --with morphemes; --batch does so for many rows into --out; --load reads a saved trace.",
+                "JSON answers stop at 8 KB with counts whole and a nextCursor for the rest; --out writes everything. A project whose parser is busy",
+                "makes the call wait its turn, then refuse parse.already-running with the call to repeat.",
             }),
 
         new CliVerbDescriptor(

@@ -13,8 +13,7 @@
   "motif_remove_operations",
   "motif_dry_run",
   "motif_trial",
-  "motif_trace",
-  "motif_why_not",
+  "motif_explain",
   "motif_finalize_proposal",
   "motif_set_rationale",
   "motif_proposals",
@@ -27,6 +26,5 @@
   "motif_find_composer",
   "motif_grammar_read",
   "motif_lexicon_find",
-  "motif_generate_batch",
   "motif_list_requests"
 ]

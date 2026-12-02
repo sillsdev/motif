@@ -361,8 +361,8 @@ public sealed class TrialReviewCommandsTests : IDisposable
         Assert.Equal(CanonicalId.FromGuid(FormGuid).ToString(), morph.FormId);
         Assert.Equal(CanonicalId.FromGuid(MsaGuid).ToString(), morph.MsaId);
         Assert.Null(morph.EntryId);
-        Assert.Equal("motif parse 'word-0' --project <fwdata> --trace --at baseline [--json]", first.TraceBaseline);
-        Assert.Equal("motif parse 'word-0' --project <fwdata> --trace --at " + _proposal.Value + " [--json]", first.TraceTrial);
+        Assert.Equal("motif explain --word 'word-0' --project <fwdata> --at baseline [--json]", first.TraceBaseline);
+        Assert.Equal("motif explain --word 'word-0' --project <fwdata> --at " + _proposal.Value + " [--json]", first.TraceTrial);
         Assert.True(first.TouchedBy is null or { Count: 0 });
         if (first.TouchedBy is null)
             Assert.Contains(report.Limitations, limitation => limitation.Code == TrialRegressionReader.OverlapNotComputedCode);

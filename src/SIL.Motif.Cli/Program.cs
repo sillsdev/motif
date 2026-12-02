@@ -182,6 +182,29 @@ try
         return RenderCommand(outcome);
     }
 
+    CommandResult RenderExplain(CommandOutcome<object> outcome, ExplainRequest request)
+    {
+        if (!outcome.Succeeded) return RenderCommand(outcome);
+        var answer = outcome.Value!;
+        if (asJson)
+            return RenderCommand(ExplainOutput.Shape(request, answer));
+        CommandResult rendered = answer switch
+        {
+            WordTraceResponse r => RenderCommand(CommandOutcome<WordTraceResponse>.Success(r)),
+            RejectionTraceResponse r => RenderCommand(CommandOutcome<RejectionTraceResponse>.Success(r)),
+            WhyNotResponse r => RenderCommand(CommandOutcome<WhyNotResponse>.Success(r)),
+            WhyLostResponse r => RenderCommand(CommandOutcome<WhyLostResponse>.Success(r)),
+            FormsExplainResponse r => RenderCommand(CommandOutcome<FormsExplainResponse>.Success(r)),
+            GenerateBatchResponse r => RenderCommand(CommandOutcome<GenerateBatchResponse>.Success(r)),
+            _ => RenderCommand(CommandOutcome<object>.Success(answer)),
+        };
+        if (request.Out is null || request.Batch is not null) return rendered;
+        var (receipt, refusal) = ExplainOutput.WriteFull(ExplainOutput.Document(answer), request.Out, request.Force);
+        if (refusal is not null) return RenderCommand(CommandOutcome<object>.Refused(refusal));
+        return rendered with { Output = rendered.Output + "Full answer: " + receipt!["path"] + " (" + receipt["bytes"] +
+            " bytes, sha256 " + receipt["sha256"] + ")" + Environment.NewLine };
+    }
+
     // Pinned by `ASuccessfulJsonVerbPrintsExactlyOneDocumentAndPickKeepsTheNamedFields`.
     var pickSpec = flags.Remove("pick", out var pickValue) ? pickValue : null;
     var positionals = CliCommandNames.NormalizeQueryWords(verb, flags, parsedPositionals);
@@ -2078,26 +2101,6 @@ try
         }
 
         case "proposal":
-            if (positionals.Count >= 1 && positionals[0] == "why-lost")
-            {
-                if (!flags.TryGetValue("project", out var whyLostProject) || positionals.Count != 2 ||
-                    !flags.TryGetValue("proposal", out var whyLostProposal) || whyLostProposal == "true" ||
-                    flags.Keys.Any(flag => flag is not ("project" or "proposal" or "max-paths" or "json" or "autonomous")))
-                    return Usage("Usage: motif " + UsageLineFor("proposal why-lost"), asJson);
-                int? whyLostMax = null;
-                if (flags.TryGetValue("max-paths", out var whyLostMaxText))
-                {
-                    if (!int.TryParse(whyLostMaxText, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var parsedWhyLostMax))
-                    {
-                        result = RenderCommand(RejectionTraceQuery.InvalidCap(whyLostMaxText));
-                        break;
-                    }
-                    whyLostMax = parsedWhyLostMax;
-                }
-                result = RunWithConsoleCancellation(token => RenderCommand(WhyLostQuery.Compare(
-                    new WhyLostRequest(whyLostProject, positionals[1], whyLostProposal, whyLostMax), token)));
-                break;
-            }
             if (positionals.Count == 1 && positionals[0] == "review" &&
                 flags.TryGetValue("project", out var proposalReviewProject))
             {
@@ -3350,60 +3353,6 @@ try
                 flags.GetValueOrDefault("proposal"))));
             break;
 
-        case "trace":
-            if (flags.TryGetValue("load", out var tracePath))
-            {
-                if (flags.ContainsKey("project") || flags.ContainsKey("word") || positionals.Count != 0 ||
-                    tracePath == "true")
-                    return Usage("Usage: motif " + UsageLineFor("trace --load"), asJson);
-                result = RenderCommand(WordTraceQuery.Load(new WordTraceLoadRequest(tracePath)));
-                break;
-            }
-            if (!flags.TryGetValue("project", out var traceProject) || !flags.TryGetValue("word", out var traceWord) ||
-                string.IsNullOrWhiteSpace(traceWord) || traceWord == "true" || positionals.Count != 0)
-                return Usage("Usage: motif " + UsageLineFor("trace") + " OR motif " + UsageLineFor("trace --load"), asJson);
-            result = RunWithConsoleCancellation(token => RenderCommand(
-                WordTraceQuery.Query(new WordTraceRequest(traceProject, traceWord, flags.GetValueOrDefault("proposal")), token)));
-            break;
-
-        case "generate" when flags.ContainsKey("batch"):
-        {
-            var genBatchAllowed = new[] { "project", "batch", "out", "at", "timeout-ms", "max-work", "force", "json" };
-            if (!flags.TryGetValue("project", out var genBatchProject) ||
-                flags.Keys.Any(flag => !genBatchAllowed.Contains(flag)) ||
-                flags["batch"] == "true" || !flags.TryGetValue("out", out var genBatchOut) || genBatchOut == "true" ||
-                flags.GetValueOrDefault("timeout-ms") is { } genBatchTimeout && !int.TryParse(genBatchTimeout, NumberStyles.None, CultureInfo.InvariantCulture, out _) ||
-                flags.GetValueOrDefault("max-work") is { } genBatchWork && !long.TryParse(genBatchWork, NumberStyles.None, CultureInfo.InvariantCulture, out _))
-                return Usage("Usage: motif " + UsageLineFor("generate --batch"), asJson);
-            var genBatchRequest = new GenerateBatchRequest(genBatchProject, flags["batch"], genBatchOut, flags.GetValueOrDefault("at"),
-                flags.TryGetValue("timeout-ms", out var genBatchTimeoutText) ? int.Parse(genBatchTimeoutText, CultureInfo.InvariantCulture) : null,
-                flags.TryGetValue("max-work", out var genBatchWorkText) ? long.Parse(genBatchWorkText, CultureInfo.InvariantCulture) : null,
-                flags.ContainsKey("force"));
-            result = RunWithConsoleCancellation(token => RenderCommand(GenerateBatchQuery.Run(genBatchRequest, token)));
-            break;
-        }
-
-        case "parse":
-        {
-            if (!flags.TryGetValue("project", out var rejectionProject) || positionals.Count != 1 ||
-                !flags.ContainsKey("trace") || flags["trace"] != "true")
-                return Usage("Usage: motif " + UsageLineFor("parse"), asJson);
-            int? rejectionMax = null;
-            if (flags.TryGetValue("max-paths", out var maxPathsText))
-            {
-                if (!int.TryParse(maxPathsText, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var parsedMax))
-                {
-                    result = RenderCommand(RejectionTraceQuery.InvalidCap(maxPathsText));
-                    break;
-                }
-                rejectionMax = parsedMax;
-            }
-            var rejectionAt = flags.GetValueOrDefault("at");
-            result = RunWithConsoleCancellation(token => RenderCommand(RejectionTraceQuery.Parse(
-                new ParseTraceRequest(rejectionProject, OutputText.Nfd(positionals[0]), rejectionAt, rejectionMax), token)));
-            break;
-        }
-
         case "forms" when positionals.FirstOrDefault() == "transduce":
         {
             if (flags.TryGetValue("print-example", out var exampleName))
@@ -3428,37 +3377,26 @@ try
             break;
         }
 
-        case "forms":
+        case "explain":
         {
-            var wordFlag = flags.GetValueOrDefault("word");
-            var allowed = new[] { "project", "with", "word", "at", "json", "md", "timeout-ms", "max-work" };
-            if (!flags.TryGetValue("project", out var formsProject) || positionals.FirstOrDefault() != "explain" ||
-                flags.Keys.Any(flag => !allowed.Contains(flag)) || flags.ContainsKey("json") && flags.ContainsKey("md") ||
-                wordFlag == "true" || flags.GetValueOrDefault("with") == "true" ||
-                positionals.Count != (wordFlag is null ? 2 : 1))
-                return Usage("Usage: motif " + UsageLineFor("forms explain"), asJson);
-            var timeoutText = flags.GetValueOrDefault("timeout-ms");
-            var workText = flags.GetValueOrDefault("max-work");
-            if (timeoutText is not null && !int.TryParse(timeoutText, NumberStyles.None, CultureInfo.InvariantCulture, out _) ||
-                workText is not null && !long.TryParse(workText, NumberStyles.None, CultureInfo.InvariantCulture, out _))
-                return Usage("Usage: motif " + UsageLineFor("forms explain"), asJson);
-            int? formsTimeout = timeoutText is null ? null : int.Parse(timeoutText, CultureInfo.InvariantCulture);
-            long? formsMaxWork = workText is null ? null : long.Parse(workText, CultureInfo.InvariantCulture);
-            var formsRequest = new FormsExplainRequest(formsProject, wordFlag is null ? OutputText.Nfd(positionals[1]) : null,
-                ReadRepeatedFlagValues(flags, "with"), wordFlag, flags.GetValueOrDefault("at"), formsTimeout, formsMaxWork);
-            result = RunWithConsoleCancellation(token => RenderCommand(FormsExplainQuery.Explain(formsRequest, token)));
-            break;
-        }
-
-        case "why-not":
-        {
-            if (!flags.TryGetValue("project", out var whyNotProject) || positionals.Count != 1 ||
-                !flags.TryGetValue("expect", out var whyNotExpect) || whyNotExpect == "true" ||
-                flags.Keys.Any(flag => flag is not ("project" or "expect" or "at" or "json" or "autonomous")))
-                return Usage("Usage: motif " + UsageLineFor("why-not"), asJson);
-            var whyNotAt = flags.GetValueOrDefault("at");
-            result = RunWithConsoleCancellation(token => RenderCommand(WhyNotQuery.Explain(
-                new WhyNotRequest(whyNotProject, OutputText.Nfd(positionals[0]), ReadRepeatedFlagValues(flags, "expect"), whyNotAt), token)));
+            var explainAllowed = new[] { "project", "word", "morpheme", "with", "expect", "batch", "load", "at", "vs", "show",
+                "max-paths", "max-work", "timeout-ms", "out", "force", "cursor", "limit", "json", "format", "autonomous" };
+            var stray = flags.Keys.FirstOrDefault(flag => !explainAllowed.Contains(flag));
+            string? Text(string name) => flags.TryGetValue(name, out var value) && value != "true" ? value : null;
+            bool Malformed(params string[] names) => names.Any(name => flags.GetValueOrDefault(name) == "true");
+            long? Number(string name) => long.TryParse(Text(name), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var n) ? n : null;
+            if (positionals.Count != 0 || stray is not null || flags.Keys.All(flag => flag is "json" or "format" or "autonomous") ||
+                Malformed("project", "word", "morpheme", "with", "expect", "batch", "load", "at", "vs", "show", "out", "cursor", "format") ||
+                new[] { "max-paths", "max-work", "timeout-ms", "limit" }.Any(name => flags.ContainsKey(name) && Number(name) is null) ||
+                flags.GetValueOrDefault("format") is { } explainFormat && (explainFormat != "md" || asJson))
+                return Usage("Usage: motif " + UsageLineFor("explain") + (stray is null ? "" : " (unknown option --" + stray + ")"), asJson);
+            var explainRequest = new ExplainRequest(Text("project"), Text("word"), Text("morpheme"),
+                ReadRepeatedFlagValues(flags, "with"), ReadRepeatedFlagValues(flags, "expect"), Text("batch"), Text("load"),
+                Text("at"), Text("vs"), Text("show"), (int?)Number("max-paths"), Number("max-work"), (int?)Number("timeout-ms"),
+                Text("out"), flags.ContainsKey("force"), Text("cursor"), (int?)Number("limit"));
+            if ((explainRequest.Cursor is not null || explainRequest.Limit is not null) && !asJson)
+                return Usage("--cursor and --limit page the JSON answer; add --json. Usage: motif " + UsageLineFor("explain"), asJson);
+            result = RunWithConsoleCancellation(token => RenderExplain(ExplainQuery.Run(explainRequest, token), explainRequest));
             break;
         }
 
@@ -4404,7 +4342,7 @@ static (Dictionary<string, string> Flags, List<string> Positionals, IReadOnlyLis
         if (token.StartsWith("--", StringComparison.Ordinal))
         {
             var name = token[2..];
-            if (name is "latest" or "wait-terminal" or "word-results" or "refresh-report" or "trace" or "md" or "apply" or "bulk" or "effects" or "no-background" or "no-base-sample" or "touched" or "no-touched" or "siblings" or "no-siblings" or "verbose" or "replace" or "skip-refused" or "current" or "tokens" or "strict" or "fold-case" or "split-hyphens" or "thorough" or "no-wait" or "with-counts" or "no-run" or "build" or "validate" or "claims")
+            if (name is "latest" or "wait-terminal" or "word-results" or "refresh-report" or "trace" or "apply" or "bulk" or "effects" or "no-background" or "no-base-sample" or "touched" or "no-touched" or "siblings" or "no-siblings" or "verbose" or "replace" or "skip-refused" or "current" or "tokens" or "strict" or "fold-case" or "split-hyphens" or "thorough" or "no-wait" or "with-counts" or "no-run" or "build" or "validate" or "claims")
             {
                 flags[name] = "true";
                 continue;
@@ -4425,7 +4363,7 @@ static (Dictionary<string, string> Flags, List<string> Positionals, IReadOnlyLis
             {
                 var value = tokens[++i];
                 // A word a caller types or pastes may be composed or decomposed; matching is decomposed (ADR 0037).
-                if (name is "word" or "with" or "expect" or "filter") value = OutputText.Nfd(value);
+                if (name is "word" or "morpheme" or "with" or "expect" or "filter") value = OutputText.Nfd(value);
                 var joins = name is "assessment" or "expect" or "job" or "with" or "twin" || (name == "corpus" && joinRepeatedCorpus);
                 flags[name] = joins && flags.TryGetValue(name, out var previous)
                     ? previous + "\n" + value

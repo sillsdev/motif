@@ -21,4 +21,4 @@ A **Tried** rule was not necessarily applied, and **Blocked** names a recorded e
 
 ![Diagnostics for a project](shot:try-word-typing/trace)
 
-To trace a word saved earlier or to run a trace from the command line, see the [trace command](cmd:trace).
+To trace a word saved earlier or to run a trace from the command line, see the [explain command](cmd:explain).

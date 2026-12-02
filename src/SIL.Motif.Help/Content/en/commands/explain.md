@@ -1,0 +1,118 @@
+# Explain a word or a morpheme
+
+`explain` answers why the parser did what it did, for one word or one morpheme, in one grammar state. Every question about a word or a morpheme goes through this verb; `--at` picks the grammar state (`baseline`, the default, or a Proposal id: its Trial copy when current, otherwise a scratch build of the Proposal on a copy of the Baseline; the output says which). Nothing is changed.
+
+```powershell
+motif explain --word mirusi --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" --json
+motif explain --word mirusi --project <fwdata> --max-paths 16 --json
+motif explain --word kibakek --expect kib,ak,ek --expect "kib,ak|ik,ek" --project <fwdata> --json
+motif explain --word mirusi --at <proposal-id> --vs baseline --project <fwdata>
+motif explain --morpheme kaon --with -an --with mag- --project <fwdata> --json
+motif explain --batch rows.jsonl --out rows-out.jsonl --project <fwdata> --json
+motif explain --load "C:\Temp\mirusi.trace.json"
+```
+
+## Which question
+
+| Give | Answer |
+|---|---|
+| `--word W` | the parse: `search`, `outputs[]`; with `--max-paths N` also `paths[]`, where each candidate path stopped |
+| `--word W --show steps` | the full trace of attempts, as Try a Word reads it |
+| `--word W --show forms` | the forms generated from each analysis of the word |
+| `--word W --expect MORPHS` (repeat) | why the word did not parse as those morphs |
+| `--word W --at P --vs baseline` | which Readings Proposal P lost, and what stopped them |
+| `--morpheme R [--with M ...]` | every form of a root, alone or with the morphemes, and the rules that fired |
+| `--batch FILE --out OUT` | the same for many rows, one row each into OUT |
+| `--load FILE` | a saved trace, read without a project or a parser |
+
+Exactly one of `--word`, `--morpheme`, `--batch` and `--load` is given. A flag that does not belong to the question asked is refused with `explain.request-invalid`, which names the flags the question takes and one working call.
+
+## A word's parse
+
+Without `--max-paths`, `--word W --json` returns the parse: `search.status`, `search.outputCount`, `search.workLimitUsedPercent` and `outputs[]`, and no path trace. With `--max-paths N` (1 to 64) it adds the trace content: each retained terminal path is `rejected`, `accepted` or `unresolved`, and a rejected path names its earliest recorded stop (stage, PanGloss's reason code, a sentence and the grammar object whose gate stopped it). An object PanGloss bound to authored data carries the canonical id of each source; one it could not bind is marked `unknown`. A path with no recorded stop says `unknown` and why; an unfinished search never shows a dead end it did not prove.
+
+## Queueing
+
+One parse runs per project at a time on the machine. When another holds the project, `explain` waits its turn. If the wait runs out, it refuses with `parse.already-running` (a non-zero exit, never an empty answer) and its `next` fact names the same call to repeat; nothing was asked of PanGloss.
+
+## Size and `--out`
+
+A JSON answer stops at 8 KB. Counts and totals are always whole; rows are trimmed and `truncated.nextCursor` names the rest, which `--cursor` reads from the same call. `--limit N` shows at most N rows of each list per page. `--out FILE` writes the whole answer there and replies with the file's path, size and sha256 (`--force` overwrites). A batch writes its own rows file with `--out` and answers with its bounded summary. `--format md` prints Markdown instead of text.
+
+## Writing an expected candidate
+
+- `,` separates positions, in surface order. `|` offers several choices at one position, and the answer says which one worked.
+- A morph is its `grammar.xml` id. `id@allomorph-id` pins an allomorph.
+- To name a morph by FieldWorks identity, write `entryGuid:msaGuid`; each side is a GUID or a Motif id. `id=entryGuid:msaGuid` gives the id and has PanGloss check the guids belong to it.
+- Candidates by id and by guid can share one call; naming a morph by guid alone needs a PanGloss that declares `interfaces.whyNot.expectGuidChoices`, and Motif refuses the call otherwise. Pinning an allomorph on a guid-only choice works only when the guid names a single morpheme; otherwise PanGloss refuses it.
+- Up to 16 candidates, 32 positions each and 16 choices per position. `--expect` repeats.
+
+## What a why-not answer holds
+
+- **Accepted, rejected or unknown, per candidate.** An accepted candidate lists the morphs of the derivation. A rejected one gives the failure `kind`, a sentence, the 0-based `position`, the morphs involved, and whether HermitCrab reported it or PanGloss inferred it. An unknown one gives the stop reason, such as `work_cap`, and what was reached.
+- **The kinds that can be answered.** The output lists the failure kinds the installed PanGloss answers, read from its `--describe`. Any other failure comes back unknown, never guessed.
+- **The grammar object and its FieldWorks target.** A rejection names the object a fix would touch: its type, its `grammar.xml` id and, when PanGloss supplies one, its FieldWorks guid. An environment failure also gives the allomorph, the environment's place in its list, its authored text such as `/[V]_` and the text around the allomorph. An allomorph's environments are any-of, so when every one failed the output names the allomorph and lists each environment with its text and guid. A co-occurrence prohibition lists every morph it names, with the entry, analysis and form guids. Guids appear when the grammar came from a FieldWorks project snapshot; the output says `no FieldWorks target yet` where PanGloss gave none, as for a hand-written grammar or a prohibition the parser cannot tell from an equal one.
+- **Best.** The first accepted candidate, otherwise the rejected one that got furthest.
+
+## What a lost-Reading answer holds
+
+- **Lost, gained and kept.** Both traces run under one parse lease, so they describe one project state. Readings are compared by the canonical ids of their morphs: entry, analysis and form.
+- **A recorded stop.** When PanGloss recorded an `allomorph_blocked` stop on some Trial path that names a form the lost Reading uses, the answer names the blocked form and the earlier form that blocked it, with the form's written text where the Trial copy holds it.
+- **Overlap, not cause.** The earlier form's id is joined to the Proposal's operations. An operation is listed when it creates the form, edits it, places a form beside it, adds a member to it, or names an object the form belongs to. That is an overlap of ids, not a recorded cause. If none does, the answer says so. The Baseline's describe is reported but only the Trial's decides whether a stop could be read.
+- **Not recorded stays not recorded.** Where PanGloss recorded no stop for a lost Reading, the answer says `not-recorded` and names no operation. Motif never infers a cause. A PanGloss whose `--describe` does not list an `allomorph_blocked` stop gets the same answer, with that reason.
+- **Which copy.** The answer names the Trial job whose copy it read, or says it built the grammar afresh and why no Trial copy was used.
+
+## Naming a morpheme
+
+- An entry guid or Motif id names the entry; if it has one analysis of the right kind (a stem for the root, an affix for `--with`) that is the one used.
+- `entryGuid:msaGuid` names one analysis exactly.
+- A form in the lexicon, such as `kaon` or `-an`, names the entry whose headword or any allomorph is that form, ignoring the affix hyphen. When it matches more than one, Motif refuses and lists them; name one as `entry:msa`.
+- `--with` repeats and keeps its order. The root and its `--with` morphemes are one context.
+
+## A word
+
+``--word <form> --show forms`` parses the word with the same parser as `motif trace`, then generates each analysis from its own morphemes: the stem is the root and the other morphemes are added in surface order. Analyses that name the same morphemes are explained once; an analysis with a guessed morph, or none with a stem, is listed under "Not explained" with the reason.
+
+## Limits
+
+Every request to PanGloss carries a deadline of 30000 ms, set with `--timeout-ms` (or `timeoutMs`), and no work cap of Motif's own, so PanGloss's generation cap applies unless `--max-work` (or `maxWork`) lowers it. Hitting either is not a refusal: the answer is `complete: false` with `stopReason` `deadline` or `work_limit`, holding whatever PanGloss had found.
+
+## What a forms answer holds
+
+- **JSON `motif.forms-explain.v1`.** `morpheme` or `word`, then `contexts`, each with its `morphemes`, its `surfaces` and its own `complete` and `stopReason`; then `complete`, `stopReason`, `grammarHash`, `panglossVersion` and `tracedAgainst`. A surface is `surface`, `seed`, `allomorphs`, `derivations`, `steps` and `traceTruncated`; a step is `stratum`, `rule`, optional `subrule`, `input` and `output`, with `+` marking a morpheme boundary. When several derivations reach one surface, `steps` is empty and `alternatives` lists each derivation; when PanGloss cannot prove the rules, `stepsUnresolved` is true and no steps are given, never a guess. Order is fixed: contexts as asked (a word's by their morpheme ids), surfaces by text then seed, steps in the order PanGloss applied them.
+- **Labels.** An affix has no shape, so its allomorph carries `label` and `labelSource`. `labelSource` is `ruleName` when PanGloss named the rule; otherwise Motif made the label up: `morpheme` (the form of the morpheme whose MSA or entry guid the allomorph carries, never a position guess), `id` (the first 8 characters of its guid) or `none` (`unnamed affix`). A step's `rule` gets the same `label` and `labelSource` when its `name` is null. An unnamed affix is valid FieldWorks data and never refuses the command.
+- **Markdown.** One section per context with a table of surface, allomorphs and rules fired, then a collapsed block per surface with every step's before and after.
+- **A refused context.** If PanGloss rejects one context of a word, the answer is `complete: false` with `stopReason` `context_rejected`, and the context is listed under `skipped` with PanGloss's reason.
+- **Incomplete means incomplete.** When PanGloss hits a cap, a deadline or a limit it returns what it had found. The answer then has `complete: false`, the `stopReason`, and in Markdown an `incomplete: <reason>` banner. A form missing from an incomplete answer is not shown to be impossible.
+
+## Input rows
+
+One JSON object per line. A blank line is skipped and still counts, so row numbers match your file.
+
+```json
+{"id":"r1","entry":"LATZ3P_3QsKF7LmA9uF1Ag","cell":["-s"]}
+{"id":"r2","sense":"7a1f0c52-0000-4000-8000-000000000043","cell":[["-s"],["-ing","-s"]]}
+{"id":"r3","entry":"LATZ3P_3QsKF7LmA9uF1Ag:LATZ3P_3QsKF7LmA9uF1Ah"}
+```
+
+- `entry` is an entry guid or Motif id, or `entry:msa` for one stem analysis. `sense` is a sense guid or Motif id. A row names at least one; a sense gives its entry and its analysis.
+- Without an analysis, every stem analysis of the entry is generated, one output row each.
+- `cell` names affix analyses the way `forms explain --with` does (`entry:msa`, an id, or a form in the lexicon), in generation order, which is not surface order. An array of names is one combination; an array of arrays is one combination each, at most 10,000. Without a `cell` the root is generated alone.
+- A row Motif cannot send, such as an unknown sense or an unresolvable affix, becomes an `error` row with its cause and never stops the batch.
+
+## Output rows
+
+Each line of the `--out` file is one row with `line` and `id`, `status` (`ok`, `none` or `error`), `cause` (null when `ok`), `target` (entry, sense and stem analysis ids), `cell`, `comboKey` and `cellIndex` when the row had a cell, `complete` and `stopReason`, and `surfaces`. Every surface lists its `allomorphs` (the root, then each affix, with entry, analysis and form ids) and its rule `steps` in application order. A surface two choices of allomorph both produce appears under each. `none` causes are `generated_empty` (every choice ran and made no surface), `cap` (a work cap or deadline stopped it first) and `no_stem_msa`.
+
+## Batch summary
+
+The summary lists the artifact path, the row and surface counts, rows per status and cause, the first five `none` rows and the first five `error` rows. `complete` is true only when no row stopped on a cap and none is an error, so a missing surface in an incomplete run is not read as impossible. `--timeout-ms` and `--max-work` apply to each input row, shared by its combinations; `--at` selects the grammar after a Proposal as in `forms explain`. Rows are streamed to the file as PanGloss writes them, so memory does not grow with the batch; the order is PanGloss's, so sort by `line` to read in input order. Every sent line gets a row: one PanGloss wrote nothing for is an `error` row with cause `no-result`, and the run is not complete. The run's wall clock is ten minutes plus `--timeout-ms` (ten seconds when omitted) for each sent line, at most 24 hours. If PanGloss is killed, times out or fails part way, the rows already written are kept, the summary carries `stopReason` (`timed_out`, `memory_limit`, `parser_killed`, `parser_failed` or `incomplete`) and `complete` is false; the run is refused only when no row was written. A batch file, project or artifact that cannot be read or written is refused as `generate-batch.io`. It needs PanGloss v0.35.6 or later.
+
+## When it refuses
+
+Each refusal has its own code and a sentence: a request it cannot send, a PanGloss that lacks the capability the question needs, a Proposal with no Trial or whose Trial details were cleared, a project with no Baseline, input PanGloss rejects, and a run that did not finish. It uses the machine parser queue, time limits and cancellation shared with the other parse questions.
+
+## Related commands
+
+- [Measure a Selection](cmd:assess) records parse results for chosen words.
+- [Read a Trial report](cmd:proposal%20trial) lists the lost words this command explains.

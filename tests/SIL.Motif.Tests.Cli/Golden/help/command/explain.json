@@ -1,0 +1,17 @@
+{
+  "kind": "command",
+  "code": "explain",
+  "slug": "explain",
+  "title": "Explain a word or a morpheme",
+  "description": "Says why the parser did what it did for one word or one morpheme, in the Baseline or after a Proposal: where each candidate path stopped, the full trace, the forms generated, why a word did not parse as morphs you expected, which Readings a Proposal lost, every form of a root, a batch of roots, or a saved trace. JSON answers stop at 8 KB with a cursor; --out writes everything.",
+  "usage": [
+    "Usage: motif explain --word \u003Cword\u003E --project \u003Cfwdata\u003E [--at \u003Cbaseline|proposal-id\u003E] [--max-paths \u003C1-64\u003E] [--show paths|steps|forms] [--out \u003Cfile\u003E [--force]] [--cursor \u003Cc\u003E] [--json|--format md]",
+    "Usage: motif explain --word \u003Cword\u003E --expect \u003Cmorphs\u003E [--expect \u003Cmorphs\u003E ...] --project \u003Cfwdata\u003E [--at \u003Cbaseline|proposal-id\u003E] [--json]",
+    "Usage: motif explain --word \u003Cword\u003E --at \u003Cproposal-id\u003E --vs baseline --project \u003Cfwdata\u003E [--max-paths \u003C1-64\u003E] [--json]",
+    "Usage: motif explain --morpheme \u003Croot\u003E [--with \u003Cmorpheme\u003E ...] --project \u003Cfwdata\u003E [--at \u003Cbaseline|proposal-id\u003E] [--timeout-ms \u003Cn\u003E] [--max-work \u003Cn\u003E] [--json|--format md]",
+    "Usage: motif explain --batch \u003Crows.jsonl\u003E --project \u003Cfwdata\u003E --out \u003Crows-out.jsonl\u003E [--at \u003Cbaseline|proposal-id\u003E] [--timeout-ms \u003Cn\u003E] [--max-work \u003Cn\u003E] [--force] [--json]",
+    "Usage: motif explain --load \u003Ctrace.json\u003E [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/explain/"
+}

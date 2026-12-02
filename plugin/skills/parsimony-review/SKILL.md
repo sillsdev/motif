@@ -38,7 +38,7 @@ the tools below (`motif_parsimony_report`, `_view`, `_dispose`) are in the parsi
 - **Defer:** use when attribution, identity, or an update capability is missing, or when a parser case
   stays incomplete after a rerun. Name the missing evidence or action and do not invent a substitute.
 
-An incomplete parser case is missing evidence, not a decision. First rerun the same words: `motif_trace` with `detail: detailed` for one word, or the CLI
+An incomplete parser case is missing evidence, not a decision. First rerun the same words: `motif_explain` with `show: steps` for one word, or the CLI
 `motif assess <project> --words <file> --time-limit-ms <ms>` (or `--parser-work-limit <work|unbounded>`) for a longer per-word
 limit, which `motif_assess` does not take; defer only if a case is still incomplete.
 

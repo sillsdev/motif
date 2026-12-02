@@ -5,7 +5,7 @@
   "title": "List phonology examples",
   "description": "Lists the current revision of each saved advisory phonology Example Set in stable order. Use the returned cursor to read another page.",
   "usage": [
-    "Usage: motif phonology-examples list --project \u003Cfwdata\u003E [--limit \u003C1-100\u003E] [--cursor \u003Cc\u003E] [--json]"
+    "Usage: motif phonology-examples list --project \u003Cfwdata\u003E [--limit \u003C1-100\u003E] [--cursor \u003Cc\u003E] [--limit \u003Crows\u003E] [--json]"
   ],
   "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/phonology-examples-list/"

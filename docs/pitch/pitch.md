@@ -364,7 +364,7 @@ Everything advanced sits behind one switch, **Diagnostics**, off by default.
 
 ### Where each part stands
 
-- **Now.** The engine (PanGloss, pinned at v0.35.x) and its speed work; Proposals and Trials; the command-line and MCP tools; corpus ingestion and corpus queries; the Guide's query blocks; `why-not` on the command line and for agents.
+- **Now.** The engine (PanGloss, pinned at v0.35.x) and its speed work; Proposals and Trials; the command-line and MCP tools; corpus ingestion and corpus queries; the Guide's query blocks; `explain --expect` on the command line and for agents.
 - **Being redone.** The window, including a **Try a Word** panel. Today it has Progress, Texts, Words, Grammar Guide and Proposals pages and a Diagnostics switch; the Guide-centred layout above is the target.
 - **Planned, not built.** **LcmCrdt**: keeping a project in FW Lite's change history as well as a `.fwdata` file (ADR 0026, still Proposed). A **Paratext 10 app**, *motif-Bible*: an interlinearizer with a small Guide panel and one proposed grammar update at a time (ADR 0025).
 
@@ -480,7 +480,7 @@ A second Tamil Proposal, applied on 30 November 2026, was tried on a copy first.
 - **Trials**: before-and-after evidence on a scratch copy ([ADR 0017](https://github.com/sillsdev/motif/blob/main/docs/adr/0017-dry-runs-and-trials-use-a-scratch-copy-and-apply-is-read-back.md), [ADR 0021](https://github.com/sillsdev/motif/blob/main/docs/adr/0021-a-trial-review-report-has-three-levels-and-no-verdict.md)).
 - **Parsimony**: duplication and broad conditions a sound rule might explain. Advisory unless a project opts in; a person's choice is recorded as a **Ruling**.
 - **Speed by Rule**: which rules cost the parser the most work.
-- **Why not**: `why-not <word> --expect <morphs>` (command line and agents) names the first constraint that blocked the expected analysis. The window cannot reach it yet. The **Why This Analysis?** fold in the Texts word panel shows the trace of the analysis a word got. The redesign moves both into a **Try a Word** panel outside Diagnostics, which keeps only a strip (full trace, parser work, copy trace).
+- **Why not**: `explain --word <word> --expect <morphs>` (command line and agents) names the first constraint that blocked the expected analysis. The window cannot reach it yet. The **Why This Analysis?** fold in the Texts word panel shows the trace of the analysis a word got. The redesign moves both into a **Try a Word** panel outside Diagnostics, which keeps only a strip (full trace, parser work, copy trace).
 - **Timing, statistics and grammar health** over a whole word list: the next page.
 
 ### Agents work through the same tools
@@ -493,7 +493,7 @@ One command catalogue sits behind the command line, the window and the MCP tools
 
 The command line has grown well past the demonstration it began as:
 
-- **Query**: `query`, `query corpus forms`, `forms explain`, `lexicon find` with filters and batches, `why-not`
+- **Query**: `query`, `query corpus forms`, `lexicon find` with filters and batches, `explain`
 - **Guide**: `guide show` and `guide edit`; `guide check` in Autonomous mode
 - **Proposals**: Draft, Dry Run, `proposal trial` and `trial delta`, review, Apply
 - **Corpora and words**: `add-corpus-bundle`, `add-corpus`, `add-document`, `corpora`, `wordform dispose`
@@ -511,7 +511,7 @@ The next release renames the Guide's verbs and MCP tools (`gdr` becomes `guide`)
 
 # Diagnostics: timing, statistics and grammar health
 
-A grammar author cannot fix what they cannot see. `why-not` explains one word that did not parse as expected; Diagnostics adds three measures across a whole word list, all from PanGloss.
+A grammar author cannot fix what they cannot see. `explain --expect` explains one word that did not parse as expected; Diagnostics adds three measures across a whole word list, all from PanGloss.
 
 ### Timing
 
@@ -958,7 +958,7 @@ Phase 2 reaches beyond SIL's own software, so it needs others:
 
 **Trial** One attempt at a Proposal on a throwaway copy of the project: its Dry Run plus one or more Assessments.
 
-**Try a Word** The FieldWorks name for a planned panel, reachable from any word and outside Diagnostics, with five sections: Analyses, Why this?, Why not..., In a Trial, In the corpus. Planned CLI: `motif try-word`, replacing `motif trace`. Today the Why This Analysis? fold shows a word's trace, and `why-not` names the first constraint blocking the morphs you expected.
+**Try a Word** The FieldWorks name for a planned panel, reachable from any word and outside Diagnostics, with five sections: Analyses, Why this?, Why not..., In a Trial, In the corpus. Today the Why This Analysis? fold shows a word's trace, and `motif explain --expect` names the first constraint blocking the morphs you expected.
 
 **XAMPLE** FieldWorks' AMPLE-based morphological parser.
 

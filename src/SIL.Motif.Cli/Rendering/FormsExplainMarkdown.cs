@@ -5,7 +5,7 @@ using SIL.Motif.Contract.Responses;
 namespace SIL.Motif.Cli.Rendering;
 
 /// <summary>
-/// The Markdown form of <c>motif forms explain</c>: one section per context with a table of surface, allomorphs and the
+/// The Markdown form of <c>motif explain --morpheme</c>: one section per context with a table of surface, allomorphs and the
 /// rules fired in order, and a collapsed block per surface with every step's before and after. It prints what the
 /// response holds and nothing more, in the response's order.
 /// </summary>

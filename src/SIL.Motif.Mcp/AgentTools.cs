@@ -179,7 +179,7 @@ internal static class AgentTools
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(WordContextQuery.Query(
                 new WordContextRequest(c.ProjectPath, a.Required("word"))),
-                _ => "To see why the parser does or does not analyze it, call motif_trace."))) { Requests = [typeof(WordContextRequest)] },
+                _ => "To see why the parser does or does not analyze it, call motif_explain."))) { Requests = [typeof(WordContextRequest)] },
 
         ..SourceTools.All,
 
@@ -538,7 +538,7 @@ internal static class AgentTools
                 c.ProjectPath, c.ProductVersion, a.Required("draft"),
                 a.IntentJson("form", "formWs", "morphType", "gloss", "analysisWs", "definition", "msa", "inflectionClasses",
                     "environments"))),
-                r => $"Draft now has {r.OperationCount} changes. Dry Run, try the new word with motif_trace, then Finalize; only a person can Apply."))) { Requests = [typeof(ComposeAuthorLexicalEntryRequest)] },
+                r => $"Draft now has {r.OperationCount} changes. Dry Run, try the new word with motif_explain, then Finalize; only a person can Apply."))) { Requests = [typeof(ComposeAuthorLexicalEntryRequest)] },
 
         new("motif_add_alternate_form",
             string.Empty,
@@ -561,7 +561,7 @@ internal static class AgentTools
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeAuthorAlternateForm(new(
                 c.ProjectPath, c.ProductVersion, a.Required("draft"),
                 a.IntentJson("entry", "form", "formWs", "morphType", "environments", "inflectionClasses", "placement"))),
-                r => $"Draft now has {r.OperationCount} changes. Dry Run, try the affected words with motif_trace, then Finalize; only a person can Apply."))) { Requests = [typeof(ComposeAuthorAlternateFormRequest)] },
+                r => $"Draft now has {r.OperationCount} changes. Dry Run, try the affected words with motif_explain, then Finalize; only a person can Apply."))) { Requests = [typeof(ComposeAuthorAlternateFormRequest)] },
 
         new("motif_add_part_of_speech",
             string.Empty,
@@ -909,92 +909,43 @@ internal static class AgentTools
                     ["ProjectKey"] = null, ["EffectiveDetail"] = null, ["EffectiveSide"] = null,
                 } },
 
-        new("motif_trace",
+        new("motif_explain",
             string.Empty,
             AgentClass.Evaluate,
-            Schema.Object([("word", Schema.String("The word to parse."), true),
-                ("proposal", Schema.String("A proposal id: parse the word with that Draft or Proposal's changes, in the copy of its latest motif_trial. Omit to parse against the current Baseline."), false),
-                ..Schema.Verbosity()]),
-            false,
-            true,
-            true,
-            true,
-            (c, a, ct) => Task.FromResult(TryWord(c.ProjectPath, a.Required("word"), a.Optional("proposal"),
-                a.Optional("detail") == "detailed", ct, c.ParserPath)))
-            { Requests = [typeof(WordTraceRequest)] },
-
-        new("motif_parse",
-            string.Empty,
-            AgentClass.Evaluate,
-            Schema.Object([("word", Schema.String("The word to explain."), true),
-                ("at", Schema.String("'baseline' (default) for the current Baseline, or a proposal id for the grammar after a Proposal (its Trial copy when current, otherwise a scratch build) of that Draft or Proposal."), false),
-                ("max_paths", Schema.Integer("Most terminal paths to show; default 16.", 1, 64), false)]),
-            false,
-            true,
-            true,
-            true,
-            (c, a, ct) => Task.FromResult(ToolOutcome.From(
-                RejectionTraceQuery.Parse(new ParseTraceRequest(c.ProjectPath, a.Required("word"), a.Optional("at"),
-                    a.OptionalInt("max_paths")), c.ParserPath, ct),
-                _ => "A path with attribution 'unknown' has no recorded stop; do not guess one. Fix the first named stop, then call motif_trace.")))
-            { Requests = [typeof(ParseTraceRequest)], FieldNames = new Dictionary<string, string?> { ["Word"] = "word", ["At"] = "at", ["TimeoutMs"] = "timeout_ms", ["MaxWork"] = "max_work", ["MaxPaths"] = "max_paths", ["ProjectPath"] = null } },
-
-        new("motif_why_not",
-            string.Empty,
-            AgentClass.Evaluate,
-            Schema.Object([("word", Schema.String("The word that did not parse as expected."), true),
-                ("expect", Schema.StringArray("One to 16 expected morph sequences. Write each as morph ids in surface order, ',' between " +
+            Schema.Object([("word", Schema.String("The word to explain. Give exactly one of word, morpheme, batch or load."), false),
+                ("morpheme", Schema.String("The root: an entry guid or Motif id, 'entryGuid:msaGuid', or a form in the lexicon."), false),
+                ("with", Schema.StringArray("Morphemes to generate with the root, in order, each named like the root. Only with morpheme."), false),
+                ("expect", Schema.StringArray("With word: one to 16 expected morph sequences, asking why the word did not parse as them. Write each as morph ids in surface order, ',' between " +
                     "positions and '|' between choices at a position, such as 'kib,ak|ik,ek'. Name an entry by FieldWorks identity as " +
                     "'entryGuid:msaGuid' (a GUID or a Motif id), check an id's identity with 'id=entryGuid:msaGuid', and pin an " +
-                    "allomorph with 'id@allomorphId'. One call reads candidates by id or by guid alone, not both."), true),
-                ("at", Schema.String("'baseline' (default) for the current Baseline, or a proposal id for the grammar after a Proposal (its Trial copy when current, otherwise a scratch build) of that Draft or Proposal."), false)]),
+                    "allomorph with 'id@allomorphId'. One call reads candidates by id or by guid alone, not both."), false),
+                ("batch", Schema.String("A JSONL file of morpheme rows to generate in one run; needs out."), false),
+                ("load", Schema.String("A saved trace file to read back."), false),
+                ("at", Schema.String("'baseline' (default) for the current Baseline, or a proposal id for the grammar after a Proposal (its Trial copy when current, otherwise a scratch build)."), false),
+                ("vs", Schema.String("'baseline', with word and a proposal id in at: why that Proposal lost Readings the Baseline had."), false),
+                ("show", Schema.String("With word: 'paths' (default) where each candidate path stopped, 'steps' the full trace of attempts, or 'forms' the forms generated from each analysis."), false),
+                ("max_paths", Schema.Integer("Most terminal paths to read; default 16 for paths, 64 for the comparison.", 1, 64), false),
+                ("max_work", Schema.Integer("Lowers PanGloss's generation work cap for each request; morpheme, batch and show=forms only.", 1, int.MaxValue), false),
+                ("timeout_ms", Schema.Integer("Deadline for each generate request in milliseconds, 1 to 240000; default 30000. Morpheme, batch and show=forms only.", 1, 240000), false),
+                ("out", Schema.String("A file for the whole answer: its JSON for a word or morpheme, one JSON row per line for a batch. The reply stops at 8 KB and carries the file's path, size and sha256."), false),
+                ("force", Schema.Boolean("Overwrite the out file when it exists."), false),
+                ("cursor", Schema.String("Opaque cursor from a previous reply's truncated.nextCursor; omit for the first page."), false),
+                ("limit", Schema.Integer("The most rows each list shows on a page; the reply still stops at 8 KB.", 1, int.MaxValue), false)]),
             false,
             true,
             true,
             true,
-            (c, a, ct) => Task.FromResult(ToolOutcome.From(
-                WhyNotQuery.Explain(new WhyNotRequest(c.ProjectPath, a.Required("word"), a.RequiredList("expect"), a.Optional("at")),
-                    c.ParserPath, ct),
-                _ => "A rejected candidate names the first failing constraint and the grammar object it is about; an unknown one says why PanGloss " +
-                    "could not tell, so do not guess a cause. Fix the first named failure, then call motif_trace.")))
-            { Requests = [typeof(WhyNotRequest)], FieldNames = new Dictionary<string, string?> { ["Word"] = "word", ["Expect"] = "expect", ["At"] = "at", ["ProjectPath"] = null } },
-
-        new("motif_forms_explain",
-            string.Empty,
-            AgentClass.Evaluate,
-            Schema.Object([("morpheme", Schema.String("The root: an entry guid or Motif id, 'entryGuid:msaGuid', or a form in the lexicon. Give this or word."), false),
-                ("with", Schema.StringArray("Morphemes to generate with the root, in order, each named like the root. Only with morpheme."), false),
-                ("word", Schema.String("A word to parse; each of its analyses is generated from its own morphemes. Give this or morpheme."), false),
-                ("at", Schema.String("'baseline' (default) for the current Baseline, or a proposal id for the grammar after a Proposal (its Trial copy when current, otherwise a scratch build) of that Draft or Proposal."), false),
-                ("timeout_ms", Schema.Integer("Deadline for each generate request in milliseconds, 1 to 240000; default 30000. Past it the result is incomplete with stopReason 'deadline'.", 1, 240000), false),
-                ("max_work", Schema.Integer("Lowers PanGloss's generation work cap for each request; omitted leaves PanGloss's own cap. Past it the result is incomplete with stopReason 'work_limit'.", 1, int.MaxValue), false)]),
-            true,
-            true,
-            false,
-            true,
-            (c, a, ct) => Task.FromResult(ToolOutcome.From(
-                FormsExplainQuery.Explain(new FormsExplainRequest(c.ProjectPath, a.Optional("morpheme"), a.List("with"),
-                    a.Optional("word"), a.Optional("at"), a.OptionalInt("timeout_ms"), a.OptionalInt("max_work")), c.ParserPath, ct),
-                _ => "complete:false means PanGloss stopped at stopReason, so a missing form is not an impossible one; " +
-                    "do not claim a form cannot occur from an incomplete result.")))
-            { Requests = [typeof(FormsExplainRequest)], FieldNames = new Dictionary<string, string?> { ["Morpheme"] = "morpheme", ["With"] = "with", ["Word"] = "word", ["At"] = "at", ["TimeoutMs"] = "timeout_ms", ["MaxWork"] = "max_work", ["ProjectPath"] = null } },
-
-        new("motif_why_lost",
-            string.Empty,
-            AgentClass.Evaluate,
-            Schema.Object([("word", Schema.String("The word that lost a Reading in the Trial."), true),
-                ("proposal", Schema.String("The proposal id whose after grammar (its Trial copy when current, otherwise a scratch build) to compare with the Baseline."), true),
-                ("max_paths", Schema.Integer("Most terminal paths to read per side; default 64.", 1, 64), false)]),
-            false,
-            true,
-            true,
-            true,
-            (c, a, ct) => Task.FromResult(ToolOutcome.From(
-                WhyLostQuery.Compare(new WhyLostRequest(c.ProjectPath, a.Required("word"), a.Required("proposal"),
-                    a.OptionalInt("max_paths")), c.ParserPath, ct),
-                _ => "A cause marked 'not-recorded' means PanGloss recorded no stop for that Reading; do not guess one. " +
-                    "A recorded cause names the form that was blocked, the form that blocked it and the Proposal operations that overlap it, which is not a cause.")))
-            { Requests = [typeof(WhyLostRequest)], FieldNames = new Dictionary<string, string?> { ["Word"] = "word", ["ProposalId"] = "proposal", ["MaxPaths"] = "max_paths", ["ProjectPath"] = null } },
+            (c, a, ct) => Task.FromResult(Explain(c, a, ct)))
+            {
+                Requests = [typeof(ExplainRequest)],
+                FieldNames = new Dictionary<string, string?>
+                {
+                    ["Word"] = "word", ["Morpheme"] = "morpheme", ["With"] = "with", ["Expect"] = "expect", ["Batch"] = "batch",
+                    ["Load"] = "load", ["At"] = "at", ["Vs"] = "vs", ["Show"] = "show", ["MaxPaths"] = "max_paths",
+                    ["MaxWork"] = "max_work", ["TimeoutMs"] = "timeout_ms", ["Out"] = "out", ["Force"] = "force",
+                    ["Cursor"] = "cursor", ["Limit"] = "limit", ["ProjectPath"] = null,
+                },
+            },
 
         new("motif_job",
             string.Empty,
@@ -1630,21 +1581,33 @@ internal static class AgentTools
         }, "Follow the guide's Trial check and ask the linguist if its evidence leaves a choice open.");
     }
 
-    // Concise skips the slow FieldWorks project copy that only the detailed trace's links and tables need.
-    private static ToolOutcome TryWord(string projectPath, string word, string? proposal, bool detailed, CancellationToken ct,
-        string? parserPath)
+    private static ToolOutcome Explain(ServerContext c, ToolArgs a, CancellationToken ct)
     {
-        var request = new WordTraceRequest(projectPath, word, proposal);
+        var load = a.Optional("load");
+        var request = new ExplainRequest(load is null ? c.ProjectPath : null, a.Optional("word"), a.Optional("morpheme"), a.List("with"),
+            a.List("expect"), a.Optional("batch"), load, a.Optional("at"), a.Optional("vs"), a.Optional("show"),
+            a.OptionalInt("max_paths"), a.OptionalInt("max_work"), a.OptionalInt("timeout_ms"), a.Optional("out"),
+            a.Flag("force"), a.Optional("cursor"), a.OptionalInt("limit"));
         // This host lives across calls, so a first word starts the resident parser (read-only).
         TryWordSessions.Enable();
-        var outcome = detailed ? WordTraceQuery.Query(request, parserPath, ct) : WordTraceQuery.QueryAnswerOnly(request, ct, parserPath);
-        if (!outcome.Succeeded) return ToolOutcome.Refused(outcome.Refusal!);
-        var summary = detailed
-            ? (JsonObject)JsonNode.Parse(ProjectionJson.Serialize(StandaloneTraceProjection.From(outcome.Value!)))!
-            : TryWordSummary.Concise(TryWordRuleNames.Named(projectPath, outcome.Value!, proposal));
-        summary["tracedAgainst"] = outcome.Value!.Subject is { } subject ? subject.TracedAgainst + ", built from " + subject.BuiltFrom : "baseline";
-        if (outcome.Value.Before is { } before) summary["before"] = JsonSerializer.SerializeToNode(before);
-        return ToolOutcome.From(CommandOutcome<JsonObject>.Success(summary));
+        var answered = ExplainQuery.Run(request, c.ParserPath, ct);
+        if (!answered.Succeeded) return ToolOutcome.Refused(answered.Refusal!);
+        var shaped = ExplainOutput.Shape(request, answered.Value!);
+        return shaped.Succeeded ? ToolOutcome.Ok(shaped.Value!, ExplainNext(answered.Value!, shaped.Value!)) : ToolOutcome.Refused(shaped.Refusal!);
+    }
+
+    private static string? ExplainNext(object answer, JsonObject shaped)
+    {
+        if (shaped["truncated"]?["nextCursor"] is not null)
+            return "The reply stopped at 8 KB with counts whole. Call motif_explain again with the same arguments and cursor=truncated.nextCursor, or add out=<file> to write everything.";
+        return answer switch
+        {
+            RejectionTraceResponse => "A path with attribution 'unknown' has no recorded stop; do not guess one. Fix the first named stop, then check the word with motif_explain show=steps.",
+            WhyNotResponse => "A rejected candidate names the first failing constraint and the grammar object it is about; an unknown one says why PanGloss could not tell, so do not guess a cause. Fix the first named failure, then explain the word again.",
+            WhyLostResponse => "A cause marked 'not-recorded' means PanGloss recorded no stop for that Reading; do not guess one. A recorded cause names the form that was blocked, the form that blocked it and the Proposal operations that overlap it, which is not a cause.",
+            FormsExplainResponse => "complete:false means PanGloss stopped at stopReason, so a missing form is not an impossible one; do not claim a form cannot occur from an incomplete result.",
+            _ => null,
+        };
     }
 
     private static string LexemeFormIntent(ToolArgs args)

@@ -122,13 +122,13 @@ public sealed class WorkerVerbParityTests : IDisposable
     {
         var rows = Write("rows.jsonl", "{\"id\":\"r1\",\"entry\":\"missing\"}\n");
         var existing = Write("existing-out.jsonl", "keep");
-        var cli = Cli("generate", "--batch", rows, "--out", existing, "--project", _project);
+        var cli = Cli("explain", "--batch", rows, "--out", existing, "--project", _project);
         Assert.NotEqual(0, cli.ExitCode);
-        SameAnswer(cli, await Mcp(_root, _project, "motif_generate_batch", new JsonObject { ["batch"] = rows, ["out"] = existing }));
+        SameAnswer(cli, await Mcp(_root, _project, "motif_explain", new JsonObject { ["batch"] = rows, ["out"] = existing }));
         Assert.Equal("keep", File.ReadAllText(existing));
         Assert.Contains("--force", cli.Error);
-        var forced = Cli("generate", "--batch", rows, "--out", existing, "--project", _project, "--force");
-        var forcedTool = await Mcp(_root, _project, "motif_generate_batch",
+        var forced = Cli("explain", "--batch", rows, "--out", existing, "--project", _project, "--force");
+        var forcedTool = await Mcp(_root, _project, "motif_explain",
             new JsonObject { ["batch"] = rows, ["out"] = existing, ["force"] = true });
         Assert.DoesNotContain("exists; nothing was written", forced.Error);
         Assert.DoesNotContain("exists; nothing was written", forcedTool.Refusal?.Message ?? "");
@@ -164,9 +164,9 @@ public sealed class WorkerVerbParityTests : IDisposable
     {
         var rows = Write("rows.jsonl", "{\"id\":\"r1\",\"entry\":\"missing\"}\n");
         var cliOut = Path.Combine(_root, "cli-out.jsonl");
-        var cli = Cli("generate", "--batch", rows, "--out", cliOut, "--project", _project, "--timeout-ms", "999999");
+        var cli = Cli("explain", "--batch", rows, "--out", cliOut, "--project", _project, "--timeout-ms", "999999");
         Assert.NotEqual(0, cli.ExitCode);
-        SameAnswer(cli, await Mcp(_root, _project, "motif_generate_batch",
+        SameAnswer(cli, await Mcp(_root, _project, "motif_explain",
             new JsonObject { ["batch"] = rows, ["out"] = cliOut, ["timeout_ms"] = 999999 }));
     }
 

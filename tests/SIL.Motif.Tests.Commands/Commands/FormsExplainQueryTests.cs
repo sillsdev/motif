@@ -147,7 +147,7 @@ public sealed class FormsExplainQueryTests
 
         var refusal = FormsExplainQuery.Run(generator, Plan(), "g", "baseline", default).Refusal!;
 
-        Assert.Equal(RefusalCodes.FormsExplainParserUnsupported, refusal.Code);
+        Assert.Equal(RefusalCodes.ExplainFormsParserUnsupported, refusal.Code);
         Assert.Contains("0.27.0", refusal.Message);
         Assert.Contains("interfaces.serveOps.generate", refusal.Message);
         Assert.Equal("0.27.0", refusal.Facts!["parserVersion"]);
@@ -160,7 +160,7 @@ public sealed class FormsExplainQueryTests
 
         var refusal = FormsExplainQuery.Run(generator, Plan(), "g", "baseline", default).Refusal!;
 
-        Assert.Equal(RefusalCodes.FormsExplainParserRefused, refusal.Code);
+        Assert.Equal(RefusalCodes.ExplainFormsParserRefused, refusal.Code);
         Assert.Equal("unknown_entry", refusal.Facts!["parserCode"]);
     }
 
@@ -169,7 +169,7 @@ public sealed class FormsExplainQueryTests
     {
         var generator = new Generator(_ => new WarmGenerateResult.Completed("{\"complete\":true}"));
 
-        Assert.Equal(RefusalCodes.FormsExplainMalformed,
+        Assert.Equal(RefusalCodes.ExplainFormsMalformed,
             FormsExplainQuery.Run(generator, Plan(), "g", "baseline", default).Refusal!.Code);
     }
 
@@ -198,7 +198,7 @@ public sealed class FormsExplainQueryTests
     {
         var refusal = FormsExplainQuery.Explain(new FormsExplainRequest("p", morpheme, [], word), "pangloss").Refusal!;
 
-        Assert.Equal(RefusalCodes.FormsExplainRequestInvalid, refusal.Code);
+        Assert.Equal(RefusalCodes.ExplainMorphemeInvalid, refusal.Code);
     }
 
     [Fact]
@@ -206,7 +206,7 @@ public sealed class FormsExplainQueryTests
     {
         var refusal = FormsExplainQuery.Explain(new FormsExplainRequest("p", null, ["-an"], "kaonan"), "pangloss").Refusal!;
 
-        Assert.Equal(RefusalCodes.FormsExplainRequestInvalid, refusal.Code);
+        Assert.Equal(RefusalCodes.ExplainMorphemeInvalid, refusal.Code);
     }
 
     [Fact]
@@ -214,7 +214,7 @@ public sealed class FormsExplainQueryTests
     {
         var refusal = FormsExplainQuery.Explain(new FormsExplainRequest("p", "kaon", [], null, "nonsense"), "pangloss").Refusal!;
 
-        Assert.Equal(RefusalCodes.FormsExplainRequestInvalid, refusal.Code);
+        Assert.Equal(RefusalCodes.ExplainMorphemeInvalid, refusal.Code);
     }
 
     [Fact]
@@ -289,6 +289,6 @@ public sealed class FormsExplainQueryTests
     {
         var refusal = FormsExplainQuery.Explain(new FormsExplainRequest("p", "ranna", [], null, null, timeout, work), "pangloss").Refusal!;
 
-        Assert.Equal(RefusalCodes.FormsExplainRequestInvalid, refusal.Code);
+        Assert.Equal(RefusalCodes.ExplainMorphemeInvalid, refusal.Code);
     }
 }

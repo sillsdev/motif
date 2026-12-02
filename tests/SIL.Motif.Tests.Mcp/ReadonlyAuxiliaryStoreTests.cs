@@ -60,7 +60,7 @@ public sealed class ReadonlyAuxiliaryStoreTests(PristineProjectFixture pristine)
     }
 
     [Fact]
-    public void BaselineReadAndAuthoredRuleNamesDoNotRecreateAMissingUseLease()
+    public void BaselineReadDoesNotRecreateAMissingUseLease()
     {
         using var project = new WalkthroughProject(pristine);
         var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project.FwDataPath));
@@ -70,9 +70,6 @@ public sealed class ReadonlyAuxiliaryStoreTests(PristineProjectFixture pristine)
             cache => new JsonObject { ["entries"] = cache.ServiceLocator.GetInstance<ILexEntryRepository>().Count }, readers);
         Assert.True(before.Succeeded, before.Refusal?.Message);
         Assert.True(before.Value!["entries"]!.GetValue<int>() > 0);
-        var trace = FailedTrace(project.FirstMsaId);
-        var named = TryWordRuleNames.Named(project.FwDataPath, trace);
-        Assert.NotNull(Assert.Single(named.Reading.Refs).CapturedFieldWorksLabel);
         var files = RemoveLeaseAndSnapshot(project.FwDataPath);
         var readProject = false;
 
@@ -81,11 +78,9 @@ public sealed class ReadonlyAuxiliaryStoreTests(PristineProjectFixture pristine)
             readProject = true;
             return new JsonObject();
         }, readers);
-        var unchangedTrace = TryWordRuleNames.Named(project.FwDataPath, trace);
 
         Assert.False(result.Succeeded);
         Assert.False(readProject);
-        Assert.Same(trace, unchangedTrace);
         AssertUnchanged(project.FwDataPath, files);
     }
 
@@ -107,17 +102,6 @@ public sealed class ReadonlyAuxiliaryStoreTests(PristineProjectFixture pristine)
             return CommandOutcome<JsonObject>.Success(new JsonObject());
         });
         Assert.True(stored.Succeeded, stored.Refusal?.Message);
-    }
-
-    private static WordTraceResponse FailedTrace(Guid rule)
-    {
-        var step = new TraceStep("Failed", null, null, null, "PartialParse", []);
-        return new WordTraceResponse("unparsed", false, true, null, 0, "mrule#1", 0,
-            new WordTraceReading("unparsed", step, [], [], [], [], [])
-            {
-                Refs = [new TraceRef("rule", "morphRule", "mrule#1")
-                    { Identity = rule.ToString("D"), IdentityQuality = "authored" }],
-            });
     }
 
     private static ServerContext Context(string projectPath, string root) => new(projectPath, "1.0",

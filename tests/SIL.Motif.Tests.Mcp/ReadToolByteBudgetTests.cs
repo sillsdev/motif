@@ -36,7 +36,6 @@ public sealed class ReadToolByteBudgetTests(ITestOutputHelper output)
     {
         ["motif_coverage"] = "needs ledger, sidecar and frequency files",
         ["motif_findings"] = "the fixture Baseline has no grammar check run",
-        ["motif_forms_explain"] = "needs one morpheme or word",
         ["motif_group"] = "needs an ending or pattern",
         ["motif_guide_show"] = "needs a Grammar Guide section id",
         ["motif_hand_analysis_check"] = "needs a hand-analysis input",
@@ -63,7 +62,6 @@ public sealed class ReadToolByteBudgetTests(ITestOutputHelper output)
         ["motif_retirement_review"] = "needs a stored Draft Proposal",
         ["motif_show_corpus"] = "needs a stored corpus",
         ["motif_source_passage"] = "needs a Source and passage reference",
-        ["motif_trace_load"] = "needs a saved trace file",
         ["motif_workset_build"] = "needs a stored hypothesis",
     };
 

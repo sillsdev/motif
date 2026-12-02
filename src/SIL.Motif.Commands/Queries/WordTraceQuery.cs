@@ -67,30 +67,6 @@ public static class WordTraceQuery
         return Query(request, PanGlossExecutable.TryLocate(), cancellationToken);
     }
 
-    /// <summary>
-    /// Traces a word for a caller that shows only the parser's answer. It skips the copy of the Baseline's FieldWorks
-    /// project that supplies writing systems, FieldWorks links and captured names, which costs seconds on a large lexicon.
-    /// </summary>
-    public static CommandOutcome<WordTraceResponse> QueryAnswerOnly(
-        WordTraceRequest request, CancellationToken cancellationToken = default, string? parserPath = null)
-    {
-        var parser = parserPath ?? PanGlossExecutable.TryLocate();
-        ResolvedWorkLimit limit;
-        try
-        {
-            limit = ProjectWorkLimit.ForProject(request.ProjectPath, request.ProposalId);
-        }
-        catch (ProjectConfigurationException exception)
-        {
-            return CommandOutcome<WordTraceResponse>.Refused(ProjectWorkLimit.InvalidConfiguration(request.ProjectPath, exception));
-        }
-        using var invoker = new PanGlossInvoker(parser);
-        if (!TryWordSessions.Enabled)
-            return Said(Query(request, new PanGlossTracer(invoker, limit.Limit), cancellationToken, hostEvidence: false), limit);
-        using var tracer = TryWordSessions.TracerFor(parser, invoker, limit.Limit);
-        return Said(Query(request, tracer, cancellationToken, hostEvidence: false), limit);
-    }
-
     /// <summary>The response with the work limit the parser ran under, so a stop at it is explained.</summary>
     private static CommandOutcome<WordTraceResponse> Said(CommandOutcome<WordTraceResponse> outcome, ResolvedWorkLimit limit) =>
         outcome.Succeeded
@@ -137,7 +113,7 @@ public static class WordTraceQuery
 
         return ProjectStoreCommand.ReadExisting(request.ProjectPath, TracedGrammar.NoBaseline<WordTraceResponse>(request.ProjectPath), (database, project) =>
         {
-            using var parseLease = ProjectParseLease.TryAcquire(database);
+            using var parseLease = ProjectParseLease.TryAcquireQueued(database, cancellationToken);
             if (parseLease is null)
                 return CommandOutcome<WordTraceResponse>.Refused(ProjectParseLease.BusyRefusal());
             var workspaceKey = ProjectWorkspaceKey.Compute(project);

@@ -1294,7 +1294,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
             ("wait_seconds", 120));
         Assert.True(trial.GetProperty("ok").GetBoolean(), trial.ToString());
 
-        var baseline = (await session.CallAsync("motif_trace", ("word", word))).GetProperty("result");
+        var baseline = (await session.CallAsync("motif_explain", ("word", word), ("show", "steps"))).GetProperty("result");
         Assert.False(baseline.GetProperty("parsed").GetBoolean(), baseline.ToString());
         Assert.Equal("baseline", baseline.GetProperty("tracedAgainst").GetString());
 
@@ -1306,39 +1306,52 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         Assert.NotNull(scratch);
         FakeParser.Behave(Path.GetDirectoryName(scratch)!, FakeParser.TraceBehavior(word, "draft-sig", "DraftRule"));
 
-        var traced = await session.CallAsync("motif_trace", ("word", word), ("proposal", proposalId));
+        var traced = await session.CallAsync("motif_explain", ("word", word), ("show", "steps"), ("at", proposalId));
         Assert.True(traced.GetProperty("ok").GetBoolean(), traced.ToString());
         Assert.True(traced.GetProperty("result").GetProperty("parsed").GetBoolean(), traced.ToString());
         Assert.Contains(proposalId, traced.GetProperty("result").GetProperty("tracedAgainst").GetString());
-        var still = (await session.CallAsync("motif_trace", ("word", word))).GetProperty("result");
+        var still = (await session.CallAsync("motif_explain", ("word", word), ("show", "steps"))).GetProperty("result");
         Assert.False(still.GetProperty("parsed").GetBoolean());
 
-        var concise = traced.GetProperty("result");
-        var detailed = (await session.CallAsync("motif_trace", ("word", word), ("proposal", proposalId),
-            ("detail", "detailed"))).GetProperty("result");
-        Assert.Contains(proposalId, detailed.GetProperty("tracedAgainst").GetString());
-        Assert.True(detailed.GetProperty("parsed").GetBoolean());
+        var detailed = traced.GetProperty("result");
         Assert.Equal(word, detailed.GetProperty("word").GetString());
-        Assert.True(detailed.TryGetProperty("nodes", out _), "detailed retains bounded diagnostic nodes");
+        Assert.True(detailed.TryGetProperty("nodes", out _), "the steps answer retains bounded diagnostic nodes");
         Assert.False(detailed.TryGetProperty("diagnosticJson", out _));
-        Assert.False(concise.TryGetProperty("nodes", out _));
 
-        var unknown = await session.Client.CallToolAsync("motif_trace", new Dictionary<string, object?>
+        var unknown = await session.Client.CallToolAsync("motif_explain", new Dictionary<string, object?>
         {
-            ["project"] = project.FwDataPath, ["word"] = word, ["proposal"] = "AAAAAAAAAAAAAAAAAAAAAA",
+            ["project"] = project.FwDataPath, ["word"] = word, ["show"] = "steps", ["at"] = "AAAAAAAAAAAAAAAAAAAAAA",
         });
         Assert.True(unknown.IsError);
         var text = ((TextContentBlock)unknown.Content[0]).Text;
         Assert.Contains("proposal.not-found", text);
 
-        var malformed = await session.Client.CallToolAsync("motif_trace", new Dictionary<string, object?>
+        var malformed = await session.Client.CallToolAsync("motif_explain", new Dictionary<string, object?>
         {
-            ["project"] = project.FwDataPath, ["word"] = word, ["proposal"] = "proposal/does-not-exist",
+            ["project"] = project.FwDataPath, ["word"] = word, ["show"] = "steps", ["at"] = "proposal/does-not-exist",
         });
         Assert.True(malformed.IsError);
         var malformedText = ((TextContentBlock)malformed.Content[0]).Text;
         Assert.Contains("proposal.invalid-id", malformedText);
         Assert.Contains("is not a Proposal id", malformedText);
+    }
+
+    [Fact]
+    public async Task ExplainLoadReadsASavedTraceEvenThoughTheSessionHasAProject()
+    {
+        using var project = new WalkthroughProject(pristine);
+        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
+        var saved = Path.Combine(project.ManagedRoot, "saved-trace.json");
+        File.WriteAllText(saved, """
+            {"schema":"pangloss.trace-details","schemaVersion":7,"word":"word",
+             "search":{"completed":true,"capped":false,"timedOut":false,"invalidShape":false,"elapsedNs":2},
+             "result":{"signature":"","guessed":false,"analyses":[]},"categories":{},
+             "trace":{"type":"WordAnalysis","children":[{"type":"Failed","failureReason":"PartialParse","children":[]}]}}
+            """);
+
+        var loaded = (await session.CallAsync("motif_explain", ("load", saved))).GetProperty("result");
+
+        Assert.Equal("word", loaded.GetProperty("word").GetString());
     }
 
     [Fact]

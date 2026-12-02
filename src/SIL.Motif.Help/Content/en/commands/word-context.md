@@ -18,4 +18,4 @@ Before a Baseline exists, membership is unknown and no analysis context is suppl
 
 - [Capture a Baseline](cmd:baseline%20capture) records the saved project state.
 - [Inspect approved analyses](cmd:analyses) reads the approved-analysis aggregate.
-- [Trace a word](cmd:trace) records the parser's search.
+- [Explain a word](cmd:explain) records the parser's search.

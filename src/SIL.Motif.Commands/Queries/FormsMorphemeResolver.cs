@@ -145,14 +145,14 @@ internal static class FormsMorphemeResolver
         $"{entry.Guid:D}:{msa.Guid:D} ({msa.ClassName})";
 
     internal static MorphemeLookup Unresolved(string spec, string message) =>
-        new(null, new Refusal(RefusalCodes.FormsExplainMorphemeUnresolved, FailureReason.NotFound, message,
+        new(null, new Refusal(RefusalCodes.ExplainMorphemeUnresolved, FailureReason.NotFound, message,
             new Dictionary<string, string> { ["morpheme"] = spec }));
 
     internal static MorphemeLookup Ambiguous(string spec, IReadOnlyList<string> options, int total)
     {
         var shown = options.Take(MaxListed).ToArray();
         var more = total > shown.Length ? $" and {(total - shown.Length).ToString(CultureInfo.InvariantCulture)} more" : string.Empty;
-        return new MorphemeLookup(null, new Refusal(RefusalCodes.FormsExplainMorphemeAmbiguous, FailureReason.InvalidArgument,
+        return new MorphemeLookup(null, new Refusal(RefusalCodes.ExplainMorphemeAmbiguous, FailureReason.InvalidArgument,
             $"'{spec}' matches {total.ToString(CultureInfo.InvariantCulture)} analyses: {string.Join("; ", shown)}{more}. " +
             "Name one as entry:msa.", new Dictionary<string, string> { ["morpheme"] = spec }));
     }

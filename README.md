@@ -10,7 +10,7 @@ The **Corpus** is the body of text Motif searches for evidence. It is separate f
 
 A change starts as a **Proposal**. You or an assistant draft it, and a **Trial** runs the changed grammar on a scratch copy of your project. The Trial report shows which words gained or lost a parse, with examples, and a few words you should check by hand. Nothing in the FieldWorks project changes during a Trial.
 
-**Apply** writes a Proposal into your FieldWorks project, and you choose when. To see why a word got its analysis, open Why This Analysis? in the word panel (Diagnostics). To ask why it did not parse as the morphs you expected, run `motif why-not` (command line and agents).
+**Apply** writes a Proposal into your FieldWorks project, and you choose when. To see why a word got its analysis, open Why This Analysis? in the word panel (Diagnostics). To ask why it did not parse as the morphs you expected, run `motif explain --word <word> --expect <morphs>` (command line and agents).
 
 ## Get started
 
@@ -43,7 +43,7 @@ motif query corpus forms --corpus words.tsv forms where 'form ~ ".*ing$"' --grou
 ```
 
 ```text
-motif why-not kibakek --project Testlang.fwdata --expect kib,ak,ek
+motif explain --word kibakek --project Testlang.fwdata --expect kib,ak,ek
   candidate kib,ak,ek: rejected at position 1
   kind: environment, object: allomorph ak (grammar.xml id a12)
 ```
@@ -54,7 +54,7 @@ The CLI, the window and the MCP tools are one command catalog ([ADR 0018](docs/a
 
 | Stage | What |
 | --- | --- |
-| Now | The command line and MCP tools, the plugin, corpus queries and Guide query blocks, Trials with `trial --siblings`, `motif why-not`, store backup and upgrade, and the window with its five main pages. |
+| Now | The command line and MCP tools, the plugin, corpus queries and Guide query blocks, Trials with `trial --siblings`, `motif explain`, store backup and upgrade, and the window with its five main pages. |
 | Being redone | The window, so the Grammar Guide is its centre and the advanced tools sit under Diagnostics ([ADR 0001](docs/adr/0001-people-work-through-five-things-diagnostics-are-behind-a-switch.md)). |
 | Planned | LcmCrdt storage and a Paratext 10 app ([ADR 0026](docs/adr/0026-a-project-home-is-fwdata-or-a-harmony-log-everything-else-is-built.md), [ADR 0025](docs/adr/0025-motif-bible-is-an-expanded-interlinearizer-on-fw-lite.md)). Neither is built. |
 

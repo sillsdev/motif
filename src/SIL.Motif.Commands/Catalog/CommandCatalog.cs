@@ -330,15 +330,9 @@ public static class CommandCatalog
         new CommandDescriptor("word-context", typeof(WordContextRequest), typeof(WordContextResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("lexical-entry", typeof(LexicalEntryRequest), typeof(LexicalEntryResponse), CommandSurface.Released, AgentClass.Read),
 
-        // WordTraceQuery: one word's trace, live or from a saved file, as Try a Word reads it
-        new CommandDescriptor("trace", typeof(WordTraceRequest), typeof(WordTraceResponse), CommandSurface.Released, AgentClass.Evaluate),
-        new CommandDescriptor("trace --load", typeof(WordTraceLoadRequest), typeof(WordTraceResponse), CommandSurface.Released, AgentClass.Read),
-        new CommandDescriptor("parse", typeof(ParseTraceRequest), typeof(RejectionTraceResponse), CommandSurface.Released, AgentClass.Evaluate),
-        new CommandDescriptor("generate --batch", typeof(GenerateBatchRequest), typeof(GenerateBatchResponse), CommandSurface.Released, AgentClass.Evaluate),
-        new CommandDescriptor("forms explain", typeof(FormsExplainRequest), typeof(FormsExplainResponse), CommandSurface.Released, AgentClass.Evaluate),
+        // ExplainQuery: why the parser did what it did for one word or morpheme, in any grammar state
+        new CommandDescriptor("explain", typeof(ExplainRequest), typeof(System.Text.Json.Nodes.JsonObject), CommandSurface.Released, AgentClass.Evaluate),
         new CommandDescriptor("forms transduce", typeof(FormsTransduceRequest), typeof(FormsTransduceResponse), CommandSurface.Released, AgentClass.Draft),
-        new CommandDescriptor("why-not", typeof(WhyNotRequest), typeof(WhyNotResponse), CommandSurface.Released, AgentClass.Evaluate),
-        new CommandDescriptor("proposal why-lost", typeof(WhyLostRequest), typeof(WhyLostResponse), CommandSurface.Released, AgentClass.Evaluate),
 
 
         // JobCommands

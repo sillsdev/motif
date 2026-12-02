@@ -168,7 +168,7 @@ public sealed class WhyLostTests
             context, new Forms());
 
         Assert.False(outcome.Succeeded);
-        Assert.Equal(RefusalCodes.WhyLostIncomparable, outcome.Refusal!.Code);
+        Assert.Equal(RefusalCodes.ExplainIncomparable, outcome.Refusal!.Code);
     }
 
     [Theory]
@@ -181,7 +181,7 @@ public sealed class WhyLostTests
         var outcome = WhyLostQuery.Compare(new WhyLostRequest("never-opened.fwdata", word, proposal), parserPath: null);
 
         Assert.False(outcome.Succeeded);
-        Assert.Equal(RefusalCodes.WhyLostRequestInvalid, outcome.Refusal!.Code);
+        Assert.Equal(RefusalCodes.ExplainVsInvalid, outcome.Refusal!.Code);
     }
 
     [Fact]

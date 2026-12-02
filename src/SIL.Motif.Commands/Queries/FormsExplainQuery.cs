@@ -112,7 +112,7 @@ public static class FormsExplainQuery
 
         return ProjectStoreCommand.ReadExisting(request.ProjectPath, TracedGrammar.NoBaseline<FormsExplainResponse>(request.ProjectPath), (database, project) =>
         {
-            using var parseLease = ProjectParseLease.TryAcquire(database);
+            using var parseLease = ProjectParseLease.TryAcquireQueued(database, cancellationToken);
             if (parseLease is null) return CommandOutcome<FormsExplainResponse>.Refused(ProjectParseLease.BusyRefusal());
             var resolved = TracedGrammar.Resolve(database, project, proposalId, cancellationToken);
             if (!resolved.Succeeded) return CommandOutcome<FormsExplainResponse>.Refused(resolved.Refusal!);
@@ -129,7 +129,7 @@ public static class FormsExplainQuery
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                return Refuse(RefusalCodes.FormsExplainUnfinished, FailureReason.Refused,
+                return Refuse(RefusalCodes.ExplainFormsUnfinished, FailureReason.Refused,
                     "Motif could not read its saved copy of the project: " + exception.Message);
             }
 
@@ -206,7 +206,7 @@ public static class FormsExplainQuery
             skipped.Add(new FormsExplainSkipped(analysis.Reading, why ?? "The analysis has no stem."));
         }
         if (contexts.Count == 0)
-            return new Planned(null, new Refusal(RefusalCodes.FormsExplainNoReading, FailureReason.NotFound,
+            return new Planned(null, new Refusal(RefusalCodes.ExplainNoReading, FailureReason.NotFound,
                 analyses.Count == 0
                     ? $"PanGloss gave '{word}' no analysis to generate from."
                     : $"None of the {analyses.Count.ToString(CultureInfo.InvariantCulture)} analyses of '{word}' could be named in the lexicon: " +
@@ -234,19 +234,19 @@ public static class FormsExplainQuery
             {
                 case WarmGenerateResult.Completed completed:
                     if (!FormsExplainProjection.TryProject(completed.Json, context.Morphemes, out var projected, out var error))
-                        return Refuse(RefusalCodes.FormsExplainMalformed, FailureReason.Refused,
+                        return Refuse(RefusalCodes.ExplainFormsMalformed, FailureReason.Refused,
                             "PanGloss's generate reply is malformed (" + error + "). This is a PanGloss reply-shape problem; report it to PanGloss with this field name.");
                     contexts.Add(projected!);
                     break;
                 case WarmGenerateResult.Rejected rejected:
-                    firstRejection ??= new Refusal(RefusalCodes.FormsExplainParserRefused, FailureReason.Refused,
+                    firstRejection ??= new Refusal(RefusalCodes.ExplainFormsParserRefused, FailureReason.Refused,
                         $"PanGloss refused the generate request ({rejected.Code}): {rejected.Message}",
                         new Dictionary<string, string> { ["parserCode"] = rejected.Code });
                     skipped.Add(new FormsExplainSkipped(ReadingOf(context),
                         $"PanGloss refused it ({rejected.Code}): {rejected.Message}"));
                     break;
                 case WarmGenerateResult.Unsupported unsupported:
-                    return Refuse(RefusalCodes.FormsExplainParserUnsupported, FailureReason.Refused,
+                    return Refuse(RefusalCodes.ExplainFormsParserUnsupported, FailureReason.Refused,
                         $"The installed PanGloss ({generator.ParserVersion}) cannot generate forms with a rule trace: " +
                         $"{unsupported.Detail}. Motif needs {PanGlossInterfaceVersions.ServeGenerateNeeded}.",
                         new Dictionary<string, string>
@@ -259,7 +259,7 @@ public static class FormsExplainQuery
                 case WarmGenerateResult.Failed failed:
                     return failed.Code switch
                     {
-                        "serve-unsupported" => Refuse(RefusalCodes.FormsExplainParserUnsupported, FailureReason.Refused,
+                        "serve-unsupported" => Refuse(RefusalCodes.ExplainFormsParserUnsupported, FailureReason.Refused,
                             $"The installed PanGloss ({generator.ParserVersion}) has no resident serve mode Motif can generate through. " +
                             $"Motif needs {PanGlossInterfaceVersions.ServeGenerateNeeded}.",
                             new Dictionary<string, string>
@@ -270,7 +270,7 @@ public static class FormsExplainQuery
                         "parser-unavailable" => CommandOutcome<FormsExplainResponse>.Refused(new Refusal(
                             RefusalCodes.WordTraceParserUnavailable, FailureReason.Refused, failed.Message,
                             ParserNotFoundFact.Mark(null, true))),
-                        _ => Refuse(RefusalCodes.FormsExplainUnfinished, FailureReason.Refused,
+                        _ => Refuse(RefusalCodes.ExplainFormsUnfinished, FailureReason.Refused,
                             $"The resident PanGloss did not answer ({failed.Code}): {failed.Message}",
                             new Dictionary<string, string> { ["parserCode"] = failed.Code }),
                     };
@@ -322,7 +322,7 @@ public static class FormsExplainQuery
         string.IsNullOrWhiteSpace(at) || at == "baseline" ? null : at;
 
     private static CommandOutcome<FormsExplainResponse> Invalid(string message) =>
-        Refuse(RefusalCodes.FormsExplainRequestInvalid, FailureReason.InvalidArgument, message);
+        Refuse(RefusalCodes.ExplainMorphemeInvalid, FailureReason.InvalidArgument, message);
 
     private static CommandOutcome<FormsExplainResponse> Refuse(
         string code, FailureReason reason, string message, IReadOnlyDictionary<string, string>? facts = null) =>

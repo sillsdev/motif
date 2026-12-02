@@ -34,7 +34,7 @@ public sealed record GenerateBatchRequest(
 /// </summary>
 /// <remarks>
 /// An input row is <c>{"id":"r1","entry":"&lt;entry guid or Motif id, or entry:msa&gt;","sense":"&lt;sense guid or Motif id&gt;","cell":[...]}</c>.
-/// At least one of <c>entry</c> and <c>sense</c> is given. <c>cell</c> names affix analyses like <c>forms explain --with</c>:
+/// At least one of <c>entry</c> and <c>sense</c> is given. <c>cell</c> names affix analyses like <c>explain --morpheme --with</c>:
 /// an array of strings is one combination in generation order, an array of arrays one combination each (at most 10,000).
 /// Without a <c>cell</c> the root is generated alone. A row that cannot be sent is an <c>error</c> row in the artifact and
 /// never stops the batch.
@@ -79,7 +79,7 @@ public static class GenerateBatchQuery
         var proposalId = string.IsNullOrWhiteSpace(request.At) || request.At == "baseline" ? null : request.At;
         return ProjectStoreCommand.Run(request.ProjectPath, MotifProductVersion.CurrentText, (database, project) =>
         {
-            using var parseLease = ProjectParseLease.TryAcquire(database);
+            using var parseLease = ProjectParseLease.TryAcquireQueued(database, cancellationToken);
             if (parseLease is null) return CommandOutcome<GenerateBatchResponse>.Refused(ProjectParseLease.BusyRefusal());
             var resolved = TracedGrammar.Resolve(database, project, proposalId, cancellationToken);
             if (!resolved.Succeeded) return CommandOutcome<GenerateBatchResponse>.Refused(resolved.Refusal!);
@@ -499,7 +499,7 @@ public static class GenerateBatchQuery
                     var found = FormsMorphemeResolver.Resolve(cache, spec, asRoot: false);
                     if (found.Refusal is { } refusal)
                     {
-                        failure = (refusal.Code == RefusalCodes.FormsExplainMorphemeAmbiguous ? "morpheme_ambiguous" : "morpheme_unresolved",
+                        failure = (refusal.Code == RefusalCodes.ExplainMorphemeAmbiguous ? "morpheme_ambiguous" : "morpheme_unresolved",
                             refusal.Message);
                         return null;
                     }
@@ -583,15 +583,15 @@ public static class GenerateBatchQuery
             PanGlossOutcome.Cancelled => Refuse(RefusalCodes.WordTraceCancelled, FailureReason.Cancelled, "The batch was cancelled."),
             PanGlossOutcome.MemoryLimit memory => CommandOutcome<GenerateBatchResponse>.Refused(ParserMemoryRefusal.From(projectPath, memory.Kill)),
             PanGlossOutcome.Refused refused => CommandOutcome<GenerateBatchResponse>.Refused(
-                ParserExecutionRefusal.From(RefusalCodes.FormsExplainParserRefused, projectPath, refused)),
+                ParserExecutionRefusal.From(RefusalCodes.ExplainFormsParserRefused, projectPath, refused)),
             PanGlossOutcome.Unavailable { ExecutableMissing: true } missing => CommandOutcome<GenerateBatchResponse>.Refused(
                 new Refusal(RefusalCodes.WordTraceParserUnavailable, FailureReason.Refused, missing.Detail,
                     ParserNotFoundFact.Mark(null, true))),
-            PanGlossOutcome.Unavailable unavailable => Refuse(RefusalCodes.FormsExplainParserUnsupported, FailureReason.Refused,
+            PanGlossOutcome.Unavailable unavailable => Refuse(RefusalCodes.ExplainFormsParserUnsupported, FailureReason.Refused,
                 $"The installed PanGloss ({parserVersion}) cannot run a batch of target and cell rows: {unavailable.Detail} " +
                 $"Motif pins {PanGlossInterfaceVersions.SourceTag}, which does.",
                 new Dictionary<string, string> { ["parserVersion"] = parserVersion }),
-            _ => Refuse(RefusalCodes.FormsExplainUnfinished, FailureReason.Refused, outcome.Message),
+            _ => Refuse(RefusalCodes.ExplainFormsUnfinished, FailureReason.Refused, outcome.Message),
         };
 
     private static CommandOutcome<GenerateBatchResponse>? Check(GenerateBatchRequest request)
@@ -612,7 +612,7 @@ public static class GenerateBatchQuery
     }
 
     private static CommandOutcome<GenerateBatchResponse> Invalid(string message) =>
-        Refuse(RefusalCodes.FormsExplainRequestInvalid, FailureReason.InvalidArgument, message);
+        Refuse(RefusalCodes.ExplainMorphemeInvalid, FailureReason.InvalidArgument, message);
 
     private static CommandOutcome<GenerateBatchResponse> Refuse(
         string code, FailureReason reason, string message, IReadOnlyDictionary<string, string>? facts = null) =>

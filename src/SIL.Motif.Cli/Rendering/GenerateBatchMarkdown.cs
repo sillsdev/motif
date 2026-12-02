@@ -5,7 +5,7 @@ using SIL.Motif.Contract.Responses;
 namespace SIL.Motif.Cli.Rendering;
 
 /// <summary>
-/// The Markdown form of <c>motif generate --batch</c>: the bounded summary only, because the full rows are in the
+/// The Markdown form of <c>motif explain --batch</c>: the bounded summary only, because the full rows are in the
 /// artifact file it names. It prints what the response holds and nothing more.
 /// </summary>
 internal static class GenerateBatchMarkdown

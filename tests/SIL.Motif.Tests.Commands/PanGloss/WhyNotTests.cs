@@ -161,7 +161,7 @@ public sealed class WhyNotTests : IDisposable
     {
         var outcome = new PanGlossOutcome.Unavailable("x cannot read a choice named by guid alone.") { MissingCapability = "why-not-guid-choices" };
         var shaped = WhyNotQuery.Shape(outcome, "p.fwdata", "kibakek", OneCandidate, "baseline");
-        Assert.Equal(RefusalCodes.WhyNotParserUnsupported, shaped.Refusal!.Code);
+        Assert.Equal(RefusalCodes.ExplainParserUnsupported, shaped.Refusal!.Code);
         Assert.Contains("after 0.27.0", shaped.Refusal.Message, StringComparison.Ordinal);
     }
 
@@ -177,7 +177,7 @@ public sealed class WhyNotTests : IDisposable
         Assert.Equal("why-not", unavailable.MissingCapability);
         Assert.Contains("cannot answer why-not", unavailable.Detail, StringComparison.Ordinal);
         var shaped = WhyNotQuery.Shape(outcome, "p.fwdata", "kibakek", OneCandidate, "baseline");
-        Assert.Equal(RefusalCodes.WhyNotParserUnsupported, shaped.Refusal!.Code);
+        Assert.Equal(RefusalCodes.ExplainParserUnsupported, shaped.Refusal!.Code);
         Assert.Contains("interfaces.whyNot", shaped.Refusal.Message, StringComparison.Ordinal);
     }
 
@@ -349,12 +349,12 @@ public sealed class WhyNotTests : IDisposable
         Assert.Equal(["no_morph_match"], good.Value!.AnswerableKinds);
 
         var input = Shape(new PanGlossOutcome.Refused(1, "unknown morpheme id `zzz`", string.Empty, "unknown morpheme id `zzz`"));
-        Assert.Equal(RefusalCodes.WhyNotInputRefused, input.Refusal!.Code);
+        Assert.Equal(RefusalCodes.ExplainInputRefused, input.Refusal!.Code);
         Assert.Contains("zzz", input.Refusal.Message, StringComparison.Ordinal);
 
-        Assert.Equal(RefusalCodes.WhyNotMalformed, Shape(new PanGlossOutcome.Completed("{}", string.Empty, TimeSpan.Zero)).Refusal!.Code);
-        Assert.Equal(RefusalCodes.WhyNotUnfinished, Shape(new PanGlossOutcome.TimedOut(TimeSpan.FromMinutes(10), "timed out")).Refusal!.Code);
-        Assert.Equal(RefusalCodes.WhyNotUnfinished, Shape(new PanGlossOutcome.Incomplete("no report", string.Empty)).Refusal!.Code);
+        Assert.Equal(RefusalCodes.ExplainMalformed, Shape(new PanGlossOutcome.Completed("{}", string.Empty, TimeSpan.Zero)).Refusal!.Code);
+        Assert.Equal(RefusalCodes.ExplainUnfinished, Shape(new PanGlossOutcome.TimedOut(TimeSpan.FromMinutes(10), "timed out")).Refusal!.Code);
+        Assert.Equal(RefusalCodes.ExplainUnfinished, Shape(new PanGlossOutcome.Incomplete("no report", string.Empty)).Refusal!.Code);
         Assert.Equal(RefusalCodes.WordTraceCancelled, Shape(new PanGlossOutcome.Cancelled()).Refusal!.Code);
         Assert.Equal(RefusalCodes.WordTraceParserUnavailable,
             Shape(new PanGlossOutcome.Unavailable("no parser") { ExecutableMissing = true }).Refusal!.Code);
@@ -369,14 +369,14 @@ public sealed class WhyNotTests : IDisposable
     public void ARequestMotifCannotSendIsRefusedBeforeAnyProjectIsOpened(string word, string expect)
     {
         var outcome = WhyNotQuery.Explain(new WhyNotRequest("never-opened.fwdata", word, expect.Length == 0 ? [] : [expect]), parserPath: null);
-        Assert.Equal(RefusalCodes.WhyNotRequestInvalid, outcome.Refusal!.Code);
+        Assert.Equal(RefusalCodes.ExplainExpectInvalid, outcome.Refusal!.Code);
     }
 
     [Fact]
     public void TooManyCandidatesAreRefused()
     {
         var many = Enumerable.Repeat("kib,ak", WhyNotLimits.MaxCandidates + 1).ToArray();
-        Assert.Equal(RefusalCodes.WhyNotRequestInvalid,
+        Assert.Equal(RefusalCodes.ExplainExpectInvalid,
             WhyNotQuery.Explain(new WhyNotRequest("p.fwdata", "kibak", many), parserPath: null).Refusal!.Code);
     }
 }
