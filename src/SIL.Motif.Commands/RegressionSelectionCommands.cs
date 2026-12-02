@@ -196,7 +196,7 @@ public static class RegressionSelectionCommands
         text.Append(CultureInfo.InvariantCulture,
             $"Raise the limit to at least {over.Needed:N0} with --raise-limit, or name at least {over.Over:N0} Active {(over.Over == 1 ? "word" : "words")} to set aside with --set-aside. ");
         if (shown.Length > 0)
-            text.Append("Suggested to set aside, most suitable first; none is set aside unless you name it: ")
+            text.Append("Suggested to set aside, most suitable first; none is set aside unless you name it, and redundancy is judged one word at a time, so setting several aside together can leave a grammar object unused: ")
                 .Append(string.Join("; ", shown.Select(Describe))).Append('.');
         if (measured.MeanMilliseconds is { } mean)
             text.Append(CultureInfo.InvariantCulture,

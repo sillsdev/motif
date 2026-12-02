@@ -222,7 +222,7 @@ public sealed class RegressionSelectionRepository(MotifDatabase database)
     public RegressionEditResult AddWords(IReadOnlyList<string> words, RegressionAudit audit, RegressionLimitPlan? plan = null) =>
         Edit(words, audit, createIfMissing: true, context =>
         {
-            var fresh = words.Where(word => !context.States.ContainsKey(word)).ToList();
+            var fresh = words.Distinct(StringComparer.Ordinal).Where(word => !context.States.ContainsKey(word)).ToList();
             if (!ApplyLimit(context, fresh.Count, plan, audit)) return;
             foreach (var word in words)
             {
@@ -327,23 +327,41 @@ public sealed class RegressionSelectionRepository(MotifDatabase database)
     public RegressionMeasuredCost MeasuredCost()
     {
         using var connection = _database.OpenConnection();
+        using var transaction = connection.BeginTransaction(deferred: false);
+        Write(connection, transaction, "CREATE TEMP TABLE IF NOT EXISTS RegressionCostForms (Form TEXT PRIMARY KEY, Word TEXT NOT NULL) WITHOUT ROWID;");
+        Write(connection, transaction, "DELETE FROM RegressionCostForms;");
+        var active = new List<string>();
+        using (var read = connection.CreateCommand())
+        {
+            read.Transaction = transaction;
+            read.CommandText = "SELECT Word FROM RegressionWords WHERE State = 'Active';";
+            using var reader = read.ExecuteReader();
+            while (reader.Read()) active.Add(reader.GetString(0));
+        }
+        foreach (var word in active)
+            foreach (var form in new[] { word.Normalize(NormalizationForm.FormD), word.Normalize(NormalizationForm.FormC) }.Distinct(StringComparer.Ordinal))
+                Write(connection, transaction, "INSERT OR IGNORE INTO RegressionCostForms (Form, Word) VALUES ($form, $word);", ("$form", form), ("$word", word));
         using var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText = """
-            SELECT (SELECT COUNT(*) FROM RegressionWords WHERE State = 'Active'),
-                COUNT(*), AVG(Milliseconds)
+            SELECT COUNT(*), AVG(Milliseconds)
             FROM (
-                SELECT COALESCE(aw.ElapsedNs / 1000000.0, aw.ElapsedMs) AS Milliseconds
-                FROM AssessedWords aw
-                WHERE aw.AssessedWordId IN (
-                    SELECT MAX(inner_aw.AssessedWordId) FROM AssessedWords inner_aw
-                    WHERE inner_aw.Word IN (SELECT Word FROM RegressionWords WHERE State = 'Active')
-                        AND inner_aw.Outcome IN ('analysed', 'no-analysis') AND inner_aw.IsIncomplete = 0
-                        AND (inner_aw.ElapsedNs IS NOT NULL OR inner_aw.ElapsedMs IS NOT NULL)
-                    GROUP BY inner_aw.Word));
+                SELECT forms.Word AS Word, aw.AssessedWordId AS Id, COALESCE(aw.ElapsedNs / 1000000.0, aw.ElapsedMs) AS Milliseconds
+                FROM AssessedWords aw JOIN RegressionCostForms forms ON forms.Form = aw.Word
+                WHERE aw.Outcome IN ('analysed', 'no-analysis') AND aw.IsIncomplete = 0
+                    AND (aw.ElapsedNs IS NOT NULL OR aw.ElapsedMs IS NOT NULL))
+            WHERE Id IN (SELECT MAX(latest.AssessedWordId) FROM AssessedWords latest
+                JOIN RegressionCostForms f ON f.Form = latest.Word
+                WHERE latest.Outcome IN ('analysed', 'no-analysis') AND latest.IsIncomplete = 0
+                    AND (latest.ElapsedNs IS NOT NULL OR latest.ElapsedMs IS NOT NULL)
+                GROUP BY f.Word);
             """;
-        using var reader = command.ExecuteReader();
-        reader.Read();
-        return new RegressionMeasuredCost(reader.GetInt32(0), reader.GetInt32(1), reader.IsDBNull(2) ? null : reader.GetDouble(2));
+        using var result = command.ExecuteReader();
+        result.Read();
+        var cost = new RegressionMeasuredCost(active.Count, result.GetInt32(0), result.IsDBNull(1) ? null : result.GetDouble(1));
+        result.Close();
+        transaction.Rollback();
+        return cost;
     }
 
     private sealed class EditContext(SqliteConnection connection, SqliteTransaction transaction, Dictionary<string, string> states)

@@ -178,4 +178,15 @@ public sealed class RegressionObjectsRefreshTests : IDisposable
 
         Assert.Equal(new RegressionMeasuredCost(3, 2, 250.0), _regression.MeasuredCost());
     }
+
+    [Fact]
+    public void ANonAsciiWordIsTimedWhetherTheAssessedFormIsComposedOrDecomposed()
+    {
+        var nfd = "cafe\u0301";
+        _regression.Add(new RegressionWordRecord(nfd, "Active", "person", "ana", "2026-01-02T00:00:00Z", "kept", null, null, [], null));
+
+        Measure("ParseTime", new AssessedWord("caf\u00e9", "analysed", [Analysis("cat-n", "m1")], 300));
+
+        Assert.Equal(new RegressionMeasuredCost(4, 1, 300.0), _regression.MeasuredCost());
+    }
 }
