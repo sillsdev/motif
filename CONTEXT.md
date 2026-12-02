@@ -472,7 +472,7 @@ _Avoid_: diff, delta, grammar delta, score change, improvement
 
 **Trial summary**:
 The older whole-Trial comparison, joined on the word and stored as an Assessment of kind `Difference`
-(the `motif_difference` tool). It stays as it is and is not extended; a Difference is the newer result.
+(read through `motif_trial` with action `read`). It stays as it is and is not extended; a Difference is the newer result.
 _Avoid_: Difference, grammar delta
 
 **Dry Run**:
@@ -638,7 +638,7 @@ negative that still parses. It names the axis it serves, the evidence it needs, 
 _Avoid_: rule, lint, check (alone), metric
 
 **Query**:
-One read-only run of the source → where → columns → group → score pipeline over the latest available Trial evidence.
+One read-only run of subject, state, where, group, select and page over any grammar state.
 _Avoid_: view, search
 
 **Measure group**:

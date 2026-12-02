@@ -32,11 +32,20 @@ public enum GrammarReadKind
     /// names the class, and the affix forms restricted to it.
     /// </summary>
     inflection_class,
+
+    /// <summary>Phonological features (FieldWorks <c>PhFeatureSystem</c>) and their declared values.</summary>
+    phonological_feature,
+
+    /// <summary>Morphological strata (FieldWorks <c>MoStratum</c>).</summary>
+    stratum,
+
+    /// <summary>Morph types (FieldWorks <c>MoMorphType</c>) with the markers written around a form of that type.</summary>
+    morph_type,
 }
 
 /// <summary>Reads a page of one authored object kind from a project's current Baseline.</summary>
 /// <param name="ProjectPath">The path to the FieldWorks project.</param>
-/// <param name="Kind">The one project object kind to read.</param>
+/// <param name="Kind">The one project object kind to read; omit it to get how many objects of each kind the grammar holds.</param>
 /// <param name="Id">An exact canonical id, when one object is requested.</param>
 /// <param name="Query">Text to match against names, forms, representations or sense glosses.</param>
 /// <param name="Cursor">Opaque cursor from a previous response's nextCursor; omit for the first page.</param>
@@ -64,7 +73,7 @@ public enum GrammarReadKind
 /// </param>
 public sealed record GrammarReadRequest(
     string ProjectPath,
-    GrammarReadKind Kind,
+    GrammarReadKind? Kind,
     string? Id = null,
     string? Query = null,
     string? Cursor = null,

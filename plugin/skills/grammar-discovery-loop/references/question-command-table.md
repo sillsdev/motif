@@ -12,7 +12,6 @@ MCP tools, for a worker that has no shell (arguments are the CLI flags in snake_
 | `motif generate --batch <f> --out <o>` | `motif_generate_batch` | default |
 | `motif hand-analysis check --input <f>` | `motif_hand_analysis_check` (`input` is the document itself) | default |
 | `motif query --corpus <c> pairs ...` | `motif_query_pairs` | full |
-| `motif query --values ...` | `motif_query_values` | full |
 | `motif hypothesis neighbours` / `report`, `motif list hypotheses` | `motif_hypothesis_neighbours` / `motif_hypothesis_report` / `motif_list_hypotheses` | full |
 | `motif forms transduce`, `motif activity --log <f>` | `motif_forms_transduce`, `motif_activity` (`log`) | full |
 

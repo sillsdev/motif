@@ -13,6 +13,12 @@ internal static class GrammarReadTextRenderer
     public static string Render(GrammarReadResponse response)
     {
         var text = new StringBuilder();
+        if (response.Counts is { } counts)
+        {
+            text.AppendLine("Grammar objects by kind:");
+            foreach (var (kind, count) in counts) text.AppendLine($"  {kind}: {count}");
+            return text.ToString();
+        }
         text.AppendLine($"Grammar objects: {response.Kind} ({response.Returned} of {response.Total}; limit {response.Limit})");
         if (response.AtLabel is null)
             text.AppendLine(response.Baseline is { } baseline
@@ -67,6 +73,21 @@ internal static class GrammarReadTextRenderer
                 foreach (var value in feature.Values.Take(TextListLimit))
                     text.AppendLine($"  Value: {Display(value.Name)}  {value.Id}");
                 AppendOverflow(text, feature.Values.Count);
+                break;
+            case GrammarPhonologicalFeatureRead feature:
+                text.AppendLine($"{DisplayWithAbbreviation(feature.Name, feature.Abbreviation)}  " +
+                    $"{feature.Id}  {feature.FeatureKind}");
+                foreach (var value in feature.Values.Take(TextListLimit))
+                    text.AppendLine($"  Value: {Display(value.Name)}  {value.Id}");
+                AppendOverflow(text, feature.Values.Count);
+                break;
+            case GrammarStratumRead stratum:
+                text.AppendLine($"{DisplayWithAbbreviation(stratum.Name, stratum.Abbreviation)}  {stratum.Id}");
+                break;
+            case GrammarMorphTypeRead morphType:
+                text.AppendLine($"{DisplayWithAbbreviation(morphType.Name, morphType.Abbreviation)}  {morphType.Id}" +
+                    (morphType.Prefix is null ? string.Empty : $"  prefix marker {Display(morphType.Prefix)}") +
+                    (morphType.Postfix is null ? string.Empty : $"  postfix marker {Display(morphType.Postfix)}"));
                 break;
             case GrammarPhonologicalRuleRead rule:
                 text.AppendLine($"{rule.Position}. {Display(rule.Name)}  {rule.Id}  {rule.RuleKind}{(rule.Disabled ? "  disabled" : string.Empty)}");

@@ -69,7 +69,8 @@ public sealed class WritingSystemMissingToolTests(PristineProjectFixture pristin
         Environment.SetEnvironmentVariable(SeamVariable, Path.GetFileName(path));
         try
         {
-            result = await MotifMcpServer.CallAsync(context, tools, "motif_grammar", project, CancellationToken.None);
+            result = await MotifMcpServer.CallAsync(context, tools, "motif_grammar_read",
+                new Dictionary<string, JsonElement>(project) { ["kind"] = JsonSerializer.SerializeToElement("phoneme") }, CancellationToken.None);
         }
         finally { Environment.SetEnvironmentVariable(SeamVariable, null); }
 

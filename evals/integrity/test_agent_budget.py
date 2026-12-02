@@ -58,14 +58,14 @@ class AgentBudgetTests(unittest.TestCase):
         self.assertIn('safety wall kill', run['Failure'])
 
     def test_tool_calls_beyond_the_budget_are_an_agent_failure(self):
-        lines = [call_line('motif_grammar', {}, number) for number in range(3)]
+        lines = [call_line('motif_grammar_read', {}, number) for number in range(3)]
         child = f"open({str(self.transcript)!r}, 'a').write({chr(10).join(lines) + chr(10)!r})"
         run = budgeted(child, dict(BUDGET, toolCalls=2), self.transcript)
         self.assertEqual('agent_failure', run['FailureClass'])
         self.assertIn('2 tool calls', run['Failure'])
 
     def test_a_run_with_no_tool_call_budget_is_never_failed_for_tool_calls(self):
-        lines = [call_line('motif_grammar', {}, number) for number in range(200)]
+        lines = [call_line('motif_grammar_read', {}, number) for number in range(200)]
         child = f"open({str(self.transcript)!r}, 'a').write({chr(10).join(lines) + chr(10)!r}); print('done')"
         run = budgeted(child, BUDGET, self.transcript)
         self.assertIsNone(run['FailureClass'], run['Failure'])

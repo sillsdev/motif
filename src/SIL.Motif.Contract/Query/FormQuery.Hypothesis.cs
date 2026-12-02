@@ -71,7 +71,7 @@ public static partial class FormQuery
         var stored = QuerySources.StoredColumns(QuerySources.Stems);
         var spec = new QuerySpec(c => HypothesisContext.IsHypothesisColumn(c) || QuerySources.IsColumn(QuerySources.Stems, c),
             c => HypothesisContext.IsHypothesisSet(c) || QuerySources.IsStoredSet(QuerySources.Stems, c),
-            c => QuerySources.IsNumeric(QuerySources.Stems, c));
+            c => QuerySources.IsNumeric(QuerySources.Stems, c), QuerySources.Stems);
         var views = rows.Select(row => new HypothesisRow(new StoredValues(QuerySources.Stems, stored, row, segmentIndex, fold), context))
             .Where(view => view.Applicable);
         if (analysis) return AnalyseHypothesis(query, views.Cast<IQueryRowView>().ToList(), spec, context, scores, graphemes);

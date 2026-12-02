@@ -66,7 +66,7 @@ Supplied labels are not verified identity, and an MCP caller cannot claim a pers
 | `motif_projects` | read | List Known projects |
 | `motif_read` | read | Project `view`: overview, grammar, lexicon, word, texts, proposals |
 | `motif_find_composer` | read | Find a Composer by linguistic goal/Subject with schema, example and Subject Help |
-| `motif_try_word` | read | Read a word against the project, or a Proposal's collected Trial result |
+| `motif_trace` | read | Read a word against the project, or a Proposal's collected Trial result |
 | `motif_results` | read | Page a Proposal's Trial results by aspect |
 | `motif_proposal` | write | `action`: start, rationale, trial, finalize, withdraw |
 | `motif_compose` | write | One or more Composer steps and operations to remove |

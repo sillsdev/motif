@@ -62,18 +62,6 @@ internal static class TrialReviewTools
         return Render(BoundForMcp(TrialReviewReads.ReadStored(context.ProjectPath, request, context.JobParserPath), request));
     }
 
-    // The Read-class tool: a trace is retained in the store, so a trace request goes to motif_trial.
-    private static ToolOutcome ReadSaved(ServerContext context, string proposal, ToolArgs args)
-    {
-        if (ValidateInputs(args, refresh: false) is { } invalid) return invalid;
-        var parsed = ParseReadRequest(proposal, args);
-        if (!parsed.Succeeded) return ToolOutcome.Refused(parsed.Refusal!);
-        if (parsed.Value!.Trace)
-            return ToolOutcome.Refused("tool.invalid-argument", FailureReason.InvalidArgument,
-                "A trace is retained in the store, so it is not a read: use motif_trial with action read and trace.");
-        return Render(BoundForMcp(TrialReviewReads.ReadStored(context.ProjectPath, parsed.Value!, context.JobParserPath), parsed.Value!));
-    }
-
     internal static ToolOutcome Refresh(ServerContext context, string proposal, ToolArgs args)
     {
         if (ValidateInputs(args, refresh: true) is { } invalid) return invalid;
@@ -153,9 +141,6 @@ internal static class TrialReviewTools
         return outcome.Succeeded ? ToolOutcome.Ok(JsonSerializer.SerializeToNode<TrialReviewResult>(outcome.Value!, ReviewJson.Options)!, jobId: job)
             : ToolOutcome.Refused(outcome.Refusal!);
     }
-
-    internal static ToolOutcome Difference(ServerContext context, ToolArgs args) =>
-        ReadSaved(context, args.Required("proposal"), args);
 
     private static JsonObject CreateOutputSchema()
     {

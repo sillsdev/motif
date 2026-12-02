@@ -43,7 +43,7 @@
           ],
           "additionalProperties": false
         },
-        "description": "Closed phonological feature/value pairs; copy ids from motif_grammar."
+        "description": "Closed phonological feature/value pairs; copy ids from motif_grammar_read."
       },
       "project": {
         "type": "string",

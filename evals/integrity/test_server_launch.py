@@ -63,7 +63,7 @@ class ServerLaunchTests(unittest.TestCase):
                                  stdin=subprocess.DEVNULL, capture_output=True, timeout=300)
             self.assertEqual(0, run.returncode, run.stderr.decode() + run.stdout.decode())
             result = json.loads(run.stdout.decode().strip().splitlines()[-1])
-            self.assertIn('motif_grammar', result['tools'])
+            self.assertIn('motif_grammar_read', result['tools'])
             self.assertIn(str(fwdata), result['projects'])
             self.assertEqual('project', result['name'])
 

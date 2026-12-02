@@ -28,7 +28,7 @@ the tools below (`motif_parsimony_report`, `_view`, `_dispose`) are in the parsi
 - **Fix:** only use an update action named by the recipe and available as a typed semantic composer.
   Start a Draft with `motif_start_proposal`, stage the named operation, then run `motif_dry_run` and
   `motif_trial` when the recipe calls for them. Read the Trial summary and page through its report
-  with `motif_difference`. Check every stated Approved reading, negative, control, and completeness
+  with `motif_trial` (action `read`). Check every stated Approved reading, negative, control, and completeness
   condition. Keep the update and its `fix` ruling bound to the finding's evidence. A person
   decides whether to Apply.
 - **Keep:** use when the evidence supports the current grammar, such as a productive extension or an
@@ -38,7 +38,7 @@ the tools below (`motif_parsimony_report`, `_view`, `_dispose`) are in the parsi
 - **Defer:** use when attribution, identity, or an update capability is missing, or when a parser case
   stays incomplete after a rerun. Name the missing evidence or action and do not invent a substitute.
 
-An incomplete parser case is missing evidence, not a decision. First rerun the same words: `motif_try_word` with `detail: detailed` for one word, or the CLI
+An incomplete parser case is missing evidence, not a decision. First rerun the same words: `motif_trace` with `detail: detailed` for one word, or the CLI
 `motif assess <project> --words <file> --time-limit-ms <ms>` (or `--parser-work-limit <work|unbounded>`) for a longer per-word
 limit, which `motif_assess` does not take; defer only if a case is still incomplete.
 

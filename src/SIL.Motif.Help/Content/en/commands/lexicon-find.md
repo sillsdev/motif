@@ -1,6 +1,6 @@
 # Find lexical entries
 
-`lexicon find` lists lexical entries from the current [Baseline](term:baseline) of a project, ordered by headword, with the same filters as the `motif_lexicon` tool plus the form filters a scan of the project file used to supply. Each entry carries its canonical id, headword, morph type, lexeme form, alternate forms, stem inflection classes (the classes of its stem analyses, so empty for an affix), categories and senses. `--json` returns the page with facet counts over the whole matched set; without it each entry is one tab-separated line (id, headword, morph type, forms, stem inflection classes shown as `stem class <name>`, categories, first gloss), and the lines `# Showing ...` and `# Next: ...` follow.
+`lexicon find` lists lexical entries from the current [Baseline](term:baseline) of a project, ordered by headword, with the same filters as the `motif_lexicon_find` tool plus the form filters a scan of the project file used to supply. Each entry carries its canonical id, headword, morph type, lexeme form, alternate forms, stem inflection classes (the classes of its stem analyses, so empty for an affix), categories and senses. `--json` returns the page with facet counts over the whole matched set; without it each entry is one tab-separated line (id, headword, morph type, forms, stem inflection classes shown as `stem class <name>`, categories, first gloss), and the lines `# Showing ...` and `# Next: ...` follow.
 
 Filters combine, and every text comparison ignores case and Unicode normalization form except `--form-regex`:
 

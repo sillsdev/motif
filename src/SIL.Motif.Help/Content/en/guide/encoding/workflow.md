@@ -7,8 +7,8 @@ Start by learning what the saved project and words already show. Make one small 
 - Use `motif_list_projects`. If the intended project is not Known, ask for its exact existing `.fwdata` path if
   needed, call `motif_open` with that path, then pass it as `project` on later calls. Use the Known project name or
   recorded path for other calls.
-- Read `motif_overview`, then `motif_grammar` and `motif_lexicon` for the relevant objects and forms.
-- Use `motif_word` for the linguist's recorded analysis and `motif_try_word` to see how the current grammar handles a form.
+- Read `motif_overview`, then `motif_grammar_read` and `motif_lexicon_find` for the relevant objects and forms.
+- Use `motif_word` for the linguist's recorded analysis and `motif_trace` to see how the current grammar handles a form.
 - Read the guide for the phenomenon: `motif_guide` over MCP, or `motif help guide:encoding/<topic> --full` from the CLI (`motif help` lists the topics). Check whether Motif has a composer for every object the encoding needs. When a parse is wrong, choose the mechanism in the order of the [mechanism ladder](guide:encoding/mechanism-ladder); a stem form chosen by inflection features takes a [stem name](guide:encoding/stem-names).
 
 ## Draft one small Proposal
@@ -36,7 +36,7 @@ An id is a GUID, and an object a Proposal creates gets a new one every time that
 
 - Run `motif_dry_run`, then `motif_trial` with attested positive forms, contrasting forms and words that should not parse.
 - Read the Trial summary in order: negatives now parsing, positives lost, unfinished cases, other changes, counts.
-- Use `motif_difference` with the Proposal and report id to page through exact before and after analyses. Unfinished cases prove no absence.
+- Use `motif_trial` with action `read`, the Proposal and the report id to page through exact before and after analyses. Unfinished cases prove no absence.
 - If evidence leaves competing analyses that change the Proposal, ask one question using attested forms. Defer when the linguist cannot yet answer it.
 - Revise and repeat the Trial after a meaningful change. Do not describe an unmeasured change as a parser improvement.
 
@@ -53,16 +53,16 @@ The guides name MCP tools. From the CLI, use the matching `motif` command; run `
 |---|---|
 | `motif_list_projects`, `motif_open` | `motif open <fwdata>` |
 | `motif_overview` | `motif overview` |
-| `motif_grammar`, `motif_lexicon` | `motif grammar read --kind <kind>` (`lexical_entry` for the lexicon) |
+| `motif_grammar_read` | `motif grammar read --kind <kind>` |
+| `motif_lexicon_find` | `motif lexicon find` |
 | `motif_texts` | `motif texts list` |
 | `motif_word` | `motif word-context --word <word>` |
-| `motif_try_word` | `motif trace --word <word>` |
+| `motif_trace` | `motif trace --word <word>` |
 | `motif_start_proposal` | `motif new --draft <name>` |
 | the add and edit tools, such as `motif_add_phonological_rule` or `motif_edit_allomorph_condition` | the `compose-author-*` and `compose-edit-*` commands, such as `motif compose-author-phonological-rule` |
 | `motif_compose_batch` | `motif compose-batch` |
 | `motif_finalize_proposal` | `motif finalize` |
 | `motif_dry_run`, `motif_trial` | `motif dry-run`, `motif trial` (add `--wait` to read the result) |
-| `motif_difference` | `motif difference produce` |
 | `motif_guide` | `motif help guide:encoding/<topic> --full` |
 
 ## Composer notes

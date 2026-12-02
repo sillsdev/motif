@@ -61,7 +61,7 @@ public sealed class EditNaturalClassComposerTests(PristineProjectFixture pristin
 
         Assert.Equal(12, classes.Count(id => refusal.Message.Contains(id.Value, StringComparison.Ordinal)));
         Assert.Contains("Total: 13", refusal.Message);
-        Assert.Contains("motif_grammar(kind=natural_classes)", refusal.Message);
+        Assert.Contains("motif_grammar_read(kind=natural_class)", refusal.Message);
         var suggestions = Assert.Throws<InvalidOperationException>(() =>
             EditNaturalClassComposer.ResolveNaturalClassReference(cache, "class"));
         Assert.All(classes, id => Assert.Contains(id.Value, suggestions.Message));

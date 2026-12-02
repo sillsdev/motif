@@ -6,7 +6,7 @@
   "tools": [
     { "tool": "motif_query" },
     { "tool": "motif_query_schema" },
-    { "tool": "motif_query_values" },
+    { "tool": "motif_grammar_read" },
     { "tool": "motif_parsimony_measures" },
     { "tool": "motif_run_parsimony_measure" },
     { "tool": "motif_parsimony_report" },

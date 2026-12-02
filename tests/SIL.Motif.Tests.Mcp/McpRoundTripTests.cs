@@ -220,13 +220,13 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
             return response.StructuredContent!.Value;
         }
 
-        var lexicon = await Refused("motif_lexicon", ("morph_type", new[] { "prefx" }));
+        var lexicon = await Refused("motif_lexicon_find", ("morph_type", new[] { "prefx" }));
         Assert.Equal("grammar-read.invalid-request", lexicon.GetProperty("code").GetString());
         Assert.Contains("prefix", lexicon.GetProperty("message").GetString(), StringComparison.Ordinal);
 
-        var both = await Refused("motif_grammar", ("kind", "categories"), ("exact", "Noun"), ("query", "Noun"));
+        var both = await Refused("motif_grammar_read", ("kind", "part_of_speech"), ("exact", "Noun"), ("query", "Noun"));
         Assert.Equal("grammar-read.invalid-request", both.GetProperty("code").GetString());
-        var withId = await Refused("motif_grammar", ("kind", "categories"), ("exact", "Noun"), ("id", "AaHnUob1K5UlJwJZtEhh_w"));
+        var withId = await Refused("motif_grammar_read", ("kind", "part_of_speech"), ("exact", "Noun"), ("id", "AaHnUob1K5UlJwJZtEhh_w"));
         Assert.Equal("grammar-read.invalid-request", withId.GetProperty("code").GetString());
     }
 
@@ -463,7 +463,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project.FwDataPath), project.ManagedRoot).Succeeded);
         await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
 
-        async Task<string[]> Ids(bool value) => (await session.CallAsync("motif_lexicon", ("class_restricted", value), ("limit", 200)))
+        async Task<string[]> Ids(bool value) => (await session.CallAsync("motif_lexicon_find", ("class_restricted", value), ("limit", 200)))
             .GetProperty("result").GetProperty("entries").EnumerateArray().Select(entry => entry.GetProperty("id").GetString()!).ToArray();
 
         var withClass = await Ids(true);
@@ -485,7 +485,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         var evidence = SIL.Motif.Commands.Queries.CurrentEvidenceQuery.ReadCurrentEvidence(project.FwDataPath);
         Assert.True(evidence.Succeeded, evidence.Refusal?.Message);
         var baseline = evidence.Value!.Baseline!;
-        var lexicon = (await session.CallAsync("motif_lexicon")).GetProperty("result");
+        var lexicon = (await session.CallAsync("motif_lexicon_find")).GetProperty("result");
         var source = lexicon.GetProperty("source");
         Assert.Equal(baseline.Token, ProjectionJson.Deserialize<SIL.Motif.Contract.Baselines.BaselineToken>(
             source.GetProperty("token").GetRawText()));
@@ -508,17 +508,17 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         }
         File.SetLastWriteTimeUtc(project.FwDataPath, baseline.SourceLastWriteUtc.UtcDateTime.AddMinutes(1));
 
-        var stale = (await session.CallAsync("motif_lexicon")).GetProperty("result");
+        var stale = (await session.CallAsync("motif_lexicon_find")).GetProperty("result");
         Assert.True(JsonElement.DeepEquals(lexicon, stale));
-        var filtered = (await session.CallAsync("motif_lexicon", ("query", SeededProject.FirstForm),
-            ("detail", "detailed"), ("limit", 1))).GetProperty("result");
+        var filtered = (await session.CallAsync("motif_lexicon_find", ("query", SeededProject.FirstForm),
+            ("detail", true), ("limit", 1))).GetProperty("result");
         Assert.True(JsonElement.DeepEquals(source, filtered.GetProperty("source")));
         Assert.Equal(1, filtered.GetProperty("matched").GetInt32());
 
         var replacement = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project.FwDataPath), project.ManagedRoot);
         Assert.True(replacement.Succeeded, replacement.Refusal?.Message);
         Assert.NotEqual(capture.Value!.Token, replacement.Value!.Token);
-        var refreshed = (await session.CallAsync("motif_lexicon")).GetProperty("result");
+        var refreshed = (await session.CallAsync("motif_lexicon_find")).GetProperty("result");
         Assert.Equal(replacement.Value.Token, ProjectionJson.Deserialize<SIL.Motif.Contract.Baselines.BaselineToken>(
             refreshed.GetProperty("source").GetProperty("token").GetRawText()));
         Assert.Equal(replacement.Value.SourceLastWriteUtc,
@@ -707,7 +707,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
             ("rationale", "The synthetic grammar needs one new noun entry."));
         var proposalId = started.GetProperty("result").GetProperty("proposalId").GetString()!;
 
-        var morphTypes = await session.CallAsync("motif_grammar", ("kind", "morph_types"), ("detail", "detailed"));
+        var morphTypes = await session.CallAsync("motif_grammar_read", ("kind", "morph_type"));
         var stemTypeId = morphTypes.GetProperty("result").GetProperty("items").EnumerateArray()
             .Single(item => string.Equals(item.GetProperty("name").GetString(), "stem", StringComparison.OrdinalIgnoreCase))
             .GetProperty("id").GetString()!;
@@ -1251,7 +1251,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         var started = await session.CallAsync("motif_start_proposal", ("draft", "findings-draft"),
             ("label", "A findings draft"), ("rationale", "Why this draft exists."));
         var proposalId = started.GetProperty("result").GetProperty("proposalId").GetString()!;
-        var lexicon = await session.CallAsync("motif_lexicon", ("query", SeededProject.FirstForm));
+        var lexicon = await session.CallAsync("motif_lexicon_find", ("query", SeededProject.FirstForm));
         var sense = lexicon.GetProperty("result").GetProperty("entries")[0].GetProperty("senses")[0];
         await session.CallAsync("motif_set_gloss", ("draft", "findings-draft"), ("sense", sense.GetProperty("id").GetString()!),
             ("ws", lexicon.GetProperty("result").GetProperty("glossWs").GetString()!), ("text", "gloss-2"));
@@ -1286,7 +1286,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         var started = await session.CallAsync("motif_start_proposal", ("draft", "try-draft"), ("label", "Try draft"),
             ("rationale", "Trace a word with the Draft's changes."));
         var proposalId = started.GetProperty("result").GetProperty("proposalId").GetString()!;
-        var lexicon = await session.CallAsync("motif_lexicon", ("query", SeededProject.FirstForm));
+        var lexicon = await session.CallAsync("motif_lexicon_find", ("query", SeededProject.FirstForm));
         var sense = lexicon.GetProperty("result").GetProperty("entries")[0].GetProperty("senses")[0];
         await session.CallAsync("motif_set_gloss", ("draft", "try-draft"), ("sense", sense.GetProperty("id").GetString()!),
             ("ws", lexicon.GetProperty("result").GetProperty("glossWs").GetString()!), ("text", "traced gloss"));
@@ -1294,7 +1294,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
             ("wait_seconds", 120));
         Assert.True(trial.GetProperty("ok").GetBoolean(), trial.ToString());
 
-        var baseline = (await session.CallAsync("motif_try_word", ("word", word))).GetProperty("result");
+        var baseline = (await session.CallAsync("motif_trace", ("word", word))).GetProperty("result");
         Assert.False(baseline.GetProperty("parsed").GetBoolean(), baseline.ToString());
         Assert.Equal("baseline", baseline.GetProperty("tracedAgainst").GetString());
 
@@ -1306,15 +1306,15 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         Assert.NotNull(scratch);
         FakeParser.Behave(Path.GetDirectoryName(scratch)!, FakeParser.TraceBehavior(word, "draft-sig", "DraftRule"));
 
-        var traced = await session.CallAsync("motif_try_word", ("word", word), ("proposal", proposalId));
+        var traced = await session.CallAsync("motif_trace", ("word", word), ("proposal", proposalId));
         Assert.True(traced.GetProperty("ok").GetBoolean(), traced.ToString());
         Assert.True(traced.GetProperty("result").GetProperty("parsed").GetBoolean(), traced.ToString());
         Assert.Contains(proposalId, traced.GetProperty("result").GetProperty("tracedAgainst").GetString());
-        var still = (await session.CallAsync("motif_try_word", ("word", word))).GetProperty("result");
+        var still = (await session.CallAsync("motif_trace", ("word", word))).GetProperty("result");
         Assert.False(still.GetProperty("parsed").GetBoolean());
 
         var concise = traced.GetProperty("result");
-        var detailed = (await session.CallAsync("motif_try_word", ("word", word), ("proposal", proposalId),
+        var detailed = (await session.CallAsync("motif_trace", ("word", word), ("proposal", proposalId),
             ("detail", "detailed"))).GetProperty("result");
         Assert.Contains(proposalId, detailed.GetProperty("tracedAgainst").GetString());
         Assert.True(detailed.GetProperty("parsed").GetBoolean());
@@ -1323,7 +1323,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         Assert.False(detailed.TryGetProperty("diagnosticJson", out _));
         Assert.False(concise.TryGetProperty("nodes", out _));
 
-        var unknown = await session.Client.CallToolAsync("motif_try_word", new Dictionary<string, object?>
+        var unknown = await session.Client.CallToolAsync("motif_trace", new Dictionary<string, object?>
         {
             ["project"] = project.FwDataPath, ["word"] = word, ["proposal"] = "AAAAAAAAAAAAAAAAAAAAAA",
         });
@@ -1331,7 +1331,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         var text = ((TextContentBlock)unknown.Content[0]).Text;
         Assert.Contains("proposal.not-found", text);
 
-        var malformed = await session.Client.CallToolAsync("motif_try_word", new Dictionary<string, object?>
+        var malformed = await session.Client.CallToolAsync("motif_trace", new Dictionary<string, object?>
         {
             ["project"] = project.FwDataPath, ["word"] = word, ["proposal"] = "proposal/does-not-exist",
         });
@@ -1354,17 +1354,13 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         var client = session.Client;
 
         var listed = await client.ListToolsAsync();
-        Assert.Contains(listed, tool => tool.Name == "motif_grammar");
+        Assert.Contains(listed, tool => tool.Name == "motif_grammar_read");
         Assert.DoesNotContain(listed, tool => tool.Name.Contains("apply") || tool.Name.Contains("discard"));
 
-        var summary = await session.CallAsync("motif_grammar");
-        Assert.True(summary.GetProperty("ok").GetBoolean());
-        Assert.True(summary.GetProperty("result").TryGetProperty("counts", out _));
-
-        var morphTypes = await session.CallAsync("motif_grammar", ("kind", "morph_types"));
+        var morphTypes = await session.CallAsync("motif_grammar_read", ("kind", "morph_type"));
         Assert.True(morphTypes.GetProperty("result").GetProperty("total").GetInt32() > 0);
 
-        var lexicon = await session.CallAsync("motif_lexicon", ("query", SeededProject.FirstForm));
+        var lexicon = await session.CallAsync("motif_lexicon_find", ("query", SeededProject.FirstForm));
         var entry = lexicon.GetProperty("result").GetProperty("entries")[0];
         var sense = entry.GetProperty("senses")[0];
         Assert.Equal(SeededProject.FirstGloss, sense.GetProperty("gloss").GetString());
@@ -1443,38 +1439,22 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         Assert.True(Directory.GetFiles(callLogDirectory, "calls-*.jsonl").SelectMany(File.ReadAllLines).Count() >= 8);
     }
 
-    [Fact]
-    public async Task ProfileDetailReachesGrammarAndLexiconAndExplicitArgumentsOverrideIt()
-    {
-        using var project = new WalkthroughProject(pristine);
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project.FwDataPath), project.ManagedRoot).Succeeded);
-        var profile = Path.Combine(project.ManagedRoot, "detailed.json");
-        File.WriteAllText(profile, "{\"name\":\"detailed\",\"defaultDetail\":\"detailed\",\"tools\":[{\"tool\":\"motif_grammar\"},{\"tool\":\"motif_lexicon\"}]}");
-        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: profile));
-        var grammar = await session.CallAsync("motif_grammar", ("kind", "categories"));
-        Assert.True(grammar.GetProperty("result").GetProperty("items")[0].TryGetProperty("parent", out _));
-        var conciseGrammar = await session.CallAsync("motif_grammar", ("kind", "categories"), ("detail", "concise"));
-        Assert.False(conciseGrammar.GetProperty("result").GetProperty("items")[0].TryGetProperty("parent", out _));
-        var lexicon = await session.CallAsync("motif_lexicon", ("query", SeededProject.FirstForm));
-        Assert.True(lexicon.GetProperty("result").GetProperty("entries")[0].TryGetProperty("alternateForms", out _));
-        var conciseLexicon = await session.CallAsync("motif_lexicon", ("query", SeededProject.FirstForm), ("detail", "concise"));
-        Assert.False(conciseLexicon.GetProperty("result").GetProperty("entries")[0].TryGetProperty("alternateForms", out _));
-    }
-
     [Theory]
-    [InlineData("motif_grammar")]
-    [InlineData("motif_lexicon")]
+    [InlineData("motif_grammar_read")]
+    [InlineData("motif_lexicon_find")]
     public async Task AReadBeforeAnyBaselineIsAToolErrorThatSaysHowToTakeOne(string tool)
     {
         using var project = new WalkthroughProject(pristine);
         await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
 
-        var result = await session.Client.CallToolAsync(tool, new Dictionary<string, object?> { ["project"] = project.FwDataPath });
+        var result = await session.Client.CallToolAsync(tool, tool == "motif_grammar_read"
+            ? new Dictionary<string, object?> { ["project"] = project.FwDataPath, ["kind"] = "phoneme" }
+            : new Dictionary<string, object?> { ["project"] = project.FwDataPath });
 
         Assert.True(result.IsError);
         var text = ((TextContentBlock)result.Content[0]).Text;
-        Assert.StartsWith("baseline.missing:", text);
-        Assert.Contains("motif_capture_baseline", text);
+        Assert.Matches("^(grammar-read|lexicon-find)\\.baseline-missing:", text);
+        Assert.Contains("baseline capture", text);
     }
 
     [Fact]
@@ -1500,13 +1480,13 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
 
         var tools = await client.ListToolsAsync();
         Assert.NotEmpty(tools);
-        Assert.Contains(tools, tool => tool.Name == "motif_grammar");
+        Assert.Contains(tools, tool => tool.Name == "motif_grammar_read");
         Assert.Equal("Work on Open Requests", Assert.Single(await client.ListPromptsAsync()).Title);
 
-        var result = await client.CallToolAsync("motif_grammar", new Dictionary<string, object?> { ["project"] = project.FwDataPath });
+        var result = await client.CallToolAsync("motif_grammar_read", new Dictionary<string, object?> { ["project"] = project.FwDataPath, ["kind"] = "phoneme" });
         Assert.True(result.IsError != true, string.Join(Environment.NewLine, serverErrors));
         Assert.True(result.StructuredContent!.Value.GetProperty("ok").GetBoolean());
-        Assert.True(result.StructuredContent.Value.GetProperty("result").TryGetProperty("counts", out _));
+        Assert.True(result.StructuredContent.Value.GetProperty("result").TryGetProperty("total", out _));
     }
 
     [Fact]

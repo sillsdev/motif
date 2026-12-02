@@ -19,7 +19,7 @@ namespace SIL.Motif.Commands.Queries;
 public sealed record PhonValue(string Name, string? Abbreviation, int? Members = null, string? Token = null, string? Kind = null,
     IReadOnlyList<string>? Values = null, string? FullName = null);
 
-/// <summary>The names a pattern may use: <c>motif query --values classes</c> and the MCP tool <c>motif_query_values</c>.</summary>
+/// <summary>The names a pattern may use: <c>motif query --values classes</c>.</summary>
 /// <param name="Schema">The schema name.</param>
 /// <param name="Source">Where the names were read: the project's Baseline or the grammar file.</param>
 /// <param name="NaturalClasses">The natural classes, as written in the grammar's phonology.</param>
@@ -89,17 +89,10 @@ public static class PhonValues
             return CommandOutcome<PhonValuesResponse>.Refused(new Refusal(RefusalCodes.QueryPhonUnavailable, FailureReason.Refused,
                 "The installed PanGloss could not list the grammar's natural classes."));
         var classes = inventory.Classes.Select(item => new PhonValue(item.Name ?? item.Id, null, null,
-            item.Token is { } token ? PatternToken(token) : null, item.Kind, null, item.FullName)).ToList();
+            item.Token is { } token ? SIL.Motif.Projection.Grammar.GrammarPatternToken.Of(token) : null, item.Kind, null, item.FullName)).ToList();
         var features = inventory.Features.Select(item => new PhonValue(item.Name, null, Values: item.Values)).ToList();
         var note = inventory.Complete ? Explanation : Explanation + $" PanGloss stopped at {inventory.StopReason}, so this list is partial.";
         return CommandOutcome<PhonValuesResponse>.Success(new PhonValuesResponse(PhonValuesResponse.SchemaName, source,
             [.. classes.OrderBy(value => value.Name, StringComparer.Ordinal)], [.. features.OrderBy(value => value.Name, StringComparer.Ordinal)], note));
     }
-
-    /// <summary>The text of a class in a pattern: bare when the pattern parser reads it as one word, else in brackets.</summary>
-    internal static string PatternToken(string text) =>
-        text.Length > 0 && !text.Any(c => char.IsWhiteSpace(c) || c is '(' or ')' or '[' or ']' or '#' or '+' or '/' or '*') &&
-        text != "_"
-            ? text
-            : "[" + text + "]";
 }

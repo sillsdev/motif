@@ -14,7 +14,7 @@ internal interface IQueryRowView
 }
 
 /// <summary>What a source accepts: its columns, its set-valued columns and its numeric columns.</summary>
-internal sealed record QuerySpec(Func<string, bool> IsColumn, Func<string, bool> IsSet, Func<string, bool> IsNumeric);
+internal sealed record QuerySpec(Func<string, bool> IsColumn, Func<string, bool> IsSet, Func<string, bool> IsNumeric, string? Source = null);
 
 /// <summary>The groups and rows a pass selected, before a source projects them.</summary>
 internal sealed record QueryOutcome(List<IQueryRowView> Selected, List<string> Ids, List<QueryOutcome.Group> Groups)
@@ -30,6 +30,8 @@ internal static class QueryEngine
     {
         if (query.Where is null || query.Group is null || query.MinCount < 1 || query.Examples < 0 ||
             query.Examples > 1000 || query.Group.Count > 8) throw new ArgumentException("Invalid query.");
+        if (spec.Source is not null && query.Group.Where(c => !spec.IsColumn(c)).ToArray() is { Length: > 0 } unknown)
+            throw QueryRefusalException.UnknownGroupColumns(unknown, spec.Source);
         if (query.Group.Any(c => !spec.IsColumn(c)) || query.Group.Distinct(StringComparer.Ordinal).Count() != query.Group.Count)
             throw new ArgumentException("Unknown or repeated grouping column.");
         if (query.Distinct is not null && (!spec.IsColumn(query.Distinct) || query.Group.Count == 0))

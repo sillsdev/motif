@@ -16,4 +16,4 @@ The **AI Assistants** Guide page explains the client steps. The MCP server start
 
 Before composing rules, read the encoding guide for the phenomenon: `motif help` lists the guides, and `motif help guide:encoding/workflow --full` shows the working order. Over MCP the same text is the `motif_guide` tool.
 
-A completed Trial has a saved report. Read its summary and limitations, then use failures or full detail to page through the cases needed for review. In MCP, `motif_trial` reads and refreshes reports explicitly, and `motif_difference` reads a particular report or its cases; a trace is an explicit diagnostic. No red flags means only not bad, never good.
+A completed Trial has a saved report. Read its summary and limitations, then use failures or full detail to page through the cases needed for review. In MCP, `motif_trial` reads and refreshes reports explicitly, and `motif_trial` with action `read` reads a particular report or its cases; a trace is an explicit diagnostic. No red flags means only not bad, never good.

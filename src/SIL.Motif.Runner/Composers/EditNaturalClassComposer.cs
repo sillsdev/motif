@@ -120,7 +120,7 @@ public static class EditNaturalClassComposer
             .Select(naturalClass => $"{NaturalClassDisplayName(naturalClass)} [{SoundSystemAuthoring.Id(naturalClass).Value}]"));
         if (candidateText.Length == 0) candidateText = "none";
         var status = matches.Length == 0 ? "was not found" : "is ambiguous";
-        var guidance = fallback ? $" Total: {candidates.Length}. Use motif_grammar(kind=natural_classes) for the full list." : "";
+        var guidance = fallback ? $" Total: {candidates.Length}. Use motif_grammar_read(kind=natural_class) for the full list." : "";
         throw new InvalidOperationException(
             $"'{ConstructName}': natural class reference '{reference}' {status}. Candidates: {candidateText}.{guidance}");
     }

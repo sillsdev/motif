@@ -7,7 +7,7 @@
       "class": "Read"
     },
     {
-      "name": "motif_grammar",
+      "name": "motif_grammar_read",
       "class": "Read"
     },
     {

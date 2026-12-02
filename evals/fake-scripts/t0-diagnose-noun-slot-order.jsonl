@@ -1,2 +1,2 @@
-{"tool":"motif_grammar","arguments":{"kind":"templates","detail":"detailed"}}
+{"tool":"motif_grammar_read","arguments":{"kind":"affix_template"}}
 {"finalMessage": "The noun template places locative Case before plural Number, but the data requires plural Number before locative Case."}

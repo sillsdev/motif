@@ -151,13 +151,6 @@ public sealed class WorkerVerbParityTests : IDisposable
     }
 
     [Fact]
-    public async Task QueryValuesAnswersAsTheCliDoes()
-    {
-        var cli = Cli("query", "--values", "classes", "--project", _project);
-        SameAnswer(cli, await Mcp(_root, _project, "motif_query_values", new JsonObject()));
-    }
-
-    [Fact]
     public async Task HandAnalysisCheckAnswersAsTheCliDoesForAnInlineDocument()
     {
         const string document = "{\"schema\":\"motif.hand-analysis/1\"}";
@@ -201,7 +194,7 @@ public sealed class WorkerVerbParityTests : IDisposable
     public async Task ActivityAnswersAsTheCliDoesForALogFile()
     {
         var log = Write("calls-2026-12-02.jsonl",
-            "{\"tool\":\"motif_overview\",\"outcome\":\"ok\"}\n{\"tool\":\"motif_grammar\",\"outcome\":\"error\",\"code\":\"x.y\"}\nnot json\n");
+            "{\"tool\":\"motif_overview\",\"outcome\":\"ok\"}\n{\"tool\":\"motif_grammar_read\",\"outcome\":\"error\",\"code\":\"x.y\"}\nnot json\n");
         SameAnswer(Cli("activity", "--log", log), await Mcp(_root, _project, "motif_activity", new JsonObject { ["log"] = log }));
     }
 

@@ -21,7 +21,7 @@ internal static class FormsQuerySides
 
     public static CommandOutcome<FormsQueryResponse> RunAsOf(FormsQueryRequest request, string? parserPath)
     {
-        if (Invalid(request.Query) is { } invalid) return Refuse(RefusalCodes.QueryInvalid, FailureReason.InvalidArgument, invalid);
+        if (Invalid(request.Query) is { } invalid) return Refuse(RefusalCodes.QueryInvalid, FailureReason.InvalidArgument, invalid, invalid.Contains("--sides", StringComparison.Ordinal) ? SidesFacts : null);
         return ProjectStoreCommand.ReadExisting(request.FwDataPath,
             Refuse(RefusalCodes.QueryAsOfUnavailable, FailureReason.Refused,
                 "The project has no Motif store, so there is no Baseline or Trial to read as of."),
@@ -39,7 +39,7 @@ internal static class FormsQuerySides
                 $"'{asOf}' is neither 'baseline' nor a Proposal id. Revision digests cannot be resolved yet.");
         if (both && asOf == QuerySideNames.Baseline)
             return Refuse(RefusalCodes.QueryInvalid, FailureReason.InvalidArgument,
-                "--sides both compares the Baseline with a Proposal; give the Proposal id to --as-of.");
+                "--sides both compares the Baseline with a Proposal; give the Proposal id to --as-of.", SidesFacts);
         var sides = both ? new[] { QuerySideNames.Baseline, QuerySideNames.Proposal }
             : [asOf == QuerySideNames.Baseline ? QuerySideNames.Baseline : QuerySideNames.Proposal];
         var conditions = new List<Condition>();
@@ -289,6 +289,15 @@ internal static class FormsQuerySides
         return new SortSpec(split.Side, split.Inner.Col, descending);
     }
 
-    private static CommandOutcome<FormsQueryResponse> Refuse(string code, FailureReason reason, string message) =>
-        CommandOutcome<FormsQueryResponse>.Refused(new Refusal(code, reason, message));
+    private static readonly Dictionary<string, string> SidesFacts = new(StringComparer.Ordinal)
+    {
+        ["allowedSides"] = RefusalText.JsonArray(["as_of=baseline", "as_of=<proposalId>", "as_of=<proposalId>,sides=both"]),
+        ["sidesBothNeeds"] = "as_of=<proposalId>",
+        ["sidesBothTakes"] = RefusalText.JsonArray(["where", "sort", "limit"]),
+        ["sidesBothRefuses"] = RefusalText.JsonArray(["group", "distinct", "ids"]),
+    };
+
+    private static CommandOutcome<FormsQueryResponse> Refuse(string code, FailureReason reason, string message,
+        IReadOnlyDictionary<string, string>? facts = null) =>
+        CommandOutcome<FormsQueryResponse>.Refused(new Refusal(code, reason, message, facts));
 }

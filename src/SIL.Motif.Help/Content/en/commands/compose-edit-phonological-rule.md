@@ -15,7 +15,7 @@ The command replaces the rule's contexts and keeps everything else. Use `rightHa
 
 From the CLI, read `motif grammar read --project language.fwdata --kind phonological_rule --json`; the same fields come back. To move a rule in the order rather than edit it, use [Reorder sound rules](cmd:compose-order-phonological-rules).
 
-For an agent, read `motif_grammar(kind="phonological_rules", detail="detailed")` first. Each rule has an `id` and an `intent` containing `name`, `direction`, `input`, `output`, `left` and `right`. Use the `id` as `rule` and copy the whole `intent` into `expected` when staging the edit through `motif_compose_batch` (verb `compose-edit-phonological-rule`), or `motif_edit_phonological_rule` in a profile that exposes it; the order of every item is checked. For example, change an Output of m d to n k while guarding the two current items:
+For an agent, read `motif_grammar_read(kind="phonological_rule")` first. Each rule has an `id` and an `intent` containing `name`, `direction`, `input`, `output`, `left` and `right`. Use the `id` as `rule` and copy the whole `intent` into `expected` when staging the edit through `motif_compose_batch` (verb `compose-edit-phonological-rule`), or `motif_edit_phonological_rule` in a profile that exposes it; the order of every item is checked. For example, change an Output of m d to n k while guarding the two current items:
 
 ```sh
 motif compose-edit-phonological-rule --project language.fwdata --draft sequence-rule --intent '{"rule":"<rule-id>","output":[{"phoneme":"<n-id>"},{"phoneme":"<k-id>"}],"expected":{"output":[{"phoneme":"<m-id>"},{"phoneme":"<d-id>"}]}}'

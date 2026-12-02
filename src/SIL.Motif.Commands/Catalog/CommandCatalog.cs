@@ -49,7 +49,7 @@ public static class CommandCatalog
     {
         new CommandDescriptor("query forms", typeof(FormsQueryRequest), typeof(FormsQueryResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("query pairs", typeof(PairsQueryRequest), typeof(PairsQueryResponse), CommandSurface.Released, AgentClass.Read),
-        new CommandDescriptor("query values", typeof(QueryValuesRequest), typeof(PhonValuesResponse), CommandSurface.Released, AgentClass.Read),
+        new CommandDescriptor("query values", typeof(QueryValuesRequest), typeof(PhonValuesResponse), CommandSurface.Released, AgentClass.Read) { ExposeAsAgentTool = false },
         new CommandDescriptor("query corpus forms", typeof(CorpusFormsRequest), typeof(CorpusFormsResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("query corpus screen", typeof(CorpusScreenRequest), typeof(CorpusScreenResponse), CommandSurface.Released, AgentClass.Evaluate),
         // ProposalCommands

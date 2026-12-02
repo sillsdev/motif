@@ -2545,24 +2545,9 @@
     "description": "Reads calls, Proposals and jobs from this conversation and the selected project.",
     "source": "Authored from the agent read contract."
   },
-  "motif_difference": {
-    "title": "Read Trial Difference",
-    "description": "Reads a Trial report for a Proposal by exact report id, at summary, failures or full detail, and pages its retained cases. Unfinished parser cases are separate from words that no longer parse.",
-    "source": "Authored from the agent read contract."
-  },
-  "motif_grammar": {
-    "title": "Read grammar",
-    "description": "Reads the Baseline grammar by kind and exact object identity. Choose a kind to page through its objects, or omit it for counts.",
-    "source": "Authored from the agent read contract."
-  },
   "motif_guide": {
     "title": "Read encoding guidance",
     "description": "Reads an encoding guide or the draft, Dry Run, Trial, revise and Finalize workflow.",
-    "source": "Authored from the agent read contract."
-  },
-  "motif_lexicon": {
-    "title": "Read lexicon",
-    "description": "Searches Baseline entries and counts them by morph type and category. Filter by morphType, affix, category, headword or hasGloss. Concise results are one line per entry with its sense ids; detailed results include senses, allomorphs, environments and the writing-system alternatives for Gloss, Definition and notes.",
     "source": "Authored from the agent read contract."
   },
   "motif_list_projects": {
