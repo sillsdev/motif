@@ -163,9 +163,44 @@ public sealed class ProposalRegressionWordsTests : IDisposable
         Assert.Null(ProposalRegressionCommands.Carry(_fixture.Database, _proposal.Id.Value, 3, null));
 
         var selection = Selection();
+        var raised = RegressionSelectionCommands.Limit(new RegressionLimitRequest(Path_, null, null, "ana"), RegressionCaller.Person).Value!.History.Last();
+        Assert.Equal("proposal", raised.Kind);
+        Assert.Equal(_proposal.Id.Value, raised.ChangedBy);
+        Assert.Equal((2, 3), (raised.OldLimit, raised.NewLimit));
+        Assert.False(string.IsNullOrWhiteSpace(raised.Reason));
         Assert.Equal(3, selection.Limit);
         Assert.Equal(3, selection.ActiveCount);
         Assert.Contains(selection.Words, w => w.Word == "kitabu" && w.AddedSource == "proposal");
+    }
+
+    [Fact]
+    public void ARerunAfterACrashCarriesTheListsExactlyOnce()
+    {
+        SeedSelection(10, "a");
+        Assert.True(Edit(add: ["kitabu"]).Succeeded);
+
+        Assert.Null(ProposalRegressionCommands.Carry(_fixture.Database, _proposal.Id.Value, null, null));
+        Assert.Null(ProposalRegressionCommands.Carry(_fixture.Database, _proposal.Id.Value, null, null));
+
+        Assert.Equal(["a", "kitabu"], Selection().Words.Select(w => w.Word));
+        Assert.Equal(2, Selection().ActiveCount);
+    }
+
+    [Fact]
+    public void AnEditThatFailsAfterThePreCheckNamesTheCodeAndTheWordsNotCarried()
+    {
+        SeedSelection(2, "a");
+        Assert.True(Edit(add: ["kitabu"]).Succeeded);
+        Assert.Null(ProposalRegressionCommands.Check(_fixture.Database, _proposal.Id.Value, null, null));
+        new RegressionSelectionRepository(_fixture.Database).AddWords(["other"], new RegressionAudit("add", "ana", "person", "race", "2026-01-03T00:00:00Z"));
+
+        var note = ProposalRegressionCommands.Carry(_fixture.Database, _proposal.Id.Value, null, null);
+
+        Assert.NotNull(note);
+        Assert.Contains(RefusalCodes.SelectionRegressionOverLimit, note);
+        Assert.Contains("add kitabu", note);
+        Assert.Equal(["kitabu"], new ProposalRegressionWordsRepository(_fixture.Database).WorkingSet(_proposal.Id.Value));
+        Assert.DoesNotContain(Selection().Words, w => w.Word == "kitabu");
     }
 
     [Fact]

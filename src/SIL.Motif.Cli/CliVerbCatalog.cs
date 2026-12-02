@@ -327,7 +327,7 @@ public static class CliVerbCatalog
             new[] { "apply <proposalId> --project <fwdata> [--force] [--receipt <file>] [--autonomous] [--message <text>] [--note] [--raise-limit <n>] [--set-aside <word>,<word>...] [--no-background] [--effects] [--json]" }),
         new CliVerbDescriptor(
             "Commands", "apply", "apply --all-pending",
-            new[] { "apply --all-pending --project <fwdata> [--revision <r>] [--autonomous] [--message <text>] [--note] [--raise-limit <n>] [--set-aside <word>,<word>...] [--no-background] [--effects] [--json]" }),
+            new[] { "apply --all-pending --project <fwdata> [--revision <r>] [--autonomous] [--message <text>] [--note] [--no-background] [--effects] [--json]" }),
         new CliVerbDescriptor("Commands", "log", "log", new[] { "log --project <fwdata> [--json]" }),
         new CliVerbDescriptor("Commands", "citations", "citations",
             new[] { "citations --project <fwdata> [--uncited] [--json]" }),

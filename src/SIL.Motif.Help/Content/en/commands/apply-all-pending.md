@@ -2,7 +2,7 @@
 
 `motif apply --all-pending` applies all changes in the current pending Draft Proposal to the FieldWorks project in one unit of work. Motif records a Receipt when it writes changes.
 
-A Proposal's Regression Selection word lists ([proposal regression](cmd:proposal%20regression)) are carried out with it, after the project is written. When the added words would take the Selection past its word limit, Apply stops before the project changes with `selection.regression-over-limit`; run it again with `--raise-limit <n>` or `--set-aside <word>,<word>`.
+`--raise-limit` and `--set-aside` are not taken here; a pending change carries no Regression Selection word lists, and a Proposal that does is applied with `apply --proposal <id>`.
 
 ## When to use it
 
@@ -15,7 +15,7 @@ When Apply is refused with `apply.not-ready`, the current evidence does not sati
 ## Example
 
 ```text
-motif apply --all-pending --project <project> [--revision <r>] [--autonomous] [--message <text>] [--note] [--raise-limit <n>] [--set-aside <word>,<word>...] [--no-background] [--effects] [--json]
+motif apply --all-pending --project <project> [--revision <r>] [--autonomous] [--message <text>] [--note] [--no-background] [--effects] [--json]
 ```
 
 ## Mode, message and note

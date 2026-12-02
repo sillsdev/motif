@@ -131,8 +131,9 @@ public static class ProposalRegressionCommands
     }
 
     /// <summary>
-    /// Carries the Proposal's lists out on the Regression Selection and stamps them applied. Returns a note naming what failed,
-    /// or null when it went through or the Proposal lists nothing to carry.
+    /// Carries the Proposal's pending lists out on the Regression Selection and stamps them applied; safe to repeat, since only
+    /// pending words are read. Returns a note naming the refusal code and the words not carried, or null when it went through
+    /// or nothing was pending.
     /// </summary>
     public static string? Carry(MotifDatabase database, string proposalId, int? raiseLimit, IReadOnlyList<string>? setAside)
     {
@@ -144,7 +145,7 @@ public static class ProposalRegressionCommands
             var repository = new RegressionSelectionRepository(database);
             var result = repository.ApplyProposalWords(proposalId, changes, utc, plan);
             if (RegressionSelectionCommands.RefusalFor("add", adds, result, repository.MeasuredCost) is { } refusal)
-                return refusal.Message;
+                return $"{refusal.Code}: {refusal.Message} Not carried: {string.Join(", ", changes.Select(change => change.Operation + " " + change.Word))}.";
         }
         new ProposalRegressionWordsRepository(database).MarkApplied(proposalId, utc);
         return null;

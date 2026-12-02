@@ -6,11 +6,9 @@ namespace SIL.Motif.Contract.Requests;
 /// <param name="Revision">The expected revision, or <see langword="null"/> to use the current revision.</param>
 /// <param name="Attribution">The mode, message and note choice; <see langword="null"/> is a person with no message.</param>
 /// <param name="NoBackground">True applies in the foreground only: no Source index job is queued, so nothing commits after the command returns; the Source index is built before it returns, and reads as pending only if that build failed, until a later default-mode command refreshes it.</param>
-/// <param name="RaiseLimit">A new Regression Selection word limit above the current one, so the Proposal's added words fit under it; recorded.</param>
-/// <param name="SetAside">Active Regression Selection words to set aside in the same Apply to make room under the word limit.</param>
 public sealed record ApplyPendingRequest(
     string ProjectPath, string? DraftId, string? Revision, ApplyAttribution? Attribution = null,
-    bool NoBackground = false, int? RaiseLimit = null, IReadOnlyList<string>? SetAside = null);
+    bool NoBackground = false);
 
 /// <summary>Applies one Proposal from its current Trial: a finalized Proposal, or a Draft finalized first.</summary>
 /// <param name="ProjectPath">The FieldWorks project the Proposal will be applied to.</param>

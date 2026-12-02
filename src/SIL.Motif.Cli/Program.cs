@@ -1353,6 +1353,9 @@ try
             if (flags.TryGetValue("receipt", out var receiptFlag)) applyAttribution = applyAttribution with { ReceiptPath = receiptFlag };
             if (flags.ContainsKey("all-pending"))
             {
+                if (flags.ContainsKey("raise-limit") || flags.ContainsKey("set-aside"))
+                    return Usage("--raise-limit and --set-aside name words for one Proposal, so they do not go with --all-pending. " +
+                        UsageLineFor("apply --proposal"), asJson);
                 if (positionals.Count != 0 || flags.ContainsKey("user") ||
                     !flags.TryGetValue("project", out var pendingApplyProject))
                     return Usage(
@@ -1360,7 +1363,7 @@ try
                         "[--autonomous] [--message <text>] [--note] [--no-background] [--effects] [--json]", asJson);
                 var pendingRequest = new ApplyPendingRequest(pendingApplyProject,
                     DraftId: null, Revision: flags.GetValueOrDefault("revision"),
-                    Attribution: applyAttribution, NoBackground: applyNoBackground, RaiseLimit: applyRaise, SetAside: applySetAside);
+                    Attribution: applyAttribution, NoBackground: applyNoBackground);
                 result = RunWithConsoleCancellation(cancellationToken => RenderProposal(
                     WriteApplyEffectsArtifact(PendingChangesWorkflow.Apply(pendingRequest, cancellationToken),
                         pendingApplyProject), includeEffects: flags.ContainsKey("effects")));

@@ -59,7 +59,7 @@ public static class PendingChangesWorkflow
         if (request.DraftId is { } expectedDraft && expectedDraft != current.DraftId)
             return RefuseApply("apply.changes-changed", ChangesChanged(isPending: true));
         return ApplyOne(new ApplyTarget(request.ProjectPath, current.DraftId, request.Revision, Force: false,
-            DryRunSource.Fresh, request.Attribution, request.NoBackground, request.RaiseLimit, request.SetAside),
+            DryRunSource.Fresh, request.Attribution, request.NoBackground),
             cancellationToken, dryRunTimeout, runnerLauncher);
     }
 

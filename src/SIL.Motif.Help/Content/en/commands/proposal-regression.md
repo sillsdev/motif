@@ -13,6 +13,7 @@ motif proposal regression <proposalId> --project <fwdata> --measure paka
 - The Proposal's working set is its added and measured words that Apply has not yet carried out. A Trial of the Proposal measures them with the Selection; it never puts them in the Selection. [show](cmd:show) lists the words and the working set.
 - Apply carries the lists out in one edit through the same rules as [selection regression add](cmd:selection%20regression%20add): removes, then set-asides, then adds. Over the word limit, Apply stops before the project changes with code `selection.regression-over-limit`, the count, the limit and ranked suggestions. Run apply again with `--raise-limit <n>` or `--set-aside <word>,<word>`, or both.
 - Each added word is recorded with the Proposal's id as why it is there, and the reason you gave. `--add`, `--set-aside` and `--remove` need `--reason`; `--measure` and `--drop` take none. A word is on one list at a time.
+- Here `--set-aside` lists words the Proposal sets aside when it is applied. On `apply` it names Active words to set aside in that Apply to make room; both take effect when the change does.
 - `--by` names the person or lane; it defaults to `MOTIF_AGENT`, then `MOTIF_LANE`, then the signed-in user.
 
 ## Related commands

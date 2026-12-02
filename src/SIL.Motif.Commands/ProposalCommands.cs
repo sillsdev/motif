@@ -2504,9 +2504,10 @@ public static partial class ProposalCommands
                     "project may measure its Before state again.";
                 var cleanupNext = "Older Assessments of this Proposal were not removed; they are harmless and may stay.";
 
-                TryPostApplyStep("the Regression Selection edit", "The Proposal's words were not carried out; add, set aside or remove them with `motif selection regression`.", () =>
+                TryPostApplyStep("the Regression Selection edit",
+                    $"Run `motif apply --proposal {canonicalId.Value} --project <fwdata>` again to carry the Proposal's Regression Selection words; add --raise-limit or --set-aside when it is over the word limit.", () =>
                 {
-                    if (!receipt.AlreadyApplied && ProposalRegressionCommands.Carry(database, canonicalId.Value, raiseLimit, setAside) is { } failure)
+                    if (ProposalRegressionCommands.Carry(database, canonicalId.Value, raiseLimit, setAside) is { } failure)
                         throw new InvalidOperationException(failure);
                 });
                 TryPostApplyStep("Source index queueing", refreshVerb, () =>

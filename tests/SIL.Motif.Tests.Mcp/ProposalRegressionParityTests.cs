@@ -119,6 +119,18 @@ public sealed class ProposalRegressionParityTests : IDisposable
         Assert.Equal("selection.invalid", refusal);
     }
 
+    [Theory]
+    [InlineData("--raise-limit", "9")]
+    [InlineData("--set-aside", "a")]
+    public async Task ApplyAllPendingRefusesTheWordLimitFlags(string flag, string value)
+    {
+        var result = await CliProcess.RunAsync(Path.Combine(_root, "worker"), null, false,
+            ["apply", "--all-pending", flag, value, "--project", _cliProject, "--json"]);
+        var text = result.Output + result.Error;
+        Assert.Contains("apply --proposal", text, StringComparison.Ordinal);
+        Assert.Contains("--all-pending", text, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void TheToolIsAWriteThatDoesNotApply()
     {

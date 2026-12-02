@@ -2,7 +2,7 @@
 
 This CLI command applies a Proposal using its already bound Dry Run. The optional `--force` switch lets a person proceed (Autonomous mode refuses it) when a Readiness reason remains.
 
-A Proposal's Regression Selection word lists ([proposal regression](cmd:proposal%20regression)) are carried out with it, after the project is written. When the added words would take the Selection past its word limit, Apply stops before the project changes with `selection.regression-over-limit`; run it again with `--raise-limit <n>` or `--set-aside <word>,<word>`.
+A Proposal's Regression Selection word lists ([proposal regression](cmd:proposal%20regression)) are carried out with it, after the project is written. When the added words would take the Selection past its word limit, Apply stops before the project changes with `selection.regression-over-limit`; run it again with `--raise-limit <n>` (recorded with its reason and who, like `selection regression limit --set`) or `--set-aside <word>,<word>` (sets those Active words aside in this Apply). If the words could not be carried after the project was written, the note says which; run the same apply again to carry them.
 
 ## Usage
 
