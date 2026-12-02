@@ -11,8 +11,8 @@ namespace SIL.Motif.Contract.Query.Readings;
 /// <param name="Text">The item as written.</param>
 public sealed record MorphItem(string Kind, string Value, string Text)
 {
-    /// <summary>The kind of a <c>root.class:</c> item; written in two parts so a scan for dotted refusal codes does not take it for one.</summary>
-    public const string RootClassKind = "root" + ".class";
+    /// <summary>The kind of a <c>root.class:</c> item.</summary>
+    public const string RootClassKind = "root.class";
 
     /// <summary>The prefixes, in the order help lists them.</summary>
     public static IReadOnlyList<string> Prefixes { get; } = ["entry", "msa", "form", "root", "pfx", "sfx", "text", RootClassKind];
