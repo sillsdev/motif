@@ -167,7 +167,7 @@ public sealed class RefusalNextStepTests
     private static readonly string[] HintedCodes =
     [
         RefusalCodes.BaselineMissing, HostRefusalCodes.BaselineUnavailable, RefusalCodes.ProjectBusy,
-        RefusalCodes.ProjectInUse, HostRefusalCodes.ProjectRegistrationFailed, RefusalCodes.ChangeProjectSaving,
+        RefusalCodes.ProjectInUse, RefusalCodes.ChangeProjectSaving,
         RefusalCodes.ProjectNotFound, RefusalCodes.JobWaitTimeout, RefusalCodes.JobWaitCancelled,
         RefusalCodes.ProposalNotFound, RefusalCodes.ProposalInvalidId, RefusalCodes.DraftRevisionConflict,
         RefusalCodes.JobDryRunIncomplete, RefusalCodes.StoreOtherVersion, RefusalCodes.ParseAlreadyRunning,
@@ -184,7 +184,7 @@ public sealed class RefusalNextStepTests
         var commands = SIL.Motif.Commands.Catalog.CommandCatalog.All.Select(command => command.Name).ToHashSet();
         var defaults = MotifMcpServer.Expose(ToolProfile.Load("full"));
 
-        Assert.Equal(22, HintedCodes.Distinct().Count());
+        Assert.Equal(21, HintedCodes.Distinct().Count());
         foreach (var code in HintedCodes)
         {
             var spec = RefusalCatalog.Specs[code];

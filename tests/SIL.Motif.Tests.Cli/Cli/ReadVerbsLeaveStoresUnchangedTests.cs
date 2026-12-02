@@ -3,6 +3,8 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Commands;
+using SIL.Motif.Commands.Baselines;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
@@ -21,37 +23,57 @@ namespace SIL.Motif.Tests.Cli;
 /// Every Read-class verb that takes <c>--project</c> leaves both stores unchanged.
 /// The MustRun verbs run to exit 0, so a successful run writes nothing.
 /// The rest mostly refuse on this fixture, so for them equal digests prove only that a refusal writes nothing.
-/// Nothing here forces a Read verb to open its store with ReadExisting.
+/// A Read verb that opens a store for writing fails by name (ReadVerbStoreAccess), so a refusal here is not a write.
 /// </summary>
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class ReadVerbsLeaveStoresUnchangedTests : IDisposable
 {
     private static readonly string[] ProjectParameters = ["FwDataPath", "ProjectPath"];
 
-    // Verbs asserted to run to exit 0 on this fixture.
+    // Verbs asserted to run to exit 0 on this fixture: a published Baseline and an Assessment.
     private static readonly HashSet<string> MustRun =
     [
-        "report", "config show", "corpora", "texts list", "evidence list", "list requests",
-        "proposals", "writing-systems", "overview", "pending-changes", "selection show", "disposition list",
+        "analyses", "citations", "config show", "corpora", "current get", "disposition list", "evidence export",
+        "evidence list", "grammar progress", "inventory", "lexicon find", "list hypotheses", "list requests", "log",
+        "overview", "parsimony expectations", "parsimony measures", "parsimony record-types", "pending-changes",
+        "phonology-examples list", "progress", "project tag", "proposal review", "proposals", "report",
+        "selection regression show", "selection show", "source list", "texts list", "writing-systems",
+        "lexical-entry", "word-context", "grammar read", "guide list", "disposition show", "query forms",
     ];
+
+    // Arguments beyond --project that let a verb reach its read path on this fixture.
+    private IEnumerable<string> ExtraArguments(string verb) => verb switch
+    {
+        "report" => ["--assessment", _assessmentId, "--kind", "coverage"],
+        "lexical-entry" => [CanonicalId.FromGuid(_seed.FirstSenseId).Value],
+        "word-context" => ["--word", SeededProject.FirstForm],
+        "grammar read" => ["--kind", "phoneme"],
+        "guide list" or "guide check" => ["--autonomous"],
+        "disposition show" => [SeededProject.FirstForm],
+        "query forms" => ["--as-of", "baseline"],
+        _ => [],
+    };
 
     private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-read-verbs-" + Guid.NewGuid().ToString("N"));
     private readonly string _workerRoot = Path.Combine(Path.GetTempPath(), "motif-read-verbs-worker-" + Guid.NewGuid().ToString("N"));
     private readonly string _project;
+    private readonly SeededProject _seed;
     private readonly string _assessmentId = CanonicalId.Mint("assessment/").Value;
 
     private readonly Xunit.Abstractions.ITestOutputHelper output;
 
-    public ReadVerbsLeaveStoresUnchangedTests(Xunit.Abstractions.ITestOutputHelper output)
+    public ReadVerbsLeaveStoresUnchangedTests(PristineProjectFixture pristine, Xunit.Abstractions.ITestOutputHelper output)
     {
         this.output = output;
         Directory.CreateDirectory(_root);
         Directory.CreateDirectory(_workerRoot);
-        _project = Path.Combine(_root, "sample.fwdata");
-        File.WriteAllText(_project, "<languageproject/>");
+        _project = pristine.CopyProjectFile();
+        _seed = pristine.Seed;
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_project), _workerRoot).Succeeded);
         SeedAssessment();
         // The project is already Known, so a verb that records it again would show as a changed row.
         Assert.Null(SIL.Motif.Worker.Store.KnownProjectRecorder.TryRecord(
-            _workerRoot, new ProjectLocator(_project, "sample")));
+            _workerRoot, new ProjectLocator(_project, Path.GetFileNameWithoutExtension(_project))));
     }
 
     public void Dispose()
@@ -79,9 +101,9 @@ public sealed class ReadVerbsLeaveStoresUnchangedTests : IDisposable
     public async Task ReadVerbRunsToExit0OrRefusesAndLeavesBothStoresUnchanged(string verb)
     {
         var arguments = verb.Split(' ').Concat(["--project", _project]).ToList();
-        if (verb == "report") arguments.AddRange(["--assessment", _assessmentId, "--kind", "coverage"]);
+        arguments.AddRange(ExtraArguments(verb));
 
-        var projectStore = ProjectDatabaseCatalog.DatabasePathFor(new ProjectLocator(_project, "sample"));
+        var projectStore = ProjectDatabaseCatalog.DatabasePathFor(new ProjectLocator(_project, Path.GetFileNameWithoutExtension(_project)));
         var machineStore = Path.Combine(_workerRoot, "motif.db");
         var before = (Dump(projectStore), Dump(machineStore));
 

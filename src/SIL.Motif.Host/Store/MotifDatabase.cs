@@ -45,6 +45,7 @@ public sealed partial class MotifDatabase : IDisposable
         TimeSpan? ownershipPatience = null,
         TimeProvider? timeProvider = null)
     {
+        ReadVerbStoreAccess.ThrowIfWriteForbidden();
         var descriptor = Describe(path, project, supportedSchema, workerVersion, timeProvider);
         return new MotifDatabase(MotifSqliteStore.Open(path, descriptor, ownershipPatience), project);
     }

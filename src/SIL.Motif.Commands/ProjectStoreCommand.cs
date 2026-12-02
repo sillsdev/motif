@@ -314,22 +314,8 @@ public static class ProjectStoreCommand
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(fwDataPath);
         ArgumentNullException.ThrowIfNull(operation);
-        var outcome = RunOperationOnce(fwDataPath, operation);
-        if (outcome.Succeeded || !StoreUpgradeContext.UpgradesOnRead ||
-            outcome.Refusal is not { Code: RefusalCodes.StoreOtherVersion } refusal ||
-            !refusal.Facts.ContainsKey(RefusalFactNames.StoreUpgradable))
-            return outcome;
-        // The read refused an older store; open it once to upgrade it, then read again.
-        var upgraded = OlderStoreUpgrade(fwDataPath);
-        return upgraded.Succeeded ? RunOperationOnce(fwDataPath, operation) : CommandOutcome<T>.Refused(upgraded.Refusal!);
+        return RunOperationOnce(fwDataPath, operation);
     }
-
-    // Reached only through this delegate, and only under UpgradeOnRead, so a read never creates a store.
-    private static readonly Func<string, CommandOutcome<object>> OlderStoreUpgrade = UpgradeOlderStore;
-
-    private static CommandOutcome<object> UpgradeOlderStore(string fwDataPath) =>
-        RunCore<object>(fwDataPath, MotifProductVersion.CurrentText,
-            (_, _) => CommandOutcome<object>.Success(new object()), null, null, retainDatabase: false);
 
     private static CommandOutcome<T> RunOperationOnce<T>(string fwDataPath,
         Func<CommandOutcome<T>> operation) where T : class?

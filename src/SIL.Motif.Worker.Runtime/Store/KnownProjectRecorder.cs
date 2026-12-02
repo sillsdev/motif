@@ -35,6 +35,24 @@ public static class KnownProjectRecorder
             ProjectWorkspaceKey.Compute(project), project.FullFwDataPath, DateTimeOffset.UtcNow);
     }
 
+    /// <summary>Reads the tag the machine store holds for a project, or <see langword="null"/> when it holds none.</summary>
+    /// <remarks>Opens the store read-only, so it registers nothing and refreshes no last-seen time.</remarks>
+    public static string? ReadTag(string managedRoot, ProjectLocator project)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(managedRoot);
+        ArgumentNullException.ThrowIfNull(project);
+        var path = Path.Combine(managedRoot, "motif.db");
+        if (!File.Exists(path)) return null;
+        using var connection = new Microsoft.Data.Sqlite.SqliteConnection(
+            new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
+            { DataSource = path, Mode = Microsoft.Data.Sqlite.SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT ProjectTag FROM KnownProjects WHERE WorkspaceKey = $key;";
+        command.Parameters.AddWithValue("$key", ProjectWorkspaceKey.Compute(project));
+        return command.ExecuteScalar() as string;
+    }
+
     /// <summary>Records or updates a project with a tag chosen by a person.</summary>
     public static KnownProjectRecord SetTag(string managedRoot, ProjectLocator project, string tag)
     {

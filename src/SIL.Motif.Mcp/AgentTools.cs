@@ -1659,40 +1659,7 @@ internal static class AgentTools
     private static ToolOutcome OpenProject(ToolArgs args)
     {
         var fwDataPath = args.Required("path");
-        var opened = ProposalCommands.Open(new OpenRequest(fwDataPath));
-        if (!opened.Succeeded) return ToolOutcome.From(opened);
-
-        var fullPath = Path.GetFullPath(fwDataPath);
-        var project = new ProjectLocator(fullPath, Path.GetFileNameWithoutExtension(fullPath));
-        var managedRoot = RunnerOptions.ResolveRoot();
-        var workerRoot = managedRoot;
-        var machineStorePath = Path.Combine(managedRoot, "motif.db");
-        Exception? registrationFailure;
-        try
-        {
-            workerRoot = Path.GetFullPath(managedRoot);
-            machineStorePath = Path.Combine(workerRoot, "motif.db");
-            registrationFailure = KnownProjectRecorder.TryRecord(managedRoot, project);
-        }
-        catch (Exception exception) when (exception is ArgumentException or IOException or
-            UnauthorizedAccessException or InvalidDataException or NotSupportedException or
-            Microsoft.Data.Sqlite.SqliteException)
-        {
-            registrationFailure = exception;
-        }
-
-        if (registrationFailure is not null)
-            return ToolOutcome.Refused("project.registration-failed", FailureReason.Refused,
-                "Motif opened a disposable copy of the project but could not register it as Known: " +
-                registrationFailure.Message,
-                new Dictionary<string, string>
-                {
-                    ["workerRoot"] = workerRoot,
-                    ["machineStorePath"] = machineStorePath,
-                    ["cause"] = registrationFailure.Message,
-                });
-
-        return ToolOutcome.From(opened);
+        return ToolOutcome.From(ProposalCommands.Open(new OpenRequest(fwDataPath)));
     }
 
     private static ToolOutcome ReadGuide(ToolArgs args)

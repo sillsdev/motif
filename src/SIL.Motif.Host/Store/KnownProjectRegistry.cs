@@ -128,6 +128,26 @@ public sealed class KnownProjectRegistry
     public IReadOnlyList<KnownProjectRecord> List()
     {
         using var connection = _database.OpenConnection();
+        return List(connection);
+    }
+
+    /// <summary>
+    /// Lists every recorded project from the machine store under <paramref name="managedRoot"/> without opening it
+    /// for writing: an absent store lists nothing, and nothing is created or upgraded.
+    /// </summary>
+    public static IReadOnlyList<KnownProjectRecord> ListExisting(string managedRoot)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(managedRoot);
+        var path = Path.Combine(managedRoot, "motif.db");
+        if (!File.Exists(path)) return [];
+        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        { DataSource = path, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
+        connection.Open();
+        return List(connection);
+    }
+
+    private static IReadOnlyList<KnownProjectRecord> List(SqliteConnection connection)
+    {
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT WorkspaceKey, FullFwDataPath, LastSeenUtc, ProjectTag " +
             "FROM KnownProjects ORDER BY WorkspaceKey;";

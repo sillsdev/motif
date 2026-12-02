@@ -102,10 +102,6 @@
     "why": "FieldWorks has the project open, so Motif cannot change it. Ask the linguist to save and close it, then repeat this call.",
     "source": "Hand-written from the Motif MCP refusal advice."
   },
-  "project.registration-failed": {
-    "why": "Motif could not record the project because the worker root at {workerRoot} or the machine store at {machineStorePath} is not writable or valid. Fix them, or let any other writer to the store finish.",
-    "source": "Hand-written from the Motif MCP refusal advice."
-  },
   "change.project-saving": {
     "why": "FieldWorks is saving the project, so it cannot be changed this moment. Wait a few seconds.",
     "source": "Hand-written from the Motif MCP refusal advice."
