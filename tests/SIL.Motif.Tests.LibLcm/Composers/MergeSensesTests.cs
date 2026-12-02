@@ -97,6 +97,8 @@ public sealed class MergeSensesTests : IDisposable
         Assert.Contains("\"forced\":true", preview, StringComparison.Ordinal);
         Assert.Contains("Gloss", preview, StringComparison.Ordinal);
         Assert.Contains("Definition", preview, StringComparison.Ordinal);
+        var recorded = Assert.Single(dryRun.ExpectedEffects, e => e.Field == SnapshotFields.LexEntrySenses).Recorded!.Value;
+        Assert.Empty(recorded.GetProperty("senses").EnumerateObject());
         ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "merge-senses-tests");
         Assert.Single(Get<ILexEntry>(_cache, entry).SensesOS);
     }
@@ -169,5 +171,88 @@ public sealed class MergeSensesTests : IDisposable
         var second = MergeSensesComposer.Build(_cache, new(kept, gone));
         var refusal = Assert.ThrowsAny<Exception>(() => ScratchDryRun.Of(_cache, Proposal([.. first, .. second])));
         Assert.Contains("same target, field, and member slot", refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ADuplicateLeftUnpairedIsListedInTheEntryMergeDryRun()
+    {
+        var survivor = AddStem(_cache, "ra", _category);
+        var retired = AddStem(_cache, "ra", _category);
+        var third = AddStem(_cache, "ra", _category);
+        ApplyOps(_cache, MergeLexicalEntriesComposer.Build(_cache, new(third.Entry, retired.Entry)));
+        var left = Get<ILexEntry>(_cache, retired.Entry).SensesOS[1].Guid;
+        var operations = MergeLexicalEntriesComposer.Build(_cache, new(retired.Entry, survivor.Entry, MergeDuplicateSenses: true));
+        Assert.Equal(2, operations.Count);
+
+        var dryRun = ScratchDryRun.Of(_cache, Proposal(operations));
+
+        var preview = Assert.Single(dryRun.ExpectedEffects, e => e.Field == SnapshotFields.LexDbEntries).Preview!.Value;
+        Assert.Equal(CanonicalId.FromGuid(left).Value, Assert.Single(preview.GetProperty("duplicateSensesLeft").EnumerateArray()).GetString());
+    }
+
+    [Fact]
+    public void AChainOfSenseMergesInOneProposalIsRefusedAsOneSlot()
+    {
+        var entry = AddStem(_cache, "ra", _category);
+        var two = AddStem(_cache, "ra", _category);
+        var three = AddStem(_cache, "ra", _category);
+        ApplyOps(_cache, MergeLexicalEntriesComposer.Build(_cache, new(two.Entry, entry.Entry)));
+        ApplyOps(_cache, MergeLexicalEntriesComposer.Build(_cache, new(three.Entry, entry.Entry)));
+        var senses = Get<ILexEntry>(_cache, entry.Entry).SensesOS.Select(sense => CanonicalId.FromGuid(sense.Guid)).ToArray();
+        var first = MergeSensesComposer.Build(_cache, new(senses[2], senses[1]));
+        var second = MergeSensesComposer.Build(_cache, new(senses[1], senses[0]));
+
+        var refusal = Assert.ThrowsAny<Exception>(() => ScratchDryRun.Of(_cache, Proposal([.. first, .. second])));
+
+        Assert.Contains("same target, field, and member slot", refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SubSensesOfOneParentMergeThroughTheSubsenseSlot()
+    {
+        var stem = AddStem(_cache, "ra", _category);
+        var parent = Get<ILexEntry>(_cache, stem.Entry).SensesOS.Single();
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            for (var i = 0; i < 2; i++)
+            {
+                var sub = _cache.ServiceLocator.GetInstance<ILexSenseFactory>().Create();
+                parent.SensesOS.Add(sub);
+                sub.Gloss.set_String(_cache.DefaultAnalWs, "sub");
+            }
+        });
+        var (kept, gone) = (CanonicalId.FromGuid(parent.SensesOS[0].Guid), CanonicalId.FromGuid(parent.SensesOS[1].Guid));
+        var operations = MergeSensesComposer.Build(_cache, new(gone, kept));
+        var proposal = Proposal(operations);
+
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        Assert.Single(dryRun.ExpectedEffects, e => e.Field == SnapshotFields.LexSenseSubsenses);
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "merge-senses-tests");
+
+        Assert.Equal(kept.ToGuid(), Assert.Single(parent.SensesOS).Guid);
+    }
+
+    [Fact]
+    public void EqualButDistinctAnalysesMergeAndRecordNoAnalysisPair()
+    {
+        var stem = AddStem(_cache, "ra", _category);
+        var other = AddStem(_cache, "ra", _category);
+        ApplyOps(_cache, MergeLexicalEntriesComposer.Build(_cache, new(other.Entry, stem.Entry)));
+        var entry = Get<ILexEntry>(_cache, stem.Entry);
+        var (kept, gone) = (CanonicalId.FromGuid(entry.SensesOS[0].Guid), CanonicalId.FromGuid(entry.SensesOS[1].Guid));
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            var twin = _cache.ServiceLocator.GetInstance<IMoStemMsaFactory>().Create();
+            entry.MorphoSyntaxAnalysesOC.Add(twin);
+            twin.PartOfSpeechRA = ((IMoStemMsa)entry.SensesOS[0].MorphoSyntaxAnalysisRA).PartOfSpeechRA;
+            entry.SensesOS[1].MorphoSyntaxAnalysisRA = twin;
+        });
+        var proposal = Proposal(MergeSensesComposer.Build(_cache, new(gone, kept)));
+
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+
+        var recorded = Assert.Single(dryRun.ExpectedEffects, e => e.Field == SnapshotFields.LexEntrySenses).Recorded!.Value;
+        Assert.Empty(recorded.GetProperty("msas").EnumerateObject());
+        Assert.Equal(kept.Value, recorded.GetProperty("senses").GetProperty(gone.Value).GetString());
     }
 }

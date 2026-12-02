@@ -47,13 +47,15 @@ public static class MergeLexicalEntriesComposer
         var survivor = LexicalFormAuthoring.Resolve<ICmObject>(cache, intent.Into, ConstructName) as ILexEntry
             ?? throw new InvalidOperationException($"'{ConstructName}': 'into' must name an entry.");
         LexEntryMerging.Inspect(merged, survivor);
+        var pairs = intent.MergeDuplicateSenses ? MergeSensesComposer.DuplicatePairs(merged, survivor) : [];
         var merge = new OperationEnvelope(CanonicalId.Mint(), LexEntryMergeOperationKinds.Merge, target: intent.Entry,
             after: JsonSerializer.SerializeToElement(new
             {
                 lexicon = CanonicalId.FromGuid(cache.LangProject.LexDbOA.Guid).Value,
                 into = intent.Into.Value,
+                duplicateSensesLeft = intent.MergeDuplicateSenses ? MergeSensesComposer.LeftDuplicates(merged, survivor, pairs) : [],
             }), rationale: Rationale);
         if (!intent.MergeDuplicateSenses) return [merge];
-        return [merge, .. MergeSensesComposer.LowerPairs(MergeSensesComposer.DuplicatePairs(merged, survivor), survivor, merge)];
+        return [merge, .. MergeSensesComposer.LowerPairs(pairs, survivor, merge)];
     }
 }

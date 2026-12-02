@@ -133,7 +133,8 @@ internal static class EntryMergeReadings
     /// </summary>
     internal static bool ExplainedByMerge(ReadingSignature retired, ReadingSignature added, EntryMergeMap merges)
     {
-        if (merges.IsEmpty || retired.Morphemes.Length != added.Morphemes.Length) return false;
+        // Only an entry merge moves senses onto another entry's analysis; a sense-only merge explains no ambiguity.
+        if (merges.IsEmpty || merges.Survivors.Count == 0 || retired.Morphemes.Length != added.Morphemes.Length) return false;
         if (!retired.Morphemes.Any(merges.Touches)) return false;
         var renamed = merges.Remap(retired);
         return renamed.Id != added.Id && ReadingDeltaBuilder.SensesKept(renamed, added);

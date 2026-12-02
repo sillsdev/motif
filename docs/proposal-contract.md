@@ -661,7 +661,7 @@ senses that are not true duplicates merge anyway. It runs LibLCM's own `LexSense
 survivor. Unless `force`, it refuses senses that differ in analysis (LibLCM's `EqualsMsa`), gloss or definition, naming
 each field; a forced merge lists every difference in the effect preview. It refuses a sense merged into itself, senses
 of different owners and ids that are not senses. The effect is the owner's senses (`lexical/lexEntry/senses` or
-`lexical/lexSense/senses`), and the recorded sense pair lets a Trial drop the Readings the merge only renamed. The
+`lexical/lexSense/senses`), and the recorded sense pair of a merge of true duplicates (never of a forced one, which records none) lets a Trial drop the Readings the merge only renamed. The
 composer is `compose-merge-senses`; `compose-merge-lexical-entries` with `mergeDuplicateSenses` appends one such step,
 depending on the entry merge, for each sense of the merged entry that is a true duplicate of a sense of the survivor.
 

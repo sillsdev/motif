@@ -69,6 +69,20 @@ public static class MergeSensesComposer
         return pairs;
     }
 
+    /// <summary>
+    /// The senses of <paramref name="merged"/> that duplicate a sense of the survivor, or an earlier sense of the merged entry,
+    /// but are not in <paramref name="pairs"/>, so the Dry Run can name what the entry merge leaves duplicated.
+    /// </summary>
+    internal static IReadOnlyList<string> LeftDuplicates(
+        ILexEntry merged, ILexEntry survivor, IReadOnlyList<(ILexSense Merged, ILexSense Survivor)> pairs)
+    {
+        var paired = pairs.Select(pair => pair.Merged.Guid).ToHashSet();
+        return [.. merged.SensesOS.Where(sense => !paired.Contains(sense.Guid) &&
+            (survivor.SensesOS.Any(other => LexSenseMerging.Differences(sense, other).Count == 0) ||
+             merged.SensesOS.TakeWhile(other => other.Guid != sense.Guid).Any(other => LexSenseMerging.Differences(sense, other).Count == 0)))
+            .Select(sense => CanonicalId.FromGuid(sense.Guid).Value)];
+    }
+
     /// <summary>One merge operation per pair, each after <paramref name="entryMerge"/>, naming the surviving entry as the owner.</summary>
     internal static IEnumerable<OperationEnvelope> LowerPairs(
         IEnumerable<(ILexSense Merged, ILexSense Survivor)> pairs, ILexEntry survivor, OperationEnvelope entryMerge) =>

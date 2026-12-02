@@ -178,9 +178,9 @@ internal sealed class LexSenseMergeHandler : IOperationHandler
     {
         var (id, merged, survivor, payload) = Resolve(cache, operation);
         LexSenseMerging.InspectPair(merged, survivor);
-        if (merged.AllSenses.Any(sense => sense.Guid == survivor.Guid) || survivor.AllSenses.Any(sense => sense.Guid == merged.Guid))
-            throw new InvalidOperationException($"'{Kind}' refuses {LexSenseMerging.Name(merged)}: one sense lies inside the other.");
         LexSenseMerging.RequireDuplicates(merged, survivor, payload.Force);
+        // A forced merge changes meaning, so it is not an identity rename and records no pair.
+        var identity = LexSenseMerging.Differences(merged, survivor).Count == 0;
         var owner = merged.Owner;
         if (owner.Guid != payload.Owner.ToGuid() || (owner is ILexEntry) != payload.TopLevel)
             throw new InvalidOperationException($"'{Kind}' names an owner the senses no longer have; recompute the Draft.");
@@ -191,7 +191,7 @@ internal sealed class LexSenseMergeHandler : IOperationHandler
         touchedTargets.AddRange(merged.AllOwnedObjects.Select(item => CanonicalId.FromGuid(item.Guid)));
         var entry = SenseRemoval.EntryOf(merged)!;
         survivor.MergeObject(merged, true);
-        var recorded = Record(entry, id, payload.Into);
+        var recorded = Record(entry, identity ? id : null, payload.Into);
         return new ExpectedEffect(payload.Owner, Field(payload), before, Membership(owner), preview) { Recorded = recorded };
     }
 
@@ -204,7 +204,7 @@ internal sealed class LexSenseMergeHandler : IOperationHandler
             LexSenseMerging.Preview(merged, survivor, payload.Force));
     }
 
-    private static JsonElement Record(ILexEntry entry, CanonicalId merged, CanonicalId survivor)
+    private static JsonElement Record(ILexEntry entry, CanonicalId? merged, CanonicalId survivor)
     {
         var id = CanonicalId.FromGuid(entry.Guid).Value;
         return JsonSerializer.SerializeToElement(new
@@ -213,7 +213,7 @@ internal sealed class LexSenseMergeHandler : IOperationHandler
             into = id,
             msas = new Dictionary<string, string>(),
             allomorphs = new Dictionary<string, string>(),
-            senses = new Dictionary<string, string> { [merged.Value] = survivor.Value },
+            senses = merged is { } retired ? new Dictionary<string, string> { [retired.Value] = survivor.Value } : [],
         });
     }
 

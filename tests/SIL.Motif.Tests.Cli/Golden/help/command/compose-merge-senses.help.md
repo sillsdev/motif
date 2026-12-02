@@ -17,6 +17,6 @@ With `"force":true` senses that are not true duplicates merge anyway. The Dry Ru
 
 The Dry Run lists both senses with their gloss and definition in every writing system, their analysis, and the other text fields that the merge joins. Text in every writing system is bound to the Dry Run; editing it afterward requires a fresh Dry Run.
 
-A Trial records the pair, so Readings that only name the merged sense are renamed to the sense that stays and are counted as an entry merge, not shown as a change. To merge two entries and their duplicate senses in one Draft, use `compose-merge-lexical-entries` with `mergeDuplicateSenses`.
+A Trial records the pair of a merge of true duplicates (a forced merge records none, so every Reading it changes stays visible), so Readings that only name the merged sense are renamed to the sense that stays and are counted as an entry merge, not shown as a change. To merge two entries and their duplicate senses in one Draft, use `compose-merge-lexical-entries` with `mergeDuplicateSenses`.
 
 Use this editor through the CLI or the matching MCP tool, which only stages. Add `--cite-source <text>` and optionally `--cite-locator <text>` (at most 300 characters) to cite every operation this command produces. Review the Dry Run effects before Finalize; only a person can Apply the Proposal.
