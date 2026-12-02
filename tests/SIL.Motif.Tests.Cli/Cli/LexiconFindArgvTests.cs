@@ -39,6 +39,18 @@ public sealed class LexiconFindArgvTests(PristineProjectFixture pristine) : IDis
     }
 
     [Fact]
+    public void ClassRestrictedIsAcceptedAsABooleanFlagAndFiltersOnAffixFormClasses()
+    {
+        using var project = new WalkthroughProject(pristine, _root);
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project.FwDataPath), _root).Succeeded);
+
+        using var restricted = Find(project, "--class-restricted");
+        Assert.Equal(0, restricted.RootElement.GetProperty("matched").GetInt32());
+        using var free = Find(project, "--class-restricted", "false");
+        Assert.Equal(JsonValueKind.Number, free.RootElement.GetProperty("matched").ValueKind);
+    }
+
+    [Fact]
     public void ABatchAnswersEveryLineFromOneOpenOfTheBaseline()
     {
         using var project = new WalkthroughProject(pristine, _root);

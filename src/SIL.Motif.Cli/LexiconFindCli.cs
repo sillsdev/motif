@@ -15,7 +15,7 @@ internal static class LexiconFindCli
     private static readonly string[] Names =
     [
         "project", "query", "exact", "morph-type", "affix", "category", "headword", "headword-contains", "has-gloss",
-        "form-regex", "suffix", "class", "environment", "stem-name", "used-by", "detail", "cursor", "limit", "id-format", "at", "json",
+        "form-regex", "suffix", "class", "environment", "stem-name", "used-by", "class-restricted", "detail", "cursor", "limit", "id-format", "at", "json",
     ];
 
     /// <summary>The result of the invocation, or null when its words and flags are not a well-formed <c>lexicon find</c>.</summary>
@@ -106,8 +106,8 @@ internal static class LexiconFindCli
     private static (LexiconFindRequest? Request, Refusal? Refusal) Build(string project, IReadOnlyDictionary<string, string> flags)
     {
         if (flags.Keys.Any(name => name is not "project" and not "json" && !Names.Contains(name)) ||
-            flags.Any(pair => pair.Value == "true" && pair.Key is not ("affix" or "has-gloss" or "json" or "detail")) ||
-            !TryBool(flags, "affix", out var affix) || !TryBool(flags, "has-gloss", out var hasGloss) || !TryBool(flags, "detail", out var detail))
+            flags.Any(pair => pair.Value == "true" && pair.Key is not ("affix" or "has-gloss" or "class-restricted" or "json" or "detail")) ||
+            !TryBool(flags, "affix", out var affix) || !TryBool(flags, "has-gloss", out var hasGloss) || !TryBool(flags, "detail", out var detail) || !TryBool(flags, "class-restricted", out var classRestricted))
             return (null, null);
         var idFormat = LexiconIdFormat.Canonical;
         if (flags.TryGetValue("id-format", out var format))
@@ -126,7 +126,7 @@ internal static class LexiconFindCli
             flags.GetValueOrDefault("form-regex"), flags.GetValueOrDefault("suffix"), flags.GetValueOrDefault("class"),
             flags.GetValueOrDefault("cursor"), window.Limit, idFormat,
             flags.GetValueOrDefault("at"), flags.GetValueOrDefault("environment"), flags.GetValueOrDefault("stem-name"),
-            flags.GetValueOrDefault("used-by"), detail == true), null);
+            flags.GetValueOrDefault("used-by"), detail == true, classRestricted), null);
     }
 
     private static CommandResult Refuse(string message, bool asJson) => CommandTextRenderer.Render(
@@ -149,7 +149,7 @@ internal static class LexiconFindCli
             var entry = node!.AsObject();
             var forms = new[] { entry["lexemeForm"]?.GetValue<string>() }
                 .Concat(entry["alternateForms"]!.AsArray().Select(form => form?.GetValue<string>())).Where(form => !string.IsNullOrEmpty(form));
-            var classes = entry["inflectionClasses"]!.AsArray().Select(item => item!["name"]?.GetValue<string>());
+            var classes = entry["stemInflectionClasses"]!.AsArray().Select(item => "stem class " + item!["name"]?.GetValue<string>());
             var categories = entry["categories"]!.AsArray().Select(item => item?.GetValue<string>());
             var gloss = entry["senses"]!.AsArray().Select(sense => sense!["gloss"]?.GetValue<string>()).FirstOrDefault(item => !string.IsNullOrEmpty(item));
             text.Append(string.Join('\t', entry["id"]!.GetValue<string>(), entry["headword"]?.GetValue<string>(),

@@ -115,7 +115,7 @@ public static class LexiconReader
         {
             line["lexemeForm"] = entry.LexemeFormOA is { } lexeme ? FormText(cache, lexeme) : null;
             line["alternateForms"] = new JsonArray(entry.AlternateFormsOS.Select(form => (JsonNode?)FormText(cache, form)).ToArray());
-            line["inflectionClasses"] = new JsonArray(LexiconFilter.InflectionClasses(entry).Distinct()
+            line["stemInflectionClasses"] = new JsonArray(LexiconFilter.InflectionClasses(entry).Distinct()
                 .Select(inflectionClass => (JsonNode?)new JsonObject { ["id"] = Id(inflectionClass), ["name"] = Text(cache, inflectionClass.Name) }).ToArray());
         }
         if (withAllomorphs)
@@ -259,11 +259,12 @@ public static class LexiconReader
 /// <param name="InflectionClass">Name, abbreviation, canonical id or guid of an inflection class an analysis of the entry (or an ancestor class) names.</param>
 /// <param name="Environment">Text the string form of an environment of some allomorph contains.</param>
 /// <param name="StemName">Name or canonical id of the stem name some allomorph carries.</param>
+/// <param name="ClassRestricted">True keeps entries with an affix form restricted to an inflection class, false those with an affix form that has none.</param>
 /// <param name="UsedBy">Name or canonical id of an affix slot or template that an inflectional analysis of the entry reaches.</param>
 public sealed record LexiconFilter(string? Query = null, IReadOnlyList<string>? MorphTypesOrNull = null, bool? Affix = null,
     string? Category = null, string? Headword = null, string? HeadwordContains = null, bool? HasGloss = null,
     string? Exact = null, string? FormRegex = null, string? Suffix = null, string? InflectionClass = null,
-    string? Environment = null, string? StemName = null, string? UsedBy = null)
+    string? Environment = null, string? StemName = null, string? UsedBy = null, bool? ClassRestricted = null)
 {
     /// <summary>The longest one regular-expression match may take, so a pathological pattern is refused rather than hanging a lane.</summary>
     public static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(2);
@@ -315,6 +316,9 @@ public sealed record LexiconFilter(string? Query = null, IReadOnlyList<string>? 
                 string.Equals(stemName, LexiconReader.Id(name), StringComparison.Ordinal))))
             return false;
         if (UsedBy is { } user && !UsedByMatches(cache, entry, user)) return false;
+        if (ClassRestricted is { } restricted &&
+            !AllAllomorphs(entry).OfType<IMoAffixAllomorph>().Any(form => (form.InflectionClassesRC.Count > 0) == restricted))
+            return false;
         if (Query is { } text) return Folded(text, headword, cache, entry);
         return true;
     }

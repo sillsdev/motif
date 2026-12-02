@@ -73,7 +73,7 @@ public sealed class FormInflectionClassTextTests
         var entry = new JsonObject
         {
             ["id"] = "e1", ["headword"] = "h", ["morphType"] = "suffix", ["lexemeForm"] = "f", ["alternateForms"] = new JsonArray(),
-            ["inflectionClasses"] = new JsonArray(), ["categories"] = new JsonArray(), ["senses"] = new JsonArray(),
+            ["stemInflectionClasses"] = new JsonArray(), ["categories"] = new JsonArray(), ["senses"] = new JsonArray(),
             ["allomorphs"] = new JsonArray(Allomorph("a1", "ClassOne"), Allomorph("a2")),
         };
         var page = new JsonObject { ["showing"] = "1 of 1", ["entries"] = new JsonArray(entry) };

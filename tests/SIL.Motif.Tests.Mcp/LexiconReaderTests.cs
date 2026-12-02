@@ -100,6 +100,26 @@ public sealed class LexiconReaderTests(PristineProjectFixture pristine) : IDispo
         Assert.Equal([GrammarReader.Id(second)], ClassIds(read["alternateForms"]![0]!));
     }
 
+    [Fact]
+    public void ClassRestrictedKeepsEntriesByWhetherAnAffixFormIsRestrictedAndTheEntryClassListIsLabelledAsStemClasses()
+    {
+        var (entry, _, _) = SeedAffixWithTwoClassedForms();
+        var id = GrammarReader.Id(entry);
+        string[] Ids(bool restricted) => LexiconReader.Read(_cache, new LexiconFilter(ClassRestricted: restricted), 100, 0, detailed: false)["entries"]!
+            .AsArray().Select(item => item!["id"]!.GetValue<string>()).ToArray();
+
+        Assert.Equal([id], Ids(true));
+        Assert.DoesNotContain(id, Ids(false));
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+            ((IMoAffixAllomorph)entry.AlternateFormsOS[0]).InflectionClassesRC.Clear());
+        Assert.Contains(id, Ids(false));
+
+        var line = LexiconReader.Read(_cache, new(), 100, 0, detailed: false, withForms: true)["entries"]!.AsArray()
+            .Single(item => item!["id"]!.GetValue<string>() == id)!;
+        Assert.Null(line["inflectionClasses"]);
+        Assert.Empty(line["stemInflectionClasses"]!.AsArray());
+    }
+
     private (ILexEntry Entry, IMoInflClass First, IMoInflClass Second) SeedAffixWithTwoClassedForms()
     {
         ILexEntry entry = null!;
@@ -437,7 +457,7 @@ public sealed class LexiconReaderTests(PristineProjectFixture pristine) : IDispo
             detailed: false, withForms: true, SIL.Motif.Contract.Requests.LexiconIdFormat.Guid).Value!;
         var line = page["entries"]!.AsArray().Single()!;
         Assert.True(Guid.TryParse(line["id"]!.GetValue<string>(), out _));
-        Assert.Equal("Class A1", line["inflectionClasses"]![0]!["name"]!.GetValue<string>());
+        Assert.Equal("Class A1", line["stemInflectionClasses"]![0]!["name"]!.GetValue<string>());
     }
 
     [Fact]
