@@ -1,6 +1,7 @@
 using System.Text.Json;
 using SIL.Motif.Contract;
 using SIL.Motif.Host.Assess;
+using SIL.Motif.Host.Parser;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Runner.DryRun;
@@ -24,10 +25,14 @@ internal static class BaselineParseUseReader
         var assessment = new AssessmentRepository(database).ReadLatestBaselineAssessment(AssessmentKind.ParseTime.ToStoredKind(), tokenJson);
         if (assessment?.Words is not { Count: > 0 } words)
             return BaselineParseUse.None("The project has no Baseline parse yet (no words parsed against the current Baseline); run a Parse of the Default Selection first.");
-        return BaselineParseUse.Of([.. words.Where(word => word.Morphology is not null).Select(word => new BaselineParsedWord(word.Word,
+        return From(words);
+    }
+
+    /// <summary>The form ids of each reading of each parsed word; a word with no stored morphology is left out.</summary>
+    internal static BaselineParseUse From(IEnumerable<AssessedWord> words) =>
+        BaselineParseUse.Of([.. words.Where(word => word.Morphology is not null).Select(word => new BaselineParsedWord(word.Word,
             [.. word.Morphology!.Analyses.Select(analysis => new BaselineParsedReading(
                 [.. analysis.Morphs.Select(morph => Id(morph.Form)).OfType<CanonicalId>()]))]))]);
-    }
 
     private static CanonicalId? Id(string? text)
     {
