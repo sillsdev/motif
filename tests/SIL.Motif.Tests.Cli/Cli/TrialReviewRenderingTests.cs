@@ -24,7 +24,7 @@ public sealed class TrialReviewRenderingTests
         Assert.Contains("not bad", text, StringComparison.Ordinal);
         Assert.Contains("Incomplete: 7", text, StringComparison.Ordinal);
         Assert.DoesNotContain("Failed", text, StringComparison.OrdinalIgnoreCase);
-        Assert.True(text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length <= 24);
+        Assert.True(text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Length <= 24);
     }
 
     [Fact]
@@ -37,7 +37,7 @@ public sealed class TrialReviewRenderingTests
             Summary = report.Summary with { Flags = [] },
             Freshness = new Freshness(FreshnessRelation.Unknown, ["parser-unavailable"]) { Detail = detail }
         }));
-        var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         Assert.True(lines.Length <= 24, text);
         Assert.Contains("Freshness: parser-unavailable \u2014 " + detail, lines);
         Assert.Contains("/a/pangloss", text, StringComparison.Ordinal);

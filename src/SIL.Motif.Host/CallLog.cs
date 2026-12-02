@@ -74,9 +74,13 @@ public sealed class CallLog
     /// <summary>
     /// A session id shared by every call made under one parent process (a shell or an agent), for CLI calls when
     /// <c>MOTIF_SESSION</c> is unset: each CLI call is its own process, so its own id would never group. Linux reads the
-    /// parent id and its start time from /proc; elsewhere, or if that fails, the id is new per process.
+    /// parent id and its start time from /proc; elsewhere, or if that fails, one id is made per process and reused by every call in it.
     /// </summary>
-    public static string ParentSession()
+    public static string ParentSession() => ParentSessionOrProcessId.Value;
+
+    private static readonly Lazy<string> ParentSessionOrProcessId = new(DeriveParentSession);
+
+    private static string DeriveParentSession()
     {
         try
         {
