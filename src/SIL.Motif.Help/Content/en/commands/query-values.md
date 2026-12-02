@@ -1,6 +1,6 @@
 # Query values
 
-`motif query --values classes --project <fwdata>` (or `--grammar <path>`) lists the natural classes and phonological features of the project's Baseline or of a grammar file: the names a `phon` or `env` pattern can use. The MCP tool `motif_query_schema` returns the same list with `values: "classes"`.
+`motif query --values classes --project <fwdata>` (or `--grammar <path>`) lists the natural classes and phonological features of the project's Baseline or of a grammar file: the names a `phon` or `env` pattern can use. The MCP tool `motif_query_values` takes `grammar` and returns the same list.
 
 Each class line leads with the token to type in a pattern (in brackets when it has spaces), then PanGloss's label for the class and its kind: `segment` (an explicit segment list) or `feature` (a feature structure). The kind matters for matching: PanGloss tests literals and segment-list classes by identity (see `query forms`). PanGloss keeps one label per class (a FieldWorks project's Abbreviation; the Name FieldWorks shows is not kept), so a class is written by that label, case-sensitively, or by its id; a class whose label cannot be written in brackets shows `(none)`. Features list their values.
 

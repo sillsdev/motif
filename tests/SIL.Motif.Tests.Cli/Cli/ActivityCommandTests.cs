@@ -33,12 +33,12 @@ public sealed class ActivityCommandTests : IDisposable
     }
 
     [Fact]
-    public void ActivityIsAReleasedReadCommandThatIsNotASecondMcpTool()
+    public void ActivityIsAReleasedReadCommandAndAnAgentTool()
     {
         var command = Assert.Single(CommandCatalog.All, candidate => candidate.Name == "activity");
 
         Assert.Equal(CommandSurface.Released, command.Surface);
-        Assert.False(command.IsAgentTool);
+        Assert.True(command.IsAgentTool);
     }
 
     [Fact]

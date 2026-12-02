@@ -23,3 +23,5 @@ For many small questions, give `--batch <file|->`: one JSON object per line, key
 ```powershell
 motif lexicon find --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" --form-regex "^ka.*an$" --class "Class 1" --id-format guid --json
 ```
+
+The MCP tool `motif_lexicon_find` takes every filter as an argument in snake_case (`morph_type` is a list, `class` is the `--class` filter, `detail` is true or false) and returns the `--json` page. Its `batch` argument is a list of filter objects with the same keys a `--batch` line has (hyphenated, such as `form-regex`; snake_case is refused as an unknown filter), answered as `--batch` answers its lines; give it with `at` and nothing else.

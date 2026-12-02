@@ -4,7 +4,7 @@
 `P_x` is the same regex with the changed letter replaced by control letter `x`.
 
 ```bash
-# hits in held-out, and the same words in discovery
+# hits in held-out, and the same words in discovery (MCP: motif_query_corpus_forms with write_words and force)
 motif query --corpus held.tsv forms where 'form ~ "<P>"' --write-words held-hits.txt --force
 motif query --corpus disc.tsv forms where 'form ~ "<P>"' --write-words disc-hits.txt --force
 comm -23 <(sort held-hits.txt) <(sort disc-hits.txt) | wc -l     # rule hits

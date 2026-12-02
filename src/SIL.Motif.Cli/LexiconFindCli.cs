@@ -45,8 +45,7 @@ internal static class LexiconFindCli
         {
             return Refuse($"--batch could not read '{source}': {exception.Message}", asJson);
         }
-        var slots = new List<(JsonNode Query, Refusal? Bad)>();
-        var requests = new List<LexiconFindRequest>();
+        var slots = new List<LexiconFindCommand.BatchSlot>();
         foreach (var raw in lines.Select(line => line.Trim()).Where(line => line.Length > 0))
         {
             JsonObject? input;
@@ -54,7 +53,7 @@ internal static class LexiconFindCli
             catch (System.Text.Json.JsonException) { input = null; }
             if (input is null)
             {
-                slots.Add((JsonValue.Create(raw)!, BadLine(slots.Count + 1, "is not a JSON object")));
+                slots.Add(new(JsonValue.Create(raw)!, null, BadLine(slots.Count + 1, "is not a JSON object")));
                 continue;
             }
             var pairs = input.ToDictionary(pair => pair.Key, pair => pair.Value switch
@@ -67,32 +66,16 @@ internal static class LexiconFindCli
             var (request, refusal) = unknown.Length > 0
                 ? (null, BadLine(slots.Count + 1, "names unknown filter(s) " + string.Join(", ", unknown)))
                 : Build(project, pairs);
-            if (request is null)
-            {
-                slots.Add((input, refusal ?? BadLine(slots.Count + 1, "has a malformed filter value")));
-                continue;
-            }
-            slots.Add((input, null));
-            requests.Add(request with { At = at });
+            slots.Add(request is null
+                ? new(input, null, refusal ?? BadLine(slots.Count + 1, "has a malformed filter value"))
+                : new(input, request, null));
         }
-        var outcome = LexiconFindCommand.FindMany(project, at, requests);
+        var outcome = LexiconFindCommand.FindBatch(project, at, slots);
         if (!outcome.Succeeded) return CommandTextRenderer.Render(outcome, asJson);
-        var text = new StringBuilder();
-        var next = 0;
-        foreach (var (query, bad) in slots)
-        {
-            var line = new JsonObject { ["query"] = query };
-            var answer = bad is null ? outcome.Value![next++] : null;
-            var refused = bad ?? answer!.Refusal;
-            if (refused is null) line["result"] = answer!.Value;
-            else line["refusal"] = new JsonObject { ["code"] = refused.Code, ["message"] = refused.Message };
-            text.Append(line.ToJsonString()).Append('\n');
-        }
-        return new CommandResult(0, text.ToString());
+        return new CommandResult(0, string.Concat(outcome.Value!.Select(line => line.ToJsonString() + "\n")));
     }
 
-    private static Refusal BadLine(int number, string problem) =>
-        new(RefusalCodes.LexiconFindInvalidRequest, FailureReason.InvalidArgument, $"--batch line {number} {problem}.");
+    private static Refusal BadLine(int number, string problem) => LexiconFindCommand.BadBatchLine(number, problem);
 
     // Standard input is decoded as UTF-8 whatever the console code page is.
     private static string ReadSource(string source)

@@ -6,7 +6,7 @@
     "properties": {
       "query": {
         "type": "object",
-        "description": "A motif.query.v2 document: version \u0022motif.query.v2\u0022, from, where (and/or/not over {field, op, value} predicates; ops eq ne in nin lt gt has regex contains exists; regex is anchored, contains is not), side, sides, sort, limit, group and the options below. Replaces every other query argument. The full JSON Schema is returned by motif_query_schema and printed by motif query --schema. phon {\u0022phon\u0022:\u0022Stop V Stop V\u0022} and env {\u0022env\u0022:\u0022[Stop] / # _ V\u0022} match phonological patterns through PanGloss (syntax in motif_query_schema; class names from motif_query_schema values=classes); morph, seq and realizes are reserved and refused as not yet available."
+        "description": "A motif.query.v2 document: version \u0022motif.query.v2\u0022, from, where (and/or/not over {field, op, value} predicates; ops eq ne in nin lt gt has regex contains exists; regex is anchored, contains is not), side, sides, sort, limit, group and the options below. Replaces every other query argument. The full JSON Schema is returned by motif_query_schema and printed by motif query --schema. phon {\u0022phon\u0022:\u0022Stop V Stop V\u0022} and env {\u0022env\u0022:\u0022[Stop] / # _ V\u0022} match phonological patterns through PanGloss (syntax in motif_query_schema; class names from motif_query_values); morph, seq and realizes are reserved and refused as not yet available."
       },
       "saved": {
         "type": "string",

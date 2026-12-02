@@ -48,17 +48,14 @@ public static class CommandCatalog
     private static CommandDescriptor[] HandWritten() => new[]
     {
         new CommandDescriptor("query forms", typeof(FormsQueryRequest), typeof(FormsQueryResponse), CommandSurface.Released, AgentClass.Read),
-        new CommandDescriptor("query pairs", typeof(PairsQueryRequest), typeof(PairsQueryResponse), CommandSurface.Released, AgentClass.Read)
-            { ExposeAsAgentTool = false },
-        new CommandDescriptor("query values", typeof(QueryValuesRequest), typeof(PhonValuesResponse), CommandSurface.Released, AgentClass.Read)
-            { ExposeAsAgentTool = false },
-        new CommandDescriptor("query corpus forms", typeof(CorpusFormsRequest), typeof(CorpusFormsResponse), CommandSurface.Released, AgentClass.Read)
-            { ExposeAsAgentTool = false },
+        new CommandDescriptor("query pairs", typeof(PairsQueryRequest), typeof(PairsQueryResponse), CommandSurface.Released, AgentClass.Read),
+        new CommandDescriptor("query values", typeof(QueryValuesRequest), typeof(PhonValuesResponse), CommandSurface.Released, AgentClass.Read),
+        new CommandDescriptor("query corpus forms", typeof(CorpusFormsRequest), typeof(CorpusFormsResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("query corpus screen", typeof(CorpusScreenRequest), typeof(CorpusScreenResponse), CommandSurface.Released, AgentClass.Evaluate),
         // ProposalCommands
         new CommandDescriptor("open", typeof(OpenRequest), typeof(ProjectSummaryProjection), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("hand-analysis check", typeof(HandAnalysisCheckRequest), typeof(HandAnalysisCheckResponse),
-            CommandSurface.Released, AgentClass.Read) { ExposeAsAgentTool = false },
+            CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("progress", typeof(ProgressRequest), typeof(ProgressResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("analyses", typeof(ManualAnalysesRequest), typeof(AnalysisAggregateProjection), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("new", typeof(NewDraftRequest), typeof(DraftCreatedResponse), CommandSurface.Released, AgentClass.Draft),
@@ -320,12 +317,9 @@ public static class CommandCatalog
         new CommandDescriptor("grammar check", typeof(GrammarCheckRequest), typeof(GrammarCheckResponse), CommandSurface.Released, AgentClass.Evaluate),
         new CommandDescriptor("grammar progress", typeof(GrammarProgressRequest), typeof(GrammarProgressResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("grammar read", typeof(GrammarReadRequest), typeof(GrammarReadResponse), CommandSurface.Released, AgentClass.Read),
-        new CommandDescriptor("lexicon find", typeof(LexiconFindRequest), typeof(System.Text.Json.Nodes.JsonObject), CommandSurface.Released, AgentClass.Read)
-            { ExposeAsAgentTool = false },
+        new CommandDescriptor("lexicon find", typeof(LexiconFindRequest), typeof(System.Text.Json.Nodes.JsonObject), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("query timing", typeof(TimingRequest), typeof(TimingResponse), CommandSurface.Released, AgentClass.Read),
-        // motif_activity is the MCP rendering of this summary, with Proposals and jobs the file cannot hold.
-        new CommandDescriptor("activity", typeof(ActivityRequest), typeof(ActivitySummary), CommandSurface.Released, AgentClass.Read)
-            { ExposeAsAgentTool = false },
+        new CommandDescriptor("activity", typeof(ActivityRequest), typeof(ActivitySummary), CommandSurface.Released, AgentClass.Read),
 
         // ObjectUsesQuery: the words that use an object, the words it ran in, and what a set of words shares
         new CommandDescriptor("uses", typeof(ObjectUsesRequest), typeof(ObjectUsesResponse), CommandSurface.Developer, AgentClass.Read),
@@ -340,9 +334,9 @@ public static class CommandCatalog
         new CommandDescriptor("trace", typeof(WordTraceRequest), typeof(WordTraceResponse), CommandSurface.Released, AgentClass.Evaluate),
         new CommandDescriptor("trace --load", typeof(WordTraceLoadRequest), typeof(WordTraceResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("parse", typeof(ParseTraceRequest), typeof(RejectionTraceResponse), CommandSurface.Released, AgentClass.Evaluate),
-        new CommandDescriptor("generate --batch", typeof(GenerateBatchRequest), typeof(GenerateBatchResponse), CommandSurface.Released, AgentClass.Evaluate) { ExposeAsAgentTool = false },
+        new CommandDescriptor("generate --batch", typeof(GenerateBatchRequest), typeof(GenerateBatchResponse), CommandSurface.Released, AgentClass.Evaluate),
         new CommandDescriptor("forms explain", typeof(FormsExplainRequest), typeof(FormsExplainResponse), CommandSurface.Released, AgentClass.Evaluate),
-        new CommandDescriptor("forms transduce", typeof(FormsTransduceRequest), typeof(FormsTransduceResponse), CommandSurface.Released, AgentClass.Draft) { ExposeAsAgentTool = false },
+        new CommandDescriptor("forms transduce", typeof(FormsTransduceRequest), typeof(FormsTransduceResponse), CommandSurface.Released, AgentClass.Draft),
         new CommandDescriptor("why-not", typeof(WhyNotRequest), typeof(WhyNotResponse), CommandSurface.Released, AgentClass.Evaluate),
         new CommandDescriptor("proposal why-lost", typeof(WhyLostRequest), typeof(WhyLostResponse), CommandSurface.Released, AgentClass.Evaluate),
 
@@ -416,11 +410,11 @@ public static class CommandCatalog
         new CommandDescriptor("hypothesis answer", typeof(AnswerHypothesisQuestionRequest), typeof(HypothesisResponse),
             CommandSurface.Released, AgentClass.HumanOnly),
         new CommandDescriptor("hypothesis neighbours", typeof(HypothesisNeighboursRequest),
-            typeof(HypothesisNeighboursResponse), CommandSurface.Released, AgentClass.Read) { ExposeAsAgentTool = false },
+            typeof(HypothesisNeighboursResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("hypothesis report", typeof(HypothesisReportRequest), typeof(HypothesisReportResponse),
-            CommandSurface.Released, AgentClass.Read) { ExposeAsAgentTool = false },
+            CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("list hypotheses", typeof(ListHypothesesRequest), typeof(HypothesisListResponse),
-            CommandSurface.Released, AgentClass.Read) { ExposeAsAgentTool = false },
+            CommandSurface.Released, AgentClass.Read),
         // WordTypeDispositionCommands: the three writes are agent-callable.
         new CommandDescriptor("wordform dispose", typeof(DisposeWordFormsRequest), typeof(DisposeFormsResponse),
             CommandSurface.Released, AgentClass.Draft),

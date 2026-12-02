@@ -202,3 +202,5 @@ motif query --corpus swh.weights.json forms --grammar variant-b/swh.fwdata --bas
 # the words it lost, most frequent first
 motif query --corpus swh.weights.json forms where 'change = lost' --grammar variant-b/swh.fwdata --baseline-grammar base/swh.fwdata --limit 50
 ```
+
+The MCP tool `motif_query_corpus_forms` takes each flag as an argument in snake_case and returns the `--json` document. `query_json` is the document itself, as an object or text, where the flag names a file; `what_if_retire` and `twin` are lists. `write_words` and `out` write the file they name, as the flags do.

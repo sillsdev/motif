@@ -8,12 +8,12 @@ namespace SIL.Motif.Tests.Mcp;
 public sealed class ApprovedReadingsSchemaTests
 {
     [Fact]
-    public void TheCorpusFormsRequestNamesTheApprovedFileInSnakeCaseWithoutAddingATool()
+    public void TheCorpusFormsToolNamesTheApprovedFileInSnakeCase()
     {
         var command = CommandCatalog.All.Single(item => item.Name == "query corpus forms");
-        Assert.False(command.ExposeAsAgentTool);
+        Assert.True(command.ExposeAsAgentTool);
         var schema = CatalogTools.Prepare(CatalogTools.Create(command)).InputSchema;
         Assert.NotNull(schema["properties"]!["approved"]);
-        Assert.DoesNotContain(AgentTools.All, tool => tool.Requests.Contains(command.RequestType));
+        Assert.Contains(AgentTools.All, tool => tool.Requests.Contains(command.RequestType));
     }
 }

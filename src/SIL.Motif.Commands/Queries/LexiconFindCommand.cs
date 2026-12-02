@@ -51,6 +51,40 @@ public static class LexiconFindCommand
         }, cancellationToken);
     }
 
+    /// <summary>One line of a batch: the query as asked, and either the request it names or why that line cannot run.</summary>
+    /// <param name="Query">The line as given, echoed back as <c>query</c>.</param>
+    /// <param name="Request">The request the line names, or null when <paramref name="Bad"/> says why not.</param>
+    /// <param name="Bad">The refusal for a line that is malformed, names an unknown filter or has a malformed value.</param>
+    public sealed record BatchSlot(JsonNode Query, LexiconFindRequest? Request, Refusal? Bad);
+
+    /// <summary>The refusal for batch line <paramref name="number"/>, which <paramref name="problem"/> describes.</summary>
+    public static Refusal BadBatchLine(int number, string problem) =>
+        new(RefusalCodes.LexiconFindInvalidRequest, FailureReason.InvalidArgument, $"--batch line {number} {problem}.");
+
+    /// <summary>
+    /// Answers every line of a batch from one open of the Baseline: one object per slot, in order, holding <c>query</c> and
+    /// either <c>result</c> or <c>refusal</c>. A bad line is answered in place and the batch goes on.
+    /// </summary>
+    public static CommandOutcome<IReadOnlyList<JsonObject>> FindBatch(string projectPath, string? at, IReadOnlyList<BatchSlot> slots)
+    {
+        ArgumentNullException.ThrowIfNull(slots);
+        var requests = slots.Where(slot => slot.Bad is null).Select(slot => slot.Request! with { At = at }).ToList();
+        var outcome = FindMany(projectPath, at, requests);
+        if (!outcome.Succeeded) return CommandOutcome<IReadOnlyList<JsonObject>>.Refused(outcome.Refusal!);
+        var next = 0;
+        var lines = new List<JsonObject>();
+        foreach (var slot in slots)
+        {
+            var line = new JsonObject { ["query"] = slot.Query };
+            var answer = slot.Bad is null ? outcome.Value![next++] : null;
+            var refused = slot.Bad ?? answer!.Refusal;
+            if (refused is null) line["result"] = answer!.Value;
+            else line["refusal"] = new JsonObject { ["code"] = refused.Code, ["message"] = refused.Message };
+            lines.Add(line);
+        }
+        return CommandOutcome<IReadOnlyList<JsonObject>>.Success(lines);
+    }
+
     private static CommandOutcome<JsonObject> Page(LcmCache cache, LexiconFindRequest request)
     {
         if (Validate(request) is { } refusal) return CommandOutcome<JsonObject>.Refused(refusal);

@@ -3,6 +3,21 @@
 Look here before writing a script. No Python in lanes: Motif and PanGloss answer these questions. Every row was run on a
 Swahili sample project (800 corpus types, PanGloss parse) against Motif at main `de0f02c89`, except rows marked
 "(help only; not run)". In the commands, `--corpus` takes a `form<TAB>count` list, a weights.json or a folder, and `<p>` is the project name; copy them as written. A guid or a canonical id works wherever an id is asked (`motif id convert <id>` prints both).
+MCP tools, for a worker that has no shell (arguments are the CLI flags in snake_case, the answer is the CLI's `--json`):
+
+| CLI verb | MCP tool | Profile |
+|---|---|---|
+| `motif query --corpus <c> forms ...` | `motif_query_corpus_forms` (`corpus`, `where`, `what_if_draft`, `write_words`, `out`, ...) | default |
+| `motif lexicon find ...` (and `--batch`) | `motif_lexicon_find` (`batch` is an array of filter objects) | default |
+| `motif generate --batch <f> --out <o>` | `motif_generate_batch` | default |
+| `motif hand-analysis check --input <f>` | `motif_hand_analysis_check` (`input` is the document itself) | default |
+| `motif query --corpus <c> pairs ...` | `motif_query_pairs` | full |
+| `motif query --values ...` | `motif_query_values` | full |
+| `motif hypothesis neighbours` / `report`, `motif list hypotheses` | `motif_hypothesis_neighbours` / `motif_hypothesis_report` / `motif_list_hypotheses` | full |
+| `motif forms transduce`, `motif activity --log <f>` | `motif_forms_transduce`, `motif_activity` (`log`) | full |
+
+A relative path in `write_words`, `out` or `batch` resolves against the working directory of the process that runs the command; over MCP that is the server's, so give absolute paths.
+
 Read the Help page with `motif help <page>`; add `--full` for the examples.
 
 The first query on a grammar and corpus builds a cached parse index (minutes on a large grammar); later queries load it

@@ -1,0 +1,140 @@
+{
+  "name": "motif_query_corpus_forms",
+  "description": "Query forms of a word list. Reads a plain word list with no project and returns the words that satisfy a query expression, including phon(...) and env(...) patterns, which PanGloss evaluates against the grammar given by --grammar; unsegmentable words are counted and sampled, never dropped.\nCommand: query corpus forms. Agent class: Read.\ncorpus: A TSV word list or a folder of .txt files; null reads the [corpus] source of .\nwhere: The expression text, phon(C V C V) or any v2 text expression; null with .\nquery_json: A motif.query.v2 document over the forms source; its where and limit apply.\ngrammar: The grammar PanGloss loads to segment words and name natural classes; needed by phon and env, and parsed with by realizes.\nsegments: An optional segment file of multi-character graphemes for the surface-only predicates.\nfold_case: Lower-case every form before counting.\nsplit_hyphens: Split running text at hyphens between letters.\nlimit: The most rows returned; default 100.\nsegment_test: engine (the default) or identity, how phon and env match a segment; overrides the document\u0027s segmentTest.\ngroup_by: cause (the words with more than one reading, by why), or one or two comma-separated columns (parse.state, readings, shape, syllables, fold, initial:n, final:n, tokens, form): types and tokens per distinct value.\nwhat_if_retire: Entry, analysis (msa:) or form (form:) ids to retire; the answer lists the words that would lose or lose some readings. An estimate.\nthorough: Whether realizes at the generated tier takes three probe roots per rule environment instead of two.\nsum: tokens: give totals (types and tokens of every match) even without a grouping; a grouping always carries tokens.\nsample: Keep only this many of the matching words, chosen by and not by frequency; groups and totals still cover every match.\nseed: The seed of the sample; default 0. The same seed over the same matches gives the same words.\nwrite_words: A file to write the matching (or sampled) forms to, one per line; every match, not just the first . A relative path resolves against the working directory of the process that runs the command (the server\u0027s, over MCP).\nwith_counts: Write form\u003CTAB\u003Ecount lines instead of the form alone.\nforce: Overwrite when it exists; otherwise that is refused and nothing is written.\ncount_by: morph-seq: count the distinct morph sequences of the matching readings.\nadjacent: Every seq(...) needs its morphs next to each other, as if each said adjacent=true.\nby_morph: Group the rows of a realizes query per morpheme.\ntwin: Templates that rewrite each match of the where\u0027s form ~ regex from its groups; the twin columns describe the results.\nbaseline_grammar: A second grammar whose parse of the corpus is the baseline: the columns base.parse.state, base.readings and change compare with it, word by word.\napproved: A JSONL file of approved readings in the linguist-oracle format, one {\u0022type\u0022: \u0022\u003Cword\u003E\u0022, \u0022readings\u0022: [{\u0022gloss\u0022: \u0022...\u0022, \u0022class\u0022: \u0022correct\u0022}, ...]} line per word, where a reading is approved when its class is correct and its gloss is the rendered morph sequence (text/gloss per morph joined by \u002B ); the answer then carries an approved comparison with what the grammar produces. Needs .\nno_wait: Refuse at once, naming the holder, when another query is building the parse index this one needs, instead of waiting for it.\nwhat_if_draft: A Draft name or Proposal id of the project (): the answer reports, over the whole corpus parse and with no Trial, the words whose route runs through the objects its operations change; exact for retirements, candidates (needs parse) for the rest.\nout: With , a file to write every affected word to, one outcome\u003CTAB\u003Eword\u003CTAB\u003Etokens\u003CTAB\u003Eoperations line each; overwrites it. Resolved like .",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "corpus": {
+        "type": "string",
+        "description": "Value for the request field."
+      },
+      "where": {
+        "type": "string",
+        "description": "Value for the request field."
+      },
+      "query_json": {
+        "description": "The JSON document itself, as an object or as text; the CLI reads it from a file.",
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "object"
+          }
+        ]
+      },
+      "grammar": {
+        "type": "string",
+        "description": "Value for the request field."
+      },
+      "segments": {
+        "type": "string",
+        "description": "Value for the request field."
+      },
+      "fold_case": {
+        "type": "boolean",
+        "description": "Value for the request field."
+      },
+      "split_hyphens": {
+        "type": "boolean",
+        "description": "Value for the request field."
+      },
+      "limit": {
+        "type": "integer"
+      },
+      "segment_test": {
+        "type": "string",
+        "description": "Value for the request field."
+      },
+      "group_by": {
+        "type": "string",
+        "description": "Value for the request field."
+      },
+      "what_if_retire": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "description": "Value for the request field."
+        },
+        "description": "Declared items."
+      },
+      "thorough": {
+        "type": "boolean",
+        "description": "Value for the request field."
+      },
+      "sum": {
+        "type": "string",
+        "description": "Value for the request field."
+      },
+      "sample": {
+        "type": "integer"
+      },
+      "seed": {
+        "type": "integer"
+      },
+      "write_words": {
+        "type": "string",
+        "description": "Value for the request field."
+      },
+      "with_counts": {
+        "type": "boolean",
+        "description": "Value for the request field."
+      },
+      "force": {
+        "type": "boolean",
+        "description": "Value for the request field."
+      },
+      "count_by": {
+        "type": "string",
+        "description": "Value for the request field."
+      },
+      "adjacent": {
+        "type": "boolean",
+        "description": "Value for the request field."
+      },
+      "by_morph": {
+        "type": "boolean",
+        "description": "Value for the request field."
+      },
+      "twin": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "description": "Value for the request field."
+        },
+        "description": "Declared items."
+      },
+      "baseline_grammar": {
+        "type": "string",
+        "description": "Value for the request field."
+      },
+      "approved": {
+        "type": "string",
+        "description": "Value for the request field."
+      },
+      "no_wait": {
+        "type": "boolean",
+        "description": "Value for the request field."
+      },
+      "what_if_draft": {
+        "type": "string",
+        "description": "Value for the request field."
+      },
+      "out": {
+        "type": "string",
+        "description": "Value for the request field."
+      },
+      "project": {
+        "type": "string",
+        "description": "Known project name or recorded .fwdata path."
+      }
+    },
+    "additionalProperties": false,
+    "required": [
+      "project"
+    ]
+  },
+  "readOnlyHint": true,
+  "destructiveHint": false,
+  "idempotentHint": true
+}

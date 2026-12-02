@@ -45,7 +45,7 @@ public sealed class HandAnalysisArgvTests(PristineProjectFixture pristine)
             output, error, new Dictionary<string, string?>(), (_, _) => { }));
         var check = Assert.Single(SIL.Motif.Commands.Catalog.CommandCatalog.All, command => command.Name == "hand-analysis check");
         Assert.Equal(SIL.Motif.Commands.Catalog.AgentClass.Read, check.Agent);
-        Assert.False(check.ExposeAsAgentTool);
+        Assert.True(check.ExposeAsAgentTool);
     }
 
     [Theory]

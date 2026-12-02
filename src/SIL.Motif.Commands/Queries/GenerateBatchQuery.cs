@@ -18,12 +18,13 @@ namespace SIL.Motif.Commands.Queries;
 /// <summary>Which batch of exact-synthesis rows to generate, and where the full rows go.</summary>
 /// <param name="ProjectPath">The recorded project path.</param>
 /// <param name="BatchPath">A JSONL file: one row per line with <c>entry</c> and/or <c>sense</c> and an optional <c>cell</c> (see <see cref="GenerateBatchQuery"/>).</param>
-/// <param name="OutPath">The artifact file the full rows are written to, one JSON row per line; replaced if present.</param>
+/// <param name="OutPath">The artifact file the full rows are written to, one JSON row per line; an existing file is refused unless <paramref name="Force"/>. A relative path resolves against the working directory of the process that runs the command (the server's, over MCP).</param>
 /// <param name="At"><c>baseline</c> (the default) for the current published Baseline, or a Proposal id for the grammar after it: its Trial copy when current, otherwise a scratch build.</param>
 /// <param name="TimeoutMs">The wall-clock deadline for each input row, 1 through 240000; omitted sends none and PanGloss's own default applies.</param>
 /// <param name="MaxWork">Lowers PanGloss's generation work cap for each input row (shared by the row's cell combinations); omitted sends none.</param>
+/// <param name="Force">Overwrite <paramref name="OutPath"/> when it exists; otherwise that is refused and nothing is written.</param>
 public sealed record GenerateBatchRequest(
-    string ProjectPath, string BatchPath, string OutPath, string? At = null, int? TimeoutMs = null, long? MaxWork = null);
+    string ProjectPath, string BatchPath, string OutPath, string? At = null, int? TimeoutMs = null, long? MaxWork = null, bool Force = false);
 
 /// <summary>
 /// Batch exact synthesis with provenance: reads one row per line, asks one PanGloss <c>generate --requests --out</c> run
@@ -601,6 +602,9 @@ public static class GenerateBatchQuery
         if (request.TimeoutMs is { } timeout && timeout is < 1 or > MaxTimeoutMs)
             return Invalid($"--timeout-ms is 1 through {MaxTimeoutMs} milliseconds.");
         if (request.MaxWork is < 1) return Invalid("--max-work must be at least 1.");
+        if (File.Exists(request.OutPath) && !request.Force)
+            return Refuse(RefusalCodes.QueryWriteWordsExists, FailureReason.InvalidArgument,
+                $"out: '{request.OutPath}' exists; nothing was written. Give --force to overwrite it or name another file.");
         var proposal = string.IsNullOrWhiteSpace(request.At) || request.At == "baseline" ? null : request.At;
         if (proposal is not null && !CanonicalId.TryParse(proposal, out _))
             return Invalid($"'{request.At}' is neither 'baseline' nor a Proposal id.");

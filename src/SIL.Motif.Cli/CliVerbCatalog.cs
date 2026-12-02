@@ -637,7 +637,7 @@ public static class CliVerbCatalog
             "Trace", "generate", "generate --batch",
             new[]
             {
-                "generate --batch <rows.jsonl> --project <fwdata> --out <rows-out.jsonl> [--at <baseline|proposal-id>] [--timeout-ms <n>] [--max-work <n>] [--json]",
+                "generate --batch <rows.jsonl> --project <fwdata> --out <rows-out.jsonl> [--at <baseline|proposal-id>] [--timeout-ms <n>] [--max-work <n>] [--force] [--json]",
                 "Exact synthesis for many cells in one PanGloss run. Each input line is {\"id\":\"r1\",\"entry\":\"<entry guid or Motif id, or entry:msa>\"," +
                 "\"sense\":\"<sense id>\",\"cell\":[\"<affix>\",...]}: an entry or a sense, and a cell of affix names (an array of arrays is one cell each).",
                 "--out receives one row per root analysis and cell: every surface with the entry, analysis and allomorph ids and the rules that fired, or none with its cause.",

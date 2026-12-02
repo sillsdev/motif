@@ -3353,7 +3353,7 @@ try
 
         case "generate" when flags.ContainsKey("batch"):
         {
-            var genBatchAllowed = new[] { "project", "batch", "out", "at", "timeout-ms", "max-work", "json" };
+            var genBatchAllowed = new[] { "project", "batch", "out", "at", "timeout-ms", "max-work", "force", "json" };
             if (!flags.TryGetValue("project", out var genBatchProject) || positionals.Count != 0 ||
                 flags.Keys.Any(flag => !genBatchAllowed.Contains(flag)) ||
                 flags["batch"] == "true" || !flags.TryGetValue("out", out var genBatchOut) || genBatchOut == "true" ||
@@ -3362,7 +3362,8 @@ try
                 return Usage("Usage: motif " + UsageLineFor("generate --batch"), asJson);
             var genBatchRequest = new GenerateBatchRequest(genBatchProject, flags["batch"], genBatchOut, flags.GetValueOrDefault("at"),
                 flags.TryGetValue("timeout-ms", out var genBatchTimeoutText) ? int.Parse(genBatchTimeoutText, CultureInfo.InvariantCulture) : null,
-                flags.TryGetValue("max-work", out var genBatchWorkText) ? long.Parse(genBatchWorkText, CultureInfo.InvariantCulture) : null);
+                flags.TryGetValue("max-work", out var genBatchWorkText) ? long.Parse(genBatchWorkText, CultureInfo.InvariantCulture) : null,
+                flags.ContainsKey("force"));
             result = RunWithConsoleCancellation(token => RenderCommand(GenerateBatchQuery.Run(genBatchRequest, token)));
             break;
         }

@@ -7,6 +7,9 @@ using System.Xml.Linq;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Commands.Requests;
+using SIL.Motif.Commands.Queries;
+using SIL.Motif.Contract.HandAnalyses;
+using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Contract.Dispositions;
 using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Responses;
@@ -128,7 +131,67 @@ internal static class CatalogTools
     }
 
     // A property typed as a Worker move is lifecycle plumbing, never an argument an agent supplies.
-    private static bool IsInternal(PropertyInfo property) => property.PropertyType == typeof(FinalizeMove);
+    private static bool IsInternal(PropertyInfo property) => property.PropertyType == typeof(FinalizeMove) ||
+        property.GetCustomAttribute<JsonIgnoreAttribute>() is { Condition: JsonIgnoreCondition.Always };
+
+    // Arguments named as the CLI flag is, where that differs from the property's snake_case.
+    private static readonly Dictionary<Type, IReadOnlyDictionary<string, string?>> CliArguments = new()
+    {
+        [typeof(PairsQueryRequest)] = new Dictionary<string, string?>
+            { ["CorpusPath"] = "corpus", ["SegmentsPath"] = "segments", ["MaxXLength"] = "max_x", ["MaxResults"] = "limit" },
+        [typeof(CorpusFormsRequest)] = new Dictionary<string, string?>
+        {
+            ["CorpusPath"] = "corpus", ["SegmentsPath"] = "segments", ["GrammarPath"] = "grammar",
+            ["BaselineGrammarPath"] = "baseline_grammar",
+        },
+        [typeof(QueryValuesRequest)] = new Dictionary<string, string?> { ["GrammarPath"] = "grammar" },
+        [typeof(HandAnalysisCheckRequest)] = new Dictionary<string, string?> { ["InputJson"] = "input" },
+        [typeof(GenerateBatchRequest)] = new Dictionary<string, string?> { ["BatchPath"] = "batch", ["OutPath"] = "out" },
+        [typeof(ListHypothesesRequest)] = new Dictionary<string, string?> { ["HypothesisId"] = "id" },
+        [typeof(LexiconFindRequest)] = new Dictionary<string, string?> { ["MorphTypes"] = "morph_type", ["InflectionClass"] = "class" },
+        [typeof(FormsTransduceRequest)] = new Dictionary<string, string?>(),
+        [typeof(HypothesisNeighboursRequest)] = new Dictionary<string, string?>(),
+        [typeof(HypothesisReportRequest)] = new Dictionary<string, string?>(),
+    };
+
+    // JSON documents held as text; the tool takes them inline where the CLI reads a file.
+    private static readonly HashSet<(Type, string)> InlineJson =
+        [(typeof(CorpusFormsRequest), "QueryJson"), (typeof(HandAnalysisCheckRequest), "InputJson")];
+
+    /// <summary>Renames a call's arguments to the request's own fields: the CLI-flag names back to properties, and an inline document to its text.</summary>
+    internal static void ToRequestKeys(Type request, JsonObject json)
+    {
+        foreach (var property in request.GetProperties())
+        {
+            var key = JsonNamingPolicy.CamelCase.ConvertName(property.Name);
+            if (CliArguments.GetValueOrDefault(request)?.GetValueOrDefault(property.Name) is { } named &&
+                json.Remove(Schema.Camel(named), out var renamed)) json[key] = renamed;
+            if (InlineJson.Contains((request, property.Name)) && json[key] is JsonNode document and not JsonValue)
+                json[key] = document.ToJsonString();
+        }
+    }
+
+    private static IReadOnlyDictionary<string, string?>? CliArgumentNames(Type request) =>
+        CliArguments.ContainsKey(request)
+            ? request.GetProperties().ToDictionary(property => property.Name,
+                property => IsInternal(property) ? null : (string?)ArgumentName(request, property))
+            : null;
+
+    internal static string ArgumentName(Type request, PropertyInfo property) =>
+        CliArguments.GetValueOrDefault(request)?.GetValueOrDefault(property.Name) ??
+        Schema.Snake(JsonNamingPolicy.CamelCase.ConvertName(property.Name));
+
+    private static JsonObject ArgumentSchema(Type request, PropertyInfo property)
+    {
+        if (property.PropertyType == typeof(LexiconIdFormat))
+            return Schema.String("How ids are spelled in the result; canonical is the default.", "canonical", "guid");
+        if (!InlineJson.Contains((request, property.Name))) return FieldSchema(property.PropertyType);
+        return new JsonObject
+        {
+            ["description"] = "The JSON document itself, as an object or as text; the CLI reads it from a file.",
+            ["oneOf"] = new JsonArray(new JsonObject { ["type"] = "string" }, new JsonObject { ["type"] = "object" }),
+        };
+    }
 
     private static bool IsContext(string name) => name is "ProjectPath" or "FwDataPath" or "ProductVersion";
 
@@ -143,8 +206,8 @@ internal static class CatalogTools
     {
         _ = Handler(command);
         var schema = Schema.Object(command.RequestType.GetProperties().Where(property => !IsContext(property.Name) && !IsInternal(property))
-            .Select(property => (Schema.Snake(JsonNamingPolicy.CamelCase.ConvertName(property.Name)),
-                FieldSchema(property.PropertyType), Required(command.RequestType, property))).ToArray());
+            .Select(property => (ArgumentName(command.RequestType, property),
+                ArgumentSchema(command.RequestType, property), Required(command.RequestType, property))).ToArray());
         if (command.RequestType.GetProperty("Cursor") is { } cursorProperty &&
             schema["properties"]?["cursor"] is JsonObject cursorSchema &&
             RequestFieldDescription(command.RequestType, cursorProperty) is { } cursorDescription)
@@ -196,15 +259,17 @@ internal static class CatalogTools
             format["default"] = "json";
             schema["properties"]!["format"] = format;
         }
-        return new AgentTool(Name(command), Describe([command]), command.Agent, schema,
+        var tool = new AgentTool(Name(command), Describe([command], CliArgumentNames(command.RequestType)), command.Agent, schema,
             command.Agent == AgentClass.Read, command.Agent == AgentClass.Read, false, true,
             (context, args, cancellation) => Invoke(command, context, args, cancellation))
         {
             Requests = [command.RequestType],
+            FieldNames = CliArgumentNames(command.RequestType),
             NeedsProject = command.RequestType.GetProperties().Any(p => p.Name is "ProjectPath" or "FwDataPath"),
             Title = command.Name == "list requests" ? Help.Find(HelpEntryKind.Command, command.Name)?.Title : null,
             OutputSchema = command.ResponseType == typeof(TrialExportReceipt) ? TrialExportToolSchema.Output : null,
         };
+        return command.RequestType == typeof(LexiconFindRequest) ? LexiconFindBatch.Wrap(tool) : tool;
     }
 
     private static bool Required(Type type, PropertyInfo property) =>
@@ -284,6 +349,7 @@ internal static class CatalogTools
                 throw new ToolArgumentException("tool.invalid-argument", "format must be json or fw-md.");
             gdrFormat = selected;
         }
+        ToRequestKeys(command.RequestType, json);
         if (PageLimits.TryGetValue(command.RequestType, out var page) && !json.ContainsKey("limit"))
             json["limit"] = page.Default;
         foreach (var property in command.RequestType.GetProperties().Where(p => IsContext(p.Name)))

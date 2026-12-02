@@ -37,3 +37,5 @@ $sign = [\u0BBE\u0BBF\u0BC0\u0BC1\u0BC2\u0BC6\u0BC7\u0BC8\u0BCA\u0BCB\u0BCC\u0BC
 ```
 
 (one such pair per consonant; the full file has all of them). A form the rules turn into nothing, such as a lone pulli, counts as failed and is not staged.
+
+The MCP tool `motif_forms_transduce` takes `from`, `to`, `converter`, `converter_rules`, `kinds`, `overwrite`, `write` and `draft` and returns the `--json` document.

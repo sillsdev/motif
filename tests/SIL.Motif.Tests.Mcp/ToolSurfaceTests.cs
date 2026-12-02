@@ -148,27 +148,152 @@ public sealed class ToolSurfaceTests
     }
 
     [Fact]
-    public void HandAnalysisCheckHasNoAgentToolAndNoWriterIsCatalogued()
+    public void HandAnalysisCheckIsTheOnlyHandAnalysisToolAndNoWriterIsCatalogued()
     {
         var command = Assert.Single(CommandCatalog.All, item => item.Name.StartsWith("hand-analysis ", StringComparison.Ordinal));
         Assert.Equal("hand-analysis check", command.Name);
-        Assert.False(command.IsAgentTool);
-        Assert.DoesNotContain(AgentTools.All, tool => tool.Requests.Contains(command.RequestType));
-        Assert.DoesNotContain(AgentTools.All, tool => tool.Name.StartsWith("motif_hand_analysis", StringComparison.Ordinal));
+        Assert.True(command.IsAgentTool);
+        Assert.Equal(["motif_hand_analysis_check"], AgentTools.All
+            .Where(tool => tool.Name.StartsWith("motif_hand_analysis", StringComparison.Ordinal)).Select(tool => tool.Name));
     }
 
     [Fact]
-    public void CliFirstCommandsTheSourceValidatedStagerAndTheActivityReaderOptOutOfDefaultToolExposure()
+    public void EveryCatalogVerbIsAnMcpToolOrOnThePinnedNotOnMcpList()
+    {
+        var notOnMcp = CommandCatalog.All.Where(command => !command.IsAgentTool)
+            .Select(command => command.Name).Order(StringComparer.Ordinal).ToArray();
+
+        Assert.Equal(PinnedNotOnMcp, notOnMcp);
+    }
+
+    // Today's human-or-CLI list; #980 will cut it.
+    private static readonly string[] PinnedNotOnMcp = [
+        "accept-new-set",
+        "add-corpus",
+        "add-corpus-bundle",
+        "add-delete-lexeme-form",
+        "add-document",
+        "apply",
+        "apply --all-pending",
+        "apply --proposal",
+        "citations",
+        "compose-add-example",
+        "compose-add-exception-features",
+        "compose-author-wordform",
+        "compose-delete-environment",
+        "compose-delete-exception-feature",
+        "compose-delete-inflection-class",
+        "compose-delete-lexical-entry",
+        "compose-delete-natural-class",
+        "compose-delete-sense",
+        "compose-delete-text-segment-note",
+        "compose-edit-affix-inflection-classes",
+        "compose-edit-environment",
+        "compose-edit-inflection-class-parent",
+        "compose-edit-part-of-speech-inflection-class-default",
+        "compose-edit-stem-allomorph-stem-name",
+        "compose-edit-stem-inflection-class",
+        "compose-edit-text-notes",
+        "compose-merge-boundary-markers",
+        "compose-move-example",
+        "compose-move-sense-to-entry",
+        "compose-record-source-validated-decision",
+        "compose-remove-alternate-form",
+        "compose-remove-exception-feature",
+        "compose-retire-affix-slot",
+        "compose-retire-boundary-marker",
+        "compose-set-stem-part-of-speech",
+        "compose-tag-stems-by-query",
+        "corpus-open",
+        "corpus-paste",
+        "corpus-range",
+        "corpus-reindex",
+        "current set",
+        "current set --clear",
+        "defer",
+        "delete --proposal",
+        "discard-draft",
+        "discard-empty-drafts",
+        "duplicate",
+        "guide check",
+        "guide decide",
+        "guide list",
+        "hypothesis add",
+        "hypothesis answer",
+        "hypothesis decide",
+        "hypothesis grade",
+        "hypothesis link",
+        "hypothesis test",
+        "inspect",
+        "jobs cancel",
+        "jobs move",
+        "jobs requeue",
+        "log",
+        "parsimony negative confirm",
+        "parsimony negative retract",
+        "pending-changes",
+        "preflight",
+        "project create",
+        "project initialize",
+        "project tag",
+        "project tag --set",
+        "project word-forming",
+        "promote-gloss",
+        "proposal comment delete",
+        "proposal comment edit",
+        "proposal looked-at",
+        "proposal picture add",
+        "proposal picture remove",
+        "proposal picture show",
+        "put-pending-change",
+        "recheck-pending-changes",
+        "reconfirm-pending-change",
+        "reject --proposal",
+        "remove-analysis",
+        "remove-pending-change",
+        "reopen --proposal",
+        "request ask-again",
+        "request create",
+        "request withdraw",
+        "review-numbers",
+        "selection set-default",
+        "selection set-limits",
+        "selection set-parsimony",
+        "setup skip",
+        "source add",
+        "source approve",
+        "source clear",
+        "source clear-folder",
+        "source remove",
+        "source restore",
+        "source set-context",
+        "source set-folder",
+        "source set-name",
+        "source set-versification",
+        "split",
+        "store artifacts",
+        "store backup",
+        "store prune",
+        "store relocate",
+        "store restore",
+        "supersede",
+        "trial --pending",
+        "undefer",
+        "uses",
+        "word read-state",
+        "worker stop",
+    ];
+
+    [Fact]
+    public void OnlyTheStagersTheStoreMaintenanceAndTheWorkerStopOptOutOfToolExposure()
     {
         var optedOut = CommandCatalog.All.Where(command => !command.ExposeAsAgentTool)
             .Select(command => command.Name)
             .Order(StringComparer.Ordinal)
             .ToArray();
 
-        // activity has the hand-written motif_activity tool, which also reads Proposals and jobs.
         Assert.Equal(new[]
         {
-            "activity",
             "compose-add-example",
             "compose-add-exception-features",
             "compose-author-wordform",
@@ -196,17 +321,7 @@ public sealed class ToolSurfaceTests
             "compose-retire-boundary-marker",
             "compose-set-stem-part-of-speech",
             "compose-tag-stems-by-query",
-            "forms transduce",
-            "generate --batch",
-            "hand-analysis check",
-            "hypothesis neighbours",
-            "hypothesis report",
-            "lexicon find",
-            "list hypotheses",
             "project tag",
-            "query corpus forms",
-            "query pairs",
-            "query values",
             "store artifacts",
             "store backup",
             "store prune",
@@ -245,14 +360,11 @@ public sealed class ToolSurfaceTests
         });
 
         Assert.All(CommandCatalog.All.Except(numeralEditors).Where(command =>
-            command.Name != "activity" && command.Name != "hand-analysis check" && command.Name != "query pairs" && command.Name != "query corpus forms" && command.Name != "query values" &&
             command.Name is not ("store backup" or "store restore") &&
-            command.Name != "project tag" && command.Name != "proposal trial" && command.Name != "generate --batch" && command.Name != "forms transduce" &&
+            command.Name != "project tag" && command.Name != "proposal trial" &&
             command.Name != "store artifacts" && command.Name != "store prune" && command.Name != "store relocate" &&
-            command.Name != "worker stop" &&
-            command.Name is not ("hypothesis neighbours" or "hypothesis report" or "lexicon find" or "list hypotheses")), command =>
+            command.Name != "worker stop"), command =>
             Assert.True(command.ExposeAsAgentTool));
-        Assert.DoesNotContain(AgentTools.All, tool => tool.Name == "motif_activity" && tool.Requests.Count > 0);
     }
 
     [Theory]
@@ -621,7 +733,7 @@ public sealed class ToolSurfaceTests
         var registered = AgentTools.All.Select(tool => tool.Name).ToHashSet(StringComparer.Ordinal);
         var defaultNames = MotifMcpServer.Expose(ToolProfile.Load("default")).Select(tool => tool.Name).ToHashSet(StringComparer.Ordinal);
         var fullNames = MotifMcpServer.Expose(ToolProfile.Load("full")).Select(tool => tool.Name).ToHashSet(StringComparer.Ordinal);
-        Assert.InRange(defaultNames.Count, 15, 30);
+        Assert.InRange(defaultNames.Count, 15, 40);
         Assert.True(defaultNames.IsSubsetOf(registered));
         Assert.True(registered.IsSubsetOf(defaultNames.Union(fullNames)));
         Assert.Contains("motif_find_composer", defaultNames);
