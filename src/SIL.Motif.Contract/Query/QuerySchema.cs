@@ -247,7 +247,7 @@ public static class QuerySchema
     /// <summary>The items of <c>morph</c> and <c>seq</c>.</summary>
     public const string MorphItemSyntax =
         "an item is entry:ID, msa:ID or form:ID (a guid; a bare guid is an analysis or form id), root:FORM, pfx:FORM or sfx:FORM (a form in the project's lexicon, named as realizes names it; needs --project), " +
-        "text:SURFACE (the morph's own surface text), or a class token such as CAUS or RECP, which matches a morph whose entry gloss, class (stem, derivational, inflectional, affix) or inflection type equals it, ignoring case (needs --project). " +
+        "text:SURFACE (the morph's own surface text), root.class:CATEGORY (a stem whose analysis's part of speech, or a category above it, has that name or abbreviation, ignoring case; a stem with no category matches none; needs --project), or a class token such as CAUS or RECP, which matches a morph whose entry gloss, class (stem, derivational, inflectional, affix) or inflection type equals it, ignoring case (needs --project). " +
         "Runs over a corpus with --grammar.";
 
     /// <summary>The pattern language of <c>phon</c> and <c>env</c>, as PanGloss's match op reads it.</summary>

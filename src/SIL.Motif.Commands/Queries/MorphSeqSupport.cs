@@ -111,6 +111,7 @@ internal static class MorphSeqRefusals
             "class" => hasProject
                 ? " A class token matches an entry gloss, a class (stem, derivational, inflectional, affix) or an inflection type, ignoring case; check the spelling against the project's glosses."
                 : " A class token matches the project's entry glosses and classes; pass --project <fwdata>.",
+            MorphItem.RootClassKind => " The category is in the project, but no root of any reading in the corpus parse has it or a subcategory of it.",
             "text" => " text: matches a morph's own surface text exactly (ignoring case).",
             _ => "",
         },

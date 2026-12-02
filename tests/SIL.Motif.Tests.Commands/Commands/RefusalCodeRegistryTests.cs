@@ -28,7 +28,7 @@ public sealed class RefusalCodeRegistryTests
         "tsv", "txt", "xml", "zip",
     };
 
-    // Dotted literals that are not refusal codes: finding and advisory codes, cgroups, SQL tables, trace spans.
+    // Dotted literals that are no refusal code: findings, cgroups, SQL tables, trace spans, query item kinds.
     private static readonly Regex NotRefusalCodes = new(
         "^(?:pangloss\\.[a-z-]+$|change\\.(?:abstract|at|dropped|gained|left|right)$|letters\\.(?:dropped|gained)$|assess\\.unavailable$|review\\.detail-unavailable$|motif\\.(?:review-word-set|proposal-review-report)$|motif\\.(?:list|block)\\.|proposal\\.(?:rationale|read)$|delta\\.|cgroup\\.|cpu\\.|memory\\.|facts\\.|sil\\.lcmodel$|parse\\.(?:allomorph\\.|state$)|base\\.(?:parse\\.state|readings)$|" +
         "lexicon\\.(?:stem-typed-as-content-word|duplicate-entry|affix-hyphen-on-wrong-side)$|" +
@@ -36,7 +36,7 @@ public sealed class RefusalCodeRegistryTests
         "compose\\.(?:repeated-condition|whole-word-environment|one-stem-inflection-class|compound-nonhead-stem-name|compound-feature-no-stem|shadowed-alternate)$|" +
         "compare\\.(?:apply-filter|short-matrix-walk)$|context\\.publish-to-pages$|layout\\.(?:arrange|host-measure|measure)$|" +
         "(?:gdr|guide)\\.|panes\\.|results-in-text\\.|review\\.(?:load|rebuild-entries)$|shell\\.(?:raise-freshness|update-notice-band)$|" +
-        "switch\\.|view\\.switch$|visible-lifetime\\.)", RegexOptions.None);
+        "switch\\.|view\\.switch$|visible-lifetime\\.|root\\.class$)", RegexOptions.None);
 
     private static IReadOnlyList<(string Name, string Value)> Registry() =>
         new[] { typeof(RefusalCodes), typeof(HostRefusalCodes), typeof(ParsimonyRefusalCodes) }

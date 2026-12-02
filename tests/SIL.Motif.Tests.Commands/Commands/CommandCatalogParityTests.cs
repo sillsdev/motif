@@ -250,7 +250,7 @@ public sealed class CommandCatalogParityTests
         foreach (Match match in codePattern.Matches(File.ReadAllText(file)))
         {
             var literal = match.Groups[1].Value;
-            if (literal != "motif.proposal-review-report" && !FileExtensions.Contains(literal[(literal.LastIndexOf('.') + 1)..])) codes.Add(literal);
+            if (literal is not ("motif.proposal-review-report" or "root.class") && !FileExtensions.Contains(literal[(literal.LastIndexOf('.') + 1)..])) codes.Add(literal);
         }
         return codes;
     }

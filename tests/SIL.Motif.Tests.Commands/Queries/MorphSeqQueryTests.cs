@@ -189,6 +189,105 @@ public sealed class MorphSeqQueryTests : IDisposable
         Assert.Equal(RefusalCodes.QuerySeqItemUnknown, Run("morph(text:nowhere)").Refusal!.Code);
     }
 
+    private static readonly string NounRoot = Id(5);
+    private static readonly string BareRoot = Id(6);
+    private static readonly string TransitiveRoot = Id(7);
+
+    // Roots: a verb, a noun, one with no category and one under Transitive Verb.
+    private static string RootClassRecording() => string.Join("\n", new[]
+    {
+        Line("fanya", false, [M(Root, "fany"), M(Sm, "a")]),
+        Line("mtoto", false, [M(NounRoot, "mtot"), M(Sm, "o")]),
+        Line("bare", false, [M(BareRoot, "bar"), M(Sm, "e")]),
+        Line("pika", false, [M(TransitiveRoot, "pik"), M(Sm, "a")]),
+        Line("pikisha", false, [M(TransitiveRoot, "pik"), M(Caus, "ish"), M(Sm, "a")], [M(NounRoot, "pikish"), M(Sm, "a")]),
+    }) + "\n";
+
+    private static readonly string[] RootClassWords = ["fanya", "mtoto", "bare", "pika", "pikisha"];
+
+    private static MorphCatalog CategorisedCatalog() => MorphCatalog.From(new (string, string, string, string?)[]
+    {
+        (Root, Entries[0], MorphKinds.Stem, "do"), (Caus, Entries[1], MorphKinds.Derivational, "CAUS"), (Sm, Entries[3], MorphKinds.Inflectional, "SM"),
+        (NounRoot, Entries[2], MorphKinds.Stem, "thing"), (BareRoot, Entries[2], MorphKinds.Stem, "plain"), (TransitiveRoot, Entries[2], MorphKinds.Stem, "cook"),
+    }).WithCategories(
+        [(Root, ["Verb", "v"]), (NounRoot, ["Noun", "n"]), (TransitiveRoot, ["Transitive Verb", "vt", "Verb", "v"])],
+        [new LexiconCategory("Verb", "v"), new LexiconCategory("Noun", "n"), new LexiconCategory("Transitive Verb", "vt")]);
+
+    private CommandOutcome<CorpusFormsResponse> RunRootClass(string where, bool withCatalog = true) =>
+        Run(where, recording: RootClassRecording(), words: RootClassWords, catalog: CategorisedCatalog(), withCatalog: withCatalog, project: withCatalog ? "p.fwdata" : null);
+
+    [Fact]
+    public void RootClassMatchesAReadingWhoseRootIsInTheCategoryOrBelowIt()
+    {
+        Assert.Equal(["fanya", "pika", "pikisha"], Matched(RunRootClass("morph(root.class:Verb)")));
+        Assert.Equal(["fanya", "pika", "pikisha"], Matched(RunRootClass("morph(root.class:V)")));
+        Assert.Equal(["pika", "pikisha"], Matched(RunRootClass("morph(root.class:vt)")));
+        Assert.Equal(["pika", "pikisha"], Matched(RunRootClass("morph(\"root.class:Transitive Verb\")")));
+        Assert.Equal(["mtoto", "pikisha"], Matched(RunRootClass("morph(root.class:noun)")));
+    }
+
+    [Fact]
+    public void ANoneWhereOnTheRootBeingAVerbExcludesEveryWordWithAVerbRootReading()
+    {
+        Assert.Equal(["bare", "mtoto"], Matched(RunRootClass("not morph(root.class:verb)")));
+        Assert.Equal(["mtoto"], Matched(RunRootClass("morph(root.class:noun) and not morph(root.class:verb)")));
+    }
+
+    [Fact]
+    public void ARootWithNoCategoryHasNoRootClassSoItMatchesNoValueAndIsNeverAVerb()
+    {
+        Assert.DoesNotContain("bare", Matched(RunRootClass("morph(root.class:verb)")));
+        Assert.DoesNotContain("bare", Matched(RunRootClass("morph(root.class:noun)")));
+        Assert.Contains("bare", Matched(RunRootClass("not morph(root.class:verb) and not morph(root.class:noun)")));
+    }
+
+    [Fact]
+    public void OnlyAStemHasARootClassSoAnAffixOfTheSameNameIsNotMatchedAsOne()
+    {
+        var catalog = MorphCatalog.From(new (string, string, string, string?)[] { (Root, Entries[0], MorphKinds.Stem, "do"), (Sm, Entries[3], MorphKinds.Inflectional, "SM") })
+            .WithCategories([(Sm, ["Verb"])], [new LexiconCategory("Verb", "v")]);
+        var outcome = Run("morph(root.class:verb)", recording: RootClassRecording(), words: ["fanya"], catalog: catalog);
+        Assert.Equal(RefusalCodes.QuerySeqItemUnknown, outcome.Refusal!.Code);
+    }
+
+    [Fact]
+    public void AnUnknownCategoryIsRefusedInPlainWordsWithTheNearNames()
+    {
+        var refused = RunRootClass("not morph(root.class:Vrb)").Refusal!;
+        Assert.Equal(RefusalCodes.QueryRootClassUnknown, refused.Code);
+        Assert.Contains("does not have", refused.Message);
+        Assert.Contains("Verb", refused.Message);
+        Assert.Equal("root.class:Vrb", refused.Facts!["item"]);
+        var far = RunRootClass("morph(root.class:zzzzzzzz)").Refusal!;
+        Assert.Equal(RefusalCodes.QueryRootClassUnknown, far.Code);
+        Assert.Contains("No category name is near it", far.Message);
+    }
+
+    [Fact]
+    public void RootClassWorksAsAnItemOfSeq()
+    {
+        Assert.Equal(["fanya", "pika", "pikisha"], Matched(RunRootClass("seq(root.class:verb, SM)")));
+        Assert.Equal(["pikisha"], Matched(RunRootClass("seq(root.class:vt, CAUS, SM)")));
+        Assert.Empty(Matched(RunRootClass("seq(SM, root.class:verb)")));
+    }
+
+    [Fact]
+    public void AValueThatIsOneCategorysNameAndAnothersAbbreviationIsRefusedNamingBoth()
+    {
+        var catalog = CategorisedCatalog().WithCategories([(Root, ["Verb", "v"])],
+            [new LexiconCategory("Verb", "v"), new LexiconCategory("Noun", "n"), new LexiconCategory("Adverb", "Verb")]);
+        var refused = Run("morph(root.class:verb)", recording: RootClassRecording(), words: RootClassWords, catalog: catalog).Refusal!;
+        Assert.Equal(RefusalCodes.QueryRootClassAmbiguous, refused.Code);
+        Assert.Contains("Verb / v", refused.Message);
+        Assert.Contains("Adverb / Verb", refused.Message);
+    }
+
+    [Fact]
+    public void ARootClassNeedsTheProject()
+    {
+        Assert.Equal(RefusalCodes.QueryReadingsNeedsProject, RunRootClass("morph(root.class:verb)", withCatalog: false).Refusal!.Code);
+    }
+
     [Fact]
     public void SeqNeedsAGrammar()
     {

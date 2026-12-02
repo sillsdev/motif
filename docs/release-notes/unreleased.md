@@ -1,7 +1,7 @@
 # Unreleased
 
 - A project's `[corpus] source` is the corpus of every verb that takes `--corpus`: `query corpus forms`, `query pairs` (with `--project`), `query corpus screen` (new `--corpus`; the Texts when none is declared) and the `trial --siblings` corpus (without `--corpus-types`). The output says `corpus: <path> (from [corpus] source)`, a refusal with neither names the flag and the key, and `config show` reports a declared path that does not exist. The `grammar progress` reason gives the whole command that stores the parse.
-
+- `morph(root.class:<category>)` and `seq(...)` match a reading whose stem has that part of speech or a subcategory of it, so a Guide block can say `expect: none where morph(root.class:Verb)`; a stem with no category matches no value, and a category the project lacks is refused as `query.root-class-unknown` with the near names (#856, part of #394).
 - `guide check --claims [--approved <file>]` tests `motif-claim` blocks and sorts each claim's words into fits, fits unverified, does not fit, unknown predicted and unknown; `guide add` and `guide edit` accept `motif-claim` blocks beside `motif-query` and `motif-show` and still refuse other fences (Part of #394, S4).
 
 ## Breaking for MCP and CLI clients

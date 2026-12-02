@@ -26,7 +26,7 @@ A query about readings needs every word parsed. This covers `morph`, `seq`, `rea
 
 ## Find words by their morphs
 
-`morph(<item>)` keeps the words that have a reading with that morph. `seq(<item>, <item>)` keeps the words whose reading has those morphs in that order. An item can be `root:<form>`, `pfx:<form>`, `sfx:<form>`, `text:<surface>`, an id such as `entry:<guid>`, or a class label such as `CAUS`. Forms and class labels need `--project`.
+`morph(<item>)` keeps the words that have a reading with that morph. `seq(<item>, <item>)` keeps the words whose reading has those morphs in that order. An item can be `root:<form>`, `pfx:<form>`, `sfx:<form>`, `text:<surface>`, `root.class:<category>` (the part of speech of a root, subcategories included), an id such as `entry:<guid>`, or a class label such as `CAUS`. Forms, root classes and class labels need `--project`.
 
 ```powershell
 motif query --corpus words.tsv forms where 'seq(root:kib, CAUS, RECP)' --grammar Testlang.fwdata --project Testlang.fwdata
