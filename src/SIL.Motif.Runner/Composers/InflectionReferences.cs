@@ -44,7 +44,8 @@ internal static class InflectionReferences
         var categories = entry.MorphoSyntaxAnalysesOC.OfType<IMoStemMsa>()
             .Select(msa => msa.PartOfSpeechRA).OfType<IPartOfSpeech>().ToArray();
         if (categories.Length == 0)
-            throw new InvalidOperationException($"'{construct}': the entry has no stem analysis with a part of speech.");
+            throw new InflectionReferenceRefusal(RefusalCodes.InflectionEntryWithoutStemCategory, construct, "entry",
+                CanonicalId.FromGuid(entry.Guid).Value, "the entry has no stem analysis with a part of speech.");
         if (!categories.Any(category => LexicalFormAuthoring.InCategoryOrAncestor(name.Owner as IPartOfSpeech, category)))
             throw new InflectionReferenceRefusal(RefusalCodes.InflectionStemNameWrongCategory, construct, "stemName",
                 id.Value, $"stem name '{id.Value}' belongs to '{CategoryId(name.Owner)}', not to a stem category of the " +

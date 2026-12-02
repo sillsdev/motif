@@ -24,4 +24,14 @@ public static partial class RefusalCodes
     public const string InflectionStemNameConflict = "inflection.stem-name-conflict";
     /// <summary>A listed affix gives the word no feature value any region of the stem name accepts.</summary>
     public const string InflectionAffixOutsideStemName = "inflection.affix-outside-stem-name";
+    /// <summary>A stem-name paradigm names the same stem allomorph more than once.</summary>
+    public const string InflectionRepeatedAllomorph = "inflection.repeated-allomorph";
+    /// <summary>A stem-name paradigm gives one affix the same feature more than once.</summary>
+    public const string InflectionRepeatedFeature = "inflection.repeated-feature";
+    /// <summary>A listed affix requires a value of a feature that every stem analysis of the allomorphs holds with another value.</summary>
+    public const string InflectionAffixConflictsWithStem = "inflection.affix-conflicts-with-stem";
+    /// <summary>A stem-name paradigm names an allomorph that belongs to no lexical entry.</summary>
+    public const string InflectionAllomorphWithoutEntry = "inflection.allomorph-without-entry";
+    /// <summary>A stem-name paradigm reuses a stem name for an entry that has no stem analysis with a part of speech.</summary>
+    public const string InflectionEntryWithoutStemCategory = "inflection.entry-without-stem-category";
 }

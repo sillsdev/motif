@@ -363,11 +363,31 @@
     "source": "Hand-written from the Motif MCP refusal advice."
   },
   "inflection.affix-outside-stem-name": {
-    "why": "A listed affix gives the word no feature value that any region of the stem name accepts, so the stem allomorph would never take it. Give the affix the region's feature value, or drop the affix from the list.",
+    "why": "A listed affix gives the word no feature value that any region of the stem name accepts, even counting the values the stem's own analysis supplies, so the stem allomorph would never take it. Give the affix the region's feature value, or drop the affix from the list.",
+    "source": "Hand-written for the inflection authoring references."
+  },
+  "inflection.affix-conflicts-with-stem": {
+    "why": "A listed affix requires a value of a feature that the stem analysis already holds with another value, so no word with that stem and affix ever parses. Give the affix the stem's value, or drop it from the list.",
+    "source": "Hand-written for the inflection authoring references."
+  },
+  "inflection.allomorph-without-entry": {
+    "why": "The named stem allomorph belongs to no lexical entry, so it has no stem category to check. Name an allomorph of an entry.",
+    "source": "Hand-written for the inflection authoring references."
+  },
+  "inflection.entry-without-stem-category": {
+    "why": "The entry has no stem analysis with a part of speech, so an existing stem name cannot be matched to it. Give the entry's stem analysis a part of speech first.",
     "source": "Hand-written for the inflection authoring references."
   },
   "inflection.feature-conflict": {
     "why": "The affix analysis already requires a different value of that feature. Leave it out of the list, or edit the existing value first; this call never replaces a value.",
+    "source": "Hand-written for the inflection authoring references."
+  },
+  "inflection.repeated-allomorph": {
+    "why": "The stem allomorph list names the same allomorph twice. List each stem allomorph once.",
+    "source": "Hand-written for the inflection authoring references."
+  },
+  "inflection.repeated-feature": {
+    "why": "One affix lists the same feature more than once in its inflFeats. Give each feature one value.",
     "source": "Hand-written for the inflection authoring references."
   },
   "inflection.stem-name-conflict": {

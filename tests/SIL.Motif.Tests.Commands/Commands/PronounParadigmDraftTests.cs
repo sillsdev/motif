@@ -1,10 +1,12 @@
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.Motif.Commands;
+using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Runner.Operations;
+using SIL.Motif.Worker.Store;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -124,5 +126,52 @@ public sealed class PronounParadigmDraftTests(PristineProjectFixture pristine)
         Assert.False(refused.Succeeded);
         Assert.Equal(RefusalCodes.InflectionUnknownAllomorph, refused.Refusal!.Code);
         Assert.Equal(missing, refused.Refusal.Facts["allomorph"]);
+    }
+
+    [Fact]
+    public void ARefusedStemNameParadigmLeavesTheDraftUnchanged()
+    {
+        using var cache = pristine.NewScratch();
+        var category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value;
+        var vern = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
+        var anal = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
+        new FwDataProjectLoader().Save(cache);
+        var path = cache.ProjectId.Path;
+        Assert.True(ProposalCommands.New(new(path, Version, "late", "Late refusal")).Succeeded);
+        var feature = ProposalCommands.ComposeIntent(new(path, Version, "late", "compose-author-inflection-feature",
+            JsonSerializer.Serialize(new { name = "Case", ws = anal, values = new[] { new { name = "GEN" }, new { name = "NOM" } },
+                categories = new[] { category } })));
+        var featureId = feature.Value!.CreatedObjects.Single(item => item.Kind == FsFeatureSystemFeaturesOperationKinds.Create).Id;
+        var values = feature.Value.CreatedObjects.Where(item => item.Kind == FsClosedFeatureValuesOperationKinds.Create).Select(item => item.Id).ToArray();
+        var morphStem = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value;
+        var stem = ProposalCommands.ComposeIntent(new(path, Version, "late", "compose-author-lexical-entry",
+            JsonSerializer.Serialize(new { form = "he", formWs = vern, morphType = morphStem, gloss = "it", analysisWs = anal,
+                msa = new { kind = "stem", category } })));
+        var entry = stem.Value!.CreatedObjects.Single(item => item.Kind == LexDbEntriesOperationKinds.Create).Id;
+        var oblique = ProposalCommands.ComposeIntent(new(path, Version, "late", "compose-author-alternate-form",
+            JsonSerializer.Serialize(new { entry, form = "ob", formWs = vern, morphType = morphStem })));
+        var allomorph = oblique.Value!.CreatedObjects.Single(item => item.Kind == LexEntryAlternateFormsCreateOperationKinds.CreateAlternateForms).Id;
+        var suffix = ProposalCommands.ComposeIntent(new(path, Version, "late", "compose-author-lexical-entry",
+            JsonSerializer.Serialize(new { form = "n", formWs = vern, morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphSuffix).Value,
+                gloss = "nom", analysisWs = anal, msa = new { kind = "inflectional", category } })));
+        var msa = suffix.Value!.CreatedObjects.Single(item => item.Kind == LexEntryMorphoSyntaxAnalysesOperationKinds.Create).Id;
+        int Count()
+        {
+            using var database = ProjectMotifDatabase.Open(path);
+            return ProposalCommands.DeserializeDraft(new ProposalRepository(database).GetDraft("late").ProposalJson!).Operations.Count;
+        }
+        var before = Count();
+
+        var refused = ProposalCommands.ComposeIntent(new(path, Version, "late", "compose-author-stem-name-paradigm",
+            JsonSerializer.Serialize(new
+            {
+                category, name = "OBL", ws = anal, regions = new[] { new { choices = new[] { new { feature = featureId, value = values[0] } } } },
+                allomorphs = new[] { allomorph },
+                affixes = new[] { new { msa, inflFeats = new[] { new { feature = featureId, value = values[1] } } } },
+            })));
+
+        Assert.False(refused.Succeeded);
+        Assert.Equal(RefusalCodes.InflectionAffixOutsideStemName, refused.Refusal!.Code);
+        Assert.Equal(before, Count());
     }
 }
