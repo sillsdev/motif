@@ -1180,9 +1180,8 @@ internal static class AgentTools
                 ("word", Schema.String("Exact word selector."), false),
                 ("case", Schema.String("Exact case selector."), false),
                 ("side", Schema.String("Trace side.", "before", "after"), false),
-                ("trace", Schema.Boolean("Explicitly run or read a report-bound trace."), false),
                 ("cursor", Schema.String("Report page continuation."), false),
-                ("limit", Schema.Integer("Page size, maximum 200.", 1, 200), false)), false, false, false, true,
+                ("limit", Schema.Integer("Page size, maximum 200.", 1, 200), false)), true, true, false, true,
             (c, a, ct) => Task.FromResult(TrialReviewTools.Difference(c, a))) { OutputSchema = TrialReviewTools.OutputSchema },
         new("motif_proposal_difference", string.Empty, AgentClass.Read,
             Schema.Object(("proposal", Schema.String("Proposal whose newest saved Difference to read; the response lists every " +

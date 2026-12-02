@@ -47,26 +47,11 @@ public sealed class ReadStoreAccessContractTests
         return methods;
     }
 
-    /// <summary>Read-class tools whose action may write, with the one method that holds the writing open.</summary>
-    internal static readonly IReadOnlyDictionary<string, string> StoreWritingTools =
-        new Dictionary<string, string>
-        {
-            ["motif_compare"] = Identity(typeof(CompareCommands), "ProduceStored", typeof(ProduceComparisonRequest)),
-            ["motif_parsimony_view"] = Identity(typeof(ParsimonyViewsCommand), "ReadWithArtifactLease",
-                typeof(ReadParsimonyViewRequest), typeof(CancellationToken)),
-        };
-
     private static readonly Dictionary<string, string> ExplicitWrites = new()
     {
-        [StoreWritingTools["motif_compare"]] = "Persists a newly computed Difference Assessment.",
-        [StoreWritingTools["motif_parsimony_view"]] = "Maintains a persisted artifact reader lease.",
-        [Identity(typeof(ReadStateCommands), "Change", typeof(WordReadStateRequest))] =
-            "Explicit IsRead requests change saved occurrence marks.",
         [Identity(typeof(JobWait), "CancelJob", typeof(string), typeof(string), typeof(string),
             typeof(CancellationToken), typeof(long?))] =
             "A cancelled wait explicitly cancels its durable job.",
-        [Identity(typeof(TrialReviewTools), "ReadTrace", typeof(ServerContext), typeof(ReviewReadRequest))] =
-            "Explicit trace=true retains a new diagnostic trace.",
     };
 
     internal static string Identity(Type type, string name, params Type[] parameters) =>
@@ -74,16 +59,6 @@ public sealed class ReadStoreAccessContractTests
 
     private static string Identity(MethodBase method) => method.DeclaringType!.FullName + "." + method.Name + "(" +
         string.Join(",", method.GetParameters().Select(parameter => parameter.ParameterType.FullName)) + ")";
-
-    [Fact]
-    public void StoreWritingReadToolsHaveAnExplicitWriterException()
-    {
-        foreach (var (name, identity) in StoreWritingTools)
-        {
-            Assert.Equal(AgentClass.Read, AgentTools.All.Single(tool => tool.Name == name).Class);
-            Assert.True(ExplicitWrites.ContainsKey(identity));
-        }
-    }
 
     [Fact]
     public void ExplicitWriteExceptionsNameExistingPrivateWritersThatPrecheckTheStore()
@@ -105,8 +80,7 @@ public sealed class ReadStoreAccessContractTests
 
     private static IEnumerable<MethodInfo> Writers() => new[]
         {
-            typeof(CompareCommands), typeof(ParsimonyViewsCommand), typeof(ReadStateCommands),
-            typeof(JobWait), typeof(TrialReviewTools),
+            typeof(JobWait),
         }.SelectMany(type => type.GetMethods(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public));
 
     [Fact]

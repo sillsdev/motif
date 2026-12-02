@@ -22,13 +22,23 @@ public sealed class ReadVerbsLeaveStoresUnchangedTests : IDisposable
 {
     private static readonly string[] ProjectParameters = ["FwDataPath", "ProjectPath"];
 
+    // Verbs the fixture drives to success, so the digest compares a verb that ran, not one that refused.
+    private static readonly HashSet<string> MustRun =
+    [
+        "report", "config show", "corpora", "texts list", "evidence list", "list requests",
+        "proposals", "writing-systems", "overview", "pending-changes", "selection show", "disposition list",
+    ];
+
     private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-read-verbs-" + Guid.NewGuid().ToString("N"));
     private readonly string _workerRoot = Path.Combine(Path.GetTempPath(), "motif-read-verbs-worker-" + Guid.NewGuid().ToString("N"));
     private readonly string _project;
     private readonly string _assessmentId = CanonicalId.Mint("assessment/").Value;
 
-    public ReadVerbsLeaveStoresUnchangedTests()
+    private readonly Xunit.Abstractions.ITestOutputHelper output;
+
+    public ReadVerbsLeaveStoresUnchangedTests(Xunit.Abstractions.ITestOutputHelper output)
     {
+        this.output = output;
         Directory.CreateDirectory(_root);
         Directory.CreateDirectory(_workerRoot);
         _project = Path.Combine(_root, "sample.fwdata");
@@ -71,7 +81,11 @@ public sealed class ReadVerbsLeaveStoresUnchangedTests : IDisposable
         var before = (Dump(projectStore), Dump(machineStore));
 
         for (var call = 0; call < 2; call++)
-            await CliProcess.RunWithoutRunnerAsync(_workerRoot, null, developerCommands: true, [.. arguments]);
+        {
+            var run = await CliProcess.RunWithoutRunnerAsync(_workerRoot, null, developerCommands: true, [.. arguments]);
+            output.WriteLine($"RAN {verb} exit={run.ExitCode} {(run.ExitCode == 0 ? "" : run.Error.Split('\n')[0])}");
+            if (MustRun.Contains(verb)) Assert.True(run.ExitCode == 0, verb + ": " + run.Error + run.Output);
+        }
 
         Assert.Equal(before.Item1, Dump(projectStore));
         Assert.Equal(before.Item2, Dump(machineStore));

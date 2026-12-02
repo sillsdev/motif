@@ -200,7 +200,7 @@ public static class CommandCatalog
             typeof(RetirementReviewQueryResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("parsimony measures", typeof(ListParsimonyMeasuresRequest), typeof(ParsimonyMeasureCatalogResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("parsimony expectations", typeof(ReadParsimonyExpectationsRequest), typeof(ParsimonyExpectationProjection), CommandSurface.Released, AgentClass.Read),
-        new CommandDescriptor("parsimony view", typeof(ReadParsimonyViewRequest), typeof(ParsimonyNamedViewResponse), CommandSurface.Released, AgentClass.Read),
+        new CommandDescriptor("parsimony view", typeof(ReadParsimonyViewRequest), typeof(ParsimonyNamedViewResponse), CommandSurface.Released, AgentClass.Evaluate),
         new CommandDescriptor("parsimony record-types", typeof(ListNotebookRecordTypesRequest),
             typeof(NotebookRecordTypesResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("parsimony dispose", typeof(RecordParsimonyDispositionFromFindingRequest),
@@ -215,7 +215,7 @@ public static class CommandCatalog
             typeof(ComposedOperationsResponse), CommandSurface.Released, AgentClass.HumanOnly),
 
         // CompareCommands
-        new CommandDescriptor("compare", typeof(ProduceComparisonRequest), typeof(CompareResponse), CommandSurface.Released, AgentClass.Read),
+        new CommandDescriptor("compare", typeof(ProduceComparisonRequest), typeof(CompareResponse), CommandSurface.Released, AgentClass.Evaluate),
 
         // BaselineCaptureCommand
         new CommandDescriptor("baseline capture", typeof(BaselineCaptureRequest), typeof(BaselineCaptureResponse), CommandSurface.Released, AgentClass.Evaluate),
@@ -253,7 +253,7 @@ public static class CommandCatalog
         new CommandDescriptor("store artifacts", typeof(ArtifactInventoryRequest), typeof(ArtifactInventoryResponse),
             CommandSurface.Developer, AgentClass.HumanOnly) { ExposeAsAgentTool = false },
         new CommandDescriptor("texts list", typeof(TextInventoryRequest), typeof(TextInventoryResponse), CommandSurface.Released, AgentClass.Read),
-        new CommandDescriptor("word read-state", typeof(WordReadStateRequest), typeof(WordReadStateResponse), CommandSurface.Developer, AgentClass.Read),
+        new CommandDescriptor("word read-state", typeof(WordReadStateRequest), typeof(WordReadStateResponse), CommandSurface.Developer, AgentClass.Draft),
 
         new CommandDescriptor("phonology-examples save", typeof(SavePhonologyExamplesRequest),
             typeof(PhonologyExamplesSavedResponse), CommandSurface.Released, AgentClass.Draft),
@@ -310,7 +310,7 @@ public static class CommandCatalog
         new CommandDescriptor("proposal trial delta", typeof(ReadTrialDeltaRequest), typeof(ReadingDelta), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("proposal trial export", typeof(ReadTrialExportRequest), typeof(TrialExportReceipt),
             CommandSurface.Released, AgentClass.Read),
-        new CommandDescriptor("proposal trial", typeof(ReviewReadRequest), typeof(TrialReviewResult), CommandSurface.Released, AgentClass.Read),
+        new CommandDescriptor("proposal trial", typeof(ReviewReadRequest), typeof(TrialReviewResult), CommandSurface.Released, AgentClass.Evaluate),
         new CommandDescriptor("warnings", typeof(WarningsRequest), typeof(WarningsResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("grammar check", typeof(GrammarCheckRequest), typeof(GrammarCheckResponse), CommandSurface.Released, AgentClass.Evaluate),
         new CommandDescriptor("grammar progress", typeof(GrammarProgressRequest), typeof(GrammarProgressResponse), CommandSurface.Released, AgentClass.Read),

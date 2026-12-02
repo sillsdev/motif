@@ -1,6 +1,6 @@
 {
   "name": "motif_parsimony_view",
-  "description": "Read a Parsimony view. Reads a bounded page from a fixed view over one frozen bundle. Parser views use a Report id to bind the exact Assessment references; filters and cursors are bound to the bundle. Only the declared view filters are accepted.\nCommand: parsimony view. Agent class: Read.\nQuery: The declared named Parsimony view and its filters.",
+  "description": "Read a Parsimony view. Reads a bounded page from a fixed view over one frozen bundle. Parser views use a Report id to bind the exact Assessment references; filters and cursors are bound to the bundle. Only the declared view filters are accepted.\nCommand: parsimony view. Agent class: Evaluate.\nQuery: The declared named Parsimony view and its filters.",
   "inputSchema": {
     "type": "object",
     "properties": {
