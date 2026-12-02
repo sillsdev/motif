@@ -171,7 +171,10 @@ public static class AnalysisChangeComposer
     {
         var id = DerivedId(intent, "analysis", intent.WordformId);
         for (var salt = 1; cache.ServiceLocator.GetInstance<ICmObjectRepository>().TryGetObject(id.ToGuid(), out _); salt++)
+        {
+            if (salt > DerivedIdScope.MaxSalt) throw new InvalidOperationException(DerivedIdScope.SaltRefusal);
             id = DerivedId(intent, "analysis#" + salt, intent.WordformId);
+        }
         return id;
     }
 

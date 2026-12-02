@@ -1110,6 +1110,24 @@ public sealed class ProposalRepository : IProposalRepository
         }
     }
 
+    /// <summary>Every entity id an applied Proposal created. A created object that was later deleted keeps its id here, so the id is never derived again.</summary>
+    public IReadOnlySet<string> ListAppliedEntityIds()
+    {
+        using var connection = _database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT DISTINCT json_extract(operation.value, '$.entityId')
+            FROM Proposals p
+            JOIN ProposalRevisions r ON r.ProposalId = p.ProposalId,
+                 json_each(CAST(r.ProposalJson AS TEXT), '$.operations') operation
+            WHERE p.Status = 'applied' AND json_type(operation.value, '$.entityId') = 'text';
+            """;
+        using var reader = command.ExecuteReader();
+        var found = new HashSet<string>(StringComparer.Ordinal);
+        while (reader.Read()) found.Add(reader.GetString(0));
+        return found;
+    }
+
     /// <summary>The <c>recordFiles</c> array of every Receipt that recorded one, read in one query that returns only that array, not the whole Receipt.</summary>
     public IReadOnlyList<string> ListReceiptsWithRecordFiles()
     {

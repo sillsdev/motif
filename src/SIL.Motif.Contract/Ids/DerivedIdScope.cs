@@ -21,6 +21,13 @@ public static class DerivedIdScope
         return scope;
     }
 
+    /// <summary>The most salts tried for one id before the compose is refused.</summary>
+    public const int MaxSalt = 1000;
+
+    /// <summary>The refusal text when no free id is found within <see cref="MaxSalt"/> salts.</summary>
+    public const string SaltRefusal = "No unused identity could be derived for this intent after 1000 tries; " +
+        "the project or its applied history already holds every candidate. Change the intent and compose again.";
+
     internal static bool TryNext(out CanonicalId id)
     {
         id = default;
@@ -29,7 +36,10 @@ public static class DerivedIdScope
         var position = next.ToString(System.Globalization.CultureInfo.InvariantCulture);
         id = DerivedId.Derive("scoped-mint", scope.Key, position);
         for (var salt = 1; scope.IsTaken?.Invoke(id) == true; salt++)
+        {
+            if (salt > MaxSalt) throw new InvalidOperationException(SaltRefusal);
             id = DerivedId.Derive("scoped-mint", scope.Key, position + "#" + salt.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
         return true;
     }
 

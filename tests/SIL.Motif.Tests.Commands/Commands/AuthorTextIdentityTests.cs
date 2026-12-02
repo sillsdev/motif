@@ -196,6 +196,51 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void AnEntryAppliedThenDeletedIsNotGivenItsIdentityAgainByTheSameIntent()
+    {
+        var category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value;
+        var (path, _) = Prepare();
+        string vernacular, ws;
+        using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
+        {
+            vernacular = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
+            ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
+        }
+        var stem = new { form = "kaun", formWs = vernacular, morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value,
+            gloss = "eat", analysisWs = ws, msa = new { kind = "stem", category } };
+
+        void ApplyDraft(string name)
+        {
+            var proposal = LoadProposal(path, name);
+            using var cache = new FwDataProjectLoader().LoadScratchCache(path);
+            using (var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCache(path), name))
+                ProposalApplier.Apply(cache, proposal, ProposalDryRunner.Run(scratch, proposal).Anchor, "tester");
+            new FwDataProjectLoader().Save(cache);
+            using var database = ProjectMotifDatabase.Open(path);
+            var repository = new ProposalRepository(database);
+            var record = repository.GetDraft(name);
+            repository.SaveRevision(new ProposalRevisionRecord(record.ProposalId, IntentDigest.Compute(proposal),
+                ProposalCommands.BuildProposalJson(ProposalCommands.DeserializeDraft(record.ProposalJson!)), "applied", null, null, null));
+            repository.SetStatus(record.ProposalId, "applied", null);
+        }
+
+        Assert.True(ProposalCommands.New(new(path, Version, "first", "Synthetic")).Succeeded);
+        Assert.True(Compose(path, "first", "compose-author-lexical-entry", stem).Succeeded);
+        var created = LoadProposal(path, "first").Operations.First(operation => operation.Kind == "lexical/lexDb/createEntries").EntityId!.Value;
+        ApplyDraft("first");
+
+        Assert.True(ProposalCommands.New(new(path, Version, "gone", "Synthetic")).Succeeded);
+        var deleted = Compose(path, "gone", "compose-delete-lexical-entry", new { entry = created.Value });
+        Assert.True(deleted.Succeeded, deleted.Refusal?.Message);
+        ApplyDraft("gone");
+
+        Assert.True(ProposalCommands.New(new(path, Version, "again", "Synthetic")).Succeeded);
+        Assert.True(Compose(path, "again", "compose-author-lexical-entry", stem).Succeeded);
+        var recreated = LoadProposal(path, "again").Operations.First(operation => operation.Kind == "lexical/lexDb/createEntries").EntityId!.Value;
+        Assert.NotEqual(created, recreated);
+    }
+
+    [Fact]
     public void ADifferentTextOrTitleGetsDifferentIdentitiesSoTwoTextsMayShareATitle()
     {
         var (path, ws) = Prepare();

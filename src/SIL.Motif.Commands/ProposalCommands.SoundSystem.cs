@@ -555,6 +555,8 @@ public static partial class ProposalCommands
                 }
                 retained = retained.Where(operation => !replacedSet.Contains(operation.OperationId.Value)).ToArray();
                 var staged = new StagedDependencyIndex(retained);
+                // Ids applied Proposals created stay taken after deletion; read once, only if a step mints.
+                var appliedEntityIds = new Lazy<IReadOnlySet<string>>(repository.ListAppliedEntityIds);
                 // A replaced edit leaves before its replacement arrives, so it cannot conflict with it.
                 var validated = new List<OperationEnvelope>(retained);
                 var slotIndex = new ProposalSlotIndex(retained);
@@ -607,12 +609,13 @@ public static partial class ProposalCommands
                         IReadOnlyList<OperationEnvelope> operations;
                         // Authored steps mint ids from verb, input and place; a taken id is re-derived with a salt.
                         var projectObjects = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
-                        var draftIds = validated.SelectMany(operation => operation.EntityId is { } entity
-                            ? new[] { operation.OperationId.Value, entity.Value } : new[] { operation.OperationId.Value })
+                        var draftIds = validated.SelectMany(operation => new[] { operation.OperationId.Value, operation.EntityId?.Value,
+                                operation.Target?.Value }.OfType<string>())
                             .ToHashSet(StringComparer.Ordinal);
                         using (step.Authored is { } scopedInput ? DerivedIdScope.Begin(string.Join("\n", step.Verb,
                                    CanonicalOrRaw(scopedInput), index.ToString(CultureInfo.InvariantCulture)),
                                    id => draftIds.Contains(id.Value) || removedIds.Contains(id.Value) ||
+                                         appliedEntityIds.Value.Contains(id.Value) ||
                                          projectObjects.TryGetObject(id.ToGuid(), out ICmObject? _taken)) : null)
                         {
                             if (step.Definition is { } definition && normalized is { } authoredInput)
