@@ -654,6 +654,17 @@ custom fields and every writing-system alternative, participate in the footprint
 The effect is `lexical/lexDb/entries` on the lexicon, whose membership entry `ref` of the merged entry goes, with a
 preview of what the merged entry held and the entry it joins. The composer is `compose-merge-lexical-entries`.
 
+`lexical/lexSense/merge` targets one `LexSense` and has the closed `after` shape
+`{ "owner": "<id>", "topLevel": true|false, "into": "<id>", "force": true|false }`: the entry (or parent sense) that
+owns both senses once the Proposal's earlier steps ran, whether it is an entry, the sense that survives, and whether
+senses that are not true duplicates merge anyway. It runs LibLCM's own `LexSense.MergeObject(sense, true)` on the
+survivor. Unless `force`, it refuses senses that differ in analysis (LibLCM's `EqualsMsa`), gloss or definition, naming
+each field; a forced merge lists every difference in the effect preview. It refuses a sense merged into itself, senses
+of different owners and ids that are not senses. The effect is the owner's senses (`lexical/lexEntry/senses` or
+`lexical/lexSense/senses`), and the recorded sense pair lets a Trial drop the Readings the merge only renamed. The
+composer is `compose-merge-senses`; `compose-merge-lexical-entries` with `mergeDuplicateSenses` appends one such step,
+depending on the entry merge, for each sense of the merged entry that is a true duplicate of a sense of the survivor.
+
 `lexical/lexEntry/removeAlternateForm` targets one `LexEntry` and has the closed `after` shape
 `{ "form": "<id>" }`. The form must be one of the entry's alternate forms, never its lexeme form, and nothing may
 refer to it (a morph bundle, an ad hoc prohibition or any other object); the refusal names the referrer. The effect

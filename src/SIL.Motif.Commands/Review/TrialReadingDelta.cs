@@ -510,7 +510,8 @@ public static class TrialReadingDelta
             if (TrialExportArtifact.ReadEntryMerges(database, receipt.JobId) is { } recorded) return EntryMergeMap.From(recorded);
             var job = new JobRepository(database).Get(receipt.JobId) ?? throw new InvalidDataException("The Trial job is gone.");
             var proposal = ProposalJsonParser.Parse(TrialJobInput.Parse(job.InputJson).ProposalJson);
-            if (proposal.Operations.Any(operation => operation.Kind == SIL.Motif.Runner.Operations.LexEntryMergeOperationKinds.Merge))
+            if (proposal.Operations.Any(operation => operation.Kind is SIL.Motif.Runner.Operations.LexEntryMergeOperationKinds.Merge
+                or SIL.Motif.Runner.Operations.LexSenseMergeOperationKinds.Merge))
                 limitations.Add("entry-merges-unrecorded");
             return EntryMergeMap.Empty;
         }

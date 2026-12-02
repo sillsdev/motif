@@ -175,6 +175,7 @@ public sealed class HelpCatalogTests
         ["compose-strip-variant-senses"] = "repairs existing variant entries rather than encoding a grammar rule",
         ["compose-author-variant-entry"] = "creates a variant entry rather than encoding a grammar rule",
         ["compose-merge-lexical-entries"] = "merges two entries into one, a lexical clean-up rather than a grammar rule",
+        ["compose-merge-senses"] = "merges two duplicate senses into one, a lexical clean-up rather than a grammar rule",
         ["compose-record-source-validated-decision"] = "records a decision a program made from cited sources, not a grammar rule",
         ["compose-add-source"] = "edits the project's Motif Sources list, not a grammar rule",
         ["compose-set-source-name"] = "edits the project's Motif Sources list, not a grammar rule",

@@ -91,7 +91,7 @@ public sealed class MergeLexicalEntriesTests : IDisposable
         Assert.Equal(survivor.Entry.Value, recorded.GetProperty("into").GetString());
         Assert.Equal(survivor.Msa.Value, recorded.GetProperty("msas").GetProperty(retired.Msa.Value).GetString());
         Assert.Equal(survivor.Form.Value, recorded.GetProperty("allomorphs").GetProperty(retired.Form.Value).GetString());
-        Assert.False(recorded.TryGetProperty("senses", out _));
+        Assert.Empty(recorded.GetProperty("senses").EnumerateObject());
     }
 
     [Fact]

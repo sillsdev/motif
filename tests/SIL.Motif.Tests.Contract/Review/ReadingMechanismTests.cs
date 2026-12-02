@@ -106,7 +106,8 @@ public sealed class ReadingMechanismTests
 
     private static EntryMergeStep Step(int retired, int survivor, (int From, int To)[]? msas = null) =>
         new(Id(retired), Id(survivor),
-            (msas ?? []).ToDictionary(pair => Id(1000 + pair.From), pair => Id(1000 + pair.To)), new Dictionary<string, string>());
+            (msas ?? []).ToDictionary(pair => Id(1000 + pair.From), pair => Id(1000 + pair.To)), new Dictionary<string, string>(),
+            new Dictionary<string, string>());
 
     // The survivor's morpheme once its MSA lists the retired entry's sense beside its own.
     private static ReadingMorpheme Ambiguous(int entry, int msa) =>

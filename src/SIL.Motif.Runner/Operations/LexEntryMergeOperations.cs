@@ -103,7 +103,8 @@ internal static class LexEntryMerging
         });
     }
 
-    private static SortedDictionary<string, SortedDictionary<string, string>> TextFields(ILexEntry entry)
+    /// <summary>Every non-empty text field of the object, in every writing system, from LibLCM's live metadata.</summary>
+    internal static SortedDictionary<string, SortedDictionary<string, string>> TextFields(ICmObject entry)
     {
         var cache = entry.Cache;
         var metadata = (IFwMetaDataCacheManaged)cache.MetaDataCacheAccessor;
