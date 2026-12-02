@@ -373,7 +373,6 @@ public sealed class GrammarCoverageStoreTests : IDisposable
     }
 
     [Theory]
-    [InlineData("capability: an affix rule was omitted")]
     [InlineData("warning: an affix cannot be loaded as an affix rule")]
     public void UnsupportedInvocationKeepsProvedPathsAndLeavesAbsenceUnknown(string warning)
     {

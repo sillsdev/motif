@@ -1928,7 +1928,7 @@ public sealed class DeterministicAssessCommandTests : IDisposable
             CaptureEvidence = (scope, candidate) => FakeAssessmentEvidence.Capture(
                 _managedRootsParent, scope, candidate) with
             {
-                GrammarWarnings = "warning: dropped allomorph\ncapability: missing boundary marker",
+                GrammarWarnings = "warning: dropped allomorph\nwarning: missing boundary marker",
             },
         };
 
@@ -1938,7 +1938,7 @@ public sealed class DeterministicAssessCommandTests : IDisposable
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         var response = outcome.Value!;
-        Assert.Equal(["warning: dropped allomorph", "capability: missing boundary marker"], response.GrammarWarnings);
+        Assert.Equal(["warning: dropped allomorph", "warning: missing boundary marker"], response.GrammarWarnings);
         var morphology = response.Words[0].Morphology!;
         Assert.Equal(2, morphology.Analyses.Count);
         Assert.Equal(2, morphology.Analyses[0].Morphs.Count);

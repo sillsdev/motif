@@ -370,7 +370,7 @@ public sealed class ArtifactInventoryArgvTests : IDisposable
 
     [Theory]
     [InlineData("")]
-    [InlineData("capability: an affix rule was omitted on retry\n")]
+    [InlineData("warning: an affix cannot be loaded as an affix rule on retry\n")]
     public async Task SuccessfulRetryWithEmptyStandardErrorOrWarningsKeepsArtifactOwnership(string stderr)
     {
         var parser = FakeParser.Copy(Path.Combine(_root, "parser"));

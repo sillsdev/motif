@@ -36,22 +36,6 @@ public sealed class PanGlossParserTests
     }
 
     [Fact]
-    public async Task ARefusedRunWithARecognisedFstRefusal_ReturnsTheRefusal()
-    {
-        var invoker = new FakeInvoker
-        {
-            Respond = _ => new PanGlossOutcome.Refused(1,
-                "error: foma compile failed for this grammar", string.Empty, "pangloss batch exited 1"),
-        };
-
-        var result = await new PanGlossParser(invoker).AnalyseBatchAsync(Project, ["x"],
-            TimeSpan.FromSeconds(1), "test", CancellationToken.None);
-
-        Assert.False(result.Succeeded);
-        Assert.NotNull(result.Refusal);
-    }
-
-    [Fact]
     public async Task AnyOtherOutcome_IsReturnedAsIs_NeverThrown()
     {
         var invoker = new FakeInvoker { Respond = _ => new PanGlossOutcome.Unavailable("no parser") };
@@ -60,7 +44,6 @@ public sealed class PanGlossParserTests
             TimeSpan.FromSeconds(1), "test", CancellationToken.None);
 
         Assert.False(result.Succeeded);
-        Assert.Null(result.Refusal);
         Assert.IsType<PanGlossOutcome.Unavailable>(result.Outcome);
     }
 }

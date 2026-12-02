@@ -297,9 +297,7 @@ public static class AssessmentEvidenceProjector
     }
 
     private static bool IsAssessmentGrammarWarning(string warning) =>
-        warning.StartsWith("capability:", StringComparison.OrdinalIgnoreCase) ||
-        warning.Contains("cannot be loaded as an affix rule", StringComparison.OrdinalIgnoreCase) ||
-        warning.Contains("cannot be checked against the phoneme inventory", StringComparison.OrdinalIgnoreCase);
+        warning.Contains("cannot be loaded as an affix rule", StringComparison.OrdinalIgnoreCase);
 
     private static (string Value, bool Available) Signature(IReadOnlyList<EvidenceMorph> morphs) =>
         Signature(morphs.Select(item => new SignatureMorph(GuidText(item.MorphGuid), GuidText(item.MsaGuid),
