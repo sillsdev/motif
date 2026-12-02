@@ -677,7 +677,7 @@ public sealed class ProposalWorkflowTests : IDisposable
             RedirectStandardError = true,
         };
         foreach (var argument in new[]
-                 { "apply", proposalId, "--project", _fwDataPath, "--force", "--json" })
+                 { "apply", "--proposal", proposalId, "--project", _fwDataPath, "--force", "--json" })
             start.ArgumentList.Add(argument);
         var runner = IsolatedRunner.Options(Path.Combine(Path.GetTempPath(),
             "motif-reconciliation-worker-" + Guid.NewGuid().ToString("N")));
@@ -782,15 +782,15 @@ public sealed class ProposalWorkflowTests : IDisposable
         var first = FinalizeSetGloss("cli-flag", CanonicalId.FromGuid(_seed.FirstSenseId).Value, "flag gloss");
         Assert.True(RunDryRun(first).Succeeded);
 
-        var noMessage = RunCli(null, "apply", first, "--project", _fwDataPath, "--autonomous");
+        var noMessage = RunCli(null, "apply", "--proposal", first, "--project", _fwDataPath, "--autonomous");
         Assert.NotEqual(0, noMessage.ExitCode);
         Assert.Contains("autonomous Apply needs a --message", noMessage.Output + noMessage.Error, StringComparison.Ordinal);
-        var envNoMessage = RunCli("1", "apply", first, "--project", _fwDataPath);
+        var envNoMessage = RunCli("1", "apply", "--proposal", first, "--project", _fwDataPath);
         Assert.Contains("autonomous Apply needs a --message", envNoMessage.Output + envNoMessage.Error, StringComparison.Ordinal);
 
         foreach (var (marker, extra) in new[] { ((string?)null, "--autonomous"), ("1", "--json") })
         {
-            var forced = RunCli(marker, "apply", first, "--project", _fwDataPath, "--force", "--message", "m", extra);
+            var forced = RunCli(marker, "apply", "--proposal", first, "--project", _fwDataPath, "--force", "--message", "m", extra);
             Assert.NotEqual(0, forced.ExitCode);
             Assert.Contains("never forces", forced.Output + forced.Error, StringComparison.Ordinal);
         }
@@ -803,7 +803,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         var id = FinalizeSetGloss("cli-person", CanonicalId.FromGuid(_seed.SecondSenseId).Value, "person gloss");
         Assert.True(RunDryRun(id).Succeeded);
 
-        var person = RunCli(null, "apply", id, "--project", _fwDataPath, "--force", "--message", "My words", "--note");
+        var person = RunCli(null, "apply", "--proposal", id, "--project", _fwDataPath, "--force", "--message", "My words", "--note");
         Assert.True(person.ExitCode == 0, person.Error + person.Output);
 
         var entry = Assert.Single(ProposalCommands.Log(new LogRequest(_fwDataPath)).Value!.Entries);
@@ -985,7 +985,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         Assert.Equal("apply.change-no-longer-fits", apply.Refusal?.Code);
         var bytes = File.ReadAllBytes(_fwDataPath);
         var cli = await CliInProcess.RunAsync(_workerRoot, null, developerCommands: false,
-            "apply", created.Value.ProposalId, "--project", _fwDataPath, "--force", "--json");
+            "apply", "--proposal", created.Value.ProposalId, "--project", _fwDataPath, "--force", "--json");
         Assert.Equal(2, cli.ExitCode);
         Assert.Empty(cli.Output);
         Assert.Equal("apply.change-no-longer-fits", ProjectionJson.Deserialize<FailureEnvelope>(cli.Error)!.Code);
@@ -1113,7 +1113,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         var start = new ProcessStartInfo(BuildOutput.Cli);
         start.Environment["MOTIF_DEVELOPER_COMMANDS"] = "1";
         start.Environment[RunnerOptions.RootVariable] = _workerRoot;
-        var applied = CliInProcess.Run(start, "apply", proposalId, "--project", _fwDataPath, "--force", "--json");
+        var applied = CliInProcess.Run(start, "apply", "--proposal", proposalId, "--project", _fwDataPath, "--force", "--json");
         Assert.Equal(2, applied.ExitCode);
         Assert.Empty(applied.Output);
         var failure = JsonNode.Parse(applied.Error)!;

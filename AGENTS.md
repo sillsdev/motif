@@ -489,7 +489,7 @@ assembly and reads the command's JSON rather than Motif's internal stores. On su
 output; on failure the FailureEnvelope (`ok: false`, `code`, `reason`, `message`, and `detail` when there is one) is
 on standard error and standard output is empty. A project with an unresolved reconciliation warning is refused with
 `apply.reconciliation-needed` (exit 4) until it is reconciled in Motif. A saved but unrecorded single Apply is
-recovered by running `motif apply <id> --project <p>` again: it records the Receipt only when the project's applied
+recovered by running `motif apply --proposal <id> --project <p>` again: it records the Receipt only when the project's applied
 log holds the Proposal with a matching intent digest. While the warning stands, an Apply whose Proposal the log
 does not hold is refused with `apply.reconciliation-needed`. A command clears the warning only when it names Applies
 that were saved but not recorded and none remains; a Save failure or an older warning with no boundary is cleared only by

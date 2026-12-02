@@ -37,6 +37,7 @@ internal static class CliPositionalArity
                 .SelectMany(line => Regex.Matches(line, @"--([a-z-]+) <word>").Select(match => match.Groups[1].Value))
                 .Distinct(StringComparer.Ordinal).ToArray();
             var hint = words.Length == 1 && !flags.ContainsKey(words[0]) ? $" Did you mean --{words[0]} {stray}?" : string.Empty;
+            if (commandName == "apply --proposal" && !flags.ContainsKey("proposal")) hint = $" Did you mean apply --proposal {stray}?";
             var takes = max == 0 ? "takes no positional argument" : $"takes at most {max} positional argument{(max == 1 ? string.Empty : "s")}";
             var usage = CliVerbCatalog.All.Where(descriptor => descriptor.CommandName == commandName)
                 .SelectMany(descriptor => descriptor.UsageLines.Where(line => IsUsageOf(descriptor, line)))

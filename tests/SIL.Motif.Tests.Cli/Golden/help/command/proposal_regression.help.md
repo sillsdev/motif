@@ -18,5 +18,5 @@ motif proposal regression <proposalId> --project <fwdata> --measure paka
 
 ## Related commands
 
-- [Apply a Proposal](cmd:apply) carries the lists out.
+- [Apply a Proposal](cmd:apply%20--proposal) carries the lists out.
 - [Add Regression words](cmd:selection%20regression%20add) adds words to the Selection directly.

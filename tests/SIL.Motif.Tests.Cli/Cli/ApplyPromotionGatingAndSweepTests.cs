@@ -26,6 +26,9 @@ using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.LcmUtils;
 using SIL.LCModel;
+using SIL.LCModel.Core.KernelInterfaces;
+using SIL.LCModel.DomainServices;
+using SIL.Motif.Host.Gdr;
 using SIL.LCModel.Infrastructure;
 using SIL.LCModel.Core.Text;
 using SIL.Motif.Runner.Operations;
@@ -412,6 +415,113 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     }
 
     [Fact]
+    public void ApplyProposalWithForceAppliesTheBoundDryRunAndSkipsReadiness()
+    {
+        var proposalId = FinalizeAndTrial("proposal-force", "forced proposal gloss");
+
+        var plain = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null));
+        Assert.False(plain.Succeeded);
+        Assert.Equal("apply.trial-missing", plain.Refusal!.Code);
+        Assert.Equal("proposed", GetRecord(proposalId).Status);
+
+        var forced = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, Force: true));
+
+        Assert.True(forced.Succeeded, forced.Refusal?.Message);
+        Assert.True(forced.Value!.Receipt!.Readiness!.Forced);
+        Assert.Equal("applied", GetRecord(proposalId).Status);
+    }
+
+    [Fact]
+    public void ApplyProposalWithNoTrialChecksReadinessOnTheBoundDryRunAndNeedsNoTrial()
+    {
+        var proposalId = FinalizeAndTrial("proposal-no-trial", "no trial gloss");
+
+        var unassessed = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, NoTrial: true));
+        Assert.Equal("apply.not-ready", unassessed.Refusal!.Code);
+        Assert.Contains("no Assessment covers its current content", unassessed.Refusal.Message, StringComparison.Ordinal);
+        Assert.Equal("proposed", GetRecord(proposalId).Status);
+
+        RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
+        var applied = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, NoTrial: true));
+
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+        Assert.False(applied.Value!.Receipt!.Readiness!.Forced);
+        Assert.Equal("applied", GetRecord(proposalId).Status);
+    }
+
+    [Fact]
+    public void ApplyProposalWithNoTrialIsAllowedInAutonomousModeAndKeepsItsGate()
+    {
+        WriteGateConfiguration();
+        var proposalId = FinalizeAndTrial("proposal-no-trial-autonomous", "no trial autonomous gloss");
+        RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
+
+        var refused = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null,
+            new ApplyAttribution(ApplyModes.Autonomous, "agent"), NoTrial: true));
+
+        Assert.Equal("apply.trial-gate", refused.Refusal!.Code);
+        Assert.Equal("proposed", GetRecord(proposalId).Status);
+    }
+
+    [Fact]
+    public async Task NoTrialWithForceIsRefusedBecauseForceAlreadySkipsMore()
+    {
+        var id = FinalizeAndTrial("no-trial-force", "no trial force gloss");
+        var root = Path.Combine(Path.GetDirectoryName(_fwDataPath)!, "no-trial-force-worker");
+
+        var run = await CliInProcess.RunAsync(root, null, developerCommands: false,
+            "apply", "--proposal", id, "--project", _fwDataPath, "--no-trial", "--force", "--json");
+
+        Assert.NotEqual(0, run.ExitCode);
+        Assert.Contains("--no-trial", run.Output + run.Error, StringComparison.Ordinal);
+        Assert.Equal("proposed", GetRecord(id).Status);
+    }
+
+    [Fact]
+    public void AGuideOnlyProposalAppliesAutonomouslyWithNoTrial()
+    {
+        var loader = new FwDataProjectLoader();
+        using (var cache = loader.LoadCache(_fwDataPath))
+        {
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                foreach (var name in new[] { "Heading 3", "Bulleted List" })
+                {
+                    var style = cache.ServiceLocator.GetInstance<IStStyleFactory>().Create();
+                    cache.LangProject.StylesOC.Add(style);
+                    style.Name = name;
+                    style.Type = StyleType.kstParagraph;
+                }
+            });
+            loader.Save(cache);
+        }
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_fwDataPath)).Succeeded);
+        var proposalId = FinalizeAndTrial("guide-only", draft =>
+        {
+            var added = GdrAddCommands.Add(new GdrAddRequest(_fwDataPath, "Stems", Markdown: "### How it works\n\nStems are listed here.", Draft: draft));
+            Assert.True(added.Succeeded, added.Refusal?.Message);
+        });
+
+        var applied = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null,
+            new ApplyAttribution(ApplyModes.Autonomous, "Guide section"), NoTrial: false));
+
+        Assert.True(applied.Succeeded, applied.Refusal?.Code + ": " + applied.Refusal?.Message);
+        Assert.Equal("applied", GetRecord(proposalId).Status);
+    }
+
+    [Fact]
+    public void ApplyProposalWithForceIsRefusedInAutonomousMode()
+    {
+        var proposalId = FinalizeAndTrial("proposal-force-autonomous", "autonomous forced gloss");
+
+        var refused = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null,
+            new ApplyAttribution(ApplyModes.Autonomous, "agent"), Force: true));
+
+        Assert.Equal("apply.autonomous-force", refused.Refusal!.Code);
+        Assert.Equal("proposed", GetRecord(proposalId).Status);
+    }
+
+    [Fact]
     public void TimingOnlyAssessmentsKeepApplyGatedAndExplainRequiredCorrectness()
     {
         var proposalId = FinalizeAndTrial("timing-only", "timing only gloss");
@@ -548,26 +658,19 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         Assert.Equal(candidateId, GetCurrentAssessmentId());
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ReleasedPlainApplyProcessConsumesBoundDryRunAndPersistsItsReceipt(bool force)
+    [Fact]
+    public async Task ReleasedApplyProposalForceProcessConsumesBoundDryRunAndPersistsItsReceipt()
     {
-        var gloss = force ? "human readiness override" : "reviewed human apply";
+        const bool force = true;
+        var gloss = "human readiness override";
         var id = FinalizeAndTrial("released-plain-apply", gloss);
-        var digest = GetRecord(id).IntentDigest!;
-        if (!force)
-            RecordAssessment(id, digest, "Correctness", ("alpha", true));
         var root = Path.Combine(Path.GetDirectoryName(_fwDataPath)!, "released-plain-apply-worker");
-        var arguments = new List<string> { "apply", id, "--project", _fwDataPath, "--json" };
-        if (force)
-        {
-            var notReady = await CliInProcess.RunAsync(root, null, developerCommands: false, arguments.ToArray());
-            Assert.Equal(2, notReady.ExitCode);
-            Assert.Empty(notReady.Output);
-            Assert.Equal("apply.not-ready", ProjectionJson.Deserialize<FailureEnvelope>(notReady.Error)!.Code);
-            arguments.Add("--force");
-        }
+        var arguments = new List<string> { "apply", "--proposal", id, "--project", _fwDataPath, "--json" };
+        var plain = await CliInProcess.RunAsync(root, null, developerCommands: false, arguments.ToArray());
+        Assert.Equal(2, plain.ExitCode);
+        Assert.Empty(plain.Output);
+        Assert.Equal("apply.trial-missing", ProjectionJson.Deserialize<FailureEnvelope>(plain.Error)!.Code);
+        arguments.Add("--force");
 
         var applied = await CliInProcess.RunAsync(root, null, developerCommands: false, arguments.ToArray());
 
@@ -590,8 +693,27 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         Assert.Equal(1L, command.ExecuteScalar());
     }
 
+    // The rig gate's flag set: --proposal, --project, --force, --json.
     [Fact]
-    public async Task ReleasedPlainApplyForceCannotOverrideProjectDrift()
+    public async Task TheRigGateFlagSetAppliesTheBoundDryRunWithReadinessSkipped()
+    {
+        var id = FinalizeAndTrial("rig-gate-flags", "rig gate gloss");
+        var root = Path.Combine(Path.GetDirectoryName(_fwDataPath)!, "rig-gate-worker");
+
+        var applied = await CliInProcess.RunAsync(root, null, developerCommands: false,
+            "apply", "--proposal", id, "--project", _fwDataPath, "--force", "--json");
+
+        Assert.Equal(0, applied.ExitCode);
+        Assert.Empty(applied.Error);
+        var response = ProjectionJson.Deserialize<ApplyPendingResult>(applied.Output)!;
+        Assert.True(response.Applied);
+        Assert.True(response.Receipt!.Readiness!.Forced);
+        Assert.Equal(id, response.Receipt.ProposalId);
+        Assert.Equal("applied", GetRecord(id).Status);
+    }
+
+    [Fact]
+    public async Task ReleasedApplyProposalForceCannotOverrideProjectDrift()
     {
         var id = FinalizeAndTrial("released-drift-apply", "proposal gloss");
         var loader = new FwDataProjectLoader();
@@ -607,7 +729,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         var root = Path.Combine(Path.GetDirectoryName(_fwDataPath)!, "released-drift-worker");
 
         var refused = await CliInProcess.RunAsync(root, null, developerCommands: false,
-            "apply", id, "--project", _fwDataPath, "--force", "--json");
+            "apply", "--proposal", id, "--project", _fwDataPath, "--force", "--json");
 
         Assert.NotEqual(0, refused.ExitCode);
         Assert.Empty(refused.Output);
@@ -647,7 +769,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     public void AnAgentStillCannotApplyThroughTheAgentSurface()
     {
         Assert.Equal(SIL.Motif.Commands.Catalog.AgentClass.HumanOnly,
-            SIL.Motif.Commands.Catalog.CommandCatalog.All.Single(command => command.Name == "apply").Agent);
+            SIL.Motif.Commands.Catalog.CommandCatalog.All.Single(command => command.Name == "apply --proposal").Agent);
         Assert.Equal(SIL.Motif.Commands.Catalog.AgentClass.Draft,
             SIL.Motif.Commands.Catalog.CommandCatalog.All.Single(command => command.Name == "compose-edit-analysis-decision").Agent);
     }

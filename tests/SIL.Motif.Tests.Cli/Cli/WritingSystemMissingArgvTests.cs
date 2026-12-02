@@ -50,7 +50,7 @@ public sealed class WritingSystemMissingArgvTests(PristineProjectFixture pristin
         var receiptsBefore = ReceiptCount(path);
 
         var root = Path.Combine(Path.GetDirectoryName(path)!, "writing-system-worker");
-        var start = CliProcess.Start(IsolatedRunner.Options(root), "apply", proposalId, "--project", path, "--force", "--json");
+        var start = CliProcess.Start(IsolatedRunner.Options(root), "apply", "--proposal", proposalId, "--project", path, "--force", "--json");
         start.Environment[ProcessRunnerLauncher.SuppressVariable] = "1";
         start.Environment[CommandSurfacePolicy.DeveloperCommandsEnvironmentVariable] = "1";
         start.Environment[seam] = seam == SeamVariable ? Path.GetFileName(path) : path;

@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.Model;
 using SIL.Motif.Commands.Store;
 using SIL.Motif.Host.Config;
 using SIL.Motif.Host.Gdr;
@@ -26,10 +27,11 @@ namespace SIL.Motif.Commands;
 internal static class AutonomousTrialGate
 {
     // A Guide-only or Notes-only Proposal can lose no word, so its Trial has nothing to gate.
-    private static bool ExemptProposal(ProjectLocator project, ProposalRecord proposal)
+    internal static bool ExemptProposal(ProjectLocator project, ProposalRecord proposal) =>
+        proposal.ProposalJson is { } json && ExemptOperations(project, ProposalJsonParser.Parse(json).Operations);
+
+    internal static bool ExemptOperations(ProjectLocator project, IReadOnlyList<OperationEnvelope> operations)
     {
-        if (proposal.ProposalJson is not { } json) return false;
-        var operations = ProposalJsonParser.Parse(json).Operations;
         if (operations.All(operation => operation.Kind != EditTextNotesOperationKinds.Set) &&
             operations.All(operation => operation.Target is null)) return false;
         var sections = ProjectReadCache.ReadSaved(project, (_, cache) => GdrReader.List(cache)

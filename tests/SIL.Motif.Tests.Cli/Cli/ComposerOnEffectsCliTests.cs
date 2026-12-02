@@ -63,7 +63,7 @@ public sealed class ComposerOnEffectsCliTests : IDisposable
         var dryRun = DryRunJobRunner.Run(_project, "1.0", id);
         Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);
         _dryRun = dryRun.Value;
-        applied = RunJson("apply", id, "--project", _project, "--force", "--json")["receipt"]!;
+        applied = RunJson("apply", "--proposal", id, "--project", _project, "--force", "--json")["receipt"]!;
         return id;
     }
 

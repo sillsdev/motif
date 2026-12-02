@@ -1874,7 +1874,7 @@ public static partial class ProposalCommands
             var (_, unresolved) = RecordRemainingUnrecorded(repository, project, cache);
             if (unresolved > 0)
                 return "Another saved Apply could not be recorded, so the warning beside the project stays; " +
-                    "run 'motif apply' for it, or inspect the project and choose Refresh in the Motif window.";
+                    "run 'motif apply --proposal <id>' for it, or inspect the project and choose Refresh in the Motif window.";
             foreach (var namedId in named)
                 if (repository.Get(CanonicalId.Parse(namedId)).Status != ManifestStatus.Applied) return null;
             ProjectReconciliationMarker.Clear(path);
@@ -1958,7 +1958,7 @@ public static partial class ProposalCommands
             throw new NeedsReconciliationException(
                 ReconciliationBoundary.ReceiptRecording,
                 $"Proposal {id} is in the project's applied log, but recording that in the proposal store " +
-                "failed again. The project is not changed. Run 'motif apply " + id + " --project " +
+                "failed again. The project is not changed. Run 'motif apply --proposal " + id + " --project " +
                 project.FullFwDataPath + "' again once the store is free.",
                 ex);
         }
@@ -2388,7 +2388,7 @@ public static partial class ProposalCommands
                 return CommandOutcome<ApplyProjection>.Refused(new Refusal(
                     "apply.dry-run-missing", FailureReason.Refused,
                     $"Proposal {id} has no bound DryRun recorded. Run 'dry-run {id} --project <fwdata>' first, " +
-                    "then 'apply'.",
+                    $"then 'apply --proposal {id} --force'.",
                     Fact(("proposalId", id))));
             }
 
@@ -2524,7 +2524,7 @@ public static partial class ProposalCommands
                         ReconciliationBoundary.ReceiptRecording,
                         $"Proposal {id} was applied and saved to the project, but recording that in the " +
                         "proposal store failed. The project and the store now disagree about whether " +
-                        "this Proposal is applied. To recover, run 'motif apply " + id + " --project " +
+                        "this Proposal is applied. To recover, run 'motif apply --proposal " + id + " --project " +
                         project.FullFwDataPath + "': Motif checks the project's applied log and records the " +
                         "Receipt only if the change is there.",
                         ex);

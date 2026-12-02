@@ -146,7 +146,6 @@ public sealed class AutonomousAudienceArgvTests : IDisposable
     }
 
     [Theory]
-    [InlineData("apply")]
     [InlineData("apply --proposal")]
     public void ApplyHelpStatesTheGuideOnlyAndNotesOnlyGateRule(string command)
     {

@@ -893,7 +893,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         using var owner = new FieldWorksSimulator(_projectPath).Hold();
         var cli = await CliProcess.RunAsync(CliProcess.CreateStartInfo(
             _workerRoot, null, developerCommands: true,
-            "apply", "--project", _projectPath, proposal.ProposalId.Value, "--force", "--json"));
+            "apply", "--proposal", proposal.ProposalId.Value, "--project", _projectPath, "--force", "--json"));
 
         Assert.NotEqual(0, cli.ExitCode);
         Assert.Contains("\"project.in-use\"", cli.Output + cli.Error, StringComparison.Ordinal);

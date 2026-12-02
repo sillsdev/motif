@@ -131,7 +131,6 @@ public sealed class ToolSurfaceTests
     private static readonly string[] PinnedNotOnMcp = [
         "accept-new-set",
         "add-delete-lexeme-form",
-        "apply",
         "apply --all-pending",
         "apply --proposal",
         "citations",

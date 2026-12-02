@@ -363,7 +363,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
             Assert.Equal(FailureReason.StoreInconsistent, outcome.Refusal.Reason);
             Assert.Equal("5", outcome.Refusal.Facts["causeSqliteCode"]);
             Assert.Contains("SqliteException", outcome.Refusal.Facts["cause"], StringComparison.Ordinal);
-            Assert.Contains("motif apply " + proposalId, outcome.Refusal.Message, StringComparison.Ordinal);
+            Assert.Contains("motif apply --proposal " + proposalId, outcome.Refusal.Message, StringComparison.Ordinal);
         }
         finally
         {

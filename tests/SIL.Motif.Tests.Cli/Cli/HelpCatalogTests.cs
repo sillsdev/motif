@@ -330,7 +330,7 @@ public sealed class HelpCatalogTests
     {
         var catalog = HelpCatalog.Load(System.Globalization.CultureInfo.GetCultureInfo("en"));
 
-        foreach (var code in new[] { "label", "proposal rationale", "proposal comment add", "proposal comment edit", "proposal comment delete", "apply" })
+        foreach (var code in new[] { "label", "proposal rationale", "proposal comment add", "proposal comment edit", "proposal comment delete", "apply --proposal" })
         {
             var entry = Assert.IsType<HelpEntry>(catalog.Find(HelpEntryKind.Command, code));
             Assert.InRange(entry.Title.Length, 1, 30);
@@ -341,11 +341,9 @@ public sealed class HelpCatalogTests
         var releasedApply = catalog.GetHelpPage(HelpEntryKind.Command, "apply --proposal")!;
         Assert.Contains("apply.not-ready", releasedApply, StringComparison.Ordinal);
         Assert.Contains("no stems", releasedApply, StringComparison.Ordinal);
-        Assert.Contains("`--force` does not skip Readiness here", releasedApply, StringComparison.Ordinal);
-
-        var plainApply = catalog.GetHelpPage(HelpEntryKind.Command, "apply")!;
-        Assert.Contains("`--force` skips the Readiness reasons", plainApply, StringComparison.Ordinal);
-        Assert.Contains("does not bypass checks", plainApply, StringComparison.Ordinal);
+        Assert.Contains("`--force` skips the Readiness reasons", releasedApply, StringComparison.Ordinal);
+        Assert.Contains("does not bypass checks", releasedApply, StringComparison.Ordinal);
+        Assert.Null(catalog.Find(HelpEntryKind.Command, "apply"));
     }
 
     [Fact]

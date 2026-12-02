@@ -202,7 +202,7 @@ public sealed class ImportCliTests : IDisposable
         Assert.True(finalized.ExitCode == 0, finalized.Error + finalized.Output);
         Assert.True(DryRunJobRunner.Run(_project, "1.0", id).Succeeded);
 
-        var applied = Run("apply", id, "--project", _project, "--force", "--json");
+        var applied = Run("apply", "--proposal", id, "--project", _project, "--force", "--json");
 
         Assert.True(applied.ExitCode == 0, applied.Error + applied.Output);
         var effects = JsonNode.Parse(applied.Output)!["receipt"]!["effects"]!.AsArray();

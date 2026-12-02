@@ -92,8 +92,7 @@ internal static class CliCommandNames
         }
         if (verb == "request" && positionals.Count > 0) return "request " + positionals[0];
         if (verb is "reject" or "reopen") return verb + " --proposal";
-        if (verb == "apply" && flags.ContainsKey("proposal"))
-            return "apply --proposal";
+        if (verb == "apply") return "apply --proposal";
         if (verb == "trial" && flags.ContainsKey("pending"))
             return "trial --pending";
         if (verb == "phonology-examples" && positionals.FirstOrDefault() is "save" or "list" or "show" or "check" or "results")
