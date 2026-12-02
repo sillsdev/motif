@@ -70,7 +70,8 @@ internal static class TrialReviewTools
         var request = parsed.Value!;
         var outcome = ProjectStoreCommand.Run<TrialReviewResult>(context.ProjectPath, context.ProductVersion,
             (database, project) => new TrialReviewCommands(database, context.JobParserPath).ProduceAsync(new ReviewProduceRequest(
-                ProjectWorkspaceKey.Compute(project), proposal, request.JobId, request.ReportId)).GetAwaiter().GetResult());
+                ProjectWorkspaceKey.Compute(project), proposal, request.JobId, request.ReportId,
+                ExpectedDeclaredSets: args.Optional("expect_declared_sets"))).GetAwaiter().GetResult());
         return Render(outcome);
     }
 
@@ -94,6 +95,8 @@ internal static class TrialReviewTools
         if (args.Has("words") || args.Has("words_file") || args.Has("negative_words") ||
             args.Has("review_sets") || args.Has("expect_loss") || args.Has("wait_seconds") || args.Has("wait_terminal"))
             return ToolOutcome.Refused("tool.invalid-argument", FailureReason.InvalidArgument, "Stored report reads cannot supply Trial inputs.");
+        if (!refresh && args.Has("expect_declared_sets"))
+            return ToolOutcome.Refused("tool.invalid-argument", FailureReason.InvalidArgument, "expect_declared_sets needs action refresh-report.");
         var job = args.Optional("job");
         var report = args.Optional("report");
         if (job is not null && report is not null)

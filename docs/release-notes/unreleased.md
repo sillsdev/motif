@@ -1,5 +1,7 @@
 # Unreleased
 
+- `guide check --claims [--approved <file>]` tests `motif-claim` blocks and sorts each claim's words into fits, fits unverified, does not fit, unknown predicted and unknown; `guide add` and `guide edit` accept `motif-claim` blocks beside `motif-query` and `motif-show` and still refuse other fences (Part of #394, S4).
+
 ## Breaking for MCP and CLI clients
 
 The Grammar Design Records list is now the Grammar Guide, and its commands are renamed with no aliases. Update scripts, agent prompts and MCP profiles.
@@ -29,7 +31,7 @@ There is no Advanced AI mode and no AI Handoff. They are removed with no aliases
 
 - `motif query corpus forms` searches a word list, weights file or folder of text, with no Trial or parse. With `--grammar` it parses the corpus once into a cached parse index and answers questions about readings. It finds morphs and morph sequences (`morph()`, `seq()`), groups and counts forms (`--group-by cause|parse.state|readings|shape`, `--sum tokens`, `--count-by morph-seq`), draws seeded samples and writes word files (`--sample`, `--seed`, `--write-words`), estimates what retiring a morph would lose (`--what-if-retire`), finds paradigm gaps (`--twin`), compares two grammars word by word (`--baseline-grammar`) and compares approved readings with the grammar's (`--approved`). See [corpus queries](../corpus-queries.md).
 
-- `motif query corpus forms --what-if-draft <draftName|proposalId> --project <fwdata>` reports, over the whole stored corpus parse and with no Trial, the words whose only route runs through the objects a Draft changes: exact for retiring an entry, analysis or allomorph and for removing a slot, candidates (needs parse) for a class merge and other edits, and `not-analysed` for operations the parse cannot speak to. `--out <file>` writes every affected word.
+- `motif query corpus forms --what-if-draft <draftName|proposalId> --project <fwdata>` reports, over the whole stored corpus parse and with no Trial, the words whose only route runs through the objects a Draft changes: exact for retiring an entry, analysis or allomorph, `may-lose` (never `lost`) for a class reparent, an analysis retarget (category, stem class) and slot removal, refused per operation as `query.what-if-draft-operation-needs-trial` for derivational retargets, and every other operation kind refused as `query.what-if-draft-operation-needs-trial`. `--out <file>` writes every affected word.
 
 ## Grammar Guide
 

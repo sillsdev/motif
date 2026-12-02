@@ -46,11 +46,12 @@ internal static class TrialReceiptFile
     /// <summary>Builds the receipt of a green Trial, with its digest set.</summary>
     internal static TrialReceipt Build(string proposalId, string intentDigest, string baselineDigest, string jobId,
         TrialExpectations expectations, ReadingDeltaCounts counts, string gateSetsDigest, IReadOnlyList<TrialReceiptSet> sets,
-        IReadOnlyList<string> waivedLosses, IReadOnlyList<string> waivedGoldDoubled)
+        IReadOnlyList<string> waivedLosses, IReadOnlyList<string> waivedGoldDoubled, IReadOnlyList<string> expectedCapped,
+        DeclaredWordSets? declaredSets)
     {
         var receipt = new TrialReceipt(TrialReceipt.Version, proposalId, intentDigest, baselineDigest, jobId, GateCodeDigest,
             ExpectationsDigest(expectations), ReadingExpectationStates.Green, counts.Measured, counts.Doubled, gateSetsDigest,
-            sets, waivedLosses, waivedGoldDoubled, "");
+            sets, waivedLosses, waivedGoldDoubled, expectedCapped, declaredSets, "");
         return Seal(receipt);
     }
 

@@ -144,6 +144,8 @@ verified pre-upgrade backup folder of the same or a newer schema exists, so a `.
 The worker-root assessment-runs, assessment-sources and Baselines target 5 GB, swept at startup and daily.
 Referenced entries remain protected for actual use. Otherwise ordinary unreferenced runs age out at seven
 days; unreferenced sources/Baselines are budget-evicted oldest first after at least a day, not by age alone.
+Sources also have their own 3 GB budget and runs 1 GB, enforced when a new one is retained, least recently
+used first (a reuse refreshes last use), keeping the three newest of each family; see docs/configuration.md.
 Explicit store prune also removes this project's unreferenced run directories after an hour under its
 parse lease and invokes the per-user sweep without a byte threshold and with a one-hour minimum age.
 Close/inactivity release below need not wait for these ages.

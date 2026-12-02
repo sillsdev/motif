@@ -131,8 +131,8 @@ public static class TrialBaselines
         if (JobCommands.InvalidTrialWords(request) is { } invalid)
             return CommandOutcome<JobEnqueuedResponse>.Refused(invalid);
         if (request.BaselineAssessmentIds is not null)
-            return UnmeasuredDeclared(request) is { } unmeasured
-                ? CommandOutcome<JobEnqueuedResponse>.Refused(unmeasured)
+            return (BaselineMismatch(request) ?? UnmeasuredDeclared(request)) is { } unusable
+                ? CommandOutcome<JobEnqueuedResponse>.Refused(unusable)
                 : JobCommands.EnqueueTrialAdmitted(request, expectedParserPath, admission);
         return JobCommands.WithReviewInputLease(request, leased => EnqueueWithBaselineGuarded(leased, assess,
             onBaselineUnavailable, expectedParserPath, admission));
@@ -150,7 +150,7 @@ public static class TrialBaselines
         var words = resolved.Value;
         // Declared words join the sample after the caps, so none is trimmed.
         if (!request.AllWords && words is not null &&
-            TrialDeclaredWords.Of(request.ExpectedLosses, request.ExpectedGoldDoubled) is { Count: > 0 } declared)
+            TrialDeclaredWords.Of(request.ExpectedLosses, request.ExpectedGoldDoubled, request.ExpectedCapped) is { Count: > 0 } declared)
         {
             words = [.. TrialDeclaredWords.Merge(words, declared.Select(word => word.Normalize(System.Text.NormalizationForm.FormD)))];
             request = request with { Words = words };
@@ -236,7 +236,7 @@ public static class TrialBaselines
                 refusal ??= reuse.Refusal;
             }
             assessmentIds.AddRange(before.Value!.AssessmentIds);
-            baselines.Add(new(partition.WritingSystemId, partition.CaseKeys, before.Value.AssessmentIds));
+            baselines.Add(new(partition.WritingSystemId, partition.CaseKeys, before.Value.AssessmentIds, before.Value.ServedAssessmentIds));
         }
         return JobCommands.EnqueueTrialAdmitted(ReleasedRead(request with
         {
@@ -265,10 +265,38 @@ public static class TrialBaselines
         };
     }
 
+    /// <summary>Supplied Baseline Assessments must stand for the current Baseline, by the semantic identity reuse uses; null when each does.</summary>
+    internal static Refusal? BaselineMismatch(EnqueueTrialRequest request)
+    {
+        const string Next = " Next: rerun the before side for the current Baseline, or omit the Baseline Assessment ids so the Trial measures it.";
+        var checkedIds = ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
+        {
+            CommandOutcome<SelectionPresent> Refuse(string fact) => CommandOutcome<SelectionPresent>.Refused(
+                new Refusal(RefusalCodes.JobBaselineAssessmentMismatch, FailureReason.Refused, fact + Next));
+            var current = new SIL.Motif.Worker.Baselines.BaselineRepository(database).GetCurrentEvidence(ProjectWorkspaceKey.Compute(project));
+            if (current is null) return Refuse("The project has no current Baseline, so the supplied Baseline Assessments cannot be matched to one.");
+            var repository = new AssessmentRepository(database);
+            var bindings = new SIL.Motif.Worker.Store.BeforeAssessmentBindingRepository(database);
+            var stale = new List<string>();
+            foreach (var id in request.BaselineAssessmentIds!)
+            {
+                AssessmentRecord record;
+                try { record = repository.Get(id); }
+                catch (KeyNotFoundException) { continue; }
+                try { if (!bindings.MatchesBaseline(record, current.Baseline.Token)) stale.Add(id); }
+                catch (Exception exception) when (exception is System.Text.Json.JsonException or ArgumentException) { stale.Add(id); }
+            }
+            return stale.Count == 0 ? CommandOutcome<SelectionPresent>.Success(new SelectionPresent())
+                : Refuse("The supplied Baseline Assessment(s) " + string.Join(", ", stale.Take(10)) + (stale.Count > 10 ? ", ..." : "") +
+                    " were not measured on the current Baseline's grammar, or their Baseline could not be read.");
+        });
+        return checkedIds.Refusal;
+    }
+
     /// <summary>Supplied Baseline Assessments fix the before words, so a declared word they do not hold cannot be measured; null when each is held.</summary>
     internal static Refusal? UnmeasuredDeclared(EnqueueTrialRequest request)
     {
-        var declared = TrialDeclaredWords.Of(request.ExpectedLosses, request.ExpectedGoldDoubled);
+        var declared = TrialDeclaredWords.Of(request.ExpectedLosses, request.ExpectedGoldDoubled, request.ExpectedCapped);
         if (declared.Count == 0) return null;
         var held = ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, _) =>
         {

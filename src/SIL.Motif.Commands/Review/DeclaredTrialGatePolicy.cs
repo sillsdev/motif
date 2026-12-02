@@ -27,7 +27,10 @@ internal static class DeclaredTrialGatePolicy
             .Select(set => new TrialGateSet(set.Id, set.SourceDigest, set.MembershipDigest, set.ExpectationDigest)).ToArray();
         if (sets.Length != ids.Count) throw new InvalidOperationException("A required gate set was omitted from capture.");
         var cases = inputs.Cases.Where(item => item.Memberships.Any(member => ids.Contains(member.SetId, StringComparer.Ordinal)));
-        return new TrialGateDeclaration(Digest(configuration), Hash(new { sets, cases }), sets);
+        var declared = DeclaredWordSets.Of(inputs.Sets.Where(set => ids.Contains(set.Id, StringComparer.Ordinal)).Select(set =>
+            DeclaredWordSet.Of(set.Id, TrialGateVerdict.KindOf(set.Role) ?? set.Role,
+                inputs.Cases.Where(item => item.Memberships.Any(member => member.SetId == set.Id)).Select(item => item.Word))));
+        return new TrialGateDeclaration(Digest(configuration), Hash(new { sets, cases }), sets, declared);
     }
 
     internal static bool Current(MotifDatabase database, ProjectLocator project, ProjectConfiguration configuration,

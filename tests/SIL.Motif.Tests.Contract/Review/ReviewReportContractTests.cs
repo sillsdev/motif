@@ -11,7 +11,7 @@ public class ReviewReportContractTests
         yield return [typeof(TrialStoppedWord), "{\"caseKey\":\"c\",\"word\":\"w\",\"side\":\"after\",\"reasons\":[],\"details\":[]}"];
         yield return [typeof(TrialLostReading), "{\"word\":\"w\",\"caseKey\":\"c\",\"readingIdentity\":\"r\",\"approved\":true,\"referenceConfirmed\":false,\"assertionIds\":[]}"];
         yield return [typeof(TrialGateSet), "{\"id\":\"gold\",\"sourceDigest\":\"s\",\"membershipDigest\":\"m\",\"expectationDigest\":\"e\"}"];
-        yield return [typeof(TrialGateDeclaration), "{\"policyDigest\":\"p\",\"scopeDigest\":\"s\",\"wordSets\":[{\"id\":\"gold\",\"sourceDigest\":\"s\",\"membershipDigest\":\"m\",\"expectationDigest\":\"e\"}]}"];
+        yield return [typeof(TrialGateDeclaration), "{\"policyDigest\":\"p\",\"scopeDigest\":\"s\",\"wordSets\":[{\"id\":\"gold\",\"sourceDigest\":\"s\",\"membershipDigest\":\"m\",\"expectationDigest\":\"e\"}],\"declaredSets\":{\"digest\":\"d\",\"sets\":[{\"id\":\"gold\",\"kind\":\"gold\",\"count\":1,\"sha256\":\"h\"}]}}"];
         yield return [typeof(TrialLosses), "{\"newNoParseWords\":[],\"newApprovedLossWords\":[],\"newlyLostReadings\":[]}"];
     }
 

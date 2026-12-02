@@ -402,5 +402,7 @@ public sealed class NamedSelectionRepository(MotifDatabase database)
     private static void RequireName(string name)
     {
         if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("A Selection name is required.", nameof(name));
+        if (string.Equals(name.Trim(), RegressionSelectionRepository.Name, StringComparison.Ordinal))
+            throw new ArgumentException("The name 'regression' belongs to the Regression Selection.", nameof(name));
     }
 }

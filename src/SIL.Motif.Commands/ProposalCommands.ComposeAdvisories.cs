@@ -86,6 +86,29 @@ public static partial class ProposalCommands
         IReadOnlyList<(JsonElement Input, OperationEnvelope[] Added)> results)
     {
         var advisories = LiteralEnvironmentAdvisories(cache, steps, results);
+        var lastApplied = false;
+        var stemNameSteps = Enumerable.Range(0, Math.Min(steps.Count, results.Count))
+            .Where(index => steps[index].Verb is "compose-author-compound-rule" or "compose-edit-compound-rule"
+                or "compose-author-stem-name" or "compose-edit-stem-allomorph-stem-name").ToArray();
+        if (stemNameSteps.Length > 0)
+        {
+            try
+            {
+                // The last intent is left off the scratch while composing, so it is applied once before reading.
+                if (results.Count == steps.Count)
+                {
+                    ApplyToScratch(cache, results[^1].Added);
+                    lastApplied = true;
+                }
+                advisories.AddRange(Queries.CompoundStemNameAdvisories.Find(cache).Select(hit =>
+                    new ComposeAdvisory(ComposeAdvisoryCodes.CompoundNonHeadStemName,
+                        Queries.CompoundStemNameAdvisories.Message(hit), stemNameSteps)));
+            }
+            catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
+            {
+                // Only this advice is lost; the inflection-class advice below still runs.
+            }
+        }
         var assigned = new Dictionary<Guid, List<int>>();
         for (var index = 0; index < steps.Count && index < results.Count; index++)
             if (AssignedInflectionClass(steps[index].Verb, results[index].Input) is { } id)
@@ -97,7 +120,7 @@ public static partial class ProposalCommands
         try
         {
             // The last intent is left off the scratch while composing, so its class is counted after applying it here.
-            if (results.Count == steps.Count && assigned.Values.Any(at => at.Contains(steps.Count - 1)))
+            if (!lastApplied && results.Count == steps.Count && assigned.Values.Any(at => at.Contains(steps.Count - 1)))
                 ApplyToScratch(cache, results[^1].Added);
         }
         catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)

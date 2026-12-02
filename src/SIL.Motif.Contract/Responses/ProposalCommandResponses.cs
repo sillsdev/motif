@@ -128,6 +128,12 @@ public static class ComposeAdvisoryCodes
     /// <summary>An environment with a word boundary on both sides and only literal sounds between them.</summary>
     public const string WholeWordEnvironment = "compose.whole-word-environment";
 
+    /// <summary>
+    /// A compound rule whose non-head member's category holds an entry with a stem-named allomorph, which HermitCrab
+    /// checks against the whole compound word (sillsdev/machine#663).
+    /// </summary>
+    public const string CompoundNonHeadStemName = "compose.compound-nonhead-stem-name";
+
     /// <summary>An inflection class that a composed intent assigns and that then has exactly one stem.</summary>
     public const string OneStemInflectionClass = "compose.one-stem-inflection-class";
 

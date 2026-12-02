@@ -63,7 +63,7 @@ public sealed class MergePhonemeComposerTests(PristineProjectFixture pristine)
     }
 
     [Fact]
-    public void DropsTheSourceFromEveryNaturalClassAndKeepsTheOtherMembers()
+    public void RepointsEveryNaturalClassWithoutListingTheTargetTwice()
     {
         using var cache = pristine.NewScratch();
         var u = Phoneme(cache, "u", "u");
@@ -71,15 +71,17 @@ public sealed class MergePhonemeComposerTests(PristineProjectFixture pristine)
         var a = Phoneme(cache, "a", "a");
         var both = Class(cache, "Vowels", "V", a, u, o);
         var onlySource = Class(cache, "Mid vowels", "M", a, o);
+        var alone = Class(cache, "Only o", "O", o);
 
         SoundSystemComposerTests.Execute(cache, MergePhonemeComposer.Build(cache, new(o, u)));
 
-        Assert.Equal([a, u], Members(cache, both));
-        Assert.Equal([a], Members(cache, onlySource));
+        Assert.Equal([a, u], Members(cache, both).OrderBy(id => id.Value == a.Value ? 0 : 1));
+        Assert.Equal([a, u], Members(cache, onlySource).OrderBy(id => id.Value == a.Value ? 0 : 1));
+        Assert.Equal([u], Members(cache, alone));
     }
 
     [Fact]
-    public void DryRunReportsTheNaturalClassesTheSourceLeaves()
+    public void DryRunReportsTheUsersItRepointsAndTheCodesItMoves()
     {
         using var cache = pristine.NewScratch();
         var u = Phoneme(cache, "u", "u");
@@ -89,11 +91,11 @@ public sealed class MergePhonemeComposerTests(PristineProjectFixture pristine)
 
         var users = MergePhonemeComposer.ReadAffectedUsers(cache, new(o, u));
 
-        var user = Assert.Single(users);
-        Assert.Equal("natural-class", user.Kind);
+        var user = Assert.Single(users, item => item.Kind == "natural-class");
         Assert.Equal(vowels.Value, user.Id);
         Assert.Contains("Vowels", user.Name);
-        Assert.Contains("dropped from this class", user.Name);
+        Assert.Contains("now names the merged phoneme", user.Name);
+        Assert.Equal(["o"], Assert.Single(users, item => item.Kind == MergePhonemeComposer.CodesMovedKind).Where!.Select(code => code[(code.IndexOf(':') + 2)..]));
     }
 
     private static void StoreEnvironment(LcmCache cache, string text) =>
@@ -106,97 +108,37 @@ public sealed class MergePhonemeComposerTests(PristineProjectFixture pristine)
         });
 
     [Fact]
-    public void RefusesAnUnparsedEnvironmentThatWritesASourceSpellingWithoutSpaces()
+    public void AnEnvironmentThatWritesASourceSpellingStaysValidBecauseTheTargetNowOwnsTheSpelling()
     {
         using var cache = pristine.NewScratch();
         var u = Phoneme(cache, "u", "u");
         var o = Phoneme(cache, "o", "o");
         Phoneme(cache, "m", "m");
         Phoneme(cache, "t", "t");
-        StoreEnvironment(cache, "/ mo_t");
+        StoreEnvironment(cache, "/ m o _ t");
 
-        var message = Refusal(() => MergePhonemeComposer.Build(cache, new(o, u)));
+        SoundSystemComposerTests.Execute(cache, MergePhonemeComposer.Build(cache, new(o, u)));
 
-        Assert.StartsWith(MergePhonemeComposer.Referenced, message);
-        Assert.Contains("unspaced", message);
+        var environment = cache.LangProject.PhonologicalDataOA.EnvironmentsOS.Single();
+        Assert.Equal("/ m o _ t", environment.StringRepresentation.Text);
+        var index = PhonemeEnvironmentSegmenter.Index(cache, cache.DefaultVernWs, cache.DefaultVernWs);
+        var pieces = PhonemeEnvironmentSegmenter.Segment(cache, environment.StringRepresentation.Text, index);
+        Assert.Equal(Find(cache, u), pieces.Left.Single(piece => piece.Text == "o").Phoneme);
     }
 
     [Fact]
-    public void AnUnparsedEnvironmentThatSkipsAClassReferenceStillCountsItsLetters()
+    public void ASpellingTheTargetAlreadyHasIsDroppedNotRefused()
     {
         using var cache = pristine.NewScratch();
         var u = Phoneme(cache, "u", "u");
-        var o = Phoneme(cache, "o", "o");
-        Phoneme(cache, "t", "t");
-        StoreEnvironment(cache, "/ [Vowel]t_");
-
-        MergePhonemeComposer.Build(cache, new(o, u));
-    }
-
-    [Fact]
-    public void RefusesToEmptyANaturalClass()
-    {
-        using var cache = pristine.NewScratch();
-        var u = Phoneme(cache, "u", "u");
-        var o = Phoneme(cache, "o", "o");
-        Class(cache, "Only o", "O", o);
-
-        var message = Refusal(() => MergePhonemeComposer.Build(cache, new(o, u)));
-
-        Assert.StartsWith(MergePhonemeComposer.ClassWouldEmpty, message);
-        Assert.Contains("Only o", message);
-    }
-
-    [Fact]
-    public void RefusesAnEnvironmentThatWritesASourceSpelling()
-    {
-        using var cache = pristine.NewScratch();
-        var u = Phoneme(cache, "u", "u");
-        var o = Phoneme(cache, "o", "o");
-        var t = Phoneme(cache, "t", "t");
-        SoundSystemComposerTests.Execute(cache, AuthorEnvironmentComposer.Build(cache,
-            new("after o", [new(Phoneme: o)], [new(Phoneme: t)])));
-
-        var message = Refusal(() => MergePhonemeComposer.Build(cache, new(o, u)));
-
-        Assert.StartsWith(MergePhonemeComposer.Referenced, message);
-        Assert.Contains("compose-edit-environment", message, StringComparison.Ordinal);
-        Assert.Contains("after o", message);
-        Assert.Contains(MergePhonemeComposer.ReadAffectedUsers(cache, new(o, u)),
-            user => user.Kind == "environment" && user.Name == "after o");
-    }
-
-    [Fact]
-    public void RefusesAPhonologicalRuleThatNamesTheSource()
-    {
-        using var cache = pristine.NewScratch();
-        var u = Phoneme(cache, "u", "u");
-        var o = Phoneme(cache, "o", "o");
-        var t = Phoneme(cache, "t", "t");
-        var d = Phoneme(cache, "d", "d");
-        var a = Phoneme(cache, "a", "a");
-        SoundSystemComposerTests.Execute(cache, AuthorPhonologicalRuleComposer.Build(cache,
-            new AuthorPhonologicalRuleIntent("t voices after o", PhonologicalRuleDirection.Simultaneous,
-                [new(Phoneme: t)], [new(Phoneme: d)], [new(Phoneme: o)], [new(Phoneme: a)])));
-
-        var message = Refusal(() => MergePhonemeComposer.Build(cache, new(o, u)));
-
-        Assert.StartsWith(MergePhonemeComposer.Referenced, message);
-        Assert.Contains("t voices after o", message);
-    }
-
-    [Fact]
-    public void RefusesASpellingAnotherPhonemeAlsoHas()
-    {
-        using var cache = pristine.NewScratch();
-        var u = Phoneme(cache, "u", "u");
-        var o = Phoneme(cache, "o", "o");
+        var o = Phoneme(cache, "o", "o", "oh");
         StoreCode(cache, o, "u");
 
-        var message = Refusal(() => MergePhonemeComposer.Build(cache, new(o, u)));
+        var users = MergePhonemeComposer.ReadAffectedUsers(cache, new(o, u));
+        SoundSystemComposerTests.Execute(cache, MergePhonemeComposer.Build(cache, new(o, u)));
 
-        Assert.StartsWith(MergePhonemeComposer.CodeConflict, message);
-        Assert.Contains("(the phoneme being merged into)", message);
+        Assert.Equal(["u", "oh"], Codes(cache, u));
+        Assert.Contains(users, item => item.Kind == MergePhonemeComposer.CodesDroppedKind);
     }
 
     [Fact]

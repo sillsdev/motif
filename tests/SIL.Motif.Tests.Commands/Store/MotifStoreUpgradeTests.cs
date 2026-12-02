@@ -87,9 +87,9 @@ public sealed class MotifStoreUpgradeTests : IDisposable
     }
 
     [Theory]
-    [InlineData(55, new[] { 56, 60, 62, 76, 77, 78, 79 })]
-    [InlineData(61, new[] { 62, 76, 77, 78, 79 })]
-    [InlineData(78, new[] { 79 })]
+    [InlineData(55, new[] { 56, 60, 62, 76, 77, 78, 79, 80, 81 })]
+    [InlineData(61, new[] { 62, 76, 77, 78, 79, 80, 81 })]
+    [InlineData(78, new[] { 79, 80, 81 })]
     public void AStoreCrossesEveryStepNewerThanItself(int source, int[] crossed) =>
         Assert.Equal(crossed, StoreUpgradeSteps.PlanFor(source).Crossed.Select(step => step.To).ToArray());
 
@@ -186,7 +186,7 @@ public sealed class MotifStoreUpgradeTests : IDisposable
         using (var old = Connect(Source))
         {
             Execute(old, "INSERT INTO NamedSelections VALUES ('parsimony', '[]', '[\"kitabu\"]', '2020', '2020', " +
-                "'Estimated', NULL, NULL, 1, 3600, NULL); INSERT INTO ParsimonySelection VALUES (1, 'parsimony');");
+                "'Estimated', NULL, NULL, 1, 3600, NULL, 'named', NULL); INSERT INTO ParsimonySelection VALUES (1, 'parsimony');");
         }
 
         var output = Path.Combine(_root, "copy.db");
@@ -366,6 +366,73 @@ public sealed class MotifStoreUpgradeTests : IDisposable
         Assert.Equal(0, report.Carried["WordTypeDispositions"]);
         using var upgraded = Connect(Path.Combine(_root, "copy.db"));
         Assert.Equal(0, Count(upgraded, "WordTypeDispositions"));
+    }
+
+    [Fact]
+    public void UpgradeKeepsCorpusScreenSummaries()
+    {
+        CreateCurrentSchemaAsOld();
+        using (var old = Connect(Source))
+            Execute(old, """
+                INSERT INTO CorpusScreenSummaries (GrammarKind, GrammarDigest, CorpusDigest, Backend, ParserIdentity, BaselineDigest, TakenUtc, SummaryJson)
+                    VALUES ('parse-input-digest', 'g1', 'c1', 'interim: full parse', 'p1', NULL, '2026-01-01T00:00:00Z', '{"a":1}');
+                """);
+
+        var report = MotifStoreUpgrade.Copy(Source, Path.Combine(_root, "copy.db"));
+
+        Assert.Equal(1, report.Carried["CorpusScreenSummaries"]);
+        using var upgraded = Connect(Path.Combine(_root, "copy.db"));
+        Assert.Equal("{\"a\":1}", Text(upgraded, "SELECT SummaryJson FROM CorpusScreenSummaries WHERE GrammarDigest = 'g1';"));
+    }
+
+    [Fact]
+    public void UpgradeFromAStoreWithoutTheScreenTableCreatesItEmpty()
+    {
+        CreateCurrentSchemaAsOld();
+        using (var old = Connect(Source)) Execute(old, "DROP TABLE CorpusScreenSummaries;");
+
+        var report = MotifStoreUpgrade.Copy(Source, Path.Combine(_root, "copy.db"));
+
+        Assert.Equal(0, report.Carried["CorpusScreenSummaries"]);
+        using var upgraded = Connect(Path.Combine(_root, "copy.db"));
+        Assert.Equal(0, Count(upgraded, "CorpusScreenSummaries"));
+    }
+
+    [Fact]
+    public void UpgradeKeepsTheRegressionSelectionWordsAndLimit()
+    {
+        CreateCurrentSchemaAsOld();
+        using (var old = Connect(Source))
+            Execute(old, """
+                INSERT INTO NamedSelections (SelectionName, TextIdsJson, AddedWordsJson, CreatedUtc, UpdatedUtc, TimeLimitMode, Revision,
+                    Kind, RegressionWordLimit) VALUES ('regression', '[]', '[]', '2026-01-01', '2026-01-01', 'Estimated', 1, 'regression', 123);
+                INSERT INTO RegressionWords (Word, State, AddedSource, AddedBy, AddedUtc, AddedReason)
+                    VALUES ('kitabu', 'Active', 'person', 'ana', '2026-01-02', 'a reading to keep');
+                """);
+
+        var report = MotifStoreUpgrade.Copy(Source, Path.Combine(_root, "copy.db"));
+
+        Assert.Equal(1, report.Carried["RegressionWords"]);
+        using var upgraded = Connect(Path.Combine(_root, "copy.db"));
+        Assert.Equal("a reading to keep", Text(upgraded, "SELECT AddedReason FROM RegressionWords WHERE Word = 'kitabu';"));
+        Assert.Equal("123", Text(upgraded, "SELECT CAST(RegressionWordLimit AS TEXT) FROM NamedSelections WHERE Kind = 'regression';"));
+    }
+
+    [Fact]
+    public void UpgradeFromSchema80KeepsNamedSelectionsAsNamed()
+    {
+        var project = new ProjectLocator(Path.Combine(_root, "project.fwdata"), "fixture-project");
+        Directory.CreateDirectory(Path.GetDirectoryName(Source)!);
+        StoreSchemaFixtures.Create(Source, project, 80);
+
+        using (MotifDatabase.OpenOwned(Source, project, MotifSchema.CurrentSchema, new Version(1, 0))) { }
+        SqliteConnection.ClearAllPools();
+
+        using var upgraded = Connect(Source);
+        Assert.Equal("named", Text(upgraded, "SELECT Kind FROM NamedSelections WHERE SelectionName = 'sel';"));
+        Assert.Equal("[\"kitabu\"]", Text(upgraded, "SELECT AddedWordsJson FROM NamedSelections WHERE SelectionName = 'sel';"));
+        Assert.Equal(0, Count(upgraded, "RegressionWords"));
+        Assert.Equal(0, Count(upgraded, "NamedSelections WHERE Kind = 'regression'"));
     }
 
     [Fact]

@@ -27,6 +27,8 @@ public static partial class RefusalCodes
     public const string TrialDeltaManifestUnwritable = "trial.delta-manifest-unwritable";
     /// <summary>The Trial was queued with an expect-gold-doubled line that is not a word, a tab and a reason.</summary>
     public const string TrialGoldDoubledWaiversUnreadable = "trial.gold-doubled-waivers-unreadable";
+    /// <summary>A refresh named a declared-sets digest that differs from the one the Trial gated.</summary>
+    public const string TrialDeclaredSetsMismatch = "trial.declared-sets-mismatch";
     /// <summary>The Trial's frozen review inputs could not be captured or read.</summary>
     public const string TrialReviewInputUnavailable = "trial.review-input-unavailable";
     /// <summary>A Trial without the base sample was asked for with no word list, or with options that contradict it.</summary>

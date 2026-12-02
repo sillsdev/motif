@@ -140,6 +140,11 @@ jobs:
         include: ${{ fromJSON(needs.plan.outputs.matrix || '[{"os":"ubuntu-22.04","icu_rid":"linux-x64"}]') }}
     runs-on: ${{ needs.changes.outputs.code == 'false' && 'ubuntu-latest' || matrix.os }}
     timeout-minutes: 90
+    # issues: write is for the flaky-test issues the Linux leg files on merge_group runs and manual runs on main only;
+    # no other job has it.
+    permissions:
+      contents: read
+      issues: write
     env:
       CODE: ${{ needs.changes.outputs.code }}
       MSBUILDDISABLENODEREUSE: '1'
@@ -212,12 +217,30 @@ jobs:
           ./tools/Check-GrammarData.ps1 -Mode Worktree -RepositoryRoot (Get-Location).Path
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      # The release asset is hash-locked and Get-SyntheticSamples.ps1 verifies whatever it finds, so a restored copy is
+      # safe. Keyed on the lock file; a miss downloads with the script's retry loop and saves at once, so a later failure
+      # in the job does not lose the copy.
+      - name: Restore synthetic sample inputs
+        id: samples-cache
+        if: env.CODE != 'false'
+        uses: actions/cache/restore@v4
+        with:
+          path: bin/.cache/synthetic-samples
+          key: synthetic-samples-${{ hashFiles('evals/synthetic-samples.lock.json') }}
+
       - name: Provision approved synthetic sample inputs
         if: env.CODE != 'false'
         shell: pwsh
         run: |
           $path = ./evals/Get-SyntheticSamples.ps1 -Download
           "MOTIF_SYNTHETIC_SAMPLES=$path" >> $env:GITHUB_ENV
+
+      - name: Save synthetic sample inputs
+        if: env.CODE != 'false' && steps.samples-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: bin/.cache/synthetic-samples
+          key: synthetic-samples-${{ hashFiles('evals/synthetic-samples.lock.json') }}
 
       - name: Read pinned SIL ICU source revision
         if: env.CODE != 'false' && (runner.os == 'macOS')
@@ -287,6 +310,16 @@ jobs:
           fi
           printf 'MOTIF_SIL_ICU_STAGE=%s\n' "$prefix/lib" >> "$GITHUB_ENV"
 
+      # A pull request on Linux runs only the test projects its diff can reach through the project reference graph; the
+      # merge queue and every other event run the whole suite (this step is skipped, so its outputs are empty). The
+      # step falls back to the whole suite on any file it cannot place or any failure to map. Windows and macOS always
+      # run the whole suite.
+      - name: Select affected test projects (pull request, Linux)
+        id: affected
+        if: env.CODE != 'false' && runner.os == 'Linux' && github.event_name == 'pull_request'
+        shell: pwsh
+        run: ./tools/Select-AffectedTestProjects.ps1 -Base '${{ github.event.pull_request.base.sha }}' -Head HEAD -GitHubOutput
+
       - name: Build (comment hygiene, then compile)
         if: env.CODE != 'false' && (runner.os != 'Linux')
         shell: pwsh
@@ -336,12 +369,28 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Test (full suite)
-        if: env.CODE != 'false'
+        if: env.CODE != 'false' && runner.os != 'Linux'
         shell: pwsh
         run: ./test.ps1 -Configuration Release -SkipBuild -All
 
+      # Linux: the whole suite, or the affected projects on a pull request. A test that fails is rerun once by itself; one
+      # that then passes is reported as flaky (and filed as a flaky-test issue on merge_group and main), one that fails
+      # again fails the job. Nothing to run when the diff reaches no test project.
+      - name: Test (Linux, failed tests retried once)
+        if: env.CODE != 'false' && runner.os == 'Linux' && (steps.affected.outputs.all != 'false' || steps.affected.outputs.projects != '')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AFFECTED_PROJECTS: ${{ steps.affected.outputs.projects }}
+          FILE_ISSUES: ${{ github.event_name == 'merge_group' || github.ref == 'refs/heads/main' }}
+        run: |
+          $projects = @($env:AFFECTED_PROJECTS -split ',' | Where-Object { $_ })
+          ./tools/Invoke-TestsWithRetry.ps1 -Configuration Release -Project $projects -FileIssues:($env:FILE_ISSUES -eq 'true')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # Needs the whole suite's results: its critical tests live in several projects.
       - name: Require released PanGloss integration results
-        if: env.CODE != 'false'
+        if: env.CODE != 'false' && steps.affected.outputs.all != 'false'
         shell: pwsh
         run: ./tools/Assert-RequiredPanGloss.ps1 -ResultsDirectory (Join-Path (Get-Location).Path 'bin/Release/test-results')
 
@@ -368,10 +417,10 @@ jobs:
       # merge-queue group. They run here, on the build the suite just used (they used to rebuild everything in two extra
       # jobs), and never gate: continue-on-error keeps the job green, and the warning step below puts a failure on the run
       # page. The queue does not run them; a pull request does. Not on macOS (the flaky tests are Linux and Windows ones).
-      # The fix PR for the issue removes the trait.
+      # The fix PR for the issue removes the trait. A pull request that runs only affected test projects skips this step.
       - name: Test (quarantined tests only)
         id: quarantined
-        if: env.CODE != 'false' && runner.os != 'macOS' && github.event_name != 'merge_group'
+        if: env.CODE != 'false' && runner.os != 'macOS' && github.event_name != 'merge_group' && steps.affected.outputs.all != 'false'
         continue-on-error: true
         timeout-minutes: 20
         shell: pwsh
@@ -393,6 +442,7 @@ jobs:
           path: |
             bin/Release/test-results/
             bin/Release/test-results-quarantined/
+            bin/Release/test-results-retry-*/
           if-no-files-found: ignore
           retention-days: 14
 

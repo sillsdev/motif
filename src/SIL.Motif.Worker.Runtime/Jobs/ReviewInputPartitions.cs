@@ -8,7 +8,7 @@ public sealed record ReviewParsePartition(string? WritingSystemId, IReadOnlyList
 
 /// <summary>Baseline Assessments produced for one captured writing-system partition.</summary>
 public sealed record ReviewBaselinePartition(string? WritingSystemId, IReadOnlyList<string> CaseKeys,
-    IReadOnlyList<string> AssessmentIds);
+    IReadOnlyList<string> AssessmentIds, IReadOnlyList<string>? ServedAssessmentIds = null);
 
 /// <summary>Candidate Assessments produced for one captured writing-system partition.</summary>
 public sealed record ReviewAfterPartition(string? WritingSystemId, IReadOnlyList<string> CaseKeys,

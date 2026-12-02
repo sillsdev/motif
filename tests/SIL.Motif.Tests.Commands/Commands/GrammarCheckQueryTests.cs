@@ -760,6 +760,122 @@ public sealed class GrammarCheckQueryTests : IDisposable
     }
 
     [Fact]
+    public void ACompoundNonHeadMemberWithAStemNamedFormIsAnAdvisoryNamingTheRuleMemberAndStemName()
+    {
+        var fwDataPath = BuildCompound(stemNameOnNonHead: true, out var rule, out var stemName);
+        Capture(fwDataPath);
+
+        var check = Check(fwDataPath);
+
+        var advisory = Assert.Single(check.Advisories, item => item.Code == ComposeAdvisoryCodes.CompoundNonHeadStemName);
+        Assert.Contains("Compound rule 'oblique compound'", advisory.Message, StringComparison.Ordinal);
+        Assert.Contains("left member 'Nominal'", advisory.Message, StringComparison.Ordinal);
+        Assert.Contains("stem name 'Oblique'", advisory.Message, StringComparison.Ordinal);
+        Assert.Contains("whole compound word", advisory.Message, StringComparison.Ordinal);
+        Assert.Contains("'algo'", advisory.Message, StringComparison.Ordinal);
+        Assert.Equal([CanonicalId.FromGuid(rule).Value, CanonicalId.FromGuid(stemName).Value],
+            advisory.Objects!.Select(item => item.Id).ToArray());
+    }
+
+    [Fact]
+    public void ACompoundWhoseMembersCarryNoStemNameGetsNoStemNameAdvisory()
+    {
+        var fwDataPath = BuildCompound(stemNameOnNonHead: false, out _, out _);
+        Capture(fwDataPath);
+
+        var check = Check(fwDataPath);
+
+        Assert.DoesNotContain(check.Advisories, item => item.Code == ComposeAdvisoryCodes.CompoundNonHeadStemName);
+    }
+
+    // Left category Nominal, right Adjectival; namedIn places the stem-named entry: left, right, leftChild or none.
+    private string BuildCompound(bool stemNameOnNonHead, out Guid rule, out Guid stemName) =>
+        BuildCompound(headLast: true, exocentric: false, stemNameOnNonHead ? "left" : "none", out rule, out stemName);
+
+    private string BuildCompound(bool headLast, bool exocentric, string namedIn, out Guid rule, out Guid stemName)
+    {
+        var fwDataPath = _pristine.CopyProjectFile();
+        var loader = new FwDataProjectLoader();
+        Guid ruleGuid = default, nameGuid = default;
+        using (var cache = loader.LoadCache(fwDataPath))
+        {
+            var services = cache.ServiceLocator;
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                IPartOfSpeech Category(string label, IPartOfSpeech? parent = null)
+                {
+                    var made = services.GetInstance<IPartOfSpeechFactory>().Create();
+                    if (parent is null) cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.Add(made);
+                    else parent.SubPossibilitiesOS.Add(made);
+                    made.Name.set_String(cache.DefaultAnalWs, label);
+                    return made;
+                }
+                var left = Category("Nominal");
+                var right = Category("Adjectival");
+                var child = Category("Proper", parent: left);
+                var holder = namedIn switch { "right" => right, "leftChild" => child, _ => left };
+                var name = services.GetInstance<IMoStemNameFactory>().Create();
+                holder.StemNamesOC.Add(name);
+                name.Name.set_String(cache.DefaultAnalWs, "Oblique");
+                nameGuid = name.Guid;
+                var entry = services.GetInstance<ILexEntryFactory>().Create(
+                    services.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphStem),
+                    SIL.LCModel.Core.Text.TsStringUtils.MakeString("algo", cache.DefaultVernWs), "gloss",
+                    new SandboxGenericMSA { MsaType = MsaType.kStem, MainPOS = holder });
+                if (namedIn != "none") ((IMoStemAllomorph)entry.LexemeFormOA).StemNameRA = name;
+                IMoBinaryCompoundRule compound;
+                if (exocentric)
+                {
+                    var exo = services.GetInstance<IMoExoCompoundFactory>().Create();
+                    cache.LangProject.MorphologicalDataOA.CompoundRulesOS.Add(exo);
+                    exo.ToMsaOA = services.GetInstance<IMoStemMsaFactory>().Create();
+                    exo.ToMsaOA.PartOfSpeechRA = left;
+                    compound = exo;
+                }
+                else
+                {
+                    var endo = services.GetInstance<IMoEndoCompoundFactory>().Create();
+                    cache.LangProject.MorphologicalDataOA.CompoundRulesOS.Add(endo);
+                    endo.HeadLast = headLast;
+                    endo.OverridingMsaOA = services.GetInstance<IMoStemMsaFactory>().Create();
+                    endo.OverridingMsaOA.PartOfSpeechRA = left;
+                    compound = endo;
+                }
+                compound.Name.set_String(cache.DefaultAnalWs, "oblique compound");
+                compound.LeftMsaOA = services.GetInstance<IMoStemMsaFactory>().Create();
+                compound.LeftMsaOA.PartOfSpeechRA = left;
+                compound.RightMsaOA = services.GetInstance<IMoStemMsaFactory>().Create();
+                compound.RightMsaOA.PartOfSpeechRA = right;
+                ruleGuid = compound.Guid;
+            });
+            loader.Save(cache);
+        }
+        rule = ruleGuid;
+        stemName = nameGuid;
+        return fwDataPath;
+    }
+
+    [Theory]
+    [InlineData(false, false, "right", "right member")]
+    [InlineData(false, false, "left", null)]
+    [InlineData(true, false, "right", null)]
+    [InlineData(false, true, "left", "left member")]
+    [InlineData(false, true, "right", "right member")]
+    [InlineData(true, false, "leftChild", "left member")]
+    public void TheNonHeadMemberFollowsHeadLastAndAnExocentricRuleHasTwoAndASubcategoryEntryCounts(
+        bool headLast, bool exocentric, string namedIn, string? expectedMember)
+    {
+        var fwDataPath = BuildCompound(headLast, exocentric, namedIn, out _, out _);
+        Capture(fwDataPath);
+
+        var check = Check(fwDataPath);
+
+        var advisories = check.Advisories.Where(item => item.Code == ComposeAdvisoryCodes.CompoundNonHeadStemName).ToArray();
+        if (expectedMember is null) Assert.Empty(advisories);
+        else Assert.Contains(advisories, item => item.Message.Contains(expectedMember, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void AGrammarWithNoAdviceKeepsTheCheckOutputAsItWas()
     {
         var fwDataPath = _pristine.CopyProjectFile();

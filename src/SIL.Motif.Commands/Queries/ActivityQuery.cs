@@ -20,7 +20,11 @@ public sealed record ActivityRequest(string LogPath);
 /// Whether the previous call's <c>next</c> advice named this call's tool; arguments are not compared.
 /// Null for a session's first call.
 /// </param>
-public sealed record ActivityCall(string Tool, bool IsError, string? Code, bool? FollowedNext);
+/// <param name="Lane">The lane that made the call; <c>unknown</c> when none was recorded.</param>
+/// <param name="Session">The session the call belongs to; <c>unknown</c> when none was recorded.</param>
+/// <param name="Profile">The MCP profile that served the call; <c>unknown</c> for a CLI call or an old line.</param>
+public sealed record ActivityCall(string Tool, bool IsError, string? Code, bool? FollowedNext,
+    string Lane = "unknown", string Session = "unknown", string Profile = "unknown");
 
 /// <summary>What an activity log says about how the server served an agent.</summary>
 /// <param name="Total">Every call.</param>
@@ -29,9 +33,14 @@ public sealed record ActivityCall(string Tool, bool IsError, string? Code, bool?
 /// <param name="RefusalsByCode">Calls per refusal code, in code order.</param>
 /// <param name="FollowedNext">Calls whose tool the previous call's <c>next</c> named.</param>
 /// <param name="IgnoredNext">Calls that used some other tool than the previous call's <c>next</c> named.</param>
+/// <param name="ByLane">Calls per lane, in lane order; <c>unknown</c> holds the calls with no lane.</param>
+/// <param name="BySession">Calls per session, in session order.</param>
+/// <param name="ByProfile">Calls per MCP profile, in profile order; <c>unknown</c> holds CLI calls.</param>
+/// <param name="NoLane">Calls that carry no lane.</param>
 public sealed record ActivitySummary(
     int Total, int Errors, IReadOnlyDictionary<string, int> ByTool, IReadOnlyDictionary<string, int> RefusalsByCode,
-    int FollowedNext, int IgnoredNext);
+    int FollowedNext, int IgnoredNext, IReadOnlyDictionary<string, int> ByLane, IReadOnlyDictionary<string, int> BySession,
+    IReadOnlyDictionary<string, int> ByProfile, int NoLane);
 
 /// <summary>
 /// Summarises an activity log. The window-free CLI reads a file and the MCP server reads its own memory,
@@ -49,7 +58,11 @@ public static class ActivityQuery
             Count(all.Select(call => call.Tool)),
             Count(all.Where(call => call.Code is not null).Select(call => call.Code!)),
             all.Count(call => call.FollowedNext == true),
-            all.Count(call => call.FollowedNext == false));
+            all.Count(call => call.FollowedNext == false),
+            Count(all.Select(call => call.Lane)),
+            Count(all.Select(call => call.Session)),
+            Count(all.Select(call => call.Profile)),
+            all.Count(call => call.Lane == "unknown"));
     }
 
     /// <summary>
@@ -73,7 +86,8 @@ public static class ActivityQuery
                 {
                     if (JsonNode.Parse(line) is JsonObject { } entry && entry["tool"]?.GetValue<string>() is { } tool)
                         calls.Add(new ActivityCall(tool, entry["outcome"]?.GetValue<string>() is not (null or "ok"),
-                            entry["code"]?.GetValue<string>(), entry["followedPrev"]?.GetValue<bool>()));
+                            entry["code"]?.GetValue<string>(), entry["followedPrev"]?.GetValue<bool>(),
+                            Text(entry, "lane"), Text(entry, "session"), Text(entry, "profile")));
                 }
                 catch (Exception exception) when (exception is JsonException or InvalidOperationException or FormatException) { }
             }
@@ -86,6 +100,9 @@ public static class ActivityQuery
         }
         return CommandOutcome<ActivitySummary>.Success(Summarize(calls));
     }
+
+    private static string Text(JsonObject entry, string name) =>
+        entry[name] is JsonValue { } value && value.TryGetValue<string>(out var text) && !string.IsNullOrWhiteSpace(text) ? text : "unknown";
 
     private static SortedDictionary<string, int> Count(IEnumerable<string> keys) =>
         new(keys.GroupBy(key => key, System.StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.Count()),

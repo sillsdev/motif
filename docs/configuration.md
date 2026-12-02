@@ -14,6 +14,8 @@ directories are older than 30 days. `MOTIF_STATS_CACHE_MAX_AGE_DAYS` changes the
 sets another positive limit. Trial grammar checks keep the newest five rows per Proposal;
 `MOTIF_GRAMMAR_CHECK_MAX_ROWS` sets another positive limit. Responses are compressed.
 
+The worker root's retained Assessment sources (`assessment-sources`) hold at most 3 GB and its runs (`assessment-runs`) at most 1 GB, enforced within a minute of a new copy appearing and daily. The least recently used copy goes first; reading or reusing a copy refreshes its last use. A copy a Baseline, a Job, an Assessment or a Proposal's evidence references, one a parse holds, one used in the last day and the three newest of each family are kept even over the budget, and the runner logs, when it changes, the families still over budget with the count of copies kept for each reason. The newest-three floor protects against the budget only; an unreferenced run still ages out after 7 days. A watch sweep runs at most every 15 minutes, and a copy whose last use could not be recorded counts as just used for that sweep. `MOTIF_ASSESSMENT_SOURCES_MAX_BYTES`, `MOTIF_ASSESSMENT_RUNS_MAX_BYTES` and `MOTIF_ASSESSMENT_KEEP_NEWEST` (non-negative integers, read by the runner) change the two budgets and the floor; a value that is set but not a non-negative integer is warned about once and the default stays.
+
 The optional `MOTIF_TRACE=1` JSONL trace rotates at 10 MiB, keeping the current file and one previous file
 with a `.1` suffix. `MOTIF_TRACE_MAX_BYTES` selects another positive limit for each file; an individual line larger
 than the limit is dropped. `MOTIF_TRACE_FILE` selects the path; otherwise the trace uses a per-user file in the

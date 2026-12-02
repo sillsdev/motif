@@ -434,6 +434,7 @@ public sealed class ToolSurfaceTests
             "compose-author-phoneme",
             "compose-edit-phoneme",
             "compose-merge-phoneme",
+            "compose-retire-phoneme",
             "compose-split-phoneme",
             "compose-edit-compound-rule",
             "compose-set-no-default-compounding",

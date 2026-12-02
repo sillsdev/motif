@@ -551,6 +551,12 @@
           "helpTopic": "motif help query corpus forms"
         },
         {
+          "name": "query corpus screen",
+          "summary": "Screens every word type of a project\u0027s Texts against its grammar: may parse, cannot parse or unde...",
+          "gate": "Released",
+          "helpTopic": "motif help query corpus screen"
+        },
+        {
           "name": "query forms",
           "summary": "Filters and groups forms, stems, uses or objects from available Trial evidence with and, or, not...",
           "gate": "Released",
@@ -613,6 +619,12 @@
     {
       "group": "selection",
       "verbs": [
+        {
+          "name": "selection regression show",
+          "summary": "Use only when you need the words every Trial measures whole, with each word\u0027s state (Active or Do...",
+          "gate": "Released",
+          "helpTopic": "motif help selection regression show"
+        },
         {
           "name": "selection set-default",
           "summary": "Saves which project Texts and words Motif should measure by default.",

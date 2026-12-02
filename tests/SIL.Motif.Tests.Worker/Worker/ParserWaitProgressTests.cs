@@ -34,12 +34,31 @@ public sealed class ParserWaitProgressTests : IDisposable
         var claim = CreateClaim();
         var original = new JobStageProgress("import", 1, 4, "baseline");
         var originalJson = WriteProgress(claim, original);
-        var wait = claim.ObserveParserWait(original);
+        var wait = claim.ObserveParserWait(original, NoHolder);
 
         wait.Observe(true);
         var waiting = _jobs.Get(claim.JobId)!;
         var overlay = JsonSerializer.Deserialize<JobStageProgress>(waiting.ProgressJson!, MotifJson.CreateOptions());
         Assert.Equal(new JobStageProgress("waiting-for-parser-slot", 1, 4, "import: baseline"), overlay);
+
+        wait.Observe(false);
+
+        Assert.Equal(originalJson, _jobs.Get(claim.JobId)!.ProgressJson);
+    }
+
+    [Fact]
+    public void ParserWaitDetailNamesTheHolderAndRestoreStillReturnsTheBareStagePayload()
+    {
+        var claim = CreateClaim();
+        var original = new JobStageProgress("import", 1, 4, "baseline");
+        var originalJson = WriteProgress(claim, original);
+        var wait = claim.ObserveParserWait(original, () => "pid 7, holder-a");
+
+        wait.Observe(true);
+        var overlay = JsonSerializer.Deserialize<JobStageProgress>(_jobs.Get(claim.JobId)!.ProgressJson!,
+            MotifJson.CreateOptions());
+        Assert.Equal(new JobStageProgress("waiting-for-parser-slot", 1, 4, "import: baseline; held by pid 7, holder-a"),
+            overlay);
 
         wait.Observe(false);
 
@@ -57,7 +76,7 @@ public sealed class ParserWaitProgressTests : IDisposable
             PerWordLimitMs = 700,
         };
         var originalJson = WriteProgress(claim, original);
-        var wait = claim.ObserveParserWait(new JobStageProgress("batch", 2, 2, "assessment"));
+        var wait = claim.ObserveParserWait(new JobStageProgress("batch", 2, 2, "assessment"), NoHolder);
 
         wait.Observe(true);
         Assert.Equal("waiting-for-parser-slot",
@@ -72,7 +91,7 @@ public sealed class ParserWaitProgressTests : IDisposable
     public void ParserWaitRestoresSqlNullProgress()
     {
         var claim = CreateClaim();
-        var wait = claim.ObserveParserWait(new JobStageProgress("facts", 2, 4, "candidate"));
+        var wait = claim.ObserveParserWait(new JobStageProgress("facts", 2, 4, "candidate"), NoHolder);
 
         wait.Observe(true);
         Assert.NotNull(_jobs.Get(claim.JobId)!.ProgressJson);
@@ -92,7 +111,7 @@ public sealed class ParserWaitProgressTests : IDisposable
         var expectedWaitJson = JsonSerializer.Serialize(
             new JobStageProgress("waiting-for-parser-slot", 1, 4, "import: baseline"),
             MotifJson.CreateOptions());
-        var wait = claim.ObserveParserWait(phase);
+        var wait = claim.ObserveParserWait(phase, NoHolder);
 
         wait.Observe(true);
         var waiting = _jobs.Get(claim.JobId)!;
@@ -117,7 +136,7 @@ public sealed class ParserWaitProgressTests : IDisposable
     {
         var claim = CreateClaim(lease: TimeSpan.FromMinutes(5));
         var originalJson = WriteProgress(claim, new TrialWordProgress(0, 2, null));
-        var wait = claim.ObserveParserWait(new JobStageProgress("batch", 2, 2, "assessment"));
+        var wait = claim.ObserveParserWait(new JobStageProgress("batch", 2, 2, "assessment"), NoHolder);
         wait.Observe(true);
         var waiting = _jobs.Get(claim.JobId)!;
 
@@ -138,7 +157,7 @@ public sealed class ParserWaitProgressTests : IDisposable
     public void ParserWaitDoesNotRestoreOverANewerOrdinaryProgressWrite()
     {
         var claim = CreateClaim();
-        var wait = claim.ObserveParserWait(new JobStageProgress("facts", 2, 4, "baseline"));
+        var wait = claim.ObserveParserWait(new JobStageProgress("facts", 2, 4, "baseline"), NoHolder);
         wait.Observe(true);
         var newer = new JobStageProgress("measure", 3, 4, "candidate");
 
@@ -155,7 +174,7 @@ public sealed class ParserWaitProgressTests : IDisposable
         var claim = CreateClaim();
         var original = new TrialWordProgress(0, 3, null);
         var originalJson = WriteProgress(claim, original);
-        var wait = claim.ObserveParserWait(new JobStageProgress("batch", 2, 2, "assessment"));
+        var wait = claim.ObserveParserWait(new JobStageProgress("batch", 2, 2, "assessment"), NoHolder);
         wait.Observe(true);
         var newer = new TrialWordProgress(1, 3, "dog");
 
@@ -173,12 +192,12 @@ public sealed class ParserWaitProgressTests : IDisposable
     {
         var claim = CreateClaim();
         var phase = new JobStageProgress("import", 1, 4, "baseline");
-        var first = claim.ObserveParserWait(phase);
+        var first = claim.ObserveParserWait(phase, NoHolder);
         first.Observe(true);
         var firstWait = _jobs.Get(claim.JobId)!.ProgressJson;
 
         claim.PublishStageProgress(phase);
-        var second = claim.ObserveParserWait(phase);
+        var second = claim.ObserveParserWait(phase, NoHolder);
         second.Observe(true);
         var secondWait = _jobs.Get(claim.JobId)!;
         Assert.Equal(firstWait, secondWait.ProgressJson);
@@ -197,12 +216,12 @@ public sealed class ParserWaitProgressTests : IDisposable
         var (claim, record) = CreateClaimWithRecord();
         var other = new ClaimedJob(_jobs, record);
         var phase = new JobStageProgress("import", 1, 4, "baseline");
-        var first = claim.ObserveParserWait(phase);
+        var first = claim.ObserveParserWait(phase, NoHolder);
         first.Observe(true);
         var firstWait = _jobs.Get(claim.JobId)!.ProgressJson;
 
         other.PublishStageProgress(phase);
-        var second = other.ObserveParserWait(phase);
+        var second = other.ObserveParserWait(phase, NoHolder);
         second.Observe(true);
         var secondWait = _jobs.Get(claim.JobId)!;
         Assert.Equal(firstWait, secondWait.ProgressJson);
@@ -219,7 +238,7 @@ public sealed class ParserWaitProgressTests : IDisposable
     public void AnOldWaitCannotRestoreAfterItsRealClaimIsReclaimed()
     {
         var (claim, record, claims) = CreateExpiringClaim();
-        var wait = claim.ObserveParserWait(new JobStageProgress("import", 1, 4, "baseline"));
+        var wait = claim.ObserveParserWait(new JobStageProgress("import", 1, 4, "baseline"), NoHolder);
         wait.Observe(true);
         var waiting = _jobs.Get(claim.JobId)!;
         var reclaimAt = DateTimeOffset.Parse(waiting.LeaseUntilUtc!, CultureInfo.InvariantCulture,
@@ -354,8 +373,10 @@ public sealed class ParserWaitProgressTests : IDisposable
         var phase = new JobStageProgress("grammar-health", 1, 2, "grammar-health");
         claim.PublishStageProgress(phase);
         var originalJson = _jobs.Get(claim.JobId)!.ProgressJson;
-        var wait = claim.ObserveParserWait(phase);
         var slotNames = UniqueSlotNames("resume");
+        var holderPath = PanGlossSlotHolder.PathFor(slotNames);
+        PanGlossSlotHolder.Record(holderPath, "own-holder", "own-project");
+        var wait = claim.ObserveParserWait(phase, () => PanGlossSlotWait.DescribeHolder(slotNames));
         using var firstSlot = new WorkerMutexOwner(slotNames[0], machineWide: true);
         using var secondSlot = new WorkerMutexOwner(slotNames[1], machineWide: true);
         Assert.True(firstSlot.TryAcquire());
@@ -378,7 +399,12 @@ public sealed class ParserWaitProgressTests : IDisposable
             await failedAcquisition.Task.WaitAsync(TimeSpan.FromSeconds(10));
             var duringWait = _jobs.Get(claim.JobId)!;
             var waiting = JsonSerializer.Deserialize<JobStageProgress>(duringWait.ProgressJson!, MotifJson.CreateOptions());
-            Assert.Equal(new JobStageProgress("waiting-for-parser-slot", 1, 2, "grammar-health"), waiting);
+            Assert.Equal("waiting-for-parser-slot", waiting!.Stage);
+            Assert.Equal(1, waiting.Step);
+            Assert.Equal(2, waiting.Steps);
+            // The wait names the holder of the slots this queue waits on, never another slot set's holder.
+            Assert.StartsWith("grammar-health; held by pid " + Environment.ProcessId + ", own-holder, project own-project",
+                waiting.Detail, StringComparison.Ordinal);
             Assert.False(pending.IsCompleted);
 
             firstSlot.Release();
@@ -398,6 +424,7 @@ public sealed class ParserWaitProgressTests : IDisposable
                 try { await pending.WaitAsync(TimeSpan.FromSeconds(10)); }
                 catch (OperationCanceledException) { }
             }
+            File.Delete(holderPath);
         }
     }
 
@@ -408,7 +435,7 @@ public sealed class ParserWaitProgressTests : IDisposable
         var phase = new JobStageProgress("import", 1, 4, "baseline");
         claim.PublishStageProgress(phase);
         var originalJson = _jobs.Get(claim.JobId)!.ProgressJson;
-        var wait = claim.ObserveParserWait(phase);
+        var wait = claim.ObserveParserWait(phase, NoHolder);
         var slotNames = UniqueSlotNames("cancel");
         using var firstSlot = new WorkerMutexOwner(slotNames[0], machineWide: true);
         using var secondSlot = new WorkerMutexOwner(slotNames[1], machineWide: true);
@@ -450,6 +477,9 @@ public sealed class ParserWaitProgressTests : IDisposable
             }
         }
     }
+
+    /// <summary>Reports the parser slots as unheld.</summary>
+    private static string? NoHolder() => null;
 
     private ClaimedJob CreateClaim(TimeSpan? lease = null) => CreateClaimWithRecord(lease).Claim;
 

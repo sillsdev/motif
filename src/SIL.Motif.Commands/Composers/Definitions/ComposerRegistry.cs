@@ -41,6 +41,7 @@ internal static class ComposerDefinitions
         new EditPhonemeFeaturesDefinition(),
         new EditNaturalClassFeaturesDefinition(),
         new MergePhonemeDefinition(),
+        new RetirePhonemeDefinition(),
         new SplitPhonemeDefinition(),
         new EditAffixInflectionClassesDefinition(),
         new EditDerivationalAffixRestrictionDefinition(),

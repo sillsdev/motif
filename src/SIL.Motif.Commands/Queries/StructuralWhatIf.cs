@@ -86,14 +86,15 @@ internal static class DraftSteps
 /// What a Draft's structural change would do to the stored corpus parse. Retiring an entry, an analysis or a form, deleting an analysis and
 /// removing a slot are decided by the parse: a word loses every reading or keeps some. Every other operation that names an object the parse
 /// can reach is reported as candidates, the words whose readings touch it, and needs a Trial parse for an exact answer. An operation the
-/// parse cannot speak to is listed as not analysed.
+/// parse cannot cost is refused in its own row.
 /// </summary>
 internal static class StructuralWhatIf
 {
     public const string MethodName = "operation-to-object mapping over the cached corpus parse";
-    public const string Caution = "exact rows are an estimate read from the cached parse; candidates (needs parse) need a Trial parse for an exact answer";
+    public const string Caution = "exact rows are an estimate read from the cached parse; candidates (needs parse) and may-lose words need a Trial parse for an exact answer";
 
-    private sealed class Plan(DraftStep step, string? objectText, string objectKind, string precision, string note, Func<ReadingMorph[], bool>? touches)
+    private sealed class Plan(DraftStep step, string? objectText, string objectKind, string precision, string note, Func<ReadingMorph[], bool>? touches,
+        Func<ReadingMorph[], bool>? atRisk = null, string? refusal = null)
     {
         public DraftStep Step { get; } = step;
         public string? Object { get; } = objectText;
@@ -101,63 +102,93 @@ internal static class StructuralWhatIf
         public string Precision { get; } = precision;
         public string Note { get; } = note;
         public Func<ReadingMorph[], bool>? Touches { get; } = touches;
-        public long LostTypes, LostTokens, ReducedTypes, ReducedTokens, CandidateTypes, CandidateTokens;
+        public Func<ReadingMorph[], bool>? AtRisk { get; } = atRisk;
+        public string? Refusal { get; } = refusal;
+        public long LostTypes, LostTokens, ReducedTypes, ReducedTokens, CandidateTypes, CandidateTokens, MayLoseTypes, MayLoseTokens;
     }
 
-    public static StructuralWhatIfReport Run(string draft, IReadOnlyList<DraftStep> steps, MorphCatalog catalog, StructureMap? structure, ParsedReadings readings,
+    private static int Rank(string outcome) => outcome switch
+    {
+        StructuralPrecision.Lost => 0, StructuralPrecision.MayLose => 1, StructuralPrecision.Reduced => 2, StructuralPrecision.CandidateWord => 3, StructuralPrecision.CappedWord => 4, _ => 5,
+    };
+
+    public static StructuralWhatIfReport Run(string draft, IReadOnlyList<DraftStep> steps, StructureMap? structure, ParsedReadings readings,
         IReadOnlyList<(string Word, long Tokens)> words, bool complete, int limit, StructuralWordsWritten? written = null, Action<IReadOnlyList<StructuralWord>>? sink = null)
     {
-        var plans = steps.Select(step => Classify(step, catalog, structure, readings)).ToList();
+        var overlay = structure is null ? null : PlacementOverlay.From(steps, structure);
+        var plans = steps.Select(step => Classify(step, structure, overlay)).ToList();
         var exact = plans.Where(plan => plan.Precision == StructuralPrecision.Exact).ToList();
+        var placement = plans.Where(plan => plan.Precision == StructuralPrecision.Placement).ToList();
         var candidate = plans.Where(plan => plan.Precision == StructuralPrecision.Candidate).ToList();
         var affected = new List<StructuralWord>();
         var capped = new List<long>();
         var failed = new List<long>();
-        long lostTokens = 0, reducedTokens = 0, candidateTokens = 0;
-        int lost = 0, reduced = 0, candidates = 0;
+        long lostTokens = 0, reducedTokens = 0, candidateTokens = 0, mayLoseTokens = 0;
+        int lost = 0, reduced = 0, candidates = 0, mayLose = 0;
         foreach (var (word, tokens) in words)
         {
             if (readings.Get(word) is not { } entry || entry.State == ReadingStates.Failed)
             {
                 failed.Add(tokens);
-                if (exact.Count > 0) affected.Add(new StructuralWord(word, tokens, StructuralPrecision.FailedWord, []));
+                if (exact.Count + placement.Count > 0) affected.Add(new StructuralWord(word, tokens, StructuralPrecision.FailedWord, []));
                 continue;
             }
             var morphs = entry.Readings.Select(reading => reading.Morphs.ToArray()).ToList();
+            var dead = new bool[morphs.Count];
+            var maybe = new bool[morphs.Count];
             var exactVia = new List<Plan>();
             foreach (var plan in exact)
             {
-                var via = morphs.Count(reading => plan.Touches!(reading));
+                var via = 0;
+                for (var at = 0; at < morphs.Count; at++) if (plan.Touches!(morphs[at])) { via++; dead[at] = true; }
                 if (via == 0) continue;
                 exactVia.Add(plan);
                 if (entry.MayBeIncomplete) continue;
                 if (via == morphs.Count) { plan.LostTypes++; plan.LostTokens += tokens; }
                 else { plan.ReducedTypes++; plan.ReducedTokens += tokens; }
             }
-            if (exactVia.Count > 0 && entry.MayBeIncomplete)
+            var placedVia = new List<Plan>();
+            foreach (var plan in placement)
+            {
+                var unsure = 0;
+                for (var at = 0; at < morphs.Count; at++)
+                    if (plan.AtRisk!(morphs[at])) { unsure++; maybe[at] = true; }
+                if (unsure == 0) continue;
+                placedVia.Add(plan);
+                if (entry.MayBeIncomplete) continue;
+                if (unsure == morphs.Count) { plan.MayLoseTypes++; plan.MayLoseTokens += tokens; }
+                else { plan.CandidateTypes++; plan.CandidateTokens += tokens; }
+            }
+            var decided = exactVia.Concat(placedVia).ToList();
+            if (decided.Count > 0 && entry.MayBeIncomplete)
             {
                 capped.Add(tokens);
-                affected.Add(new StructuralWord(word, tokens, StructuralPrecision.CappedWord, [.. exactVia.Select(plan => plan.Step.OperationId).Distinct(StringComparer.Ordinal)]));
+                affected.Add(new StructuralWord(word, tokens, StructuralPrecision.CappedWord, [.. decided.Select(plan => plan.Step.OperationId).Distinct(StringComparer.Ordinal)]));
                 continue;
             }
             var touched = candidate.Where(plan => morphs.Any(reading => plan.Touches!(reading))).ToList();
             foreach (var plan in touched) { plan.CandidateTypes++; plan.CandidateTokens += tokens; }
-            var allDead = exactVia.Count > 0 && !entry.MayBeIncomplete && morphs.Count > 0 && morphs.All(reading => exact.Any(plan => plan.Touches!(reading)));
-            string? outcome = allDead ? StructuralPrecision.Lost : exactVia.Count > 0 ? StructuralPrecision.Reduced : touched.Count > 0 ? StructuralPrecision.CandidateWord : null;
+            var anyReading = morphs.Count > 0;
+            var allDead = anyReading && Enumerable.Range(0, morphs.Count).All(at => dead[at]);
+            var allAtRisk = anyReading && Enumerable.Range(0, morphs.Count).All(at => dead[at] || maybe[at]);
+            var anyDead = dead.Any(item => item);
+            string? outcome = allDead ? StructuralPrecision.Lost : allAtRisk ? StructuralPrecision.MayLose : anyDead ? StructuralPrecision.Reduced
+                : (maybe.Any(item => item) || touched.Count > 0) ? StructuralPrecision.CandidateWord : null;
             if (outcome is null) continue;
             if (outcome == StructuralPrecision.Lost) { lost++; lostTokens += tokens; }
+            else if (outcome == StructuralPrecision.MayLose) { mayLose++; mayLoseTokens += tokens; }
             else if (outcome == StructuralPrecision.Reduced) { reduced++; reducedTokens += tokens; }
             else { candidates++; candidateTokens += tokens; }
-            affected.Add(new StructuralWord(word, tokens, outcome, [.. exactVia.Concat(touched).Select(plan => plan.Step.OperationId).Distinct(StringComparer.Ordinal)]));
+            affected.Add(new StructuralWord(word, tokens, outcome, [.. decided.Concat(touched).Select(plan => plan.Step.OperationId).Distinct(StringComparer.Ordinal)]));
         }
-        var ordered = affected.OrderBy(item => item.Outcome == StructuralPrecision.Lost ? 0 : item.Outcome == StructuralPrecision.Reduced ? 1 : item.Outcome == StructuralPrecision.CandidateWord ? 2 : item.Outcome == StructuralPrecision.CappedWord ? 3 : 4)
-            .ThenByDescending(item => item.Tokens).ThenBy(item => item.Word, StringComparer.Ordinal).ToList();
+        var ordered = affected.OrderBy(item => Rank(item.Outcome)).ThenByDescending(item => item.Tokens).ThenBy(item => item.Word, StringComparer.Ordinal).ToList();
         sink?.Invoke(ordered);
         var rows = plans.Select(plan => new DraftOperationRow(plan.Step.OperationId, plan.Step.Kind, plan.Object, plan.ObjectKind, plan.Precision, plan.Note,
-            new TypesTokens((int)plan.LostTypes, plan.LostTokens), new TypesTokens((int)plan.ReducedTypes, plan.ReducedTokens), new TypesTokens((int)plan.CandidateTypes, plan.CandidateTokens))).ToList();
+            new TypesTokens((int)plan.LostTypes, plan.LostTokens), new TypesTokens((int)plan.ReducedTypes, plan.ReducedTokens), new TypesTokens((int)plan.CandidateTypes, plan.CandidateTokens),
+            new TypesTokens((int)plan.MayLoseTypes, plan.MayLoseTokens), plan.Refusal)).ToList();
         return new StructuralWhatIfReport(draft, complete, MethodName, Caution, rows, new TypesTokens(lost, lostTokens), new TypesTokens(reduced, reducedTokens),
-            new TypesTokens(capped.Count, capped.Sum()), new TypesTokens(failed.Count, failed.Sum()), new TypesTokens(candidates, candidateTokens),
-            plans.Count(plan => plan.Precision == StructuralPrecision.NotAnalysed), ordered.Count, [.. ordered.Take(limit)], written);
+            new TypesTokens(capped.Count, capped.Sum()), new TypesTokens(failed.Count, failed.Sum()), new TypesTokens(candidates, candidateTokens), new TypesTokens(mayLose, mayLoseTokens),
+            plans.Count(plan => plan.Precision == StructuralPrecision.Refused), ordered.Count, [.. ordered.Take(limit)], written);
     }
 
     /// <summary>Writes every affected word, one line each. Without <paramref name="force"/> the file is created only if absent; false when it exists.</summary>
@@ -177,7 +208,7 @@ internal static class StructuralWhatIf
         return true;
     }
 
-    private static Plan Classify(DraftStep step, MorphCatalog catalog, StructureMap? structure, ParsedReadings readings)
+    private static Plan Classify(DraftStep step, StructureMap? structure, PlacementOverlay? overlay)
     {
         var target = DraftSteps.GuidOf(step.Target);
         Func<ReadingMorph[], bool> Any(IEnumerable<ReadingTarget> targets)
@@ -186,7 +217,6 @@ internal static class StructuralWhatIf
             return reading => reading.Any(morph => list.Any(item => item.Matches(morph)));
         }
         Plan Exact(string? text, string kind, string note, IEnumerable<ReadingTarget> targets) => new(step, text, kind, StructuralPrecision.Exact, note, Any(targets));
-        Plan Not(string? text, string kind, string note) => new(step, text, kind, StructuralPrecision.NotAnalysed, note, null);
         string? FirstId(string property) => step.Ids.TryGetValue(property, out var found) ? found.FirstOrDefault() : null;
 
         switch (step.Kind)
@@ -203,32 +233,182 @@ internal static class StructuralWhatIf
                     survived.Select(id => new ReadingTarget("form", id)));
             case "lexical/lexEntry/deleteAlternateForm" when step.Ids.TryGetValue("forms", out var forms) && forms.Count > 0:
                 return Exact(string.Join(",", forms), "form", "deletes the allomorphs: words whose every reading uses one are lost", forms.Select(id => new ReadingTarget("form", id)));
-            case "grammar/partOfSpeech/deleteAffixSlots" when target is not null && structure?.KindOf(target) == StructureMap.Slot:
-                return Exact(target, StructureMap.Slot, "removes the slot: words whose every reading uses an analysis that names the slot are lost (analyses as the project holds them now)",
-                    structure.MsasOf(target).Select(msa => new ReadingTarget("msa", msa)));
+            case "grammar/partOfSpeech/deleteAffixSlots" when target is not null && structure?.KindOf(target) == StructureMap.Slot && overlay is not null:
+            {
+                var users = structure.MsasOf(target).ToList();
+                return new Plan(step, target, StructureMap.Slot, StructuralPrecision.Placement,
+                    "removes the slot: an affix left with no slot may still apply as a partial rule, so words whose readings use an analysis in the slot may lose them (may lose; only a Trial parse decides)",
+                    null, reading => reading.Any(morph => users.Contains(morph.Msa, StringComparer.OrdinalIgnoreCase)));
+            }
         }
-        if (step.Kind.StartsWith("grammar/moCompoundRule/", StringComparison.Ordinal) || step.Kind.StartsWith("grammar/moEndoCompound/", StringComparison.Ordinal) ||
-            step.Kind.StartsWith("grammar/moExoCompound/", StringComparison.Ordinal) || step.Kind == "grammar/moMorphData/createCompoundRule")
-            return new Plan(step, target, "compound", StructuralPrecision.Candidate,
-                "the parse does not record which rule built a compound: candidates are the words with a reading of two or more stems", reading => reading.Count(morph => morph.Kind == MorphKinds.Stem) >= 2);
-        if (target is null) return Not(null, "unknown", "the operation names no existing object to follow through the parse");
-        if (catalog.HasEntry(target))
-            return Candidate(step, target, "entry", "changes the entry: candidates are the words whose readings use it", [new ReadingTarget("entry", target)]);
-        if (catalog.Of(target) is not null)
-            return Candidate(step, target, "msa", "changes the analysis: candidates are the words whose readings use it", [new ReadingTarget("msa", target)]);
-        if (structure?.KindOf(target) is { } kind)
-        {
-            var reached = structure.MsasOf(target).Select(msa => new ReadingTarget("msa", msa)).Concat(structure.FormsOf(target).Select(form => new ReadingTarget("form", form)));
-            return Candidate(step, target, kind, $"changes the {kind.Replace('-', ' ')}: candidates are the words whose readings use an analysis or allomorph that names it", reached);
-        }
-        if (readings.Mentions(target))
-            return Candidate(step, target, "form", "changes the allomorph: candidates are the words whose readings use it", [new ReadingTarget("form", target)]);
-        return Not(target, "unknown", $"the stored parse records no route through this {step.Kind.Split('/').ElementAtOrDefault(1) ?? "object"}; a Trial parse answers it");
+        if (Placed(step, target, structure, overlay) is { } placed) return placed;
+        return Refuse(step, target, "unknown", "it is not one of the operations whose effect the corpus parse can cost");
     }
 
     private static Plan Candidate(DraftStep step, string id, string kind, string note, IEnumerable<ReadingTarget> targets)
     {
         var list = targets.ToList();
         return new Plan(step, id, kind, StructuralPrecision.Candidate, note, reading => reading.Any(morph => list.Any(item => item.Matches(morph))));
+    }
+
+    private const string NeedsTrial = "run a Trial";
+
+    private static readonly string[] DerivationalRetargets =
+    [
+        "grammar/moDerivAffMsa/setFromPartOfSpeech", "grammar/moDerivAffMsa/clearFromPartOfSpeech", "grammar/moDerivAffMsa/setToPartOfSpeech", "grammar/moDerivAffMsa/clearToPartOfSpeech",
+        "grammar/moDerivAffMsa/setFromInflectionClass", "grammar/moDerivAffMsa/clearFromInflectionClass", "grammar/moDerivAffMsa/setToInflectionClass", "grammar/moDerivAffMsa/clearToInflectionClass",
+    ];
+
+    private static Plan Refuse(DraftStep step, string? target, string kind, string why) =>
+        new(step, target, kind, StructuralPrecision.Refused, $"'{step.Kind}' is refused: {why}; {NeedsTrial}.", null, null, RefusalCodes.QueryDraftOperationNeedsTrial);
+
+    private static bool NamesRuleOrDefault(string kind) =>
+        kind is "grammar/partOfSpeech/setDefaultInflectionClass" or "grammar/partOfSpeech/clearDefaultInflectionClass"
+        || kind.StartsWith("grammar/phPhonRuleFeat/", StringComparison.Ordinal)
+        || (kind.StartsWith("grammar/phSegRuleRHS/", StringComparison.Ordinal) && (kind.Contains("RuleFeats", StringComparison.OrdinalIgnoreCase) || kind.Contains("InputPOSes", StringComparison.OrdinalIgnoreCase)));
+
+    /// <summary>A class reparent or analysis retarget costed from the parse; null for any other operation.</summary>
+    private static Plan? Placed(DraftStep step, string? target, StructureMap? structure, PlacementOverlay? overlay)
+    {
+        string? FirstId(string property) => step.Ids.TryGetValue(property, out var found) ? found.FirstOrDefault() : null;
+        if (DerivationalRetargets.Contains(step.Kind))
+            return Refuse(step, target, "msa", "a derivational affix changes the category or class of everything built on it, which the stored parse does not record");
+        if (NamesRuleOrDefault(step.Kind))
+            return Refuse(step, target, "unknown", "a default inflection class or a rule's class or category conditions change which stems and forms rules reach, which the stored parse does not record");
+        var isReparent = step.Kind == "grammar/moInflClass/moveToOwner";
+        var isPos = step.Kind is "grammar/moInflAffMsa/setPartOfSpeech" or "grammar/moInflAffMsa/clearPartOfSpeech" or "grammar/moStemMsa/setPartOfSpeech" or "grammar/moStemMsa/clearPartOfSpeech";
+        var isStemClass = step.Kind is "grammar/moStemMsa/setInflectionClass" or "grammar/moStemMsa/clearInflectionClass";
+        var isSlot = step.Kind == "grammar/moInflAffMsa/removeRefSlots";
+        if (!isReparent && !isPos && !isStemClass && !isSlot) return null;
+        if (target is null) return Refuse(step, null, "unknown", "it names no target object");
+        if (structure is null || overlay is null) return Refuse(step, target, isReparent ? StructureMap.InflectionClass : "msa", "the project's classes, categories and slots could not be read");
+        if (isReparent)
+        {
+            var toOwner = FirstId("toOwner");
+            if (structure.KindOf(target) != StructureMap.InflectionClass || toOwner is null)
+                return Refuse(step, target, StructureMap.InflectionClass, "the class or its new owner is not one the project holds");
+            if (overlay.Looped) return Refuse(step, target, StructureMap.InflectionClass, "the Draft moves a class under itself or one of its own subclasses");
+            var around = overlay.ClassesAround(target);
+            if (overlay.RulesAbout(around) is { Count: > 0 } rules)
+                return Refuse(step, target, StructureMap.InflectionClass, $"phonological rule(s) {string.Join(", ", rules)} require or exclude a class this move changes");
+            return new Plan(step, target, StructureMap.InflectionClass, StructuralPrecision.Placement,
+                "reparents the class: a word is listed when any reading's stem, allomorph, derivational affix or compound refers to the class, its ancestors or its subclasses, whether or not it would still parse (may lose; only a Trial parse decides)",
+                null, reading => overlay.Refers(reading, around));
+        }
+        if (isPos)
+            return new Plan(step, target, "msa", StructuralPrecision.Placement,
+                "retargets the analysis's category: a word is listed when any reading uses the analysis or an analysis of the old or new category or their subcategories, whether or not it would still parse (may lose; only a Trial parse decides)",
+                null, reading => overlay.TouchesCategory(reading, target));
+        if (isStemClass)
+        {
+            var changes = overlay.StemClassChanges(target);
+            if (overlay.RulesAbout(changes) is { Count: > 0 } rules)
+                return Refuse(step, target, "msa", $"phonological rule(s) {string.Join(", ", rules)} require or exclude a class this change touches");
+            return new Plan(step, target, "msa", StructuralPrecision.Placement,
+                "retargets the stem analysis's class: a word is listed when any reading uses the analysis (may lose; only a Trial parse decides)",
+                null, reading => Uses(reading, target));
+        }
+        return new Plan(step, target, "msa", StructuralPrecision.Placement,
+            "removes a slot of the analysis: an affix left with no slot may still apply as a partial rule, and a slot move is removal plus addition, so words using it are listed (may lose; only a Trial parse decides)",
+            null, reading => Uses(reading, target));
+    }
+
+    private static bool Uses(ReadingMorph[] reading, string msa) => reading.Any(morph => string.Equals(morph.Msa, msa, StringComparison.OrdinalIgnoreCase));
+}
+
+/// <summary>
+/// What the placement operations of a Draft change in the project's classes and categories, read as a plain superset: a word is listed
+/// whenever a reading refers to anything an operation moves, with no attempt to prove that the reading survives.
+/// </summary>
+internal sealed class PlacementOverlay
+{
+    private readonly StructureMap _structure;
+    private readonly Dictionary<string, string?> _owners = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string?> _stemClass = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string?> _pos = new(StringComparer.OrdinalIgnoreCase);
+
+    public bool Looped { get; private set; }
+
+    private PlacementOverlay(StructureMap structure) => _structure = structure;
+
+    public static PlacementOverlay From(IReadOnlyList<DraftStep> steps, StructureMap structure)
+    {
+        var overlay = new PlacementOverlay(structure);
+        foreach (var step in steps)
+        {
+            var target = DraftSteps.GuidOf(step.Target);
+            string? Id(string property) => step.Ids.TryGetValue(property, out var found) ? found.FirstOrDefault() : null;
+            if (target is null) continue;
+            switch (step.Kind)
+            {
+                case "grammar/moInflClass/moveToOwner" when Id("toOwner") is { } to:
+                    overlay._owners[target] = structure.KindOf(to) == StructureMap.InflectionClass ? to : null;
+                    break;
+                case "grammar/moInflAffMsa/setPartOfSpeech" or "grammar/moStemMsa/setPartOfSpeech": overlay._pos[target] = Id("ref"); break;
+                case "grammar/moInflAffMsa/clearPartOfSpeech" or "grammar/moStemMsa/clearPartOfSpeech": overlay._pos[target] = null; break;
+                case "grammar/moStemMsa/setInflectionClass": overlay._stemClass[target] = Id("ref"); break;
+                case "grammar/moStemMsa/clearInflectionClass": overlay._stemClass[target] = null; break;
+            }
+        }
+        overlay.Looped = overlay._owners.Keys.Any(moved => structure.Loops(moved, overlay._owners));
+        return overlay;
+    }
+
+    /// <summary>The class, every class above it and every class below it, as the project holds them and as the Draft leaves them.</summary>
+    public IReadOnlyCollection<string> ClassesAround(string moved)
+    {
+        var all = new HashSet<string>(_structure.ClassChain(moved).Concat(_structure.ClassChain(moved, _owners)), StringComparer.OrdinalIgnoreCase);
+        foreach (var cls in _structure.Classes)
+            if (_structure.ClassChain(cls).Contains(moved, StringComparer.OrdinalIgnoreCase) || _structure.ClassChain(cls, _owners).Contains(moved, StringComparer.OrdinalIgnoreCase)) all.Add(cls);
+        return all;
+    }
+
+    /// <summary>The classes a stem class change touches: the old class, the new one and the category default, each with its ancestors.</summary>
+    public IReadOnlyCollection<string> StemClassChanges(string msa)
+    {
+        var all = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var pos = _structure.PosOf(msa);
+        foreach (var cls in new[] { _structure.StemClassOf(msa), _stemClass.GetValueOrDefault(msa), pos is null ? null : _structure.DefaultClassOf(pos) }.Where(item => item is not null))
+            foreach (var up in _structure.ClassChain(cls!)) all.Add(up);
+        return all;
+    }
+
+    /// <summary>The ids of phonological rules that require or exclude any of the classes, sorted.</summary>
+    public IReadOnlyCollection<string> RulesAbout(IReadOnlyCollection<string> classes) =>
+        [.. classes.SelectMany(_structure.RulesNaming).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal)];
+
+    private string? EffectiveClass(string msa, bool after)
+    {
+        var own = after && _stemClass.TryGetValue(msa, out var set) ? set : _structure.StemClassOf(msa);
+        if (own is not null) return own;
+        var pos = after && _pos.TryGetValue(msa, out var moved) ? moved : _structure.PosOf(msa);
+        return pos is null ? null : _structure.DefaultClassOf(pos);
+    }
+
+    /// <summary>Whether anything in the reading refers to one of the classes: a stem's own or default class, an allomorph's list, a derivational affix's class or a compound's class.</summary>
+    public bool Refers(ReadingMorph[] reading, IReadOnlyCollection<string> classes)
+    {
+        bool In(string? cls) => cls is not null && classes.Contains(cls, StringComparer.OrdinalIgnoreCase);
+        if (reading.Count(morph => morph.Kind == MorphKinds.Stem) >= 2 && _structure.CompoundOutputClasses.Any(In)) return true;
+        foreach (var morph in reading)
+        {
+            if (morph.Kind == MorphKinds.Stem && (In(EffectiveClass(morph.Msa, false)) || In(EffectiveClass(morph.Msa, true)))) return true;
+            if (_structure.ClassRefsOf(morph.Msa).Any(In)) return true;
+            if (_structure.ClassListsOf(morph.Form).Any(list => list.Any(In))) return true;
+        }
+        return false;
+    }
+
+    /// <summary>Whether a reading uses the analysis or one whose category is the old or new category, a subcategory or a category above.</summary>
+    public bool TouchesCategory(ReadingMorph[] reading, string msa)
+    {
+        if (reading.Any(morph => string.Equals(morph.Msa, msa, StringComparison.OrdinalIgnoreCase))) return true;
+        var related = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var pos in new[] { _structure.PosOf(msa), _pos.GetValueOrDefault(msa) }.Where(item => item is not null))
+        {
+            foreach (var up in _structure.PosChain(pos!)) related.Add(up);
+            foreach (var below in _structure.Categories.Where(item => _structure.PosChain(item).Contains(pos!, StringComparer.OrdinalIgnoreCase))) related.Add(below);
+        }
+        return reading.Any(morph => _structure.PosOf(morph.Msa) is { } pos && related.Contains(pos));
     }
 }

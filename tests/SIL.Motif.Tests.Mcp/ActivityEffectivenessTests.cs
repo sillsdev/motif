@@ -106,7 +106,7 @@ public sealed class ActivityEffectivenessTests
             log.Record(Entry("motif_a") with { Composers = ["compose-author-phoneme"] }, "motif_b");
             log.Record(Entry("motif_b"));
 
-            var lines = File.ReadAllLines(Directory.GetFiles(directory).Single());
+            var lines = File.ReadAllLines(Directory.GetFiles(directory, "calls-*.jsonl").Single());
             var second = JsonNode.Parse(lines[1])!;
             Assert.True(second["followedPrev"]!.GetValue<bool>());
             Assert.Null(second["composers"]);

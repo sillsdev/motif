@@ -22,7 +22,7 @@ A grapheme that stands for consonant and vowel together cannot be a phoneme code
 
 1. `compose-author-phoneme` adds one phoneme with its representations.
 2. `compose-edit-phoneme` adds a representation such as a digraph (ng, ts, dy) to a phoneme that exists, or respells one.
-3. `compose-merge-phoneme` folds a phoneme into the one it is a spelling of, and `compose-split-phoneme` undoes that.
+3. `compose-merge-phoneme` folds a phoneme, with its users, into the one it is a spelling of; `compose-split-phoneme` undoes that, and `compose-retire-phoneme` removes a phoneme nothing uses.
 4. `compose-author-phonological-feature` and `compose-add-phonological-feature-value` define the features of sounds (place, voicing), and `compose-edit-phoneme-features` sets them on phonemes that exist.
 5. `compose-author-natural-class` groups phonemes once they exist, by members or by features, and `compose-edit-natural-class-features` changes the features of a class.
 6. `compose-set-character-class` makes characters such as curly quotes punctuation (not part of a word), or word-forming, for a writing system; Trial the Texts to see the words change.

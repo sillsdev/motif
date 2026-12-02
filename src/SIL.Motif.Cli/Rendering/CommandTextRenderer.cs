@@ -111,6 +111,7 @@ public static class CommandTextRenderer
             GroupResponse r => RenderGroup(r),
             InventoryResponse r => InventoryText.Render(r),
             WorksetBuildResponse r => WorksetText.Render(r),
+            CorpusScreenResponse r => ScreenText.Render(r),
             GrammarProgressResponse r => GrammarProgressText.Render(r),
             ProposalComparison r => RenderProposalComparison(r),
             ReadingDelta r => ReadingDeltaText.Render(r),
@@ -128,6 +129,7 @@ public static class CommandTextRenderer
             AssessCommandResponse r => RenderAssessed(r),
             StatsCommandResponse r => RenderStats(r),
             DefaultSelectionResponse r => RenderDefaultSelection(r),
+            RegressionSelectionResponse r => RenderRegressionSelection(r),
             ProjectInitializationResponse r => RenderProjectInitialization(r),
             ProjectTagResponse r => "Project tag: " + r.Tag + Environment.NewLine,
             ProjectCreatedResponse r => RenderProjectCreated(r),
@@ -774,7 +776,7 @@ public static class CommandTextRenderer
             : string.Empty) + (receipt.ComparisonComplete ? "Comparison complete" : "Comparison incomplete");
         var summary = $"{location}: {receipt.Path} ({receipt.Bytes:N0} bytes, {receipt.PublishMilliseconds:N0} ms to write and hash)\n" +
             $"Submitted: {counts.Submitted:N0}  Expanded: {counts.Expanded:N0}\n" +
-            $"Before: {counts.Before.Dispatched:N0} dispatched, {counts.Before.Finished:N0} finished\n" +
+            $"Before: {counts.Before.Dispatched:N0} dispatched or reused, {counts.Before.Finished:N0} finished\n" +
             $"After: {counts.After.Dispatched:N0} dispatched, {counts.After.Finished:N0} finished\n" + comparison;
         return receipt.Page is null ? summary : summary + "\n" + ProjectionJson.Serialize(receipt.Page);
     }
@@ -876,6 +878,13 @@ public static class CommandTextRenderer
         text.AppendLine("Refusals by code:");
         foreach (var (code, count) in summary.RefusalsByCode) text.AppendLine($"  {code}: {count}");
         if (summary.RefusalsByCode.Count == 0) text.AppendLine("  none");
+        text.AppendLine($"Calls with no lane: {summary.NoLane} of {summary.Total}");
+        text.AppendLine("Calls by lane:");
+        foreach (var (lane, count) in summary.ByLane) text.AppendLine($"  {lane}: {count}");
+        text.AppendLine("Calls by profile:");
+        foreach (var (profile, count) in summary.ByProfile) text.AppendLine($"  {profile}: {count}");
+        text.AppendLine($"Calls by session ({summary.BySession.Count} sessions):");
+        foreach (var (session, count) in summary.BySession) text.AppendLine($"  {session}: {count}");
         return text.ToString();
     }
 
@@ -1481,6 +1490,7 @@ public static class CommandTextRenderer
             : "  A new Baseline was captured and published.");
         if (response.RegistrationFailure is not null)
             text.AppendLine("  Warning: " + response.RegistrationFailure.Message);
+        if (response.SourceIndexNote is not null) text.AppendLine("  Warning: " + response.SourceIndexNote);
         return text.ToString();
     }
 
@@ -1550,6 +1560,25 @@ public static class CommandTextRenderer
     // Human-mode dispatch always asks for text output, so response.Text is always populated here.
     private static string RenderStats(StatsCommandResponse response) =>
         (response.TrialScope is { } scope ? $"Scope: {scope}\n" : string.Empty) + (response.Text ?? string.Empty);
+
+    private static string RenderRegressionSelection(RegressionSelectionResponse response)
+    {
+        if (!response.Exists) return response.Note + Environment.NewLine;
+        var text = new System.Text.StringBuilder();
+        text.Append(CultureInfo.InvariantCulture,
+            $"Regression Selection: {response.ActiveCount:N0} Active, {response.DormantCount:N0} Dormant; limit {response.Limit:N0}, headroom {response.Headroom:N0}.{Environment.NewLine}");
+        if (response.StateFilter is { } filter)
+            text.Append(CultureInfo.InvariantCulture, $"Showing the {filter} words ({response.Words.Count:N0}).{Environment.NewLine}");
+        foreach (var word in response.Words)
+        {
+            text.Append(CultureInfo.InvariantCulture,
+                $"  {word.Word}  {word.State}  added {word.AddedUtc} by {word.AddedSource} {word.AddedBy}: {word.AddedReason}");
+            if (word.SetAsideUtc is not null)
+                text.Append(CultureInfo.InvariantCulture, $"; set aside {word.SetAsideUtc}: {word.SetAsideReason}");
+            text.Append(Environment.NewLine);
+        }
+        return text.ToString();
+    }
 
     private static string RenderDefaultSelection(DefaultSelectionResponse response) =>
         RenderDefaultOnly(response) + RenderParsimonySelection(response.ParsimonySelection);
@@ -1892,6 +1921,16 @@ public static class CommandTextRenderer
                     _ => "failed",
                 };
                 text.AppendLine($"  {block.Id}  {place}  {block.Status}  {detail}  {block.Milliseconds.ToString("0.#", CultureInfo.InvariantCulture)} ms");
+            }
+        }
+        if (response.Claims is { Count: > 0 } claims)
+        {
+            text.AppendLine();
+            text.AppendLine($"{claims.Count} claim(s):");
+            foreach (var claim in claims)
+            {
+                var place = claim.Section is { Length: > 0 } ? $"{claim.Gdr}, {claim.Section}" : claim.Gdr;
+                text.AppendLine($"  {claim.Id}  {place}  {claim.Status}  {(claim.Status == GdrQueryBlockStatus.Ok ? claim.Message : claim.Code ?? claim.Message)}");
             }
         }
         foreach (var finding in response.Findings)

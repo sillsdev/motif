@@ -66,7 +66,7 @@ The bounded emitter is `OwningCreateCatalogWriter`; environment string lowering 
 
 ## Merging and splitting phonemes
 
-When a language writes one sound two ways, such as a vowel spelled `u` and `o`, the project should hold one phoneme with two spellings, not two phonemes a person has to keep in step. `compose-merge-phoneme` folds the second phoneme into the first and keeps its spelling, and `compose-split-phoneme` takes a spelling back out into a phoneme of its own.
+When a language writes one sound two ways, such as a vowel spelled `u` and `o`, the project should hold one phoneme with two spellings, not two phonemes a person has to keep in step. `compose-merge-phoneme` folds the second phoneme into the first, adds its spellings to the first and repoints its natural classes, rules and affix processes, `compose-retire-phoneme` removes a phoneme nothing uses, and `compose-split-phoneme` takes a spelling back out into a phoneme of its own.
 
 **Merge** takes `{ source, target }`. It lowers to: one `removeRefSegments` per natural class that holds the source, one `grammar/phPhonemeSet/deletePhonemes` on the source that depends on those removals, and one `createCodes` plus `setRepresentation` on the target per source spelling, each depending on the deletion so the two phonemes never own a spelling at once. Two new operation kinds carry the deletions, `grammar/phPhonemeSet/deletePhonemes` and `grammar/phTerminalUnit/deleteCodes`; both are hand-written like `deleteFeatureSpecs`, target the member itself, take an empty payload, and refuse while any other object still refers to the member, so LibLCM's automatic reference cleanup can never rewrite a rule or an environment.
 

@@ -48,7 +48,7 @@ motif query --corpus words.tsv forms where 'form ~ ".*ing$"' --group-by parse.st
 
 ## Ask what a change would lose
 
-`--what-if-retire <id>` reports how many matching words would lose every reading if you retired a morph. It is an estimate. Confirm it with a Trial. `--what-if-draft <draft> --project <fwdata>` does the same for a Draft: exact for retiring an entry, analysis or allomorph and for removing a slot, and candidates (needs parse) for a class merge or other edits. `--baseline-grammar <path>` parses the corpus with a second grammar and compares the two word by word.
+`--what-if-retire <id>` reports how many matching words would lose every reading if you retired a morph. It is an estimate. Confirm it with a Trial. `--what-if-draft <draft> --project <fwdata>` does the same for a Draft: exact for retiring an entry, analysis or allomorph, `may-lose` (never `lost`) for a class reparent, an analysis retarget or a slot removal, and a refusal for any other operation. `--baseline-grammar <path>` parses the corpus with a second grammar and compares the two word by word.
 
 ## Related pages
 

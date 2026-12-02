@@ -6,7 +6,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Jobs;
 
-/// <summary>A declared word (--expect-loss, --expect-gold-doubled) always joins the Trial's measured set (#817).</summary>
+/// <summary>A declared word (--expect-loss, --expect-gold-doubled, --expect-capped) always joins the Trial's measured set (#817).</summary>
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class TrialDeclaredWordsTests : IDisposable
 {

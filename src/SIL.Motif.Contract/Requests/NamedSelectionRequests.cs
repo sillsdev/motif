@@ -15,3 +15,8 @@ public sealed record SetParsimonySelectionRequest(string ProjectPath, string Nam
 
 /// <summary>Records that the person chose to skip first-time project setup.</summary>
 public sealed record SkipSetupRequest(string ProjectPath);
+
+/// <summary>Reads the project's Regression Selection, optionally only its Active or its Dormant words.</summary>
+/// <param name="ProjectPath">The recorded project path.</param>
+/// <param name="State"><c>active</c> or <c>dormant</c> to narrow the word list, or null for both.</param>
+public sealed record ReadRegressionSelectionRequest(string ProjectPath, string? State = null);

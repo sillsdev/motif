@@ -15,7 +15,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
-/// <summary><c>--what-if-draft</c> over a recorded corpus parse: exact kinds, candidates, operations not analysed and the whole corpus.</summary>
+/// <summary><c>--what-if-draft</c> over a recorded corpus parse: exact kinds, placement, refused operations and the whole corpus.</summary>
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class StructuralWhatIfTests(PristineProjectFixture pristine) : IDisposable
 {
@@ -183,41 +183,233 @@ public sealed class StructuralWhatIfTests(PristineProjectFixture pristine) : IDi
     }
 
     [Fact]
-    public void ARemovedSlotLosesTheWordsWhoseEveryReadingUsesAnAnalysisInIt()
+    public void ARemovedSlotMayLoseTheWordsWhoseEveryReadingUsesAnAnalysisInItAndNeverCallsThemLost()
     {
         var report = Run([Step("op1", "grammar/partOfSpeech/deleteAffixSlots", Slot)]).Value!.WhatIfDraft!;
         var row = Assert.Single(report.Operations);
-        Assert.Equal((StructuralPrecision.Exact, StructureMap.Slot), (row.Precision, row.ObjectKind));
-        Assert.Equal(["gamma"], report.Words.Where(word => word.Outcome == StructuralPrecision.Lost).Select(word => word.Word));
-        Assert.Equal(["beta"], report.Words.Where(word => word.Outcome == StructuralPrecision.Reduced).Select(word => word.Word));
+        Assert.Equal((StructuralPrecision.Placement, StructureMap.Slot), (row.Precision, row.ObjectKind));
+        Assert.Equal(0, report.Lost.Types);
+        Assert.Equal(["gamma"], report.Words.Where(word => word.Outcome == StructuralPrecision.MayLose).Select(word => word.Word));
+        Assert.Equal(["beta"], report.Words.Where(word => word.Outcome == StructuralPrecision.CandidateWord).Select(word => word.Word));
     }
 
-    [Fact]
-    public void AClassMergeGivesCandidatesAndNeverAnExactCount()
+    // Placement fixture: two stem classes under one parent.
+    private static readonly string StemA = G(0xa3), StemB = G(0xa4), StemV = G(0xa5), AffP = G(0xa6), AffN = G(0xa7), AffV = G(0xa8), Deriv = G(0xa9), StemN = G(0xaa), AffC = G(0xad);
+    private static readonly string ClassP = G(0x62), ClassQ = G(0x63), ClassC1 = G(0x64), ClassC2 = G(0x65), Noun = G(0x81), Verb = G(0x82), Slot1 = G(0x91), Slot2 = G(0x92), SiblingForm = G(0x9f), CircumfixEntry = G(0xe9);
+
+    private static MorphCatalog PlacementCatalog() => MorphCatalog.From(new (string, string, string)[]
     {
-        var report = Run([Step("op1", "grammar/moInflClass/moveToOwner", Class)]).Value!.WhatIfDraft!;
+        (StemA, Entries[0], MorphKinds.Stem), (StemB, Entries[1], MorphKinds.Stem), (StemV, Entries[2], MorphKinds.Stem),
+        (AffP, Entries[3], MorphKinds.Inflectional), (AffN, G(0xe5), MorphKinds.Inflectional), (AffV, G(0xe6), MorphKinds.Inflectional), (Deriv, G(0xe7), MorphKinds.Derivational),
+        (StemN, G(0xe8), MorphKinds.Stem), (AffC, G(0xec), MorphKinds.Inflectional),
+    });
+
+    private static StructureMap PlacementStructure()
+    {
+        var map = StructureMap.From(
+        [
+            (ClassP, StructureMap.InflectionClass, [], []), (ClassQ, StructureMap.InflectionClass, [], []),
+            (ClassC1, StructureMap.InflectionClass, [], []), (ClassC2, StructureMap.InflectionClass, [], []),
+            (Slot1, StructureMap.Slot, [AffN], []), (Slot2, StructureMap.Slot, [AffV], []),
+        ]);
+        map.SetClassParent(ClassC1, ClassP);
+        map.SetClassParent(ClassC2, ClassP);
+        map.SetStemClass(StemA, ClassC1);
+        map.SetStemClass(StemB, ClassC2);
+        map.AddFormClass(Form(AffP), ClassP);
+        map.DeclarePos(Noun);
+        map.DeclarePos(Verb);
+        foreach (var (msa, pos) in new[] { (StemA, Noun), (StemB, Noun), (StemV, Verb), (AffP, Noun), (AffN, Noun), (AffV, Verb) }) map.SetPos(msa, pos);
+        map.SetPos(StemN, Noun);
+        map.SetPos(AffC, Noun);
+        map.SetDefaultClass(Noun, ClassC1);
+        map.AddFormOwner(Form(AffC), CircumfixEntry);
+        map.AddFormOwner(SiblingForm, CircumfixEntry);
+        map.AddFormClass(SiblingForm, ClassP);
+        map.AddClassRef(Deriv, ClassP);
+        map.AddMsaSlot(AffN, Slot1);
+        map.AddMsaSlot(AffV, Slot2);
+        return map;
+    }
+
+    private static readonly string[] PlacementWords = ["only", "alt", "bee", "plain", "chain", "verb", "dflt", "circ", "dchain", "bare", "sdb"];
+
+    private static string PlacementRecording() => string.Join("\n",
+    [
+        Line("only", [(StemA, "o"), (AffP, "nly")]),
+        Line("alt", [(StemA, "a"), (AffP, "lt")], [(StemA, "a"), (AffN, "lt")]),
+        Line("bee", [(StemB, "b"), (AffP, "ee")]),
+        Line("plain", [(StemA, "pl"), (AffN, "ain")]),
+        Line("chain", [(StemA, "c"), (Deriv, "ha"), (AffN, "in")]),
+        Line("verb", [(StemV, "ve"), (AffV, "rb")]),
+        Line("dflt", [(StemN, "d"), (AffP, "flt")]),
+        Line("circ", [(StemA, "c"), (AffC, "irc")]),
+        Line("dchain", [(StemB, "d"), (Deriv, "c"), (AffP, "hain")]),
+        Line("bare", [(StemA, "bare")]),
+        Line("sdb", [(StemB, "s"), (Deriv, "db")]),
+    ]) + "\n";
+
+    private StructuralWhatIfReport Place(params DraftStep[] steps) => Place(steps, PlacementStructure());
+
+    private StructuralWhatIfReport Place(DraftStep[] steps, StructureMap? structure)
+    {
+        var grammar = Path.Combine(_folder, "grammar.json");
+        File.WriteAllText(grammar, "grammar");
+        var corpus = Path.Combine(_folder, "placement.tsv");
+        File.WriteAllText(corpus, string.Concat(PlacementWords.Select((word, at) => word + "\t" + (100 - at) + "\n")));
+        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(corpus, null, GrammarPath: grammar, WhatIfDraft: "my-draft"),
+            null, default, new Recorded(PlacementRecording()), Path.Combine(_folder, "cache"), catalog: PlacementCatalog(), structural: new StructuralInputs(steps, structure));
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        return outcome.Value!.WhatIfDraft!;
+    }
+
+    private static string[] Words(StructuralWhatIfReport report, string outcome) => [.. report.Words.Where(word => word.Outcome == outcome).Select(word => word.Word).Order(StringComparer.Ordinal)];
+
+    [Fact]
+    public void AClassReparentListsEveryWordWhoseReadingRefersToTheClassItsAncestorsOrItsSubclassesAndNeverCallsThemLost()
+    {
+        var report = Place(Step("op1", "grammar/moInflClass/moveToOwner", ClassC1, ("fromOwner", [ClassP]), ("toOwner", [ClassQ])));
         var row = Assert.Single(report.Operations);
-        Assert.Equal((StructuralPrecision.Candidate, StructureMap.InflectionClass), (row.Precision, row.ObjectKind));
-        Assert.Equal(Fillers + 2, row.Candidates.Types);
-        Assert.Equal(Fillers + 2, report.Candidates.Types);
-        Assert.Equal((0, 0), (report.Lost.Types, report.Reduced.Types));
-        Assert.All(report.Words, word => Assert.Equal(StructuralPrecision.CandidateWord, word.Outcome));
-        Assert.Contains("needs parse", row.Note + report.Note, StringComparison.Ordinal);
+        Assert.Equal((StructuralPrecision.Placement, StructureMap.InflectionClass), (row.Precision, row.ObjectKind));
+        Assert.Equal(0, report.Lost.Types);
+        Assert.Equal(["alt", "bare", "bee", "chain", "circ", "dchain", "dflt", "only", "plain", "sdb"], Words(report, StructuralPrecision.MayLose));
+        Assert.DoesNotContain(report.Words, word => word.Word == "verb");
+        Assert.Contains("may-lose words need a Trial parse", report.Note, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void AnUnknownOperationIsListedAsNotAnalysedAndTheOthersStillAnswer()
+    public void AStemWithNoClassTakesItsCategorysDefaultClassSoMovingThatClassListsItsWords()
+    {
+        var reparent = Place(Step("op1", "grammar/moInflClass/moveToOwner", ClassC1, ("fromOwner", [ClassP]), ("toOwner", [ClassQ])));
+        Assert.Contains("dflt", Words(reparent, StructuralPrecision.MayLose));
+        var retarget = Place(Step("op1", "grammar/moStemMsa/setInflectionClass", StemN, ("ref", [ClassQ])));
+        Assert.Equal(["dflt"], Words(retarget, StructuralPrecision.MayLose));
+        Assert.Equal(0, retarget.Lost.Types);
+    }
+
+    [Fact]
+    public void AClassTheDerivationProducesIsNotAssumedUnaffectedAndACircumfixTakesItsClassesFromAnyPart()
+    {
+        var report = Place(Step("op1", "grammar/moInflClass/moveToOwner", ClassC1, ("fromOwner", [ClassP]), ("toOwner", [ClassQ])));
+        Assert.Contains("dchain", Words(report, StructuralPrecision.MayLose));
+        Assert.Contains("circ", Words(report, StructuralPrecision.MayLose));
+        Assert.Contains("sdb", Words(report, StructuralPrecision.MayLose));
+    }
+
+    [Fact]
+    public void ARetargetedCategoryNeverLosesAWordAndListsBareStemsAndEveryWordOfTheCategories()
+    {
+        var report = Place(Step("op1", "grammar/moInflAffMsa/setPartOfSpeech", AffN, ("ref", [Verb])));
+        var row = Assert.Single(report.Operations);
+        Assert.Equal((StructuralPrecision.Placement, "msa"), (row.Precision, row.ObjectKind));
+        Assert.Equal(0, report.Lost.Types);
+        Assert.Contains("plain", Words(report, StructuralPrecision.MayLose));
+        Assert.Contains("chain", Words(report, StructuralPrecision.MayLose));
+        var bare = Place(Step("op1", "grammar/moStemMsa/setPartOfSpeech", StemA, ("ref", [Verb])));
+        Assert.Contains("bare", Words(bare, StructuralPrecision.MayLose));
+        Assert.Equal(0, bare.Lost.Types);
+    }
+
+    [Fact]
+    public void ARetargetOfAStemAndItsAffixTogetherIsJudgedOnTheWholeDraftAndNeverLost()
+    {
+        var report = Place(
+            Step("op1", "grammar/moStemMsa/setPartOfSpeech", StemA, ("ref", [Verb])),
+            Step("op2", "grammar/moInflAffMsa/setPartOfSpeech", AffN, ("ref", [Verb])));
+        Assert.Equal(0, report.Lost.Types);
+        Assert.Contains("plain", Words(report, StructuralPrecision.MayLose));
+    }
+
+    [Fact]
+    public void RemovingASlotNeverLosesAWordAndMovingAnAffixBetweenSlotsOnlyMayLoseIt()
+    {
+        var sole = Place(Step("op1", "grammar/moInflAffMsa/removeRefSlots", AffN, ("member", [Slot1])));
+        Assert.Equal(0, sole.Lost.Types);
+        Assert.Equal(["chain", "plain"], Words(sole, StructuralPrecision.MayLose));
+        var move = Place(Step("op1", "grammar/moInflAffMsa/removeRefSlots", AffN, ("member", [Slot1])), Step("op2", "grammar/moInflAffMsa/addRefSlots", AffN, ("member", [Slot2])));
+        Assert.Equal(0, move.Lost.Types);
+        Assert.Equal(["chain", "plain"], Words(move, StructuralPrecision.MayLose));
+    }
+
+    [Fact]
+    public void AReparentIsRefusedWhenAPhonologicalRuleNamesAMovedClassAndTheRefusalNamesTheRule()
+    {
+        var structure = PlacementStructure();
+        var rule = G(0x777);
+        structure.AddRuleFeat(ClassC1, rule);
+        var report = Place([Step("op1", "grammar/moInflClass/moveToOwner", ClassC1, ("fromOwner", [ClassP]), ("toOwner", [ClassQ]))], structure);
+        var row = Assert.Single(report.Operations);
+        Assert.Equal((StructuralPrecision.Refused, RefusalCodes.QueryDraftOperationNeedsTrial), (row.Precision, row.Refusal));
+        Assert.Contains(rule, row.Note, StringComparison.Ordinal);
+        Assert.Empty(report.Words);
+    }
+
+    [Fact]
+    public void ARuleRequiringAnAncestorOfTheMovedClassRefusesTheReparentEvenForABareStem()
+    {
+        var structure = PlacementStructure();
+        structure.AddRuleFeat(ClassP, G(0x778));
+        var report = Place([Step("op1", "grammar/moInflClass/moveToOwner", ClassC1, ("fromOwner", [ClassP]), ("toOwner", [ClassQ]))], structure);
+        Assert.Equal((StructuralPrecision.Refused, RefusalCodes.QueryDraftOperationNeedsTrial), (report.Operations[0].Precision, report.Operations[0].Refusal));
+    }
+
+    [Fact]
+    public void DefaultClassAndRuleFeatureEditsAreRefused()
+    {
+        var report = Place(
+            Step("op1", "grammar/partOfSpeech/setDefaultInflectionClass", Noun, ("ref", [ClassQ])),
+            Step("op2", "grammar/phSegRuleRHS/addRefReqRuleFeats", G(0x779), ("member", [G(0x778)])),
+            Step("op3", "grammar/phPhonRuleFeat/setItem", G(0x778), ("ref", [ClassQ])));
+        Assert.All(report.Operations, row => Assert.Equal((StructuralPrecision.Refused, RefusalCodes.QueryDraftOperationNeedsTrial), (row.Precision, row.Refusal)));
+        Assert.Equal(3, report.Refused);
+    }
+
+    [Fact]
+    public void AReparentUnderItsOwnSubclassIsRefusedNotLooped()
+    {
+        var report = Place(Step("op1", "grammar/moInflClass/moveToOwner", ClassP, ("fromOwner", [Noun]), ("toOwner", [ClassC1])));
+        Assert.Equal(StructuralPrecision.Refused, Assert.Single(report.Operations).Precision);
+    }
+
+    [Fact]
+    public void ADerivationalRetargetIsRefusedInItsRowWithTheRegisteredCodeAndTheOtherOperationsStillAnswer()
+    {
+        var report = Place(
+            Step("op1", "grammar/moDerivAffMsa/setToPartOfSpeech", Deriv, ("ref", [Verb])),
+            Step("op2", "grammar/moInflAffMsa/setPartOfSpeech", AffN, ("ref", [Verb])));
+        var refused = report.Operations[0];
+        Assert.Equal(StructuralPrecision.Refused, refused.Precision);
+        Assert.Equal(RefusalCodes.QueryDraftOperationNeedsTrial, refused.Refusal);
+        Assert.Contains("grammar/moDerivAffMsa/setToPartOfSpeech", refused.Note, StringComparison.Ordinal);
+        Assert.Contains("run a Trial", refused.Note, StringComparison.Ordinal);
+        Assert.Equal(1, report.Refused);
+        Assert.Equal(0, report.Lost.Types);
+        Assert.Contains("plain", Words(report, StructuralPrecision.MayLose));
+    }
+
+    [Fact]
+    public void APlacementOperationIsRefusedWhenTheProjectStructureCannotBeRead()
+    {
+        var report = Place([Step("op1", "grammar/moInflClass/moveToOwner", ClassC1, ("toOwner", [ClassQ]))], null);
+        var row = Assert.Single(report.Operations);
+        Assert.Equal((StructuralPrecision.Refused, RefusalCodes.QueryDraftOperationNeedsTrial), (row.Precision, row.Refusal));
+        Assert.Empty(report.Words);
+    }
+
+    [Fact]
+    public void AnOperationTheCorpusParseDoesNotCostIsRefusedInItsRowAndTheOthersStillAnswer()
     {
         var report = Run(
         [
             Step("op1", "grammar/phPhonData/createPhonRules", G(0x999)),
-            Step("op2", "grammar/partOfSpeech/deleteAffixSlots", Slot),
-        ]).Value!.WhatIfDraft!;
+            Step("op2", "lexical/lexEntry/removeAlternateForm", Entries[2], ("form", [Form(Sm)])),
+        ], limit: 500).Value!.WhatIfDraft!;
         Assert.Equal(2, report.Operations.Count);
-        Assert.Equal(StructuralPrecision.NotAnalysed, report.Operations[0].Precision);
+        Assert.Equal((StructuralPrecision.Refused, RefusalCodes.QueryDraftOperationNeedsTrial), (report.Operations[0].Precision, report.Operations[0].Refusal));
         Assert.Equal("op1", report.Operations[0].OperationId);
-        Assert.Equal(1, report.NotAnalysed);
-        Assert.Equal(1, report.Lost.Types);
+        Assert.Contains("grammar/phPhonData/createPhonRules", report.Operations[0].Note, StringComparison.Ordinal);
+        Assert.Equal(1, report.Refused);
+        Assert.Equal(Fillers + 1, report.Lost.Types);
     }
 
     [Fact]
@@ -238,12 +430,16 @@ public sealed class StructuralWhatIfTests(PristineProjectFixture pristine) : IDi
         Assert.True(Run([Step("op1", "lexical/lexEntry/removeAlternateForm", Entries[2], ("form", [Form(Sm)]))], outPath: path, force: true).Succeeded);
     }
 
-    [Fact]
-    public void ACompoundRuleEditReportsTheWordsWithTwoStemsAsCandidates()
+    [Theory]
+    [InlineData("grammar/moEndoCompound/setHeadLast")]
+    [InlineData("lexical/lexEntry/clearOptional")]
+    [InlineData("grammar/partOfSpeech/deleteInflectionClasses")]
+    [InlineData("grammar/moInflAffMsa/addRefSlots")]
+    public void EveryUncostedOperationKindIsRefusedByDefault(string kind)
     {
-        var report = Run([Step("op1", "grammar/moEndoCompound/setHeadLast", G(0x888))]).Value!.WhatIfDraft!;
-        Assert.Equal((StructuralPrecision.Candidate, "compound"), (report.Operations[0].Precision, report.Operations[0].ObjectKind));
-        Assert.Equal(["tuku"], report.Words.Select(word => word.Word));
+        var report = Run([Step("op1", kind, G(0x888))]).Value!.WhatIfDraft!;
+        Assert.Equal((StructuralPrecision.Refused, RefusalCodes.QueryDraftOperationNeedsTrial), (report.Operations[0].Precision, report.Operations[0].Refusal));
+        Assert.Empty(report.Words);
     }
 
     [Fact]
@@ -258,7 +454,11 @@ public sealed class StructuralWhatIfTests(PristineProjectFixture pristine) : IDi
             <rt class="MoInflClass" guid="{parentClass}" ownerguid="{G(0x1)}" />
             <rt class="MoInflClass" guid="{Class}" ownerguid="{parentClass}" />
             <rt class="MoInflAffMsa" guid="{Sm}"><Slots><objsur guid="{Slot}" t="r" /></Slots></rt>
-            <rt class="MoStemMsa" guid="{Root}"><InflectionClass><objsur guid="{Class}" t="r" /></InflectionClass></rt>
+            <rt class="PartOfSpeech" guid="{Noun}" ownerguid="{G(0x2)}"><DefaultInflectionClass><objsur guid="{Class}" t="r" /></DefaultInflectionClass></rt>
+            <rt class="PhPhonRuleFeat" guid="{G(0x778)}" ownerguid="{G(0x1)}"><Item><objsur guid="{Class}" t="r" /></Item></rt>
+            <rt class="PhSegRuleRHS" guid="{G(0x779)}" ownerguid="{G(0x777)}"><ReqRuleFeats><objsur guid="{G(0x778)}" t="r" /></ReqRuleFeats></rt>
+            <rt class="PartOfSpeech" guid="{Verb}" ownerguid="{Noun}" />
+            <rt class="MoStemMsa" guid="{Root}"><PartOfSpeech><objsur guid="{Verb}" t="r" /></PartOfSpeech><InflectionClass><objsur guid="{Class}" t="r" /></InflectionClass></rt>
             <rt class="MoAffixAllomorph" guid="{Form(Sm)}"><InflectionClasses><objsur guid="{Class}" t="r" /></InflectionClasses></rt>
             </languageproject>
             """);
@@ -270,6 +470,13 @@ public sealed class StructuralWhatIfTests(PristineProjectFixture pristine) : IDi
         Assert.Equal([Root], map.MsasOf(Class));
         Assert.Equal([Root], map.MsasOf(parentClass));
         Assert.Equal([Form(Sm)], map.FormsOf(parentClass));
+        Assert.Equal((Class, Verb, 1), (map.StemClassOf(Root), map.PosOf(Root), map.SlotCountOf(Sm)));
+        Assert.Equal([Verb, Noun], map.PosChain(Verb));
+        Assert.Equal([Class, parentClass], map.ClassChain(Class));
+        Assert.Equal([Class], map.ClassChain(Class, new Dictionary<string, string?> { [Class] = null }));
+        Assert.Equal((Class, G(0x777)), (map.DefaultClassOf(Verb), Assert.Single(map.RulesNaming(Class))));
+        Assert.Empty(map.RulesNaming(G(0x778)));
+        Assert.Equal([Class], map.ClassesListedBy(Form(Sm)));
     }
 
     [Fact]
