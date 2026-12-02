@@ -43,7 +43,7 @@ function Get-MotifFailedTests {
 # is never retried: rerunning the failed tests would hide it.
 function Test-MotifNonTestFailure {
     [CmdletBinding()]
-    param([Parameter(Mandatory)][AllowEmptyCollection()][string[]] $LogLine)
+    param([Parameter(Mandatory)][AllowEmptyCollection()][AllowEmptyString()][string[]] $LogLine)
     foreach ($line in $LogLine) {
         if ($line -match 'FAILED with exit code|reported zero test results|^\s*stopped:') { return $true }
         if ($line -match 'did not finish cleanly, so tests may not have run: (.*)$') {
