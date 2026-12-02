@@ -76,7 +76,7 @@ public static class ProposalRegressionCommands
             var carried = repository.Edit(id, normalized.Select(item => (item.Action, (IReadOnlyList<string>)item.Words)).ToArray(),
                 reason, by, utc, dropped);
             if (carried.Count > 0)
-                return CommandOutcome<ProposalRegressionResponse>.Refused(new Refusal(RefusalCodes.SelectionInvalid, FailureReason.Refused,
+                return CommandOutcome<ProposalRegressionResponse>.Refused(new Refusal(RefusalCodes.SelectionRegressionWordState, FailureReason.Refused,
                     $"Nothing was changed for {string.Join(", ", carried.Select(word => "'" + word + "'"))}: Apply has already carried the word out or the word is not on the Proposal.",
                     new Dictionary<string, string>(StringComparer.Ordinal) { ["words"] = string.Join(' ', carried) }));
             return CommandOutcome<ProposalRegressionResponse>.Success(new ProposalRegressionResponse(id,
