@@ -334,6 +334,14 @@
     "why": "This compound rule already exists in the project or earlier in this Draft. To turn an existing one off or on, use compose-edit-compound-rule.",
     "source": "Hand-written from the Motif MCP refusal advice."
   },
+  "compound-rule.invalid-exception-feature": {
+    "why": "A member's exception features must come from the project's Exception Features list. Find the ids with the grammar reading commands, or stage the feature first with compose-author-exception-feature in this Draft.",
+    "source": "Hand-written from the Motif MCP refusal advice."
+  },
+  "compound-rule.invalid-inflection-class": {
+    "why": "The compound's inflection class must be one of the category the compound has: the result category when you name one, otherwise the head member's category, or an ancestor of it. Find the class ids with the grammar reading commands.",
+    "source": "Hand-written from the Motif MCP refusal advice."
+  },
   "compound-rule.no-morphology-data": {
     "why": "The project has no morphology data to hold a compound rule. Open it once in FieldWorks, then compose again.",
     "source": "Hand-written from the Motif MCP refusal advice."

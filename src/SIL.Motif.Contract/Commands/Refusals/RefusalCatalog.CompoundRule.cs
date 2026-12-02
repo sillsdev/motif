@@ -9,5 +9,7 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.CompoundRuleInvalidCategory, FailureReason.Refused),
         Spec(RefusalCodes.CompoundRuleDuplicate, FailureReason.Refused),
         Spec(RefusalCodes.CompoundRuleNoMorphologyData, FailureReason.Refused),
+        Spec(RefusalCodes.CompoundRuleInvalidExceptionFeature, FailureReason.Refused),
+        Spec(RefusalCodes.CompoundRuleInvalidInflectionClass, FailureReason.Refused),
     ];
 }

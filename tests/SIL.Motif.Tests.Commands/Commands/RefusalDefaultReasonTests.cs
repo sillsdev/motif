@@ -157,6 +157,8 @@ public sealed class RefusalDefaultReasonTests
         ["adhoc-prohibition.no-morphology-data"] = "reason not determinable statically: the ad hoc prohibition checks carry Refused for each code",
         ["compound-rule.invalid-category"] = "reason not determinable statically: CompoundRuleRefusal carries Refused for each code",
         ["compound-rule.duplicate"] = "reason not determinable statically: CompoundRuleRefusal carries Refused for each code",
+        ["compound-rule.invalid-exception-feature"] = "reason not determinable statically: CompoundRuleRefusal carries Refused for each code",
+        ["compound-rule.invalid-inflection-class"] = "reason not determinable statically: CompoundRuleRefusal carries Refused for each code",
         ["affix-max-apps.invalid-count"] = "reason not determinable statically: AffixMaxAppsRefusal carries Refused for each code",
         ["affix-max-apps.not-affix-msa"] = "reason not determinable statically: AffixMaxAppsRefusal carries Refused for each code",
         ["affix-max-apps.stale"] = "reason not determinable statically: AffixMaxAppsRefusal carries Refused for each code",

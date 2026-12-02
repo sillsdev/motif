@@ -7,8 +7,13 @@ using SIL.Motif.Runner.Operations;
 
 namespace SIL.Motif.Runner.Composers;
 
-/// <summary>Names a compound rule to create: its kind, optional name, member categories, head and result category.</summary>
-public sealed record AuthorCompoundRuleIntent(string Kind, string? Name, CanonicalId Left, CanonicalId Right, bool HeadLast, CanonicalId? Result);
+/// <summary>
+/// Names a compound rule to create: its kind, optional name, member categories, head and result category, the
+/// exception features a stem needs one of to stand as each member, and the inflection class the compound takes.
+/// </summary>
+public sealed record AuthorCompoundRuleIntent(string Kind, string? Name, CanonicalId Left, CanonicalId Right, bool HeadLast,
+    CanonicalId? Result, IReadOnlyList<CanonicalId>? LeftExceptionFeatures = null,
+    IReadOnlyList<CanonicalId>? RightExceptionFeatures = null, CanonicalId? ResultInflectionClass = null);
 
 /// <summary>Reads a closed author-compound-rule intent; an endocentric rule is right-headed unless head says left.</summary>
 public static class AuthorCompoundRuleIntentParser
@@ -17,7 +22,8 @@ public static class AuthorCompoundRuleIntentParser
 
     public static AuthorCompoundRuleIntent Parse(JsonElement input)
     {
-        SoundSystemIntentParsing.Object(input, "AuthorCompoundRule", "kind", "name", "left", "right", "head", "result");
+        SoundSystemIntentParsing.Object(input, "AuthorCompoundRule", "kind", "name", "left", "right", "head", "result",
+            "leftExceptionFeatures", "rightExceptionFeatures", "resultInflectionClass");
         var kind = SoundSystemIntentParsing.Text(input, "kind");
         if (kind is not (CompoundRulePayload.Endocentric or CompoundRulePayload.Exocentric))
             throw new ContractParseException("'AuthorCompoundRule': kind must be endocentric or exocentric.");
@@ -31,7 +37,17 @@ public static class AuthorCompoundRuleIntentParser
             throw new ContractParseException("'AuthorCompoundRule': an exocentric rule needs a result category, since neither member heads it.");
         var name = input.TryGetProperty("name", out _) ? SoundSystemIntentParsing.Text(input, "name") : null;
         return new(kind, name, SoundSystemIntentParsing.Id(input, "left"), SoundSystemIntentParsing.Id(input, "right"),
-            head != "left", result);
+            head != "left", result, FeatureIds(input, "leftExceptionFeatures"), FeatureIds(input, "rightExceptionFeatures"),
+            input.TryGetProperty("resultInflectionClass", out _) ? SoundSystemIntentParsing.Id(input, "resultInflectionClass") : null);
+    }
+
+    private static CanonicalId[]? FeatureIds(JsonElement input, string name)
+    {
+        if (!input.TryGetProperty(name, out _)) return null;
+        var ids = SoundSystemIntentParsing.Ids(input, name, ordered: false);
+        return ids.Length == 0
+            ? throw new ContractParseException($"'AuthorCompoundRule': '{name}' must name at least one exception feature when present.")
+            : ids;
     }
 }
 
@@ -40,7 +56,8 @@ public static class AuthorCompoundRuleComposer
 {
     public static IReadOnlyList<OperationEnvelope> Build(LcmCache cache, AuthorCompoundRuleIntent intent, Func<CanonicalId>? mintId = null)
     {
-        var payload = new CompoundRulePayload(intent.Kind, intent.Name, intent.Left, intent.Right, intent.HeadLast, intent.Result);
+        var payload = new CompoundRulePayload(intent.Kind, intent.Name, intent.Left, intent.Right, intent.HeadLast, intent.Result,
+            intent.LeftExceptionFeatures, intent.RightExceptionFeatures, intent.ResultInflectionClass);
         var categories = CompoundRule.Check(cache, payload);
         var morphData = cache.LangProject.MorphologicalDataOA;
         var mint = mintId ?? (() => CanonicalId.Mint());
@@ -51,6 +68,9 @@ public static class AuthorCompoundRuleComposer
         if (intent.Name is not null) after["name"] = intent.Name;
         if (intent.Kind == CompoundRulePayload.Endocentric) after["headLast"] = intent.HeadLast;
         if (intent.Result is { } result) after["result"] = result.Value;
+        if (intent.LeftExceptionFeatures is { } left) after["leftExceptionFeatures"] = left.Select(id => id.Value).ToArray();
+        if (intent.RightExceptionFeatures is { } right) after["rightExceptionFeatures"] = right.Select(id => id.Value).ToArray();
+        if (intent.ResultInflectionClass is { } resultClass) after["resultInflectionClass"] = resultClass.Value;
         return [new(mint(), CompoundRuleCreateOperationKinds.Create, target: CanonicalId.FromGuid(morphData.Guid), entityId: mint(),
             after: JsonSerializer.SerializeToElement(after),
             rationale: "Compound rule: " + CompoundRule.Describe(payload, categories) + ".")];

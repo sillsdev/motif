@@ -18,7 +18,10 @@ internal sealed class AuthorCompoundRuleDefinition : ComposerDefinition<AuthorCo
         Field.Id("left", IdRole.Reference, required: true),
         Field.Id("right", IdRole.Reference, required: true),
         Field.Choice("head", AuthorCompoundRuleIntentParser.Heads),
-        Field.Id("result", IdRole.Reference));
+        Field.Id("result", IdRole.Reference),
+        Field.Ids("leftExceptionFeatures", IdRole.Reference),
+        Field.Ids("rightExceptionFeatures", IdRole.Reference),
+        Field.Id("resultInflectionClass", IdRole.Reference));
     public override ComposerExposure Exposure { get; } =
         new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_author_compound_rule");
     public override AuthorCompoundRuleIntent Parse(JsonElement authored) => AuthorCompoundRuleIntentParser.Parse(authored);

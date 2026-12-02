@@ -4636,6 +4636,24 @@
                     "result": {
                       "type": "string",
                       "description": "Id of the category the compound has. Required for an exocentric rule; for an endocentric rule it optionally overrides the head\u0027s category."
+                    },
+                    "leftExceptionFeatures": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Ids of exception features from the project\u0027s Exception Features list. A stem stands as the left member only when it carries at least one of them; leave out for no restriction."
+                    },
+                    "rightExceptionFeatures": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Ids of exception features from the project\u0027s Exception Features list. A stem stands as the right member only when it carries at least one of them; leave out for no restriction."
+                    },
+                    "resultInflectionClass": {
+                      "type": "string",
+                      "description": "Id of the inflection class the compound takes, so only affixes of that class attach to it. It must belong to the category the compound has (the result category, else the head member\u0027s) or an ancestor of it. Allowed on both kinds."
                     }
                   },
                   "additionalProperties": false,

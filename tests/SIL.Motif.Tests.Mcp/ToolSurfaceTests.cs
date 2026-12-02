@@ -54,7 +54,7 @@ public sealed class ToolSurfaceTests
     [InlineData("motif_change_affix_kind", new[] { "draft", "msa", "kind", "to_category", "slots", "project" })]
     [InlineData("motif_edit_clitic_attachment", new[] { "draft", "target", "expected_categories", "categories", "project" })]
     [InlineData("motif_link_variant", new[] { "draft", "target", "component", "variant_type", "project" })]
-    [InlineData("motif_author_compound_rule", new[] { "draft", "kind", "name", "left", "right", "head", "result", "project" })]
+    [InlineData("motif_author_compound_rule", new[] { "draft", "kind", "name", "left", "right", "head", "result", "left_exception_features", "right_exception_features", "result_inflection_class", "project" })]
     [InlineData("motif_author_adhoc_prohibition", new[] { "draft", "kind", "first", "rest", "rest_any_of", "adjacency", "project" })]
     [InlineData("motif_edit_adhoc_prohibition_references", new[] { "draft", "target", "expected", "references", "project" })]
     [InlineData("motif_delete_adhoc_prohibition", new[] { "draft", "target", "expected", "project" })]

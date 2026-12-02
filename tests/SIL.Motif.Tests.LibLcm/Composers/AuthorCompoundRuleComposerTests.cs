@@ -163,6 +163,124 @@ public sealed class AuthorCompoundRuleComposerTests : IDisposable
         Assert.Throws<ContractParseException>(() => Parse(new { kind = "endocentric", left }));
     }
 
+    [Fact]
+    public void MemberExceptionFeaturesAndAResultClassAreWrittenOnTheEndocentricRuleAndSaidInTheDryRun()
+    {
+        SeedStem("aaa", _noun);
+        var (first, second) = NewFeatures("Compoundable", "Other");
+        var nounClass = NewClass(_noun, "Class A");
+        var proposal = Proposal(AuthorCompoundRuleComposer.Build(_cache, new(CompoundRulePayload.Endocentric, null, Id(_noun), Id(_noun),
+            true, null, [Id(first)], [Id(second)], Id(nounClass))));
+        var dry = ScratchDryRun.Of(_cache, proposal);
+        var preview = Assert.Single(dry.ExpectedEffects).Preview!.Value;
+        Assert.Equal("endocentric: Noun + Noun makes a Noun (the head's category); the right member is the head; a left stem " +
+            "needs one of the exception features 'Compoundable'; a right stem needs one of the exception features 'Other'; " +
+            "the compound takes inflection class 'Class A'", preview.GetProperty("compounds").GetString());
+        ProposalApplier.Apply(_cache, proposal, dry.Anchor, "tester");
+        var rule = Assert.IsAssignableFrom<IMoEndoCompound>(Assert.Single(_cache.LangProject.MorphologicalDataOA.CompoundRulesOS));
+        Assert.Equal(first.Guid, Assert.Single(rule.LeftMsaOA.ProdRestrictRC).Guid);
+        Assert.Equal(second.Guid, Assert.Single(rule.RightMsaOA.ProdRestrictRC).Guid);
+        Assert.Equal(nounClass.Guid, rule.OverridingMsaOA.InflectionClassRA.Guid);
+    }
+
+    [Fact]
+    public void AResultClassOnAnExocentricRuleIsWrittenOnItsResultAnalysis()
+    {
+        SeedStem("aaa", _verb);
+        var verbClass = NewClass(_verb, "Class V");
+        Apply(AuthorCompoundRuleComposer.Build(_cache, new(CompoundRulePayload.Exocentric, null, Id(_noun), Id(_noun),
+            true, Id(_verb), null, null, Id(verbClass))));
+        var rule = Assert.IsAssignableFrom<IMoExoCompound>(Assert.Single(_cache.LangProject.MorphologicalDataOA.CompoundRulesOS));
+        Assert.Equal(verbClass.Guid, rule.ToMsaOA.InflectionClassRA.Guid);
+        Assert.Empty(rule.LeftMsaOA.ProdRestrictRC);
+    }
+
+    [Fact]
+    public void AnUnknownFeatureAndAnUnknownOrForeignClassAreRefusedWithTheirCodes()
+    {
+        var (feature, _) = NewFeatures("Compoundable", "Other");
+        var nounClass = NewClass(_noun, "Class A");
+        var verbClass = NewClass(_verb, "Class V");
+        AuthorCompoundRuleIntent Intent(IReadOnlyList<CanonicalId>? left = null, CanonicalId? resultClass = null) =>
+            new(CompoundRulePayload.Endocentric, null, Id(_noun), Id(_noun), true, null, left, null, resultClass);
+        Assert.Equal(RefusalCodes.CompoundRuleInvalidExceptionFeature,
+            Code(() => AuthorCompoundRuleComposer.Build(_cache, Intent(left: [CanonicalId.Mint()]))));
+        Assert.Equal(RefusalCodes.CompoundRuleInvalidExceptionFeature,
+            Code(() => AuthorCompoundRuleComposer.Build(_cache, Intent(left: [Id(_noun)]))));
+        Assert.Equal(RefusalCodes.CompoundRuleInvalidInflectionClass,
+            Code(() => AuthorCompoundRuleComposer.Build(_cache, Intent(resultClass: CanonicalId.Mint()))));
+        Assert.Equal(RefusalCodes.CompoundRuleInvalidInflectionClass,
+            Code(() => AuthorCompoundRuleComposer.Build(_cache, Intent(resultClass: Id(feature)))));
+        Assert.Equal(RefusalCodes.CompoundRuleInvalidInflectionClass,
+            Code(() => AuthorCompoundRuleComposer.Build(_cache, Intent(resultClass: Id(verbClass)))));
+        Assert.NotEmpty(AuthorCompoundRuleComposer.Build(_cache, Intent([Id(feature)], Id(nounClass))));
+    }
+
+    [Fact]
+    public void ARuleWithDifferentMemberFeaturesOrClassIsNotADuplicate()
+    {
+        var (feature, _) = NewFeatures("Compoundable", "Other");
+        var nounClass = NewClass(_noun, "Class A");
+        Apply(AuthorCompoundRuleComposer.Build(_cache, new(CompoundRulePayload.Endocentric, null, Id(_noun), Id(_noun), true, null,
+            [Id(feature)], null, null)));
+        Assert.Equal(RefusalCodes.CompoundRuleDuplicate, Code(() => AuthorCompoundRuleComposer.Build(_cache,
+            new(CompoundRulePayload.Endocentric, "again", Id(_noun), Id(_noun), true, null, [Id(feature)], null, null))));
+        Assert.NotEmpty(AuthorCompoundRuleComposer.Build(_cache, new(CompoundRulePayload.Endocentric, null, Id(_noun), Id(_noun),
+            true, null, null, null, null)));
+        Assert.NotEmpty(AuthorCompoundRuleComposer.Build(_cache, new(CompoundRulePayload.Endocentric, null, Id(_noun), Id(_noun),
+            true, null, [Id(feature)], null, Id(nounClass))));
+    }
+
+    [Fact]
+    public void TheParserReadsMemberFeaturesAndAResultClassAndRefusesAnEmptyOrRepeatingList()
+    {
+        string Json(object value) => JsonSerializer.Serialize(value);
+        AuthorCompoundRuleIntent Parse(object value) =>
+            AuthorCompoundRuleIntentParser.Parse(JsonDocument.Parse(Json(value)).RootElement);
+        var left = Id(_noun).Value;
+        var feature = CanonicalId.Mint().Value;
+        var cls = CanonicalId.Mint().Value;
+        var parsed = Parse(new { kind = "endocentric", left, right = left, leftExceptionFeatures = new[] { feature },
+            rightExceptionFeatures = new[] { feature }, resultInflectionClass = cls });
+        Assert.Equal(feature, Assert.Single(parsed.LeftExceptionFeatures!).Value);
+        Assert.Equal(feature, Assert.Single(parsed.RightExceptionFeatures!).Value);
+        Assert.Equal(cls, parsed.ResultInflectionClass!.Value.Value);
+        Assert.Null(Parse(new { kind = "endocentric", left, right = left }).LeftExceptionFeatures);
+        Assert.Throws<ContractParseException>(() => Parse(new { kind = "endocentric", left, right = left, leftExceptionFeatures = Array.Empty<string>() }));
+        Assert.Throws<ContractParseException>(() => Parse(new { kind = "endocentric", left, right = left, leftExceptionFeatures = new[] { feature, feature } }));
+        Assert.Throws<ContractParseException>(() => Parse(new { kind = "endocentric", left, right = left, leftExceptionFeatures = new[] { "nope" } }));
+    }
+
+    private (ICmPossibility First, ICmPossibility Second) NewFeatures(string first, string second)
+    {
+        var made = new List<ICmPossibility>();
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            var morphology = _cache.LangProject.MorphologicalDataOA;
+            morphology.ProdRestrictOA ??= _cache.ServiceLocator.GetInstance<ICmPossibilityListFactory>().Create();
+            foreach (var name in new[] { first, second })
+            {
+                var feature = _cache.ServiceLocator.GetInstance<ICmPossibilityFactory>().Create();
+                morphology.ProdRestrictOA.PossibilitiesOS.Add(feature);
+                feature.Name.set_String(_cache.DefaultAnalWs, name);
+                made.Add(feature);
+            }
+        });
+        return (made[0], made[1]);
+    }
+
+    private IMoInflClass NewClass(IPartOfSpeech category, string name)
+    {
+        IMoInflClass inflectionClass = null!;
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            inflectionClass = _cache.ServiceLocator.GetInstance<IMoInflClassFactory>().Create();
+            category.InflectionClassesOC.Add(inflectionClass);
+            inflectionClass.Name.set_String(_cache.DefaultAnalWs, name);
+        });
+        return inflectionClass;
+    }
+
     private IReadOnlyList<string> Warnings(IReadOnlyList<OperationEnvelope> operations)
     {
         var preview = Assert.Single(ScratchDryRun.Of(_cache, Proposal(operations)).ExpectedEffects).Preview!.Value;
