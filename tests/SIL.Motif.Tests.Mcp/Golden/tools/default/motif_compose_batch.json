@@ -7557,22 +7557,42 @@
                   "properties": {
                     "target": {
                       "type": "string",
-                      "description": "Id of the compound rule to turn off or on."
+                      "description": "Id of the compound rule to edit."
                     },
                     "expectedDisabled": {
                       "type": "boolean",
-                      "description": "Whether the rule is turned off now: true when it is, false when it is on."
+                      "description": "Whether the rule is turned off now: true when it is, false when it is on. Goes with disabled."
                     },
                     "disabled": {
                       "type": "boolean",
-                      "description": "Whether the rule should be turned off: true to turn it off, false to turn it on."
+                      "description": "Whether the rule should be turned off: true to turn it off, false to turn it on. Goes with expectedDisabled."
+                    },
+                    "leftExceptionFeatures": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "The exact exception feature ids of the left member; a stem stands there only when it carries at least one. An empty list removes the restriction."
+                    },
+                    "rightExceptionFeatures": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "The exact exception feature ids of the right member; a stem stands there only when it carries at least one. An empty list removes the restriction."
+                    },
+                    "resultInflectionClass": {
+                      "type": "string",
+                      "description": "Id of the inflection class the compound takes; it must belong to the category the compound has or an ancestor."
+                    },
+                    "clearResultInflectionClass": {
+                      "type": "boolean",
+                      "description": "true to remove the compound\u0027s inflection class; not with resultInflectionClass."
                     }
                   },
                   "additionalProperties": false,
                   "required": [
-                    "target",
-                    "expectedDisabled",
-                    "disabled"
+                    "target"
                   ]
                 },
                 "citation": {

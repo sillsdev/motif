@@ -70,6 +70,33 @@ public sealed class AuthorCompoundRuleParserTests(PristineProjectFixture pristin
         Assert.Equal(WordOutcome.Analysed, outcomes[plain]);
     }
 
+    [RealParserFact]
+    public async Task EditingARuleToAddARestrictionStopsTheUntaggedStemCompounding()
+    {
+        var noun = Noun();
+        var feature = SeedFeatureAndStems(out var tagged, out var plain);
+        SoundSystemComposerTests.Execute(_cache, AuthorCompoundRuleComposer.Build(_cache,
+            new(CompoundRulePayload.Endocentric, null, noun, noun, true, null)));
+        new FwDataProjectLoader().Save(_cache);
+        using var invoker = new PanGlossInvoker();
+        var before = await ParseAsync(invoker, tagged + plain, plain + tagged);
+        Assert.Equal(WordOutcome.Analysed, before[tagged + plain]);
+        Assert.Equal(WordOutcome.Analysed, before[plain + tagged]);
+
+        var rule = _cache.LangProject.MorphologicalDataOA.CompoundRulesOS.Single();
+        SoundSystemComposerTests.Execute(_cache, EditCompoundRuleComposer.Build(_cache,
+            new EditCompoundRuleIntent(CanonicalId.FromGuid(rule.Guid), null, null, [feature])));
+        new FwDataProjectLoader().Save(_cache);
+        var after = await ParseAsync(invoker, tagged + plain, plain + tagged);
+        Assert.Equal(WordOutcome.Analysed, after[tagged + plain]);
+        Assert.Equal(WordOutcome.NoAnalysis, after[plain + tagged]);
+
+        SoundSystemComposerTests.Execute(_cache, EditCompoundRuleComposer.Build(_cache,
+            new EditCompoundRuleIntent(CanonicalId.FromGuid(rule.Guid), null, null, [])));
+        new FwDataProjectLoader().Save(_cache);
+        Assert.Equal(WordOutcome.Analysed, (await ParseAsync(invoker, plain + tagged))[plain + tagged]);
+    }
+
     private CanonicalId SeedFeatureAndStems(out string tagged, out string plain)
     {
         tagged = "bago";

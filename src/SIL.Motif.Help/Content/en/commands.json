@@ -1098,16 +1098,21 @@
     "redirect": "Use only if the clitic's Attaches to Categories list is wrong; otherwise leave it. A clitic that attaches to one category is still a clitic, since attachment, not category count, makes it one."
   },
   "compose-edit-compound-rule": {
-    "title": "Turn a compound rule off or on",
-    "description": "Stages one explicit Disabled value for an endocentric or exocentric compound rule in a Draft. FieldWorks compound rules join any two stems, so a rule that builds non-words can be switched off; the expected value guards against stale evidence, and only a person can Apply.",
+    "title": "Edit a compound rule",
+    "description": "Stages changes to an endocentric or exocentric compound rule in a Draft: an explicit Disabled value, the exception features a stem needs one of to stand as each member, and the compound's inflection class. A rule that builds non-words can be switched off or limited to tagged stems; the expected value guards against stale evidence, and only a person can Apply.",
     "source": "Hand-written from the closed intent and composer contract.",
     "fields": {
       "draft": "Draft name.",
-      "target": "Id of the compound rule to turn off or on.",
-      "expectedDisabled": "Whether the rule is turned off now: true when it is, false when it is on.",
-      "disabled": "Whether the rule should be turned off: true to turn it off, false to turn it on."
+      "target": "Id of the compound rule to edit.",
+      "expectedDisabled": "Whether the rule is turned off now: true when it is, false when it is on. Goes with disabled.",
+      "disabled": "Whether the rule should be turned off: true to turn it off, false to turn it on. Goes with expectedDisabled.",
+      "leftExceptionFeatures": "The exact exception feature ids of the left member; a stem stands there only when it carries at least one. An empty list removes the restriction.",
+      "rightExceptionFeatures": "The exact exception feature ids of the right member; a stem stands there only when it carries at least one. An empty list removes the restriction.",
+      "resultInflectionClass": "Id of the inflection class the compound takes; it must belong to the category the compound has or an ancestor.",
+      "clearResultInflectionClass": "true to remove the compound's inflection class; not with resultInflectionClass."
     },
     "goals": [
+      "Limit an existing compound rule's members to tagged stems",
       "Stop compounding from making non-words",
       "Disable a compound rule that accepts any two stems",
       "Switch a compound rule back on"
@@ -1116,7 +1121,7 @@
       "workflow",
       "ask-the-linguist"
     ],
-    "redirect": "Use only if an existing compound rule should be switched off or on; otherwise restrict its members with exception features, or author a narrower rule. Trial known compounds before and after, and ask the linguist (guide workflow)."
+    "redirect": "Use only if an existing compound rule should be switched off or on, or its members or class changed; otherwise author a new rule with compose-author-compound-rule. Trial known compounds before and after, and ask the linguist (guide workflow)."
   },
   "compose-edit-definition": {
     "title": "Edit Definition",
