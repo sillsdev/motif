@@ -26,5 +26,6 @@
   "motif_difference",
   "motif_query",
   "motif_find_composer",
+  "motif_grammar_read",
   "motif_list_requests"
 ]
