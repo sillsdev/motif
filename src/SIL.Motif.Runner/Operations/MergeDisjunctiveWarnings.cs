@@ -18,20 +18,20 @@ internal static class MergeDisjunctiveWarnings
     private const int Examples = 5;
 
     /// <summary>The owning entry of every form of the entries the merges name, read before any merge runs.</summary>
-    internal static Dictionary<Guid, Guid> OwnersBefore(LcmCache cache, IReadOnlyList<OperationEnvelope> operations)
+    internal static Dictionary<Guid, (Guid Entry, string Name)> OwnersBefore(LcmCache cache, IReadOnlyList<OperationEnvelope> operations)
     {
-        var owners = new Dictionary<Guid, Guid>();
+        var owners = new Dictionary<Guid, (Guid Entry, string Name)>();
         var repository = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
         foreach (var guid in MergedEntryGuids(operations))
         {
             if (!repository.TryGetObject(guid, out var found) || found is not ILexEntry entry) continue;
-            foreach (var form in Forms(entry)) owners[form.Guid] = entry.Guid;
+            foreach (var form in Forms(entry)) owners[form.Guid] = (entry.Guid, entry.HeadWord?.Text ?? entry.Guid.ToString("D"));
         }
         return owners;
     }
 
     internal static void Append(LcmCache cache, IReadOnlyList<OperationEnvelope> operations, BaselineParseUse? parse,
-        IReadOnlyDictionary<Guid, Guid> ownersBefore, List<ExpectedEffect> effects)
+        IReadOnlyDictionary<Guid, (Guid Entry, string Name)> ownersBefore, List<ExpectedEffect> effects)
     {
         if (parse is null) return;
         var repository = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
@@ -39,6 +39,8 @@ internal static class MergeDisjunctiveWarnings
             .Select(op => LexEntryMergePayload.Parse(op.After!.Value).Into.ToGuid()).Distinct()
             .Select(guid => repository.TryGetObject(guid, out var found) ? found as ILexEntry : null).OfType<ILexEntry>().ToArray();
         if (survivors.Length == 0) return;
+        if (parse.Skipped > 0)
+            Add(effects, survivors[0], $"The merge check read the Baseline parse of the measured words only, and {parse.Skipped} of them have no stored readings and were not checked.");
         if (parse.Words is null)
         {
             Add(effects, survivors[0], "The merge was not checked for disjunctive allomorphs: " + parse.Unavailable +
@@ -56,17 +58,17 @@ internal static class MergeDisjunctiveWarnings
                 for (var j = i + 1; j < forms.Length; j++)
                     if (Disjunctive(allomorphs, forms[i], forms[j], ownersBefore)) pairs.Add((forms[i], forms[j]));
             if (pairs.Count == 0) continue;
-            var used = StemsUsing(cache, parse, pairs);
+            var used = StemsUsing(cache, parse, pairs, ownersBefore);
             foreach (var pair in pairs)
                 if (used.TryGetValue((pair.A.Guid, pair.B.Guid), out var stems) && stems.Count > 0)
                     Add(effects, entry, Warning(entry, pair.A, pair.B, stems));
         }
     }
 
-    private static bool Disjunctive(List<AllomorphBlockWarnings.Hc> all, IMoForm a, IMoForm b, IReadOnlyDictionary<Guid, Guid> owners)
+    private static bool Disjunctive(List<AllomorphBlockWarnings.Hc> all, IMoForm a, IMoForm b, IReadOnlyDictionary<Guid, (Guid Entry, string Name)> owners)
     {
         // Forms already sharing an entry were disjunctive before the merge.
-        if (!owners.TryGetValue(a.Guid, out var ownerA) || !owners.TryGetValue(b.Guid, out var ownerB) || ownerA == ownerB) return false;
+        if (!owners.TryGetValue(a.Guid, out var ownerA) || !owners.TryGetValue(b.Guid, out var ownerB) || ownerA.Entry == ownerB.Entry) return false;
         if (AllomorphBlockWarnings.Text(a) == AllomorphBlockWarnings.Text(b)) return false;
         for (var i = 0; i < all.Count; i++)
             for (var j = i + 1; j < all.Count; j++)
@@ -77,7 +79,8 @@ internal static class MergeDisjunctiveWarnings
 
     private sealed record Stem(string Name, string[] Words);
 
-    private static Dictionary<(Guid, Guid), List<Stem>> StemsUsing(LcmCache cache, BaselineParseUse parse, List<(IMoForm A, IMoForm B)> pairs)
+    private static Dictionary<(Guid, Guid), List<Stem>> StemsUsing(LcmCache cache, BaselineParseUse parse, List<(IMoForm A, IMoForm B)> pairs,
+        IReadOnlyDictionary<Guid, (Guid Entry, string Name)> ownersBefore)
     {
         var repository = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
         var wanted = pairs.SelectMany(pair => new[] { pair.A.Guid, pair.B.Guid }).ToHashSet();
@@ -90,8 +93,11 @@ internal static class MergeDisjunctiveWarnings
                 if (!ids.Any(wanted.Contains)) continue;
                 foreach (var id in ids)
                 {
-                    if (!repository.TryGetObject(id, out var found) || found is not IMoStemAllomorph { Owner: ILexEntry stem }) continue;
-                    if (!byStem.TryGetValue(stem.Guid, out var entry)) byStem[stem.Guid] = entry = (stem.HeadWord?.Text ?? stem.Guid.ToString("D"), []);
+                    if (!repository.TryGetObject(id, out var found) || found is not IMoStemAllomorph { Owner: ILexEntry owner }) continue;
+                    // A merged stem form belongs to the entry it came from, not to the survivor it joined.
+                    var (stemGuid, stemName) = ownersBefore.TryGetValue(id, out var before)
+                        ? before : (owner.Guid, owner.HeadWord?.Text ?? owner.Guid.ToString("D"));
+                    if (!byStem.TryGetValue(stemGuid, out var entry)) byStem[stemGuid] = entry = (stemName, []);
                     foreach (var used in ids.Where(wanted.Contains))
                     {
                         if (!entry.Forms.TryGetValue(used, out var words)) entry.Forms[used] = words = new(StringComparer.Ordinal);

@@ -29,10 +29,16 @@ internal static class BaselineParseUseReader
     }
 
     /// <summary>The form ids of each reading of each parsed word; a word with no stored morphology is left out.</summary>
-    internal static BaselineParseUse From(IEnumerable<AssessedWord> words) =>
-        BaselineParseUse.Of([.. words.Where(word => word.Morphology is not null).Select(word => new BaselineParsedWord(word.Word,
+    internal static BaselineParseUse From(IEnumerable<AssessedWord> words)
+    {
+        var all = words.ToArray();
+        var usable = all.Where(word => word.Morphology is not null).ToArray();
+        if (usable.Length == 0)
+            return BaselineParseUse.None("None of the Baseline's measured words carries stored readings; run a Parse of the Default Selection again.");
+        return BaselineParseUse.Of([.. usable.Select(word => new BaselineParsedWord(word.Word,
             [.. word.Morphology!.Analyses.Select(analysis => new BaselineParsedReading(
-                [.. analysis.Morphs.Select(morph => Id(morph.Form)).OfType<CanonicalId>()]))]))]);
+                [.. analysis.Morphs.Select(morph => Id(morph.Form)).OfType<CanonicalId>()]))]))], all.Length - usable.Length);
+    }
 
     private static CanonicalId? Id(string? text)
     {

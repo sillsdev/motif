@@ -17,11 +17,15 @@ public sealed record BaselineParsedWord(string Word, IReadOnlyList<BaselineParse
 /// </summary>
 public sealed class BaselineParseUse
 {
-    private BaselineParseUse(IReadOnlyList<BaselineParsedWord>? words, string? unavailable)
+    private BaselineParseUse(IReadOnlyList<BaselineParsedWord>? words, string? unavailable, int skipped)
     {
         Words = words;
         Unavailable = unavailable;
+        Skipped = skipped;
     }
+
+    /// <summary>How many measured words had no stored readings and so could not be checked.</summary>
+    public int Skipped { get; }
 
     /// <summary>The parsed words; null when the Baseline's parse is unavailable.</summary>
     public IReadOnlyList<BaselineParsedWord>? Words { get; }
@@ -30,8 +34,10 @@ public sealed class BaselineParseUse
     public string? Unavailable { get; }
 
     /// <summary>The parse of the Baseline's measured words.</summary>
-    public static BaselineParseUse Of(IReadOnlyList<BaselineParsedWord> words) => new(words, null);
+    /// <param name="words">The words with readings.</param>
+    /// <param name="skipped">Measured words left out for lack of stored readings.</param>
+    public static BaselineParseUse Of(IReadOnlyList<BaselineParsedWord> words, int skipped = 0) => new(words, null, skipped);
 
     /// <summary>No parse to read, and the plain reason.</summary>
-    public static BaselineParseUse None(string reason) => new(null, reason);
+    public static BaselineParseUse None(string reason) => new(null, reason, 0);
 }

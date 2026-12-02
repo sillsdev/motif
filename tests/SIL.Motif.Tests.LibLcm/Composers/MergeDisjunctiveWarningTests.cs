@@ -149,4 +149,32 @@ public sealed class MergeDisjunctiveWarningTests : IDisposable
         Assert.Contains("7 stem(s)", warning, StringComparison.Ordinal);
         Assert.Contains("and 2 more", warning, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void TwoStemEntriesEachUsedOnceAreNotOneStemUsingBothForms()
+    {
+        var first = AddStem(_cache, "kat", _category);
+        var second = AddStem(_cache, "kata", _category);
+        var (afterA, afterT) = (Readable("/ a _"), Readable("/ t _"));
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            ((IMoStemAllomorph)Get<IMoForm>(_cache, first.Form)).PhoneEnvRC.Add(Get<IPhEnvironment>(_cache, afterA));
+            ((IMoStemAllomorph)Get<IMoForm>(_cache, second.Form)).PhoneEnvRC.Add(Get<IPhEnvironment>(_cache, afterT));
+        });
+        var parse = BaselineParseUse.Of([Word("one", first.Form), Word("two", second.Form)]);
+
+        Assert.Empty(Warnings(second.Entry, first.Entry, parse));
+    }
+
+    [Fact]
+    public void WordsWithoutStoredReadingsAreCountedInTheDryRun()
+    {
+        var (first, firstForm) = Suffix("va", Readable("/ a _"));
+        var (second, _) = Suffix("ppa", Readable("/ t _"));
+        var stem = AddStem(_cache, "kat", _category).Form;
+
+        var warning = Assert.Single(Warnings(second, first, BaselineParseUse.Of([Word("katva", stem, firstForm)], skipped: 3)));
+
+        Assert.Contains("3 of them have no stored readings", warning, StringComparison.Ordinal);
+    }
 }

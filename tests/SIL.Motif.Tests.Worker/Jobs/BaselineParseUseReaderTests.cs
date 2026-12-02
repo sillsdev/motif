@@ -44,4 +44,16 @@ public sealed class BaselineParseUseReaderTests
         var word = Assert.Single(parse.Words!);
         Assert.Equal([First], Assert.Single(word.Readings).Forms);
     }
+
+    [Fact]
+    public void WordsWithoutMorphologyAreCountedAndNoneAtAllMeansNotChecked()
+    {
+        var some = BaselineParseUseReader.From([new AssessedWord("none", "Failed", []), Word("w", Reading(Stem, First))]);
+        Assert.Equal(1, some.Skipped);
+        Assert.Single(some.Words!);
+
+        var nothing = BaselineParseUseReader.From([new AssessedWord("none", "Failed", [])]);
+        Assert.Null(nothing.Words);
+        Assert.Contains("carries stored readings", nothing.Unavailable, StringComparison.Ordinal);
+    }
 }
