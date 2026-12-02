@@ -3238,7 +3238,7 @@ try
             if (positionals.Count == 1 && positionals[0] == "read")
             {
                 if (flags.Keys.Any(name => name is not ("project" or "kind" or "id" or "query" or "cursor" or "limit" or "json" or "exact" or
-                    "morph-type" or "at")) ||
+                    "morph-type" or "at" or "stems" or "recursive")) ||
                     !flags.TryGetValue("project", out var grammarReadProject) ||
                     !flags.TryGetValue("kind", out var grammarReadKindText) ||
                     !Enum.TryParse<GrammarReadKind>(grammarReadKindText == "phonological_rules" ? "phonological_rule" : grammarReadKindText,
@@ -3255,7 +3255,9 @@ try
                     grammarReadLimit,
                     flags.GetValueOrDefault("exact"),
                     flags.GetValueOrDefault("morph-type"),
-                    flags.GetValueOrDefault("at")));
+                    flags.GetValueOrDefault("at"),
+                    flags.ContainsKey("stems"),
+                    flags.ContainsKey("recursive")));
                 if (asJson || !grammarRead.Succeeded)
                     result = RenderCommand(grammarRead, asJson);
                 else

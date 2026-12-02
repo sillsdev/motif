@@ -30,5 +30,6 @@
   "motif_find_composer",
   "motif_lexicon_find",
   "motif_generate_batch",
+  "motif_grammar_read",
   "motif_list_requests"
 ]

@@ -56,6 +56,7 @@ public sealed record GrammarReadResponse(
 [JsonDerivedType(typeof(GrammarLexicalEntryRead), "lexical_entry")]
 [JsonDerivedType(typeof(GrammarPhonologicalRuleRead), "phonological_rule")]
 [JsonDerivedType(typeof(GrammarAffixTemplateRead), "affix_template")]
+[JsonDerivedType(typeof(GrammarInflectionClassRead), "inflection_class")]
 public abstract record GrammarReadItem(string Id);
 
 /// <summary>A phoneme and the writing-system representations authored for it.</summary>
@@ -249,6 +250,20 @@ public sealed record GrammarGrammaticalInfoRead(
     /// <summary>The inflection class a stem analysis belongs to, when it names one.</summary>
     public GrammarNamedObjectRead? InflectionClass { get; init; }
 
+    /// <summary>
+    /// The exception features of a stem analysis (FieldWorks ProdRestrict) or the exception features an inflectional affix
+    /// analysis requires of its stems (FromProdRestrict); absent when there are none.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<GrammarNamedObjectRead>? ExceptionFeatures { get; init; }
+
+    /// <summary>
+    /// The inflection features a stem analysis carries (MsFeatures) or an inflectional affix analysis sets (InflFeats), each
+    /// with its value; absent when there are none.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<GrammarFeatureSpecificationRead>? InflectionFeatures { get; init; }
+
     /// <summary>The affix slots an inflectional affix analysis fills; absent when it fills none.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<GrammarNamedObjectRead>? Slots { get; init; }
@@ -273,3 +288,57 @@ public sealed record GrammarPhonologicalRuleRead(
     bool Disabled,
     int? RightHandSideCount,
     JsonNode? Intent) : GrammarReadItem(Id);
+
+/// <summary>An inflection class with its place in the class tree, its stems and the affix forms restricted to it.</summary>
+/// <param name="Id">The class's canonical id.</param>
+/// <param name="Name">The class's name.</param>
+/// <param name="Abbreviation">The class's abbreviation, when present.</param>
+/// <param name="Category">The part of speech that owns the class tree.</param>
+/// <param name="Parent">The class this one is a subclass of, or <see langword="null"/> for a top-level class.</param>
+/// <param name="Subclasses">The class's direct subclasses.</param>
+/// <param name="StemCount">The stem analyses that name the class (and its subclasses, for a recursive read).</param>
+/// <param name="RestrictedAffixFormCount">The affix forms restricted to the class (and its subclasses, for a recursive read).</param>
+public sealed record GrammarInflectionClassRead(
+    string Id,
+    string? Name,
+    string? Abbreviation,
+    GrammarNamedObjectRead? Category,
+    GrammarNamedObjectRead? Parent,
+    IReadOnlyList<GrammarNamedObjectRead> Subclasses,
+    int StemCount,
+    int RestrictedAffixFormCount) : GrammarReadItem(Id)
+{
+    /// <summary>This page of stems; present only on a stems read.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<GrammarClassStemRead>? Stems { get; init; }
+
+    /// <summary>This page of affix forms restricted to the class; present only on a stems read.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<GrammarClassAffixFormRead>? RestrictedAffixForms { get; init; }
+}
+
+/// <summary>A stem whose stem analysis names an inflection class.</summary>
+/// <param name="EntryId">The entry's canonical id.</param>
+/// <param name="Headword">The entry's headword.</param>
+/// <param name="Gloss">The gloss of the sense that uses the analysis, else of the entry's first sense.</param>
+/// <param name="DoNotUseForParsing">Whether the entry is kept out of parsing.</param>
+/// <param name="Msa">The stem analysis, with the class it names, its exception features and inflection features.</param>
+/// <param name="Allomorphs">The entry's lexeme form and alternate forms, as a lexical entry read gives them.</param>
+public sealed record GrammarClassStemRead(
+    string EntryId,
+    string? Headword,
+    string? Gloss,
+    bool DoNotUseForParsing,
+    GrammarGrammaticalInfoRead Msa,
+    IReadOnlyList<GrammarFormRead> Allomorphs);
+
+/// <summary>An affix form restricted to an inflection class, with the slots its entry's analyses fill.</summary>
+/// <param name="EntryId">The entry's canonical id.</param>
+/// <param name="Headword">The entry's headword.</param>
+/// <param name="Form">The restricted form, as a lexical entry read gives it.</param>
+/// <param name="Slots">The slots the entry's inflectional analyses fill.</param>
+public sealed record GrammarClassAffixFormRead(
+    string EntryId,
+    string? Headword,
+    GrammarFormRead Form,
+    IReadOnlyList<GrammarNamedObjectRead> Slots);

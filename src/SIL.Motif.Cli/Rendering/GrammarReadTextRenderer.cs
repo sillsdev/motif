@@ -81,6 +81,36 @@ internal static class GrammarReadTextRenderer
                 RenderSlots(text, "Prefix slot", template.PrefixSlots);
                 RenderSlots(text, "Suffix slot", template.SuffixSlots);
                 break;
+            case GrammarInflectionClassRead inflectionClass:
+                text.AppendLine($"{DisplayWithAbbreviation(inflectionClass.Name, inflectionClass.Abbreviation)}  {inflectionClass.Id}" +
+                    (inflectionClass.Category is { } classCategory ? $"  {Display(classCategory.Name)}" : string.Empty) +
+                    $"  {inflectionClass.StemCount:N0} stems  {inflectionClass.RestrictedAffixFormCount:N0} restricted affix forms");
+                if (inflectionClass.Parent is { } parent) text.AppendLine($"  Parent: {Display(parent.Name)}  {parent.Id}");
+                foreach (var subclass in inflectionClass.Subclasses.Take(TextListLimit))
+                    text.AppendLine($"  Subclass: {Display(subclass.Name)}  {subclass.Id}");
+                AppendOverflow(text, inflectionClass.Subclasses.Count);
+                foreach (var stem in (inflectionClass.Stems ?? []).Take(TextListLimit))
+                {
+                    text.AppendLine($"  Stem: {Display(stem.Headword)}  {stem.EntryId}" +
+                        (stem.Gloss is null ? string.Empty : $"  '{stem.Gloss}'") +
+                        (stem.DoNotUseForParsing ? "  not used for parsing" : string.Empty) + $"  msa {stem.Msa.Id}");
+                    if (stem.Msa.InflectionClass is { } named) text.AppendLine($"    Class: {Display(named.Name)}  {named.Id}");
+                    if (stem.Msa.ExceptionFeatures is { Count: > 0 } exceptions)
+                        text.AppendLine("    Exception features: " + string.Join(", ", exceptions.Select(feature => Display(feature.Name))));
+                    foreach (var specification in (stem.Msa.InflectionFeatures ?? []).Take(TextListLimit))
+                        text.AppendLine($"    Inflection feature: {Display(specification.Feature.Name)}" +
+                            (specification.Value is null ? string.Empty : $" = {Display(specification.Value.Name)}"));
+                    foreach (var allomorph in stem.Allomorphs.Take(TextListLimit)) RenderForm(text, "Allomorph", allomorph);
+                }
+                AppendOverflow(text, inflectionClass.Stems?.Count ?? 0);
+                foreach (var affix in (inflectionClass.RestrictedAffixForms ?? []).Take(TextListLimit))
+                {
+                    text.AppendLine($"  Restricted affix: {Display(affix.Headword)}  {affix.EntryId}" +
+                        (affix.Slots.Count > 0 ? "  slots " + string.Join(", ", affix.Slots.Select(slot => Display(slot.Name))) : string.Empty));
+                    RenderForm(text, "Form", affix.Form);
+                }
+                AppendOverflow(text, inflectionClass.RestrictedAffixForms?.Count ?? 0);
+                break;
             case GrammarLexicalEntryRead entry:
                 text.AppendLine($"{Display(entry.Headword)}  {entry.Id}");
                 if (entry.LexemeForm is { } lexeme) RenderForm(text, "Lexeme form", lexeme);
@@ -104,6 +134,9 @@ internal static class GrammarReadTextRenderer
                     text.AppendLine($"  Analysis: {msa.Kind}  {msa.Id}" +
                         (msa.PartOfSpeech is { } pos ? $"  {Display(pos.Name)}" : string.Empty) +
                         (msa.InflectionClass is { } cls ? $"  class {Display(cls.Name)}" : string.Empty) +
+                        (msa.ExceptionFeatures is { Count: > 0 } exceptions ? "  exceptions " + string.Join(", ", exceptions.Select(feature => Display(feature.Name))) : string.Empty) +
+                        (msa.InflectionFeatures is { Count: > 0 } features ? "  features " + string.Join(", ", features.Select(specification =>
+                            Display(specification.Feature.Name) + (specification.Value is null ? string.Empty : "=" + Display(specification.Value.Name)))) : string.Empty) +
                         (msa.Slots is { Count: > 0 } ? "  slots " + string.Join(", ", msa.Slots.Select(slot => Display(slot.Name))) : string.Empty));
                 }
                 AppendOverflow(text, entry.Msas?.Count ?? 0);

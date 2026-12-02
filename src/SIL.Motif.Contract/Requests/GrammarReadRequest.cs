@@ -26,6 +26,12 @@ public enum GrammarReadKind
 
     /// <summary>Inflectional affix templates with their ordered slots and the affixes that fill each slot.</summary>
     affix_template,
+
+    /// <summary>
+    /// Inflection classes (FieldWorks <c>MoInflClass</c>) with their parent and subclasses, the stems whose stem analysis
+    /// names the class, and the affix forms restricted to it.
+    /// </summary>
+    inflection_class,
 }
 
 /// <summary>Reads a page of one authored object kind from a project's current Baseline.</summary>
@@ -48,6 +54,14 @@ public enum GrammarReadKind
 /// What to read: <c>baseline</c> (or absent) for the current Baseline, or a Proposal id for the grammar after it: its
 /// Trial copy when current, otherwise a scratch build that each page rebuilds.
 /// </param>
+/// <param name="Stems">
+/// Inflection classes only, and only for one class: return the stems whose stem analysis names it (with that analysis and
+/// the entry's forms) and the affix forms restricted to it. The cursor and limit page those rows, stems first.
+/// </param>
+/// <param name="Recursive">
+/// Inflection classes only: count and list the stems and restricted affix forms of the class's subclasses, at any depth,
+/// as well as its own.
+/// </param>
 public sealed record GrammarReadRequest(
     string ProjectPath,
     GrammarReadKind Kind,
@@ -57,7 +71,9 @@ public sealed record GrammarReadRequest(
     int Limit = 25,
     string? Exact = null,
     string? MorphType = null,
-    string? At = null)
+    string? At = null,
+    bool Stems = false,
+    bool Recursive = false)
 {
     /// <summary>The rows to skip that <see cref="Cursor"/> names, or -1 when it is not a cursor this API issued. A method, so it is not a schema property.</summary>
     public int CursorOffset() => SIL.Motif.Contract.Responses.ResultPaging.OffsetOrInvalid(Cursor);
