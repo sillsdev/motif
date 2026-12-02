@@ -210,6 +210,22 @@ public static class CompoundRule
         return warnings;
     }
 
+    /// <summary>Sentences for an existing rule whose member exception features no stem of the member category carries.</summary>
+    public static IReadOnlyList<string> FeatureWarnings(LcmCache cache, IMoCompoundRule rule)
+    {
+        var warnings = new List<string>();
+        if (rule is not IMoBinaryCompoundRule binary) return warnings;
+        foreach (var (side, member) in new[] { ("left", binary.LeftMsaOA), ("right", binary.RightMsaOA) })
+        {
+            if (member?.PartOfSpeechRA is not { } category || member.ProdRestrictRC.Count == 0) continue;
+            var features = member.ProdRestrictRC.ToList();
+            if (!HasStem(cache, category, features))
+                warnings.Add($"No stem in the {side} category '{Label(category)}' carries any of the exception features " +
+                    $"{Names(features)}, so this rule has nothing to join on the {side}; tag a stem with one of them.");
+        }
+        return warnings;
+    }
+
     private static bool HasStem(LcmCache cache, IPartOfSpeech category, IReadOnlyList<ICmPossibility>? anyOf)
     {
         var wanted = new HashSet<Guid> { category.Guid };
