@@ -66,6 +66,9 @@ public static class GdrSyncCodes
     /// <summary>Frame entries of one kind that name no object in the grammar.</summary>
     public const string FrameEntryNoObject = "guide.frame-entry-no-object";
 
+    /// <summary>The Frame lists the slots of an affix template in a different order than the template has them.</summary>
+    public const string FrameSlotOrder = "guide.frame-slot-order";
+
     /// <summary>A <c>motif-query</c> or <c>motif-show</c> block is malformed (a bad line, key, id or value).</summary>
     public const string QueryBlockInvalid = "guide.query-block-invalid";
 
