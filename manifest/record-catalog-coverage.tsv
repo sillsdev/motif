@@ -1594,6 +1594,7 @@ ComputedFields	LexEntry	head-word	LexEntry.HeadWord	ClearRich	none	ComputedField
 # Handler	grammar/moInsertNC/setContent	MoInsertNC	Content	Set	Forbidden	-		Unspecified	False
 # Handler	grammar/moInsertPhones/addRefContent	MoInsertPhones	Content	AddReference	Forbidden	-		Unspecified	False
 # Handler	grammar/moInsertPhones/removeRefContent	MoInsertPhones	Content	RemoveReference	Forbidden	-		Unspecified	False
+# Handler	grammar/moInsertPhones/replaceRefContent	(no direct field edit)
 # Handler	grammar/moModifyFromInput/clearContent	MoModifyFromInput	Content	Clear	Forbidden	-		Unspecified	False
 # Handler	grammar/moModifyFromInput/clearModification	MoModifyFromInput	Modification	Clear	Forbidden	-		Unspecified	False
 # Handler	grammar/moModifyFromInput/setContent	MoModifyFromInput	Content	Set	Forbidden	-		Unspecified	False

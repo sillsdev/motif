@@ -627,6 +627,14 @@ owners. The composer is `compose-edit-inflection-class-parent`, CLI-first; with 
 `compose-edit-affix-inflection-classes` and `compose-edit-part-of-speech-inflection-class-default` it is the FieldWorks
 way to say "all classes except X" (`docs/parser-help/workflow/inflection-classes-all-except.md`).
 
+`grammar/moInsertPhones/replaceRefContent` targets one `MoInsertPhones` step and has the closed `after` shape
+`{ "member": "<id>", "with": "<id>" }`. LibLCM's reference sequence replaces an entry in place (`ContentRS.Replace`), so every other
+entry of the step keeps its position; `addRefContent` and `removeRefContent` can only append and take away, so they cannot
+repoint an entry that is not last, and one operation per member slot forbids removing and re-adding the later entries. The
+step must still hold `member` (otherwise the Draft is stale) and must not already hold `with`, because a step holds each phoneme
+once. The slots are the step's `grammar/moInsertPhones/content` for both ids, and the effect is that field. The composer is
+`compose-merge-phoneme`, which repoints one step entry per operation.
+
 `compose-add-sense` and `compose-set-sense-msa` add no operation kind. The first lowers to `lexical/lexEntry/createSenses` with a gloss, an optional definition and `lexical/lexSense/setMorphoSyntaxAnalysis` pointing at one of the entry's existing analyses; the second lowers to that last operation alone, for a sense of the same entry. Both refuse an analysis that is not owned by the sense's entry and name the next command in the refusal.
 
 `lexical/lexEntry/remove` targets one `LexEntry` and has the closed `after` shape `{ "lexicon": "<id>" }`, the project's lexicon, which a different value makes stale. It deletes the entry with
