@@ -26,7 +26,7 @@ internal static class LexiconFindBatch
         var schema = tool.InputSchema.DeepClone().AsObject();
         schema["properties"]!.AsObject()["batch"] = Schema.Array(
             "Many lexicon questions answered from one open of the Baseline; give it with at and nothing else. Each item is an " +
-            "object of this tool's filters, such as form_regex, suffix, class or limit. The answer is one object per item, in " +
+            "object of this tool's filters, with the keys of a lexicon find --batch line, such as form-regex, suffix, class or limit. The answer is one object per item, in " +
             "order, holding query and either result or refusal; an item that is not an object or names an unknown filter gets " +
             "its own refusal and the batch goes on.", new JsonObject { ["type"] = "object" });
         return tool with
@@ -47,7 +47,7 @@ internal static class LexiconFindBatch
                 $"batch goes with at only; '{Schema.Snake(other)}' belongs inside each item.");
         if (node is not JsonArray items)
             throw new ToolArgumentException("tool.invalid-argument", "Argument 'batch' must be an array of objects.");
-        var filters = LexiconFindFilters();
+        var filters = LexiconFindFilters().Select(name => name.Replace('_', '-')).ToHashSet(StringComparer.Ordinal);
         var slots = new List<LexiconFindCommand.BatchSlot>();
         foreach (var item in items)
         {
@@ -58,7 +58,7 @@ internal static class LexiconFindBatch
                     LexiconFindCommand.BadBatchLine(number, "is not a JSON object")));
                 continue;
             }
-            var unknown = input.Select(pair => pair.Key).Where(name => !filters.Contains(name.Replace('-', '_'))).ToArray();
+            var unknown = input.Select(pair => pair.Key).Where(name => !filters.Contains(name)).ToArray();
             if (unknown.Length > 0)
             {
                 slots.Add(new(input.DeepClone(), null, LexiconFindCommand.BadBatchLine(number,

@@ -96,7 +96,7 @@
         "items": {
           "type": "object"
         },
-        "description": "Many lexicon questions answered from one open of the Baseline; give it with at and nothing else. Each item is an object of this tool\u0027s filters, such as form_regex, suffix, class or limit. The answer is one object per item, in order, holding query and either result or refusal; an item that is not an object or names an unknown filter gets its own refusal and the batch goes on."
+        "description": "Many lexicon questions answered from one open of the Baseline; give it with at and nothing else. Each item is an object of this tool\u0027s filters, with the keys of a lexicon find --batch line, such as form-regex, suffix, class or limit. The answer is one object per item, in order, holding query and either result or refusal; an item that is not an object or names an unknown filter gets its own refusal and the batch goes on."
       },
       "project": {
         "type": "string",

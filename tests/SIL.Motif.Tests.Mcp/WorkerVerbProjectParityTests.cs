@@ -48,6 +48,7 @@ public sealed class WorkerVerbProjectParityTests(PristineProjectFixture pristine
             "{\"form-regex\":\"(\"}",
             "{\"suffix\":\"zzzz\",\"limit\":5}",
             "{\"nonsense\":\"a\"}",
+            "{\"form_regex\":\"a\"}",
         };
         var file = Path.Combine(_root, "queries.jsonl");
         File.WriteAllText(file, string.Join('\n', items) + "\n");
@@ -61,7 +62,8 @@ public sealed class WorkerVerbProjectParityTests(PristineProjectFixture pristine
                 new JsonObject { ["exact"] = SeededProject.FirstForm },
                 new JsonObject { ["form-regex"] = "(" },
                 new JsonObject { ["suffix"] = "zzzz", ["limit"] = 5 },
-                new JsonObject { ["nonsense"] = "a" }),
+                new JsonObject { ["nonsense"] = "a" },
+                new JsonObject { ["form_regex"] = "a" }),
         });
         Assert.Null(mcp.Refusal);
         var actual = mcp.Value!.AsArray();
@@ -70,6 +72,8 @@ public sealed class WorkerVerbProjectParityTests(PristineProjectFixture pristine
         Assert.True(JsonNode.DeepEquals(expected[1], actual[1]), expected[1] + "\n!=\n" + actual[1]);
         Assert.True(JsonNode.DeepEquals(expected[2], actual[2]), expected[2] + "\n!=\n" + actual[2]);
         Assert.True(JsonNode.DeepEquals(expected[3], actual[3]), expected[3] + "\n!=\n" + actual[3]);
+        Assert.Contains("unknown filter", expected[4]["refusal"]!["message"]!.GetValue<string>());
+        Assert.True(JsonNode.DeepEquals(expected[4], actual[4]), expected[4] + "\n!=\n" + actual[4]);
     }
 
     [Fact]
