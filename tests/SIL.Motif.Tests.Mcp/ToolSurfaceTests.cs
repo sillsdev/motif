@@ -396,7 +396,7 @@ public sealed class ToolSurfaceTests
         Assert.DoesNotContain("intentsJson", batch.Tool.ArgumentNames);
         var branches = intents["items"]!["oneOf"]!.AsArray();
         var verbs = branches.Select(branch => branch!["properties"]!["verb"]!["enum"]![0]!.GetValue<string>()).ToArray();
-        Assert.Equal(85, verbs.Length);
+        Assert.Equal(86, verbs.Length);
         Assert.Equal(new[]
         {
             "compose-author-lexeme-form",
