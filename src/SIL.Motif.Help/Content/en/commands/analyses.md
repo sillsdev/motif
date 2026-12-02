@@ -10,7 +10,10 @@ Use this command when you need to inspect analysis evidence without starting Pan
 
 ```powershell
 motif analyses --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" --json
+motif analyses --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" --word kitabu --json
 ```
+
+`--word` keeps only that exact word form, and a word with no manual analysis returns an empty list. It belongs to the saved-project form and is refused with `--assessment`. A blank word, or a word given without `--word`, is a usage error.
 
 ## What it prints
 

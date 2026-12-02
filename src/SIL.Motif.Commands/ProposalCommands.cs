@@ -109,8 +109,21 @@ public static partial class ProposalCommands
         }
     }
 
-    public static CommandOutcome<AnalysisAggregateProjection> Analyses(ManualAnalysesRequest request) =>
-        BuildManualAnalysisProjection(request.FwDataPath);
+    public static CommandOutcome<AnalysisAggregateProjection> Analyses(ManualAnalysesRequest request)
+    {
+        if (request.Word is not null && string.IsNullOrWhiteSpace(request.Word))
+            return CommandOutcome<AnalysisAggregateProjection>.Refused(new Refusal("analyses.empty-word",
+                FailureReason.InvalidArgument, "Enter a word to read its manual analyses, or leave the word out for all."));
+        var outcome = BuildManualAnalysisProjection(request.FwDataPath);
+        if (request.Word is null || outcome.Value is not { } projection) return outcome;
+        var word = request.Word.Trim().Normalize(System.Text.NormalizationForm.FormD);
+        return CommandOutcome<AnalysisAggregateProjection>.Success(projection with
+        {
+            WordForms = projection.WordForms
+                .Where(form => string.Equals(form.Form.Normalize(System.Text.NormalizationForm.FormD), word, StringComparison.Ordinal))
+                .ToList(),
+        });
+    }
 
     public static CommandOutcome<AnalysisAggregateProjection> Analyses(AssessmentAnalysesRequest request)
     {
