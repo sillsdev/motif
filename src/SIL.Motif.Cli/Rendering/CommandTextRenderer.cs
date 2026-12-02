@@ -129,6 +129,7 @@ public static class CommandTextRenderer
             AssessCommandResponse r => RenderAssessed(r),
             StatsCommandResponse r => RenderStats(r),
             DefaultSelectionResponse r => RenderDefaultSelection(r),
+            RegressionSelectionResponse r => RenderRegressionSelection(r),
             ProjectInitializationResponse r => RenderProjectInitialization(r),
             ProjectTagResponse r => "Project tag: " + r.Tag + Environment.NewLine,
             ProjectCreatedResponse r => RenderProjectCreated(r),
@@ -1552,6 +1553,25 @@ public static class CommandTextRenderer
     // Human-mode dispatch always asks for text output, so response.Text is always populated here.
     private static string RenderStats(StatsCommandResponse response) =>
         (response.TrialScope is { } scope ? $"Scope: {scope}\n" : string.Empty) + (response.Text ?? string.Empty);
+
+    private static string RenderRegressionSelection(RegressionSelectionResponse response)
+    {
+        if (!response.Exists) return response.Note + Environment.NewLine;
+        var text = new System.Text.StringBuilder();
+        text.Append(CultureInfo.InvariantCulture,
+            $"Regression Selection: {response.ActiveCount:N0} Active, {response.DormantCount:N0} Dormant; limit {response.Limit:N0}, headroom {response.Headroom:N0}.{Environment.NewLine}");
+        if (response.StateFilter is { } filter)
+            text.Append(CultureInfo.InvariantCulture, $"Showing the {filter} words ({response.Words.Count:N0}).{Environment.NewLine}");
+        foreach (var word in response.Words)
+        {
+            text.Append(CultureInfo.InvariantCulture,
+                $"  {word.Word}  {word.State}  added {word.AddedUtc} by {word.AddedSource} {word.AddedBy}: {word.AddedReason}");
+            if (word.SetAsideUtc is not null)
+                text.Append(CultureInfo.InvariantCulture, $"; set aside {word.SetAsideUtc}: {word.SetAsideReason}");
+            text.Append(Environment.NewLine);
+        }
+        return text.ToString();
+    }
 
     private static string RenderDefaultSelection(DefaultSelectionResponse response) =>
         RenderDefaultOnly(response) + RenderParsimonySelection(response.ParsimonySelection);

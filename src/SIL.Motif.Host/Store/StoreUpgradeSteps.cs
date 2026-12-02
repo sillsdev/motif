@@ -91,6 +91,8 @@ internal static class StoreUpgradeSteps
             Authored: ["WordTypeDispositions"], Derived: []),
         new(80, "Corpus screen summaries are a history of past measurements and are carried.",
             Authored: ["CorpusScreenSummaries"], Derived: []),
+        new(81, "The Regression Selection is an authored, curated word set and is carried.",
+            Authored: ["RegressionWords"], Derived: []),
     ];
 
     /// <summary>Every table the upgrade carries.</summary>

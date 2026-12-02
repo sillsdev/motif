@@ -620,6 +620,12 @@
       "group": "selection",
       "verbs": [
         {
+          "name": "selection regression show",
+          "summary": "Use only when you need the words every Trial measures whole, with each word\u0027s state (Active or Do...",
+          "gate": "Released",
+          "helpTopic": "motif help selection regression show"
+        },
+        {
           "name": "selection set-default",
           "summary": "Saves which project Texts and words Motif should measure by default.",
           "gate": "Released",
