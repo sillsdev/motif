@@ -32,7 +32,8 @@ internal sealed class OverviewMeasuresFixture : IDisposable
 
     public OverviewMeasuresFixture(string testRoot, IReadOnlyDictionary<string, int> textPlaces,
         int digitOnlyPlaces = 0, int otherWritingSystemPlaces = 0, IReadOnlyList<string>? addedWords = null,
-        bool chooseText = true, SelectionWordList? wordList = null, UntaggedStems? untagged = null)
+        bool chooseText = true, SelectionWordList? wordList = null, UntaggedStems? untagged = null,
+        bool setDefaultSelection = true)
     {
         _root = Path.Combine(testRoot, Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_root);
@@ -57,10 +58,12 @@ internal sealed class OverviewMeasuresFixture : IDisposable
             new BaselinePublication(baselineRoot, Path.Combine(baselineRoot, "project.fwdata"), Token),
             DateTimeOffset.Parse("2026-09-24T10:30:00Z"), DateTimeOffset.Parse(Token.CapturedUtc),
             TestTextWords.Empty, summary);
-        new NamedSelectionRepository(Database).SetDefault("Default", chooseText ? [_textId] : [], addedWords ?? [],
-            new SelectionParsingLimits(ParserWorkLimit.Default, SelectionTimeLimitMode.Estimated, null),
-            expectedRevision: null, wordList);
-        SelectionWords = Selection.Create("Default", [.. (chooseText ? textPlaces.Keys : []), .. addedWords ?? []]).Words;
+        if (setDefaultSelection)
+            new NamedSelectionRepository(Database).SetDefault("Default", chooseText ? [_textId] : [], addedWords ?? [],
+                new SelectionParsingLimits(ParserWorkLimit.Default, SelectionTimeLimitMode.Estimated, null),
+                expectedRevision: null, wordList);
+        SelectionWords = setDefaultSelection
+            ? Selection.Create("Default", [.. (chooseText ? textPlaces.Keys : []), .. addedWords ?? []]).Words : [];
     }
 
     public ProjectLocator Project { get; }

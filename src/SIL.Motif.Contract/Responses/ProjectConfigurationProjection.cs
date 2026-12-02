@@ -23,6 +23,9 @@ public sealed record ProjectConfigurationProjection(
 
     /// <summary>The project-wide parser work limit (<c>[parser] work-limit</c>); null when the project declares none.</summary>
     public ParserWorkLimit? ParserWorkLimit { get; init; }
+
+    /// <summary>The corpus the project declares (<c>[corpus] source</c>), as written; null when it declares none.</summary>
+    public string? CorpusSource { get; init; }
 }
 
 /// <summary>One declared Assessment scope, as reported by <c>config show</c>.</summary>

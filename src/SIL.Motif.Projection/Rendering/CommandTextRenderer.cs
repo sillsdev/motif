@@ -538,6 +538,7 @@ public static class CommandTextRenderer
         sb.AppendLine($"Standalone Assessments per kind: {projection.StandaloneAssessmentCount}");
         sb.AppendLine($"Parsimony block-on: {(projection.ParsimonyBlockOn.Count == 0 ? "(advisory)" : string.Join(", ", projection.ParsimonyBlockOn))}");
         sb.AppendLine($"Parsimony fold: {(projection.ParsimonyFold.Count == 0 ? "(none)" : string.Join(", ", projection.ParsimonyFold))}");
+        sb.AppendLine($"Corpus: {projection.CorpusSource ?? "(none declared)"}");
         sb.AppendLine($"Scopes ({projection.Scopes.Count}):");
         foreach (var scope in projection.Scopes)
         {

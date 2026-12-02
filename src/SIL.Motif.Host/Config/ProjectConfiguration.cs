@@ -141,6 +141,12 @@ public sealed record ProjectConfiguration
     /// </summary>
     public ParserWorkLimit? ParserWorkLimit { get; init; }
 
+    /// <summary>
+    /// The corpus the project declares under <c>[corpus] source</c>: a word list file or folder, as <c>query corpus forms --corpus</c>
+    /// takes it, relative to the configuration file. Null when it declares none. <c>grammar progress</c> reads it.
+    /// </summary>
+    public string? CorpusSource { get; init; }
+
     /// <summary>Whether a regression blocks <c>apply</c> (ADR 0020 decision 5). Off by default.</summary>
     public bool GateOnRegression { get; }
 

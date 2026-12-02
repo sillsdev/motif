@@ -1,10 +1,25 @@
 # Show where a grammar stands
 
-`grammar progress` reads one row per progress measure of the project's grammar. It reads the stored corpus parse, the declared gold and negative word sets, the Apply and Trial records and the lexicon. It runs no parser and writes nothing, so it is the same on every run until the evidence changes. It is also the MCP tool `motif_grammar_progress`.
+`grammar progress` reads one row per progress measure of the project's grammar. It reads the stored corpus parse, the declared gold and negative word sets, the Receipts of applied Proposals, the Trial records and the lexicon. It runs no parser and writes nothing, so it is the same on every run until the evidence changes. It is also the MCP tool `motif_grammar_progress`.
 
 ```powershell
 motif grammar progress --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" --json
 ```
+
+## Where the corpus comes from
+
+Use it only when you want where the grammar stands as measures; otherwise read one thing with `query corpus forms`, `trial` or `overview`.
+
+A project that declares its corpus is measured on that corpus. Add this to `<project>.motif.toml`, beside the project:
+
+```toml
+[corpus]
+source = "corpus/types.tsv"
+```
+
+`source` is the word list that `query corpus forms --corpus` reads: a TSV of forms and counts, a folder of `.txt` files, or several of those separated by commas. A relative path resolves beside the TOML file. The progress command never parses the corpus. It reads the parse index that `query corpus forms --project <fwdata> --grammar <fwdata> --corpus <source> --group-by readings --sum tokens` stored for the current grammar and PanGloss build; when none is stored, the measures are `unavailable` and the reason gives that command. The gold and negative sets are the review word sets that `[gate] word-sets` names (see [config show](cmd:config%20show)). A corpus parse index records no approvals and no parser work, so 7b and 11a are `unavailable` there.
+
+A project with no `[corpus]` uses its default Selection and the stored parse of `assess`. A project with neither says in each measure's `reason` which key to set.
 
 ## What each row says
 
@@ -30,8 +45,8 @@ Every row has an `id`, a `name`, a structured `value`, a one-line `definition`, 
 | 10 | Structure debt: ad hoc prohibitions, duplicate analyses, alternates per entry, classless stems | the lexicon, through LibLCM |
 | 11a | Parser work, 95th percentile | the stored parse |
 | 11b | Words at the work cap | the stored parse |
-| 12 | Words gained per applied Proposal | always `unavailable`: the Trial and Apply records do not hold it |
-| 13 | Launch to applied, median of the last 10 | Apply records and Trial jobs |
+| 12 | Words gained per applied Proposal | always `unavailable`: the Trial records and Receipts do not hold it |
+| 13 | Launch to applied, median of the last 10 | the Receipts of applied Proposals and Trial jobs |
 
 Coverage follows ADR 0019 section 8. The denominator is the words whose search completed; words that stopped at the work or time limit, were skipped, or were not measured are counted beside it and are in no share. A figure with words that stopped at a limit says `lowerBound`. Doubled words are those with two or more readings. A homograph is a doubled word with no rejected reading and two or more approved readings; junk has a rejected reading. When no approval separates them the value says so and gives one number.
 

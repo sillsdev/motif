@@ -1,0 +1,172 @@
+using System.Text.Json;
+using SIL.Motif.Commands.Grammar;
+using SIL.Motif.Commands.Queries;
+using SIL.Motif.Contract.Requests;
+using SIL.Motif.Contract.Responses;
+using Xunit;
+
+namespace SIL.Motif.Tests.Commands;
+
+/// <summary>
+/// A lane project keeps no Texts and no default Selection: its corpus is a word list the project configuration names, its parse is the
+/// cached parse index of that list, and its gold and negatives are the review word sets of <c>[gate] word-sets</c>.
+/// </summary>
+public sealed class GrammarProgressCorpusTests : IDisposable
+{
+    private static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-09-25T10:45:00Z");
+    private static readonly StructureDebt Debt = new(0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.GrammarProgressCorpusTests", Guid.NewGuid().ToString("N"));
+
+    public GrammarProgressCorpusTests() => Directory.CreateDirectory(_root);
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_root, recursive: true); }
+        catch (IOException) { } catch (UnauthorizedAccessException) { }
+    }
+
+    private OverviewMeasuresFixture LaneProject() =>
+        new(_root, new Dictionary<string, int> { ["z"] = 1 }, setDefaultSelection: false);
+
+    private static IndexedWord Parsed(int readings) => new(IndexedStatus.Ok, [.. Enumerable.Range(0, readings).Select(_ => new IndexedAnalysis([]))]);
+
+    // a: one reading, b: two, c: none, d: stopped at the work limit; places 150, 25, 6 and 3.
+    private static RealizesParseIndex Index(IReadOnlyList<string> words) => new(new Dictionary<string, IndexedWord>(StringComparer.Ordinal)
+    {
+        ["a"] = Parsed(1), ["b"] = Parsed(2), ["c"] = Parsed(0), ["d"] = new(IndexedStatus.Capped, []),
+    }.Where(pair => words.Contains(pair.Key)).ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal));
+
+    private static void WriteManifest(string path, params string[] words) => File.WriteAllLines(path,
+        ["""{"schema":"motif.review-word-set","schemaVersion":1}""",
+         .. words.Select(word => $$"""{"caseId":"c-{{word}}","word":"{{word}}","writingSystemId":"x","source":{"citation":"t"},"expectationRefs":[]}""")]);
+
+    private void Configure(OverviewMeasuresFixture fixture, string toml, string tsv = "form\tcount\na\t150\nb\t25\nc\t6\nd\t3\n")
+    {
+        var directory = Path.GetDirectoryName(fixture.FwDataPath)!;
+        File.WriteAllText(Path.Combine(directory, "types.tsv"), tsv);
+        WriteManifest(Path.Combine(directory, "gold.jsonl"), "a", "c");
+        WriteManifest(Path.Combine(directory, "bad.jsonl"), "d", "b");
+        File.WriteAllText(Path.ChangeExtension(fixture.FwDataPath, ".motif.toml"), toml);
+    }
+
+    private const string FullConfiguration = """
+        [corpus]
+        source = "types.tsv"
+
+        [gate]
+        word-sets = ["gold", "bad"]
+
+        [[review-word-set]]
+        id = "gold"
+        name = "Gold"
+        role = "reference"
+        manifest = "gold.jsonl"
+
+        [[review-word-set]]
+        id = "bad"
+        name = "Bad"
+        role = "negative"
+        manifest = "bad.jsonl"
+        """;
+
+    private static GrammarProgressResponse Read(OverviewMeasuresFixture fixture, Func<string, IReadOnlyList<string>, RealizesParseIndex?>? index) =>
+        GrammarProgressCommand.Run(new GrammarProgressRequest(fixture.FwDataPath), Now, (_, _, _) => Debt, index).Value!;
+
+    private static GrammarProgressMeasure Measure(GrammarProgressResponse response, string id) => response.Measures.Single(m => m.Id == id);
+
+    [Fact]
+    public void ADeclaredCorpusFeedsCoverageBandsDoubledGoldAndNegativesWithNoTextsOrDefaultSelection()
+    {
+        using var fixture = LaneProject();
+        Configure(fixture, FullConfiguration);
+        IReadOnlyList<string>? asked = null;
+
+        var response = Read(fixture, (grammar, words) =>
+        {
+            Assert.Equal(fixture.FwDataPath, grammar);
+            asked = words;
+            return Index(words);
+        });
+
+        Assert.Equal(["a", "b", "c", "d"], asked);
+        var types = Measure(response, "2");
+        Assert.Equal(GrammarProgressStatus.Current, types.Status);
+        Assert.Equal((2, 3, 1), (types.Value!.Value.GetProperty("analysed").GetInt32(), types.Value.Value.GetProperty("adjudicated").GetInt32(),
+            types.Value.Value.GetProperty("incomplete").GetInt32()));
+        var tokens = Measure(response, "1").Value!.Value;
+        Assert.Equal(175d / 181, tokens.GetProperty("share").GetDouble(), 6);
+        var bands = Measure(response, "3").Value!.Value.GetProperty("bands").EnumerateArray().ToArray();
+        Assert.Equal([0, 1, 1, 1, 1], bands.Select(b => b.GetProperty("types").GetInt32()));
+        var doubled = Measure(response, "9").Value!.Value;
+        Assert.Equal((2, 1), (doubled.GetProperty("parsedTypes").GetInt32(), doubled.GetProperty("doubledTypes").GetInt32()));
+        var gold = Measure(response, "7a").Value!.Value;
+        Assert.Equal((2, 1), (gold.GetProperty("words").GetInt32(), gold.GetProperty("parsed").GetInt32()));
+        Assert.Equal(["c"], gold.GetProperty("lost").EnumerateArray().Select(w => w.GetString()));
+        var negatives = Measure(response, "8").Value!.Value;
+        Assert.Equal(["b"], negatives.GetProperty("acceptedWords").EnumerateArray().Select(w => w.GetString()));
+        Assert.Contains("[corpus] source", Measure(response, "1").Source);
+    }
+
+    [Fact]
+    public void AMeasureTheCorpusParseCannotMakeSaysSoInsteadOfReportingZero()
+    {
+        using var fixture = LaneProject();
+        Configure(fixture, FullConfiguration);
+
+        var response = Read(fixture, (_, words) => Index(words));
+
+        var approved = Measure(response, "7b");
+        Assert.Equal(GrammarProgressStatus.Unavailable, approved.Status);
+        Assert.Contains("approved readings", approved.Reason);
+        Assert.DoesNotContain("None of the", approved.Reason);
+        Assert.Equal(GrammarProgressStatus.Unavailable, Measure(response, "11a").Status);
+    }
+
+    [Fact]
+    public void ADeclaredCorpusWhoseParseIsNotStoredNamesTheCommandThatBuildsIt()
+    {
+        using var fixture = LaneProject();
+        Configure(fixture, FullConfiguration);
+
+        var response = Read(fixture, (_, _) => null);
+
+        foreach (var id in new[] { "1", "2", "3", "7a", "7b", "8", "9", "11a", "11b" })
+        {
+            var measure = Measure(response, id);
+            Assert.Equal(GrammarProgressStatus.Unavailable, measure.Status);
+            Assert.Contains("query corpus forms", measure.Reason);
+            Assert.Contains("--corpus", measure.Reason);
+        }
+    }
+
+    [Fact]
+    public void AProjectWithNoCorpusAndNoSelectionNamesTheKeyToSet()
+    {
+        using var fixture = LaneProject();
+
+        var response = Read(fixture, (_, _) => throw new InvalidOperationException("no corpus is declared, so no index is asked for"));
+
+        foreach (var id in new[] { "1", "2", "3", "7a", "7b", "8", "9", "11a", "11b" })
+        {
+            var measure = Measure(response, id);
+            Assert.Equal(GrammarProgressStatus.Unavailable, measure.Status);
+            Assert.Contains("[corpus]", measure.Reason);
+            Assert.Contains("source = ", measure.Reason);
+            Assert.Contains(".motif.toml", measure.Reason);
+        }
+    }
+
+    [Fact]
+    public void ADeclaredCorpusThatCannotBeReadSaysWhichFile()
+    {
+        using var fixture = LaneProject();
+        Configure(fixture, FullConfiguration.Replace("types.tsv", "missing.tsv"));
+
+        var response = Read(fixture, (_, words) => Index(words));
+
+        var reason = Measure(response, "2").Reason!;
+        Assert.Contains("missing.tsv", reason);
+        Assert.Equal(GrammarProgressStatus.Unavailable, Measure(response, "2").Status);
+    }
+}
