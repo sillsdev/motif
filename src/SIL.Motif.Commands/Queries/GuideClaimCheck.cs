@@ -66,7 +66,7 @@ public static class GuideClaimCheck
                 var supported = words is null ? (bool?)null : classes[0] >= claim.Support;
                 return new GdrClaimRun(claim.Id, source.Gdr, source.Section, status, code, message, words, complete, classes[0], classes[1], classes[2], classes[3],
                     classes[4], claim.Support, supported, neverChecked, neverAccepted ?? [], Math.Round(clock.Elapsed.TotalMilliseconds, 1), approvals,
-                    outside?.Count, outside?.Examples, outside?.Complete);
+                    outside?.NotChecked is null ? outside?.Count : null, outside?.Examples, outside?.NotChecked is null ? outside?.Complete : null, outside?.NotChecked);
             }
             GdrSyncFinding Finding(string code, string message, IReadOnlyList<string>? subjects = null, int? count = null) =>
                 new(code, $"{place}, claim {(claim.Id.Length == 0 ? "(no id)" : claim.Id)}: {message}", source.Gdr, source.Section, null,
@@ -99,7 +99,7 @@ public static class GuideClaimCheck
                 $"unknown predicted {counts.UnknownPredicted}, unknown {counts.Unknown}; support {(counts.Fits >= claim.Support ? "met" : "not met")} ({counts.Fits} of {claim.Support})" +
                 (outcome.NeverChecked > 0 ? $"; never: {outcome.NeverAccepted.Count} of {outcome.NeverChecked} accepted" : "") +
                 $"; approvals: {outcome.Approvals}" +
-                (outcome.Outside is { } found ? $"; outside: {(found.Complete ? "" : "at least ")}{found.Count} approved word(s) not in {claim.Words} fit" +
+                (outcome.Outside is { NotChecked: { } why } ? $"; outside: not checked ({why})" : outcome.Outside is { } found ? $"; outside: {(found.Complete ? "" : "at least ")}{found.Count} approved word(s) not in {claim.Words} fit" +
                     (found.Examples.Count > 0 ? $" ({string.Join(", ", found.Examples)})" : "") : "") +
                 (counts.Complete ? "" : "; the parse is incomplete, so the counts are lower bounds");
             runs.Add(Made(GdrQueryBlockStatus.Ok, null, headline, counts.Words, counts.Complete,
@@ -128,7 +128,7 @@ public static class GuideClaimCheck
 
     private sealed record Counts(long Words, long Fits, long FitsUnverified, long DoesNotFit, long UnknownPredicted, long Unknown, bool Complete);
 
-    private sealed record Outside(long Count, IReadOnlyList<string> Examples, bool Complete);
+    private sealed record Outside(long Count, IReadOnlyList<string> Examples, bool Complete, string? NotChecked = null);
 
     private sealed record Evaluated(Failure? Failure, Counts? Counts, IReadOnlyList<string> UnlistedDoesNotFit, IReadOnlyList<string> ExamplesNotFitting,
         IReadOnlyList<string> ExceptionsFitting, int NeverChecked, IReadOnlyList<string> NeverAccepted, string? Unverifiable = null, string? Approvals = null,
@@ -238,7 +238,7 @@ public static class GuideClaimCheck
         else if (approvedFile is not null)
         {
             try { approvedWords = ApprovedReadingsFile.Read(approvedFile, request.FoldCase).Words.Keys; }
-            catch (QueryRefusalException) { return null; }
+            catch (QueryRefusalException refusal) { return new Outside(0, [], false, refusal.Message); }
         }
         else return null;
         var inWords = all.Rows.Select(row => Nfc(row.Form)).ToHashSet(StringComparer.Ordinal);
@@ -254,7 +254,7 @@ public static class GuideClaimCheck
                 timeout, parserPath, buildIndex, seams, "the approved words outside " + claim.Words, out var failure);
             var truncated = outsideWords.Length > tried.Length;
             if (response is null)
-                return failure!.Code == RefusalCodes.QuerySeqItemUnknown && Positive(claim.Expect) ? new Outside(0, [], wordsComplete && !truncated) : null;
+                return failure!.Code == RefusalCodes.QuerySeqItemUnknown && Positive(claim.Expect) ? new Outside(0, [], wordsComplete && !truncated) : new Outside(0, [], false, failure.Message);
             var settled = (response.Approved?.Words ?? []).GroupBy(word => Nfc(word.Word), StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
             var fitting = response.Rows.Select(row => row.Form).Where(form => settled.TryGetValue(Nfc(form), out var judged) && judged is { Kept.Count: > 0, AllApprovedKept: true, NoExtras: true })
                 .Order(StringComparer.Ordinal).ToArray();

@@ -98,13 +98,13 @@ public sealed class GuideClaimCheckTests : IDisposable
     private (IReadOnlyList<GdrClaimRun> Runs, IReadOnlyList<GdrSyncFinding> Findings) Check(GdrClaimSource source, bool approved = true, bool run = true,
         string words = "cats\t9\ndogs\t5\ngas\t4\nbus\t3\nbats\t2\nzebs\t1\nbat\t8\nboxs\t1\n", string? recording = null, bool incompleteSmallParse = false,
         IReadOnlyDictionary<string, IReadOnlyList<string>>? projectApproved = null, string? atGrammar = null, string? extraApproved = null,
-        List<CorpusFormsRequest>? seen = null) =>
-        CheckMany([source], approved, run, words, recording, incompleteSmallParse, projectApproved, atGrammar, extraApproved, seen);
+        List<CorpusFormsRequest>? seen = null, bool failOutside = false) =>
+        CheckMany([source], approved, run, words, recording, incompleteSmallParse, projectApproved, atGrammar, extraApproved, seen, failOutside);
 
     private (IReadOnlyList<GdrClaimRun> Runs, IReadOnlyList<GdrSyncFinding> Findings) CheckMany(GdrClaimSource[] sources, bool approved = true, bool run = true,
         string words = "cats\t9\ndogs\t5\ngas\t4\nbus\t3\nbats\t2\nzebs\t1\nbat\t8\nboxs\t1\n", string? recording = null, bool incompleteSmallParse = false,
         IReadOnlyDictionary<string, IReadOnlyList<string>>? projectApproved = null, string? atGrammar = null, string? extraApproved = null,
-        List<CorpusFormsRequest>? seen = null)
+        List<CorpusFormsRequest>? seen = null, bool failOutside = false)
     {
         File.WriteAllText(Path.Combine(_folder, "words.tsv"), words);
         File.WriteAllText(Path.Combine(_folder, "grammar.json"), "grammar");
@@ -117,6 +117,7 @@ public sealed class GuideClaimCheckTests : IDisposable
         var seams = new GuideClaimCheck.Seams(Catalog: Catalog(), Forms: (request, token) =>
         {
             seen?.Add(request);
+            if (failOutside && request.CorpusPath?.EndsWith("outside.tsv", StringComparison.Ordinal) == true) throw new InvalidOperationException("boom");
             var outcome = CorpusQueryCommand.Forms(atGrammar is null ? request : request with { GrammarPath = Path.Combine(_folder, "grammar.json") }, null, token, builder, cache, catalog: Catalog());
             if (incompleteSmallParse && request.Limit == 500 && request.Where?.StartsWith("not (", StringComparison.Ordinal) == true && outcome.Refusal is not null)
                 return CommandOutcome<CorpusFormsResponse>.Refused(MorphSeqRefusals.NegationIncomplete(new ReadingsReport(false, 1, 1, 0, 0, 0, 0, "project", null)).Refusal);
@@ -371,6 +372,18 @@ public sealed class GuideClaimCheckTests : IDisposable
         var (runs, _) = Check(Source("morph(PL)", exceptions: ["gas", "bus"]), recording: OutsideRecording, extraApproved: "{\"type\": \"bat\", \"readings\": [{\"gloss\": \"bat/thing\", \"class\": \"correct\"}]}\n");
         Assert.Equal(0L, Assert.Single(runs).Outside);
         Assert.Null(Assert.Single(Check(Source("morph(PL)"), approved: false).Runs).Outside);
+    }
+
+    [Fact]
+    public void WhenTheOutsideRunFailsTheClaimSaysItWasNotCheckedAndKeepsItsCounts()
+    {
+        var (runs, findings) = Check(Source("morph(PL)", exceptions: ["gas", "bus"]), recording: OutsideRecording, extraApproved: MiceApproved, failOutside: true);
+        var claim = Assert.Single(runs);
+        Assert.Equal(GdrQueryBlockStatus.Ok, claim.Status);
+        Assert.Contains("outside: not checked (", claim.Message, StringComparison.Ordinal);
+        Assert.Contains("boom", claim.OutsideNotChecked, StringComparison.Ordinal);
+        Assert.Null(claim.Outside);
+        Assert.Empty(findings);
     }
 
     [Fact]

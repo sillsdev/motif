@@ -152,13 +152,14 @@ public sealed record GdrQueryBlockRun(
 /// <param name="Approvals">Where the approved readings came from: <c>file</c> (<c>--approved</c>), <c>project</c> (the analyses the Baseline holds) or <c>none</c>; null when not run.</param>
 /// <param name="Outside">Approved words outside the words block that a parsed reading meets <c>expect</c> for, so the pattern is too narrow; the Outside check, reported and never a failure. Null when it did not run.</param>
 /// <param name="OutsideExamples">At most five of the <paramref name="Outside"/> words.</param>
+/// <param name="OutsideNotChecked">Why the Outside check could not run (a refusal, a timeout or an unreadable approvals file); null when it ran or had no approvals to use.</param>
 /// <param name="OutsideComplete">False when more approved words were left outside than the check tried, or the parse behind it is incomplete, so <paramref name="Outside"/> is a lower bound.</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record GdrClaimRun(
     string Id, string? Gdr, string? Section, string Status, string? Code, string Message, long? Words, bool? Complete,
     long Fits, long FitsUnverified, long DoesNotFit, long UnknownPredicted, long Unknown, int Support, bool? Supported, int NeverChecked,
     IReadOnlyList<string> NeverAccepted, double Milliseconds, string? Approvals = null, long? Outside = null,
-    IReadOnlyList<string>? OutsideExamples = null, bool? OutsideComplete = null);
+    IReadOnlyList<string>? OutsideExamples = null, bool? OutsideComplete = null, string? OutsideNotChecked = null);
 
 /// <summary>
 /// One claim a Trial's changed words touch (a changed word matches the claim's <c>words</c> block), as the Trial prints it: a bounded line, advisory only.
