@@ -179,6 +179,24 @@ public sealed class AuthorTextAndAnalysisDecisionComposerTests : IDisposable
     }
 
     [Fact]
+    public void AnalysisChange_ANewAnalysisNeverTakesAnIdThePendingChangesSayIsTaken()
+    {
+        var (form, msa) = EntryMorph();
+        var reading = new ParseAnalysis([new ParseMorph(CanonicalId.Parse(form).ToGuid().ToString("D"),
+            CanonicalId.Parse(msa).ToGuid().ToString("D"), null, null)]);
+        AnalysisChangeIntent Intent(Func<CanonicalId, bool>? taken = null) =>
+            new(AnalysisChangeKinds.AddCandidate, _sita, reading, IsTaken: taken);
+        CanonicalId Created(AnalysisChangeIntent intent) => AnalysisChangeComposer.Build(_cache, intent)
+            .Single(op => op.Kind == WfiAnalysisOperationKinds.CreateAnalysis).EntityId!.Value;
+
+        var first = Created(Intent());
+        Assert.Equal(first, Created(Intent()));
+        var second = Created(Intent(id => id == first));
+        Assert.NotEqual(first, second);
+        Assert.Equal(second, Created(Intent(id => id == first)));
+    }
+
+    [Fact]
     public void AnalysisChange_ADecisionOnAStoredIdNeedsThatAnalysisUnderTheWordform()
     {
         var failure = Assert.Throws<InvalidOperationException>(() => AnalysisChangeComposer.Build(_cache,

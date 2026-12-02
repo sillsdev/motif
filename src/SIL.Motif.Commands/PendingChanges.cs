@@ -372,6 +372,7 @@ public static class PendingChanges
                 ProposalJsonParser.Parse(ProposalCommands.BuildProposalJson(draft)).Operations;
             var additions = new List<(OperationEnvelope Operation, ChangeFitFingerprint Fingerprint,
                 string ChangeId, IWfiWordform Wordform, string Form, ParseAnalysis Reading)>();
+            var taken = TakenIds(repository, draft);
             var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (var (wordform, form, readings) in prepared)
             foreach (var reading in readings)
@@ -391,7 +392,7 @@ public static class PendingChanges
                 {
                     operations = AnalysisChangeComposer.Build(cache, new AnalysisChangeIntent(
                         AnalysisChangeKinds.AddCandidate, CanonicalId.Parse(wordformKey), reading,
-                        ChangeId: changeId));
+                        ChangeId: changeId, IsTaken: taken));
                 }
                 catch (Exception exception) when (exception is InvalidOperationException or FormatException)
                 {
@@ -602,7 +603,7 @@ public static class PendingChanges
             operations = cancelUnstoredChoice ? [] : AnalysisChangeComposer.Build(cache,
                 new AnalysisChangeIntent(change.Kind, CanonicalId.Parse(change.WordformId), reading,
                     change.StoredAnalysisId is null ? null : CanonicalId.Parse(change.StoredAnalysisId),
-                    change.ChangeId, CreatedInProposal(draft)));
+                    change.ChangeId, CreatedInProposal(draft), TakenIds(repository, draft)));
         }
         catch (Exception exception) when (exception is InvalidOperationException or FormatException)
         {
@@ -672,6 +673,15 @@ public static class PendingChanges
             ? occupied.ChangeId ?? change.ChangeId : null;
         return CommandOutcome<PutDetails>.Success(
             new PutDetails(null, replacedChangeId, cancelledChangeId));
+    }
+
+    // A new analysis never takes a Draft id or an id an applied Proposal created.
+    private static Func<CanonicalId, bool> TakenIds(ProposalRepository repository, DraftDocument draft)
+    {
+        var applied = new Lazy<IReadOnlySet<string>>(repository.ListAppliedEntityIds);
+        var inDraft = draft.Operations.SelectMany(operation => new[] { operation.OperationId, operation.EntityId, operation.Target }
+            .OfType<string>()).ToHashSet(StringComparer.Ordinal);
+        return id => inDraft.Contains(id.Value) || applied.Value.Contains(id.Value);
     }
 
     private static IReadOnlyDictionary<CanonicalId, CanonicalId> CreatedInProposal(DraftDocument draft) =>

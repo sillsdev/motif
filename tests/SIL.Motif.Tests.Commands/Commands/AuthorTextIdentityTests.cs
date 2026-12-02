@@ -209,34 +209,68 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
         var stem = new { form = "kaun", formWs = vernacular, morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value,
             gloss = "eat", analysisWs = ws, msa = new { kind = "stem", category } };
 
-        void ApplyDraft(string name)
-        {
-            var proposal = LoadProposal(path, name);
-            using var cache = new FwDataProjectLoader().LoadScratchCache(path);
-            using (var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCache(path), name))
-                ProposalApplier.Apply(cache, proposal, ProposalDryRunner.Run(scratch, proposal).Anchor, "tester");
-            new FwDataProjectLoader().Save(cache);
-            using var database = ProjectMotifDatabase.Open(path);
-            var repository = new ProposalRepository(database);
-            var record = repository.GetDraft(name);
-            repository.SaveRevision(new ProposalRevisionRecord(record.ProposalId, IntentDigest.Compute(proposal),
-                ProposalCommands.BuildProposalJson(ProposalCommands.DeserializeDraft(record.ProposalJson!)), "applied", null, null, null));
-            repository.SetStatus(record.ProposalId, "applied", null);
-        }
-
         Assert.True(ProposalCommands.New(new(path, Version, "first", "Synthetic")).Succeeded);
         Assert.True(Compose(path, "first", "compose-author-lexical-entry", stem).Succeeded);
         var created = LoadProposal(path, "first").Operations.First(operation => operation.Kind == "lexical/lexDb/createEntries").EntityId!.Value;
-        ApplyDraft("first");
+        ApplyDraft(path, "first");
 
         Assert.True(ProposalCommands.New(new(path, Version, "gone", "Synthetic")).Succeeded);
         var deleted = Compose(path, "gone", "compose-delete-lexical-entry", new { entry = created.Value });
         Assert.True(deleted.Succeeded, deleted.Refusal?.Message);
-        ApplyDraft("gone");
+        ApplyDraft(path, "gone");
 
         Assert.True(ProposalCommands.New(new(path, Version, "again", "Synthetic")).Succeeded);
         Assert.True(Compose(path, "again", "compose-author-lexical-entry", stem).Succeeded);
         var recreated = LoadProposal(path, "again").Operations.First(operation => operation.Kind == "lexical/lexDb/createEntries").EntityId!.Value;
+        Assert.NotEqual(created, recreated);
+    }
+
+    [Fact]
+    public void AnAnalysisAppliedThenDeletedIsNotGivenItsIdentityAgainByTheSameDecision()
+    {
+        var (path, _) = Prepare();
+        string vernacular, ws;
+        using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
+        {
+            vernacular = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
+            ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
+        }
+        var category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value;
+        var stem = new { form = "kaun", formWs = vernacular, morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value,
+            gloss = "eat", analysisWs = ws, msa = new { kind = "stem", category } };
+        Assert.True(ProposalCommands.New(new(path, Version, "entry", "Synthetic")).Succeeded);
+        Assert.True(Compose(path, "entry", "compose-author-lexical-entry", stem).Succeeded);
+        ApplyDraft(path, "entry");
+        string wordform, form, msa;
+        using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
+        {
+            wordform = CanonicalId.FromGuid(cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances().Single().Guid).Value;
+            var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances()
+                .Single(item => item.LexemeFormOA is not null && item.MorphoSyntaxAnalysesOC.Any() &&
+                    item.LexemeFormOA.Form.VernacularDefaultWritingSystem?.Text == "kaun");
+            form = CanonicalId.FromGuid(entry.LexemeFormOA.Guid).Value;
+            msa = CanonicalId.FromGuid(entry.MorphoSyntaxAnalysesOC.First().Guid).Value;
+        }
+        var reading = new { decision = "add-reading", wordform, morphs = new[] { new { form, msa } } };
+
+        Assert.True(ProposalCommands.New(new(path, Version, "add", "Synthetic")).Succeeded);
+        var added = Compose(path, "add", DecisionVerb, reading);
+        Assert.True(added.Succeeded, added.Refusal?.Message);
+        var created = LoadProposal(path, "add").Operations.Single(operation => operation.Kind == WfiAnalysisOperationKinds.CreateAnalysis).EntityId!.Value;
+        ApplyDraft(path, "add");
+
+        // The analysis is deleted from the project; the applied Proposal that created it still names its id.
+        using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
+        {
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                cache.ServiceLocator.GetInstance<IWfiAnalysisRepository>().GetObject(created.ToGuid()).Delete());
+            new FwDataProjectLoader().Save(cache);
+        }
+
+        Assert.True(ProposalCommands.New(new(path, Version, "again", "Synthetic")).Succeeded);
+        var again = Compose(path, "again", DecisionVerb, reading);
+        Assert.True(again.Succeeded, again.Refusal?.Message);
+        var recreated = LoadProposal(path, "again").Operations.Single(operation => operation.Kind == WfiAnalysisOperationKinds.CreateAnalysis).EntityId!.Value;
         Assert.NotEqual(created, recreated);
     }
 
@@ -418,6 +452,21 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
         title, ws,
         paragraphs = new[] { new { segments = new object[] { new { text = baseline, notes = new[] { note } } } } },
     };
+
+    private static void ApplyDraft(string path, string name)
+    {
+        var proposal = LoadProposal(path, name);
+        using var cache = new FwDataProjectLoader().LoadScratchCache(path);
+        using (var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCache(path), name))
+            ProposalApplier.Apply(cache, proposal, ProposalDryRunner.Run(scratch, proposal).Anchor, "tester");
+        new FwDataProjectLoader().Save(cache);
+        using var database = ProjectMotifDatabase.Open(path);
+        var repository = new ProposalRepository(database);
+        var record = repository.GetDraft(name);
+        repository.SaveRevision(new ProposalRevisionRecord(record.ProposalId, IntentDigest.Compute(proposal),
+            ProposalCommands.BuildProposalJson(ProposalCommands.DeserializeDraft(record.ProposalJson!)), "applied", null, null, null));
+        repository.SetStatus(record.ProposalId, "applied", null);
+    }
 
     private (string Path, string Ws) Prepare()
     {

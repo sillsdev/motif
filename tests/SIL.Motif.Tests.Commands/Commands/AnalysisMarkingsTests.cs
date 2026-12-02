@@ -6,6 +6,7 @@ using SIL.Motif.Commands;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract.Baselines;
+using SIL.Motif.Contract.Canonicalization;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Parsing;
@@ -17,6 +18,9 @@ using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host;
+using SIL.Motif.Runner.Apply;
+using SIL.Motif.Runner.Composers;
+using SIL.Motif.Runner.DryRun;
 using SIL.Motif.Runner.Operations;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Baselines;
@@ -57,6 +61,44 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
             repeated.Value.Revision, change.ChangeId));
         Assert.True(undone.Succeeded, undone.Refusal?.Message);
         Assert.Empty(undone.Value!.Changes);
+    }
+
+    [Fact]
+    public void AnAnalysisAcceptedAppliedThenDeletedIsNotGivenItsIdentityAgainByTheNextAccept()
+    {
+        var scenario = NewScenario("accept-then-delete");
+        var reading = Reading(scenario.FormId, scenario.MsaId);
+        RecordAssessment(scenario, [Word(scenario.Word, "analysed", [reading])]);
+        var initial = PendingChanges.Load(new PendingChangesRequest(scenario.Path, ProductVersion)).Value!;
+        var accepted = PendingChanges.AcceptNewSet(new AcceptNewSetRequest(scenario.Path, ProductVersion,
+            initial.Revision, "assessment-accept", WordformId: scenario.WordformId));
+        Assert.True(accepted.Succeeded, accepted.Refusal?.Message);
+        ApplyDraft(scenario.Path, PendingChanges.DraftName);
+        Guid created;
+        using (var cache = new FwDataProjectLoader().LoadCache(scenario.Path))
+        {
+            var wordform = cache.ServiceLocator.GetInstance<IWfiWordformRepository>().GetObject(CanonicalId.Parse(scenario.WordformId).ToGuid());
+            var analysis = Assert.Single(wordform.AnalysesOC);
+            created = analysis.Guid;
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => analysis.Delete());
+            new FwDataProjectLoader().Save(cache);
+        }
+        CaptureBaseline(scenario.Path);
+        scenario = scenario with { BaselineToken = CurrentBaseline(scenario.Path).Baseline.Token };
+        RecordAssessment(scenario, [Word(scenario.Word, "analysed", [reading])], "assessment-again");
+
+        var current = PendingChanges.Load(new PendingChangesRequest(scenario.Path, ProductVersion)).Value!;
+        var again = PendingChanges.AcceptNewSet(new AcceptNewSetRequest(scenario.Path, ProductVersion,
+            current.Revision, "assessment-again", WordformId: scenario.WordformId));
+        Assert.True(again.Succeeded, again.Refusal?.Message);
+
+        using var database = OpenDatabase(scenario.Path);
+        var repository = new ProposalRepository(database);
+        var draft = repository.GetDraft(PendingChanges.DraftName);
+        var recreated = Assert.Single(ProposalJsonParser.Parse(ProposalCommands.BuildProposalJson(
+            ProposalCommands.DeserializeDraft(draft.ProposalJson!))).Operations,
+            operation => operation.Kind == "analysis/wfiWordform/createAnalyses").EntityId!.Value;
+        Assert.NotEqual(CanonicalId.FromGuid(created), recreated);
     }
 
     [Fact]
@@ -370,12 +412,13 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
         return (scenario with { BaselineToken = CurrentBaseline(scenario.Path).Baseline.Token }, textId, otherWord);
     }
 
-    private static void RecordAssessment(Scenario scenario, IReadOnlyList<AssessedWord> words)
+    private static void RecordAssessment(Scenario scenario, IReadOnlyList<AssessedWord> words,
+        string assessmentId = "assessment-accept")
     {
         using var database = OpenDatabase(scenario.Path);
         var selection = Selection.Create("analysis markings", words.Select(word => word.Word));
         new AssessmentRepository(database).Record(new NewAssessmentRecord(
-            AssessmentId: "assessment-accept",
+            AssessmentId: assessmentId,
             ProposalId: null,
             ProposalIntentDigest: null,
             Assessor: "test",
@@ -393,6 +436,25 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
             Material: new AssessmentRecordMaterial.Words(words, null, null, []),
             SavedUtc: "2026-09-28T12:00:00Z"
         ));
+    }
+
+    // Applies a Draft's operations directly and records it as applied, as the store does after a real Apply.
+    private static void ApplyDraft(string path, string name)
+    {
+        using var database = OpenDatabase(path);
+        var repository = new ProposalRepository(database);
+        var record = repository.GetDraft(name);
+        var proposal = ProposalJsonParser.Parse(ProposalCommands.BuildProposalJson(
+            ProposalCommands.DeserializeDraft(record.ProposalJson!)));
+        using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
+        {
+            using (var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCache(path), name))
+                ProposalApplier.Apply(cache, proposal, ProposalDryRunner.Run(scratch, proposal).Anchor, "tester");
+            new FwDataProjectLoader().Save(cache);
+        }
+        repository.Finalize(name, IntentDigest.Compute(proposal), ProposalCommands.BuildProposalJson(
+            ProposalCommands.DeserializeDraft(record.ProposalJson!)), "pending");
+        repository.SetStatus(record.ProposalId, "applied", null);
     }
 
     private void CaptureBaseline(string path)
