@@ -26,10 +26,10 @@ Each step names its verb; `motif help <verb>` gives the syntax. Project commands
 0. **Orthography and segments** (scripts with combining signs). One segment inventory and one normal form before
    any import; queries compose to NFC, so one pattern gives one count. Done when each vowel sign is a named segment.
    [references/mine-and-neighbour.md](references/mine-and-neighbour.md)
-1. **Mine** the discovery set: `motif query --corpus <words.tsv> pairs --differ suffix`, and cluster the unparsed
+1. **Mine** the discovery set: `motif query --corpus <words.tsv> pairs --differ suffix` (MCP `motif_query_pairs`, full), and cluster the unparsed
    words. Output: a pattern ledger ranked by token mass. No grammar edit. Never open held-out books.
    [references/mine-and-neighbour.md](references/mine-and-neighbour.md)
-2. **Neighbour check:** `motif hypothesis neighbours --project <p>.fwdata --change <x>:<y>`. `hasPassed` means
+2. **Neighbour check:** `motif hypothesis neighbours --project <p>.fwdata --change <x>:<y>` (MCP `motif_hypothesis_neighbours`, full). `hasPassed` means
    widen or merge. Write down the neighbour (`H-3`) or `none-found`.
    [references/mine-and-neighbour.md](references/mine-and-neighbour.md)
 3. **State the hypothesis:** `motif hypothesis add --project <p>.fwdata --file h.json`. The broadest statement,

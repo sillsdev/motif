@@ -604,7 +604,7 @@ public sealed class ToolSurfaceTests
         var registered = AgentTools.All.Select(tool => tool.Name).ToHashSet(StringComparer.Ordinal);
         var defaultNames = MotifMcpServer.Expose(ToolProfile.Load("default")).Select(tool => tool.Name).ToHashSet(StringComparer.Ordinal);
         var fullNames = MotifMcpServer.Expose(ToolProfile.Load("full")).Select(tool => tool.Name).ToHashSet(StringComparer.Ordinal);
-        Assert.InRange(defaultNames.Count, 15, 30);
+        Assert.InRange(defaultNames.Count, 15, 40);
         Assert.True(defaultNames.IsSubsetOf(registered));
         Assert.True(registered.IsSubsetOf(defaultNames.Union(fullNames)));
         Assert.Contains("motif_find_composer", defaultNames);

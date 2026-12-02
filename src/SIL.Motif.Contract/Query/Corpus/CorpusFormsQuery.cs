@@ -21,7 +21,7 @@ namespace SIL.Motif.Contract.Query.Corpus;
 /// <param name="Sum"><c>tokens</c>: give <c>totals</c> (types and tokens of every match) even without a grouping; a grouping always carries tokens.</param>
 /// <param name="Sample">Keep only this many of the matching words, chosen by <paramref name="Seed"/> and not by frequency; groups and totals still cover every match.</param>
 /// <param name="Seed">The seed of the sample; default 0. The same seed over the same matches gives the same words.</param>
-/// <param name="WriteWords">A file to write the matching (or sampled) forms to, one per line; every match, not just the first <paramref name="Limit"/>.</param>
+/// <param name="WriteWords">A file to write the matching (or sampled) forms to, one per line; every match, not just the first <paramref name="Limit"/>. A relative path resolves against the working directory of the process that runs the command (the server's, over MCP).</param>
 /// <param name="WithCounts">Write <c>form&lt;TAB&gt;count</c> lines instead of the form alone.</param>
 /// <param name="Force">Overwrite <paramref name="WriteWords"/> when it exists; otherwise that is refused and nothing is written.</param>
 /// <param name="CountBy"><c>morph-seq</c>: count the distinct morph sequences of the matching readings.</param>
@@ -32,7 +32,7 @@ namespace SIL.Motif.Contract.Query.Corpus;
 /// <param name="Approved">A JSONL file of approved readings in the linguist-oracle format, one <c>{"type": "&lt;word&gt;", "readings": [{"gloss": "...", "class": "correct"}, ...]}</c> line per word, where a reading is approved when its <c>class</c> is <c>correct</c> and its <c>gloss</c> is the rendered morph sequence (<c>text/gloss</c> per morph joined by <c> + </c>); the answer then carries an <c>approved</c> comparison with what the grammar produces. Needs <paramref name="GrammarPath"/>.</param>
 /// <param name="NoWait">Refuse at once, naming the holder, when another query is building the parse index this one needs, instead of waiting for it.</param>
 /// <param name="WhatIfDraft">A Draft name or Proposal id of the project (<paramref name="ProjectPath"/>): the answer reports, over the whole corpus parse and with no Trial, the words whose route runs through the objects its operations change; exact for retirements, candidates (needs parse) for the rest.</param>
-/// <param name="Out">With <paramref name="WhatIfDraft"/>, a file to write every affected word to, one <c>outcome&lt;TAB&gt;word&lt;TAB&gt;tokens&lt;TAB&gt;operations</c> line each; <paramref name="Force"/> overwrites it.</param>
+/// <param name="Out">With <paramref name="WhatIfDraft"/>, a file to write every affected word to, one <c>outcome&lt;TAB&gt;word&lt;TAB&gt;tokens&lt;TAB&gt;operations</c> line each; <paramref name="Force"/> overwrites it. Resolved like <paramref name="WriteWords"/>.</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record CorpusFormsRequest(string? CorpusPath, string? Where = null, string? QueryJson = null, string? GrammarPath = null,
     string? SegmentsPath = null, bool FoldCase = false, bool SplitHyphens = false, int? Limit = null, string? SegmentTest = null,

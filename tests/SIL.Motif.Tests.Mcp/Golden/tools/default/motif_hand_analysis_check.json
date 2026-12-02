@@ -1,0 +1,32 @@
+{
+  "name": "motif_hand_analysis_check",
+  "description": "Check a Hand Analysis. Validates a hand-analysis JSON file and resolves its saved FieldWorks identities without changing project records. Reports matching wordforms and allomorphs, marker defaults and type-mismatch consequences; Home and external Source guards remain unverified.\nCommand: hand-analysis check. Agent class: Read.\ninput: The hand-analysis document as JSON text.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "input": {
+        "description": "The JSON document itself, as an object or as text; the CLI reads it from a file.",
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "object"
+          }
+        ]
+      },
+      "project": {
+        "type": "string",
+        "description": "Known project name or recorded .fwdata path."
+      }
+    },
+    "required": [
+      "input",
+      "project"
+    ],
+    "additionalProperties": false
+  },
+  "readOnlyHint": true,
+  "destructiveHint": false,
+  "idempotentHint": true
+}

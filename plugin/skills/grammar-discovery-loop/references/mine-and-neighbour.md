@@ -13,9 +13,9 @@ NFC or NFD. Check once: run the same `form ~` pattern typed both ways and compar
 Mine the discovery set, not failures. Cluster the words the grammar does not parse yet (unparsed and Open
 types); that is where the next rule comes from.
 
-- Affix candidates ranked by distinct stems: `motif query --corpus <words.tsv> pairs --differ suffix` (or `prefix`).
+- Affix candidates ranked by distinct stems: `motif query --corpus <words.tsv> pairs --differ suffix` (or `prefix`); MCP `motif_query_pairs` (full).
 - Unparsed words by shape and token mass: `motif query --corpus <words.tsv> forms where 'parse.state = none'
-  --group-by shape --sum tokens --grammar <p>.fwdata --project <p>.fwdata`.
+  --group-by shape --sum tokens --grammar <p>.fwdata --project <p>.fwdata`; MCP `motif_query_corpus_forms` (default).
 - Recurring partials, paradigm tables, alternation candidates from near-pairs (stem plus affix expected,
   surface differs by one edit at the boundary): [question-command-table.md](question-command-table.md).
 
@@ -25,7 +25,7 @@ word list), its stems and its token mass. Never open held-out books.
 ## 2. Neighbour check
 
 `motif hypothesis neighbours --project <p>.fwdata --change <x>:<y> [--environment "_ an"] [--host-class <c>]
-[--slot <s>]`, and query the live rules for the same change, environment, host class or slot.
+[--slot <s>]` (MCP `motif_hypothesis_neighbours`, full), and query the live rules for the same change, environment, host class or slot.
 
 - `hasPassed`: a passed rule stands. Widen or merge it.
 - `hasFailedAttempt`: a rule attempt is on record, which permits a list.

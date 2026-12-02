@@ -10,7 +10,7 @@ persistence and decides whether to Apply after reviewing a Finalized Proposal in
 FieldWorks, SQL, XML or project files another way.
 
 Name the CLI verb first; `motif help <verb>` gives its syntax and `--full` its examples. The MCP tool beside
-it is marked **default** (in the 28-tool default profile) or **full** (reached only with `--profile full`).
+it is marked **default** (in the 32-tool default profile) or **full** (reached only with `--profile full`).
 Every command takes `--project <p>.fwdata`; there is no current project.
 
 ## The path

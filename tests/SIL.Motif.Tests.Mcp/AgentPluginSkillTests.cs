@@ -44,7 +44,7 @@ public sealed class AgentPluginSkillTests
             foreach (var name in names)
             {
                 Assert.Contains(name, knownTools);
-                Assert.True(IsToolSkill(skillsRoot, file), $"Only motif-workflow and parsimony-review may name tools: {file}");
+                Assert.True(IsToolSkill(skillsRoot, file), $"Only the workflow, review, discovery-loop and rule-hypothesis skills may name tools: {file}");
             }
         }
     }
@@ -150,7 +150,7 @@ public sealed class AgentPluginSkillTests
     {
         var relativePath = Path.GetRelativePath(skillsRoot, file);
         var skillName = relativePath.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)[0];
-        return skillName is "motif-workflow" or "parsimony-review";
+        return skillName is "motif-workflow" or "parsimony-review" or "grammar-discovery-loop" or "rule-hypothesis-test";
     }
 
     private static string FindRepositoryRoot()
