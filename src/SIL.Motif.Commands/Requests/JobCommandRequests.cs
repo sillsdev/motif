@@ -33,6 +33,9 @@ public sealed record EnqueueTrialRequest(
     /// <summary>Gold words the author allows to gain a Reading, each as the word, a tab and the reason.</summary>
     public IReadOnlyList<string>? ExpectedGoldDoubled { get; init; }
 
+    /// <summary>Words the author expects to stop at the parser work limit; each is always measured.</summary>
+    public IReadOnlyList<string>? ExpectedCapped { get; init; }
+
     /// <summary>
     /// Adds to <see cref="Words"/> every attested word whose Baseline analysis uses an object the Proposal edits;
     /// needs <see cref="Words"/>.

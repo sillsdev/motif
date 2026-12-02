@@ -16,6 +16,23 @@ public sealed record GuideBlockSpan(int Start, int End, int StartLine, int EndLi
 /// <summary>A query's sort: a column and its direction.</summary>
 public sealed record GuideSort(string Column, bool Descending);
 
+/// <summary>
+/// One <c>motif-claim</c> block: a linguist's sentence, the corpus-forms block whose words it speaks of, and the reading predicate a fitting
+/// word must meet.
+/// </summary>
+/// <param name="Id">The claim's id, unique among the claims of one text.</param>
+/// <param name="Says">The claim in the linguist's words.</param>
+/// <param name="Words">The id of the <c>motif-query</c> block (a corpus forms line) in the same text that lists the words.</param>
+/// <param name="Expect">A query v2 predicate a word's reading must meet, such as <c>seq(root, PL)</c>.</param>
+/// <param name="Never">Forms the claim must not fit; each is run against <paramref name="Expect"/> and one that fits is an overgeneration.</param>
+/// <param name="Support">The fewest approved fitting words before the claim may back a rule.</param>
+/// <param name="Span">Where the block sits.</param>
+public sealed record GuideClaimDefinition(string Id, string Says, string Words, string Expect, IReadOnlyList<string> Never, int Support, GuideBlockSpan Span)
+{
+    /// <summary>The support a claim has when it names none.</summary>
+    public const int DefaultSupport = 20;
+}
+
 /// <summary>How a <c>motif-show</c> directive renders its query.</summary>
 public enum GuideShowKind
 {
@@ -75,13 +92,18 @@ public sealed record GuideBlockDiagnostic(GuideBlockDiagnosticKind Kind, string 
 
 /// <summary>Everything the parser found, in document order.</summary>
 public sealed record GuideBlocks(IReadOnlyList<GuideQueryDefinition> Queries, IReadOnlyList<GuideShowDirective> Shows,
-    IReadOnlyList<GuideBlockDiagnostic> Diagnostics);
+    IReadOnlyList<GuideBlockDiagnostic> Diagnostics, IReadOnlyList<GuideClaimDefinition>? ClaimBlocks = null)
+{
+    /// <summary>The <c>motif-claim</c> blocks, in document order.</summary>
+    public IReadOnlyList<GuideClaimDefinition> Claims => ClaimBlocks ?? [];
+}
 
-/// <summary>Finds the <c>motif-query</c> and <c>motif-show</c> blocks of a Guide section or Proposal and never throws on bad input.</summary>
+/// <summary>Finds the <c>motif-query</c>, <c>motif-show</c> and <c>motif-claim</c> blocks of a Guide section or Proposal and never throws on bad input.</summary>
 public static class GuideQueryBlocks
 {
     private static readonly string[] QueryKeys = ["id", "title", "run", "columns", "sort", "expect"];
     private static readonly string[] ShowKeys = ["query", "show", "limit", "columns"];
+    private static readonly string[] ClaimKeys = ["id", "says", "words", "expect", "never", "support"];
 
     /// <summary>Parses the Markdown; a block with a problem is still returned where it has enough to place, with a diagnostic.</summary>
     public static GuideBlocks Parse(string? markdown)
@@ -90,7 +112,9 @@ public static class GuideQueryBlocks
         var queries = new List<GuideQueryDefinition>();
         var shows = new List<GuideShowDirective>();
         var diagnostics = new List<GuideBlockDiagnostic>();
+        var claims = new List<GuideClaimDefinition>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
+        var seenClaims = new HashSet<string>(StringComparer.Ordinal);
         var lines = Lines(markdown);
         for (var i = 0; i < lines.Count; i++)
         {
@@ -100,7 +124,7 @@ public static class GuideQueryBlocks
                 if (IsClosing(markdown, lines[j], fenceChar, fenceLength)) { close = j; break; }
             var tag = info.Split([' ', '\t'], 2, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
             var last = close < 0 ? lines.Count - 1 : close;
-            if (tag is GdrTemplate.QueryBlockTag or GdrTemplate.ShowBlockTag)
+            if (tag is GdrTemplate.QueryBlockTag or GdrTemplate.ShowBlockTag or GdrTemplate.ClaimBlockTag)
             {
                 var bodyEnd = close < 0 ? lines.Count : close;
                 var hasBody = bodyEnd > i + 1;
@@ -110,6 +134,7 @@ public static class GuideQueryBlocks
                     diagnostics.Add(new(GuideBlockDiagnosticKind.UnclosedBlock, "The block has no closing fence.", span, i + 1));
                 var body = lines.Skip(i + 1).Take(Math.Max(0, (close < 0 ? lines.Count : close) - i - 1)).ToList();
                 if (tag == GdrTemplate.QueryBlockTag) ParseQuery(markdown, body, i + 2, span, queries, diagnostics, seen);
+                else if (tag == GdrTemplate.ClaimBlockTag) ParseClaim(markdown, body, i + 2, span, claims, diagnostics, seenClaims);
                 else ParseShow(markdown, body, i + 2, span, shows, diagnostics);
             }
             if (close < 0) break;
@@ -124,12 +149,21 @@ public static class GuideQueryBlocks
                      QueryRunLine.TryParseRun(shown.Run, out var shownRun, out _) && shownRun.Corpus is { } shownCorpus)
                 ReportUnknown(shownCorpus, show.Columns, "columns", show.Span, show.Span.StartLine, diagnostics);
         }
-        return new GuideBlocks(queries, shows, [.. diagnostics.OrderBy(d => d.Line)]);
+        foreach (var claim in claims)
+        {
+            var words = queries.FirstOrDefault(query => query.Id == claim.Words);
+            if (words is null)
+                diagnostics.Add(new(GuideBlockDiagnosticKind.UnknownQuery, $"No query has the id \"{claim.Words}\" for this claim's words.", claim.Span, claim.Span.StartLine, "words"));
+            else if (!QueryRunLine.TryParseRun(words.Run, out var wordsRun, out _) || wordsRun.Corpus is not { GroupBy: null })
+                diagnostics.Add(new(GuideBlockDiagnosticKind.MalformedField,
+                    $"The query \"{claim.Words}\" is not a motif query corpus forms line without --group-by, so it cannot list a claim's words.", claim.Span, claim.Span.StartLine, "words"));
+        }
+        return new GuideBlocks(queries, shows, [.. diagnostics.OrderBy(d => d.Line)], claims);
     }
 
     /// <summary>
-    /// The span of every <c>motif-query</c> and <c>motif-show</c> fence in the Markdown, in order, including those too
-    /// malformed for <see cref="Parse"/> to return as a query or show.
+    /// The span of every <c>motif-query</c>, <c>motif-show</c> and <c>motif-claim</c> fence in the Markdown, in order, including those too
+    /// malformed for <see cref="Parse"/> to return as a query, show or claim.
     /// </summary>
     public static IReadOnlyList<GuideBlockSpan> Spans(string? markdown)
     {
@@ -144,7 +178,7 @@ public static class GuideQueryBlocks
                 if (IsClosing(markdown, lines[j], fenceChar, fenceLength)) { close = j; break; }
             var tag = info.Split([' ', '\t'], 2, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
             var last = close < 0 ? lines.Count - 1 : close;
-            if (tag is GdrTemplate.QueryBlockTag or GdrTemplate.ShowBlockTag)
+            if (tag is GdrTemplate.QueryBlockTag or GdrTemplate.ShowBlockTag or GdrTemplate.ClaimBlockTag)
             {
                 var bodyEnd = close < 0 ? lines.Count : close;
                 var hasBody = bodyEnd > i + 1;
@@ -219,6 +253,29 @@ public static class GuideQueryBlocks
         }
         if (id.Length > 0 || run.Length > 0)
             queries.Add(new GuideQueryDefinition(id, Value("title"), run, Split(Value("columns")), sort, span, expects));
+    }
+
+    private static void ParseClaim(string markdown, List<Line> body, int firstLine, GuideBlockSpan span,
+        List<GuideClaimDefinition> claims, List<GuideBlockDiagnostic> diagnostics, HashSet<string> seen)
+    {
+        var fields = ReadFields(markdown, body, firstLine, span, ClaimKeys, diagnostics);
+        string Value(string key) => fields.TryGetValue(key, out var field) ? field.Value : "";
+        int LineOf(string key) => fields.TryGetValue(key, out var field) ? field.Line : span.StartLine;
+        foreach (var key in new[] { "id", "says", "words", "expect" })
+            if (Value(key).Length == 0)
+                diagnostics.Add(new(GuideBlockDiagnosticKind.MissingField, $"A claim needs {key}.", span, span.StartLine, key));
+        var id = Value("id");
+        if (id.Length > 0 && !id.All(c => c is >= 'a' and <= 'z' or >= '0' and <= '9' or '-'))
+            diagnostics.Add(new(GuideBlockDiagnosticKind.InvalidId, "An id is lowercase letters, digits and hyphens.", span, LineOf("id"), "id"));
+        if (id.Length > 0 && !seen.Add(id))
+            diagnostics.Add(new(GuideBlockDiagnosticKind.DuplicateId, $"The claim id \"{id}\" is already used in this text.", span, LineOf("id"), "id"));
+        var expect = Value("expect");
+        if (expect.Length > 0 && !QueryExprText.TryParse(expect, out _, out var refusal))
+            diagnostics.Add(new(GuideBlockDiagnosticKind.MalformedField, "expect is a query predicate over a word's readings: " + refusal.Message, span, LineOf("expect"), "expect"));
+        var support = GuideClaimDefinition.DefaultSupport;
+        if (fields.ContainsKey("support") && !(int.TryParse(Value("support"), NumberStyles.None, CultureInfo.InvariantCulture, out support) && support >= 1))
+            diagnostics.Add(new(GuideBlockDiagnosticKind.MalformedField, "support is a positive number of approved fitting words.", span, LineOf("support"), "support"));
+        claims.Add(new GuideClaimDefinition(id, Value("says"), Value("words"), expect, Split(Value("never")), Math.Max(1, support), span));
     }
 
     // A column a v2 corpus query cannot show is a diagnostic on the block, never a crash at render.

@@ -68,6 +68,21 @@ public static class GdrSyncCodes
 
     /// <summary>A <c>motif-query</c> or <c>motif-show</c> block is malformed (a bad line, key, id or value).</summary>
     public const string QueryBlockInvalid = "guide.query-block-invalid";
+
+    /// <summary>A <c>motif-claim</c> block is malformed, or its words block or predicate was refused.</summary>
+    public const string ClaimInvalid = "guide.claim-invalid";
+
+    /// <summary>A <c>motif-claim</c> block could not be run: it was refused, failed, timed out, or needs a parse index that is not built.</summary>
+    public const string ClaimNotRun = "guide.claim-not-run";
+
+    /// <summary>A word a section lists under Examples does not fit its claim, or one listed under Exceptions does.</summary>
+    public const string ClaimExampleMismatch = "guide.claim-example-mismatch";
+
+    /// <summary>A form a claim says it must never fit does fit it.</summary>
+    public const string ClaimNeverAccepted = "guide.claim-never-accepted";
+
+    /// <summary>An approved word of a claim's words does not fit it and no Exceptions line lists it.</summary>
+    public const string ClaimDoesNotFit = "guide.claim-does-not-fit";
 }
 
 /// <summary>The status words of <see cref="GdrQueryBlockRun.Status"/>.</summary>
@@ -104,6 +119,35 @@ public static class GdrQueryBlockStatus
 public sealed record GdrQueryBlockRun(
     string Id, string? Gdr, string? Section, string Status, string? Code, string Message, long? Rows, bool? Complete, double Milliseconds,
     string? BuildCommand = null, long? Words = null, long? Tokens = null, bool IndexBuilt = false, string? Expected = null);
+
+/// <summary>
+/// What <c>guide check --claims</c> found for one <c>motif-claim</c> block. The five counts add up to <paramref name="Words"/>, the word types its
+/// <c>words</c> block lists. <paramref name="Fits"/> counts words with an approved reading that meets the claim; <paramref name="FitsUnverified"/>
+/// counts words a parsed reading meets while no approved reading settles which reading it is, a candidate and never evidence.
+/// </summary>
+/// <param name="Id">The claim's id.</param>
+/// <param name="Gdr">The <c>GDR-n</c> of the record holding it.</param>
+/// <param name="Section">The heading it sits under; null before the first heading.</param>
+/// <param name="Status">A <see cref="GdrQueryBlockStatus"/> value.</param>
+/// <param name="Code">The refusal code, for a refused or not-built claim.</param>
+/// <param name="Message">The reason or the one-line headline.</param>
+/// <param name="Words">The word types the claim's words block lists; null when it did not run.</param>
+/// <param name="Complete">False when the parse behind the counts is incomplete, so the counts are lower bounds and some unknown words may fit; null when not run.</param>
+/// <param name="Fits">Words with an approved reading that meets the claim, and no unapproved reading to confuse it with.</param>
+/// <param name="FitsUnverified">Words a parsed reading meets while the approvals do not settle which reading that is.</param>
+/// <param name="DoesNotFit">Words with an approved reading and no reading that meets the claim.</param>
+/// <param name="UnknownPredicted">Words with no approved reading and no reading that meets the claim, whose stem (the <c>stem</c> group of the words pattern) is itself a word of the corpus.</param>
+/// <param name="Unknown">The other words with no approved reading and no reading that meets the claim.</param>
+/// <param name="Support">The approved fitting words the claim asks for before it may back a rule.</param>
+/// <param name="Supported">Whether <paramref name="Fits"/> reaches <paramref name="Support"/>; null when not run.</param>
+/// <param name="NeverChecked">How many <c>never</c> forms were tried; 0 when the claim has none.</param>
+/// <param name="NeverAccepted">The <c>never</c> forms that do fit.</param>
+/// <param name="Milliseconds">How long the run took.</param>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record GdrClaimRun(
+    string Id, string? Gdr, string? Section, string Status, string? Code, string Message, long? Words, bool? Complete,
+    long Fits, long FitsUnverified, long DoesNotFit, long UnknownPredicted, long Unknown, int Support, bool? Supported, int NeverChecked,
+    IReadOnlyList<string> NeverAccepted, double Milliseconds);
 
 /// <summary>One thing out of sync between the Grammar Guide and the grammar.</summary>
 /// <param name="Code">A <see cref="GdrSyncCodes"/> value.</param>
@@ -159,4 +203,8 @@ public sealed record GdrCheckResponse(
     /// <summary>One entry per <c>motif-query</c> block, in Guide order; null when the response did not look at blocks (the Trial advisory).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<GdrQueryBlockRun>? QueryBlocks { get; init; }
+
+    /// <summary>One entry per <c>motif-claim</c> block, in Guide order; null unless the check was asked for claims.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<GdrClaimRun>? Claims { get; init; }
 }

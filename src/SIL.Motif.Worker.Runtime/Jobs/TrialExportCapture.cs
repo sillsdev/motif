@@ -51,14 +51,18 @@ public sealed class TrialExportCapture
 
     internal void BindCandidate(string path) => _candidatePath = path;
 
-    internal void Before(string? writingSystem, IEnumerable<AssessedWord> words, IEnumerable<BatchInvocationEvidence?> invocations)
+    internal void Before(string? writingSystem, IEnumerable<AssessedWord> words, IEnumerable<BatchInvocationEvidence?> invocations,
+        bool retained = true)
     {
         var evidence = invocations.ToArray();
         if (!_before.HasExactDispatch(writingSystem))
             foreach (var invocation in evidence.OfType<BatchInvocationEvidence>().DistinctBy(invocation => invocation.InvocationId))
                 if (BatchInvocationEvidence.ReadVerifiedWords(invocation) is { } batchWords)
                     _before.Dispatched(writingSystem, batchWords, invocation.ExecutableBytesSha256);
-        _before.Add(writingSystem, words, evidence);
+        var observed = words.ToArray();
+        // Words held by a retained Assessment of this Baseline were measured though this Trial never dispatched them.
+        if (retained) _before.MarkMeasured(writingSystem, observed.Where(word => word.Morphology is not null).Select(word => word.Word));
+        _before.Add(writingSystem, observed, evidence);
     }
 
     internal void After(string? writingSystem, IEnumerable<AssessedWord> words, IEnumerable<BatchInvocationEvidence?> invocations) =>
@@ -83,8 +87,8 @@ public sealed class TrialExportCapture
         foreach (var row in observations)
         {
             if (!planned.TryGetValue(row.CaseKey, out var item)) continue;
-            Before(item.WritingSystemId, row.Morphology is null ? [] : [PartialWord(row.Morphology) with { Outcome = row.Outcome }], []);
-            Before(item.WritingSystemId, row.ExpandedForms?.Select(form => PartialWord(form) with { LowercaseOf = item.Word }) ?? [], []);
+            Before(item.WritingSystemId, row.Morphology is null ? [] : [PartialWord(row.Morphology) with { Outcome = row.Outcome }], [], retained: false);
+            Before(item.WritingSystemId, row.ExpandedForms?.Select(form => PartialWord(form) with { LowercaseOf = item.Word }) ?? [], [], retained: false);
         }
     }
 
@@ -320,6 +324,11 @@ public sealed class TrialExportCapture
             if (executableSha256 is not null && Sha256Value.IsCanonical(executableSha256))
                 _executableDigests.Add(executableSha256);
             else _unidentifiedInvocation = true;
+            foreach (var form in forms) _dispatched.Add((writingSystem, form));
+        }
+
+        internal void MarkMeasured(string? writingSystem, IEnumerable<string> forms)
+        {
             foreach (var form in forms) _dispatched.Add((writingSystem, form));
         }
 

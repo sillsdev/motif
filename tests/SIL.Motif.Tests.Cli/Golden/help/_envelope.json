@@ -551,6 +551,12 @@
           "helpTopic": "motif help query corpus forms"
         },
         {
+          "name": "query corpus screen",
+          "summary": "Screens every word type of a project\u0027s Texts against its grammar: may parse, cannot parse or unde...",
+          "gate": "Released",
+          "helpTopic": "motif help query corpus screen"
+        },
+        {
           "name": "query forms",
           "summary": "Filters and groups forms, stems, uses or objects from available Trial evidence with and, or, not...",
           "gate": "Released",

@@ -11,15 +11,17 @@ internal sealed class ParserWaitProgress
     private readonly ClaimedJob _claim;
     private readonly JobStageProgress _phase;
     private readonly long _generation;
+    private readonly Func<string?>? _describeHolder;
     private bool _waitReported;
     private bool _waitEnded;
     private (long Version, string? PreviousProgressJson, string WaitProgressJson)? _published;
 
     /// <summary>Captures this parser invocation as the handle's current progress scope.</summary>
-    public ParserWaitProgress(ClaimedJob claim, JobStageProgress phase)
+    public ParserWaitProgress(ClaimedJob claim, JobStageProgress phase, Func<string?>? describeHolder = null)
     {
         _claim = claim ?? throw new ArgumentNullException(nameof(claim));
         _phase = phase ?? throw new ArgumentNullException(nameof(phase));
+        _describeHolder = describeHolder;
         _generation = claim.BeginProgressScope();
     }
 
@@ -32,7 +34,7 @@ internal sealed class ParserWaitProgress
             {
                 if (_waitReported || _waitEnded) return;
                 _waitReported = true;
-                _published = _claim.TryPublishParserWait(_generation, _phase);
+                _published = _claim.TryPublishParserWait(_generation, _phase, _describeHolder);
                 return;
             }
 

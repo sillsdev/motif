@@ -24,6 +24,7 @@ using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Records;
 using SIL.Motif.Commands.Workset;
+using SIL.Motif.Commands.Screen;
 using SIL.Motif.Commands.Grammar;
 using SIL.Motif.Commands.Review;
 using SIL.Motif.Contract.Canonicalization;
@@ -173,7 +174,7 @@ try
     var guideCountMismatch = false;
     CommandResult GuideCheckResult(CommandOutcome<GdrCheckResponse> outcome)
     {
-        guideCountMismatch = outcome.Value is { } report && report.Findings.Any(f => f.Code == GdrSyncCodes.QueryCountMismatch);
+        guideCountMismatch = outcome.Value is { } report && report.Findings.Any(f => f.Code is GdrSyncCodes.QueryCountMismatch or GdrSyncCodes.ClaimExampleMismatch or GdrSyncCodes.ClaimNeverAccepted or GdrSyncCodes.ClaimDoesNotFit);
         return RenderCommand(outcome);
     }
 
@@ -1174,7 +1175,7 @@ try
             {
                 return Usage(
                     "Usage: motif trial --project <fwdata> <proposalId> [--scope <name>] " +
-                    "[--words <file>|--all-words] [--touched|--no-touched] [--siblings --corpus-types <file> [--siblings-max <n>] [--siblings-pattern <regex>]|--no-siblings] [--no-base-sample] [--wait] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--cost-top <n>] [--json]", asJson);
+                    "[--words <file>|--all-words] [--touched|--no-touched] [--siblings --corpus-types <file> [--siblings-max <n>] [--siblings-pattern <regex>]|--no-siblings] [--no-base-sample] [--wait] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--cost-top <n>] [--json]", asJson);
             }
             if (!TrialCostCli.TryRead(flags, out var trialCostTop))
                 return Usage(TrialCostCli.Problem, asJson);
@@ -1221,6 +1222,19 @@ try
                 if (SIL.Motif.Contract.Review.CompetingParse.ParseWaivers(expectedGoldDoubled).Error is { } waiverProblem)
                     return Usage(waiverProblem, asJson);
             }
+            IReadOnlyList<string>? expectedCapped = null;
+            if (flags.TryGetValue("expect-capped", out var expectCappedPath))
+            {
+                if (!flags.ContainsKey("wait"))
+                    return Usage("--expect-capped needs --wait: the gate is read when the Trial completes.", asJson);
+                var cappedList = WordListFile.Resolve(null, expectCappedPath);
+                if (!cappedList.Succeeded)
+                {
+                    result = RenderCommand(cappedList);
+                    break;
+                }
+                expectedCapped = cappedList.Value!;
+            }
             if (flags.ContainsKey("no-background") && !flags.ContainsKey("wait"))
                 return Usage("--no-background needs --wait: the Trial is the foreground work, and the command " +
                     "returns only once it has ended.", asJson);
@@ -1228,7 +1242,7 @@ try
             if (flags.ContainsKey("wait") && ParseWaitTimeout(flags,
                 "Usage: motif trial --project <fwdata> <proposalId> [--scope <name>] " +
                 "[--words <file>|--all-words] [--touched|--no-touched] [--siblings --corpus-types <file> [--siblings-max <n>] [--siblings-pattern <regex>]|--no-siblings] [--no-base-sample] " +
-                "--wait [--wait-terminal] [--wait-timeout-ms <ms>] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--cost-top <n>] [--verbose] [--json]", asJson, out trialWaitTimeout) is { } trialUsage)
+                "--wait [--wait-terminal] [--wait-timeout-ms <ms>] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--cost-top <n>] [--verbose] [--json]", asJson, out trialWaitTimeout) is { } trialUsage)
                 return trialUsage;
             var siblingsRequest = TrialSiblingsCli.Read(flags, out var siblingsRefusal);
             if (siblingsRefusal is not null)
@@ -1248,7 +1262,7 @@ try
                         Words: trialWords, AllWords: flags.ContainsKey("all-words"),
                         NoBackground: flags.ContainsKey("no-background"),
                         NoBaseSample: flags.ContainsKey("no-base-sample"))
-                    { ReviewSetIds = reviewSets, ExpectedLosses = expectedLosses, ExpectedGoldDoubled = expectedGoldDoubled, Touched = flags.ContainsKey("touched"), NoTouched = flags.ContainsKey("no-touched"), Siblings = siblingsRequest },
+                    { ReviewSetIds = reviewSets, ExpectedLosses = expectedLosses, ExpectedGoldDoubled = expectedGoldDoubled, ExpectedCapped = expectedCapped, Touched = flags.ContainsKey("touched"), NoTouched = flags.ContainsKey("no-touched"), Siblings = siblingsRequest },
                     ResolveRoot(), null, BaselineMode.BestEffort, cancellationToken,
                     // A waiting Trial needs a runner; once admitted its cold start overlaps the pre-queue work.
                     onAdmitted: flags.ContainsKey("wait") ? () => startRunner(trialProject, trialWarnings) : null);
@@ -1308,10 +1322,10 @@ try
 
         case "apply":
             // Declared sets live on the gate Trial; a flag that repeated them here is refused.
-            if (new[] { "expect-loss", "expect-gold-doubled", "expect-gold-lost", "expect-retired", "expect-added", "max-doubled", "max-doubled-frac" }
+            if (new[] { "expect-loss", "expect-gold-doubled", "expect-capped", "expect-gold-lost", "expect-retired", "expect-added", "max-doubled", "max-doubled-frac" }
                     .FirstOrDefault(flags.ContainsKey) is { } removedApplyFlag)
                 return Usage($"apply takes no --{removedApplyFlag}: Apply uses the sets declared on its gate Trial. Declare on the Trial: " +
-                    "'motif trial ... --wait --expect-loss <file> --expect-gold-doubled <file>', or afterwards 'motif proposal trial --project <fwdata> <proposalId> " +
+                    "'motif trial ... --wait --expect-loss <file> --expect-gold-doubled <file> --expect-capped <file>', or afterwards 'motif proposal trial --project <fwdata> <proposalId> " +
                     "--refresh-report --expect-loss <file>', then run apply again.", asJson);
             var applyAttribution = ApplyAttributionFromFlags(flags, environment);
             var applyNoBackground = flags.ContainsKey("no-background");
@@ -2451,8 +2465,9 @@ try
                 flags.ContainsKey("as-of") && positionals[0] != "show")
                 return Usage(UsageLineFor("guide list") + " OR " + UsageLineFor("guide show") + " OR " + UsageLineFor("guide check") +
                     " OR " + UsageLineFor("guide edit") + " OR " + UsageLineFor("guide add") + " OR " + UsageLineFor("guide move") + " OR " + UsageLineFor("guide decide") + " OR " + UsageLineFor("guide refresh-tables"), asJson);
-            if (positionals[0] == "check" && (flags.Keys.Any(key => key is not ("project" or "json" or "autonomous" or "no-run" or "timeout" or "format" or "build")) ||
-                    flags.GetValueOrDefault("no-run", "true") != "true" || flags.ContainsKey("no-run") && flags.ContainsKey("build") || flags.TryGetValue("timeout", out var gdrTimeoutText) &&
+            if (positionals[0] == "check" && (flags.Keys.Any(key => key is not ("project" or "json" or "autonomous" or "no-run" or "timeout" or "format" or "build" or "claims" or "approved")) ||
+                    flags.GetValueOrDefault("no-run", "true") != "true" || flags.ContainsKey("approved") && !flags.ContainsKey("claims") ||
+                    flags.GetValueOrDefault("approved", "x") == "true" || flags.ContainsKey("no-run") && flags.ContainsKey("build") || flags.TryGetValue("timeout", out var gdrTimeoutText) &&
                     (!int.TryParse(gdrTimeoutText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var gdrTimeout) || gdrTimeout < 1)))
                 return Usage(UsageLineFor("guide check"), asJson);
             var gdrAsOf = flags.GetValueOrDefault("as-of");
@@ -2472,7 +2487,7 @@ try
                 "list" => RenderCommand(GdrQuery.List(new GdrListRequest(gdrProject))),
                 "check" => GuideCheckResult(GdrQuery.Check(new GdrCheckRequest(gdrProject, RunBlocks: !flags.ContainsKey("no-run"),
                     BlockTimeoutSeconds: flags.TryGetValue("timeout", out var gdrBlockTimeout) ? int.Parse(gdrBlockTimeout, CultureInfo.InvariantCulture) : 60,
-                    BuildIndex: flags.ContainsKey("build")),
+                    BuildIndex: flags.ContainsKey("build"), Claims: flags.ContainsKey("claims"), Approved: flags.GetValueOrDefault("approved")),
                     JobRunnerLaunchOptions.ResolveParserPath())),
                 _ => RenderCommand(GdrQuery.Show(new GdrShowRequest(gdrProject, positionals[1], AsOf: gdrAsOf))),
             };
@@ -2597,6 +2612,26 @@ try
                             : flags.ContainsKey("structural") ? "structural" : "authored",
                             Scope = flags.GetValueOrDefault("scope") } : null, timingTop, explicitTimingWords,
                     ProposalId: flags.GetValueOrDefault("proposal"))));
+                break;
+            }
+            if (positionals is ["corpus", "screen"])
+            {
+                if (!flags.TryGetValue("project", out var screenProject) || screenProject == "true" ||
+                    flags.Keys.Any(flag => flag is not ("project" or "no-wait" or "words-out" or "json" or "autonomous")) ||
+                    flags.TryGetValue("words-out", out var screenOutCheck) && screenOutCheck == "true")
+                    return Usage(UsageLineFor("query corpus screen"), asJson);
+                var screenOutcome = CorpusScreen.Screen(new CorpusScreenRequest(screenProject, flags.ContainsKey("no-wait")),
+                    JobRunnerLaunchOptions.ResolveParserPath(), notice: error.WriteLine);
+                if (screenOutcome.Succeeded && flags.TryGetValue("words-out", out var screenOut))
+                {
+                    try { CorpusScreen.WriteWords(screenOut, screenOutcome.Value!); }
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+                    {
+                        return Usage($"The --words-out '{screenOut}' cannot be written: {exception.Message}", asJson);
+                    }
+                }
+                result = RenderCommand(screenOutcome.Succeeded ? CommandOutcome<CorpusScreenResponse>.Success(screenOutcome.Value!.Summary)
+                    : CommandOutcome<CorpusScreenResponse>.Refused(screenOutcome.Refusal!));
                 break;
             }
             if (flags.TryGetValue("values", out var valuesKind))
@@ -4228,7 +4263,7 @@ static (Dictionary<string, string> Flags, List<string> Positionals, IReadOnlyLis
         if (token.StartsWith("--", StringComparison.Ordinal))
         {
             var name = token[2..];
-            if (name is "latest" or "wait-terminal" or "word-results" or "refresh-report" or "trace" or "md" or "apply" or "bulk" or "effects" or "no-background" or "no-base-sample" or "touched" or "no-touched" or "siblings" or "no-siblings" or "verbose" or "replace" or "skip-refused" or "current" or "tokens" or "strict" or "fold-case" or "split-hyphens" or "thorough" or "no-wait" or "with-counts" or "no-run" or "build" or "validate")
+            if (name is "latest" or "wait-terminal" or "word-results" or "refresh-report" or "trace" or "md" or "apply" or "bulk" or "effects" or "no-background" or "no-base-sample" or "touched" or "no-touched" or "siblings" or "no-siblings" or "verbose" or "replace" or "skip-refused" or "current" or "tokens" or "strict" or "fold-case" or "split-hyphens" or "thorough" or "no-wait" or "with-counts" or "no-run" or "build" or "validate" or "claims")
             {
                 flags[name] = "true";
                 continue;

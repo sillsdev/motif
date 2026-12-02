@@ -41,6 +41,9 @@ internal sealed class MorphCatalog
     /// <summary>The owner and class of an analysis; null when the project has no such analysis.</summary>
     public (string Entry, string Kind, string? Gloss)? Of(string msa) => _byMsa.TryGetValue(msa, out var found) ? found : null;
 
+    /// <summary>Whether any analysis of the project carries this class token as its gloss or class.</summary>
+    public bool Names(MorphItem item) => _byMsa.Any(pair => item.Matcher()(new ReadingMorph("", pair.Key, "", 0, 0, null, pair.Value.Entry, pair.Value.Kind, null, pair.Value.Gloss)));
+
     /// <summary>Whether the project has an entry with this id.</summary>
     public bool HasEntry(string entry) => _entries.Contains(entry);
 

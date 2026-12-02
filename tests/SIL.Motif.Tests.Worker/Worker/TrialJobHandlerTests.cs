@@ -1127,6 +1127,36 @@ public sealed class TrialJobHandlerTests : IDisposable
         Assert.Null(warnings.Unavailable);
     }
 
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void ExportIsCompleteWhenReusedBeforeFormsAreMeasuredAndIncompleteWhenOneIsNot(bool leaveOneUnmeasured, bool expected)
+    {
+        var proposalId = CanonicalId.Mint("proposal/");
+        var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "reuse complete");
+        string[] forms = ["fresh", "reused", "missing"];
+        var cases = forms.Select(form => new ReviewPlannedCase("case-" + form, "word-" + form, form, null, null, [], [])).ToArray();
+        var inputs = new FrozenReviewInputs("project", proposalId.Value, "scope", "evidence", null, [], [], cases);
+        var reference = ReviewInputArtifacts.Store(_database, new(inputs, new Dictionary<string, byte[]>()) { Baseline = _token });
+        var jobInput = new TrialJobInput(proposalJson, null, ReviewInputs: reference)
+        {
+            ReviewBeforeDispatches = [new TrialBeforeDispatch(null, "sha256:" + new string('a', 64), JobWordLists.Store(_database, ["fresh"]))],
+        };
+        var capture = new TrialExportCapture(_database, ReviewInputArtifacts.Read(_database, reference), jobInput);
+        AssessedWord Measured(string form) => new(form, "no-analysis", [])
+            { Morphology = new ParseWordEvidence("pangloss.parse-analysis", 0, form, 1, false, false, false, [], []) };
+        capture.Before(null, [Measured("fresh")], []);
+        capture.Before(null, [Measured("reused")], []);
+        if (!leaveOneUnmeasured) capture.Before(null, [Measured("missing")], []);
+        capture.After(null, forms.Select(Measured), []);
+        var jobId = Guid.NewGuid().ToString("N");
+        capture.Publish(_database, jobId);
+
+        var export = Assert.IsType<TrialExportReceipt>(TrialExportArtifact.Read(_database, jobId));
+        Assert.Equal(expected, export.ComparisonComplete);
+        Assert.Equal(leaveOneUnmeasured ? 2 : 3, export.Denominators.Before.Finished);
+    }
+
     [Fact]
     public void ReviewKeepsAnEarlierPartitionWhenTheNextBatchRunsOutOfMemory()
     {

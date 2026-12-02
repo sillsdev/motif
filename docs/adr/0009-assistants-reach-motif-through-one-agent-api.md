@@ -6,6 +6,8 @@
 
 **Amended 2026-11-30:** Advanced AI mode and the AI Handoff are retired ([ADR 0038](0038-advanced-ai-mode-and-the-ai-handoff-are-retired.md)); D3, D12, D13 and D14 are removed and D16 is cut to the Try a Word export.
 
+**Amended 2026-12-01:** D1: CLI and MCP expose the same operations. Autonomous commands become tools; only unattended Autonomous Apply stays outside MCP.
+
 ## Context
 
 An assistant needs to discover a linguistic Composer, draft a change, measure it, read what happened and
@@ -17,23 +19,22 @@ ChatGPT reach the same local server.
 ### D1. One catalog defines the CLI and MCP renderings
 
 The agent API consists of Released catalog commands whose agent class is not HumanOnly.
-Autonomous commands, Developer commands and HumanOnly effects do not become tools. CLI verbs and MCP tools render one definition
+Developer commands and HumanOnly effects do not become tools; Autonomous commands do, except unattended Autonomous Apply. CLI verbs and MCP tools render one definition
 and response, including the same refusal code, reason, message, detail and next step. No capability or
 interpretation belongs to one rendering alone. Every command-bearing skill and guide shows both routes.
 Descriptions derive from catalog metadata, Help Title/Description and request-field documentation, never
 handwritten copies. Glossary terminology binds tool descriptions too; profile verbosity reaches every
 handler. There is no separate tool-group design.
 
-Apply, discard and store deletion remain unavailable to MCP. “Finalize” is used consistently, not finish,
+Apply by a person, and store deletion, remain unavailable to MCP; unattended Autonomous Apply is the one Autonomous operation that stays outside it. “Finalize” is used consistently, not finish,
 submit or commit. Individual older drafting/removal commands are Released; the default profile
 consolidates them under the tools below rather than exposing a primitive route.
 
-`discard-draft` and `discard-empty-drafts` hard-delete Drafts that were never finalized. They stay HumanOnly with no
-MCP tool, and they refuse the pending-changes Draft, which belongs to the person's window. They sit on the Autonomous
+`discard-draft` and `discard-empty-drafts` hard-delete Drafts that were never finalized. They refuse the pending-changes Draft, which belongs to the person's window. They sit on the Autonomous
 audience, so an autonomous grammar loop that probes with throwaway Drafts reaches them with `MOTIF_AUTONOMOUS=1` or
-`--autonomous`, and the Autonomous playbook carries a probe-loop note. The Autonomous audience is a catalog surface of
+`--autonomous` on the CLI, and as tools over MCP, and the Autonomous playbook carries a probe-loop note. The Autonomous audience is a catalog surface of
 its own beside Released and Developer: it holds the commands an autonomous run drives (the Draft
-lifecycle, the hypothesis ledger), is listed in help with its switch, and, like Developer commands, is never a tool.
+lifecycle, the hypothesis ledger), is listed in help with its switch, and is rendered as tools over MCP like any other command, except unattended Autonomous Apply.
 `MOTIF_DEVELOPER_COMMANDS` stays for true developer diagnostics only; a refusal for a command that moved names the
 Autonomous switch.
 

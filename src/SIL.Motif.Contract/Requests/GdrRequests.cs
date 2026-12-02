@@ -85,8 +85,10 @@ public sealed record GdrLinkToPathRequest(string ProjectPath, string Path, Basel
 /// <param name="RunBlocks">Whether to run the Guide's <c>motif-query</c> blocks read-only; false lists them as skipped.</param>
 /// <param name="BlockTimeoutSeconds">The longest one block may run before it is reported as failed.</param>
 /// <param name="BuildIndex">Whether to build the corpus parse index a block needs when it is missing or stale (once per distinct shape); the timeout then bounds the query, not the build.</param>
+/// <param name="Claims">Whether to test the Guide's <c>motif-claim</c> blocks and sort each claim's words into fits, fits unverified, does not fit, unknown predicted and unknown.</param>
+/// <param name="Approved">A JSONL file of approved readings (the <c>--approved</c> file of <c>query corpus forms</c>) that settles which words fit; without it no word is approved and none can be counted as fitting.</param>
 public sealed record GdrCheckRequest(string ProjectPath, BaselineToken? ExpectedBaseline = null, bool RunBlocks = true, int BlockTimeoutSeconds = 60,
-    bool BuildIndex = false);
+    bool BuildIndex = false, bool Claims = false, string? Approved = null);
 
 
 /// <summary>Stages the saved tables of a Grammar Guide section's query blocks, or of every section's, in a Draft (ADR 0005).</summary>

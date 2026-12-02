@@ -47,8 +47,8 @@ does not name (`guide.frame-object-unnamed`), Frame entries that name no object 
 **Grouping commands** holds queries that gather the corpus evidence behind the section's claims, such as the words
 that share an ending or the stems that take one affix. It stores definitions and display directives only, and a block may carry a saved table of at most ten
 rows, refreshed only by an explicit action; what Motif shows is always recomputed. A viewed or opened section
-never writes a table and never reads one in place of a run. Both blocks below are the only fenced block kinds the
-template admits; the importer reads them as authored text, and every other fenced block stays ordinary Markdown.
+never writes a table and never reads one in place of a run. The blocks below (`motif-query`, `motif-claim` and `motif-show`) are the only fenced block kinds the
+template admits, and `guide add` and `guide edit` refuse any other fence; the importer reads them as authored text, and every other fenced block stays ordinary Markdown.
 A section or Proposal may hold many queries, and one query may be shown several times.
 
 A query is a fenced block tagged `motif-query`. Each line is `key: value`; the keys are `id` (unique in the section,
@@ -58,6 +58,8 @@ comma-separated result columns to show), `sort` (optional, a column, then `asc` 
 count the query should answer with, as `none`, `127`, `exactly 127`, a range `100..150`, `at least 100`, `at most 5` or a symbol bound such as `>=1`, then
 optionally `where` and a query predicate that narrows the rows before they are counted; `guide check` reports a count outside it as
 `guide.query-count-mismatch`, and a `none` or `at most` bound that an incomplete parse cannot prove as `unverifiable`; this includes the older upper-bound forms `0`, `0..5`, `<5` and `<=5`, which passed over an incomplete parse before).
+
+A claim is a fenced block tagged `motif-claim` with the keys `id`, `says`, `words` (the id of a corpus-forms `motif-query` of the section), `expect` (a query predicate over a word's readings), `never` (optional forms that must not fit) and `support` (optional, default 20, counted over approved fitting words only). `guide check --claims` sorts the words into fits, fits unverified, does not fit, unknown predicted and unknown; a fits-unverified word is a candidate and never counts toward `support`. Claim findings are advisory like the rest of the check.
 
 ````text
 ```motif-query

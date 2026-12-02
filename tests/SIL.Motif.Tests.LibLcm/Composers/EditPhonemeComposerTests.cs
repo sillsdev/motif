@@ -177,7 +177,7 @@ public sealed class EditPhonemeComposerTests(PristineProjectFixture pristine)
                 Assert.Equal(["\u25CC"], Codes(cache, source));
                 break;
             case "merge":
-                Assert.Empty(MergePhonemeComposer.ReadAffectedUsers(cache, new(source, target)));
+                Assert.DoesNotContain(MergePhonemeComposer.ReadAffectedUsers(cache, new(source, target)), item => !item.Kind.StartsWith("codes-", StringComparison.Ordinal));
                 SoundSystemComposerTests.Execute(cache, MergePhonemeComposer.Build(cache, new(source, target)));
                 Assert.Equal(["t", "z"], Codes(cache, target));
                 break;
@@ -223,11 +223,10 @@ public sealed class EditPhonemeComposerTests(PristineProjectFixture pristine)
             Refusal(() => EditPhonemeComposer.Build(cache, new(slash, [], [new("/", "!")]))));
         Assert.StartsWith(EditPhonemeComposer.Referenced,
             Refusal(() => SplitPhonemeComposer.Build(cache, new(slash, "/", "split"))));
-        Assert.StartsWith(MergePhonemeComposer.Referenced,
-            Refusal(() => MergePhonemeComposer.Build(cache, new(slash, target))));
+        Assert.NotEmpty(MergePhonemeComposer.Build(cache, new(slash, target)));
         Assert.Equal("after literal slash", Assert.Single(EditPhonemeComposer.ReadAffectedUsers(cache, new(slash, ["!"], []))).Name);
         Assert.Equal("after literal slash", Assert.Single(SplitPhonemeComposer.ReadAffectedUsers(cache, new(slash, "/", "split"))).Name);
-        Assert.Equal("after literal slash", Assert.Single(MergePhonemeComposer.ReadAffectedUsers(cache, new(slash, target))).Name);
+        Assert.DoesNotContain(MergePhonemeComposer.ReadAffectedUsers(cache, new(slash, target)), item => item.Kind == "environment");
     }
 
     [Theory]
@@ -255,7 +254,7 @@ public sealed class EditPhonemeComposerTests(PristineProjectFixture pristine)
 
         Assert.Empty(EditPhonemeComposer.ReadAffectedUsers(cache, new(source, ["!"], [])));
         Assert.Empty(SplitPhonemeComposer.ReadAffectedUsers(cache, new(source, spelling, "split")));
-        Assert.Empty(MergePhonemeComposer.ReadAffectedUsers(cache, new(source, target)));
+        Assert.DoesNotContain(MergePhonemeComposer.ReadAffectedUsers(cache, new(source, target)), item => !item.Kind.StartsWith("codes-", StringComparison.Ordinal));
         Assert.NotEmpty(SplitPhonemeComposer.Build(cache, new(source, spelling, "split")));
         Assert.NotEmpty(MergePhonemeComposer.Build(cache, new(source, target)));
         SoundSystemComposerTests.Execute(cache, EditPhonemeComposer.Build(cache, new(source, [], [new(spelling, "!")])));

@@ -353,4 +353,41 @@ public sealed class GuideQueryBlocksTests
         Assert.Throws<ArgumentOutOfRangeException>(() => GuideQueryBlocks.Replace("ab", new GuideBlockSpan(0, 9, 1, 1, 0, 0), "x"));
         Assert.Throws<ArgumentNullException>(() => GuideQueryBlocks.Replace("ab", null!, "x"));
     }
+
+    private const string WordsQuery =
+        "```motif-query\nid: pl-words\ntitle: Plural words\nrun: motif query corpus forms --corpus w.tsv --grammar g.fwdata forms where 'form ~ \"(?<stem>.+)s$\"'\n```\n";
+
+    [Fact]
+    public void AClaimBlockParsesWithEveryKeyAndItsSpanIsAFenceSpan()
+    {
+        var text = WordsQuery + "\n```motif-claim\nid: pl-s\nsays: Plural nouns take -s.\nwords: pl-words\nexpect: seq(root, PL)\nnever: bookss, boxs\nsupport: 3\n```\n";
+        var blocks = GuideQueryBlocks.Parse(text);
+        Assert.Empty(blocks.Diagnostics);
+        var claim = Assert.Single(blocks.Claims);
+        Assert.Equal(("pl-s", "Plural nouns take -s.", "pl-words", "seq(root, PL)", 3), (claim.Id, claim.Says, claim.Words, claim.Expect, claim.Support));
+        Assert.Equal(["bookss", "boxs"], claim.Never);
+        Assert.Equal(2, GuideQueryBlocks.Spans(text).Count);
+    }
+
+    [Fact]
+    public void AClaimWithoutSupportAsksForTwenty() =>
+        Assert.Equal(20, Assert.Single(GuideQueryBlocks.Parse(WordsQuery + "```motif-claim\nid: a\nsays: s\nwords: pl-words\nexpect: morph(text:a)\n```").Claims).Support);
+
+    [Theory]
+    [InlineData("id: A\nsays: s\nwords: pl-words\nexpect: morph(text:a)", GuideBlockDiagnosticKind.InvalidId)]
+    [InlineData("id: a\nwords: pl-words\nexpect: morph(text:a)", GuideBlockDiagnosticKind.MissingField)]
+    [InlineData("id: a\nsays: s\nwords: nowhere\nexpect: morph(text:a)", GuideBlockDiagnosticKind.UnknownQuery)]
+    [InlineData("id: a\nsays: s\nwords: pl-words\nexpect: morph(", GuideBlockDiagnosticKind.MalformedField)]
+    [InlineData("id: a\nsays: s\nwords: pl-words\nexpect: morph(text:a)\nsupport: 0", GuideBlockDiagnosticKind.MalformedField)]
+    [InlineData("id: a\nsays: s\nwords: pl-words\nexpect: morph(text:a)\nunknown: x", GuideBlockDiagnosticKind.UnknownField)]
+    public void AMalformedClaimIsADiagnosticOfTheRightKind(string body, GuideBlockDiagnosticKind kind) =>
+        Assert.Contains(GuideQueryBlocks.Parse(WordsQuery + "```motif-claim\n" + body + "\n```").Diagnostics, d => d.Kind == kind);
+
+    [Fact]
+    public void AClaimWhoseWordsBlockGroupsItsRowsIsRefused()
+    {
+        var grouped = "```motif-query\nid: g\ntitle: g\nrun: motif query corpus forms --corpus w.tsv --grammar g.fwdata forms where 'tokens > 1' --group-by shape\n```\n";
+        Assert.Contains(GuideQueryBlocks.Parse(grouped + "```motif-claim\nid: a\nsays: s\nwords: g\nexpect: morph(text:a)\n```").Diagnostics,
+            d => d.Kind == GuideBlockDiagnosticKind.MalformedField && d.Field == "words");
+    }
 }

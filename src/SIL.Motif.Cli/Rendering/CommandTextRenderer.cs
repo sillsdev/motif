@@ -111,6 +111,7 @@ public static class CommandTextRenderer
             GroupResponse r => RenderGroup(r),
             InventoryResponse r => InventoryText.Render(r),
             WorksetBuildResponse r => WorksetText.Render(r),
+            CorpusScreenResponse r => ScreenText.Render(r),
             GrammarProgressResponse r => GrammarProgressText.Render(r),
             ProposalComparison r => RenderProposalComparison(r),
             ReadingDelta r => ReadingDeltaText.Render(r),
@@ -1892,6 +1893,16 @@ public static class CommandTextRenderer
                     _ => "failed",
                 };
                 text.AppendLine($"  {block.Id}  {place}  {block.Status}  {detail}  {block.Milliseconds.ToString("0.#", CultureInfo.InvariantCulture)} ms");
+            }
+        }
+        if (response.Claims is { Count: > 0 } claims)
+        {
+            text.AppendLine();
+            text.AppendLine($"{claims.Count} claim(s):");
+            foreach (var claim in claims)
+            {
+                var place = claim.Section is { Length: > 0 } ? $"{claim.Gdr}, {claim.Section}" : claim.Gdr;
+                text.AppendLine($"  {claim.Id}  {place}  {claim.Status}  {(claim.Status == GdrQueryBlockStatus.Ok ? claim.Message : claim.Code ?? claim.Message)}");
             }
         }
         foreach (var finding in response.Findings)
