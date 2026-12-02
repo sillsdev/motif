@@ -1220,6 +1220,25 @@ public sealed class TrialJobHandlerTests : IDisposable
         Assert.Equal(3, export.Denominators.Before.Finished);
     }
 
+    [Fact]
+    public void ServedAssessmentIdsOfAPartitionKeepAFreshCompleteRowOverAServedTimedOutOne()
+    {
+        var export = PublishBeforeExport((capture, measured) =>
+        {
+            AssessmentRecord Record(string id, params AssessedWord[] words) => new(id, null, null, "pangloss", "Correctness", "{}", "scope",
+                new AssessmentSubject.Words(Selection.Create("test", ["fresh"]), "none", "1"), "baseline", null, null,
+                "grammar", null, null, null, "2026-09-24T12:00:00Z", new AssessmentRecordDetails.Words(words, null, null, []));
+            var records = new Dictionary<string, AssessmentRecord>
+            {
+                ["supplied"] = Record("supplied", measured("fresh", false), measured("reused", false), measured("missing", false)),
+                ["served"] = Record("served", measured("fresh", true)),
+            };
+            capture.BeforePartition(new ReviewBaselinePartition(null, ["case-fresh"], ["supplied", "served"], ["served"]), id => records[id]);
+        });
+        Assert.True(export.ComparisonComplete);
+        Assert.Equal(3, export.Denominators.Before.Finished);
+    }
+
     private TrialExportCapture BareCapture()
     {
         var proposalId = CanonicalId.Mint("proposal/");
