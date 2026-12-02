@@ -53,7 +53,7 @@ internal static class AllomorphBlockWarnings
             foreach (var (blocker, blocked, context) in reported.Values)
             {
                 var warning = Warning(cache, entry, blocker, blocked, context);
-                effects.Add(new(CanonicalId.FromGuid(entry.Guid), "dryRunWarning", new Dictionary<string, string>(),
+                effects.Add(new(CanonicalId.FromGuid(entry.Guid), ExpectedEffect.WarningField, new Dictionary<string, string>(),
                     new Dictionary<string, string> { ["warning"] = warning },
                     System.Text.Json.JsonSerializer.SerializeToElement(new { warning })));
             }

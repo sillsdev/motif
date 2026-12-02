@@ -38,7 +38,7 @@ internal static class DerivationalFeedWarnings
             var warning = $"This derivational affix ({fromName} -> {toName}) attaches to {fromName}, but the project has no " +
                 $"{fromName} stem (or subcategory stem, or derivation that makes {fromName}) for it to apply to, so it will " +
                 "gain no words. If the categories are the wrong way round, swap them.";
-            effects.Add(new(CanonicalId.FromGuid(msa.Guid), "dryRunWarning", new Dictionary<string, string>(),
+            effects.Add(new(CanonicalId.FromGuid(msa.Guid), ExpectedEffect.WarningField, new Dictionary<string, string>(),
                 new Dictionary<string, string> { ["warning"] = warning },
                 System.Text.Json.JsonSerializer.SerializeToElement(new { warning })));
         }
@@ -61,7 +61,7 @@ internal static class DerivationalFeedWarnings
         var warning = $"This derivational affix ({fromName} -> {toName}) makes {toName}, but nothing in the project takes " +
             $"{toName} (or a subcategory) as input: no affix attaches to it and no template or inflectional affix is on it, " +
             "so its words can take nothing further. If the categories are the wrong way round, swap them.";
-        effects.Add(new(CanonicalId.FromGuid(msa.Guid), "dryRunWarning", new Dictionary<string, string>(),
+        effects.Add(new(CanonicalId.FromGuid(msa.Guid), ExpectedEffect.WarningField, new Dictionary<string, string>(),
             new Dictionary<string, string> { ["warning"] = warning },
             System.Text.Json.JsonSerializer.SerializeToElement(new { warning })));
     }

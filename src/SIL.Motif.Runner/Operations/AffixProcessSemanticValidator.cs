@@ -26,7 +26,7 @@ internal static class AffixProcessSemanticValidator
         var preview = System.Text.Json.JsonSerializer.SerializeToElement(new { warning = OneInputOneOutputWarning });
         foreach (var process in FindAffectedProcesses(cache, operations))
             if (process.InputOS.Count == 1 && process.OutputOS.Count == 1)
-                effects.Add(new(CanonicalId.FromGuid(process.Guid), "dryRunWarning",
+                effects.Add(new(CanonicalId.FromGuid(process.Guid), SIL.Motif.Model.Effects.ExpectedEffect.WarningField,
                     new Dictionary<string, string>(),
                     new Dictionary<string, string> { ["warning"] = OneInputOneOutputWarning }, preview));
     }

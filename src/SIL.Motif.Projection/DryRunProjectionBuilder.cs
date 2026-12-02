@@ -1,3 +1,4 @@
+using SIL.Motif.Model.Effects;
 using DryRunResult = SIL.Motif.Model.DryRun.DryRun;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
@@ -23,7 +24,7 @@ public static class DryRunProjectionBuilder
     }
 
     internal static IReadOnlyList<string> ExtractWarnings(IReadOnlyList<EffectView> effects) => effects
-        .Where(effect => effect.Field == "dryRunWarning")
+        .Where(effect => effect.Field == ExpectedEffect.WarningField)
         .Select(effect => effect.Preview is { ValueKind: System.Text.Json.JsonValueKind.Object } preview &&
             preview.TryGetProperty("warning", out var warning) && warning.ValueKind == System.Text.Json.JsonValueKind.String
                 ? warning.GetString() : null)

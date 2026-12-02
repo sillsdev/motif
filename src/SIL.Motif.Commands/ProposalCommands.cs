@@ -2424,7 +2424,7 @@ public static partial class ProposalCommands
                 if (ApplyAuthorization.PendingChangesRefusal(database, canonicalId) is { } beforeMutationRefusal)
                     return CommandOutcome<ApplyProjection>.Refused(beforeMutationRefusal);
                 var receipt = ProposalApplier.Apply(cache, envelope, manifest.Anchor, string.Empty, description,
-                    attribution.Mode, note);
+                    attribution.Mode, note, authorization.BoundDryRun?.ExpectedEffects);
 
                 // The core never saves; the host does, only after the unit of work has closed.
                 if (!receipt.AlreadyApplied)
