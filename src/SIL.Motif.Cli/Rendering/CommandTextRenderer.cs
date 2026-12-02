@@ -130,6 +130,7 @@ public static class CommandTextRenderer
             StatsCommandResponse r => RenderStats(r),
             DefaultSelectionResponse r => RenderDefaultSelection(r),
             RegressionSelectionResponse r => RenderRegressionSelection(r),
+            RegressionEditResponse r => RenderRegressionEdit(r),
             ProjectInitializationResponse r => RenderProjectInitialization(r),
             ProjectTagResponse r => "Project tag: " + r.Tag + Environment.NewLine,
             ProjectCreatedResponse r => RenderProjectCreated(r),
@@ -1560,6 +1561,31 @@ public static class CommandTextRenderer
     // Human-mode dispatch always asks for text output, so response.Text is always populated here.
     private static string RenderStats(StatsCommandResponse response) =>
         (response.TrialScope is { } scope ? $"Scope: {scope}\n" : string.Empty) + (response.Text ?? string.Empty);
+
+    private static string RenderRegressionEdit(RegressionEditResponse response)
+    {
+        var text = new System.Text.StringBuilder();
+        if (response.Created) text.Append("Created the Regression Selection." + Environment.NewLine);
+        var verb = response.Action switch
+        {
+            "add" => "Added",
+            "set-aside" => "Set aside",
+            "restore" => "Restored",
+            _ => "Removed",
+        };
+        text.Append(CultureInfo.InvariantCulture, $"{verb} {response.Changed.Count:N0} word(s) by {response.By} ({response.Source}) at {response.Utc}");
+        if (response.Reason is not null) text.Append(CultureInfo.InvariantCulture, $": {response.Reason}");
+        text.Append('.').Append(Environment.NewLine);
+        foreach (var word in response.Changed) text.Append("  ").Append(word).Append(Environment.NewLine);
+        if (response.Unchanged.Count > 0)
+        {
+            text.Append(CultureInfo.InvariantCulture, $"Already in the Selection, left as they were ({response.Unchanged.Count:N0}):{Environment.NewLine}");
+            foreach (var word in response.Unchanged) text.Append("  ").Append(word).Append(Environment.NewLine);
+        }
+        text.Append(CultureInfo.InvariantCulture,
+            $"Regression Selection: {response.ActiveCount:N0} Active, {response.DormantCount:N0} Dormant; limit {response.Limit:N0}, headroom {response.Headroom:N0}.{Environment.NewLine}");
+        return text.ToString();
+    }
 
     private static string RenderRegressionSelection(RegressionSelectionResponse response)
     {

@@ -3396,6 +3396,33 @@ try
         }
 
         case "selection":
+            if (positionals is ["regression", "add" or "set-aside" or "restore" or "remove", ..])
+            {
+                var regressionVerb = positionals[1];
+                var needsReason = regressionVerb != "restore";
+                var regressionUsage = UsageLineFor("selection regression " + regressionVerb);
+                if (positionals.Count < 3 || !flags.TryGetValue("project", out var editProject) || editProject == "true" ||
+                    flags.Keys.Any(flag => flag is not ("project" or "reason" or "by" or "json" or "autonomous")) ||
+                    flags.ContainsKey("reason") != needsReason || flags.GetValueOrDefault("reason") == "true" ||
+                    flags.GetValueOrDefault("by") == "true")
+                    return Usage(regressionUsage, asJson);
+                var editWords = positionals.Skip(2).ToArray();
+                var editReason = flags.GetValueOrDefault("reason") ?? "";
+                var editBy = flags.GetValueOrDefault("by");
+                var editCaller = commandPolicy.AutonomousEnabled ? RegressionCaller.Lane : RegressionCaller.Person;
+                result = regressionVerb switch
+                {
+                    "add" => RenderCommand(RegressionSelectionCommands.Add(
+                        new AddRegressionWordsRequest(editProject, editWords, editReason, editBy), editCaller)),
+                    "set-aside" => RenderCommand(RegressionSelectionCommands.SetAside(
+                        new SetAsideRegressionWordsRequest(editProject, editWords, editReason, editBy), editCaller)),
+                    "restore" => RenderCommand(RegressionSelectionCommands.Restore(
+                        new RestoreRegressionWordsRequest(editProject, editWords, editBy), editCaller)),
+                    _ => RenderCommand(RegressionSelectionCommands.Remove(
+                        new RemoveRegressionWordsRequest(editProject, editWords, editReason, editBy), editCaller)),
+                };
+                break;
+            }
             if (positionals is ["regression", "show"])
             {
                 if (!flags.TryGetValue("project", out var regressionProject) || regressionProject == "true" ||
@@ -3407,7 +3434,7 @@ try
                 break;
             }
             if (positionals.Count != 1 || !flags.TryGetValue("project", out var selectionProject))
-                return Usage(UsageLineFor("selection show") + " OR " + UsageLineFor("selection regression show") + " OR " + UsageLineFor("selection set-default") +
+                return Usage(UsageLineFor("selection show") + " OR " + UsageLineFor("selection regression show") + " OR " + UsageLineFor("selection regression add") + " OR " + UsageLineFor("selection set-default") +
                     " OR " + UsageLineFor("selection set-parsimony") + " OR " + UsageLineFor("selection set-limits"), asJson);
             switch (positionals[0])
             {
@@ -3460,7 +3487,7 @@ try
                         selectionProject, limitSelectionName, expectedRevision, limitsForSelection)));
                     break;
                 default:
-                    return Usage(UsageLineFor("selection show") + " OR " + UsageLineFor("selection regression show") + " OR " + UsageLineFor("selection set-default") +
+                    return Usage(UsageLineFor("selection show") + " OR " + UsageLineFor("selection regression show") + " OR " + UsageLineFor("selection regression add") + " OR " + UsageLineFor("selection set-default") +
                         " OR " + UsageLineFor("selection set-parsimony") + " OR " + UsageLineFor("selection set-limits"), asJson);
             }
             break;

@@ -19,6 +19,24 @@ public sealed record RegressionWordRecord(
     IReadOnlyList<string> GrammarObjects,
     string? ResultChangedUtc);
 
+/// <summary>
+/// What one edit found and did. When <see cref="Missing"/> or <see cref="WrongState"/> names a word, the edit wrote nothing.
+/// </summary>
+/// <param name="Created">Whether the edit created the Regression Selection.</param>
+/// <param name="Changed">The words the edit changed, in NFD, in the order given.</param>
+/// <param name="Unchanged">The words an add found already stored.</param>
+/// <param name="Missing">The words the edit needed but the Selection does not hold.</param>
+/// <param name="WrongState">The words held in a state the edit cannot act on.</param>
+/// <param name="ActiveCount">Active words after the edit.</param>
+/// <param name="DormantCount">Dormant words after the edit.</param>
+/// <param name="Limit">The word limit.</param>
+public sealed record RegressionEditResult(bool Created, IReadOnlyList<string> Changed, IReadOnlyList<string> Unchanged,
+    IReadOnlyList<string> Missing, IReadOnlyList<string> WrongState, int ActiveCount, int DormantCount, int Limit)
+{
+    /// <summary>Whether the edit was refused and wrote nothing.</summary>
+    public bool Refused => Missing.Count > 0 || WrongState.Count > 0;
+}
+
 /// <summary>The stored Regression Selection: its limit and every word, in ordinal order of the NFD form.</summary>
 public sealed record RegressionSelectionRecord(int Limit, IReadOnlyList<RegressionWordRecord> Words);
 
@@ -124,5 +142,163 @@ public sealed class RegressionSelectionRepository(MotifDatabase database)
         command.Parameters.AddWithValue("$objects", JsonSerializer.Serialize(word.GrammarObjects));
         command.Parameters.AddWithValue("$changed", (object?)word.ResultChangedUtc ?? DBNull.Value);
         return command.ExecuteNonQuery() == 1;
+    }
+
+    /// <summary>
+    /// Adds words (already NFD) as Active, creating the Regression Selection first when the project has none. A word already
+    /// stored is left as it was and reported in <see cref="RegressionEditResult.Unchanged"/>. One transaction.
+    /// </summary>
+    public RegressionEditResult AddWords(IReadOnlyList<string> words, string source, string by, string reason, string utc) =>
+        Edit(words, createIfMissing: true, (connection, transaction, states, changed, unchanged, _, _) =>
+        {
+            foreach (var word in words)
+            {
+                if (states.ContainsKey(word)) { unchanged.Add(word); continue; }
+                using var insert = connection.CreateCommand();
+                insert.Transaction = transaction;
+                insert.CommandText = """
+                    INSERT INTO RegressionWords (Word, State, AddedSource, AddedBy, AddedUtc, AddedReason)
+                    VALUES ($word, 'Active', $source, $by, $utc, $reason);
+                    """;
+                insert.Parameters.AddWithValue("$word", word);
+                insert.Parameters.AddWithValue("$source", source);
+                insert.Parameters.AddWithValue("$by", by);
+                insert.Parameters.AddWithValue("$utc", utc);
+                insert.Parameters.AddWithValue("$reason", reason);
+                insert.ExecuteNonQuery();
+                changed.Add(word);
+            }
+        });
+
+    /// <summary>Sets Active words (already NFD) aside as Dormant; the edit writes nothing when a word is not Active or not stored.</summary>
+    public RegressionEditResult SetAsideWords(IReadOnlyList<string> words, string reason, string utc) =>
+        Edit(words, createIfMissing: false, (connection, transaction, states, changed, _, missing, wrong) =>
+        {
+            Classify(words, states, "Active", missing, wrong);
+            if (missing.Count > 0 || wrong.Count > 0) return;
+            foreach (var word in words)
+            {
+                Write(connection, transaction,
+                    "UPDATE RegressionWords SET State = 'Dormant', SetAsideUtc = $utc, SetAsideReason = $reason WHERE Word = $word;",
+                    ("$word", word), ("$utc", utc), ("$reason", reason));
+                changed.Add(word);
+            }
+        });
+
+    /// <summary>Returns Dormant words (already NFD) to Active; the edit writes nothing when a word is not Dormant or not stored.</summary>
+    public RegressionEditResult RestoreWords(IReadOnlyList<string> words) =>
+        Edit(words, createIfMissing: false, (connection, transaction, states, changed, _, missing, wrong) =>
+        {
+            Classify(words, states, "Dormant", missing, wrong);
+            if (missing.Count > 0 || wrong.Count > 0) return;
+            foreach (var word in words)
+            {
+                Write(connection, transaction,
+                    "UPDATE RegressionWords SET State = 'Active', SetAsideUtc = NULL, SetAsideReason = NULL WHERE Word = $word;",
+                    ("$word", word));
+                changed.Add(word);
+            }
+        });
+
+    /// <summary>Deletes words (already NFD) in either state; the edit writes nothing when a word is not stored.</summary>
+    public RegressionEditResult RemoveWords(IReadOnlyList<string> words) =>
+        Edit(words, createIfMissing: false, (connection, transaction, states, changed, _, missing, wrong) =>
+        {
+            Classify(words, states, null, missing, wrong);
+            if (missing.Count > 0 || wrong.Count > 0) return;
+            foreach (var word in words)
+            {
+                Write(connection, transaction, "DELETE FROM RegressionWords WHERE Word = $word;", ("$word", word));
+                changed.Add(word);
+            }
+        });
+
+    private delegate void EditStep(SqliteConnection connection, SqliteTransaction transaction,
+        Dictionary<string, string> states, List<string> changed, List<string> unchanged, List<string> missing, List<string> wrong);
+
+    private RegressionEditResult Edit(IReadOnlyList<string> words, bool createIfMissing, EditStep step)
+    {
+        using var connection = _database.OpenConnection();
+        using var transaction = connection.BeginTransaction(deferred: false);
+        var created = false;
+        using (var exists = connection.CreateCommand())
+        {
+            exists.Transaction = transaction;
+            exists.CommandText = "SELECT COUNT(*) FROM NamedSelections WHERE Kind = 'regression';";
+            var present = Convert.ToInt64(exists.ExecuteScalar(), CultureInfo.InvariantCulture) > 0;
+            if (!present && createIfMissing)
+            {
+                using var insert = connection.CreateCommand();
+                insert.Transaction = transaction;
+                insert.CommandText = """
+                    INSERT INTO NamedSelections (SelectionName, TextIdsJson, AddedWordsJson, CreatedUtc, UpdatedUtc, TimeLimitMode,
+                        Revision, Kind, RegressionWordLimit)
+                    VALUES ('regression', '[]', '[]', $now, $now, 'Estimated', 1, 'regression', $limit);
+                    """;
+                insert.Parameters.AddWithValue("$now", DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture));
+                insert.Parameters.AddWithValue("$limit", DefaultLimit);
+                insert.ExecuteNonQuery();
+                created = true;
+            }
+        }
+        var states = new Dictionary<string, string>(StringComparer.Ordinal);
+        using (var read = connection.CreateCommand())
+        {
+            read.Transaction = transaction;
+            read.CommandText = "SELECT Word, State FROM RegressionWords;";
+            using var reader = read.ExecuteReader();
+            while (reader.Read()) states[reader.GetString(0)] = reader.GetString(1);
+        }
+        var changed = new List<string>();
+        var unchanged = new List<string>();
+        var missing = new List<string>();
+        var wrong = new List<string>();
+        step(connection, transaction, states, changed, unchanged, missing, wrong);
+        if (missing.Count > 0 || wrong.Count > 0)
+        {
+            transaction.Rollback();
+            return new RegressionEditResult(false, [], [], missing, wrong, 0, 0, DefaultLimit);
+        }
+        var active = 0;
+        var dormant = 0;
+        using (var count = connection.CreateCommand())
+        {
+            count.Transaction = transaction;
+            count.CommandText = "SELECT State, COUNT(*) FROM RegressionWords GROUP BY State;";
+            using var reader = count.ExecuteReader();
+            while (reader.Read())
+            {
+                if (reader.GetString(0) == "Active") active = reader.GetInt32(1); else dormant = reader.GetInt32(1);
+            }
+        }
+        var limit = DefaultLimit;
+        using (var limitRead = connection.CreateCommand())
+        {
+            limitRead.Transaction = transaction;
+            limitRead.CommandText = "SELECT RegressionWordLimit FROM NamedSelections WHERE Kind = 'regression';";
+            if (limitRead.ExecuteScalar() is long stored) limit = checked((int)stored);
+        }
+        transaction.Commit();
+        return new RegressionEditResult(created, changed, unchanged, missing, wrong, active, dormant, limit);
+    }
+
+    private static void Classify(IReadOnlyList<string> words, Dictionary<string, string> states, string? required,
+        List<string> missing, List<string> wrong)
+    {
+        foreach (var word in words)
+        {
+            if (!states.TryGetValue(word, out var state)) missing.Add(word);
+            else if (required is not null && state != required) wrong.Add(word);
+        }
+    }
+
+    private static void Write(SqliteConnection connection, SqliteTransaction transaction, string sql,
+        params (string Name, object Value)[] parameters)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = sql;
+        foreach (var (name, value) in parameters) command.Parameters.AddWithValue(name, value);
+        command.ExecuteNonQuery();
     }
 }

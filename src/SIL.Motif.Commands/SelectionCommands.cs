@@ -1,6 +1,7 @@
 using SIL.Motif.Host.Baselines;
 using System.Text.Json;
 using SIL.LCModel;
+using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
@@ -114,10 +115,10 @@ public static class SelectionCommands
             return CommandOutcome<RegressionSelectionResponse>.Refused(new Refusal(
                 RefusalCodes.SelectionInvalid, FailureReason.InvalidArgument,
                 "The state must be 'active' or 'dormant'."));
+        var addVerb = CommandCatalog.All.Single(command => command.RequestType == typeof(AddRegressionWordsRequest)).Name;
         var none = new RegressionSelectionResponse(false, request.State, [], 0, 0, RegressionSelectionRepository.DefaultLimit,
             RegressionSelectionRepository.DefaultLimit,
-            "This project has no Regression Selection. Create it with `selection regression add <words> --reason <reason>` " +
-            "(Regression Selection S2, sillsdev/motif#894); no word is assumed.");
+            $"This project has no Regression Selection. Create it with `{addVerb} <words> --reason <reason>`; no word is assumed.");
         return ProjectStoreCommand.ReadExisting(request.ProjectPath, CommandOutcome<RegressionSelectionResponse>.Success(none),
             (database, _) =>
         {

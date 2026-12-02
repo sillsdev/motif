@@ -39,7 +39,8 @@ internal static class CliCommandNames
             return "proposal trial export";
         if (verb == "proposal" && positionals.FirstOrDefault() is "trial" or "review" or "looked-at" or "rationale" or "note" or "why-lost")
             return "proposal " + positionals[0];
-        if (verb == "selection" && positionals is ["regression", "show"]) return "selection regression show";
+        if (verb == "selection" && positionals is ["regression", "show" or "add" or "set-aside" or "restore" or "remove", ..])
+            return "selection regression " + positionals[1];
         if (verb == "query" && flags.ContainsKey("values")) return "query values";
         if (verb == "query" && positionals.FirstOrDefault() == "timing") return "query timing";
         if (verb == "query" && positionals is ["corpus", "screen"]) return "query corpus screen";

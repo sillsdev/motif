@@ -419,6 +419,34 @@ public sealed class MotifStoreUpgradeTests : IDisposable
     }
 
     [Fact]
+    public void UpgradeFromSchema80RefusesInPlainWordsWhenANamedSelectionIsCalledRegressionAndLeavesTheOldStoreAlone()
+    {
+        var project = new ProjectLocator(Path.Combine(_root, "project.fwdata"), "fixture-project");
+        Directory.CreateDirectory(Path.GetDirectoryName(Source)!);
+        StoreSchemaFixtures.Create(Source, project, 80);
+        using (var old = Connect(Source))
+            Execute(old, "INSERT INTO NamedSelections (SelectionName, TextIdsJson, AddedWordsJson, CreatedUtc, UpdatedUtc, " +
+                "TimeLimitMode, Revision) VALUES ('regression', '[]', '[\"kitabu\"]', '2020', '2020', 'Estimated', 1);");
+        SqliteConnection.ClearAllPools();
+
+        var copied = Assert.Throws<InvalidDataException>(() => MotifStoreUpgrade.Copy(Source, Path.Combine(_root, "copy.db")));
+        Assert.Contains("called exactly 'regression'", copied.Message, StringComparison.Ordinal);
+        Assert.Contains("Rename or delete it", copied.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("CHECK", copied.Message, StringComparison.OrdinalIgnoreCase);
+
+        var opened = Assert.ThrowsAny<IOException>(() =>
+        {
+            using var database = MotifDatabase.OpenOwned(Source, project, MotifSchema.CurrentSchema, new Version(1, 0));
+        });
+        SqliteConnection.ClearAllPools();
+        Assert.Contains("called exactly 'regression'", opened.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("constraint", opened.Message, StringComparison.OrdinalIgnoreCase);
+        using var untouched = Connect(Source);
+        Assert.Equal(80, Scalar(untouched, "PRAGMA user_version;"));
+        Assert.Equal("[\"kitabu\"]", Text(untouched, "SELECT AddedWordsJson FROM NamedSelections WHERE SelectionName = 'regression';"));
+    }
+
+    [Fact]
     public void UpgradeFromSchema80KeepsNamedSelectionsAsNamed()
     {
         var project = new ProjectLocator(Path.Combine(_root, "project.fwdata"), "fixture-project");

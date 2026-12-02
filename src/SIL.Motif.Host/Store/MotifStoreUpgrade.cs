@@ -151,6 +151,8 @@ public static class MotifStoreUpgrade
             if (unknown.Length != 0) throw new InvalidDataException(StoreUpgradeMessages.Format("UnknownTable", string.Join(", ", unknown)));
             var carried = kept.ToDictionary(table => table, _ => 0L, StringComparer.Ordinal);
             carried["MotifMetadata"] = 1;
+            foreach (var step in plan.Crossed)
+                step.BeforeCopy?.Invoke(new StoreUpgradeStep.Context(destination, transaction, tables, carried));
             foreach (var table in kept)
             {
                 if (!tables.Contains(table)) continue;

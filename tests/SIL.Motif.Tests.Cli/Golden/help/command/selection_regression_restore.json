@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "selection regression restore",
+  "slug": "selection-regression-restore",
+  "title": "Restore Regression words",
+  "description": "Use only when a Dormant word should be measured by every Trial again; otherwise leave it set aside. Returns the named Dormant words to Active and refuses, naming it, any word that is not Dormant. Nothing is changed when any word is refused.",
+  "usage": [
+    "Usage: motif selection regression restore \u003Cword\u003E... --project \u003Cfwdata\u003E [--by \u003Cname\u003E] [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/selection-regression-restore/"
+}

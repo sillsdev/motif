@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "selection regression remove",
+  "slug": "selection-regression-remove",
+  "title": "Remove Regression words",
+  "description": "Use only when a word never belonged, such as a non-word or a typo, and its record should go with it; otherwise set it aside with selection regression set-aside so its record stays. Deletes the words for good and needs a reason, which is returned and written to the project\u0027s log.",
+  "usage": [
+    "Usage: motif selection regression remove \u003Cword\u003E... --project \u003Cfwdata\u003E --reason \u003Cwhy\u003E [--by \u003Cname\u003E] [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/selection-regression-remove/"
+}

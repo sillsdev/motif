@@ -44,3 +44,33 @@ public sealed record RegressionSelectionResponse(
     int Limit,
     int Headroom,
     string? Note);
+
+/// <summary>
+/// What one edit of the Regression Selection did: the words it changed, any it left alone, who made the change and when,
+/// and where the Selection stands against its word limit afterwards. The limit is reported, not enforced.
+/// </summary>
+/// <param name="Action"><c>add</c>, <c>set-aside</c>, <c>restore</c> or <c>remove</c>.</param>
+/// <param name="Changed">The words the edit changed, in NFD.</param>
+/// <param name="Unchanged">The words an <c>add</c> found already in the Selection and left as they were; empty for the other edits.</param>
+/// <param name="Reason">The reason given, or null for a restore.</param>
+/// <param name="By">Who made the change.</param>
+/// <param name="Source"><c>person</c> or <c>lane</c>; a caller that cannot show it is a person is a lane.</param>
+/// <param name="Utc">When the change was made.</param>
+/// <param name="Created">Whether this edit created the Regression Selection.</param>
+/// <param name="ActiveCount">How many words are Active after the edit.</param>
+/// <param name="DormantCount">How many words are Dormant after the edit.</param>
+/// <param name="Limit">The project's word limit.</param>
+/// <param name="Headroom">The limit less the Active words; negative when the Selection is over its limit.</param>
+public sealed record RegressionEditResponse(
+    string Action,
+    IReadOnlyList<string> Changed,
+    IReadOnlyList<string> Unchanged,
+    string? Reason,
+    string By,
+    string Source,
+    string Utc,
+    bool Created,
+    int ActiveCount,
+    int DormantCount,
+    int Limit,
+    int Headroom);

@@ -23,4 +23,5 @@ A project with no Regression Selection is told so, with the command that creates
 
 ## Related commands
 
+- [Add Regression words](cmd:selection%20regression%20add) creates the Regression Selection and adds words; [set aside](cmd:selection%20regression%20set-aside), [restore](cmd:selection%20regression%20restore) and [remove](cmd:selection%20regression%20remove) change them.
 - [Show the Default Selection](cmd:selection%20show) reads the saved Texts and words an Assessment measures by default.
