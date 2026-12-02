@@ -191,7 +191,7 @@ public static class GrammarProgressCommand
     private const string CorpusNoApprovals =
         "The corpus parse index holds no approved readings; approved readings are measured on a default Selection's stored parse.";
 
-    // The measures of a project that declares its corpus: the cached parse index of that word list, never a parse run now.
+    // Measures of a declared corpus, read from its cached parse index.
     private static IEnumerable<GrammarProgressMeasure> CorpusMeasures(MotifDatabase database, ProjectLocator project, string source,
         Func<string, IReadOnlyList<string>, RealizesParseIndex?>? corpusIndex)
     {

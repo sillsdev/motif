@@ -29,7 +29,7 @@ public sealed class GrammarProgressLaunchTests : IDisposable
 
     private OverviewMeasuresFixture Fixture() => new(_root, new Dictionary<string, int> { ["a"] = 3 });
 
-    // An Apply writes a Receipt and sets the Proposal's status to applied; those two are what the process measures read.
+    // An Apply writes a Receipt and sets the status applied.
     private static void Applied(OverviewMeasuresFixture fixture, CanonicalId proposal, string appliedUtc)
     {
         using var connection = fixture.Database.OpenConnection();
