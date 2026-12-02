@@ -115,7 +115,7 @@ internal static class FormsQuerySides
         {
             var baseline = new BaselineRepository(database).GetCurrentPublished(key);
             return baseline is null
-                ? Failed(side, QuerySideNames.ReasonNoBaseline, "The project has no current Baseline. Run 'motif baseline capture --project <fwdata>' first.")
+                ? Failed(side, QuerySideNames.ReasonNoBaseline, BaselineAdvice.Missing("The project has no current Baseline.", project.FullFwDataPath))
                 : new Source(side, new QuerySideState(QuerySideNames.Baseline, QuerySideNames.Ready, QuerySideNames.Baseline, null, null),
                     baseline.FwDataPath, null);
         }

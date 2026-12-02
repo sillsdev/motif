@@ -91,6 +91,29 @@ public sealed class WordTraceQueryTests : IDisposable
         Assert.Empty(invoker.Requests);
     }
 
+    [Fact]
+    public void NoBaselineAfterAnUpgradeDroppedItNamesTheUpgradeAndTheCaptureCommand_AndANeverCapturedProjectDoesNot()
+    {
+        var fwDataPath = _pristine.CopyProjectFile();
+        var invoker = new FakeInvoker { Respond = _ => throw new InvalidOperationException("No parser without a Baseline.") };
+        var tracer = new PanGlossTracer(invoker);
+
+        var never = WordTraceQuery.Query(new WordTraceRequest(fwDataPath, "sagd"), tracer, CancellationToken.None);
+        Assert.Equal("wordtrace.no-baseline", never.Refusal!.Code);
+        Assert.DoesNotContain("store upgrade", never.Refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("motif baseline capture --project <fwdata>", never.Refusal.Message, StringComparison.Ordinal);
+
+        var store = Path.Combine(Path.GetDirectoryName(fwDataPath)!, Path.GetFileNameWithoutExtension(fwDataPath) + ".motif.db");
+        File.WriteAllText(store + ".upgrade.json", JsonSerializer.Serialize(new SIL.Motif.Host.Store.MotifStoreUpgrade.Report(
+            79, 80, null, [], ["Baselines"], [], DroppedCounts: new Dictionary<string, long> { ["Baselines"] = 1 },
+            UpgradedUtc: new DateTimeOffset(2026, 11, 30, 8, 0, 0, TimeSpan.Zero))));
+
+        var upgraded = WordTraceQuery.Query(new WordTraceRequest(fwDataPath, "sagd"), tracer, CancellationToken.None);
+        Assert.Equal("wordtrace.no-baseline", upgraded.Refusal!.Code);
+        Assert.Contains("The store upgrade on 2026-11-30 dropped the Baseline.", upgraded.Refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("motif baseline capture --project <fwdata>", upgraded.Refusal.Message, StringComparison.Ordinal);
+    }
+
     private sealed class RecordingWarmTracer(IPanGlossTracer inner) : IWarmPanGlossTracer
     {
         public List<(string Project, string Token, string Grammar)> WarmCalls { get; } = [];

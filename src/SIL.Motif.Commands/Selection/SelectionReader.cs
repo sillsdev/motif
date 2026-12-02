@@ -299,7 +299,7 @@ public sealed class SelectionReader : IDisposable, IAsyncDisposable
                 "selection-reader.cancelled", FailureReason.Cancelled, "Opening the Selection reader was cancelled."));
         return ProjectStoreCommand.OpenExistingReadOnlySession(request.ProjectPath, CommandOutcome<SelectionReader>.Refused(new Refusal(
                 "selection-reader.no-baseline", FailureReason.Refused,
-                "Capture a Baseline before opening its Selection reader.")), (database, project) =>
+                SIL.Motif.Commands.Queries.BaselineAdvice.Missing("There is no Baseline to open a Selection reader on.", request.ProjectPath))), (database, project) =>
         {
             var result = Open(database, new SelectionReadRequest(ProjectWorkspaceKey.Compute(project),
                 request.TextIds, request.AddedWords)
@@ -794,7 +794,7 @@ public sealed class SelectionReader : IDisposable, IAsyncDisposable
             if (resolved is null)
                 return CommandOutcome<SelectionReader>.Refused(new Refusal(
                     "selection-reader.no-baseline", FailureReason.Refused,
-                    "Capture a Baseline before opening its Selection reader."));
+                    SIL.Motif.Commands.Queries.BaselineAdvice.Missing("There is no Baseline to open a Selection reader on.", request.ProjectPath ?? "")));
             return CommandOutcome<SelectionReader>.Success(
                 new SelectionReader(database, resolved.Context, indexBuilder, resolved.Source, resolved.Evidence,
                     openReads.Snapshot(), request.PauseAt, request.ProjectPath, resolved.BaselineWordformFactsRead));

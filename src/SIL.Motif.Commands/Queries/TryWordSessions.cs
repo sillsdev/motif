@@ -48,7 +48,7 @@ public static class TryWordSessions
             var target = Resolve(projectPath);
             if (target is null)
                 return new WarmSessionState(WarmSessionPhase.Failed, "wordtrace.no-baseline",
-                    "The project has no Baseline yet.");
+                    BaselineAdvice.Missing("The project has no Baseline yet.", projectPath));
             ResolvedWorkLimit limit;
             try
             {

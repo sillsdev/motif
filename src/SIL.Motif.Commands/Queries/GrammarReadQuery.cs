@@ -50,7 +50,7 @@ public static class GrammarReadQuery
                 $"The limit must be between 1 and {MaximumPageSize}.");
 
         return ProjectStoreCommand.ReadExisting(request.ProjectPath,
-            CommandOutcome<GrammarReadResponse>.Refused(new Refusal("grammar-read.baseline-missing", FailureReason.NotFound, "Capture a Baseline before reading project grammar objects.")),
+            CommandOutcome<GrammarReadResponse>.Refused(new Refusal("grammar-read.baseline-missing", FailureReason.NotFound, BaselineAdvice.Missing("There is no Baseline to read project grammar objects from.", request.ProjectPath))),
             (database, project) =>
         {
             if (proposalId is not null)
@@ -67,7 +67,7 @@ public static class GrammarReadQuery
             var baseline = new BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(project));
             if (baseline is null)
                 return Refused("grammar-read.baseline-missing", FailureReason.NotFound,
-                    "Capture a Baseline before reading project grammar objects.");
+                    BaselineAdvice.Missing("The project has no Baseline yet, so its grammar objects cannot be read.", project.FullFwDataPath));
             if (!File.Exists(baseline.FwDataPath))
                 return Refused("grammar-read.baseline-unavailable", FailureReason.StoreInconsistent,
                     "The current Baseline file is missing. Capture a new Baseline before reading grammar objects.");
@@ -115,7 +115,7 @@ public static class GrammarReadQuery
         Func<LcmCache, CommandOutcome<JsonObject>> read) =>
         ProjectStoreCommand.ReadExisting(projectPath,
             CommandOutcome<JsonObject>.Refused(new Refusal("grammar-read.baseline-missing", FailureReason.NotFound,
-                "Capture a Baseline before reading project grammar objects.")),
+                BaselineAdvice.Missing("There is no Baseline to read project grammar objects from.", projectPath))),
             (database, project) =>
             {
                 var traced = TracedGrammar.Resolve(database, project, proposalId);

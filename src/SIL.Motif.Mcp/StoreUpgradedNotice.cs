@@ -26,6 +26,8 @@ internal static class StoreUpgradedNotice
                 backupPath = notice.BackupDirectory,
                 receiptPath = notice.ReceiptPath,
                 dropped = notice.DroppedCounts,
+                kept = notice.Kept,
+                rebuild = notice.Rebuild.Select(result => new { what = result.What, rows = result.Rows, command = result.Command }),
                 message = notice.Message,
             }));
             result.StructuredContent = JsonSerializer.SerializeToElement(envelope);

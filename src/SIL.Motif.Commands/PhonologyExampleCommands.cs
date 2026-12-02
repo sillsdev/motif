@@ -185,7 +185,7 @@ public static class PhonologyExampleCommands
             var current = new BaselineRepository(database).GetCurrentEvidence(workspaceKey);
             if (current is null)
                 return CommandOutcome<JobEnqueuedResponse>.Refused(new Refusal("phonology-examples.no-baseline",
-                    FailureReason.Refused, "No Baseline is recorded. Capture a Baseline before checking phonology examples."));
+                    FailureReason.Refused, Queries.BaselineAdvice.Missing("No Baseline is recorded, so phonology examples cannot be checked.", project.FullFwDataPath)));
             if (request.Baseline is not null && request.Baseline != current.Baseline.Token)
                 return CommandOutcome<JobEnqueuedResponse>.Refused(new Refusal("phonology-examples.baseline-changed",
                     FailureReason.Refused, "The named Baseline is no longer the current one; check against the current Baseline."));

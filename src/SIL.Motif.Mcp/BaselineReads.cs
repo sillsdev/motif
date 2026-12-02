@@ -80,7 +80,7 @@ internal static class BaselineReads
             var baseline = new BaselineRepository(database).GetCurrent(projectKey);
             if (baseline is null)
                 return Refused("baseline.missing", FailureReason.NotFound,
-                    "Motif has no saved copy of this project to read yet.");
+                    SIL.Motif.Commands.Queries.BaselineAdvice.Missing("Motif has no saved copy of this project to read yet.", project.FullFwDataPath));
             if (!File.Exists(baseline.FwDataPath))
                 return Refused("baseline.unavailable", FailureReason.StoreInconsistent,
                     "Motif's saved copy of this project is missing from disk.");

@@ -459,7 +459,10 @@ site step and uploads bin/Release/media.
 
 20. **Project store upgrades preserve authored data.** Opening an older project store carries Proposals and
     other authored data into a fresh current-schema store, retains the old store as a backup, and discards
-    computed results for recomputation. Newer schemas are refused. The machine store retains its own policy.
+    computed results for recomputation, except the Baseline group and the Assessments with no Proposal: those are copied
+    as they are when no crossed step lists them in its required `Changes`, their table definitions are unchanged and the
+    Baseline's projection version is the current one. Every step must state `Changes`, `[]` included. The upgrade output
+    lists each computed result as kept or dropped with the command that rebuilds it. Newer schemas are refused. The machine store retains its own policy.
 
 ## Compatibility targets
 

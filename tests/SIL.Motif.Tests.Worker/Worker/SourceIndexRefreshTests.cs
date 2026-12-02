@@ -87,6 +87,35 @@ public sealed class SourceIndexRefreshTests : IDisposable
     }
 
     [Fact]
+    public void ABaselineWithNoSourceIndexStateQueuesTheRebuildOnceAndANextOpenDoesNotQueueItAgain()
+    {
+        var jobs = new JobRepository(_database);
+        Assert.False(SourceIndexRefresh.Reconcile(_database));
+        using (var connection = _database.OpenConnection())
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                INSERT INTO Baselines (ProjectKey, ProjectIdentity, SemanticSnapshotDigest, ProjectionVersion, CapturedUtc,
+                    BundleDigest, RootDirectory, FwDataPath, PublishedUtc, SourceLastWriteUtc)
+                VALUES ($project, 'id', 'd', 'v', '2020', 'b', '/r', '/r/p.fwdata', '2020', '2020');
+                """;
+            command.Parameters.AddWithValue("$project", ProjectWorkspaceKey.Compute(_database.Project));
+            command.ExecuteNonQuery();
+        }
+
+        Assert.True(SourceIndexRefresh.Reconcile(_database));
+        Assert.Equal(JobStatus.Queued, Assert.Single(jobs.ListActive()).Status);
+        using (var connection = _database.OpenConnection())
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT COUNT(*) FROM SourceIndexState;";
+            Assert.True(Convert.ToInt64(command.ExecuteScalar()) > 0);
+        }
+        Assert.False(SourceIndexRefresh.Reconcile(_database));
+        Assert.Single(jobs.ListActive());
+    }
+
+    [Fact]
     public void RestoringReadAccessToAWritingSystemFileQueuesOneRefresh()
     {
         if (OperatingSystem.IsWindows()) return;

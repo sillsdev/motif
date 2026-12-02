@@ -25,7 +25,7 @@ public static class GdrAddCommands
         if (!list.Succeeded) return CommandOutcome<GdrAddResponse>.Refused(list.Refusal!);
         if (!list.Value!.HasBaseline)
             return CommandOutcome<GdrAddResponse>.Refused(new Refusal(RefusalCodes.GdrNoBaseline, FailureReason.NotFound,
-                "This project has no Baseline yet. Capture one to add to its Grammar Guide."));
+                Queries.BaselineAdvice.Missing("This project has no Baseline yet, so nothing can be added to its Grammar Guide.", request.ProjectPath)));
         if (list.Value.UsesOldListName)
             return CommandOutcome<GdrAddResponse>.Refused(new Refusal(RefusalCodes.GdrListNotWritable, FailureReason.Refused,
                 "The Guide list is still named 'Grammar Design Records', which Motif reads but does not add to. Rename it 'Grammar Guide' in FieldWorks first."));

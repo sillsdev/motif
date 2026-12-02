@@ -87,7 +87,7 @@ public sealed class ParsimonyJobHandler
         var current = _baselines.GetCurrentEvidence(_projectKey);
         if (current is null)
             return Failure(JobFailureCategory.Semantic,
-                "No Baseline is recorded. Capture a Baseline before requesting a Parsimony report.");
+                "No Baseline is recorded. Run: motif baseline capture --project <fwdata>");
         var baseline = current.Baseline;
         // A prebuild for a Baseline that has since been replaced would only serve a token nothing will ask for.
         if (input.Note is { } note && note.StartsWith(ParsimonyAutoRun.BaselineBundleNotePrefix, StringComparison.Ordinal) &&

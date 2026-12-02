@@ -1651,7 +1651,7 @@ public static class CommandTextRenderer
 
     private static string RenderTextInventory(TextInventoryResponse response)
     {
-        if (!response.HasBaseline) return "Capture a Baseline to choose Texts." + Environment.NewLine;
+        if (!response.HasBaseline) return "No Baseline yet. Run: motif baseline capture --project <fwdata>" + Environment.NewLine;
         if (response.Texts.Count == 0) return "This Baseline has no Texts." + Environment.NewLine;
         return string.Join(Environment.NewLine, response.Texts.Select(text =>
             $"{text.Title}  {text.InterlinearizationPercent:0}% interlinearized  {text.Id:D}")) + Environment.NewLine;
@@ -1830,7 +1830,7 @@ public static class CommandTextRenderer
 
     private static string RenderWritingSystems(WritingSystemsResponse response)
     {
-        if (!response.HasBaseline) return "No Baseline yet. Capture a Baseline to read writing systems." + Environment.NewLine;
+        if (!response.HasBaseline) return "No Baseline yet. Run: motif baseline capture --project <fwdata>" + Environment.NewLine;
         var text = new StringBuilder();
         foreach (var ws in response.WritingSystems)
         {

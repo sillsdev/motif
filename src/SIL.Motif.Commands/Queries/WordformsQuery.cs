@@ -35,7 +35,7 @@ internal static class WordformsQuery
             var baseline = new BaselineRepository(database).GetCurrentPublished(ProjectWorkspaceKey.Compute(project));
             if (baseline is null)
                 return Refuse(RefusalCodes.QueryAsOfUnavailable, FailureReason.Refused,
-                    "The project has no current Baseline. Run 'motif baseline capture --project <fwdata>' first.");
+                    BaselineAdvice.Missing("The project has no current Baseline.", project.FullFwDataPath));
             try
             {
                 var evidence = Evidence(database);

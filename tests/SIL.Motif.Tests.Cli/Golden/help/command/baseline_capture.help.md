@@ -6,6 +6,10 @@
 
 Use this when a later Dry Run or Assessment should be measured against the latest saved project state. FieldWorks may remain open, but unsaved in-memory edits are not part of the capture.
 
+## After a store upgrade
+
+Use `baseline capture` after an upgrade only when the upgrade output, or a "no Baseline yet" refusal, says the store upgrade dropped the Baseline; otherwise the upgrade kept the Baseline and its Assessments as they were, and the job runner queues the Source index again on its next start. The upgrade output lists each computed result as kept or dropped, with the command that rebuilds each dropped one.
+
 ## Example
 
 ```powershell

@@ -39,13 +39,13 @@ public static class LexicalEntryQuery
         }
 
         return ProjectStoreCommand.ReadExisting(request.ProjectPath,
-            Refused(RefusalCodes.BaselineMissing, FailureReason.NotFound, "Motif has no saved copy of this project to read yet."),
+            Refused(RefusalCodes.BaselineMissing, FailureReason.NotFound, BaselineAdvice.Missing("Motif has no saved copy of this project to read yet.", request.ProjectPath)),
             (database, project) =>
         {
             var baseline = new BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(project));
             if (baseline is null)
                 return Refused(RefusalCodes.BaselineMissing, FailureReason.NotFound,
-                    "Motif has no saved copy of this project to read yet.");
+                    BaselineAdvice.Missing("Motif has no saved copy of this project to read yet.", project.FullFwDataPath));
             if (!File.Exists(baseline.FwDataPath))
                 return Refused(RefusalCodes.LexicalEntryBaselineUnavailable, FailureReason.StoreInconsistent,
                     "Motif's saved copy of this project is missing from disk.");

@@ -64,7 +64,7 @@ public static class PhonValues
                 var baseline = new SIL.Motif.Worker.Baselines.BaselineRepository(database).GetCurrentPublished(ProjectWorkspaceKey.Compute(project));
                 return baseline is null
                     ? CommandOutcome<PhonValuesResponse>.Refused(new Refusal("baseline.missing", FailureReason.NotFound,
-                        "The project has no Baseline yet. Run 'motif baseline capture --project <fwdata>'."))
+                        BaselineAdvice.Missing("The project has no Baseline yet.", project.FullFwDataPath)))
                     : ForGrammar(baseline.FwDataPath, "baseline", timing);
             });
 

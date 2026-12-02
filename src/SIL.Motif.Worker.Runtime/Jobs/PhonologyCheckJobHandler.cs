@@ -54,7 +54,7 @@ public sealed class PhonologyCheckJobHandler(MotifDatabase database, BaselineRep
         var current = baselines.GetCurrentEvidence(projectKey);
         if (current is null)
             return Failure(JobFailureCategory.Semantic,
-                "No Baseline is recorded. Capture a Baseline before checking phonology examples.");
+                "No Baseline is recorded. Run: motif baseline capture --project <fwdata>");
         var baseline = current.Baseline;
         if (input.BaselineToken is not null && baseline.Token != input.BaselineToken)
             return Failure(JobFailureCategory.Semantic,
