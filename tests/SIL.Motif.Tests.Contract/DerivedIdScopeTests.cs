@@ -48,6 +48,31 @@ public sealed class DerivedIdScopeTests
     }
 
     [Fact]
+    public void SaltingDoesNotShiftTheCounter()
+    {
+        var plain = Mints("k", 3);
+        string[] salted;
+        using (DerivedIdScope.Begin("k", id => id.Value == plain[0]))
+            salted = Enumerable.Range(0, 3).Select(_ => CanonicalId.Mint().Value).ToArray();
+
+        Assert.NotEqual(plain[0], salted[0]);
+        Assert.Equal(plain[1], salted[1]);
+        Assert.Equal(plain[2], salted[2]);
+    }
+
+    [Fact]
+    public void AnIdThatStaysTakenIsRefusedPlainlyPastTheBound()
+    {
+        using (DerivedIdScope.Begin("k", _ => true))
+        {
+            var refusal = Assert.Throws<InvalidOperationException>(() => CanonicalId.Mint());
+            Assert.Equal(DerivedIdScope.SaltRefusal, refusal.Message);
+        }
+        using (DerivedIdScope.Begin("k", _ => true)) Assert.Throws<InvalidOperationException>(() => CanonicalId.Mint());
+        Assert.NotEqual(CanonicalId.Mint(), CanonicalId.Mint());
+    }
+
+    [Fact]
     public void ANestedScopeRestoresTheOuterOne()
     {
         string outerSecond;
