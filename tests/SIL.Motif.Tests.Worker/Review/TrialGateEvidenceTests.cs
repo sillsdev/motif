@@ -73,8 +73,8 @@ public sealed class TrialGateEvidenceTests
     }
 
     [Fact]
-    public void AGoldWordWithNoApprovalThatRetiresAReadingIsNotHeld() =>
-        Assert.Empty(Held(Case("w", false, "reference",
+    public void AGoldWordWithNoApprovalThatRetiresAReadingAndGainsMoreIsHeldWhenEveryReadingIsExact() =>
+        Assert.Equal(["w"], Held(Case("w", false, "reference",
             Row(Side.Before, "a", false), Row(Side.After, "b", false), Row(Side.After, "c", false))));
 
     [Fact]
@@ -82,8 +82,8 @@ public sealed class TrialGateEvidenceTests
         Assert.Empty(Held(Case("w", false, Row(Side.Before, "a", false), Row(Side.After, "a", false), Row(Side.After, "b", false))));
 
     [Fact]
-    public void ARetirementIsAPartialLossAndNotAHeldWord() =>
-        Assert.Empty(Held(Case("w", true,
+    public void ARetirementWithANetGainOfExactReadingsIsHeld() =>
+        Assert.Equal(["w"], Held(Case("w", true,
             Row(Side.Before, "a", true), Row(Side.Before, "b", false),
             Row(Side.After, "a", true), Row(Side.After, "c", false), Row(Side.After, "d", false))));
 
@@ -93,6 +93,26 @@ public sealed class TrialGateEvidenceTests
         var evidence = new TrialGateEvidence();
         evidence.Add(Case("w", true, Row(Side.Before, "a", true), Row(Side.After, "a", true), Row(Side.After, "x", false, exact: false)),
             new HashSet<string> { "set" });
+        Assert.Empty(evidence.HeldWords);
+        Assert.True(evidence.HoldIdentityUnavailable);
+    }
+
+    [Fact]
+    public void ARetirementWithNoNetGainIsNeitherHeldNorUndecided()
+    {
+        var evidence = new TrialGateEvidence();
+        evidence.Add(Case("w", true, Row(Side.Before, "a", true), Row(Side.Before, "b", false), Row(Side.After, "a", true), Row(Side.After, "c", false)),
+            new HashSet<string> { "set" });
+        Assert.Empty(evidence.HeldWords);
+        Assert.False(evidence.HoldIdentityUnavailable);
+    }
+
+    [Fact]
+    public void ARetirementWithAGainAndOneUnsignedReadingIsUndecidedAndNotHeld()
+    {
+        var evidence = new TrialGateEvidence();
+        evidence.Add(Case("w", true, Row(Side.Before, "a", true), Row(Side.Before, "b", false),
+            Row(Side.After, "a", true), Row(Side.After, "c", false), Row(Side.After, "x", false, exact: false)), new HashSet<string> { "set" });
         Assert.Empty(evidence.HeldWords);
         Assert.True(evidence.HoldIdentityUnavailable);
     }

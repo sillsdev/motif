@@ -33,8 +33,13 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
     /// <summary>Review detail bytes held before older detail of a proposal is released (never the newest report): 100 MB.</summary>
     public const long DefaultDetailBudget = 100_000_000;
     private readonly long _budget = detailBudget;
-    private static readonly Limitation OverBudgetLimitation = new(ReviewReportRetention.OverBudgetCode, [],
-        "This report's detail alone exceeds the review budget, so it is kept and the store is over budget.", []);
+
+    // States what the budget did: older reports' detail was released, this report's is whole, and the Trial result is complete.
+    private Limitation OverBudgetLimitation(long detailBytes) => new(ReviewReportRetention.OverBudgetCode, [],
+        $"This report's detail is {FormatSize(detailBytes)}, over the {FormatSize(_budget)} review detail budget, so the detail of older reports was released to make room and this report's detail was kept whole. The Trial result itself is complete.", []);
+
+    private static string FormatSize(long bytes) =>
+        bytes >= 1_000_000 ? $"about {bytes / 1_000_000} MB" : $"{bytes} bytes";
     private readonly MotifDatabase _database = database ?? throw new ArgumentNullException(nameof(database));
 
     /// <summary>
@@ -112,7 +117,7 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
             var available = !released;
             var summary = publication.Summary with { ReportId = reportId.Value, ReportDigest = publication.ManifestDigest };
             if (overBudget)
-                summary = summary with { Limitations = summary.Limitations.Concat([OverBudgetLimitation]).ToArray() };
+                summary = summary with { Limitations = summary.Limitations.Concat([OverBudgetLimitation(publication.EstimatedDetailBytes)]).ToArray() };
             var summaryJson = JsonSerializer.Serialize(summary, ReviewJson.Options);
             Execute(connection, transaction, "INSERT INTO ReviewReports (ReportId,ProjectKey,ProposalId,TrialJobId,ManifestDigest,SummaryJson,SummaryDigest,InputReferencesJson,DetailAvailable,DetailBytes,CreatedUtc) VALUES ($id,$project,$proposal,$job,$manifest,$summary,$hash,$refs,$available,0,$created);",
                 ("$id", reportId.Value), ("$project", publication.ProjectKey), ("$proposal", publication.ProposalId),
@@ -256,7 +261,7 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
             {
                 if (detailBytes > _budget && !overBudget)
                 {
-                    summary = summary with { Limitations = summary.Limitations.Concat([OverBudgetLimitation]).ToArray() };
+                    summary = summary with { Limitations = summary.Limitations.Concat([OverBudgetLimitation(detailBytes)]).ToArray() };
                     summaryJson = JsonSerializer.Serialize(summary, ReviewJson.Options);
                     Execute(connection, transaction, "UPDATE ReviewReports SET SummaryJson=$summary,SummaryDigest=$hash WHERE ReportId=$id;",
                         ("$summary", summaryJson), ("$hash", Hash(summaryJson)), ("$id", reportId.Value));
