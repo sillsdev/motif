@@ -307,7 +307,7 @@ public static class ReadingDeltaBuilder
         return result;
     }
 
-    // Swaps each retired copy that the recorded merge ids rename into an added copy for that added copy; returns the pairs.
+    // Cancels each retired copy that the recorded ids rename into an added copy; returns the pairs.
     private static List<(ReadingSignature Retired, ReadingSignature Added, long Count)> RemapRenamed(
         Dictionary<string, (ReadingSignature Signature, long Count)> before,
         Dictionary<string, (ReadingSignature Signature, long Count)> retired,

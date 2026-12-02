@@ -61,7 +61,7 @@ public sealed class EntryMergeMap
         return entries.Count == 0 ? Empty : new EntryMergeMap(Resolve(entries), Resolve(senses), Resolve(msas), Resolve(allomorphs));
     }
 
-    // Each id maps to the last survivor of its chain, whatever order the steps are given in; a cycle leaves the id unmapped.
+    // Each id maps to the last survivor of its chain; a cycle leaves the id unmapped.
     private static Dictionary<string, string> Resolve(Dictionary<string, string> table)
     {
         var resolved = new Dictionary<string, string>(StringComparer.Ordinal);

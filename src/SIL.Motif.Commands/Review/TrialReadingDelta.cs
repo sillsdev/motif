@@ -487,7 +487,7 @@ public static class TrialReadingDelta
         }
     }
 
-    // The ids the Trial's merge steps absorbed, as recorded while the Trial ran them; a missing record drops nothing.
+    // The ids the merge steps recorded while the Trial ran; with no record nothing is dropped.
     private static EntryMergeMap EntryMerges(MotifDatabase database, TrialExportReceipt receipt, SortedSet<string> limitations)
     {
         try

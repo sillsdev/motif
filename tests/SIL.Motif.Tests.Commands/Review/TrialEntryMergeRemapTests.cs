@@ -31,7 +31,7 @@ public sealed partial class TrialReadingDeltaTests
         after = new { lexicon = Id(1), into = Id(survivor) },
     };
 
-    // What the merge recorded while the Trial ran it: each absorbed sense, MSA and allomorph with the survivor object.
+    // What the merge recorded: each absorbed sense, MSA and allomorph with its survivor.
     private static System.Text.Json.JsonElement Recorded(int retired, int survivor, (int From, int To)[]? senses = null,
         (int From, int To)[]? msas = null, (int From, int To)[]? allomorphs = null)
     {
@@ -59,7 +59,7 @@ public sealed partial class TrialReadingDeltaTests
     private static ProposalCompareExports.FormSpec Swap(string word, ReadingSignature before, ReadingSignature after) =>
         new(word, [], []) { BeforeSignatures = [before], AfterSignatures = [after] };
 
-    // The F1 shape: the merge renames the entry, absorbs the sense, the MSA and the allomorph.
+    // A merge that renames the entry and absorbs its sense, MSA and allomorph, as in Swahili.
     private static System.Text.Json.JsonElement[] AbsorbAll() =>
         [Recorded(11, 12, [(900002, 900012)], [(111, 112)], [(211, 212)])];
 
@@ -153,7 +153,7 @@ public sealed partial class TrialReadingDeltaTests
     public void ASlotRetargetOnTheMergedEntryInTheSameProposalIsNeverDroppedNorCalledAnEntryMerge()
     {
         using var fixture = new ReviewAcceptanceFixture();
-        // The merge absorbs MSA 111 into 112, but the Proposal also retargets the sense to MSA 150, whose features are equal.
+        // The merge absorbs MSA 111 into 112; the Proposal also retargets the sense to MSA 150.
         var proposal = PublishMerge(fixture.Project, [Merge(11, 12)], AbsorbAll(),
             Swap("a", StemAffix(21, 11, 900002, 111, 211, Plural), StemAffix(21, 12, 900012, 150, 212, Plural)));
         var directory = Path.Combine(fixture.Root, "retarget");
