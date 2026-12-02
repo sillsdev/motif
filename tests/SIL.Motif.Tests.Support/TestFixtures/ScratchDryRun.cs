@@ -39,7 +39,7 @@ internal static class ScratchDryRun
     /// Dry-runs <paramref name="proposal"/> on a single-use file copy of whatever project
     /// <paramref name="projectCache"/> has open, leaving that cache untouched and appliable.
     /// </summary>
-    public static DryRunModel Of(LcmCache projectCache, Proposal proposal)
+    public static DryRunModel Of(LcmCache projectCache, Proposal proposal, BaselineParseUse? baselineParse = null)
     {
         if (projectCache is null) throw new ArgumentNullException(nameof(projectCache));
 
@@ -74,7 +74,7 @@ internal static class ScratchDryRun
             proposal,
             Array.Empty<Proposal>(),
             appliedProposalIds);
-        var dryRun = ProposalDryRunner.Run(scratch, plan);
+        var dryRun = ProposalDryRunner.Run(scratch, plan, baselineParse);
         TrialCandidateParity.Verify(projectCache, scratch.PeekCache(), proposal, dryRun, scratchRoot);
         return dryRun;
     }
