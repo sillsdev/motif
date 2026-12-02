@@ -475,6 +475,12 @@ public static partial class ProposalCommands
             var repository = new ProposalRepository(database);
             if (!TryLoadDraft(repository, draftName, out var draft, out var loadedJson))
                 return CommandOutcome<ComposedOperationsResponse[]>.Refused(DraftNotFound(draftName));
+            // A removed operation's ids stay taken, so a step re-added in the same call never gets them back.
+            var removedIds = remove is { Count: > 0 }
+                ? ProposalJsonParser.Parse(BuildProposalJson(draft)).Operations
+                    .SelectMany(operation => new[] { operation.OperationId.Value, operation.EntityId?.Value }.OfType<string>())
+                    .ToHashSet(StringComparer.Ordinal)
+                : new HashSet<string>(StringComparer.Ordinal);
             // The removal is made on the loaded copy, so the one save below keeps it or drops it with the steps.
             if (remove is { Count: > 0 } &&
                 RemoveFromDraft(draft, draftName, remove, false, out _, out _) is { } removal)
@@ -606,7 +612,7 @@ public static partial class ProposalCommands
                             .ToHashSet(StringComparer.Ordinal);
                         using (step.Authored is { } scopedInput ? DerivedIdScope.Begin(string.Join("\n", step.Verb,
                                    CanonicalOrRaw(scopedInput), index.ToString(CultureInfo.InvariantCulture)),
-                                   id => draftIds.Contains(id.Value) ||
+                                   id => draftIds.Contains(id.Value) || removedIds.Contains(id.Value) ||
                                          projectObjects.TryGetObject(id.ToGuid(), out ICmObject? _taken)) : null)
                         {
                             if (step.Definition is { } definition && normalized is { } authoredInput)
