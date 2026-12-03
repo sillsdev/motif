@@ -77,12 +77,12 @@ internal static class TrialDeltaCli
         if (refusal is null && flags.TryGetValue("max-doubled", out var count))
         {
             if (long.TryParse(count, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var parsed)) maxDoubled = parsed;
-            else refusal = new Refusal(RefusalCodes.TrialDeltaRequestInvalid, FailureReason.InvalidArgument, "--max-doubled must be zero or more.");
+            else refusal = new Refusal(RefusalCodes.TrialCheckInvalid, FailureReason.InvalidArgument, "--max-doubled must be zero or more.");
         }
         if (refusal is null && flags.TryGetValue("max-doubled-frac", out var text))
         {
             if (double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var parsed)) fraction = parsed;
-            else refusal = new Refusal(RefusalCodes.TrialDeltaRequestInvalid, FailureReason.InvalidArgument, "--max-doubled-frac must be between 0 and 1.");
+            else refusal = new Refusal(RefusalCodes.TrialCheckInvalid, FailureReason.InvalidArgument, "--max-doubled-frac must be between 0 and 1.");
         }
         return refusal is null ? new TrialExpectations(retired, added, maxDoubled, fraction, goldDoubled) : null;
     }
@@ -92,7 +92,7 @@ internal static class TrialDeltaCli
         if (!flags.TryGetValue(flag, out var path)) return null;
         if (path is "true" or "" || !File.Exists(path))
         {
-            refusal = new Refusal(RefusalCodes.TrialDeltaRequestInvalid, FailureReason.InvalidArgument,
+            refusal = new Refusal(RefusalCodes.TrialCheckInvalid, FailureReason.InvalidArgument,
                 $"--{flag} names a manifest file that exists; '{path}' does not.");
             return null;
         }

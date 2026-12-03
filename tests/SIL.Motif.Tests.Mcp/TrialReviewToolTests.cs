@@ -19,49 +19,6 @@ namespace SIL.Motif.Tests.Mcp;
 public sealed class TrialReviewToolTests
 {
     [Fact]
-    public void ToolsListDeclaresOutputSchemaAndReportDetailDefaultsToSummary()
-    {
-        var exposed = MotifMcpServer.Expose(ToolProfile.Builtin).Single(item => item.Tool.Name == "motif_trial");
-        Assert.Equal("summary", exposed.DefaultDetail);
-        var schema = exposed.Describe().OutputSchema;
-        Assert.NotNull(schema);
-        Assert.True(schema.Value.GetProperty("$defs").TryGetProperty("TrialReviewResult", out _));
-        Assert.True(schema.Value.TryGetProperty("oneOf", out _));
-        Assert.False(exposed.Tool.HasDetail);
-    }
-
-    [Fact]
-    public void TrialReadAdvertisesTheSameRequestAndResultContractsAsTheCli()
-    {
-        var entry = Assert.Single(SIL.Motif.Commands.Catalog.CommandCatalog.All, entry => entry.Name == "proposal trial");
-        Assert.Equal(typeof(ReviewReadRequest), entry.RequestType);
-        Assert.Equal(typeof(TrialReviewResult), entry.ResponseType);
-        var tool = Assert.Single(AgentTools.All, tool => tool.Name == "motif_trial");
-        Assert.Contains(typeof(ReviewReadRequest), tool.Requests);
-    }
-
-    [Fact]
-    public void OutputSchemaAcceptsSuccessAndRefusalEnvelopes()
-    {
-        var schema = JsonSchema.FromText(TrialReviewTools.OutputSchema.ToJsonString());
-        var empty = new NoTrialResult("proposal/one", []);
-        var success = new JsonObject { ["ok"] = true,
-            ["result"] = JsonSerializer.SerializeToNode<TrialReviewResult>(empty, ReviewJson.Options) };
-        using var successDocument = JsonDocument.Parse(success.ToJsonString());
-        Assert.True(schema.Evaluate(successDocument.RootElement).IsValid);
-        var refusal = RefusalMapper.ToResult(new Refusal("tool.invalid-argument", FailureReason.InvalidArgument, "Bad selector."));
-        Assert.True(schema.Evaluate(refusal.StructuredContent!.Value).IsValid);
-    }
-
-    [Fact]
-    public void BadPerToolDetailNamesTheTool()
-    {
-        var profile = new ToolProfile("test", null, null, "concise", [new ToolSelection("motif_trial", null, null, "detailed")]);
-        var exception = Assert.Throws<ProfileException>(() => MotifMcpServer.Expose(profile));
-        Assert.Contains("motif_trial", exception.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public async Task ResumeRejectsNewScopeInputsBeforeStartingRunner()
     {
         var tool = AgentTools.All.Single(item => item.Name == "motif_trial");
@@ -165,7 +122,6 @@ public sealed class TrialReviewToolTests
             Assert.DoesNotContain("call again", next, StringComparison.OrdinalIgnoreCase);
             Assert.EndsWith("Next: " + next,
                 Assert.IsType<ModelContextProtocol.Protocol.TextContentBlock>(Assert.Single(refusal.Content)).Text);
-            Assert.True(JsonSchema.FromText(TrialReviewTools.OutputSchema.ToJsonString()).Evaluate(envelope).IsValid);
         }
         finally { Directory.Delete(root, recursive: true); }
     }
@@ -178,20 +134,10 @@ public sealed class TrialReviewToolTests
     }
 
     [Fact]
-    public void RefreshRequiresAnExplicitStoredIdentity()
-    {
-        var tool = AgentTools.All.Single(item => item.Name == "motif_trial");
-        var args = new ToolArgs(new JsonObject { ["proposal"] = "proposal/one" }, tool.ArgumentNames);
-        var outcome = TrialReviewTools.Refresh(null!, "proposal/one", args);
-        Assert.Equal("tool.invalid-argument", outcome.Refusal!.Code);
-    }
-
-    [Fact]
     public void TrialSchemaDoesNotExposeApply()
     {
         var tool = AgentTools.All.Single(item => item.Name == "motif_trial");
         var schema = tool.InputSchema.ToJsonString();
         Assert.DoesNotContain("apply", schema, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("refresh-report", schema, StringComparison.Ordinal);
     }
 }

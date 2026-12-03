@@ -38,7 +38,8 @@ public static class TrialReadingDelta
     /// manifests there, and any other state removes the drafts an earlier run left.
     /// </remarks>
     public static CommandOutcome<ReadingDelta> Check(ReadTrialDeltaRequest request, TrialExpectations expectations,
-        ManifestOptions? options = null, string? receiptPath = null, string? draftDirectory = null)
+        ManifestOptions? options = null, string? receiptPath = null, string? draftDirectory = null,
+        Func<ReadingDelta, Refusal?>? vet = null)
     {
         ArgumentNullException.ThrowIfNull(expectations);
         if (TrialExpectationCheck.Invalid(expectations) is { } invalid) return Invalid(invalid);
@@ -47,7 +48,7 @@ public static class TrialReadingDelta
         if (receiptPath is not null && !expectations.Any)
             return Invalid("A receipt records what the Trial was held to: give --expect-retired, --expect-added, --max-doubled or --max-doubled-frac.");
         return Run(request, null, options ?? new ManifestOptions(), expectations.Any ? expectations : null, receiptPath,
-            draftDirectory: draftDirectory);
+            draftDirectory: draftDirectory, vet: vet);
     }
 
     /// <summary>Reads the delta and writes the two manifests into <paramref name="manifestDirectory"/>.</summary>
@@ -57,7 +58,7 @@ public static class TrialReadingDelta
 
     private static CommandOutcome<ReadingDelta> Run(ReadTrialDeltaRequest request, string? manifestDirectory,
         ManifestOptions? options = null, TrialExpectations? expectations = null, string? receiptPath = null,
-        IReadingCauseSource? causes = null, string? draftDirectory = null)
+        IReadingCauseSource? causes = null, string? draftDirectory = null, Func<ReadingDelta, Refusal?>? vet = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (request.GroupBy == ReadingDeltaGroupings.Rule)
@@ -84,7 +85,7 @@ public static class TrialReadingDelta
             {
                 var receipt = Locate(database, project, request);
                 if (receipt is null) return Unavailable("No retained evidence export matches this Trial.");
-                return Build(database, receipt, request, classes, manifestDirectory, options ?? new ManifestOptions(), expectations, receiptPath, causes, draftDirectory);
+                return Build(database, receipt, request, classes, manifestDirectory, options ?? new ManifestOptions(), expectations, receiptPath, causes, draftDirectory, vet);
             }
             catch (Exception exception) when (exception is IOException or InvalidDataException or
                 UnauthorizedAccessException or JsonException)
@@ -106,7 +107,8 @@ public static class TrialReadingDelta
 
     private static CommandOutcome<ReadingDelta> Build(MotifDatabase database, TrialExportReceipt receipt,
         ReadTrialDeltaRequest request, IReadOnlyList<string> classes, string? manifestDirectory, ManifestOptions options,
-        TrialExpectations? expectations, string? receiptPath, IReadingCauseSource? causes, string? draftDirectory)
+        TrialExpectations? expectations, string? receiptPath, IReadingCauseSource? causes, string? draftDirectory,
+        Func<ReadingDelta, Refusal?>? vet)
     {
         var inputs = new List<ReadingDeltaInput>();
         var unmeasured = new HashSet<string>(StringComparer.Ordinal);
@@ -173,7 +175,7 @@ public static class TrialReadingDelta
         if (manifestDirectory is not null)
         {
             if (unmeasured.Count > 0)
-                return CommandOutcome<ReadingDelta>.Refused(new Refusal(RefusalCodes.TrialDeltaIncomplete, FailureReason.Refused,
+                return CommandOutcome<ReadingDelta>.Refused(new Refusal(RefusalCodes.TrialCheckIncomplete, FailureReason.Refused,
                     $"{unmeasured.Count} forms were not measured on both sides or have no complete Reading identity " +
                     "(" + string.Join(", ", limitations) + "), so a manifest would not enumerate the whole delta."));
             try
@@ -228,6 +230,15 @@ public static class TrialReadingDelta
                 if (drafted.Drafts is not null) held = held with { Drafts = drafted.Drafts };
             }
         }
+        if (vet is not null)
+        {
+            // The receipt is not written yet, so the vetted result carries one of the size it will have.
+            var placeholder = new string('0', 64);
+            var provisional = new ReadingDelta(ReadingDelta.Version, receipt.JobId, receipt.ProposalRevision, counts, shown, manifests,
+                [.. limitations], held, receiptPath is null ? null : new TrialReceiptSummary(Path.GetFullPath(receiptPath),
+                    "sha256:" + placeholder, "sha256:" + placeholder), siblings, groups, remapped, GainTargetsOf(forms, job.GainTargets));
+            if (vet(provisional) is { } tooBig) return CommandOutcome<ReadingDelta>.Refused(tooBig);
+        }
         TrialReceiptSummary? written = null;
         if (receiptPath is not null && expectations is not null)
         {
@@ -235,7 +246,7 @@ public static class TrialReadingDelta
             if (held?.State == ReadingExpectationStates.Green)
             {
                 if (TrialGateVerdict.Vacuous(forms, judgedSets, options.KeepCase))
-                    return CommandOutcome<ReadingDelta>.Refused(new Refusal(RefusalCodes.TrialDeltaIncomplete, FailureReason.Refused,
+                    return CommandOutcome<ReadingDelta>.Refused(new Refusal(RefusalCodes.TrialCheckIncomplete, FailureReason.Refused,
                         "No gold word parsed before the Trial, so a receipt would vouch for nothing; declare a reference or regression set that parses."));
                 var issued = IssueReceipt(database, receipt, expectations, counts, held, resolved, job.GoldDoubled, forms, aliases, options.KeepCase);
                 if (issued.Refusal is not null) return CommandOutcome<ReadingDelta>.Refused(issued.Refusal);
@@ -286,7 +297,7 @@ public static class TrialReadingDelta
         catch (Exception exception) when (exception is JsonException or InvalidDataException or KeyNotFoundException or
             ArgumentException or ContractParseException or InvalidOperationException)
         {
-            return (null, new Refusal(RefusalCodes.TrialDeltaIncomplete, FailureReason.Refused,
+            return (null, new Refusal(RefusalCodes.TrialCheckIncomplete, FailureReason.Refused,
                 "The receipt could not be bound to the Trial: " + exception.Message));
         }
     }
@@ -323,12 +334,12 @@ public static class TrialReadingDelta
                 .Select(word => new TrialSkippedSibling(word, unsegmentable[word])).ToArray();
             var sampled = listed.Where(word => !unsegmentable.ContainsKey(word)).ToHashSet(comparer);
             var mine = forms.Where(form => sampled.Contains(form.Word)).ToArray();
-            string[] Sample(string name) => [.. mine.Where(form => form.Classes.Contains(name))
-                .Select(form => form.Word).Order(StringComparer.Ordinal).Take(20)];
+            string[] Words(string name) => [.. mine.Where(form => form.Classes.Contains(name))
+                .Select(form => form.Word).Order(StringComparer.Ordinal)];
             var block = new TrialSiblings(input.Pattern, input.Seed, input.Max, input.TouchedForms, input.CorpusTypesSha256,
                 input.Candidates, input.ParsedCandidates, sampled.Count, mine.Length,
-                Count(mine, ReadingDeltaClasses.Lost), Sample(ReadingDeltaClasses.Lost),
-                Count(mine, ReadingDeltaClasses.Doubled), Sample(ReadingDeltaClasses.Doubled), input.Warning)
+                Count(mine, ReadingDeltaClasses.Lost), Words(ReadingDeltaClasses.Lost),
+                Count(mine, ReadingDeltaClasses.Doubled), Words(ReadingDeltaClasses.Doubled), input.Warning)
             {
                 ReferrerForms = input.ReferrerForms,
                 Referrers = input.Referrers,
@@ -496,7 +507,7 @@ public static class TrialReadingDelta
         }
         catch (Exception exception)
         {
-            return (null, CommandOutcome<ReadingDelta>.Refused(new Refusal(RefusalCodes.TrialDeltaIncomplete, FailureReason.Refused,
+            return (null, CommandOutcome<ReadingDelta>.Refused(new Refusal(RefusalCodes.TrialCheckIncomplete, FailureReason.Refused,
                 "The Proposal's operations could not be read to alias the ids it creates; " +
                 "pass --alias-created false to write real ids. " + exception.Message)));
         }
@@ -594,7 +605,7 @@ public static class TrialReadingDelta
     }
 
     private static CommandOutcome<ReadingDelta> Invalid(string message) => CommandOutcome<ReadingDelta>.Refused(
-        new Refusal(RefusalCodes.TrialDeltaRequestInvalid, FailureReason.InvalidArgument, message));
+        new Refusal(RefusalCodes.TrialCheckInvalid, FailureReason.InvalidArgument, message));
 
     private static CommandOutcome<ReadingDelta> Unavailable(string message) => CommandOutcome<ReadingDelta>.Refused(
         new Refusal(RefusalCodes.TrialExportUnavailable, FailureReason.Refused, message));

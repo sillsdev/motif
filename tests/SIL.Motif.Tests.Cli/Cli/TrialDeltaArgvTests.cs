@@ -141,7 +141,7 @@ public sealed class TrialDeltaArgvTests
         Assert.NotEqual(0, rule.ExitCode);
         Assert.Contains("trial.delta-group-unsupported", rule.Output + rule.Error);
         Assert.NotEqual(0, unknown.ExitCode);
-        Assert.Contains("trial.delta-request-invalid", unknown.Output + unknown.Error);
+        Assert.Contains("trial.check-invalid", unknown.Output + unknown.Error);
     }
 
     [Fact]

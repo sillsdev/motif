@@ -32,11 +32,7 @@ internal static class CliCommandNames
             return "proposal comment " + positionals[1];
         if (verb == "record" && positionals is ["export"])
             return "record export";
-        if (verb == "proposal" && positionals is ["compare", ..])
-            return "proposal compare";
         if (verb == "proposal" && positionals is ["trial", "delta", ..]) return "proposal trial delta";
-        if (verb == "proposal" && positionals is ["trial", "export", ..])
-            return "proposal trial export";
         if (verb == "proposal" && positionals.FirstOrDefault() is "trial" or "review" or "looked-at" or "rationale" or "note" or "regression")
             return "proposal " + positionals[0];
         if (verb == "selection" && positionals is ["regression", "show" or "add" or "set-aside" or "restore" or "remove" or "limit", ..])

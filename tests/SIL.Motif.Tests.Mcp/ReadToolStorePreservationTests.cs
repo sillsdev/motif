@@ -28,7 +28,7 @@ public sealed class ReadToolStorePreservationTests(PristineProjectFixture pristi
     {
         foreach (var tool in AgentTools.All
             .Where(tool => tool.Class == AgentClass.Read ||
-                tool.Name is "motif_trial" or "motif_assess" or "motif_explain" or "motif_forms_transduce" or "motif_hand_analysis_check"))
+                tool.Name is "motif_proposal_trial" or "motif_assess" or "motif_explain" or "motif_forms_transduce" or "motif_hand_analysis_check"))
         foreach (var state in new[] { "missing", "empty", "empty-without-lease", "older", "current", "current-without-lease" })
         foreach (var branch in Branches(tool.Name))
             yield return [tool.Name, state, branch];
@@ -163,12 +163,11 @@ public sealed class ReadToolStorePreservationTests(PristineProjectFixture pristi
 
     private static IEnumerable<string> Branches(string name) => name switch
     {
-        "motif_trial" => ["stored", "report"],
         "motif_proposals" => ["default", "proposal"],
         "motif_sources" => ["default", "source", "chapter"],
         "motif_current" => ["default", "source"],
         "motif_decision_evidence" => ["default", "subject"],
-        "motif_proposal_difference" => ["proposal", "difference"],
+        "motif_proposal_trial" => ["default", "report"],
         "motif_report" => ["coverage", "correctness", "difference", "parsimony"],
         "motif_find_composer" => ["goal", "subject"],
         _ => ["default"],
@@ -180,10 +179,7 @@ public sealed class ReadToolStorePreservationTests(PristineProjectFixture pristi
         void Set(string key, string value) => arguments[key] = value;
         switch (tool.Name)
         {
-            case "motif_trial":
-                Set("action", "read");
-                if (branch == "report") Set("report", UnknownId);
-                break;
+            case "motif_proposal_trial": Set("proposal_id", UnknownId); if (branch == "report") Set("report_id", UnknownId); break;
             case "motif_assess": Set("assessment", UnknownId); break;
             case "motif_proposals" when branch == "proposal": Set("proposal", UnknownId); break;
             case "motif_sources" when branch == "source": Set("id", "unknown-source"); break;
@@ -191,7 +187,6 @@ public sealed class ReadToolStorePreservationTests(PristineProjectFixture pristi
             case "motif_source_passage": Set("source", "unknown-source"); Set("ref", "MAT 5"); break;
             case "motif_current" when branch == "source": Set("source", "unknown-source"); break;
             case "motif_decision_evidence" when branch == "subject": Set("subject", UnknownId); break;
-            case "motif_proposal_difference": Set(branch, UnknownId); break;
             case "motif_report": Set("kind", branch); break;
             case "motif_find_composer":
                 Set(branch, branch == "goal" ? "author a phoneme" : "phonemes");

@@ -47,6 +47,9 @@
     },
     {
       "tool": "motif_list_projects"
+    },
+    {
+      "tool": "motif_proposal_trial"
     }
   ]
 }

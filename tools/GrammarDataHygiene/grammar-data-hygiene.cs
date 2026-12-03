@@ -53,12 +53,15 @@ internal static class GrammarDataHygiene
         var budget = new DecodeBudget();
         InspectCore(path, bytes.ToArray(), 0, budget, findings, true);
         // ADR 0006: textediting/ conformance fixtures are placeholder records, not language data.
-        if (path.Replace('\\', '/').StartsWith(TextEditingConformanceFixtures, StringComparison.Ordinal))
+        var normalized = path.Replace('\\', '/');
+        if (normalized.StartsWith(TextEditingConformanceFixtures, StringComparison.Ordinal) ||
+            normalized.StartsWith(TrialParityGoldens, StringComparison.Ordinal))
             findings.RemoveAll(f => f.Rule == "populated-grammar-structure");
         return findings.DistinctBy(f => (f.Rule, f.Severity)).ToArray();
     }
 
     internal const string TextEditingConformanceFixtures = "textediting/tests/conformance/";
+    internal const string TrialParityGoldens = "tests/SIL.Motif.Tests.Cli/Golden/trial-parity/";
 
     public static int Run(string[] args)
     {

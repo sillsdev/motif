@@ -14,7 +14,7 @@ public sealed class TrialRegressionsTextTests
             "motif parse w --trace --at p", i == 0 ? [new TouchedByOperation(4, "op-4", "lexical/lexEntry/createAlternateForms",
                 ["form-1"], "overlap")] : [])).ToArray();
         var regressions = new TrialRegressions([new RegressionGroup("new-word-failures", 160, 158, words,
-            "motif proposal trial --project <fwdata> p --detail full --section wordforms --flag new-word-failures --limit 200")]);
+            "motif proposal trial --project <fwdata> p --out <file.jsonl> --select report")]);
         var text = TrialReviewTextRenderer.RenderRegressions(regressions);
         Assert.Contains("Regressed words, new-word-failures: 160: ", text);
         Assert.Contains("w0 (kwish (go) + isha (CAUS) | kwish (go) + ish (CAUS) -> no analysis)", text);

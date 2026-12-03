@@ -119,7 +119,7 @@ public sealed class TrialBeforePruneTests : IDisposable
                     SIL.Motif.Contract.Responses.FailureReason.StoppedByBudget, "Stopped"));
         });
         Assert.True(job.Succeeded, job.Refusal?.Message);
-        var export = SIL.Motif.Commands.Review.TrialExportReads.Read(new(_project.FwDataPath, job.Value!.JobId));
+        var export = SIL.Motif.Tests.TestFixtures.ProposalCompareExports.ReadExport(_project.FwDataPath, job.Value!.JobId);
         Assert.True(export.Succeeded, export.Refusal?.Message);
         Assert.Equal(new SIL.Motif.Contract.Responses.TrialExportSideCounts(2, 1), export.Value!.Denominators.Before);
         using var file = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(export.Value.Path));

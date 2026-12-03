@@ -491,7 +491,7 @@
     "source": "Hand-written for Proposal Difference retention."
   },
   "difference.proposal-decided": {
-    "why": "The Proposal has been decided, so its word detail is gone and a new comparison would not be kept. Read the saved summary with difference show instead.",
+    "why": "The Proposal has been decided, so its word detail is gone and a new comparison would not be kept. Read the saved summary instead.",
     "source": "Hand-written for Proposal Difference retention."
   },
   "difference.unreadable": {

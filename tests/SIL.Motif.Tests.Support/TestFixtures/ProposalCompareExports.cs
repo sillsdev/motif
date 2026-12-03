@@ -15,6 +15,21 @@ namespace SIL.Motif.Tests.TestFixtures;
 /// <summary>Builds completed Trial jobs with retained evidence exports, so comparisons run over exact, known readings.</summary>
 public static class ProposalCompareExports
 {
+    /// <summary>Reads the retained evidence export a job published, as the stored artifact holds it.</summary>
+    public static SIL.Motif.Contract.Commands.CommandOutcome<TrialExportReceipt> ReadExport(string project, string jobId) =>
+        SIL.Motif.Commands.ProjectStoreCommand.Run<TrialExportReceipt>(project, SIL.Motif.Host.MotifProductVersion.CurrentText, (database, _) =>
+        {
+            var receipt = TrialExportArtifact.Read(database, jobId, null, 0, 200);
+            return receipt is null
+                ? SIL.Motif.Contract.Commands.CommandOutcome<TrialExportReceipt>.Refused(new SIL.Motif.Contract.Commands.Refusal(
+                    "trial.export-unavailable", FailureReason.Refused, "No retained evidence export matches this Trial."))
+                : SIL.Motif.Contract.Commands.CommandOutcome<TrialExportReceipt>.Success(receipt with
+                {
+                    PerWordParserWorkLimit = new JobRepository(database).Get(jobId) is { } job
+                        ? TrialJobInput.Parse(job.InputJson).Limits?.PerWordParserWorkLimit : null,
+                });
+        });
+
     /// <summary>One expanded form's observation: the reading numbers before and after, and whether each side finished.</summary>
     public sealed record FormSpec(string Form, int[] Before, int[] After, string? WritingSystemId = "ws",
         bool Dispatched = true, bool Complete = true)
@@ -88,6 +103,14 @@ public static class ProposalCompareExports
             command.ExecuteNonQuery();
         }
         SaveProposal(database, proposalId, proposalJson);
+        PublishExport(database, jobId, proposalId, forms, baseline, parserBefore, parserAfter, entryMerges);
+        return proposalId;
+    }
+
+    /// <summary>Publishes the retained evidence export of <paramref name="jobId"/>, the way a finished Trial leaves it.</summary>
+    public static void PublishExport(MotifDatabase database, string jobId, string proposalId, IEnumerable<FormSpec> forms,
+        char baseline = 'a', string? parserBefore = null, string? parserAfter = null, IReadOnlyList<JsonElement>? entryMerges = null)
+    {
         var list = forms.ToList();
         var words = list.Select((spec, index) => new TrialExportWord("case/" + index, spec.WritingSystemId, spec.Form, [],
             [new TrialExportForm(spec.Form, "key/" + spec.Form, "submitted", TrialExportStatus.Accepted, "ok", [],
@@ -99,7 +122,6 @@ public static class ProposalCompareExports
             null, null, new(parserBefore, parserAfter), new(null, null), null) { EntryMerges = entryMerges };
         TrialExportArtifact.Publish(database, jobId, new TrialExportDenominators(words.Length, words.Length, words.Length,
             new(words.Length, words.Length), new(words.Length, words.Length)), provenance, [], words);
-        return proposalId;
     }
 
     /// <summary>Stores the Proposal's current revision, so a Trial's revision matches it unless the test changes the content.</summary>

@@ -517,32 +517,20 @@ public static class CliVerbCatalog
             new[] { "inventory --project <fwdata> [--kind templates|inflection-classes|prohibitions|glosses|alternates|whole-word-environments] [--limit <1-200>] [--cursor <c>] [--json]" }),
         new CliVerbDescriptor("Commands", "workset", "workset build",
             new[] { "workset build --project <fwdata> --hypothesis <H-n> [--max <1-5000>] [--sanity <0-1000>] [--seed <n>] [--out <words.tsv>] [--json]" }),
-        new CliVerbDescriptor("Commands", "proposal compare", "proposal compare",
-            new[] { "proposal compare <proposalId> <proposalId> [<proposalId>...] --project <fwdata> [--at <digest>] [--job <jobId>]... [--cursor <c> | --limit <n>] [--snapshot <token>] [--json]" }),
         new CliVerbDescriptor("Commands", "proposal trial delta", "proposal trial delta",
             new[] { "proposal trial delta --project <fwdata> (--job <jobId> | --proposal <id>) [--classes lost,gained,changed,doubled,new-competing-parse,sense-changed,stopped-negative] [--group-by entry|slot] [--write-manifests <dir> [--alias-created true|false] [--keep-case]] [--expect-retired <file>] [--expect-added <file>] [--max-doubled <n>] [--max-doubled-frac <0-1>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--write-receipt <file>] [--limit <1-200>] [--cursor <cursor>] [--json]" }),
-        new CliVerbDescriptor("Commands", "proposal trial export", "proposal trial export",
-            new[] { "proposal trial export <jobId> --project <fwdata> [--at <digest>] [--cursor <c>] [--limit <n>] [--json]" }),
         new CliVerbDescriptor("Commands", "proposal trial", "proposal trial",
-            new[] { "proposal trial --project <fwdata> <proposalId> [--job <id>|--report <id>] [--detail summary|failures|full] [--section <id>] [--flag <id>] [--cost-top <n>] [--cursor <c>] [--limit <n>] [--json]",
-                "proposal trial --project <fwdata> <proposalId> [--job <id>|--report <id>] --out <rows.jsonl> [--json]",
+            new[] { "proposal trial --project <fwdata> <proposalId> [--job <id>|--report <id>] [--limit <1-200>] [--json]",
                 "proposal trial --project <fwdata> <proposalId> --latest [--json]",
-                "proposal trial --project <fwdata> <proposalId> [--job <id>|--report <id>] --refresh-report [--expect-loss <file>] [--expect-declared-sets <digest>] [--json]" }),
+                "proposal trial --project <fwdata> <proposalId> [--job <id>|--report <id>] --out <file.jsonl> [--select report|rows|report,rows] [--expect-retired <file>] [--expect-added <file>] [--max-doubled <n>] [--max-doubled-frac <0-1>] [--expect-gold-doubled <file>] [--keep-case] [--write-receipt <file>] [--json]",
+                "proposal trial --project <fwdata> <proposalId> [--job <id>|--report <id>] (--expect-retired <file> | --expect-added <file> | --max-doubled <n> | --max-doubled-frac <0-1> | --expect-gold-doubled <file>)... [--keep-case] [--write-receipt <file>] [--json]",
+                "proposal trial --project <fwdata> <proposalId> [--job <id>|--report <id>] --refresh-report [--expect-loss <file>] [--expect-declared-sets <digest>] [--out <file.jsonl> [--select report|rows|report,rows]] [--json]" }),
         new CliVerbDescriptor(
             "Project", "warnings", "warnings",
             new[] { "warnings --project <fwdata> [--proposal <id>] [--kind <code>] [--left-out] [--limit <1-200>] [--cursor <c>] [--json]" }),
         new CliVerbDescriptor(
             "Project", "difference", "difference produce",
             new[] { "difference produce --project <fwdata> --proposal <id> --text <guid> [--job <id>] [--reference human|source-validated] [--json]" }),
-        new CliVerbDescriptor(
-            "Project", "difference", "difference show",
-            new[]
-            {
-                "difference show --project <fwdata> (--proposal <id> [--text <guid>] [--reference human|source-validated] | " +
-                "--difference <id>) [--could-be-bad] " +
-                "[--bucket <code>] [--limitation <code>] [--before <state>] [--after <state>] [--cursor <c>] [--limit <n>] " +
-                "[--word <word>] [--json]",
-            }),
         new CliVerbDescriptor(
             "Project", "grammar", "grammar check",
             new[] { "grammar check --project <fwdata> [--stored-analyses budget|all|off] [--limit <1-200>] [--cursor <c>] [--json]" }),

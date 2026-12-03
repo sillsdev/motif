@@ -217,11 +217,6 @@ internal static class CatalogTools
             limit["maximum"] = page.Maximum;
             limit["default"] = page.Default;
         }
-        if (command.RequestType == typeof(CompareProposalsRequest))
-        {
-            schema["properties"]!["proposal_ids"]!["minItems"] = 2;
-            schema["properties"]!["proposal_ids"]!["maxItems"] = ProposalComparison.MaxProposals;
-        }
         if (command.RequestType == typeof(GroupRequest))
         {
             var properties = schema["properties"]!.AsObject();
@@ -266,7 +261,6 @@ internal static class CatalogTools
             FieldNames = CliArgumentNames(command.RequestType),
             NeedsProject = command.RequestType.GetProperties().Any(p => p.Name is "ProjectPath" or "FwDataPath"),
             Title = command.Name == "list requests" ? Help.Find(HelpEntryKind.Command, command.Name)?.Title : null,
-            OutputSchema = command.ResponseType == typeof(TrialExportReceipt) ? TrialExportToolSchema.Output : null,
         };
         return command.RequestType == typeof(LexiconFindRequest) ? LexiconFindBatch.Wrap(tool) : tool;
     }

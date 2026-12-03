@@ -92,20 +92,26 @@ public sealed record ReadingExpectationMismatch(string Kind, string Word, IReadO
 /// <param name="State">One of <see cref="ReadingExpectationStates"/>.</param>
 /// <param name="Reason">Why the state is not green, or null when it is.</param>
 /// <param name="MismatchedWords">Measured words whose retired or added Readings differ from a manifest, per manifest.</param>
-/// <param name="Mismatches">The first rows of those words, ordered by kind then spelling.</param>
+/// <param name="Mismatches">Every one of those words, ordered by kind then spelling.</param>
 /// <param name="ManifestWordsNotMeasured">Manifest words the Trial did not measure; each one makes the state unmeasured.</param>
 /// <param name="Doubled">Words that parsed before, kept every old Reading and gained more.</param>
-/// <param name="DoubledSample">Up to twenty of them, ordered by spelling.</param>
+/// <param name="DoubledWords">Every one of them, ordered by spelling.</param>
 /// <param name="DoubledParsedBefore">The measured words that parsed before the change, the denominator of the fraction cap.</param>
 /// <param name="MaxDoubled">The cap on the count, or null when none was given.</param>
-/// <param name="MaxDoubledFrac">The cap as a fraction of <paramref name="DoubledParsedBefore"/>, or null when none was given.</param>
+/// <param name="MaxDoubledFrac">The cap as a fraction of <paramref name="DoubledParsedBefore"/>, counting only doubled words the Trial did not declare with expect-gold-doubled, or null when none was given.</param>
 /// <param name="DoubledOverCap">Whether either cap was exceeded.</param>
 public sealed record ReadingExpectationResult(string State, string? Reason, long MismatchedWords,
     IReadOnlyList<ReadingExpectationMismatch> Mismatches, long ManifestWordsNotMeasured, long Doubled,
-    IReadOnlyList<string> DoubledSample, long DoubledParsedBefore, long? MaxDoubled, double? MaxDoubledFrac, bool DoubledOverCap)
+    IReadOnlyList<string> DoubledWords, long DoubledParsedBefore, long? MaxDoubled, double? MaxDoubledFrac, bool DoubledOverCap)
 {
     /// <summary>The distinct words the Trial measured, whatever put them in its list.</summary>
     public long TrialWordCount { get; init; }
+
+    /// <summary>How many doubled words the Trial declared with expect-gold-doubled.</summary>
+    public long DoubledDeclared { get; init; }
+
+    /// <summary>How many doubled words nobody declared; the count --max-doubled-frac holds to its fraction.</summary>
+    public long DoubledUndeclared { get; init; }
 
     /// <summary>
     /// What put words in the Trial's list: <c>explicit-words</c> (<c>--words</c>), <c>word-sets</c> (declared review sets),

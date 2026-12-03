@@ -17,13 +17,13 @@ namespace SIL.Motif.Contract.Review;
 /// <param name="Sampled">Siblings added to the Trial's word list.</param>
 /// <param name="Measured">Sampled siblings the Trial measured on both sides.</param>
 /// <param name="Lost">Sampled siblings that parsed before and no longer parse.</param>
-/// <param name="LostSample">Up to twenty of them, ordered by spelling.</param>
+/// <param name="LostWords">Every one of them, ordered by spelling.</param>
 /// <param name="Doubled">Sampled siblings that kept every old Reading and gained more.</param>
-/// <param name="DoubledSample">Up to twenty of them, ordered by spelling.</param>
+/// <param name="DoubledWords">Every one of them, ordered by spelling.</param>
 /// <param name="Warning">What the sample could not use, such as existing-entry forms when the project had no Baseline; absent when nothing was dropped.</param>
 public sealed record TrialSiblings(string Pattern, long Seed, int Max, IReadOnlyList<string> TouchedForms,
     string CorpusTypesSha256, int Candidates, int ParsedCandidates, int Sampled, long Measured, long Lost,
-    IReadOnlyList<string> LostSample, long Doubled, IReadOnlyList<string> DoubledSample,
+    IReadOnlyList<string> LostWords, long Doubled, IReadOnlyList<string> DoubledWords,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Warning = null)
 {
     /// <summary>How many forms of referring entries were drawn on; absent when none.</summary>

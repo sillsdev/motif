@@ -43,12 +43,6 @@
           "summary": "Compares a completed Trial\u0027s parses with the approved, disapproved and misspelled decisions Field...",
           "gate": "Released",
           "helpTopic": "motif help difference produce"
-        },
-        {
-          "name": "difference show",
-          "summary": "Reads a saved comparison of a Trial with FieldWorks\u0027 recorded decisions: totals, a before and aft...",
-          "gate": "Released",
-          "helpTopic": "motif help difference show"
         }
       ]
     },
@@ -492,12 +486,6 @@
           "helpTopic": "motif help proposal comment edit"
         },
         {
-          "name": "proposal compare",
-          "summary": "Compares two to eight Proposals side by side from each one\u0027s Trial before and after and by the ap...",
-          "gate": "Released",
-          "helpTopic": "motif help proposal compare"
-        },
-        {
           "name": "proposal rationale",
           "summary": "Writes or replaces what a Proposal changes and why, in Markdown.",
           "gate": "Released",
@@ -517,7 +505,7 @@
         },
         {
           "name": "proposal trial",
-          "summary": "Reads the saved report of a Proposal\u0027s Trial: red flags, incomplete cases, named losses, stopped...",
+          "summary": "Reads the saved report of a Proposal\u0027s Trial as a summary of at most 8 KB, writes the whole repor...",
           "gate": "Released",
           "helpTopic": "motif help proposal trial"
         },
@@ -526,12 +514,6 @@
           "summary": "Lists the words a Trial lost, gained, changed or doubled by Reading signature, or groups the reti...",
           "gate": "Released",
           "helpTopic": "motif help proposal trial delta"
-        },
-        {
-          "name": "proposal trial export",
-          "summary": "Finds the retained evidence file for an exact Trial job.",
-          "gate": "Released",
-          "helpTopic": "motif help proposal trial export"
         }
       ]
     },

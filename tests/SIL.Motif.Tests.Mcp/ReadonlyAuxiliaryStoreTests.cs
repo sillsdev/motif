@@ -23,19 +23,15 @@ public sealed class ReadonlyAuxiliaryStoreTests(PristineProjectFixture pristine)
     public void StoredTrialReportReadDoesNotRecreateAMissingUseLease()
     {
         using var fixture = new ReviewAcceptanceFixture();
-        var context = Context(fixture.Project, fixture.Root);
-        var arguments = new ToolArgs(new JsonObject
-        {
-            ["proposal"] = fixture.Proposal, ["report"] = fixture.Report,
-        }, ["proposal", "report"]);
-        var before = TrialReviewTools.Read(context, fixture.Proposal, arguments);
-        Assert.Null(before.Refusal);
-        Assert.Equal("report", before.Value!["state"]!.GetValue<string>());
+        var request = new SIL.Motif.Contract.Requests.ProposalTrialRequest(fixture.Project, fixture.Proposal, ReportId: fixture.Report);
+        var before = SIL.Motif.Commands.Review.ProposalTrialReads.Run(request);
+        Assert.True(before.Succeeded, before.Refusal?.Message);
+        Assert.Equal("report", System.Text.Json.Nodes.JsonNode.Parse(before.Value!.Json)!["state"]!.GetValue<string>());
         var files = RemoveLeaseAndSnapshot(fixture.Project);
 
-        var result = TrialReviewTools.Read(context, fixture.Proposal, arguments);
+        var result = SIL.Motif.Commands.Review.ProposalTrialReads.Run(request);
 
-        Assert.NotNull(result.Refusal);
+        Assert.False(result.Succeeded);
         AssertUnchanged(fixture.Project, files);
     }
 

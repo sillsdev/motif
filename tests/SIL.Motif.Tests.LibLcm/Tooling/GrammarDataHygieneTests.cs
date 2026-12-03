@@ -71,6 +71,10 @@ public sealed class GrammarDataHygieneTests
             Assert.DoesNotContain(GrammarDataHygiene.Inspect("textediting/tests/conformance/records/x.json", payload), f => f.Rule == "populated-grammar-structure");
             Assert.Contains(GrammarDataHygiene.Inspect("textediting/src/x.json", payload), f => f.Rule == "populated-grammar-structure");
             Assert.Contains(GrammarDataHygiene.Inspect("textediting/tests/conformance/p.fwdata", payload), f => f.Severity == FindingSeverity.Reject);
+            // The Trial parity goldens are spared the same rule, in that folder only.
+            Assert.DoesNotContain(GrammarDataHygiene.Inspect("tests/SIL.Motif.Tests.Cli/Golden/trial-parity/old/plain/x.out", payload), f => f.Rule == "populated-grammar-structure");
+            Assert.Contains(GrammarDataHygiene.Inspect("tests/SIL.Motif.Tests.Cli/Golden/other/x.out", payload), f => f.Rule == "populated-grammar-structure");
+            Assert.Contains(GrammarDataHygiene.Inspect("tests/SIL.Motif.Tests.Cli/Golden/trial-parity/old/p.fwdata", payload), f => f.Severity == FindingSeverity.Reject);
             using var data = JsonDocument.Parse(payload);
             var records = data.RootElement.GetProperty("entries").EnumerateArray().ToArray();
             var xml = Encoding.UTF8.GetBytes(new XElement("lexicon", records.Select(record => new XElement("entry",

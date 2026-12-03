@@ -1,0 +1,372 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Requests;
+using SIL.Motif.Contract.Responses;
+using SIL.Motif.Contract.Review;
+using SIL.Motif.Worker.Projects;
+
+namespace SIL.Motif.Commands.Review;
+
+/// <summary>
+/// The one read of a Proposal's saved Trial the CLI and the MCP server share: a bounded summary, a whole file, a check
+/// against expectations, or a refreshed report.
+/// </summary>
+public static class ProposalTrialReads
+{
+    private static readonly string[] RowOnlyKeys = ["retirementRows", "signatureRows", "witnessRows", "lossLists"];
+
+    /// <summary>Answers <paramref name="request"/> in the one mode its flags name.</summary>
+    public static CommandOutcome<ProposalTrialAnswer> Run(ProposalTrialRequest request, string? parserPath = null)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (Validate(request) is { } invalid) return Refuse(invalid);
+        var review = new ReviewReadRequest("project", request.ProposalId, request.JobId, request.ReportId, Latest: request.Latest);
+        if (request.Latest)
+        {
+            var latest = TrialReviewReads.ReadStored(request.ProjectPath, review, parserPath);
+            return latest.Succeeded ? Answer(Compact(latest.Value!)) : Refuse(latest.Refusal!);
+        }
+        if (request.RefreshReport) return Refresh(request, review, parserPath);
+        if (request.Out is not null) return Out(request, review, parserPath);
+        if (request.AsksForCheck()) return CheckOnly(request, review, parserPath);
+        return Summary(request, review, parserPath, request.Limit ?? ProposalTrialRequest.DefaultLimit);
+    }
+
+    /// <summary>The bounded summary of a Trial result already read, for a caller that holds the result and not the request.</summary>
+    public static CommandOutcome<ProposalTrialAnswer> Summarize(TrialReviewResult result)
+    {
+        var summary = SummaryOf(result, ProposalTrialRequest.DefaultLimit);
+        return summary.Refusal is not null ? Refuse(summary.Refusal) : Answer(summary.Json!);
+    }
+
+    /// <summary>The refusal a flag combination earns before anything is read, or null.</summary>
+    public static Refusal? Validate(ProposalTrialRequest request)
+    {
+        static Refusal Bad(string message, params string[] allowed) => new(RefusalCodes.TrialCheckInvalid, FailureReason.InvalidArgument,
+            message, allowed.Length == 0 ? null : new Dictionary<string, string> { ["allowed"] = string.Join(",", allowed) });
+        if (string.IsNullOrWhiteSpace(request.ProjectPath) || string.IsNullOrWhiteSpace(request.ProposalId))
+            return Bad("A project and a Proposal are required.");
+        if (request.JobId is not null && request.ReportId is not null) return Bad("--job and --report are exclusive.", "job", "report");
+        string?[] named = [request.JobId, request.ReportId, request.Out, request.Select, request.ExpectLoss, request.ExpectDeclaredSets,
+            request.ExpectRetired, request.ExpectAdded, request.ExpectGoldDoubled, request.WriteReceipt];
+        if (named.Any(value => value is not null && string.IsNullOrWhiteSpace(value))) return Bad("A selector, file or digest cannot be blank.");
+        if (request.Latest && (request.JobId is not null || request.ReportId is not null || request.Limit is not null || request.Out is not null ||
+                request.Select is not null || request.RefreshReport || request.ExpectLoss is not null || request.ExpectDeclaredSets is not null ||
+                request.AsksForCheck() || request.KeepCase || request.WriteReceipt is not null))
+            return Bad("--latest takes no other selector.", "latest");
+        if (request.Select is not null && request.Out is null) return Bad("--select needs --out.", "out");
+        if (request.Select is not null && request.Select is not ("report" or "rows" or "report,rows")) return Bad("--select is report, rows or report,rows.", "report", "rows");
+        if (request.RefreshReport && (request.AsksForCheck() || request.KeepCase || request.WriteReceipt is not null))
+            return Bad("--refresh-report takes no check flags.", "refresh-report");
+        if ((request.ExpectLoss is not null || request.ExpectDeclaredSets is not null) && !request.RefreshReport)
+            return Bad("--expect-loss and --expect-declared-sets need --refresh-report.", "refresh-report");
+        if ((request.KeepCase || request.WriteReceipt is not null) && !request.AsksForCheck())
+            return Bad("--keep-case and --write-receipt need a check expectation.", "expect-retired", "expect-added", "max-doubled", "max-doubled-frac", "expect-gold-doubled");
+        if (request.Limit is not null && (request.Out is not null || request.AsksForCheck() || request.RefreshReport))
+            return Bad("--limit is for reads only; --out, a check and --refresh-report are whole.", "limit");
+        if (request.Limit is < 1 or > 200) return Bad("--limit is from 1 to 200.");
+        if (request.MaxDoubled is < 0) return Bad("--max-doubled must be zero or more.");
+        if (request.MaxDoubledFrac is < 0 or > 1) return Bad("--max-doubled-frac must be between 0 and 1.");
+        return null;
+    }
+
+    private static CommandOutcome<ProposalTrialAnswer> Refresh(ProposalTrialRequest request, ReviewReadRequest review, string? parserPath)
+    {
+        IReadOnlyList<string>? declared = null;
+        if (request.ExpectLoss is not null)
+        {
+            if (!File.Exists(request.ExpectLoss)) return Refuse(Invalid("--expect-loss names a file that exists."));
+            declared = File.ReadAllLines(request.ExpectLoss).Where(line => !string.IsNullOrWhiteSpace(line)).ToArray();
+            if (declared.Count == 0) return Refuse(Invalid("--expect-loss names a file with at least one word."));
+        }
+        var produced = ProjectStoreCommand.Run<TrialReviewResult>(request.ProjectPath, ProductVersionOf(), (database, project) =>
+            new TrialReviewCommands(database, parserPath).ProduceAsync(new ReviewProduceRequest(ProjectWorkspaceKey.Compute(project),
+                request.ProposalId, review.JobId, review.ReportId, declared, request.ExpectDeclaredSets)).GetAwaiter().GetResult());
+        if (!produced.Succeeded) return Refuse(produced.Refusal!);
+        var summary = SummaryOf(produced.Value!, request.Limit ?? ProposalTrialRequest.DefaultLimit);
+        if (summary.Refusal is not null) return Refuse(summary.Refusal);
+        if (request.Out is null) return Answer(summary.Json!);
+        var refreshedId = ReportIdOf(produced.Value!);
+        var written = Out(request with { RefreshReport = false, JobId = null, ReportId = refreshedId }, review with { JobId = null, ReportId = refreshedId },
+            parserPath);
+        return written.Succeeded ? Answer(summary.Json!) : written;
+    }
+
+    private static CommandOutcome<ProposalTrialAnswer> Summary(ProposalTrialRequest request, ReviewReadRequest review, string? parserPath, int limit)
+    {
+        var read = TrialReviewReads.ReadStoredWhole(request.ProjectPath, review, parserPath);
+        if (!read.Succeeded) return Refuse(read.Refusal!);
+        var summary = SummaryOf(read.Value!, limit, DeltaFactsOf(request, read.Value!, limit));
+        return summary.Refusal is not null ? Refuse(summary.Refusal) : Answer(summary.Json!);
+    }
+
+    private sealed record DeltaFacts(ReadingDeltaCounts Counts, IReadOnlyList<string> Changed, IReadOnlyList<string> Gained, bool? ComparisonComplete);
+
+    private sealed record ExportFlag(bool? Complete);
+
+    private static DeltaFacts? DeltaFactsOf(ProposalTrialRequest request, TrialReviewResult result, int limit)
+    {
+        if (result is not AvailableTrialResult { Report: { } report }) return null;
+        var jobId = report.Pins.TrialJobId;
+        var delta = TrialReadingDelta.Read(new ReadTrialDeltaRequest(request.ProjectPath, JobId: jobId,
+            Classes: [ReadingDeltaClasses.Changed, ReadingDeltaClasses.Gained], Limit: limit));
+        if (!delta.Succeeded) return null;
+        IReadOnlyList<string> Rows(string name) => delta.Value!.Classes.Where(item => item.Class == name)
+            .SelectMany(item => item.Rows.Select(row => row.Word)).ToArray();
+        bool? complete = null;
+        try
+        {
+            var flag = ProjectStoreCommand.ReadExisting(request.ProjectPath, CommandOutcome<ExportFlag>.Success(new ExportFlag(null)),
+                (database, _) => CommandOutcome<ExportFlag>.Success(new ExportFlag(
+                    SIL.Motif.Worker.Jobs.TrialExportArtifact.Read(database, jobId, null, 0, 1)?.ComparisonComplete)));
+            if (flag.Succeeded) complete = flag.Value!.Complete;
+        }
+        catch (Exception exception) when (exception is InvalidDataException or JsonException) { }
+        return new DeltaFacts(delta.Value!.Counts, Rows(ReadingDeltaClasses.Changed), Rows(ReadingDeltaClasses.Gained), complete);
+    }
+
+    private static CommandOutcome<ProposalTrialAnswer> CheckOnly(ProposalTrialRequest request, ReviewReadRequest review, string? parserPath)
+    {
+        var checkedRun = RunCheck(request, review, parserPath, bounded: true);
+        if (checkedRun.Refusal is not null) return Refuse(checkedRun.Refusal);
+        return Answer(checkedRun.Body!.ToJsonString(), checkedRun.Green);
+    }
+
+    private static CommandOutcome<ProposalTrialAnswer> Out(ProposalTrialRequest request, ReviewReadRequest review, string? parserPath)
+    {
+        var select = request.Select ?? "report,rows";
+        var parts = select.Split(',');
+        Check? held = null;
+        if (request.AsksForCheck())
+        {
+            held = RunCheck(request, review, parserPath, bounded: false);
+            if (held.Refusal is not null) return Refuse(held.Refusal);
+        }
+        var selection = new TrialRowsSelection(parts.Contains("report"), parts.Contains("rows"), held?.Body?.ToJsonString());
+        var written = TrialReportRowsExport.Write(request.ProjectPath, review, request.Out!, selection, parserPath);
+        if (!written.Succeeded)
+        {
+            if (request.WriteReceipt is not null && held?.Receipt == true) TryDelete(request.WriteReceipt);
+            return Refuse(written.Refusal!);
+        }
+        var node = ProjectionJson.ToNode(written.Value!)!.AsObject();
+        node["select"] = select;
+        if (!parts.Contains("rows"))
+        {
+            foreach (var key in RowOnlyKeys) node.Remove(key);
+        }
+        node["unresolvedWords"] = UnresolvedWords(request, review, parserPath);
+        if (held is not null) node["check"] = held.Summary;
+        return Answer(node.ToJsonString(), held?.Green ?? true);
+    }
+
+    private sealed record Check(JsonObject? Body, JsonObject? Summary, bool Green, bool Receipt, Refusal? Refusal);
+
+    private static Check RunCheck(ProposalTrialRequest request, ReviewReadRequest review, string? parserPath, bool bounded)
+    {
+        var read = TrialReviewReads.ReadStoredWhole(request.ProjectPath, review, parserPath);
+        if (!read.Succeeded) return new(null, null, false, false, read.Refusal);
+        if (read.Value is not AvailableTrialResult { Report: { } report }) return new(null, null, false, false,
+            new Refusal(RefusalCodes.DifferenceNoTrial, FailureReason.NotFound, "The Proposal has no saved Trial report to check."));
+        var (expectations, problem) = Expectations(request);
+        if (problem is not null) return new(null, null, false, false, problem);
+        var delta = TrialReadingDelta.Check(new ReadTrialDeltaRequest(request.ProjectPath, JobId: report.Pins.TrialJobId), expectations!,
+            new ManifestOptions(false, request.KeepCase), request.WriteReceipt, null, bounded ? Vet : null);
+        if (!delta.Succeeded) return new(null, null, false, false, delta.Refusal);
+        var body = ProjectionJson.ToNode(delta.Value!)!.AsObject();
+        foreach (var key in new[] { "classes", "manifests", "groups", "remapped" }) body.Remove(key);
+        var state = delta.Value!.Expectations?.State ?? ReadingExpectationStates.Green;
+        return new(body, SummaryOfCheck(body), state == ReadingExpectationStates.Green, delta.Value.Receipt is not null, null);
+    }
+
+    private static string Dotted(params string[] path) => string.Join('.', path);
+
+    private static Refusal? Vet(ReadingDelta delta)
+    {
+        var body = ProjectionJson.ToNode(delta)!.AsObject();
+        foreach (var key in new[] { "classes", "manifests", "groups", "remapped" }) body.Remove(key);
+        var bytes = System.Text.Encoding.UTF8.GetByteCount(body.ToJsonString());
+        if (bytes <= ProposalTrialRequest.BudgetBytes) return null;
+        var field = body["expectations"]?["mismatches"] is JsonArray { Count: > 0 } ? Dotted("expectations", "mismatches") : Dotted("expectations", "doubledWords");
+        return OverBudget(field, bytes);
+    }
+
+    private static JsonObject SummaryOfCheck(JsonObject body)
+    {
+        var summary = new JsonObject();
+        var expectations = body["expectations"]?.AsObject();
+        if (expectations is not null)
+            foreach (var key in new[] { "state", "reason", "mismatchedWords", "manifestWordsNotMeasured", "doubled", "doubledDeclared",
+                         "doubledUndeclared", "doubledParsedBefore", "maxDoubled", "maxDoubledFrac", "doubledOverCap", "trialWordCount" })
+                if (expectations[key] is { } value) summary[key] = value.DeepClone();
+        if (body["counts"] is { } counts) summary["counts"] = counts.DeepClone();
+        if (body["siblings"] is JsonObject siblings)
+            summary["siblings"] = new JsonObject
+            {
+                ["sampled"] = siblings["sampled"]?.DeepClone(), ["measured"] = siblings["measured"]?.DeepClone(),
+                ["lost"] = siblings["lost"]?.DeepClone(), ["doubled"] = siblings["doubled"]?.DeepClone(),
+            };
+        if (body["receipt"] is { } receipt) summary["receipt"] = receipt.DeepClone();
+        return summary;
+    }
+
+    private static (TrialExpectations? Expectations, Refusal? Problem) Expectations(ProposalTrialRequest request)
+    {
+        IReadOnlyList<string>? Rows(string? path, string flag, out Refusal? problem)
+        {
+            problem = null;
+            if (path is null) return null;
+            if (!File.Exists(path))
+            {
+                problem = Invalid($"--{flag} names a file that exists; '{path}' does not.");
+                return null;
+            }
+            return File.ReadAllLines(path);
+        }
+        var retired = Rows(request.ExpectRetired, "expect-retired", out var first);
+        var added = Rows(request.ExpectAdded, "expect-added", out var second);
+        var gold = Rows(request.ExpectGoldDoubled, "expect-gold-doubled", out var third);
+        var problem = first ?? second ?? third;
+        return problem is not null ? (null, problem)
+            : (new TrialExpectations(retired, added, request.MaxDoubled, request.MaxDoubledFrac, gold), null);
+    }
+
+    private static JsonArray UnresolvedWords(ProposalTrialRequest request, ReviewReadRequest review, string? parserPath)
+    {
+        var read = TrialReviewReads.ReadStoredWhole(request.ProjectPath, review, parserPath);
+        var node = read.Succeeded ? JsonNode.Parse(JsonSerializer.Serialize(read.Value, ReviewJson.Options)) : null;
+        return node?["report"]?["losses"]?["retirementAttestation"]?["unresolvedWords"]?.DeepClone() as JsonArray ?? [];
+    }
+
+    private static string? ReportIdOf(TrialReviewResult result) =>
+        result is AvailableTrialResult { Report: { } report } ? report.ReportId : null;
+
+    private static string Compact(TrialReviewResult result) =>
+        JsonNode.Parse(JsonSerializer.Serialize(result, ReviewJson.Options))!.ToJsonString();
+
+    private static (string? Json, Refusal? Refusal) SummaryOf(TrialReviewResult result, int limit, DeltaFacts? facts = null)
+    {
+        var whole = JsonNode.Parse(JsonSerializer.Serialize(result, ReviewJson.Options))!.AsObject();
+        if (result is not AvailableTrialResult) return (whole.ToJsonString(), null);
+        var report = whole["report"]!.AsObject();
+        var pins = report["pins"]?.AsObject();
+        var summary = new JsonObject
+        {
+            ["schema"] = "motif.trial.summary.v1",
+            ["state"] = whole["state"]?.DeepClone(),
+            ["proposalId"] = pins?["proposalId"]?.DeepClone(),
+            ["jobId"] = pins?["trialJobId"]?.DeepClone(),
+            ["reportId"] = report["reportId"]?.DeepClone(),
+            ["reportDigest"] = report["reportDigest"]?.DeepClone(),
+            ["pins"] = new JsonObject
+            {
+                ["proposalId"] = pins?["proposalId"]?.DeepClone(), ["intentDigest"] = pins?["intentDigest"]?.DeepClone(),
+                ["trialJobId"] = pins?["trialJobId"]?.DeepClone(),
+                ["baselineSemanticDigest"] = pins?["baselineToken"]?["semanticSnapshotDigest"]?.DeepClone(),
+            },
+            ["freshness"] = report["freshness"]?.DeepClone(),
+            ["gate"] = new JsonObject { ["state"] = report["gate"]?["state"]?.DeepClone(), ["reason"] = report["gate"]?["reason"]?.DeepClone() },
+        };
+        foreach (var key in new[] { "jobStatus", "exportPath", "exportSha256", "latestWorkingSetTrial" })
+            if (whole[key] is { } value) summary[key] = value.DeepClone();
+        if (facts?.ComparisonComplete is { } comparisonComplete) summary["comparisonComplete"] = comparisonComplete;
+        summary["next"] = new JsonArray(
+            JsonValue.Create("motif proposal trial --project <fwdata> " + pins?["proposalId"] + " --job " + pins?["trialJobId"] + " --out <file.jsonl> --select report"),
+            JsonValue.Create("motif proposal trial --project <fwdata> " + pins?["proposalId"] + " --job " + pins?["trialJobId"] + " --out <file.jsonl> --max-doubled 0"));
+        if (report["declaredGate"] is { } declaredGate) summary["declaredGate"] = declaredGate.DeepClone();
+        if (report["losses"]?["retirementAttestation"] is JsonObject attestation)
+            summary["retirementAttestation"] = new JsonObject
+            {
+                ["reportDigest"] = attestation["reportDigest"]?.DeepClone(), ["complete"] = attestation["complete"]?.DeepClone(),
+                ["caseCount"] = attestation["caseCount"]?.DeepClone(), ["lostCopies"] = attestation["lostCopies"]?.DeepClone(),
+                ["rowCount"] = attestation["rowCount"]?.DeepClone(), ["limitations"] = attestation["limitations"]?.DeepClone(),
+                ["waivedWords"] = attestation["waivedWords"]?.DeepClone(), ["unresolvedWords"] = attestation["unresolvedWords"]?.DeepClone(),
+            };
+        if (report["lossDeclarations"] is { } declarations) summary["lossDeclarations"] = declarations.DeepClone();
+        var gate = report["gate"] as JsonObject;
+        int Count(JsonNode? node) => node is JsonArray array ? array.Count : 0;
+        summary["counts"] = new JsonObject
+        {
+            ["lost"] = gate?["lostWords"]?.DeepClone(), ["unexpectedLosses"] = Count(gate?["unexpectedLosses"]),
+            ["expectedLosses"] = Count(gate?["expectedLosses"]), ["stopped"] = Count(report["stoppedWords"]),
+            ["held"] = Count(report["heldWords"]), ["heldWaived"] = Count(report["heldWaivedWords"]),
+            ["incomplete"] = report["summary"]?["incomplete"]?.DeepClone(), ["flags"] = report["summary"]?["flags"]?.DeepClone(),
+        };
+        if (facts is not null && summary["counts"] is JsonObject counted)
+        {
+            counted["changed"] = facts.Counts.Changed;
+            counted["gained"] = facts.Counts.Gained;
+            counted["newReadings"] = facts.Counts.AddedReadings;
+            counted["unmeasured"] = facts.Counts.Unmeasured;
+        }
+        var header = summary.ToJsonString();
+        var headerBytes = System.Text.Encoding.UTF8.GetByteCount(header);
+        if (headerBytes > ProposalTrialRequest.BudgetBytes)
+        {
+            var biggest = summary.Where(pair => pair.Key is not ("counts" or "pins" or "gate")).OrderByDescending(pair =>
+                pair.Value is null ? 0 : pair.Value.ToJsonString().Length).First().Key;
+            return (null, OverBudget(biggest, headerBytes));
+        }
+        var lists = new Dictionary<string, List<string>>(StringComparer.Ordinal)
+        {
+            ["unexpectedLosses"] = Words(gate?["unexpectedLosses"]), ["stopped"] = Words(report["stoppedWords"]),
+            ["lost"] = Words(report["losses"]?["newNoParseWords"]).Concat(Words(report["losses"]?["newApprovedLossWords"])).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList(),
+            ["held"] = Words(report["heldWords"]),
+        };
+        if (facts is not null)
+        {
+            lists["changed"] = [.. facts.Changed];
+            lists["gained"] = [.. facts.Gained];
+        }
+        var shown = lists.ToDictionary(pair => pair.Key, pair => Math.Min(limit, pair.Value.Count), StringComparer.Ordinal);
+        while (true)
+        {
+            var top = new JsonObject();
+            foreach (var (name, words) in lists)
+                top[name] = new JsonObject
+                {
+                    ["words"] = new JsonArray(words.Take(shown[name]).Select(word => (JsonNode?)JsonValue.Create(word)).ToArray()),
+                    ["omitted"] = TotalOf(name, words.Count, facts) - shown[name],
+                };
+            summary["top"] = top;
+            var json = summary.ToJsonString();
+            if (System.Text.Encoding.UTF8.GetByteCount(json) <= ProposalTrialRequest.BudgetBytes) return (json, null);
+            var longest = shown.OrderByDescending(pair => pair.Value).First();
+            if (longest.Value == 0) return (null, OverBudget("top", System.Text.Encoding.UTF8.GetByteCount(json)));
+            shown[longest.Key] = longest.Value / 2;
+        }
+    }
+
+    private static long TotalOf(string list, int listed, DeltaFacts? facts) => list switch
+    {
+        "changed" when facts is not null => facts.Counts.Changed,
+        "gained" when facts is not null => facts.Counts.Gained,
+        _ => listed,
+    };
+
+    private static List<string> Words(JsonNode? list) => list is JsonArray array
+        ? [.. array.Select(item => item is JsonValue value && value.TryGetValue<string>(out var text) ? text :
+            item?["word"]?.GetValue<string>() ?? item?["submittedForm"]?.GetValue<string>() ?? "").Where(word => word.Length > 0)]
+        : [];
+
+    private static Refusal OverBudget(string field, int bytes) => new(RefusalCodes.TrialSummaryOverBudget, FailureReason.Refused,
+        $"The answer holds {bytes} bytes in '{field}', over the {ProposalTrialRequest.BudgetBytes} byte budget, and no list is ever cut. " +
+        "Write it to a file with: motif proposal trial --project <fwdata> <proposalId> --out <file.jsonl> --select report",
+        new Dictionary<string, string> { ["field"] = field, ["bytes"] = bytes.ToString(), ["budget"] = ProposalTrialRequest.BudgetBytes.ToString() });
+
+    private static Refusal Invalid(string message) => new(RefusalCodes.TrialCheckInvalid, FailureReason.InvalidArgument, message);
+
+    private static CommandOutcome<ProposalTrialAnswer> Answer(string json, bool green = true) =>
+        CommandOutcome<ProposalTrialAnswer>.Success(new ProposalTrialAnswer(json, green));
+
+    private static CommandOutcome<ProposalTrialAnswer> Refuse(Refusal refusal) => CommandOutcome<ProposalTrialAnswer>.Refused(refusal);
+
+    private static void TryDelete(string path)
+    {
+        try { File.Delete(path); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+    }
+
+    private static string ProductVersionOf() => SIL.Motif.Host.MotifProductVersion.CurrentText;
+}

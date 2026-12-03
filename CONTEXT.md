@@ -472,7 +472,7 @@ _Avoid_: diff, delta, grammar delta, score change, improvement
 
 **Trial summary**:
 The older whole-Trial comparison, joined on the word and stored as an Assessment of kind `Difference`
-(read through `motif_trial` with action `read`). It stays as it is and is not extended; a Difference is the newer result.
+(`motif difference produce`). It stays as it is and is not extended; a Difference is the newer result.
 _Avoid_: Difference, grammar delta
 
 **Dry Run**:

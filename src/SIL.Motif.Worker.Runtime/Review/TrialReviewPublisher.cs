@@ -244,8 +244,8 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             var row = new ReviewWordRow(key, item.WordKey, item.Word, item.WritingSystemId, Side(b), Side(a), [], [],
                 memberships.Select(member => member.SetId).Distinct(StringComparer.Ordinal).ToArray(),
                 memberships.Length, matchingCases.Sum(candidate => candidate.Assertions.Count), comparison, Attribution.NotAttributed,
-                [new ReadTarget(TargetKind.Tool, "Word detail", null, "motif_trial",
-                    new ReadArguments(Proposal: inputs.ProposalId, Action: "read", Detail: DetailLevel.Full, Case: key))]);
+                [new ReadTarget(TargetKind.Tool, "Word detail", null, "motif_proposal_trial",
+                    new ReadArguments(ProposalId: inputs.ProposalId))]);
             yield return new ReviewSectionItem("parser-work", row,
                 Outcome: comparison.PercentChange switch { > 0 => "work-increase", < 0 => "work-decrease",
                     0 => "work-unchanged", _ => "work-unavailable" },

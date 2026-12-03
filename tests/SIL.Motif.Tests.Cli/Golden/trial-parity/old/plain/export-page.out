@@ -1,0 +1,768 @@
+{
+  "schemaVersion": 1,
+  "jobId": "job/acceptance",
+  "path": "/tmp/motif-acceptance-d4ee658846ea4e209a211a4753b92037/MotifTestProj/MotifTestProj.motif.db.trial-exports/602fbc84581919b7922b5bca35306798b18c78c7a59f8ba2a9dc217d9824382e.c2d6f00c8eaae7a457589a2027f0d667f7161eea3dc760e2b8dcf2f3df62fcc0.json",
+  "bytes": 13030,
+  "sha256": "sha256:c2d6f00c8eaae7a457589a2027f0d667f7161eea3dc760e2b8dcf2f3df62fcc0",
+  "reportId": "review-report/3358560f23a14afcb5a935ae1ac3d8d1",
+  "reportDigest": "sha256:1cc06f80b8587bb72da6da9841ddc04aff8d0a89c9ebf02a850c28ea0fbaa024",
+  "denominators": {
+    "submitted": 7,
+    "expanded": 7,
+    "finished": 7,
+    "before": {
+      "dispatched": 7,
+      "finished": 7
+    },
+    "after": {
+      "dispatched": 7,
+      "finished": 7
+    }
+  },
+  "proposalRevision": "revision-lncisg",
+  "baselineBundle": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "publishMilliseconds": 316,
+  "comparisonComplete": true,
+  "pathIsStoreSuffix": false,
+  "page": {
+    "nextCursor": null,
+    "words": [
+      {
+        "caseKey": "case/0",
+        "writingSystemId": "ws",
+        "submittedForm": "lost",
+        "memberships": [],
+        "expandedForms": [
+          {
+            "form": "lost",
+            "formKey": "key/lost",
+            "expansionKind": "submitted",
+            "status": "accepted",
+            "reasonCode": "ok",
+            "parserCauses": [],
+            "before": {
+              "outcome": "complete",
+              "dispatched": true,
+              "complete": true,
+              "status": "accepted",
+              "reasonCode": "ok",
+              "parserCauses": [],
+              "readings": [
+                {
+                  "id": "sha256:a21e7547b43645e22d42d95349995be6acac5178fc5e4eefc6289fd56870dd30",
+                  "signature": {
+                    "morphemes": [
+                      {
+                        "entryId": "AAAAAQAAAAABAgMEBQYHCA",
+                        "senseId": "AA27oQAAAAABAgMEBQYHCA",
+                        "senseCandidates": [],
+                        "senseStatus": "resolved",
+                        "msaId": "AAAAZQAAAAABAgMEBQYHCA",
+                        "allomorphId": "AAAAyQAAAAABAgMEBQYHCA",
+                        "inflectionTypeId": null,
+                        "isStem": true,
+                        "derivation": null,
+                        "featureValues": [
+                          {
+                            "role": "inflection",
+                            "featurePath": [
+                              "AAAABwAAAAABAgMEBQYHCA"
+                            ],
+                            "valueIds": [
+                              "AAAACAAAAAABAgMEBQYHCA",
+                              "AAAACQAAAAABAgMEBQYHCA"
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "acceptance": "lexicon-backed",
+                  "morphemeAcceptance": []
+                }
+              ]
+            },
+            "after": {
+              "outcome": "complete",
+              "dispatched": true,
+              "complete": true,
+              "status": "accepted",
+              "reasonCode": "ok",
+              "parserCauses": [],
+              "readings": []
+            },
+            "lostReadingIds": []
+          }
+        ],
+        "status": "accepted",
+        "reasonCode": "ok",
+        "parserCauses": [],
+        "explicitInput": null
+      },
+      {
+        "caseKey": "case/1",
+        "writingSystemId": "ws",
+        "submittedForm": "gained",
+        "memberships": [],
+        "expandedForms": [
+          {
+            "form": "gained",
+            "formKey": "key/gained",
+            "expansionKind": "submitted",
+            "status": "accepted",
+            "reasonCode": "ok",
+            "parserCauses": [],
+            "before": {
+              "outcome": "complete",
+              "dispatched": true,
+              "complete": true,
+              "status": "accepted",
+              "reasonCode": "ok",
+              "parserCauses": [],
+              "readings": []
+            },
+            "after": {
+              "outcome": "complete",
+              "dispatched": true,
+              "complete": true,
+              "status": "accepted",
+              "reasonCode": "ok",
+              "parserCauses": [],
+              "readings": [
+                {
+                  "id": "sha256:94bd2bb80c48fb15c4d0d41031b974185960d5d91f59580beddbbe6ca8e780c8",
+                  "signature": {
+                    "morphemes": [
+                      {
+                        "entryId": "AAAAAgAAAAABAgMEBQYHCA",
+                        "senseId": "AA27oQAAAAABAgMEBQYHCA",
+                        "senseCandidates": [],
+                        "senseStatus": "resolved",
+                        "msaId": "AAAAZgAAAAABAgMEBQYHCA",
+                        "allomorphId": "AAAAygAAAAABAgMEBQYHCA",
+                        "inflectionTypeId": null,
+                        "isStem": true,
+                        "derivation": null,
+                        "featureValues": [
+                          {
+                            "role": "inflection",
+                            "featurePath": [
+                              "AAAABwAAAAABAgMEBQYHCA"
+                            ],
+                            "valueIds": [
+                              "AAAACAAAAAABAgMEBQYHCA",
+                              "AAAACQAAAAABAgMEBQYHCA"
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "acceptance": "lexicon-backed",
+                  "morphemeAcceptance": []
+                }
+              ]
+            },
+            "lostReadingIds": []
+          }
+        ],
+        "status": "accepted",
+        "reasonCode": "ok",
+        "parserCauses": [],
+        "explicitInput": null
+      },
+      {
+        "caseKey": "case/2",
+        "writingSystemId": "ws",
+        "submittedForm": "changed",
+        "memberships": [],
+        "expandedForms": [
+          {
+            "form": "changed",
+            "formKey": "key/changed",
+            "expansionKind": "submitted",
+            "status": "accepted",
+            "reasonCode": "ok",
+            "parserCauses": [],
+            "before": {
+              "outcome": "complete",
+              "dispatched": true,
+              "complete": true,
+              "status": "accepted",
+              "reasonCode": "ok",
+              "parserCauses": [],
+              "readings": [
+                {
+                  "id": "sha256:3f61cea58191b919a5a1b4813e1db7e57d88f32571494c1890227bc7999589c5",
+                  "signature": {
+                    "morphemes": [
+                      {
+                        "entryId": "AAAAAwAAAAABAgMEBQYHCA",
+                        "senseId": "AA27oQAAAAABAgMEBQYHCA",
+                        "senseCandidates": [],
+                        "senseStatus": "resolved",
+                        "msaId": "AAAAZwAAAAABAgMEBQYHCA",
+                        "allomorphId": "AAAAywAAAAABAgMEBQYHCA",
+                        "inflectionTypeId": null,
+                        "isStem": true,
+                        "derivation": null,
+                        "featureValues": [
+                          {
+                            "role": "inflection",
+                            "featurePath": [
+                              "AAAABwAAAAABAgMEBQYHCA"
+                            ],
+                            "valueIds": [
+                              "AAAACAAAAAABAgMEBQYHCA",
+                              "AAAACQAAAAABAgMEBQYHCA"
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "acceptance": "lexicon-backed",
+                  "morphemeAcceptance": []
+                }
+              ]
+            },
+            "after": {
+              "outcome": "complete",
+              "dispatched": true,
+              "complete": true,
+              "status": "accepted",
+              "reasonCode": "ok",
+              "parserCauses": [],
+              "readings": [
+                {
+                  "id": "sha256:215d788e4453cbce705a6b63e683f61a83a6e7a852e31faefc0fc08ac661f32d",
+                  "signature": {
+                    "morphemes": [
+                      {
+                        "entryId": "AAAABAAAAAABAgMEBQYHCA",
+                        "senseId": "AA27oQAAAAABAgMEBQYHCA",
+                        "senseCandidates": [],
+                        "senseStatus": "resolved",
+                        "msaId": "AAAAaAAAAAABAgMEBQYHCA",
+                        "allomorphId": "AAAAzAAAAAABAgMEBQYHCA",
+                        "inflectionTypeId": null,
+                        "isStem": true,
+                        "derivation": null,
+                        "featureValues": [
+                          {
+                            "role": "inflection",
+                            "featurePath": [
+                              "AAAABwAAAAABAgMEBQYHCA"
+                            ],
+                            "valueIds": [
+                              "AAAACAAAAAABAgMEBQYHCA",
+                              "AAAACQAAAAABAgMEBQYHCA"
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "acceptance": "lexicon-backed",
+                  "morphemeAcceptance": []
+                }
+              ]
+            },
+            "lostReadingIds": []
+          }
+        ],
+        "status": "accepted",
+        "reasonCode": "ok",
+        "parserCauses": [],
+        "explicitInput": null
+      },
+      {
+        "caseKey": "case/3",
+        "writingSystemId": "ws",
+        "submittedForm": "doubled",
+        "memberships": [],
+        "expandedForms": [
+          {
+            "form": "doubled",
+            "formKey": "key/doubled",
+            "expansionKind": "submitted",
+            "status": "accepted",
+            "reasonCode": "ok",
+            "parserCauses": [],
+            "before": {
+              "outcome": "complete",
+              "dispatched": true,
+              "complete": true,
+              "status": "accepted",
+              "reasonCode": "ok",
+              "parserCauses": [],
+              "readings": [
+                {
+                  "id": "sha256:20c5e9d3fcd1b0074164c99de1f0d23ef62f57f734ff6b2a7fe4b9c52cfb3178",
+                  "signature": {
+                    "morphemes": [
+                      {
+                        "entryId": "AAAABQAAAAABAgMEBQYHCA",
+                        "senseId": "AA27oQAAAAABAgMEBQYHCA",
+                        "senseCandidates": [],
+                        "senseStatus": "resolved",
+                        "msaId": "AAAAaQAAAAABAgMEBQYHCA",
+                        "allomorphId": "AAAAzQAAAAABAgMEBQYHCA",
+                        "inflectionTypeId": null,
+                        "isStem": true,
+                        "derivation": null,
+                        "featureValues": [
+                          {
+                            "role": "inflection",
+                            "featurePath": [
+                              "AAAABwAAAAABAgMEBQYHCA"
+                            ],
+                            "valueIds": [
+                              "AAAACAAAAAABAgMEBQYHCA",
+                              "AAAACQAAAAABAgMEBQYHCA"
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "acceptance": "lexicon-backed",
+                  "morphemeAcceptance": []
+                }
+              ]
+            },
+            "after": {
+              "outcome": "complete",
+              "dispatched": true,
+              "complete": true,
+              "status": "accepted",
+              "reasonCode": "ok",
+              "parserCauses": [],
+              "readings": [
+                {
+                  "id": "sha256:20c5e9d3fcd1b0074164c99de1f0d23ef62f57f734ff6b2a7fe4b9c52cfb3178",
+                  "signature": {
+                    "morphemes": [
+                      {
+                        "entryId": "AAAABQAAAAABAgMEBQYHCA",
+                        "senseId": "AA27oQAAAAABAgMEBQYHCA",
+                        "senseCandidates": [],
+                        "senseStatus": "resolved",
+                        "msaId": "AAAAaQAAAAABAgMEBQYHCA",
+                        "allomorphId": "AAAAzQAAAAABAgMEBQYHCA",
+                        "inflectionTypeId": null,
+                        "isStem": true,
+                        "derivation": null,
+                        "featureValues": [
+                          {
+                            "role": "inflection",
+                            "featurePath": [
+                              "AAAABwAAAAABAgMEBQYHCA"
+                            ],
+                            "valueIds": [
+                              "AAAACAAAAAABAgMEBQYHCA",
+                              "AAAACQAAAAABAgMEBQYHCA"
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "acceptance": "lexicon-backed",
+                  "morphemeAcceptance": []
+                },
+                {
+                  "id": "sha256:abe616ff9bf164202eef2961b800ac8242ac6297480517700937703544feed9a",
+                  "signature": {
+                    "morphemes": [
+                      {
+                        "entryId": "AAAABgAAAAABAgMEBQYHCA",
+                        "senseId": "AA27oQAAAAABAgMEBQYHCA",
+                        "senseCandidates": [],
+                        "senseStatus": "resolved",
+                        "msaId": "AAAAagAAAAABAgMEBQYHCA",
+                        "allomorphId": "AAAAzgAAAAABAgMEBQYHCA",
+                        "inflectionTypeId": null,
+                        "isStem": true,
+                        "derivation": null,
+                        "featureValues": [
+                          {
+                            "role": "inflection",
+                            "featurePath": [
+                              "AAAABwAAAAABAgMEBQYHCA"
+                            ],
+                            "valueIds": [
+                              "AAAACAAAAAABAgMEBQYHCA",
+                              "AAAACQAAAAABAgMEBQYHCA"
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "acceptance": "lexicon-backed",
+                  "morphemeAcceptance": []
+                }
+              ]
+            },
+            "lostReadingIds": []
+          }
+        ],
+        "status": "accepted",
+        "reasonCode": "ok",
+        "parserCauses": [],
+        "explicitInput": null
+      },
+      {
+        "caseKey": "case/4",
+        "writingSystemId": "ws",
+        "submittedForm": "partial",
+        "memberships": [],
+        "expandedForms": [
+          {
+            "form": "partial",
+            "formKey": "key/partial",
+            "expansionKind": "submitted",
+            "status": "accepted",
+            "reasonCode": "ok",
+            "parserCauses": [],
+            "before": {
+              "outcome": "complete",
+              "dispatched": true,
+              "complete": true,
+              "status": "accepted",
+              "reasonCode": "ok",
+              "parserCauses": [],
+              "readings": [
+                {
+                  "id": "sha256:fb318382a110ff747c67b2643de09a50e3e14aa68d379442f05cea971942ebd9",
+                  "signature": {
+                    "morphemes": [
+                      {
+                        "entryId": "AAAABwAAAAABAgMEBQYHCA",
+                        "senseId": "AA27oQAAAAABAgMEBQYHCA",
+                        "senseCandidates": [],
+                        "senseStatus": "resolved",
+                        "msaId": "AAAAawAAAAABAgMEBQYHCA",
+                        "allomorphId": "AAAAzwAAAAABAgMEBQYHCA",
+                        "inflectionTypeId": null,
+                        "isStem": true,
+                        "derivation": null,
+                        "featureValues": [
+                          {
+                            "role": "inflection",
+                            "featurePath": [
+                              "AAAABwAAAAABAgMEBQYHCA"
+                            ],
+                            "valueIds": [
+                              "AAAACAAAAAABAgMEBQYHCA",
+                              "AAAACQAAAAABAgMEBQYHCA"
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "acceptance": "lexicon-backed",
+                  "morphemeAcceptance": []
+                },
+                {
+                  "id": "sha256:fb318382a110ff747c67b2643de09a50e3e14aa68d379442f05cea971942ebd9",
+                  "signature": {
+                    "morphemes": [
+                      {
+                        "entryId": "AAAABwAAAAABAgMEBQYHCA",
+                        "senseId": "AA27oQAAAAABAgMEBQYHCA",
+                        "senseCandidates": [],
+                        "senseStatus": "resolved",
+                        "msaId": "AAAAawAAAAABAgMEBQYHCA",
+                        "allomorphId": "AAAAzwAAAAABAgMEBQYHCA",
+                        "inflectionTypeId": null,
+                        "isStem": true,
+                        "derivation": null,
+                        "featureValues": [
+                          {
+                            "role": "inflection",
+                            "featurePath": [
+                              "AAAABwAAAAABAgMEBQYHCA"
+                            ],
+                            "valueIds": [
+                              "AAAACAAAAAABAgMEBQYHCA",
+                              "AAAACQAAAAABAgMEBQYHCA"
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "acceptance": "lexicon-backed",
+                  "morphemeAcceptance": []
+                }
+              ]
+            },
+            "after": {
+              "outcome": "complete",
+              "dispatched": true,
+              "complete": true,
+              "status": "accepted",
+              "reasonCode": "ok",
+              "parserCauses": [],
+              "readings": [
+                {
+                  "id": "sha256:fb318382a110ff747c67b2643de09a50e3e14aa68d379442f05cea971942ebd9",
+                  "signature": {
+                    "morphemes": [
+                      {
+                        "entryId": "AAAABwAAAAABAgMEBQYHCA",
+                        "senseId": "AA27oQAAAAABAgMEBQYHCA",
+                        "senseCandidates": [],
+                        "senseStatus": "resolved",
+                        "msaId": "AAAAawAAAAABAgMEBQYHCA",
+                        "allomorphId": "AAAAzwAAAAABAgMEBQYHCA",
+                        "inflectionTypeId": null,
+                        "isStem": true,
+                        "derivation": null,
+                        "featureValues": [
+                          {
+                            "role": "inflection",
+                            "featurePath": [
+                              "AAAABwAAAAABAgMEBQYHCA"
+                            ],
+                            "valueIds": [
+                              "AAAACAAAAAABAgMEBQYHCA",
+                              "AAAACQAAAAABAgMEBQYHCA"
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "acceptance": "lexicon-backed",
+                  "morphemeAcceptance": []
+                }
+              ]
+            },
+            "lostReadingIds": []
+          }
+        ],
+        "status": "accepted",
+        "reasonCode": "ok",
+        "parserCauses": [],
+        "explicitInput": null
+      },
+      {
+        "caseKey": "case/5",
+        "writingSystemId": "ws",
+        "submittedForm": "same",
+        "memberships": [],
+        "expandedForms": [
+          {
+            "form": "same",
+            "formKey": "key/same",
+            "expansionKind": "submitted",
+            "status": "accepted",
+            "reasonCode": "ok",
+            "parserCauses": [],
+            "before": {
+              "outcome": "complete",
+              "dispatched": true,
+              "complete": true,
+              "status": "accepted",
+              "reasonCode": "ok",
+              "parserCauses": [],
+              "readings": [
+                {
+                  "id": "sha256:b7cdafaee4d75014859c626aa03307a76d4013e1bd228bb68c07351f3b2fcec0",
+                  "signature": {
+                    "morphemes": [
+                      {
+                        "entryId": "AAAACAAAAAABAgMEBQYHCA",
+                        "senseId": "AA27oQAAAAABAgMEBQYHCA",
+                        "senseCandidates": [],
+                        "senseStatus": "resolved",
+                        "msaId": "AAAAbAAAAAABAgMEBQYHCA",
+                        "allomorphId": "AAAA0AAAAAABAgMEBQYHCA",
+                        "inflectionTypeId": null,
+                        "isStem": true,
+                        "derivation": null,
+                        "featureValues": [
+                          {
+                            "role": "inflection",
+                            "featurePath": [
+                              "AAAABwAAAAABAgMEBQYHCA"
+                            ],
+                            "valueIds": [
+                              "AAAACAAAAAABAgMEBQYHCA",
+                              "AAAACQAAAAABAgMEBQYHCA"
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "acceptance": "lexicon-backed",
+                  "morphemeAcceptance": []
+                }
+              ]
+            },
+            "after": {
+              "outcome": "complete",
+              "dispatched": true,
+              "complete": true,
+              "status": "accepted",
+              "reasonCode": "ok",
+              "parserCauses": [],
+              "readings": [
+                {
+                  "id": "sha256:b7cdafaee4d75014859c626aa03307a76d4013e1bd228bb68c07351f3b2fcec0",
+                  "signature": {
+                    "morphemes": [
+                      {
+                        "entryId": "AAAACAAAAAABAgMEBQYHCA",
+                        "senseId": "AA27oQAAAAABAgMEBQYHCA",
+                        "senseCandidates": [],
+                        "senseStatus": "resolved",
+                        "msaId": "AAAAbAAAAAABAgMEBQYHCA",
+                        "allomorphId": "AAAA0AAAAAABAgMEBQYHCA",
+                        "inflectionTypeId": null,
+                        "isStem": true,
+                        "derivation": null,
+                        "featureValues": [
+                          {
+                            "role": "inflection",
+                            "featurePath": [
+                              "AAAABwAAAAABAgMEBQYHCA"
+                            ],
+                            "valueIds": [
+                              "AAAACAAAAAABAgMEBQYHCA",
+                              "AAAACQAAAAABAgMEBQYHCA"
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "acceptance": "lexicon-backed",
+                  "morphemeAcceptance": []
+                }
+              ]
+            },
+            "lostReadingIds": []
+          }
+        ],
+        "status": "accepted",
+        "reasonCode": "ok",
+        "parserCauses": [],
+        "explicitInput": null
+      },
+      {
+        "caseKey": "case/6",
+        "writingSystemId": "ws",
+        "submittedForm": "sensed",
+        "memberships": [],
+        "expandedForms": [
+          {
+            "form": "sensed",
+            "formKey": "key/sensed",
+            "expansionKind": "submitted",
+            "status": "accepted",
+            "reasonCode": "ok",
+            "parserCauses": [],
+            "before": {
+              "outcome": "complete",
+              "dispatched": true,
+              "complete": true,
+              "status": "accepted",
+              "reasonCode": "ok",
+              "parserCauses": [],
+              "readings": [
+                {
+                  "id": "sha256:c51154baa4cf52816c1181922028b9621c1114cf36a55e5ab267fe379ed7c1fe",
+                  "signature": {
+                    "morphemes": [
+                      {
+                        "entryId": "AAAACQAAAAABAgMEBQYHCA",
+                        "senseId": "AA27oQAAAAABAgMEBQYHCA",
+                        "senseCandidates": [],
+                        "senseStatus": "resolved",
+                        "msaId": "AAAAbQAAAAABAgMEBQYHCA",
+                        "allomorphId": "AAAA0QAAAAABAgMEBQYHCA",
+                        "inflectionTypeId": null,
+                        "isStem": true,
+                        "derivation": null,
+                        "featureValues": [
+                          {
+                            "role": "inflection",
+                            "featurePath": [
+                              "AAAABwAAAAABAgMEBQYHCA"
+                            ],
+                            "valueIds": [
+                              "AAAACAAAAAABAgMEBQYHCA",
+                              "AAAACQAAAAABAgMEBQYHCA"
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "acceptance": "lexicon-backed",
+                  "morphemeAcceptance": []
+                }
+              ]
+            },
+            "after": {
+              "outcome": "complete",
+              "dispatched": true,
+              "complete": true,
+              "status": "accepted",
+              "reasonCode": "ok",
+              "parserCauses": [],
+              "readings": [
+                {
+                  "id": "sha256:4832c5a86341223a38045474f5ca0789cebe3ba297e728814e2efdb7131feff0",
+                  "signature": {
+                    "morphemes": [
+                      {
+                        "entryId": "AAAACQAAAAABAgMEBQYHCA",
+                        "senseId": null,
+                        "senseCandidates": [
+                          "AA27oQAAAAABAgMEBQYHCA",
+                          "AA27ogAAAAABAgMEBQYHCA"
+                        ],
+                        "senseStatus": "ambiguous",
+                        "msaId": "AAAAbQAAAAABAgMEBQYHCA",
+                        "allomorphId": "AAAA0QAAAAABAgMEBQYHCA",
+                        "inflectionTypeId": null,
+                        "isStem": true,
+                        "derivation": null,
+                        "featureValues": [
+                          {
+                            "role": "inflection",
+                            "featurePath": [
+                              "AAAABwAAAAABAgMEBQYHCA"
+                            ],
+                            "valueIds": [
+                              "AAAACAAAAAABAgMEBQYHCA",
+                              "AAAACQAAAAABAgMEBQYHCA"
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "acceptance": "lexicon-backed",
+                  "morphemeAcceptance": []
+                }
+              ]
+            },
+            "lostReadingIds": []
+          }
+        ],
+        "status": "accepted",
+        "reasonCode": "ok",
+        "parserCauses": [],
+        "explicitInput": null
+      }
+    ]
+  }
+}

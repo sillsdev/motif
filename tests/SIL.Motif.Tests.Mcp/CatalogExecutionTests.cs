@@ -35,17 +35,6 @@ public sealed class CatalogExecutionTests
     }
 
     [Fact]
-    public void TrialExportAdvertisesItsCatalogRequestSchema()
-    {
-        var command = CommandCatalog.All.Single(item => item.Name == "proposal trial export");
-        var generated = CatalogTools.Prepare(CatalogTools.Create(command));
-        var actual = AgentTools.All.Single(tool => tool.Name == generated.Name);
-        Assert.True(JsonNode.DeepEquals(generated.InputSchema, actual.InputSchema),
-            "The Trial export tool must advertise the schema generated from its catalog request.");
-        Assert.NotNull(actual.OutputSchema);
-    }
-
-    [Fact]
     public void GroupIsOneReadToolWithAKindAndBoundedPaging()
     {
         var command = CommandCatalog.All.Single(item => item.Name == "group");
@@ -91,18 +80,6 @@ public sealed class CatalogExecutionTests
             Assert.True(writer.IsAgentTool);
             Assert.Contains(AgentTools.All, tool => tool.Requests.Contains(writer.RequestType));
         }
-    }
-
-    [Fact]
-    public void ProposalCompareAdvertisesItsCatalogRequestSchemaWithTheEightProposalLimit()
-    {
-        var command = CommandCatalog.All.Single(item => item.Name == "proposal compare");
-        var generated = CatalogTools.Prepare(CatalogTools.Create(command));
-        var actual = AgentTools.All.Single(tool => tool.Name == generated.Name);
-        Assert.Equal("motif_proposal_compare", actual.Name);
-        Assert.True(JsonNode.DeepEquals(generated.InputSchema, actual.InputSchema));
-        Assert.Equal(8, actual.InputSchema["properties"]!["proposal_ids"]!["maxItems"]!.GetValue<int>());
-        Assert.Equal(2, actual.InputSchema["properties"]!["proposal_ids"]!["minItems"]!.GetValue<int>());
     }
 
     [Fact]

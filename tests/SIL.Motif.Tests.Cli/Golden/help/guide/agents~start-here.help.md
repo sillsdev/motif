@@ -16,4 +16,4 @@ To list help entries in one call, run `motif help --all --json`. The JSON has a 
 
 Before composing rules, read the encoding guide for the phenomenon: `motif help` lists the guides, and `motif help guide:encoding/workflow --full` shows the working order. Over MCP the same text is the `motif_guide` tool. To check one word, use `motif_explain`; to find a composer for a goal, use `motif_find_composer`.
 
-A completed Trial has a saved report. Read its summary and limitations, then use failures or full detail to page through the cases needed for review. In MCP, `motif_trial` runs, reads and refreshes reports explicitly, including a particular report or its cases; a trace is an explicit diagnostic and has its own `trace` argument. No red flags means the result is not bad. It does not mean the result is good.
+A completed Trial has a saved report. Read its summary and limitations with `proposal trial`, and write the whole report to a file with `--out` when you need every word. In MCP, `motif_trial` runs a Trial and `motif_proposal_trial` reads, checks and refreshes its report. No red flags means the result is not bad. It does not mean the result is good.

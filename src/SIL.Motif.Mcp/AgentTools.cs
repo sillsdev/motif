@@ -876,7 +876,8 @@ internal static class AgentTools
         new("motif_trial",
             string.Empty,
             AgentClass.Evaluate,
-            Schema.Object([("action", Schema.String("Run, read or explicitly refresh a report.", "run", "read", "refresh-report"), false),
+            Schema.Object([("proposal", Schema.String("The full Proposal id, as motif_start_proposal or motif_proposals returned it."), true),
+                ("job", Schema.String("Resume this queued Trial job; no other input may change."), false),
                 ("words", Schema.StringArray("Words to parse."), false),
                 ("words_file", Schema.String("Path to a UTF-8 word list."), false),
                 ("negative_words", Schema.StringArray("Attested counterexamples that should not parse."), false),
@@ -885,21 +886,21 @@ internal static class AgentTools
                 ("expect_gold_doubled", Schema.StringArray("Gold words allowed to gain a Reading, each as the word, a tab and the reason, frozen when the Trial is queued. They are reported and do not hold the report. A resumed Trial cannot change them."), false),
                 ("expect_capped", Schema.StringArray("Words expected to stop at the parser work limit, frozen when the Trial is queued. Each is always measured; one that stops at the limit is reported as expected-capped and does not fail the gate, one that parses within it is reported as declared-capped-but-parsed, and any other word that stops at the limit still fails. A resumed Trial cannot change them."), false),
                 ("expect_gain", Schema.StringArray("Words the change is meant to gain, frozen when the Trial is queued. Each is always measured, whatever the sample, and reported in gainTargets as gained, not gained or already parsed, by the same rule as the Reading delta's gained class (no Reading before, one after). They are reported only and never hold the report. A resumed Trial cannot change them."), false),
-                ("expect_declared_sets", Schema.String("With action refresh-report: the declared-sets digest the Trial must have gated (the digest in its report's declaredGate.declaredSets and the receipt); a different one is refused with trial.declared-sets-mismatch and nothing is produced."), false),
                 ("touched", Schema.Boolean("True makes finding the words the edited objects touch required; a Trial with words adds them (100, or 500 when asked) unless no_touched. Not with job."), false),
                 ("no_touched", Schema.Boolean("True measures exactly the words given. Not with job."), false),
                 ("no_base_sample", Schema.Boolean("True measures exactly the words given in words or wordsFile and adds no review word set: a working-set Trial for a development loop, recorded as sample working-set. It is never a gate and is compared only with another working-set Trial over the same list. Needs words; not with negative_words, review_sets or job."), false),
                 ("no_background", Schema.Boolean("True keeps the Trial foreground only: any Baseline recapture runs inline and no Parsimony job is queued after the Trial commits, so nothing commits after the tool returns. Not with job."), false),
                 ("wait_seconds", Schema.Integer("How long to wait. Default 40.", 1, 300), false),
                 ("wait_terminal", Schema.Boolean("Cancel the job on timeout and wait for its execution to end."), false),
-                ..TrialReviewTools.ReadArgumentSchema()]),
+                ]),
             false,
             false,
             false,
             false,
-            Trial) { Requests = [typeof(EnqueueTrialRequest), typeof(WaitForJobRequest), typeof(ReviewReadRequest)], OutputSchema = TrialReviewTools.OutputSchema,
-                FieldNames = new Dictionary<string, string?>(TrialReviewTools.ReadFieldNames)
+            Trial) { Requests = [typeof(EnqueueTrialRequest), typeof(WaitForJobRequest)],
+                FieldNames = new Dictionary<string, string?>
                 {
+                    ["ProposalId"] = "proposal", ["JobId"] = "job",
                     ["Words"] = "words", ["NegativeWords"] = "negative_words",
                     ["Timeout"] = "wait_seconds", ["WaitForTerminal"] = "wait_terminal",
                     ["Scope"] = null, ["AllWords"] = null,
@@ -1089,32 +1090,6 @@ internal static class AgentTools
                     ["ReplaceAssessmentId"] = null, ["FullObjectTimingDetail"] = null, ["BudgetSeconds"] = null,
                     ["Collect"] = null, ["NoBackground"] = "no_background",
                 } },
-        new("motif_proposal_difference", string.Empty, AgentClass.Read,
-            Schema.Object(("proposal", Schema.String("Proposal whose newest saved Difference to read; the response lists every " +
-                    "Difference the Proposal has saved with its Text and reference."), false),
-                ("difference", Schema.String("Saved Difference id; takes precedence over proposal."), false),
-                ("text", Schema.String("With a proposal, read its Difference for this Text GUID."), false),
-                ("reference", Schema.String("With a proposal, read its Difference against these decisions.",
-                    [SIL.Motif.Contract.Requests.ProposalDifferenceReferences.Human,
-                     SIL.Motif.Contract.Requests.ProposalDifferenceReferences.SourceValidated]), false),
-                ("could_be_bad", Schema.Boolean("List only words filed under a could-be-bad category."), false),
-                ("bucket", Schema.String("Category code that listed words must have.",
-                    Enum.GetValues<SIL.Motif.Contract.Responses.ProposalDifferenceBucket>()
-                        .Select(SIL.Motif.Worker.Store.ProposalDifferenceRepository.BucketName).ToArray()), false),
-                ("limitation", Schema.String("Limitation code that either side of a listed word must carry.",
-                    Enum.GetValues<SIL.Motif.Contract.Responses.HumanAgreementLimitation>()
-                        .Select(SIL.Motif.Worker.Store.ProposalDifferenceRepository.LimitationName).ToArray()), false),
-                ("word", Schema.String("One exact word to list; cursor and limit then page its places in the Text."), false),
-                ("before_state", Schema.String("Approval state a listed word had before the Proposal.", ApprovalStates), false),
-                ("after_state", Schema.String("Approval state a listed word has after the Proposal.", ApprovalStates), false),
-                ("cursor", Schema.String("Opaque cursor from a previous response's nextCursor; omit for the first page."), false),
-                ("limit", Schema.Integer("Page size, maximum 200.", 1, 200), false)), true, true, false, true,
-            (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalDifferenceCommands.Show(new ProposalDifferenceShowRequest(
-                c.ProjectPath, a.Optional("proposal"), a.Optional("difference"), a.Flag("could_be_bad"), a.Optional("bucket"),
-                a.Optional("before_state"), a.Optional("after_state"), a.Optional("cursor"), a.Int("limit", 25),
-                a.Optional("limitation"), a.Optional("word"),
-                a.Optional("text"), a.Optional("reference"))))))
-            { Requests = [typeof(ProposalDifferenceShowRequest)] },
         new("motif_difference_produce", string.Empty, AgentClass.Evaluate,
             Schema.Object(("proposal", Schema.String("Proposal whose completed Trial is compared."), true),
                 ("text", Schema.String("GUID of the Text whose recorded decisions are compared."), true),
@@ -1791,12 +1766,6 @@ internal static class AgentTools
     private static async Task<ToolOutcome> Trial(ServerContext context, ToolArgs args, CancellationToken cancellation)
     {
         var proposal = args.Required("proposal");
-        var action = args.Optional("action") ?? "run";
-        if (action == "read") return TrialReviewTools.Read(context, proposal, args);
-        if (action == "refresh-report") return TrialReviewTools.Refresh(context, proposal, args);
-        if (action != "run") return ToolOutcome.Refused("tool.invalid-argument", FailureReason.InvalidArgument, "Unknown Trial action.");
-        if (args.Has("report") || TrialReviewTools.HasReadSelectors(args))
-            return ToolOutcome.Refused("tool.invalid-argument", FailureReason.InvalidArgument, "Run cannot use report selectors.");
         var waitForTerminal = args.Flag("wait_terminal");
         var wait = TimeSpan.FromSeconds(Math.Clamp(args.Int("wait_seconds", 40), 1, 300));
         var job = args.Optional("job");

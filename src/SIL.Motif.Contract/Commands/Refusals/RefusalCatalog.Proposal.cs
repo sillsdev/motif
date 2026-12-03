@@ -6,11 +6,6 @@ public static partial class RefusalCatalog
 {
     private static IEnumerable<RefusalSpec> SpecsProposal() =>
     [
-        Spec(RefusalCodes.ProposalCompareProposalsInvalid, FailureReason.InvalidArgument),
-        Spec(RefusalCodes.ProposalCompareTrialMissing, FailureReason.Refused),
-        Spec(RefusalCodes.ProposalCompareBaselineMismatch, FailureReason.Refused),
-        Spec(RefusalCodes.ProposalCompareAtMismatch, FailureReason.Refused),
-        Spec(RefusalCodes.ProposalCompareSnapshotChanged, FailureReason.Refused, NextStep.Repeat()),
         Spec(RefusalCodes.ProposalAlreadyApplied, FailureReason.Refused),
         Spec(RefusalCodes.ProposalAppliedFinal, FailureReason.Refused),
         Spec(RefusalCodes.ProposalEvidenceRetained, FailureReason.Refused),

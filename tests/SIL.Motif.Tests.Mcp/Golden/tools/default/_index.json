@@ -24,6 +24,7 @@
   "motif_query_corpus_forms",
   "motif_hand_analysis_check",
   "motif_find_composer",
+  "motif_proposal_trial",
   "motif_grammar_read",
   "motif_lexicon_find",
   "motif_list_requests"

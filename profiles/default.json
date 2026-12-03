@@ -79,6 +79,9 @@
       "tool": "motif_find_composer"
     },
     {
+      "tool": "motif_proposal_trial"
+    },
+    {
       "tool": "motif_grammar_read"
     },
     {

@@ -63,6 +63,7 @@ in seconds. `readings`, `only-via`, `--what-if-retire`, `--group-by cause`, `seq
 | Retire many entries in one Draft. | `motif compose-batch --draft <d> --project <p>.fwdata --intents retire.json`, each intent `{"verb":"compose-delete-lexical-entry","intent":{"entry":"<canonical id>"}}` | `compose-batch` |
 | Tag the stems a query selects with an exception feature. | `motif compose-tag-stems-by-query --draft <d> --project <p>.fwdata --intent '{"query":{...},"exceptionFeature":"<id>","gate":"rule"}'` (help only; not run) | `compose-tag-stems-by-query` |
 | Confirm a retire estimate or a rule. | `motif trial --project <p>.fwdata <proposalId> --words work.tsv --wait` (help only; not run) | `trial` |
+| Did the Trial lose, gain or double any word beyond what I expected? | `motif proposal trial --project <p>.fwdata <proposalId> --out trial.jsonl --expect-retired r.jsonl --max-doubled 5` (help only; not run; exit 6 unless green) | `proposal trial` |
 
 ## Reading the grammar itself (no XML scripts)
 

@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 1,
+  "jobId": "job/acceptance",
+  "proposalRevision": "revision-WYoXww",
+  "counts": {
+    "measured": 107,
+    "parsedBefore": 106,
+    "lost": 1,
+    "gained": 1,
+    "changed": 71,
+    "doubled": 31,
+    "rejectedNegatives": 0,
+    "retiredReadings": 73,
+    "addedReadings": 103,
+    "unmeasured": 0,
+    "senseChanged": 1,
+    "readingChanges": 177,
+    "newCompetingParse": 0,
+    "entryMerged": 0
+  },
+  "classes": [
+    {
+      "class": "sense-changed",
+      "total": 1,
+      "rows": [
+        {
+          "word": "sensed",
+          "caseKey": "case/6",
+          "beforeCount": 1,
+          "afterCount": 1,
+          "retired": [],
+          "added": [],
+          "senseChanged": 1,
+          "senseChanges": [
+            {
+              "before": {
+                "id": "sha256:c51154baa4cf52816c1181922028b9621c1114cf36a55e5ab267fe379ed7c1fe",
+                "count": 1,
+                "signature": [
+                  {
+                    "allomorphId": "AAAA0QAAAAABAgMEBQYHCA",
+                    "entryId": "AAAACQAAAAABAgMEBQYHCA",
+                    "features": {
+                      "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                    },
+                    "isStem": true,
+                    "msaId": "AAAAbQAAAAABAgMEBQYHCA",
+                    "senseId": "AA27oQAAAAABAgMEBQYHCA"
+                  }
+                ]
+              },
+              "after": {
+                "id": "sha256:4832c5a86341223a38045474f5ca0789cebe3ba297e728814e2efdb7131feff0",
+                "count": 1,
+                "signature": [
+                  {
+                    "allomorphId": "AAAA0QAAAAABAgMEBQYHCA",
+                    "entryId": "AAAACQAAAAABAgMEBQYHCA",
+                    "features": {
+                      "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                    },
+                    "isStem": true,
+                    "msaId": "AAAAbQAAAAABAgMEBQYHCA",
+                    "senseCandidates": [
+                      "AA27oQAAAAABAgMEBQYHCA",
+                      "AA27ogAAAAABAgMEBQYHCA"
+                    ]
+                  }
+                ]
+              },
+              "count": 1
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "manifests": [],
+  "limitations": []
+}

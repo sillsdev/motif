@@ -1,17 +1,16 @@
 {
   "name": "motif_trial",
-  "description": "Read a Trial report. Reads the saved report of a Proposal\u0027s Trial: red flags, incomplete cases, named losses, stopped words with their causes and second-reading holds. It reads stored evidence and does not rerun the parser. With no job id it reads the gate Trial (the newest full-sample Trial); use --latest or --job for a word-list Trial, and latestWorkingSetTrial names a newer word-list one.\nCommand: proposal trial. Agent class: Evaluate.\nproposal: The Proposal ID.\njob: Exact Trial job to resume or read; with no job id a read shows the gate Trial.\nreport: Exact stored report to read.\ndetail: Report disclosure level.\nsection: Report section to read.\nset: Review set to select.\noutcome: Include only rows with this outcome.\nflag: Include only rows with this Review flag.\nfilter: Filter full-detail rows.\nword: Select one reported word.\ncase: Select one reported case.\ntrace: Read a trace for the selected word or case.\nside: Select the before or after readings.\ncursor: Continuation from the same report and filters. On a summary read it continues the retirement signature rows.\nlimit: Page items (default 50), and with it the words a gate, loss or regression list names (MCP default 5; the CLI lists them whole unless this is given).\nlatest: Read the newest Trial job of any kind, including a word-list Trial, and its report identity when available.\nTrial a Proposal. Measures a Proposal on a throwaway copy and records review evidence, always including declared gate word sets. Read named losses, incomplete cases and new second readings held for review before deciding what to do.\nCommand: trial. Agent class: Evaluate.\nproposal: The exact canonical Proposal identity.\nwords: The explicit words to measure, or the configured Selection when omitted.\nnegative_words: Attested counterexamples that should not parse.\nno_background: True runs any Baseline recapture this Trial needs in the foreground only: no Source index or Parsimony job is queued and no runner is woken, so nothing commits after the command returns.\nno_base_sample: True measures exactly and leaves out every configured review word set, so the Trial is a working-set Trial that cannot stand in for a gate; it needs Words.\nexpect_loss: Words the author declares as intended losses before this Trial is queued.\nexpect_gold_doubled: Gold words the author allows to gain a Reading, each as the word, a tab and the reason.\nexpect_capped: Words the author expects to stop at the parser work limit; each is always measured.\nexpect_gain: Words the author expects the Trial to gain; each is always measured and reported as gained, not gained or already parsed.\ntouched: Adds to every attested word whose Baseline analysis uses an object the Proposal edits; needs .\nno_touched: Adds no touched words.\nRead Trial progress. Waits for a Trial job and reads its state. Read the stored review report after the Trial completes.\nCommand: trial --wait. Agent class: Evaluate.\njob: The exact job identity returned when evidence was queued.\nwait_seconds: The deadline for normal completion.\nwait_terminal: Cancel the job at the deadline and wait for its execution to end.",
+  "description": "Trial a Proposal. Measures a Proposal on a throwaway copy and records review evidence, always including declared gate word sets. Read named losses, incomplete cases and new second readings held for review before deciding what to do.\nCommand: trial. Agent class: Evaluate.\nproposal: The exact canonical Proposal identity.\nwords: The explicit words to measure, or the configured Selection when omitted.\nnegative_words: Attested counterexamples that should not parse.\nno_background: True runs any Baseline recapture this Trial needs in the foreground only: no Source index or Parsimony job is queued and no runner is woken, so nothing commits after the command returns.\nno_base_sample: True measures exactly and leaves out every configured review word set, so the Trial is a working-set Trial that cannot stand in for a gate; it needs Words.\nexpect_loss: Words the author declares as intended losses before this Trial is queued.\nexpect_gold_doubled: Gold words the author allows to gain a Reading, each as the word, a tab and the reason.\nexpect_capped: Words the author expects to stop at the parser work limit; each is always measured.\nexpect_gain: Words the author expects the Trial to gain; each is always measured and reported as gained, not gained or already parsed.\ntouched: Adds to every attested word whose Baseline analysis uses an object the Proposal edits; needs .\nno_touched: Adds no touched words.\nRead Trial progress. Waits for a Trial job and reads its state. Read the stored review report after the Trial completes.\nCommand: trial --wait. Agent class: Evaluate.\njob: The exact job identity returned when evidence was queued.\nwait_seconds: The deadline for normal completion.\nwait_terminal: Cancel the job at the deadline and wait for its execution to end.",
   "inputSchema": {
     "type": "object",
     "properties": {
-      "action": {
+      "proposal": {
         "type": "string",
-        "description": "Run, read or explicitly refresh a report.",
-        "enum": [
-          "run",
-          "read",
-          "refresh-report"
-        ]
+        "description": "The full Proposal id, as motif_start_proposal or motif_proposals returned it."
+      },
+      "job": {
+        "type": "string",
+        "description": "Resume this queued Trial job; no other input may change."
       },
       "words": {
         "type": "array",
@@ -66,10 +65,6 @@
         },
         "description": "Words the change is meant to gain, frozen when the Trial is queued. Each is always measured, whatever the sample, and reported in gainTargets as gained, not gained or already parsed, by the same rule as the Reading delta\u0027s gained class (no Reading before, one after). They are reported only and never hold the report. A resumed Trial cannot change them."
       },
-      "expect_declared_sets": {
-        "type": "string",
-        "description": "With action refresh-report: the declared-sets digest the Trial must have gated (the digest in its report\u0027s declaredGate.declaredSets and the receipt); a different one is refused with trial.declared-sets-mismatch and nothing is produced."
-      },
       "touched": {
         "type": "boolean",
         "description": "True makes finding the words the edited objects touch required; a Trial with words adds them (100, or 500 when asked) unless no_touched. Not with job."
@@ -95,88 +90,6 @@
       "wait_terminal": {
         "type": "boolean",
         "description": "Cancel the job on timeout and wait for its execution to end."
-      },
-      "proposal": {
-        "type": "string",
-        "description": "The Proposal ID."
-      },
-      "job": {
-        "type": "string",
-        "description": "Exact Trial job to resume or read; with no job id a read shows the gate Trial."
-      },
-      "report": {
-        "type": "string",
-        "description": "Exact stored report to read."
-      },
-      "latest": {
-        "type": "boolean",
-        "description": "Read the newest Trial job of any kind, including a word-list Trial, and its report identity when available."
-      },
-      "detail": {
-        "type": "string",
-        "description": "Report disclosure level.",
-        "enum": [
-          "summary",
-          "failures",
-          "full"
-        ]
-      },
-      "section": {
-        "type": "string",
-        "description": "Report section to read."
-      },
-      "set": {
-        "type": "string",
-        "description": "Review set to select."
-      },
-      "outcome": {
-        "type": "string",
-        "description": "Include only rows with this outcome."
-      },
-      "flag": {
-        "type": "string",
-        "description": "Include only rows with this Review flag.",
-        "enum": [
-          "new-word-failures",
-          "confirmed-readings-lost",
-          "known-nonwords-now-accepted",
-          "parser-work-increase",
-          "new-warnings-or-parsimony"
-        ]
-      },
-      "filter": {
-        "type": "string",
-        "description": "Filter full-detail rows."
-      },
-      "word": {
-        "type": "string",
-        "description": "Select one reported word."
-      },
-      "case": {
-        "type": "string",
-        "description": "Select one reported case."
-      },
-      "trace": {
-        "type": "boolean",
-        "description": "Read a trace for the selected word or case."
-      },
-      "side": {
-        "type": "string",
-        "description": "Select the before or after readings.",
-        "enum": [
-          "before",
-          "after"
-        ]
-      },
-      "cursor": {
-        "type": "string",
-        "description": "Continuation from the same report and filters. On a summary read it continues the retirement signature rows."
-      },
-      "limit": {
-        "type": "integer",
-        "description": "Page items (default 50), and with it the words a gate, loss or regression list names (MCP default 5; the CLI lists them whole unless this is given).",
-        "minimum": 1,
-        "maximum": 200
       },
       "project": {
         "type": "string",

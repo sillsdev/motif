@@ -17,12 +17,14 @@ public static partial class RefusalCodes
     public const string TrialWitnessListIncomplete = "trial.witness-list-incomplete";
     /// <summary>The exact Trial has no readable retained evidence export.</summary>
     public const string TrialExportUnavailable = "trial.export-unavailable";
-    /// <summary>A Reading delta request names no Trial, two Trials or an unknown class.</summary>
-    public const string TrialDeltaRequestInvalid = "trial.delta-request-invalid";
+    /// <summary>A Trial check names an expectation file that cannot be read, or a cap outside its range.</summary>
+    public const string TrialCheckInvalid = "trial.check-invalid";
+    /// <summary>A Trial summary or check result with every list whole does not fit the read budget, so it is refused and never cut.</summary>
+    public const string TrialSummaryOverBudget = "trial.summary-over-budget";
     /// <summary>A grouping the Reading identity cannot support (rule), or one the Baseline cannot name (slot without a readable project).</summary>
     public const string TrialDeltaGroupUnsupported = "trial.delta-group-unsupported";
-    /// <summary>Some forms were not measured on both sides or have no complete Reading identity, so no manifest is exact.</summary>
-    public const string TrialDeltaIncomplete = "trial.delta-incomplete";
+    /// <summary>Some forms were not measured on both sides or have no complete Reading identity, so no check or manifest is exact.</summary>
+    public const string TrialCheckIncomplete = "trial.check-incomplete";
     /// <summary>A manifest file could not be written to the requested directory.</summary>
     public const string TrialDeltaManifestUnwritable = "trial.delta-manifest-unwritable";
     /// <summary>The Trial was queued with an expect-gold-doubled line that is not a word, a tab and a reason.</summary>
@@ -35,8 +37,6 @@ public static partial class RefusalCodes
     public const string TrialNoBaseSampleInvalid = "trial.no-base-sample-invalid";
     /// <summary>A working-set Trial measured only a chosen word list, so it cannot gate, apply or be compared with a full Trial.</summary>
     public const string TrialWorkingSetNotAGate = "trial.working-set-not-a-gate";
-    /// <summary>Two working-set Trials were measured on different word lists, so they cannot be compared.</summary>
-    public const string TrialWorkingSetListsDiffer = "trial.working-set-lists-differ";
     /// <summary>The exact inputs needed for a report-bound diagnostic trace are unavailable.</summary>
     public const string TrialTraceUnavailable = "trial.trace-unavailable";
     /// <summary>The Proposal or its Draft was discarded, deleted or finalized while its Trial was being queued.</summary>

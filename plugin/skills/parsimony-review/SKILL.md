@@ -28,7 +28,7 @@ the tools below (`motif_parsimony_report`, `_view`, `_dispose`) are in the parsi
 - **Fix:** only use an update action named by the recipe and available as a typed semantic composer.
   Start a Draft with `motif_start_proposal`, stage the named operation, then run `motif_dry_run` and
   `motif_trial` when the recipe calls for them. Read the Trial summary and page through its report
-  with `motif_trial` (action `read`). Check every stated Approved reading, negative, control, and completeness
+  with `motif_proposal_trial`. Check every stated Approved reading, negative, control, and completeness
   condition. Keep the update and its `fix` ruling bound to the finding's evidence. A person
   decides whether to Apply.
 - **Keep:** use when the evidence supports the current grammar, such as a productive extension or an
