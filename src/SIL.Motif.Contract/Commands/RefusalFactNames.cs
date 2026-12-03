@@ -26,6 +26,15 @@ public static class RefusalFactNames
     /// <summary>Present, as "true", on a store.other-version refusal whose store is older and a normal open upgrades it.</summary>
     public const string StoreUpgradable = "storeUpgradable";
 
+    /// <summary>Present, as "true", on an <c>open</c> refusal that came after it had already upgraded the store; the backup and report are named beside it.</summary>
+    public const string StoreUpgraded = "storeUpgraded";
+
+    /// <summary>The pre-upgrade backup folder an <c>open</c> took, on a refusal that came after the upgrade.</summary>
+    public const string StoreBackupDirectory = "storeBackupDirectory";
+
+    /// <summary>The <c>upgrade.json</c> an <c>open</c> wrote, on a refusal that came after the upgrade.</summary>
+    public const string StoreUpgradeReport = "storeUpgradeReport";
+
     /// <summary>Present, as "true", on a store.other-version refusal whose store a newer Motif made: never reset or deleted; install the newer Motif or restore a pre-upgrade backup.</summary>
     public const string StoreNewer = "storeNewer";
 

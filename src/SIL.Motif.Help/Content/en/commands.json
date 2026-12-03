@@ -2539,7 +2539,7 @@
   },
   "open": {
     "title": "Open a project",
-    "description": "Reads the saved FieldWorks language project and reports its identity and key counts. Use it to confirm a project path before measuring it.",
+    "description": "Reads the saved FieldWorks language project and reports its identity and key counts, and upgrades an older Motif store beside it (after a backup) so later reads work. It captures no Baseline and starts no background work. Use it to confirm a project path and to upgrade its store.",
     "source": "Hand-written from docs/cli-api.md and command behavior."
   },
   "order-allomorphs": {

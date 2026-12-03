@@ -19,6 +19,15 @@ public static class CommandTextRenderer
         var sb = new StringBuilder();
         sb.AppendLine($"Project: {projection.ProjectName}");
         sb.AppendLine($"Lexical entries: {projection.LexicalEntryCount}");
+        var store = projection.Store;
+        sb.AppendLine(store.State switch
+        {
+            StoreOpenState.Upgraded => $"Motif store: upgraded from schema {store.FromSchema?.ToString() ?? "?"} to {store.ToSchema}" +
+                (store.BackupDirectory is null ? "." : $"; backup {store.BackupDirectory}.") +
+                (store.ReportPath is null ? "" : $" Report {store.ReportPath}."),
+            StoreOpenState.Current => $"Motif store: already current (schema {store.ToSchema}).",
+            _ => "Motif store: none yet.",
+        });
         return sb.ToString();
     }
 

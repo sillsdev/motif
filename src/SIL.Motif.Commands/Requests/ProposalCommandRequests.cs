@@ -9,7 +9,8 @@ using SIL.Motif.Worker.Store;
 namespace SIL.Motif.Commands.Requests;
 
 /// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
-public sealed record OpenRequest(string FwDataPath);
+/// <param name="ProductVersion">The Motif product version used to open and upgrade its paired store.</param>
+public sealed record OpenRequest(string FwDataPath, string ProductVersion);
 
 /// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
 /// <param name="Word">Only this exact word form; leave out for every word form with a manual analysis. A word with none returns an empty list.</param>

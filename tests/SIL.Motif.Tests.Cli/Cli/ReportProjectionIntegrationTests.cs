@@ -54,8 +54,8 @@ public sealed class ReportProjectionIntegrationTests
     [Fact]
     public void OpenOutcomeReportsTheLexicalEntryCount()
     {
-        var text = ProposalCommands.Open(new OpenRequest(_fwDataPath));
-        var json = ProposalCommands.Open(new OpenRequest(_fwDataPath));
+        var text = ProposalCommands.Open(new OpenRequest(_fwDataPath, "1.0"));
+        var json = ProposalCommands.Open(new OpenRequest(_fwDataPath, "1.0"));
 
         Assert.True(text.Succeeded);
         Assert.True(json.Succeeded);

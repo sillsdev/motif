@@ -25,7 +25,7 @@ internal static class CliNext
         var refusal = new Refusal(code, reason, string.IsNullOrWhiteSpace(message) ? code : message, facts);
         var outcomeHelp = RefusalCatalog.WaitOutcomeHelp(refusal);
         var hint = outcomeHelp is not null ? Help.RefusalWhy(outcomeHelp) ?? fallback :
-            RefusalCatalog.Specs.GetValueOrDefault(code)?.Next is { } step && Help.RefusalWhy(code) is { } why
+            RefusalCatalog.Specs.GetValueOrDefault(code)?.StepFor(refusal.Facts) is { } step && Help.RefusalWhy(code) is { } why
                 ? why + RenderStep(step, refusal)
                 : fallback;
         foreach (var (key, value) in refusal.Facts) hint = hint.Replace("{" + key + "}", value, StringComparison.Ordinal);
@@ -38,6 +38,9 @@ internal static class CliNext
         ParserCompileDiagnostic? parserDiagnostic = null) =>
         new(reason, message, detail, code, parserDiagnostic, For(reason, code, message, detail));
 
+    // The one argument a verb takes by position on the command line, named by its wire name.
+    private static string? PositionalArgument(string command) => command == "open" ? "path" : null;
+
     private static string RenderStep(NextStep step, Refusal refusal)
     {
         if (step.Command == NextStep.AskPerson) return string.Empty;
@@ -48,8 +51,9 @@ internal static class CliNext
             var given = values.Where(pair => pair.Value is not null).Select(pair => pair.Key + " set to " + pair.Value).ToList();
             return " Repeat this command" + (given.Count == 0 ? "" : " with " + string.Join(" and ", given)) + ".";
         }
-        var flags = string.Concat(values.Select(pair =>
-            " --" + pair.Key.Replace('_', '-') + " " + (pair.Value ?? "<" + pair.Key + ">")));
+        var flags = string.Concat(values.Select(pair => pair.Key == PositionalArgument(step.Command)
+            ? " " + (pair.Value ?? "<" + pair.Key + ">")
+            : " --" + pair.Key.Replace('_', '-') + " " + (pair.Value ?? "<" + pair.Key + ">")));
         // Only a person may run a HumanOnly command, so MCP and the CLI both tell the caller to ask.
         var humanOnly = CommandCatalog.All.Any(command => command.Name == step.Command && command.Agent == AgentClass.HumanOnly);
         return (humanOnly ? " Ask the person to run `motif " : " Run `motif ") + step.Command + flags + "`.";

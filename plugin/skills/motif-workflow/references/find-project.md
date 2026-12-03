@@ -2,10 +2,12 @@
 
 1. Take the exact existing `.fwdata` path from the person. Never guess it from a workspace folder, a recent
    conversation or an unlisted project name. Ask when the choice is unclear.
-2. `motif open <p>.fwdata` confirms the path and prints the project's identity and counts. Refused with
-   `project.not-found`: ask for the path again; do not search the disk.
+2. `motif open <p>.fwdata` confirms the path, prints the project's identity and counts, and upgrades an older
+   Motif store beside it after a backup (it says `upgraded from N to M`, `already current` or `none yet`; it
+   captures no Baseline). Refused with `store.other-version` naming a newer store: do not retry; ask the person.
+   Refused with `project.not-found`: ask for the path again; do not search the disk.
 3. MCP: `motif_list_projects` (default) shows the Known project names and paths; `motif_open` (default) adds
-   a project by its exact path.
+   a project by its exact path and upgrades an older store.
 4. `motif overview --project <p>.fwdata` reads the grammar and saved state. MCP: `motif_overview` (default).
 5. Read only the objects the change needs:
    - `motif query objects --project <p>.fwdata --where "class is <kind> and label ~ '<text>'"`; MCP `motif_query` (default).

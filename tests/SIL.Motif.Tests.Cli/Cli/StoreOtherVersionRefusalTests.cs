@@ -1,3 +1,4 @@
+using SIL.Motif.Cli;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Commands;
 using SIL.Motif.Contract.Commands;
@@ -40,6 +41,16 @@ public sealed class StoreOtherVersionRefusalTests : IDisposable
         using var check = backup.CreateCommand();
         check.CommandText = "PRAGMA integrity_check;";
         Assert.Equal("ok", check.ExecuteScalar());
+    }
+
+    [Fact]
+    public void AnOlderStoreRefusalNamesTheExactOpenCommandAndANewerOneDoesNot()
+    {
+        var facts = new Dictionary<string, string> { ["fwDataPath"] = "/p/swh.fwdata", [RefusalFactNames.StoreUpgradable] = "true" };
+        Assert.Contains("Run `motif open /p/swh.fwdata`.", CliNext.For(FailureReason.Refused, RefusalCodes.StoreOtherVersion, "Older.", facts));
+
+        var newer = new Dictionary<string, string> { ["fwDataPath"] = "/p/swh.fwdata", [RefusalFactNames.StoreNewer] = "true" };
+        Assert.DoesNotContain("motif open /p/swh.fwdata", CliNext.For(FailureReason.Refused, RefusalCodes.StoreOtherVersion, "Newer.", newer));
     }
 
     [Fact]

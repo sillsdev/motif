@@ -1947,7 +1947,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
 
         public static async Task<Session> StartAsync(string project, McpLaunchOptions options, bool openStore = true)
         {
-            if (openStore) Assert.True(ProposalCommands.Open(new OpenRequest(project)).Succeeded);
+            if (openStore) Assert.True(ProposalCommands.Open(new OpenRequest(project, "1.0")).Succeeded);
             KnownProjectTestSetup.AssignUniqueTag(RunnerOptions.ResolveRoot(), project,
                 Path.GetFileNameWithoutExtension(project));
             options = options with { ParserPath = FakeParser.ExecutablePath };

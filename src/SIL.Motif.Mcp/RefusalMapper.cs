@@ -35,7 +35,7 @@ internal static class RefusalMapper
         var policy = exposed is null ? DefaultPolicy.Value : ExposurePolicy.ForExposed(exposed);
         var outcomeHelp = RefusalCatalog.WaitOutcomeHelp(refusal);
         var hint = outcomeHelp is not null ? Help.RefusalWhy(outcomeHelp) ?? RefusalCatalog.ReasonHint(refusal.Reason) :
-            RefusalCatalog.Specs.GetValueOrDefault(refusal.Code)?.Next is { } step
+            RefusalCatalog.Specs.GetValueOrDefault(refusal.Code)?.StepFor(refusal.Facts) is { } step
             && Help.RefusalWhy(refusal.Code) is { } why
                 ? why + RenderStep(step, refusal, policy, callerArgs)
                 : RefusalCatalog.ReasonHint(refusal.Reason);
