@@ -340,8 +340,10 @@ internal static class ObjectMarks
             else if (referrer is IMoForm { Owner: ILexEntry entry }) Entry(entry, found, []);
             else if (referrer.OwnerOfClass<IPhSegmentRule>() is { } rule) found.Add(MarkKind.PhonRule, rule.Guid);
             else if (referrer is IMoCompoundRule compound) found.Add(MarkKind.CompoundRule, compound.Guid);
+            else if (referrer is IPhPhonRuleFeat || referrer.OwnerOfClass<IPhPhonRuleFeat>() is not null)
+                found.Unmarkable.Add(referrer.ClassName + ": a rule feature referrer that is not followed to a parse");
         }
-        if (found.Marks.Count == before) found.Inert.Add("a list item no analysis or rule refers to is read by no parse");
+        if (found.Marks.Count == before && found.Unmarkable.Count == 0) found.Inert.Add("a list item no analysis or rule refers to is read by no parse");
     }
 
     private static void Words(LcmCache cache, IWfiWordform wordform, Collector found)

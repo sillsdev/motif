@@ -19,7 +19,7 @@ internal sealed record ScreenRun(string Backend, string ParserIdentity, IReadOnl
 
 /// <summary>
 /// The one seam of a corpus screen: a word list in, one yes, no or undecided row per word out. Today the only backend is a full parse of
-/// the corpus; the backend that reads <c>pangloss screen</c> replaces it when that exists and the full parse is deleted.
+/// the corpus.
 /// </summary>
 internal interface IScreenSource
 {
@@ -64,7 +64,7 @@ internal sealed class FullParseScreenSource(IRealizesIndexBuilder builder, strin
                 IndexedStatus.Unsegmentable => (ScreenOutcomes.Undecided, ScreenInterimReasons.Unsegmentable),
                 _ => (ScreenOutcomes.Undecided, ScreenInterimReasons.Failed),
             };
-            rows[at] = new ScreenRow(at, words[at], outcome, reason, []);
+            rows[at] = new ScreenRow(at, words[at], outcome, reason);
         }
         return rows;
     }

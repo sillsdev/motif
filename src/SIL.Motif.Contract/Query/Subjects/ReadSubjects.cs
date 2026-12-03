@@ -126,8 +126,17 @@ public static class ReadSubjects
         Many("slot", "The inflectional affix slots the Reading's affixes fill, read from the current Baseline."),
     ], ["word", "case", "side", "signature", "count", "change", "mechanism"], "word", "motif query readings --project <fwdata> --in trial:<jobId> --at trial:<jobId> --vs baseline");
 
+    /// <summary>Affected: one row per word of the corpus a Proposal could change the parse of, by the marked screen of the Baseline and of the grammar after it.</summary>
+    public static readonly SubjectDescriptor Affected = new("affected", "WfiWordform", "One row per word of every Text and the declared corpus that a Proposal's change could alter the parse of; every other word is certain not to change. A superset, never a sample.",
+    [
+        Text("form", "The word as it is spelled in the set: NFD, so the rows of a set and its digest agree on one normalization."),
+        Many("source", "Where the word is read: texts for a wordform of the project, corpus for a word of the declared [corpus] source, operation for a word a change names."),
+        Many("objects", "The marked queries that reach the word, each named <operationId>/<objectId>; empty when the word is in the set by a fallback."),
+        Text("fallback", "Why the word is in the set without a marked answer: screen-unavailable, a refused build or query, an unmarkable change, or undecided with the screen's reason."),
+    ], ["form", "source", "objects", "fallback"], "form", "motif query affected --project <fwdata> --at <proposalId>");
+
     /// <summary>Every subject the new reader serves, by name.</summary>
-    public static IReadOnlyList<SubjectDescriptor> All { get; } = [Entries, Msas, Senses, Objects, Uses, Readings];
+    public static IReadOnlyList<SubjectDescriptor> All { get; } = [Entries, Msas, Senses, Objects, Uses, Readings, Affected];
 
     /// <summary>The subject names for prose, such as <c>entries, msas or uses</c>, generated from <see cref="All"/>.</summary>
     public static string NameList()

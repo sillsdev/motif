@@ -3,35 +3,35 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands.Screen;
 
-/// <summary>The <c>pangloss.screen-row</c> version 1 reader, against hand-written rows of the PanGloss #635 contract.</summary>
+/// <summary>The <c>screen-row</c> reader, against rows written as <c>pangloss screen --query</c> documents them.</summary>
 public sealed class PanGlossScreenRowsTests
 {
     private static readonly string[] Words = ["kaonan", "baha", "lisan", "zzz"];
 
     private static string Row(int index, string word, string outcome, string extra = "") =>
-        $$"""{"schema":"pangloss.screen-row","schemaVersion":1,"index":{{index}},"wordform":"{{word}}","outcome":"{{outcome}}"{{extra}}}""";
+        $$"""{"type":"screen-row","index":{{index}},"wordform":"{{word}}","outcome":"{{outcome}}"{{extra}}}""";
 
     [Fact]
-    public void YesNoAndUnknownRowsAreReadWithTheirReasonsAndSegmentations()
+    public void MaybeNoAndUndecidedAnswersAreReadWithTheirUsesAndReasons()
     {
         var rows = PanGlossScreenRows.Read(
         [
-            Row(0, "kaonan", "yes", ""","segmentations":[["e1:m1","e2:m2"],["e1:m1","e3:m3","e2:m2"]]"""),
-            Row(1, "baha", "no"),
-            Row(2, "lisan", "undecided", ""","reason":"budget.states" """),
-            Row(3, "zzz", "undecided", ""","reason":"construct.stack-loop" """),
+            Row(0, "kaonan", "yes", ""","queries":{"q":"maybe"},"uses":["q"],"affected":"maybe" """),
+            Row(1, "baha", "no", ""","reason":"shape.invalid","affected":"no" """),
+            Row(2, "lisan", "undecided", ""","reason":"budget.states","affected":"undecided","queryReasons":{"q":"budget.query-build"} """),
+            Row(3, "zzz", "yes"),
         ], Words);
 
-        Assert.Equal(["yes", "no", "undecided", "undecided"], rows.Select(row => row.Outcome));
-        Assert.Equal([null, null, "budget.states", "construct.stack-loop"], rows.Select(row => row.Reason));
-        Assert.Equal(2, rows[0].Segmentations.Count);
-        Assert.Equal(["e1:m1", "e3:m3", "e2:m2"], rows[0].Segmentations[1].Morphemes);
-        Assert.False(rows[0].SegmentationsTruncated);
-        Assert.Empty(rows[1].Segmentations);
+        Assert.Equal(["maybe", "no", "undecided", "undecided"], rows.Select(row => row.Affected));
+        Assert.Equal(["q"], rows[0].Uses);
+        Assert.Equal("shape.invalid", rows[1].Reason);
+        Assert.Equal("budget.query-build", rows[2].QueryReasons["q"]);
+        Assert.Equal("budget.states", rows[2].Reason);
+        Assert.Empty(rows[3].Uses);
     }
 
     [Fact]
-    public void RowsMayArriveInAnyOrderFromParallelWorkers()
+    public void RowsMayArriveInAnyOrder()
     {
         var rows = PanGlossScreenRows.Read([Row(3, "zzz", "no"), Row(0, "kaonan", "yes"), Row(2, "lisan", "no"), Row(1, "baha", "no")], Words);
         Assert.Equal(Words, rows.Select(row => row.Word));
@@ -39,48 +39,37 @@ public sealed class PanGlossScreenRowsTests
     }
 
     [Fact]
-    public void ATruncatedSegmentationListKeepsTheTrueTotalAndTheFlag()
-    {
-        var rows = PanGlossScreenRows.Read(
-            [Row(0, "kaonan", "yes", ""","segmentations":[["a"],["b"]],"segmentationsTotal":57,"segmentationsTruncated":true""")], Words);
-        Assert.Equal(2, rows[0].Segmentations.Count);
-        Assert.Equal(57, rows[0].SegmentationsTotal);
-        Assert.True(rows[0].SegmentationsTruncated);
-    }
-
-    [Fact]
-    public void ASignatureWrittenAsAnObjectIsKeptAsItsJsonText()
-    {
-        var rows = PanGlossScreenRows.Read(
-            [Row(0, "kaonan", "yes", ""","segmentations":[[{"entry":"e1","msa":"m1","allomorph":"a1"}]]""")], Words);
-        Assert.Equal("""{"entry":"e1","msa":"m1","allomorph":"a1"}""", Assert.Single(rows[0].Segmentations[0].Morphemes));
-    }
-
-    [Fact]
-    public void AWordWithNoRowIsUnknownNeverNo()
+    public void AWordWithNoRowIsUndecidedWithNoRowNeverNo()
     {
         var rows = PanGlossScreenRows.Read([Row(0, "kaonan", "yes"), "", Row(2, "lisan", "no")], Words);
-        Assert.Equal(("undecided", "no-row"), (rows[1].Outcome, rows[1].Reason));
-        Assert.Equal(("undecided", "no-row"), (rows[3].Outcome, rows[3].Reason));
+        Assert.Equal(("undecided", "no-row", "undecided"), (rows[1].Outcome, rows[1].Reason, rows[1].Affected));
+        Assert.Equal(("undecided", "no-row", "undecided"), (rows[3].Outcome, rows[3].Reason, rows[3].Affected));
     }
 
     [Fact]
-    public void SegmentationsOfARowThatIsNotYesAreDropped()
+    public void ARowWithNoAffectedFieldIsUndecidedSoItsWordIsKept()
     {
-        var rows = PanGlossScreenRows.Read([Row(1, "baha", "no", ""","segmentations":[["x"]]""")], Words);
-        Assert.Empty(rows[1].Segmentations);
+        var rows = PanGlossScreenRows.Read([Row(0, "kaonan", "yes"), Row(1, "baha", "no", ""","reason":"shape.invalid" """)], Words);
+        Assert.Equal(["undecided", "undecided"], rows.Take(2).Select(row => row.Affected));
+    }
+
+    [Fact]
+    public void AUsesArrayHoldingNullIsRefusedWithItsLineNumber()
+    {
+        var failure = Assert.Throws<ScreenRowException>(() => PanGlossScreenRows.Read([Row(0, "kaonan", "yes", ""","affected":"maybe","uses":["q",null] """)], Words));
+        Assert.Contains("line 1", failure.Message);
+        Assert.Contains("uses", failure.Message);
     }
 
     [Theory]
-    [InlineData("""{"schema":"pangloss.screen-row","schemaVersion":1,"index":0,"wordform":"kaonan","outcome":"maybe"}""", "line 1", "outcome")]
-    [InlineData("""{"schema":"pangloss.screen-row","schemaVersion":1,"index":0,"wordform":"kaonan","outcome":"undecided"}""", "line 1", "no reason")]
-    [InlineData("""{"schema":"pangloss.screen-row","schemaVersion":1,"index":0,"wordform":"other","outcome":"yes"}""", "line 1", "echoes")]
-    [InlineData("""{"schema":"pangloss.screen-row","schemaVersion":1,"index":9,"wordform":"kaonan","outcome":"yes"}""", "line 1", "outside")]
-    [InlineData("""{"schema":"pangloss.screen-row","schemaVersion":1,"index":0,"wordform":"kaonan"}""", "line 1", "outcome")]
-    [InlineData("""{"schema":"pangloss.parse-analysis","schemaVersion":1,"index":0,"wordform":"kaonan","outcome":"yes"}""", "line 1", "schema")]
-    [InlineData("""{"schema":"pangloss.screen-row","schemaVersion":2,"index":0,"wordform":"kaonan","outcome":"yes"}""", "line 1", "version")]
-    [InlineData("""{"schemaVersion":1,"index":0,"wordform":"kaonan","outcome":"yes"}""", "line 1", "schema is missing")]
-    [InlineData("""{"schema":"pangloss.screen-row","index":0,"wordform":"kaonan","outcome":"yes"}""", "line 1", "schemaVersion is missing")]
+    [InlineData("""{"type":"screen-row","index":0,"wordform":"kaonan","outcome":"maybe"}""", "line 1", "outcome")]
+    [InlineData("""{"type":"screen-row","index":0,"wordform":"kaonan","outcome":"undecided"}""", "line 1", "no reason")]
+    [InlineData("""{"type":"screen-row","index":0,"wordform":"other","outcome":"yes"}""", "line 1", "echoes")]
+    [InlineData("""{"type":"screen-row","index":9,"wordform":"kaonan","outcome":"yes"}""", "line 1", "outside")]
+    [InlineData("""{"type":"screen-row","index":0,"wordform":"kaonan"}""", "line 1", "outcome")]
+    [InlineData("""{"type":"parse-analysis","index":0,"wordform":"kaonan","outcome":"yes"}""", "line 1", "type")]
+    [InlineData("""{"index":0,"wordform":"kaonan","outcome":"yes"}""", "line 1", "type is missing")]
+    [InlineData("""{"type":"screen-row","index":0,"wordform":"kaonan","outcome":"yes","affected":"perhaps"}""", "line 1", "affected")]
     [InlineData("""{"index":0,""", "line 1", "")]
     public void AMalformedRowIsRefusedWithItsLineNumber(string line, string where, string why)
     {
