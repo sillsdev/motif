@@ -129,6 +129,13 @@ public static class ReadSubjects
     /// <summary>Every subject the new reader serves, by name.</summary>
     public static IReadOnlyList<SubjectDescriptor> All { get; } = [Entries, Msas, Senses, Objects, Uses, Readings];
 
+    /// <summary>The subject names for prose, such as <c>entries, msas or uses</c>, generated from <see cref="All"/>.</summary>
+    public static string NameList()
+    {
+        var names = All.Select(subject => subject.Name).ToArray();
+        return string.Join(", ", names[..^1]) + " or " + names[^1];
+    }
+
     /// <summary>The subject named <paramref name="name"/>, or null.</summary>
     public static SubjectDescriptor? Find(string name) => All.FirstOrDefault(subject => subject.Name == name);
 }

@@ -1,6 +1,6 @@
 namespace SIL.Motif.Contract.Requests;
 
-/// <summary>A read of one LibLCM-shaped subject of the project: entries, msas, senses, objects or uses.</summary>
+/// <summary>A read of one LibLCM-shaped subject of the project: entries, msas, senses, objects, uses or readings.</summary>
 /// <param name="ProjectPath">The FieldWorks project to read; not needed when <paramref name="At"/> is <c>file:&lt;fwdata&gt;</c>.</param>
 /// <param name="Subject">entries, msas, senses, objects, uses or readings.</param>
 /// <param name="At">The grammar state: <c>baseline</c>, a Proposal id or <c>file:&lt;fwdata&gt;</c>.</param>

@@ -15,6 +15,35 @@ namespace SIL.Motif.Tests.Cli;
 public sealed class HelpCommandTests
 {
     [Fact]
+    public void QuerySubjectHelpNamesEveryRegisteredSubjectAndTheReadingsForm()
+    {
+        var registered = SIL.Motif.Contract.Query.Subjects.ReadSubjects.All.Select(subject => subject.Name).ToArray();
+        var subject = Run("help", "query", "subject").Output;
+        var list = Regex.Match(subject, "LibLCM object: (?<list>[^.]+)\\.").Groups["list"].Value;
+        var named = list.Split([',', ' '], StringSplitOptions.RemoveEmptyEntries).Where(word => word != "or").ToArray();
+        Assert.Equal(registered.Order(StringComparer.Ordinal), named.Order(StringComparer.Ordinal));
+        Assert.Contains("--in trial:<jobId>", subject, StringComparison.Ordinal);
+        Assert.Contains("--format manifests", subject, StringComparison.Ordinal);
+        Assert.Contains("refuses where, select, group, having, sort and cursor", subject, StringComparison.Ordinal);
+
+        var group = Run("help", "query").Output;
+        var summary = group.Split('\n').Single(text => text.StartsWith("query <subject> reads", StringComparison.Ordinal));
+        Assert.All(registered, name => Assert.Contains(name, summary, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void EveryAutonomousVerbHelpMentionsTheAutonomousFlag()
+    {
+        var failures = CommandCatalog.All.Where(command => command.Surface == CommandSurface.Autonomous)
+            .Select(command => command.Name)
+            .Where(name => CliVerbCatalog.All.Any(verb => verb.CommandName == name))
+            .Where(name => !Run(["help", .. name.Split(' '), "--autonomous"]).Output.Contains("--autonomous", StringComparison.Ordinal))
+            .ToArray();
+        Assert.Empty(failures);
+        Assert.Contains("--autonomous", Run("help", "guide", "decide").Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void HelpResolvesEveryMultiWordCommandAsSeparateWords()
     {
         var failures = HelpCatalog.Load().Entries

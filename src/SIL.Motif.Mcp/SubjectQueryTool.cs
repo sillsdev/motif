@@ -18,7 +18,7 @@ internal static class SubjectQueryTool
     /// <summary>The <c>where</c> argument: an expression for a subject, or the selector list of the older sources.</summary>
     internal static JsonObject WhereSchema(JsonObject selectors) => new()
     {
-        ["description"] = "A where expression over the subject's columns (entries, msas, senses, objects, uses), such as \"morph-type is suffix and class has Class1\"; for forms, wordforms, a list of ANDed selectors.",
+        ["description"] = "A where expression over the subject's columns (" + ReadSubjects.NameList() + "), such as \"morph-type is suffix and class has Class1\"; for forms, wordforms, a list of ANDed selectors.",
         ["oneOf"] = new JsonArray(new JsonObject { ["type"] = "string" }, selectors),
     };
 
@@ -30,7 +30,7 @@ internal static class SubjectQueryTool
         ("limit", Schema.Integer("Subjects: the most rows or groups one page holds. Default 25.", 1, 200), false),
         ("cursor", Schema.String("Subjects: the next_cursor a previous page returned."), false),
         ("out", Schema.String("Subjects: a file to write every matched row to instead of returning them."), false),
-        ("format", Schema.String("Subjects: the format of out; readings also writes the four manifest files with manifests or manifests:keep-case.", "tsv", "jsonl", "manifests", "manifests:keep-case"), false),
+        ("format", Schema.String("Subjects: the format of out; readings also writes the four manifest files with manifests or manifests:keep-case, and manifests refuses where, select, group, having, sort and cursor.", "tsv", "jsonl", "manifests", "manifests:keep-case"), false),
         ("force", Schema.Boolean("Subjects: let out replace an existing file."), false),
         ("fold_case", Schema.Boolean("Subjects: is, not, in and has ignore case."), false),
         ("in", Schema.String("readings: the Trial whose Reading changes are read, trial:<jobId>."), false),

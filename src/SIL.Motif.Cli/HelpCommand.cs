@@ -237,6 +237,8 @@ public static class HelpCommand
             var surface = CommandCatalog.All.First(item => item.Name == name).Surface;
             output.WriteLine($"  {name,-34} [{GateName(surface)}] {Summary(catalog, name)}");
         }
+        if (group == "query")
+            output.WriteLine("query <subject> reads " + SIL.Motif.Contract.Query.Subjects.ReadSubjects.NameList() + "; 'motif help query subject' gives the forms.");
         output.WriteLine($"Use 'motif help {group} <verb>' for one verb, for example 'motif help {verbs[0]}'.");
     }
 
@@ -412,7 +414,15 @@ public static class HelpCommand
         };
     }
 
+    // The global --autonomous flag is shown on every Autonomous-surface verb, so no usage line repeats it by hand.
     private static IReadOnlyList<string> UsageLines(string commandName)
+    {
+        var lines = CatalogUsageLines(commandName);
+        if (CommandCatalog.All.SingleOrDefault(item => item.Name == commandName)?.Surface != CommandSurface.Autonomous) return lines;
+        return [.. lines.Select(line => line.Contains("--autonomous", StringComparison.Ordinal) ? line : line + " [--autonomous]")];
+    }
+
+    private static IReadOnlyList<string> CatalogUsageLines(string commandName)
     {
         // A composer staged by another CLI command shows that command's usage: there is one CLI route.
         if (SIL.Motif.Commands.ProposalCommands.ComposerDescriptors.SingleOrDefault(composer => composer.Verb == commandName)?.CliRoute is { } route)
