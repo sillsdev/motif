@@ -3,11 +3,11 @@
   Download the newest coverage map built for an ancestor of HEAD, into the path ./test.ps1 -Changed reads.
 
   .DESCRIPTION
-  The daily slow.yml run builds the map (./test.ps1 -BuildMap) and uploads it as the artifact test-map-<sha>, where
+  The daily test-map.yml run builds the map (./test.ps1 -BuildMap) and uploads it as the artifact test-map-<sha>, where
   <sha> is the main commit it measured. This script lists the completed runs of that workflow (a failed slow-scale job does not
   lose the map), takes the newest whose commit is an ancestor of HEAD, not more than -MaxMapAge commits behind it, and
   holding the artifact, and downloads it to
-  bin/.cache/test-map/coverage-map.json. It fails, and leaves any existing map alone, when no such run exists.
+  <git common dir>/motif-test-map/coverage-map-<sha>.json, shared by every worktree of the clone (-OutputPath names another file). It fails, and leaves any existing map alone, when no such run exists.
   Needs the gh CLI signed in with read access to the repository.
 
   .PARAMETER RunsJson
@@ -16,7 +16,7 @@
 [CmdletBinding()]
 param(
     [string] $RepositoryRoot = (Split-Path -Parent $PSScriptRoot),
-    [string] $Workflow = 'slow.yml',
+    [string] $Workflow = 'test-map.yml',
     [int] $MaxMapAge = 200,
     [int] $RunLimit = 60,
     [string] $RunsJson,
@@ -25,7 +25,8 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-if (-not $OutputPath) { $OutputPath = Join-Path $RepositoryRoot 'bin/.cache/test-map/coverage-map.json' }
+Import-Module (Join-Path $PSScriptRoot 'MotifChangedTests.psm1') -Force
+$sharedDirectory = if (-not $OutputPath) { Get-MotifTestMapDirectory -RepoRoot $RepositoryRoot }
 
 function Get-MapRuns {
     if ($RunsJson) { return @(Get-Content -LiteralPath $RunsJson -Raw | ConvertFrom-Json) }
@@ -57,9 +58,13 @@ try {
         $downloaded = Join-Path $directory 'coverage-map.json'
         # A run with no such artifact (the map job failed, or it expired) is skipped; the next older run is tried.
         if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $downloaded -PathType Leaf)) { continue }
-        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $OutputPath) | Out-Null
-        Copy-Item -LiteralPath $downloaded -Destination $OutputPath -Force
-        Write-Host "Test map for $($choice.Sha) ($($choice.Behind) commits behind HEAD, run $($choice.Run.databaseId)) written to $OutputPath"
+        $target = if ($OutputPath) { $OutputPath } else { Join-Path $sharedDirectory "coverage-map-$($choice.Sha).json" }
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
+        $temporary = "$target.$([guid]::NewGuid().ToString('N')).tmp"
+        Copy-Item -LiteralPath $downloaded -Destination $temporary -Force
+        Move-Item -LiteralPath $temporary -Destination $target -Force
+        if ($sharedDirectory) { Remove-MotifOldTestMaps -Directory $sharedDirectory }
+        Write-Host "Test map for $($choice.Sha) ($($choice.Behind) commits behind HEAD, run $($choice.Run.databaseId)) written to $target"
         return
     }
 }

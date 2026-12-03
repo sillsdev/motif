@@ -29,7 +29,7 @@ For an authorized code fix:
    to demonstrate green. If reproduction is blocked, report why and agree an alternative validation
    before claiming a fix. Add relevant negative,
    boundary, isolation, or related-path tests when the risk warrants them.
-3. Verify with `./build.ps1` and `./test.ps1` as applicable. These scripts are the repository commands;
+3. Verify with `./build.ps1` and `./test.ps1` as applicable (bare `test.ps1` runs the tests the diff can affect; `-All` when docs/testing-changed-files.md says so). These scripts are the repository commands;
    `test.ps1 -Project <name>[,<name>] -Filter <vstest filter>` runs a slice, and prints `matched N of M`.
 4. Obtain an independent review when risk, ambiguity, or cross-boundary impact justifies it. Check LibLCM
    lifecycle/authority, atomic Proposal behavior, exact identity and normalization, Dry Run versus

@@ -98,8 +98,8 @@ automatic authority over a normative contract or its tests.
 
 For documentation-only changes, inspect links and names and check Markdown structure and whitespace.
 Repository policy requires `./build.ps1` every time; it runs the comment and token gates before compiling.
-The normal build and test commands are `./build.ps1` and `./test.ps1`. The test
-wrapper defaults to Unit and Integration; `-System` selects System tests and `-All` selects every level.
+The normal build and test commands are `./build.ps1` and `./test.ps1`. A bare `./test.ps1` runs only the tests the diff can
+affect ([testing-changed-files.md](testing-changed-files.md)); `-All` runs every project at every level and `-System` selects System tests.
 Use `-Project <name-or-path>` to select a test project and `-Filter <expression>` with `-Project` to
 narrow its tests. Do not claim a full .NET run for Markdown-only work.
 

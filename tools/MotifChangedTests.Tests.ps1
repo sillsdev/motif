@@ -96,6 +96,14 @@ $mapPath = Join-Path $outside 'map.json'
         Remove-Item (Join-Path $root $path)
     }
 
+    # Store schema and upgrade code are .cs files but run everything.
+    foreach ($path in @('src/SIL.Motif.Host/Store/MotifSchema.cs', 'src/SIL.Motif.Host/Store/StoreUpgradeSteps.cs', 'src/SIL.Motif.RecordStore/RecordSqlite.cs')) {
+        Write-RepoFile $path 'class X {}'
+        $full = Select-Now
+        Assert-True ($full.Full -and ($full.FullReasons -join ' ') -match [regex]::Escape($path)) "$path must fall back"
+        Remove-Item (Join-Path $root $path)
+    }
+
     # Non-code inputs: a named file selects its readers, documentation is ignored, a stranger runs everything.
     Add-Content -LiteralPath (Join-Path $root 'samples/data.json') -Value ' '
     Assert-Classes (Select-Now) @('T.ReadsData', 'T.Smoke') 'a data file a test names'
@@ -155,6 +163,20 @@ $mapPath = Join-Path $outside 'map.json'
     $drift = Select-MotifChangedTests -RepoRoot $root -MapPath $mapPath -Base $baseNow -SmokePath $smoke
     Assert-Classes $drift @('T.OneTests', 'T.TwoTests', 'T.Smoke') 'a drifted file'
     Invoke-Git checkout -q -- .
+
+    # The shared map folder: only the newest ancestor map within the limit is found.
+    $shared = Join-Path $outside 'shared'
+    New-Item -ItemType Directory -Path $shared | Out-Null
+    Assert-True ($null -eq (Find-MotifTestMap -RepoRoot $root -Directory $shared)) 'an empty folder has no map'
+    Set-Content -LiteralPath (Join-Path $shared "coverage-map-$('0' * 40).json") -Value '{}'
+    Set-Content -LiteralPath (Join-Path $shared 'coverage-map.json') -Value '{}'
+    Assert-True ($null -eq (Find-MotifTestMap -RepoRoot $root -Directory $shared)) 'a stranger and an unkeyed file are skipped'
+    Set-Content -LiteralPath (Join-Path $shared "coverage-map-$commit.json") -Value '{}'
+    Assert-True ((Find-MotifTestMap -RepoRoot $root -Directory $shared) -like "*coverage-map-$commit.json") 'the ancestor map is found'
+    Assert-True ($null -eq (Find-MotifTestMap -RepoRoot $root -Directory $shared -MaxMapAge -1)) 'a map over the age limit is not found'
+    Assert-True ((Get-MotifTestMapDirectory -RepoRoot $root) -like '*motif-test-map') 'the shared folder sits in the git directory'
+    Remove-MotifOldTestMaps -Directory $shared -Keep 1
+    Assert-True (@(Get-ChildItem $shared -Filter 'coverage-map-*.json').Count -eq 1) 'old maps are pruned'
 
     Write-Host 'Changed-files selection checks passed.' -ForegroundColor Green
 }

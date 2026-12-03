@@ -35,7 +35,7 @@ the targeted one, so it doesn't hold macOS runners. The merge queue runs Linux o
 
 ## Local verification
 
-- Verify with `./test.ps1 -Configuration Release`, matching CI.
+- Verify with `./test.ps1 -All -Configuration Release`, matching CI.
 - Other work on the same machine (other sessions' test runs, builds) can slow a run several times over and
   turn waits into timeouts. When every project runs far slower than usual, the machine was loaded; rerun it
   or let CI decide.
