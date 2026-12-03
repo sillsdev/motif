@@ -49,13 +49,19 @@ public sealed class RealCompileDiagnosticTests(PristineProjectFixture pristine, 
         var refusal = await RunRefusal(path);
         using var wire = ReadWire(refusal);
         var row = Assert.Single(wire.RootElement.GetProperty("issues").EnumerateArray(), issue =>
-            issue.GetProperty("code").GetString() == "grammar.environment.unresolved" &&
-            issue.GetProperty("object_guid").GetString() == pristine.Seed.FirstLexemeFormId.ToString());
+            issue.GetProperty("code").GetString() == "fwdata.dangling-reference" &&
+            issue.GetProperty("object_guid").GetString() == environmentId.ToString());
         Assert.True(row.GetProperty("fatal").GetBoolean());
-        Assert.Equal("MoForm", row.GetProperty("object_kind").GetString());
+        Assert.Equal("PhEnvironment", row.GetProperty("object_kind").GetString());
         var issue = Assert.Single(refusal.ParserDiagnostic!.Issues, issue =>
-            issue.Code == "grammar.environment.unresolved" && issue.ObjectGuid == pristine.Seed.FirstLexemeFormId.ToString());
+            issue.Code == "fwdata.dangling-reference" && issue.ObjectGuid == environmentId.ToString());
         AssertWireIssue(row, issue);
+        var attachment = Assert.Single(wire.RootElement.GetProperty("issues").EnumerateArray(), issue =>
+            issue.GetProperty("code").GetString() == "grammar.environment.invalid" &&
+            issue.GetProperty("object_guid").GetString() == pristine.Seed.FirstLexemeFormId.ToString());
+        Assert.False(attachment.GetProperty("fatal").GetBoolean());
+        Assert.Equal("MoForm", attachment.GetProperty("object_kind").GetString());
+        Assert.DoesNotContain(refusal.ParserDiagnostic.Issues, issue => issue.Code == "grammar.environment.invalid");
         var fatalRows = wire.RootElement.GetProperty("issues").EnumerateArray()
             .Where(issue => issue.GetProperty("fatal").GetBoolean()).ToArray();
         Assert.Equal(fatalRows.Length, refusal.ParserDiagnostic.Issues.Count);
