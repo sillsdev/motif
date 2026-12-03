@@ -1,25 +1,42 @@
-# Changed-files test selection
+# Which tests `./test.ps1` runs
 
-`./test.ps1 -Changed` runs only the test classes a diff can affect. `./test.ps1 -All` stays the full gate and is what
-CI and release validation run. A map built from a measured run decides which classes a change can affect; no static
-analysis is involved, because every test project references nearly all of `src/` and any reference graph selects
-everything.
+A bare `./test.ps1` builds, then runs only the test classes the diff can affect. `./test.ps1 -All` is the full gate: CI, the
+merge queue and release validation pass it (or shard flags) explicitly, so CI coverage is unchanged. A map built from a
+measured run decides which classes a change can affect; no static analysis is involved, because every test project references
+nearly all of `src/` and any reference graph selects everything. `-Changed` is the same behaviour spelled out.
 
 ## Use
 
 ```
-./tools/Get-TestMap.ps1               # download the newest daily map built for an ancestor of HEAD (needs gh)
-./test.ps1 -BuildMap                  # or build one yourself: one instrumented full run, writes the map
-./test.ps1 -Changed                   # diff against the merge-base with origin/main, run the selected classes
-./test.ps1 -Changed -Explain          # print the selection and the reasons; build and run nothing
-./test.ps1 -Changed -Base <ref>       # diff against another base
+./test.ps1                            # affected tests only (diff against the merge-base with origin/main, plus uncommitted work)
+./test.ps1 -Explain                   # print the selection and the reasons; build and run nothing
+./test.ps1 -Base <ref>                # diff against another base
+./test.ps1 -All                       # everything: the merge gate
+./tools/Get-TestMap.ps1               # fetch the newest map by hand (test.ps1 does it for you when none is usable; needs gh)
+./test.ps1 -BuildMap                  # or build one yourself: one instrumented full run
 ```
 
-The map is `bin/.cache/test-map/coverage-map.json` (`-MapPath` names another), keyed by the commit it was built at.
-It is a cache, not a committed file: it is about 1 MB and changes on every build. The `test-map` job in `slow.yml`
-builds it daily on main and uploads it as the artifact `test-map-<sha>` (14 days); `tools/Get-TestMap.ps1` downloads the
-newest one whose commit is an ancestor of HEAD, within `-MaxMapAge` commits, and `-Changed` prints the sha it used. Share
-a map between worktrees or machines by copying that file and passing `-MapPath`.
+Under a worker wrapper: `mrun <worktree> test -- pwsh ./test.ps1`, then `MRUN_STRICT=1 pwsh ./build.ps1` for the final strict build.
+
+## When you must pass `-All`
+
+The selection trusts the map, so run `-All` (or the whole affected project) when a change reaches tests through something the
+map cannot see: a store or schema upgrade, a shared test helper (`tests/SIL.Motif.Tests.Support`, `tests/Shared`), the test
+framework or runner (`test.ps1`, `tools/`, xUnit or coverlet settings), build files, or CI files. Most of these already select
+the full suite by themselves (below); the rule stands for the rest. A merge-queue run does the full suite once more.
+
+## The map
+
+`test.ps1` never silently runs less than it should. It reads the newest map for an ancestor of HEAD, no more than
+`-MaxMapAge` commits (default 200) behind, from `motif-test-map/` inside the clone's common git directory
+(`git rev-parse --git-common-dir`), so every worktree of the clone shares it with no setup. Files are named
+`coverage-map-<sha>.json`; the newest eight are kept, and `-MapPath` names one file instead. With no usable map it runs
+`tools/Get-TestMap.ps1` once (needs `gh`, signed in). If there is still none it prints the commands to get one, or `-All`, and
+exits 1.
+
+The `test-map.yml` workflow builds the map from main every day (and on `workflow_dispatch`) and uploads it as the artifact
+`test-map-<sha>` (14 days; after the workflow first lands, run it once by hand: `gh workflow run test-map.yml`); `Get-TestMap.ps1` downloads the newest whose commit is an ancestor of HEAD. `-BuildMap` builds one
+locally into the same folder and takes about as long as the full gate plus instrumentation. `-Changed` prints the sha it used.
 
 ## What -Changed runs
 
@@ -37,11 +54,12 @@ a build file or `test.ps1` selects the full suite anyway.
 
 ## When it runs everything
 
-No map, a map whose commit is not an ancestor of HEAD, or one more than `-MaxMapAge` commits old (default 200) is not a
-full-suite fallback: `-Changed` prints the reason and exits 1, so a quick check never turns into a 25-minute run
-unannounced. Run `tools/Get-TestMap.ps1`. Anything else the map cannot vouch for selects the full suite, and the reason
+No map, a map whose commit is not an ancestor of HEAD, or one more than `-MaxMapAge` commits old is not a full-suite
+fallback: the run prints the reason and exits 1, so a quick check never turns into a 25-minute run unannounced (see The map).
+Anything else the map cannot vouch for selects the full suite, and the reason
 is printed:
 
+- store schema and upgrade code (`src/SIL.Motif.Host/Store/{MachineSchema,MotifSchema,MotifStoreUpgrade,MotifStoreVersion,StoreUpgrade}*`, `RecordSqlite*.cs`);
 - `build.ps1`, `test.ps1`, `Motif.sln`, `Directory.Build.*`, `*.csproj`, `*.props`, `*.targets`, `.config/`,
   `.github/workflows/`, and any script, JSON or other non-C# file under `tools/`;
 - a new or drifted file in `tests/SIL.Motif.Tests.Support` or `tests/Shared`, which every test project compiles;

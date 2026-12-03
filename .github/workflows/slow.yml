@@ -1,8 +1,7 @@
 name: Slow scale run
 
 # The tests that only run with MOTIF_SLOW_SCALE=1 run here and nowhere else: ci.yml's -All gate skips them.
-# docs/testing-slow-run.md lists them and what only this run proves. The test-map job builds the coverage map that
-# ./test.ps1 -Changed reads and uploads it as test-map-<sha>; tools/Get-TestMap.ps1 downloads it.
+# docs/testing-slow-run.md lists them and what only this run proves.
 on:
   schedule:
     - cron: '47 4 * * *'
@@ -92,76 +91,4 @@ jobs:
           name: slow-scale-results
           path: bin/slow-results/
           if-no-files-found: ignore
-          retention-days: 14
-
-  # One instrumented full run (about the full gate plus instrumentation). Its own job so the slow-scale limit above does not
-  # bound it. A map from a suite with failures is still uploaded: the classes that failed carry partial coverage, which
-  # -Changed treats as always selected. tools/Get-TestMap.ps1 reads completed runs, so a failing slow-scale job costs nothing.
-  test-map:
-    runs-on: ubuntu-22.04
-    timeout-minutes: 180
-    env:
-      MSBUILDDISABLENODEREUSE: '1'
-      UseSharedCompilation: 'false'
-      AVALONIA_TELEMETRY_OPTOUT: '1'
-      ICU_RID: linux-x64
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-
-      - name: Cache NuGet packages
-        uses: actions/cache@v4
-        with:
-          path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-slow-${{ hashFiles('**/*.csproj', '**/Directory.Build.props', 'SilVersions.props', 'nuget.config') }}
-          restore-keys: |
-            nuget-${{ runner.os }}-slow-
-
-      - name: Provision approved synthetic sample inputs
-        shell: pwsh
-        run: |
-          $path = ./evals/Get-SyntheticSamples.ps1 -Download
-          "MOTIF_SYNTHETIC_SAMPLES=$path" >> $env:GITHUB_ENV
-
-      - name: Fetch SIL ICU runtime (Ubuntu)
-        shell: bash
-        run: |
-          root=$(bash tools/stage-sil-icu.sh "$RUNNER_TEMP/sil-icu/linux-x64" | tail -1)
-          printf 'MOTIF_SIL_ICU_STAGE=%s\n' "$root" >> "$GITHUB_ENV"
-
-      - name: Fetch pinned test grammars
-        shell: pwsh
-        run: |
-          $path = ./evals/Get-TestGrammars.ps1
-          "MOTIF_TEST_GRAMMARS=$path" >> $env:GITHUB_ENV
-
-      - name: Fetch pinned conformance fixture
-        shell: pwsh
-        run: |
-          $path = ./evals/Get-ConformanceFixture.ps1
-          "MOTIF_TEST_CONFORMANCE=$path" >> $env:GITHUB_ENV
-
-      - name: Stage pinned PanGloss release
-        shell: pwsh
-        run: |
-          Import-Module ./tools/PanGlossRelease.psm1
-          $artifact = Get-PinnedPanGlossArtifact -RepositoryRoot (Get-Location).Path `
-            -CacheDirectory (Join-Path $env:RUNNER_TEMP "motif-pangloss/$env:ICU_RID")
-          "MOTIF_PANGLOSS_EXE=$($artifact.Path)" >> $env:GITHUB_ENV
-
-      - name: Build the coverage map (full suite under coverlet)
-        shell: pwsh
-        run: ./test.ps1 -Configuration Release -BuildMap
-
-      - name: Upload the coverage map, keyed by the commit it measured
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: test-map-${{ github.sha }}
-          path: bin/.cache/test-map/coverage-map.json
-          if-no-files-found: error
           retention-days: 14

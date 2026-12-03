@@ -21,6 +21,11 @@ $script:FullRunPatterns = @(
     '^\.github/workflows/'
     '^tools/.*\.(ps1|psm1|psd1|json|py|sh|txt|toml|xml)$'
 )
+# Store schema and upgrade code: a change can break stores no single class exercises, so everything runs.
+$script:FullRunSourcePatterns = @(
+    '^src/SIL\.Motif\.Host/Store/(MachineSchema|MotifSchema|MotifStoreUpgrade|MotifStoreVersion|StoreUpgrade)[^/]*$'
+    '^src/SIL\.Motif\.RecordStore/RecordSqlite[^/]*\.cs$'
+)
 # Changes no test reads, unless a test names the file in a string literal.
 $script:InertPatterns = @('^docs/', '^site/', '^plugin/', '^licenses/', '\.md$', '^LICENSE$', '^\.github/', '^\.gitignore$', '^\.gitattributes$')
 
@@ -128,8 +133,46 @@ function Merge-MotifCoverageMap {
         version = 1; commit = $Commit; builtUtc = [datetime]::UtcNow.ToString('o'); files = $fileList; classes = $classes
     }
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $OutputPath) | Out-Null
-    $map | ConvertTo-Json -Depth 5 -Compress | Set-Content -LiteralPath $OutputPath -Encoding utf8
+    # Written beside the target and renamed over it, so a reader never sees half a map.
+    $temporary = "$OutputPath.$([guid]::NewGuid().ToString('N')).tmp"
+    $map | ConvertTo-Json -Depth 5 -Compress | Set-Content -LiteralPath $temporary -Encoding utf8
+    Move-Item -LiteralPath $temporary -Destination $OutputPath -Force
     return [pscustomobject]@{ Classes = $classes.Count; Files = $fileList.Count; Path = $OutputPath }
+}
+
+# Every worktree of a clone shares one map folder, inside the common git directory, so no worktree needs setup.
+function Get-MotifTestMapDirectory {
+    param([Parameter(Mandatory)][string] $RepoRoot)
+    $common = (& git -C $RepoRoot rev-parse --path-format=absolute --git-common-dir 2>$null)
+    if ($LASTEXITCODE -ne 0 -or -not $common) { throw "$RepoRoot is not a git working tree." }
+    return Join-Path ([string] $common).Trim() 'motif-test-map'
+}
+
+# The newest map in the folder (coverage-map-<sha>.json) whose commit is an ancestor of HEAD and within MaxMapAge commits; $null when none.
+function Find-MotifTestMap {
+    param([Parameter(Mandatory)][string] $RepoRoot, [Parameter(Mandatory)][string] $Directory, [int] $MaxMapAge = 200, [string] $Head = 'HEAD')
+    if (-not (Test-Path -LiteralPath $Directory -PathType Container)) { return $null }
+    $best = $null
+    $bestAge = [int]::MaxValue
+    foreach ($file in Get-ChildItem -LiteralPath $Directory -File -Filter 'coverage-map-*.json') {
+        if ($file.Name -notmatch '^coverage-map-([0-9a-f]{40})\.json$') { continue }
+        $sha = $Matches[1]
+        & git -C $RepoRoot cat-file -e "$sha^{commit}" 2>$null
+        if ($LASTEXITCODE -ne 0) { continue }
+        & git -C $RepoRoot merge-base --is-ancestor $sha $Head 2>$null
+        if ($LASTEXITCODE -ne 0) { continue }
+        $age = [int] (@(Invoke-MotifGit $RepoRoot @('rev-list', '--count', "$sha..$Head"))[0])
+        if ($age -le $MaxMapAge -and $age -lt $bestAge) { $best = $file.FullName; $bestAge = $age }
+    }
+    return $best
+}
+
+# Keeps the newest few maps; each is about 1 MB.
+function Remove-MotifOldTestMaps {
+    param([Parameter(Mandatory)][string] $Directory, [int] $Keep = 8)
+    if (-not (Test-Path -LiteralPath $Directory -PathType Container)) { return }
+    Get-ChildItem -LiteralPath $Directory -File -Filter 'coverage-map-*.json' | Sort-Object LastWriteTimeUtc -Descending |
+        Select-Object -Skip $Keep | Remove-Item -Force -ErrorAction SilentlyContinue
 }
 
 function Read-MotifCoverageMap {
@@ -282,6 +325,7 @@ function Select-MotifChangedTests {
 
     foreach ($change in $changes) {
         $path = $change.Path
+        if ($script:FullRunSourcePatterns | Where-Object { $path -match $_ }) { Add-Full "$path is store schema or upgrade code"; continue }
         if ($script:FullRunPatterns | Where-Object { $path -match $_ }) {
             if ($path -notmatch '\.cs$') { Add-Full "$path changes how every test builds or runs"; continue }
         }
@@ -558,4 +602,4 @@ function Write-MotifChangedSelection {
         $Selection.Classes.Count, $Plan.Seconds, $Plan.EstimatedSeconds, $Plan.Projects.Count)
 }
 
-Export-ModuleMember -Function Assert-MotifSymlinkSupport, Merge-MotifCoverageMap, Select-MotifChangedTests, Read-MotifCoverageMap, New-MotifMapRunSettings, Get-MotifChangedPlan, Write-MotifChangedSelection, New-MotifMapRunDirectory
+Export-ModuleMember -Function Get-MotifTestMapDirectory, Find-MotifTestMap, Remove-MotifOldTestMaps, Assert-MotifSymlinkSupport, Merge-MotifCoverageMap, Select-MotifChangedTests, Read-MotifCoverageMap, New-MotifMapRunSettings, Get-MotifChangedPlan, Write-MotifChangedSelection, New-MotifMapRunDirectory

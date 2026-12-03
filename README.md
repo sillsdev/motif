@@ -72,7 +72,7 @@ Install the .NET 10 SDK and use the repository gates:
 
 ```powershell
 ./build.ps1
-./test.ps1       # Unit and Integration; -All is the merge gate
+./test.ps1       # the tests your diff can affect; -All is the merge gate
 ```
 
 [AGENTS.md](AGENTS.md) covers build prerequisites, testing and contribution rules; [CONTEXT.md](CONTEXT.md) is the binding glossary. Find contracts and references in the [documentation map](docs/README.md), development practice in [development workflow](docs/development-workflow.md), settings in [configuration](docs/configuration.md), and decisions in the [ADR index](docs/adr/README.md). English Help in [Content/en](src/SIL.Motif.Help/Content/en/) is the translation source; translations arrive through Crowdin. The [site](site/) builds from that Help.

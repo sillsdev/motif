@@ -161,7 +161,7 @@ Take these steps in order; each ends where its bold criterion says.
 4. **Fix the cause.** Change the product or the harness where the rule above was broken, and pin it with
    a test that fails without the fix. Loosening a timeout or skipping a test is not a fix. Done when **the
    new test is red without the fix and green with it**.
-5. **Verify like CI.** Run `./test.ps1 -Configuration Release` (CI builds Release; Debug can hide
+5. **Verify like CI.** Run `./test.ps1 -All -Configuration Release` (CI builds Release; Debug can hide
    failures) on a machine that isn't otherwise loaded, then push and watch all four CI jobs. Done when
    **every job is green, or its only failures are already-classified intermittents with their own fix in
    flight**.

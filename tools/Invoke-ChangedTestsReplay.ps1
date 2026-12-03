@@ -19,7 +19,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
 Import-Module (Join-Path $PSScriptRoot 'MotifChangedTests.psm1') -Force
-if (-not $MapPath) { $MapPath = Join-Path $repoRoot 'bin/.cache/test-map/coverage-map.json' }
+if (-not $MapPath) { $MapPath = Find-MotifTestMap -RepoRoot $repoRoot -Directory (Get-MotifTestMapDirectory -RepoRoot $repoRoot) -MaxMapAge ([int]::MaxValue) }
 $weights = Join-Path $repoRoot 'tests/test-shard-weights.json'
 $smoke = Join-Path $repoRoot 'tests/test-smoke-classes.txt'
 

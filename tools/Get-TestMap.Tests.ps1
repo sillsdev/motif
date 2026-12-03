@@ -64,6 +64,10 @@ mkdir -p "$7" && echo "{}" > "$7/coverage-map.json"
     $old = Write-Runs @(@{ databaseId = 1; headSha = $c1; createdAt = '2026-12-01T04:47:00Z' })
     & pwsh -NoProfile -File $script -RepositoryRoot $root -RunsJson $old -MaxMapAge 1 -OutputPath $out 2>&1 | Out-Null
     Assert-True ($LASTEXITCODE -ne 0 -and -not (Test-Path $out)) 'a map over the age limit must fail'
+    # With no -OutputPath the map lands, keyed by its commit, in the folder every worktree of the clone shares.
+    $env:FAKE_GH_FAIL_SHA = ''
+    $shared = & pwsh -NoProfile -File $script -RepositoryRoot $root -RunsJson $failRun 2>&1
+    Assert-True ($LASTEXITCODE -eq 0 -and (Test-Path (Join-Path $root ".git/motif-test-map/coverage-map-$c1.json"))) "the default output is the shared folder: $shared"
     Write-Host 'Get-TestMap: all checks passed.'
 }
 finally { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue }

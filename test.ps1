@@ -86,7 +86,9 @@
   and the process is named.
 
   .PARAMETER Changed
-  Run only the test classes the current diff can affect, for a landing that should take a minute or two. The diff is
+  The default when no other scope switch (-All, -System, -Project, -Filter, -BuildMap, -Coverage, -Quarantined, -RunShard,
+  -PlanShards) is given. With no usable map it fetches one with tools/Get-TestMap.ps1, then refuses with how to get one or to
+  pass -All; it never runs a partial set it cannot vouch for. Run only the test classes the current diff can affect, for a landing that should take a minute or two. The diff is
   `git diff <Base>` plus untracked files. A class is selected when the coverage map says it executes a changed
   source file, when it is declared in a changed or added test file, or when it is in the smoke set
   (tests/test-smoke-classes.txt); every selected class runs at every level, as under -All. Each selected class is
@@ -106,9 +108,9 @@
   Build the coverage map -Changed reads: one full-suite run under coverlet (restored on demand; no project references
   it) in which every test process runs one class at a time in a private copy of its test folder, and
   SIL.Motif.Tests.Support records which source files each class executed. It takes about as long as the full gate
-  plus instrumentation, so the daily slow.yml run builds it and uploads it as the test-map-<sha> artifact;
+  plus instrumentation, so the daily test-map.yml run builds it and uploads it as the test-map-<sha> artifact;
   tools/Get-TestMap.ps1 downloads the newest one for an ancestor of HEAD. The map goes to
-  bin/.cache/test-map/coverage-map.json, keyed by HEAD, or to -MapPath.
+  <git common dir>/motif-test-map/coverage-map-<HEAD sha>.json, shared by every worktree, or to -MapPath.
 
   .PARAMETER MapPath
   The coverage map file -Changed reads and -BuildMap writes.
@@ -242,6 +244,10 @@ if ($Changed -and ($All -or $System -or $Project -or $Filter -or $BuildMap)) {
 if ($BuildMap -and ($System -or $Project -or $Filter -or $Coverage)) {
     throw '-BuildMap runs the whole suite; do not combine it with -System, -Project, -Filter or -Coverage.'
 }
+# A bare run tests what the diff can affect; every other scope switch names its own.
+if (-not ($Changed -or $All -or $System -or $Project -or $Filter -or $BuildMap -or $Coverage -or $Quarantined -or $RunShard -or $PlanShards)) {
+    $Changed = [switch]::Present
+}
 if ($Explain -and -not $Changed) { throw '-Explain belongs to -Changed.' }
 if ($RunShard -and $PlanShards) { throw 'Choose either -RunShard or -PlanShards.' }
 if (($RunShard -or $PlanShards) -and ($Changed -or $BuildMap -or $Coverage)) {
@@ -306,18 +312,39 @@ if ($Filter -and -not $Project) { throw '-Filter requires -Project.' }
 # -Changed picks classes from the diff and the coverage map; unknown means everything.
 $changedSelection = $null
 $changedPlan = $null
-$defaultMapPath = Join-Path $repoRoot 'bin/.cache/test-map/coverage-map.json'
-if ($Changed) {
+$defaultMapDirectory = $null
+if ($Changed -or $BuildMap) {
     Import-Module (Join-Path $repoRoot 'tools/MotifChangedTests.psm1') -Force
+    $defaultMapDirectory = Get-MotifTestMapDirectory -RepoRoot $repoRoot
+}
+if ($Changed) {
+    $mapToRead = $MapPath
+    if (-not $mapToRead) {
+        $mapToRead = Find-MotifTestMap -RepoRoot $repoRoot -Directory $defaultMapDirectory -MaxMapAge $MaxMapAge
+        if (-not $mapToRead) {
+            # Nothing usable is shared yet: fetch the newest CI-built map for an ancestor of HEAD.
+            Write-Host '  no usable coverage map in the shared folder; fetching one with tools/Get-TestMap.ps1' -ForegroundColor Cyan
+            Push-Location $repoRoot
+            try { & pwsh -NoProfile -File (Join-Path $repoRoot 'tools/Get-TestMap.ps1') -RepositoryRoot $repoRoot -MaxMapAge $MaxMapAge }
+            finally { Pop-Location }
+            $mapToRead = Find-MotifTestMap -RepoRoot $repoRoot -Directory $defaultMapDirectory -MaxMapAge $MaxMapAge
+        }
+        if (-not $mapToRead) {
+            Write-Host "  No coverage map for an ancestor of HEAD within $MaxMapAge commits, so the affected tests cannot be chosen, and test.ps1 will not run a partial set it cannot vouch for." -ForegroundColor Red
+            Write-Host '  Get one: ./tools/Get-TestMap.ps1 (needs gh; run git fetch origin first), or ./test.ps1 -BuildMap (one instrumented full run).' -ForegroundColor Red
+            Write-Host '  Or run the whole suite: ./test.ps1 -All' -ForegroundColor Red
+            exit 1
+        }
+    }
     $changedSelection = Select-MotifChangedTests -RepoRoot $repoRoot -Base $Base -MaxMapAge $MaxMapAge `
-        -MapPath $(if ($MapPath) { $MapPath } else { $defaultMapPath }) `
+        -MapPath $mapToRead `
         -SmokePath (Join-Path $repoRoot 'tests/test-smoke-classes.txt')
     $changedPlan = Get-MotifChangedPlan -Selection $changedSelection `
         -WeightsPath (Join-Path $repoRoot 'tests/test-shard-weights.json')
     Write-MotifChangedSelection -Selection $changedSelection -Plan $changedPlan
     # Without a usable map -Changed would run everything; stop instead.
     if ($changedSelection.MapProblem) {
-        Write-Host "  coverage map unusable: $($changedSelection.MapProblem). Run ./tools/Get-TestMap.ps1 (newest daily map for an ancestor of HEAD), or ./test.ps1 -BuildMap." -ForegroundColor Red
+        Write-Host "  coverage map unusable: $($changedSelection.MapProblem). Run ./tools/Get-TestMap.ps1 (newest daily map for an ancestor of HEAD), ./test.ps1 -BuildMap, or ./test.ps1 -All." -ForegroundColor Red
         exit 1
     }
     Write-Host "  coverage map used: $($changedSelection.MapCommit) ($($changedSelection.MapAge) commits behind HEAD)" -ForegroundColor Cyan
@@ -927,8 +954,8 @@ if ($Coverage) {
         (Join-Path $resultsRoot 'coverage/coverage-summary.md')) }
 }
 if ($BuildMap) {
-    $mapTarget = if ($MapPath) { $MapPath } else { $defaultMapPath }
     $mapCommit = (& git -C $repoRoot rev-parse HEAD).Trim()
+    $mapTarget = if ($MapPath) { $MapPath } else { Join-Path $defaultMapDirectory "coverage-map-$mapCommit.json" }
     if (& git -C $repoRoot status --porcelain --untracked-files=no) {
         Write-Host '  the worktree has uncommitted changes; the map is keyed by HEAD but measures the working tree' -ForegroundColor Yellow
     }
@@ -937,6 +964,7 @@ if ($BuildMap) {
         -Commit $mapCommit -ResultsDirectory $resultsRoot
     Write-Host ('  coverage map: {0} classes over {1} source files, commit {2}, written to {3}' -f
         $mapResult.Classes, $mapResult.Files, $mapCommit.Substring(0, 9), $mapResult.Path)
+    if (-not $MapPath) { Remove-MotifOldTestMaps -Directory $defaultMapDirectory }
     if ($failed) { Write-Host '  the suite had failures, so the classes that failed have partial coverage' -ForegroundColor Yellow }
 }
 Write-PhaseDuration 'whole gate'
@@ -949,7 +977,7 @@ if ($failed) {
 
 Write-Host ''
 if ($changedClasses -and $changedPlan.ClassCount -eq 0) { Write-Host 'No tests ran: the changes touch only files no test executes (-Changed); the full suite is -All.' -ForegroundColor Yellow }
-elseif ($changedClasses) { Write-Host "Tests OK: $($changedPlan.ClassCount) selected classes (-Changed); the full suite is -All." -ForegroundColor Green }
+elseif ($changedClasses) { Write-Host "Tests OK: $($changedPlan.ClassCount) selected classes (affected tests, the default); the full suite is -All." -ForegroundColor Green }
 elseif ($BuildMap) { Write-Host 'Coverage map built from a full-suite run.' -ForegroundColor Green }
 elseif ($Project -and $All) { Write-Host "Tests OK: $($Project -join ', '), all levels; not the whole suite (no tooling regressions)." -ForegroundColor Green }
 elseif ($All) { Write-Host 'Tests OK: full suite.' -ForegroundColor Green }

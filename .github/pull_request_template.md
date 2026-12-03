@@ -10,7 +10,7 @@ A developer PR is not a Motif Proposal. State exclusions and follow-up work. -->
 ## Verification
 
 <!-- Exact commands and results; distinguish skipped, blocked, and passing checks.
-Use ./build.ps1 and ./test.ps1 for code. For docs-only work, report proportional checks.
+Use ./build.ps1 and ./test.ps1 (the tests the diff can affect) for code. For docs-only work, report proportional checks.
 For behavior changes, include failing-before/passing-after and negative/boundary evidence. -->
 
 <details>

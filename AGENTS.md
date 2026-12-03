@@ -4,8 +4,8 @@
 
 ```
 ./build.ps1     # comment hygiene, then compile
-./test.ps1      # the above, then Unit and Integration tests for the developer loop
-./test.ps1 -All # the above, then every level; this is the merge gate
+./test.ps1      # the above, then only the tests the diff can affect (all levels)
+./test.ps1 -All # the above, then every test project at every level; this is the merge gate
 ```
 
 **Use them every time.** `./build.ps1` runs the comment gate before it compiles, so a violation fails
@@ -13,21 +13,16 @@ in seconds rather than surviving until someone remembers to look. A bare `dotnet
 gate entirely, which is how the rules below decay into suggestions. `./test.ps1` runs the build gate
 first, so one green run means clean comments, a clean compile, and a passing suite.
 
-The default `./test.ps1` run is not a merge gate: it selects Unit and Integration tests for the quick
-developer loop. Pass `-All` to run every level. CI and release validation use `-All`; the workflow runs
-on Windows, Ubuntu 22.04, and macOS.
+The default `./test.ps1` run is not a merge gate: it runs only the tests the diff can affect. Pass `-All` to run everything.
+CI and release validation use `-All`; the workflow runs on Windows, Ubuntu 22.04, and macOS.
 In CI the Ubuntu gate builds once (`linux-build`), then deals the suite's test runs among up to six `linux-test` shards (`test.ps1 -RunShard K/N`; `-PlanShards N` prints the deal), and the required check `build-and-test (ubuntu-22.04, linux-x64)` is the aggregate that fails unless every shard passed and together they ran every test run once. On a pull request the Ubuntu gate runs only the test projects the diff reaches through the project reference graph
 (`tools/Select-AffectedTestProjects.ps1`; it falls back to every project for anything it cannot place), and reruns a failed
 test once (`tools/Invoke-TestsWithRetry.ps1`; a pass on retry is reported as flaky). The merge queue runs the full suite.
 
-**`./test.ps1 -Changed` is the quick landing check; `-All` stays the gate.** It runs only the test classes the
-diff against the merge-base with `origin/main` can affect, chosen from a coverage map that `./test.ps1 -BuildMap`
-measures (one instrumented full run) and prints why each class was selected. The daily `slow.yml` run builds the map
-and uploads it as `test-map-<sha>`; `./tools/Get-TestMap.ps1` downloads the newest one for an ancestor of HEAD into
-`bin/.cache/test-map/` (needs `gh`). `-Changed` prints the map sha it used and stops, rather than run the suite, when
-there is no map or it is over 200 commits behind; it runs the full suite when a build, project or tooling file, new
-shared test code or a data file no source names changed. `-Changed -Explain` shows the selection without building. See
-[docs/testing-changed-files.md](docs/testing-changed-files.md).
+**Bare `./test.ps1` runs only the tests your diff can affect; `-All` stays the gate.** The rules, the shared map and when you
+must pass `-All` (store or schema upgrades, shared test helpers, the test framework or runner, CI and tooling files) are in
+[docs/testing-changed-files.md](docs/testing-changed-files.md). It never runs a partial set it cannot vouch for: with no map it
+fetches one, then stops and says how to get one or to pass `-All`.
 
 **Ten tests and two layout cells run only in the scheduled slow run, and landing does not prove them.**
 `.github/workflows/slow.yml` (daily and by manual dispatch) sets `MOTIF_SLOW_SCALE=1` and runs the six slow-scale App
