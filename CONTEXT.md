@@ -742,6 +742,10 @@ nothing has to be re-derived. The Regression Selection and a Proposal's working 
 Assess of one word agree.
 _Avoid_: query, sample, filter, scope, subset, test set, corpus descriptor
 
+**Affected Set**:
+The words a Proposal could change: every wordform in the project's Texts and Corpora whose analyses could differ between the Baseline and the Proposal's grammar. Motif finds it by screening every wordform twice, with the Baseline grammar and with the Proposal's grammar, each marked with the objects the Proposal changes; a word is affected when either screen says a parse may use a marked object. A Trial measures exactly these words. Extra words are allowed and missed words are not; a change Motif cannot bound gives the whole corpus.
+_Avoid_: Regression Selection, working set, sample, touched words, siblings, coverage
+
 **Regression Selection**:
 The one Selection per project, of its own kind, that every Trial measures whole; a Trial cannot skip it. It changes
 only explicitly, through a Proposal ("add these words", "take these away") or directly, never automatically. It has a
@@ -749,28 +753,33 @@ word limit the project sets (default 5000); a change over the limit is refused u
 the words to set aside. Its words are Active or Dormant. A Trial lists every lost word and suggestions only; nothing
 joins unless a Proposal or a person adds it ([#830](https://github.com/sillsdev/motif/issues/830)).
 _Avoid_: sibling sample, base sample
+Superseded by Affected Set (#1033); removed at the switch.
 
 **Active word**:
 A Regression Selection word every Trial measures.
 _Avoid_: live word, Tier 1
+Superseded by Affected Set (#1033); removed at the switch.
 
 **Dormant word**:
 A Regression Selection word that is set aside: it keeps why it was added, when it was set aside and the grammar
 objects its last analyses used, is measured when a Proposal touches one of those objects, and can be restored to
 Active. Removing a word deletes it for good, with a reason.
 _Avoid_: archived word, removed word, Tier 2
+Superseded by Affected Set (#1033); removed at the switch.
 
 **Working set**:
 The words a Proposal measures in addition to the Regression Selection: the ones it lists or touches, and any words
 a Corpus Screen switched to cannot parse. They belong to the Proposal and leave the Baseline when it closes, unless
 it added them to the Regression Selection.
 _Avoid_: sample, Trial sample
+Superseded by Affected Set (#1033); removed at the switch.
 
 **Loss cover**:
 The smallest set of a Trial's lost words that together carry every grammar object the Proposal lost, chosen by
 taking, at each step, the word that carries the most objects not yet carried (then the more frequent word). A Trial
 lists every lost word, highest value first, and states its loss cover as a suggestion for the Regression Selection.
 _Avoid_: coverage, full coverage (coverage means words that parse)
+Superseded by Affected Set (#1033); removed at the switch.
 
 **Corpus Screen**:
 A check of every wordform in the project's Texts for which may parse. The FST screen answers *may parse*, *cannot

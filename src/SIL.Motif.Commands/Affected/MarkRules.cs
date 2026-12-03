@@ -1,0 +1,344 @@
+using System.Text.Json;
+using SIL.LCModel;
+using SIL.Motif.Contract.Model;
+
+namespace SIL.Motif.Commands.Affected;
+
+/// <summary>How the marks treat the operations of one kind.</summary>
+public enum MarkFamily
+{
+    /// <summary>Follow the objects the operation names to marks.</summary>
+    Follow,
+
+    /// <summary>No parse reads what the operation edits.</summary>
+    Inert,
+
+    /// <summary>The operation changes something no mark can bound.</summary>
+    Unmarkable,
+
+    /// <summary>The operation names words that join the set without a screen.</summary>
+    DirectWords,
+
+    /// <summary>The operation changes the default compounding rules, which have no id.</summary>
+    CompoundDefault,
+
+    /// <summary>The operation reorders phonological rules.</summary>
+    RuleOrder,
+
+    /// <summary>A Source approval, which names its word in its payload.</summary>
+    SourceApproval,
+}
+
+/// <summary>The rule one operation kind is marked by.</summary>
+/// <param name="Family">How the kind is treated.</param>
+/// <param name="Reason">Why the kind is inert or unmarkable; null otherwise.</param>
+public sealed record MarkRule(MarkFamily Family, string? Reason = null);
+
+/// <summary>
+/// One rule per operation kind. An operation kind is <c>group/class/verb</c>; a class names its default rule and the
+/// fields of the class that no parse reads. A kind whose class has no entry has no rule, and is unmarkable.
+/// </summary>
+public static class MarkRules
+{
+    private sealed record ClassRule(MarkFamily Family, string? Reason, IReadOnlySet<string>? InertFields = null);
+
+    private static ClassRule Follow(params string[] inertFields) => new(MarkFamily.Follow, null,
+        InertFields: inertFields.ToHashSet(StringComparer.Ordinal));
+
+    private static ClassRule Inert(string reason) => new(MarkFamily.Inert, reason);
+
+    private static ClassRule Unmarkable(string reason) => new(MarkFamily.Unmarkable, reason);
+
+    private static ClassRule Direct() => new(MarkFamily.DirectWords, null);
+
+    private const string Alphabet = "alphabet: a change to the sound inventory or a writing system changes how every word segments";
+
+    private static readonly IReadOnlyDictionary<string, ClassRule> Classes = new Dictionary<string, ClassRule>(StringComparer.Ordinal)
+    {
+        // Lexicon. HC reads lexeme forms and grammatical info, not citation forms, glosses, notes or examples.
+        ["lexical/lexEntry"] = Follow("bibliography", "citationForm", "comment", "summaryDefinition", "literalMeaning",
+            "restrictions", "dialectLabels", "doNotPublishIn", "doNotShowMainEntryIn"),
+        // A sense reaches HC through its MSA; only glosses, notes and classifications are listed as read by no parse.
+        ["lexical/lexSense"] = Follow("anthroCodes", "anthroNote", "definition", "dialectLabels", "discourseNote", "doNotPublishIn",
+            "domainTypes", "examples", "generalNote", "gloss", "grammarNote", "phonologyNote", "semanticDomains",
+            "semanticsNote", "senseType", "socioLinguisticsNote", "status", "usageTypes"),
+        ["lexical/lexDb"] = Follow(),
+        ["lexical/lexEntryRef"] = Follow(),
+        ["lexical/lexEntryInflType"] = Follow("glossAppend", "glossPrepend"),
+        ["lexical/moAffixProcess"] = Follow(),
+        ["lexical/lexEtymology"] = Inert("an etymology is read by no parse"),
+        ["lexical/lexPronunciation"] = Inert("a pronunciation is read by no parse"),
+        ["lexical/lexExampleSentence"] = Inert("an example sentence is read by no parse"),
+        ["lexical/reversalIndexEntry"] = Inert("a reversal index entry is read by no parse"),
+
+        // Morphology.
+        ["grammar/moForm"] = Follow(),
+        ["grammar/moAffixForm"] = Follow(),
+        ["grammar/moAffixAllomorph"] = Follow(),
+        ["grammar/moStemAllomorph"] = Follow(),
+        ["grammar/moAffixProcess"] = Follow(),
+        ["grammar/moCopyFromInput"] = Follow(),
+        ["grammar/moInsertNC"] = Follow(),
+        ["grammar/moInsertPhones"] = Follow(),
+        ["grammar/moModifyFromInput"] = Follow(),
+        ["grammar/moStemMsa"] = Follow(),
+        ["grammar/moDerivAffMsa"] = Follow(),
+        ["grammar/moInflAffMsa"] = Follow(),
+        ["grammar/moUnclassifiedAffixMsa"] = Follow(),
+        ["grammar/moAdhocProhib"] = Follow(),
+        ["grammar/moAlloAdhocProhib"] = Follow(),
+        ["grammar/moMorphAdhocProhib"] = Follow(),
+        ["grammar/moCompoundRule"] = Follow(),
+        ["grammar/moEndoCompound"] = Follow(),
+        ["grammar/moInflClass"] = Follow("name", "abbreviation"),
+        ["grammar/moInflAffixSlot"] = Follow("name"),
+        ["grammar/moInflAffixTemplate"] = Follow("name"),
+        ["grammar/moStemName"] = Follow("name", "abbreviation"),
+        ["grammar/moMorphData"] = Follow(),
+        ["grammar/partOfSpeech"] = Follow(),
+        ["grammar/moStratum"] = Unmarkable("stratum: a stratum's rules and order bound no referrer"),
+
+        // Phonology, other than the alphabet.
+        ["grammar/phPhonData"] = Follow(),
+        ["grammar/phEnvironment"] = Follow("name"),
+        ["grammar/phNaturalClass"] = Follow("name"),
+        ["grammar/phNCSegments"] = Follow(),
+        ["grammar/phNCFeatures"] = Follow(),
+        ["grammar/phSegmentRule"] = Follow("name"),
+        ["grammar/phRegularRule"] = Follow(),
+        ["grammar/phMetathesisRule"] = Follow(),
+        ["grammar/phSegRuleRHS"] = Follow(),
+        ["grammar/phPhonRuleFeat"] = Follow(),
+        ["grammar/phFeatureConstraint"] = Follow(),
+        ["grammar/phIterationContext"] = Follow(),
+        ["grammar/phSequenceContext"] = Follow(),
+        ["grammar/phSimpleContextNC"] = Follow(),
+        ["grammar/phSimpleContextSeg"] = Follow(),
+        ["grammar/phSimpleContextBdry"] = Follow(),
+        ["grammar/phPhoneme"] = Unmarkable(Alphabet),
+        ["grammar/phPhonemeSet"] = Unmarkable(Alphabet),
+        ["grammar/phCode"] = Unmarkable(Alphabet),
+        ["grammar/phTerminalUnit"] = Unmarkable(Alphabet),
+        ["writingSystems/langProject"] = Unmarkable(Alphabet),
+
+        // Features.
+        ["grammar/fsFeatureSystem"] = Follow(),
+        ["grammar/fsFeatDefn"] = Follow("name"),
+        ["grammar/fsClosedFeature"] = Follow(),
+        ["grammar/fsSymFeatVal"] = Follow("name"),
+        ["grammar/fsFeatStruc"] = Follow(),
+        ["grammar/fsFeatStrucType"] = Follow(),
+        ["grammar/fsClosedValue"] = Follow(),
+        ["grammar/fsFeatureSpecification"] = Follow(),
+
+        // Lists. A list item reaches a parse only as an exception feature.
+        ["lists/cmPossibility"] = Follow("name", "abbreviation", "description", "motifSourceKind", "motifSourceStatus",
+            "motifSourceVersification"),
+        ["lists/cmPossibilityList"] = Follow("abbreviation"),
+
+        // Words and texts name their words directly.
+        ["analysis/decisionEvidence"] = Direct(),
+        ["analysis/langProject"] = Direct(),
+        ["analysis/stTxtPara"] = Direct(),
+        ["analysis/wfiAnalysis"] = Direct(),
+        ["analysis/wfiMorphBundle"] = Direct(),
+        ["analysis/wfiWordform"] = Direct(),
+        ["texts/langProject"] = Direct(),
+        ["system/stText"] = Direct(),
+        ["text/setParagraphs"] = Direct(),
+        ["text/setRichString"] = Direct(),
+        ["texts/segment"] = Inert("a text note is read by no parse"),
+
+        // Sources and everything else a parse does not read.
+        ["customField/addReference"] = Inert("HC reads no custom field"),
+        ["customField/clearAlternative"] = Inert("HC reads no custom field"),
+        ["customField/clearInteger"] = Inert("HC reads no custom field"),
+        ["customField/clearReference"] = Inert("HC reads no custom field"),
+        ["customField/clearString"] = Inert("HC reads no custom field"),
+        ["customField/removeReference"] = Inert("HC reads no custom field"),
+        ["customField/setAlternative"] = Inert("HC reads no custom field"),
+        ["customField/setInteger"] = Inert("HC reads no custom field"),
+        ["customField/setReference"] = Inert("HC reads no custom field"),
+        ["customField/setString"] = Inert("HC reads no custom field"),
+        ["guide/section"] = Inert("a Grammar Guide section is read by no parse"),
+        ["project/langProject"] = Inert("a project description is read by no parse"),
+        ["styles/style"] = Inert("a style is read by no parse"),
+        ["system/rnGenericRec"] = Inert("a notebook record is read by no parse"),
+        ["system/rnResearchNbk"] = Inert("a notebook record is read by no parse"),
+    };
+
+    private static readonly IReadOnlyDictionary<string, MarkRule> Kinds = new Dictionary<string, MarkRule>(StringComparer.Ordinal)
+    {
+        ["grammar/moMorphData/setNoDefaultCompounding"] = new(MarkFamily.CompoundDefault),
+        ["grammar/phPhonData/movePhonRules"] = new(MarkFamily.RuleOrder),
+        ["grammar/phPhonData/createPhonemeSets"] = new(MarkFamily.Unmarkable, Alphabet),
+        ["scripture/source/approveOccurrence"] = new(MarkFamily.SourceApproval),
+        ["scripture/source/clearOccurrence"] = new(MarkFamily.Unmarkable, "a cleared Source approval names no word"),
+        ["scripture/source/create"] = new(MarkFamily.Inert, "a Source's metadata is read by no parse"),
+        ["scripture/source/setName"] = new(MarkFamily.Inert, "a Source's metadata is read by no parse"),
+        ["scripture/source/setContext"] = new(MarkFamily.Inert, "a Source's metadata is read by no parse"),
+        ["scripture/source/setStatus"] = new(MarkFamily.Inert, "a Source's metadata is read by no parse"),
+        ["scripture/source/setVersification"] = new(MarkFamily.Inert, "a Source's metadata is read by no parse"),
+    };
+
+    private static readonly string[] VerbPrefixes =
+        ["addRef", "removeRef", "replaceRef", "retarget", "append", "create", "delete", "clear", "move", "set"];
+
+    /// <summary>The rule for <paramref name="kind"/>; null when its class has no rule.</summary>
+    public static MarkRule? For(string kind)
+    {
+        if (Kinds.TryGetValue(kind, out var exact)) return exact;
+        var (key, verb) = Split(kind);
+        if (!Classes.TryGetValue(key, out var rule)) return null;
+        var field = Field(verb);
+        if (rule.Family == MarkFamily.Follow && rule.InertFields is { } inert && inert.Contains(field))
+            return new(MarkFamily.Inert, field + " is read by no parse");
+        return new(rule.Family, rule.Reason);
+    }
+
+    /// <summary>The <c>group/class</c> part of every kind the table names a class for.</summary>
+    internal static IEnumerable<string> ClassKeys => Classes.Keys;
+
+    /// <summary>Every exact kind the table overrides a class rule for.</summary>
+    internal static IEnumerable<string> KindKeys => Kinds.Keys;
+
+    private static (string Key, string Verb) Split(string kind)
+    {
+        var parts = kind.Split('/');
+        return parts.Length >= 3 ? (parts[0] + "/" + parts[1], string.Join('/', parts[2..])) : (kind, "");
+    }
+
+    private static string Field(string verb)
+    {
+        foreach (var prefix in VerbPrefixes)
+            if (verb.StartsWith(prefix, StringComparison.Ordinal) && verb.Length > prefix.Length && char.IsUpper(verb[prefix.Length]))
+                return char.ToLowerInvariant(verb[prefix.Length]) + verb[(prefix.Length + 1)..];
+        return verb;
+    }
+
+    /// <summary>Marks one operation against both sides.</summary>
+    internal static OperationMarks Mark(OperationEnvelope operation, MarkContext context)
+    {
+        var rule = For(operation.Kind);
+        OperationMarks Done(OperationDisposition disposition, string? reason, MarkQuery? query = null, IEnumerable<string>? words = null) =>
+            new(operation.OperationId.Value, operation.Kind, disposition, reason, query,
+                [.. (words ?? []).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)]);
+        if (rule is null) return Done(OperationDisposition.Unmarkable, "no mark rule for operation kind " + operation.Kind);
+        switch (rule.Family)
+        {
+            case MarkFamily.Inert: return Done(OperationDisposition.Inert, rule.Reason);
+            case MarkFamily.Unmarkable: return Done(OperationDisposition.Unmarkable, rule.Reason);
+            case MarkFamily.CompoundDefault:
+                return Done(OperationDisposition.Marked, null, Query(operation, null,
+                    [new MarkedObject(MarkKinds.Wire(MarkKind.CompoundDefault), null, false)],
+                    [new MarkedObject(MarkKinds.Wire(MarkKind.CompoundDefault), null, false)]));
+            case MarkFamily.SourceApproval:
+                return operation.After is { ValueKind: JsonValueKind.Object } payload && payload.TryGetProperty("word", out var word) &&
+                    word.ValueKind == JsonValueKind.String && word.GetString() is { Length: > 0 } text
+                    ? Done(OperationDisposition.DirectWords, null, words: [text.Normalize(System.Text.NormalizationForm.FormD)])
+                    : Done(OperationDisposition.Unmarkable, "a Source approval names no word");
+        }
+        var sides = context.Sides.Select(cache => (Cache: cache, Found: new Collector())).ToArray();
+        if (rule.Family == MarkFamily.RuleOrder) RuleOrder(operation, sides[0].Cache, sides[1].Cache, sides);
+        else Follow(operation, rule, sides);
+
+        var unmarkable = sides.SelectMany(side => side.Found.Unmarkable).Distinct(StringComparer.Ordinal).ToArray();
+        if (unmarkable.Length > 0) return Done(OperationDisposition.Unmarkable, unmarkable[0]);
+        if (rule.Family == MarkFamily.DirectWords)
+        {
+            var words = sides.SelectMany(side => side.Found.Words).ToArray();
+            return words.Length > 0
+                ? Done(OperationDisposition.DirectWords, null, words: words)
+                : Done(OperationDisposition.Unmarkable, "the operation names no word either grammar holds");
+        }
+        if (sides.All(side => side.Found.Resolved == 0))
+            return Done(OperationDisposition.Unmarkable, "the operation names no object either grammar holds");
+        // FieldWorks builds the default compounding rules only while there are no compound rules (HCLoader).
+        if (sides.Any(side => side.Found.Marks.Keys.Any(key => key.Kind == MarkKind.CompoundRule)) &&
+            sides[0].Found.Marks.Keys.Where(key => key.Kind == MarkKind.CompoundRule).ToHashSet()
+                .SetEquals(sides[1].Found.Marks.Keys.Where(key => key.Kind == MarkKind.CompoundRule)) is false)
+            foreach (var side in sides) side.Found.Add(MarkKind.CompoundDefault, null);
+        var before = sides[0].Found.Marks;
+        var after = sides[1].Found.Marks;
+        if (before.Count == 0 && after.Count == 0)
+        {
+            // Inert only on a reason a walk cited; a followed operation that marks nothing is not bounded.
+            var cited = sides.SelectMany(side => side.Found.Inert).FirstOrDefault();
+            return cited is null
+                ? Done(OperationDisposition.Unmarkable, "the operation marks no object and cites no reason it is inert")
+                : Done(OperationDisposition.Inert, cited);
+        }
+        return Done(OperationDisposition.Marked, null, Query(operation, Primary(operation), Objects(before, after), Objects(after, before)));
+    }
+
+    private static Guid? Primary(OperationEnvelope operation) =>
+        (operation.EntityId ?? operation.Target)?.ToGuid();
+
+    private static MarkQuery Query(OperationEnvelope operation, Guid? primary, IReadOnlyList<MarkedObject> before,
+        IReadOnlyList<MarkedObject> after) =>
+        new(operation.OperationId.Value + "/" + (primary ?? Guid.Empty).ToString("D"), operation.OperationId.Value, before, after);
+
+    // One side's marks in one order: wire kind, then id text, both ordinal.
+    private static IReadOnlyList<MarkedObject> Objects(IReadOnlyDictionary<(MarkKind Kind, Guid? Id), bool> own,
+        IReadOnlyDictionary<(MarkKind Kind, Guid? Id), bool> other)
+    {
+        var objects = own.Select(pair => (Key: pair.Key, MayBeAbsent: !pair.Value))
+            .Concat(other.Keys.Where(key => !own.ContainsKey(key)).Select(key => (Key: key, MayBeAbsent: true)));
+        return [.. objects.Select(item => new MarkedObject(MarkKinds.Wire(item.Key.Kind), item.Key.Id?.ToString("D"), item.MayBeAbsent))
+            .OrderBy(item => item.Kind, StringComparer.Ordinal).ThenBy(item => item.Id, StringComparer.Ordinal)];
+    }
+
+    private static bool IsContainer(ICmObject obj) =>
+        obj is IMoMorphData or IPhPhonData or ILexDb or ILangProject or IFsFeatureSystem or ICmPossibilityList or IPartOfSpeech;
+
+    private static void Follow(OperationEnvelope operation, MarkRule rule, (LcmCache Cache, Collector Found)[] sides)
+    {
+        var objects = AffectedMarks.OperationObjects(operation);
+        var (_, verb) = Split(operation.Kind);
+        var targetId = operation.Target?.ToGuid();
+        // A create or a move names its owning list only to say where; the list itself changes nothing a parse reads.
+        var containerVerb = operation.EntityId is not null || verb.StartsWith("move", StringComparison.Ordinal) ||
+            verb.EndsWith("DefaultInflectionClass", StringComparison.Ordinal);
+        foreach (var (cache, found) in sides)
+        {
+            var repository = cache.ServiceLocator.ObjectRepository;
+            foreach (var (id, deep) in objects)
+            {
+                if (!repository.TryGetObject(id, out var obj)) continue;
+                found.Resolved++;
+                if (id == targetId && containerVerb && IsContainer(obj))
+                {
+                    if (obj is IPartOfSpeech { DefaultInflectionClassRA: { } current } && verb.EndsWith("DefaultInflectionClass", StringComparison.Ordinal))
+                        ObjectMarks.Walk(cache, current, found, WalkMode.Target);
+                    continue;
+                }
+                if (rule.Family == MarkFamily.DirectWords || deep)
+                    ObjectMarks.Walk(cache, obj, found, deep ? WalkMode.Target : WalkMode.Reference);
+                else ObjectMarks.Walk(cache, obj, found, WalkMode.Reference);
+            }
+        }
+    }
+
+    // A moved rule and every rule it passes: those whose order against it differs between the two grammars.
+    private static void RuleOrder(OperationEnvelope operation, LcmCache before, LcmCache after,
+        (LcmCache Cache, Collector Found)[] sides)
+    {
+        var moved = operation.After is { ValueKind: JsonValueKind.Object } payload && payload.TryGetProperty("member", out var member) &&
+            member.ValueKind == JsonValueKind.String && Contract.Ids.CanonicalId.TryParse(member.GetString(), out var id)
+            ? id.ToGuid() : (Guid?)null;
+        if (moved is null) return;
+        var order = (LcmCache cache) => cache.LangProject.PhonologicalDataOA?.PhonRulesOS.Select(rule => rule.Guid).ToList() ?? [];
+        var (was, now) = (order(before), order(after));
+        var passed = new HashSet<Guid> { moved.Value };
+        if (was.IndexOf(moved.Value) is var from and >= 0 && now.IndexOf(moved.Value) is var to and >= 0)
+            foreach (var rule in was.Intersect(now).Where(rule => rule != moved.Value))
+                if (Math.Sign(was.IndexOf(rule) - from) != Math.Sign(now.IndexOf(rule) - to)) passed.Add(rule);
+        foreach (var (cache, found) in sides)
+            foreach (var rule in passed)
+                if (cache.ServiceLocator.ObjectRepository.TryGetObject(rule, out var obj))
+                {
+                    found.Resolved++;
+                    ObjectMarks.Walk(cache, obj, found, WalkMode.Target);
+                }
+    }
+}
