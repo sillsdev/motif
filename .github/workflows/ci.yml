@@ -186,6 +186,27 @@ jobs:
           restore-keys: |
             nuget-${{ runner.os }}-${{ matrix.icu_rid }}-
 
+      # Content-verified inputs only: Get-PinnedPanGlossArtifact and stage-sil-icu.sh check every file against the sha256 in
+      # the pin on each run, so a restored copy cannot be stale or wrong; a miss downloads and saves at once. The keys hash
+      # the pin files, so a new pin is a new key. Compiled output (obj/) is deliberately not cached: MSBuild decides what is
+      # out of date by file times, and a fresh checkout stamps every source newer than a restored obj/, so a restored obj/
+      # would either rebuild everything anyway or, with the times forged, risk a stale build.
+      - name: Restore pinned PanGloss release
+        id: pangloss-cache
+        if: env.CODE != 'false'
+        uses: actions/cache/restore@v4
+        with:
+          path: .tmp/pangloss
+          key: pangloss-${{ matrix.icu_rid }}-${{ hashFiles('pangloss-release.json') }}
+
+      - name: Restore SIL ICU packages (Ubuntu)
+        id: icu-cache
+        if: env.CODE != 'false' && runner.os == 'Linux'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/sil-icu/linux-x64/debs
+          key: sil-icu-debs-linux-x64-${{ hashFiles('tools/icu-payload.json', 'tools/stage-sil-icu.sh') }}
+
       - name: Check grammar-data range, checkout tip and worktree
         id: grammar-data
         if: env.CODE != 'false'
@@ -246,6 +267,13 @@ jobs:
         run: |
           root=$(bash tools/stage-sil-icu.sh "$RUNNER_TEMP/sil-icu/linux-x64" | tail -1)
           printf 'MOTIF_SIL_ICU_STAGE=%s\n' "$root" >> "$GITHUB_ENV"
+
+      - name: Save SIL ICU packages (Ubuntu)
+        if: env.CODE != 'false' && runner.os == 'Linux' && steps.icu-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/sil-icu/linux-x64/debs
+          key: sil-icu-debs-linux-x64-${{ hashFiles('tools/icu-payload.json', 'tools/stage-sil-icu.sh') }}
 
       - name: Cache SIL ICU source build (macOS)
         if: env.CODE != 'false' && (runner.os == 'macOS')
@@ -322,6 +350,14 @@ jobs:
         shell: pwsh
         run: ./tools/Test-HermeticBuild.ps1 -Configuration Release
 
+      # build.ps1 downloaded the pinned PanGloss into .tmp/pangloss; save it before a later failure can lose it.
+      - name: Save pinned PanGloss release
+        if: env.CODE != 'false' && steps.pangloss-cache.outputs.cache-hit != 'true' && hashFiles('.tmp/pangloss/**') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .tmp/pangloss
+          key: pangloss-${{ matrix.icu_rid }}-${{ hashFiles('pangloss-release.json') }}
+
       - name: Fetch pinned test grammars
         if: env.CODE != 'false'
         shell: pwsh
@@ -347,7 +383,7 @@ jobs:
             return
           }
           $artifact = Get-PinnedPanGlossArtifact -RepositoryRoot (Get-Location).Path `
-            -CacheDirectory (Join-Path $env:RUNNER_TEMP "motif-pangloss/$env:ICU_RID")
+            -CacheDirectory (Join-Path (Get-Location).Path '.tmp/pangloss')
           "MOTIF_PANGLOSS_EXE=$($artifact.Path)" >> $env:GITHUB_ENV
 
       - name: Prefetch self-contained runtime packs (the portable-package restore is offline)
