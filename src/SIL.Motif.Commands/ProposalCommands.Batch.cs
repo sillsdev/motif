@@ -57,8 +57,12 @@ public static partial class ProposalCommands
                 if (!DraftComposers.TryGetValue(request.Verb, out var composer))
                     throw new InvalidOperationException($"'{request.Verb}' is not a composing verb.");
                 using var document = JsonDocument.Parse(request.IntentJson);
-                return Single(ComposeStepsIntoDraft(database, project, request.DraftName,
-                    [ComposeStep.From(composer, document.RootElement.Clone(), request.Citation)]));
+                var intent = document.RootElement.Clone();
+                var step = TryAnswerStep(new AnswerSession(database, project, request.DraftName, request.Autonomous),
+                    request.Verb, intent, out var answerStep)
+                    ? answerStep with { Citation = request.Citation }
+                    : ComposeStep.From(composer, intent, request.Citation);
+                return Single(ComposeStepsIntoDraft(database, project, request.DraftName, [step]));
             }
             catch (Exception exception) when (SqliteConnections.IsBusy(exception))
             {
@@ -103,7 +107,7 @@ public static partial class ProposalCommands
                         return (text, found);
                     });
                 }
-                steps = ParseBatch(intentsJson, problems, out var entries);
+                steps = ParseBatch(intentsJson, problems, new AnswerSession(database, project, request.DraftName, request.Autonomous), out var entries);
                 foreach (var (item, position) in expanded.Select((item, position) => (item, position)))
                     if (item.Code is not null && position < entries.Count)
                         problems.Add(new(position, entries[position].Verb, item.Field!, item.Message!, item.Code));
@@ -161,7 +165,7 @@ public static partial class ProposalCommands
                     var step = request.Steps[index];
                     if (TryBuildStep(problems, index, step.Verb, step.Intent,
                             step.As is null ? null : JsonSerializer.SerializeToElement(step.As), labels,
-                            () => step.Cite) is { } built)
+                            () => step.Cite, new AnswerSession(database, project, request.Proposal, request.Autonomous)) is { } built)
                         steps.Add(built);
                 }
                 if (problems.Count > 0) throw new BatchPreflightException(problems);
@@ -205,7 +209,7 @@ public static partial class ProposalCommands
 
     private sealed record BatchEntry(int Index, string Verb, string? Label, JsonElement? Intent);
 
-    private static List<ComposeStep> ParseBatch(string json, List<BatchProblem> problems, out List<BatchEntry> entries)
+    private static List<ComposeStep> ParseBatch(string json, List<BatchProblem> problems, AnswerSession? answers, out List<BatchEntry> entries)
     {
         using var document = JsonDocument.Parse(json);
         var root = document.RootElement;
@@ -260,18 +264,18 @@ public static partial class ProposalCommands
                     entry.TryGetProperty("as", out var labelValue) ? labelValue : null,
                     labels, () => entry.TryGetProperty("citation", out var citationValue)
                         ? OperationCitation.Parse(citationValue)
-                        : null) is { } step)
+                        : null, answers) is { } step)
                 steps.Add(step);
         }
         return steps;
     }
 
     private static ComposeStep? TryBuildStep(List<BatchProblem> problems, int index, string verb, JsonElement intent,
-        JsonElement? labelValue, HashSet<string> labels, Func<OperationCitation?> readCitation)
+        JsonElement? labelValue, HashSet<string> labels, Func<OperationCitation?> readCitation, AnswerSession? answers = null)
     {
         try
         {
-            return BuildStep(index, verb, intent, labelValue, labels, readCitation);
+            return BuildStep(index, verb, intent, labelValue, labels, readCitation, answers);
         }
         catch (BatchEntryException exception)
         {
@@ -281,7 +285,7 @@ public static partial class ProposalCommands
     }
 
     private static ComposeStep BuildStep(int index, string verb, JsonElement intent, JsonElement? labelValue,
-        HashSet<string> labels, Func<OperationCitation?> readCitation)
+        HashSet<string> labels, Func<OperationCitation?> readCitation, AnswerSession? answers = null)
     {
         if (!DraftComposers.TryGetValue(verb, out var composer))
             throw new BatchEntryException(index, verb, "verb",
@@ -309,6 +313,7 @@ public static partial class ProposalCommands
         {
             throw new BatchEntryException(index, verb, "citation", $"Intent {index} ({verb}): {exception.Message}");
         }
+        if (TryAnswerStep(answers, verb, intent, out var answerStep)) return answerStep with { Citation = citation, Label = label };
         return ComposeStep.From(composer, intent, citation, label, resolvePlacementLabels: true);
     }
 

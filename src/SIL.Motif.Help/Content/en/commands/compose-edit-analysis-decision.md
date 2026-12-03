@@ -13,4 +13,12 @@ To clear a mark, use `{"decision":"clear-misspelled","wordform":"<wordformId>","
 
 The command uses the same operations a collected word change does. Finish the Draft, inspect its Dry Run, and review it. A person Applies the Proposal. An Autonomous run (`--autonomous` or `MOTIF_AUTONOMOUS=1`) may Apply it too, with `--message`, once the newest Trial's declared gate is green; that is the same gate every other edit meets.
 
+## Answers about a Trial's changes
+
+To answer what the newest Trial changed, name a change or a signature group from its readings instead of a stored analysis: `{"decision":"approve","change":"<changeId>"}` or `{"decision":"disapprove","group":"<groupId>"}`; `misspelled` takes the same. An id the newest Trial does not hold is refused as `analysis-decision.change-not-in-trial`. When FieldWorks lacks the analysis, Apply creates it. For many answers at once, `--changes-tsv <file>` takes one per line, tab separated: `change` or `group`, the id, the decision (or `endorse`), and an optional rationale.
+
+Who answers decides what Apply writes. A person's call (no `--autonomous`, no `MOTIF_AUTONOMOUS=1`) becomes the default user's evaluation. An MCP call or an Autonomous CLI call is the Motif assistant's and becomes an evaluation by the separate Motif assistant agent, never the default user's. A person's Answer that reverses an earlier person's decision, and any Answer by the assistant that reverses one, is a Correction and needs a `rationale` (`analysis-decision.rationale-required`). The assistant's Correction is pending: it changes nothing and Apply refuses (`apply.pending-corrections`) until a person records an answer on that change. `{"endorse":true,"change":"<changeId>"}` turns the assistant's opinions on the change into the default user's; only a person endorses, so it is a CLI-only form that the MCP tool does not take. An endorse by the assistant is refused as `analysis-decision.endorse-person-only`, and one with no assistant opinion to endorse as `analysis-decision.nothing-to-endorse`. A word FieldWorks does not hold keeps its answers in the Motif store, written at Apply.
+
+Answers do not change `intentDigest`, which covers the Proposal's grammar operations only; `answersDigest` pins the Answers, so recording one does not make the Trial stale.
+
 Add `--cite-source <text>` and optionally `--cite-locator <text>` (at most 300 characters) to record the source on every operation this command produces.

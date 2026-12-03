@@ -758,7 +758,10 @@ internal static class AgentTools
             AgentClass.Draft,
             Schema.Object(
                 ("draft", Schema.String("The draft name from motif_start_proposal."), true),
-                ("decision", Schema.String("The decision to record.", "approve", "disapprove", "unknown", "misspelled", "clear-misspelled", "add-reading"), true),
+                ("decision", Schema.String("The decision to record.", "approve", "disapprove", "unknown", "misspelled", "clear-misspelled", "add-reading"), false),
+                ("change", Schema.String("Id of a change in the Proposal's newest Trial: answers that one change as the Motif assistant."), false),
+                ("group", Schema.String("Id of a signature group in the newest Trial: answers every change in it."), false),
+                ("rationale", Schema.String("Why; required when the Answer asks to overturn a person's decision, which stays pending until a person records it."), false),
                 ("analysis", Schema.String("Id of a stored analysis; required for approve, disapprove and unknown."), false),
                 ("wordform", Schema.String("Id of a wordform; required for misspelled, clear-misspelled and add-reading."), false),
                 ("intended_form", Schema.Object(
@@ -776,7 +779,9 @@ internal static class AgentTools
             false,
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeEditAnalysisDecision(new(
-                c.ProjectPath, c.ProductVersion, a.Required("draft"), a.IntentJson("decision", "analysis", "wordform", "morphs", "intendedForm", "note"))),
+                c.ProjectPath, c.ProductVersion, a.Required("draft"),
+                a.IntentJson("decision", "analysis", "wordform", "morphs", "intendedForm", "note", "change", "group", "rationale"),
+                Autonomous: true)),
                 r => $"Draft now has {r.OperationCount} changes. Run motif_dry_run, revise, then Finalize; only a person can Apply."))) { Requests = [typeof(ComposeEditAnalysisDecisionRequest)] },
         new("motif_parsimony_record_types",
             string.Empty,
@@ -1341,7 +1346,7 @@ internal static class AgentTools
             throw new ToolArgumentException("tool.invalid-argument", exception.Message);
         }
         return ToolOutcome.From(ProposalCommands.Compose(new(context.ProjectPath, context.ProductVersion,
-                arguments.Required("draft"), parsed, arguments.List("remove"))),
+                arguments.Required("draft"), parsed, arguments.List("remove"), Autonomous: true)),
             result => $"Draft now has {result.OperationCount} changes from {result.Intents.Count} steps. " +
                 AdvisoryNote(result) + "Dry Run the Draft, then Finalize for a person to Apply.");
     }
@@ -1385,7 +1390,7 @@ internal static class AgentTools
             if (SourceAiGuard.Check(arguments.Required("draft"), intent!["verb"]!.GetValue<string>()) is { } needsProposal)
                 return ToolOutcome.Refused(needsProposal);
         return ToolOutcome.From(ProposalCommands.ComposeBatch(new(context.ProjectPath, context.ProductVersion,
-                arguments.Required("draft"), arguments.IntentJson("intents"), null, arguments.Flag("validate"))),
+                arguments.Required("draft"), arguments.IntentJson("intents"), null, arguments.Flag("validate"), Autonomous: true)),
             result => result.Validated == true
                 ? $"Validated {result.IntentTotal ?? result.Intents.Count} intents: all compose " +
                 (result.Advisories is { Count: > 0 } ? "but with advisories" : "cleanly") + " and nothing was saved. " + AdvisoryNote(result) +

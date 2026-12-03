@@ -2396,6 +2396,9 @@ public static partial class ProposalCommands
 
             if (ApplyAuthorization.PendingChangesRefusal(database, record.ProposalId) is { } pendingRefusal)
                 return CommandOutcome<ApplyProjection>.Refused(pendingRefusal);
+            if (record.Status != ManifestStatus.Applied &&
+                SIL.Motif.Commands.Answers.AnswerStoreWriter.Preflight(database, project, record.ProposalId.Value, envelope) is { } answerRefusal)
+                return CommandOutcome<ApplyProjection>.Refused(answerRefusal);
 
             if (attribution.ReceiptPath is { } receiptPath &&
                 SIL.Motif.Commands.Review.TrialReceiptFile.Verify(database, project, record, receiptPath) is { } receiptRefusal)
@@ -2591,6 +2594,9 @@ public static partial class ProposalCommands
                     if (ProposalRegressionCommands.Carry(database, canonicalId.Value, raiseLimit, setAside) is { } failure)
                         throw new InvalidOperationException(failure);
                 });
+                TryPostApplyStep("keeping the Answers about words the project does not hold",
+                    $"Run `motif apply --proposal {canonicalId.Value} --project <fwdata>` again to keep them.", () =>
+                    SIL.Motif.Commands.Answers.AnswerStoreWriter.Carry(database, canonicalId.Value, envelope));
                 TryPostApplyStep("Source index queueing", refreshVerb, () =>
                 {
                     IReadOnlyList<SIL.Motif.Scripture.SourceListEntry> sources;

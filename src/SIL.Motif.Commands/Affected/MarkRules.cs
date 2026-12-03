@@ -134,6 +134,7 @@ public static class MarkRules
         ["lists/cmPossibilityList"] = Follow("abbreviation"),
 
         // Words and texts name their words directly.
+        ["analysis/answer"] = Inert("an Answer record changes nothing a parse reads"),
         ["analysis/decisionEvidence"] = Direct(),
         ["analysis/langProject"] = Direct(),
         ["analysis/stTxtPara"] = Direct(),

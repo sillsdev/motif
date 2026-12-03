@@ -131,6 +131,21 @@ public sealed class StoreUpgradeFixtureTests : IDisposable
     }
 
     [Fact]
+    public void AStoreFromBeforeAnswersHoldsNoCorpusOpinionsAndKeepsItsProposals()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Source)!);
+        Create(Source, Project, 87);
+        var draft = SIL.Motif.Contract.Ids.CanonicalId.Mint();
+        using (var db = Open(Source))
+            Execute(db, "INSERT INTO Proposals (ProposalId, Status, DraftName, DraftJson) VALUES ($id, 'draft', 'old-draft', '{}');", ("$id", draft.Value));
+        SqliteConnection.ClearAllPools();
+        using var upgraded = MotifDatabase.OpenOwned(Source, Project, MotifSchema.CurrentSchema, new Version(1, 0));
+        using var connection = upgraded.OpenConnection();
+        Assert.Equal(1, Scalar(connection, $"SELECT COUNT(*) FROM Proposals WHERE ProposalId = '{draft.Value}';"));
+        Assert.Equal(0, Scalar(connection, "SELECT COUNT(*) FROM CorpusWordOpinions;"));
+    }
+
+    [Fact]
     public void KeptAssessmentsAreTheOnesWithNoProposalAndTrialMadeOnesAreDropped()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Source)!);

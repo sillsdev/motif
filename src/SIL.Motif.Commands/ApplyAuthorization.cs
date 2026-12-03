@@ -4,6 +4,7 @@ using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Assess;
@@ -113,12 +114,35 @@ internal static class ApplyAuthorization
             $"You have {names.Count} {noun} not applied yet ({listed}). Apply or discard {pronoun} first.");
     }
 
+    /// <summary>The refusal for a Proposal holding an assistant's Correction of a person's decision that no person has recorded; null when none stands.</summary>
+    internal static Refusal? PendingCorrectionsRefusal(Proposal envelope)
+    {
+        var pending = AnswerOperations.Records(envelope).Where(record => record.By == AnswerAuthors.Assistant && record.Correction)
+            .Select(record => record.Change ?? record.Group ?? "").ToArray();
+        if (pending.Length == 0) return null;
+        var listed = string.Join(", ", pending.Take(3).Select(item => "change " + item[..Math.Min(12, item.Length)]));
+        if (pending.Length > 3) listed += $" and {pending.Length - 3} more";
+        var noun = pending.Length == 1 ? "Correction" : "Corrections";
+        return new Refusal(RefusalCodes.ApplyPendingCorrections, FailureReason.Refused,
+            $"The assistant asked for {pending.Length} {noun} of a person's decision ({listed}). A person must record each one before this Proposal is applied.");
+    }
+
+    /// <summary>The refusal for a Proposal holding Answer operations whose record is gone; null when none does.</summary>
+    internal static Refusal? OrphanedAnswersRefusal(Proposal envelope)
+    {
+        var orphaned = AnswerOperations.Orphaned(envelope);
+        if (orphaned.Count == 0) return null;
+        return new Refusal(RefusalCodes.ApplyOrphanedAnswerOperations, FailureReason.Refused,
+            $"The Proposal holds {orphaned.Count} operation(s) of an Answer whose record was removed (first: {orphaned[0].OperationId.Value}). " +
+            "Remove them too, or record the Answer again.");
+    }
+
     /// <summary>Weighs the Proposal's evidence the way Apply does, without refusing or changing anything.</summary>
     public static ApplyAuthorizationDecision Evaluate(MotifDatabase database, ProjectLocator project,
         ProposalRecord record, SIL.Motif.Contract.Model.Proposal content, ManifestDocument manifest,
         string? parserPath = null)
     {
-        var pendingRefusal = PendingChangesRefusal(database, record.ProposalId);
+        var pendingRefusal = PendingChangesRefusal(database, record.ProposalId) ?? PendingCorrectionsRefusal(content) ?? OrphanedAnswersRefusal(content);
         if (manifest.Anchor is null)
             return new ApplyAuthorizationDecision(new Readiness.Decision([], false), null, null, false, PendingRefusal: pendingRefusal);
 

@@ -14,7 +14,7 @@ namespace SIL.Motif.Tests.Commands;
 internal static class StoreSchemaFixtures
 {
     /// <summary>Every schema with a fixture file.</summary>
-    public static readonly int[] All = [49, 55, 59, 61, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86];
+    public static readonly int[] All = [49, 55, 59, 61, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87];
 
     /// <summary>The raw note a store below schema 62 holds, which the upgrade folds into a comment.</summary>
     public const string Note = "Please reconsider.\n\n- the second gloss\n- café 'quoted'";

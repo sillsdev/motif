@@ -3127,6 +3127,18 @@
                         "add-reading"
                       ]
                     },
+                    "change": {
+                      "type": "string",
+                      "description": "Id of a change in the Proposal\u0027s newest Trial: answers that one change as the Motif assistant."
+                    },
+                    "group": {
+                      "type": "string",
+                      "description": "Id of a signature group in the newest Trial: answers every change in it."
+                    },
+                    "rationale": {
+                      "type": "string",
+                      "description": "Why; required when the Answer asks to overturn a person\u0027s decision, which stays pending until a person records it."
+                    },
                     "analysis": {
                       "type": "string",
                       "description": "Id of a stored analysis; required for approve, disapprove and unknown."
@@ -3184,10 +3196,7 @@
                       "description": "Ordered morphs of the parser reading to store as unknown; required for add-reading."
                     }
                   },
-                  "additionalProperties": false,
-                  "required": [
-                    "decision"
-                  ]
+                  "additionalProperties": false
                 },
                 "citation": {
                   "type": "object",

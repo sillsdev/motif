@@ -1,4 +1,10 @@
+using System.Collections.Immutable;
 using System.Text;
+using System.Text.Json;
+using SIL.Motif.Contract.HandAnalysis;
+using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Parsing;
+using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Host.Baselines;
@@ -17,7 +23,7 @@ internal sealed record AlertRead(ReadingAlertTable.Result? Result, string? Unava
 /// <summary>Raises a Trial's Alerts from the project as it stands now, so an approval made after the Trial counts.</summary>
 internal static class TrialAlertReader
 {
-    internal static AlertRead Read(MotifDatabase database, ProjectLocator project, TrialReadingDelta.Measured measured)
+    internal static AlertRead Read(MotifDatabase database, ProjectLocator project, TrialReadingDelta.Measured measured, string jobId)
     {
         var forms = measured.Forms;
         var parsedBefore = measured.Counts.ParsedBefore;
@@ -31,11 +37,53 @@ internal static class TrialAlertReader
                 .MisspelledKeys(changed.Select(form => form.Word.Normalize(NormalizationForm.FormD)));
             using var reader = BaselineReadCache.OpenWithCoordinatedCopy(project.FullFwDataPath, CancellationToken.None);
             var opinions = AnalysisOpinionSet.Read(reader.Cache);
-            return new(ReadingAlertTable.Evaluate(forms, parsedBefore, opinions.For, marked.Contains, slop), null);
+            var answeredWords = OpenAnswerWords(database, jobId);
+            var kept = new CorpusWordOpinionRepository(database)
+                .Standing(changed.Select(form => form.Word.Normalize(NormalizationForm.FormD)));
+            return new(ReadingAlertTable.Evaluate(forms, parsedBefore, word => WithStored(opinions.For(word), kept.GetValueOrDefault(word)), marked.Contains, slop, answeredWords: answeredWords), null);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             return new(null, "The project's approvals, spelling marks or configuration could not be read (" + exception.Message + "), so the Alerts are not raised.");
         }
+    }
+
+    // The words the Trial's Proposal now holds an Answer about, however recorded since the Trial.
+    private static IReadOnlySet<string> OpenAnswerWords(MotifDatabase database, string jobId)
+    {
+        try
+        {
+            var job = new JobRepository(database).Get(jobId);
+            if (job is null) return new HashSet<string>();
+            var id = ProposalJsonParser.Parse(TrialJobInput.Parse(job.InputJson).ProposalJson).ProposalId;
+            var repository = new ProposalRepository(database);
+            var record = repository.Get(id);
+            var envelope = record.DraftName is not null
+                ? ProposalJsonParser.Parse(ProposalCommands.BuildProposalJson(ProposalCommands.DeserializeDraft(record.ProposalJson!)))
+                : repository.GetFinalized(id).Envelope;
+            return AnswerOperations.Records(envelope).Select(answer => answer.Word.Normalize(NormalizationForm.FormD))
+                .ToHashSet(StringComparer.Ordinal);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // A Trial whose Proposal cannot be read has no open Answers to count.
+            return new HashSet<string>();
+        }
+    }
+
+    // Answers about words the project does not hold count as that word's opinions.
+    private static WordOpinions WithStored(WordOpinions held, IReadOnlyList<CorpusWordOpinion>? stored)
+    {
+        if (stored is null) return held;
+        ImmutableArray<ReadingSignature> Add(ImmutableArray<ReadingSignature> existing, string agent, string decision) => [.. existing,
+            .. stored.Where(row => row.Agent == agent && row.Decision == decision)
+                .Select(row => JsonSerializer.Deserialize<ReadingSignature>(row.Signature)).OfType<ReadingSignature>()];
+        return held with
+        {
+            HumanApproved = Add(held.HumanApproved, CorpusWordOpinionAgents.Person, "approve"),
+            HumanDisapproved = Add(held.HumanDisapproved, CorpusWordOpinionAgents.Person, "disapprove"),
+            AssistantApproved = Add(held.AssistantApproved, CorpusWordOpinionAgents.Assistant, "approve"),
+            AssistantDisapproved = Add(held.AssistantDisapproved, CorpusWordOpinionAgents.Assistant, "disapprove"),
+        };
     }
 }

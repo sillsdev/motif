@@ -401,7 +401,7 @@ try
     CommandOutcome<ComposedOperationsResponse> ComposeWithCitation(string project, string draft, string intent,
         Func<CommandOutcome<ComposedOperationsResponse>> compose) => commandCitation is null
         ? compose()
-        : ProposalCommands.ComposeIntent(new(project, CliProductVersion(), draft, verb, intent, commandCitation));
+        : ProposalCommands.ComposeIntent(new(project, CliProductVersion(), draft, verb, intent, commandCitation, commandPolicy.AutonomousEnabled));
 
     switch (verb)
     {
@@ -444,7 +444,7 @@ try
                 return Usage("Usage: motif " + CliVerbCatalog.ComposerUsage(typedVerb), asJson);
             result = RenderProposal(
                 ProposalCommands.ComposeIntent(new(typedProject, CliProductVersion(), typedDraft, typedVerb,
-                    typedIntent, commandCitation)));
+                    typedIntent, commandCitation, commandPolicy.AutonomousEnabled)));
             break;
 
         case "open":
@@ -650,7 +650,7 @@ try
                 return Usage($"The --intents file '{batchFile}' does not exist.", asJson);
             result = RenderProposal(ProposalCommands.ComposeBatch(new ComposeBatchRequest(
                 batchProject, CliProductVersion(), batchDraft, File.ReadAllText(batchFile),
-                Path.GetDirectoryName(Path.GetFullPath(batchFile)), flags.ContainsKey("validate"))));
+                Path.GetDirectoryName(Path.GetFullPath(batchFile)), flags.ContainsKey("validate"), commandPolicy.AutonomousEnabled)));
             break;
 
         case "compose":
@@ -672,7 +672,7 @@ try
                 ? callComposeRemoveText.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 : null;
             result = RenderProposal(ProposalCommands.Compose(new ComposeRequest(
-                callComposeProject, CliProductVersion(), callComposeProposal, callComposeSteps, callComposeRemove)));
+                callComposeProject, CliProductVersion(), callComposeProposal, callComposeSteps, callComposeRemove, commandPolicy.AutonomousEnabled)));
             break;
 
         case "compose-author-feature-structure":
@@ -758,14 +758,19 @@ try
             break;
 
         case "compose-edit-analysis-decision":
+            var decisionTsvPath = flags.GetValueOrDefault("changes-tsv");
+            var decisionIntent = "";
             if (!flags.TryGetValue("draft", out var decisionDraft) ||
                 !flags.TryGetValue("project", out var decisionProject) ||
-                !flags.TryGetValue("intent", out var decisionIntent))
+                (decisionTsvPath is null ? !flags.TryGetValue("intent", out decisionIntent!) : flags.ContainsKey("intent")))
                 return Usage("Usage: motif compose-edit-analysis-decision --draft <name> --project <fwdata> " +
-                    "--intent '<closed intent JSON>'", asJson);
+                    "(--intent '<closed intent JSON>' | --changes-tsv <file>)", asJson);
+            if (decisionTsvPath is not null && flags.ContainsKey("cite-source"))
+                return Usage("--changes-tsv cannot be combined with --cite-source: cite each Answer in its rationale column.", asJson);
+            var decisionTsv = decisionTsvPath is null ? null : File.ReadAllText(decisionTsvPath);
             result = RenderProposal(ComposeWithCitation(decisionProject, decisionDraft, decisionIntent,
                 () => ProposalCommands.ComposeEditAnalysisDecision(new ComposeEditAnalysisDecisionRequest(
-                    decisionProject, CliProductVersion(), decisionDraft, decisionIntent))), successAsJson: false);
+                    decisionProject, CliProductVersion(), decisionDraft, decisionIntent, commandPolicy.AutonomousEnabled, decisionTsv))), successAsJson: false);
             break;
 
         case "order-allomorphs":

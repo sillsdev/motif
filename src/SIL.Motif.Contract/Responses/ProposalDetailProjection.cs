@@ -180,6 +180,13 @@ public sealed record ProposalDetailProjection(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     AppliedRecordView? AppliedRecord = null)
 {
+    /// <summary>
+    /// The digest of the Proposal's Answers, canonically ordered. <c>intentDigest</c> covers the Proposal's grammar operations
+    /// only; Answers are excluded from it, so recording one never makes a Trial or Dry Run stale.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? AnswersDigest { get; init; }
+
     /// <summary>The words the Proposal adds to, sets aside in and removes from the Regression Selection, and its working set; null when it lists none.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ProposalRegressionView? RegressionWords { get; init; }

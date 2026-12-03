@@ -20,6 +20,7 @@ public static class DryRunProjectionBuilder
             effects, dryRun.EffectDigest, dryRun.Anchor.FootprintDigest)
         {
             Warnings = ExtractWarnings(effects),
+            AnswersDigest = proposal is not null && AnswerOperations.Records(proposal).Count > 0 ? AnswerOperations.Digest(proposal) : null,
         };
         return proposal is null ? projection : projection with { Operations = OrderOperations(proposal) };
     }

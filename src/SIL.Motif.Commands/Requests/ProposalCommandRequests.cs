@@ -86,9 +86,10 @@ public sealed record ComposeAuthorFeatureStructureRequest(
 /// <param name="Verb">The composing verb that selects the composer, such as <c>compose-author-feature-value</c>.</param>
 /// <param name="IntentJson">The closed semantic intent JSON the verb's shape allows.</param>
 /// <param name="Citation">The optional source copied to every operation the composer creates.</param>
+/// <param name="Autonomous">True when the Motif assistant, not a person, is composing; it decides who an Answer is recorded as.</param>
 public sealed record ComposeIntentRequest(
     string FwDataPath, string ProductVersion, string DraftName, string Verb, string IntentJson,
-    SIL.Motif.Contract.Model.OperationCitation? Citation = null);
+    SIL.Motif.Contract.Model.OperationCitation? Citation = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.Always)] bool Autonomous = false);
 
 /// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
 /// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
@@ -238,9 +239,16 @@ public sealed record ComposeAuthorTextRequest(
 /// <c>writingSystem</c>) and a <c>note</c>, and <c>{decision:"clear-misspelled", wordform}</c> returns the spelling to
 /// undecided. <c>{decision:"add-reading", wordform, morphs}</c> stores the
 /// listed morphs, each by exact form, MSA and InflType identities, as a new analysis in the unknown state.
+/// Or <c>{decision, change|group, rationale?}</c> or <c>{endorse:true, change|group}</c>: an Answer about a change or a signature
+/// group of the Proposal's newest Trial. A Correction of a person's decision needs a <c>rationale</c>.
+/// </param>
+/// <param name="Autonomous">True when the Motif assistant, not a person, is answering.</param>
+/// <param name="ChangesTsv">
+/// Rows of <c>change|group</c>, an id, a decision (or <c>endorse</c>) and an optional rationale, tab separated, one Answer each;
+/// replaces <paramref name="IntentJson"/>.
 /// </param>
 public sealed record ComposeEditAnalysisDecisionRequest(
-    string FwDataPath, string ProductVersion, string DraftName, string IntentJson);
+    string FwDataPath, string ProductVersion, string DraftName, string IntentJson, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.Always)] bool Autonomous = false, string? ChangesTsv = null);
 
 /// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
 /// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
@@ -257,9 +265,10 @@ public sealed record ComposeEditAnalysisDecisionRequest(
 /// <param name="ValidateOnly">
 /// Compose every item against the Draft and report every refusal, but save nothing: the Draft is left as it was.
 /// </param>
+/// <param name="Autonomous">True when the Motif assistant, not a person, is composing; it decides who an Answer is recorded as.</param>
 public sealed record ComposeBatchRequest(
     string FwDataPath, string ProductVersion, string DraftName, string IntentsJson, string? BaseDirectory = null,
-    bool ValidateOnly = false);
+    bool ValidateOnly = false, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.Always)] bool Autonomous = false);
 
 /// <param name="Verb">The composing verb whose closed intent this step carries, such as <c>compose-author-phoneme</c>.</param>
 /// <param name="Intent">The closed intent JSON that verb takes.</param>
@@ -328,12 +337,14 @@ public sealed record ComposeStepRequest(string Verb, JsonElement Intent, string?
 /// Operation ids to remove from the Draft first. An operation another operation depends on is refused rather
 /// than forced, and the removal and every step are saved together or not at all.
 /// </param>
+/// <param name="Autonomous">True when the Motif assistant, not a person, is composing; it decides who an Answer is recorded as.</param>
 public sealed record ComposeRequest(
     string FwDataPath,
     string ProductVersion,
     string Proposal,
     IReadOnlyList<ComposeStepRequest> Steps,
-    IReadOnlyList<string>? Remove = null);
+    IReadOnlyList<string>? Remove = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.Always)] bool Autonomous = false);
 
 /// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
 /// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
