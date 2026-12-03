@@ -59,7 +59,7 @@ public static class PendingChangesWorkflow
         if (request.DraftId is { } expectedDraft && expectedDraft != current.DraftId)
             return RefuseApply("apply.changes-changed", ChangesChanged(isPending: true));
         return ApplyOne(new ApplyTarget(request.ProjectPath, current.DraftId, request.Revision, Force: false,
-            DryRunSource.Fresh, request.Attribution, request.NoBackground),
+            DryRunSource.Fresh, request.Attribution, request.NoBackground, LockWait: request.LockWait),
             cancellationToken, dryRunTimeout, runnerLauncher);
     }
 
@@ -85,7 +85,7 @@ public static class PendingChangesWorkflow
         });
         return ApplyOne(new ApplyTarget(request.ProjectPath, request.ProposalId, request.ExpectedRevision,
             request.Force, request.Force || request.NoTrial ? DryRunSource.Bound : DryRunSource.Trial, request.Attribution, request.NoBackground,
-            request.RaiseLimit, request.SetAside),
+            request.RaiseLimit, request.SetAside, request.LockWait),
             cancellationToken, null, null);
     }
 
@@ -98,8 +98,8 @@ public static class PendingChangesWorkflow
     {
         ArgumentNullException.ThrowIfNull(request);
         return ApplyOne(new ApplyTarget(request.FwDataPath, request.ProposalId, null, request.Force,
-            DryRunSource.Bound, request.Attribution, request.NoBackground, request.RaiseLimit, request.SetAside),
-            CancellationToken.None, null, null);
+            DryRunSource.Bound, request.Attribution, request.NoBackground, request.RaiseLimit, request.SetAside,
+            request.LockWait), CancellationToken.None, null, null);
     }
 
     // Lets a test run a second Apply between this one's reads and its Finalize, the window two processes share.
@@ -107,7 +107,7 @@ public static class PendingChangesWorkflow
 
     private sealed record ApplyTarget(string ProjectPath, string ProposalId, string? ExpectedRevision, bool Force,
         DryRunSource DryRun, ApplyAttribution? Attribution, bool NoBackground = false, int? RaiseLimit = null,
-        IReadOnlyList<string>? SetAside = null);
+        IReadOnlyList<string>? SetAside = null, TimeSpan? LockWait = null);
 
     // Where the Dry Run Apply binds comes from; it is the only thing the front doors choose.
     private enum DryRunSource
@@ -133,11 +133,12 @@ public static class PendingChangesWorkflow
         if (!File.Exists(target.ProjectPath))
             return ApplyLeased(target, cancellationToken, dryRunTimeout, runnerLauncher);
         CommandOutcome<ApplyPendingResult> outcome;
-        using (var lease = ProjectApplyLease.TryAcquire(target.ProjectPath))
+        using (var lease = ProjectApplyLease.TryAcquire(target.ProjectPath, target.LockWait, cancellationToken))
         {
             if (lease is null)
             {
-                return CommandOutcome<ApplyPendingResult>.Refused(ProjectApplyLease.Busy(target.ProjectPath));
+                return CommandOutcome<ApplyPendingResult>.Refused(
+                    ProjectApplyLease.Busy(target.ProjectPath, offerWait: true, waited: target.LockWait));
             }
             HoldLeaseForTest(target.ProjectPath);
             outcome = ApplyLeased(target, cancellationToken, dryRunTimeout, runnerLauncher);

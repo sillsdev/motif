@@ -131,6 +131,12 @@ public sealed record FailureEnvelope
     /// <summary>The exit code of <c>guide check</c> when a <c>motif-query</c> block's count is outside its <c>expect</c>; distinct from every <see cref="ExitCodeFor"/> value and from <see cref="TrialLossExitCode"/>.</summary>
     public const int GuideCountMismatchExitCode = 7;
 
+    /// <summary>The exit code of <c>jobs wait</c> when the job ended failed, interrupted or with an Assessment failure; its status is on stdout. Folds into the exit 0 a failed job used to get, so a lane need not grep the status.</summary>
+    public const int JobFailedExitCode = 8;
+
+    /// <summary>The exit code of <c>jobs wait</c> when the job ended cancelled; its status is on stdout. Folds into the exit 0 a cancelled job used to get.</summary>
+    public const int JobCancelledExitCode = 9;
+
     /// <summary>The process exit code this reason maps to.</summary>
     /// <remarks>
     /// Kept beside the reason so the two cannot drift. The split that earns its keep is

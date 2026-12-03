@@ -91,6 +91,15 @@ public static int Main(string[] args)
         static (project, reportWarning) => ProcessRunnerLauncher.FromEnvironment().Start(project, reportWarning)));
 }
 
+/// <summary>The exit code <c>jobs wait</c> gives a job that ended without completing, or <see langword="null"/> when it completed.</summary>
+internal static int? JobWaitExitCode(SIL.Motif.Contract.Jobs.JobStatus status) => status switch
+{
+    SIL.Motif.Contract.Jobs.JobStatus.Failed or SIL.Motif.Contract.Jobs.JobStatus.CompletedWithAssessmentFailure
+        or SIL.Motif.Contract.Jobs.JobStatus.Interrupted => FailureEnvelope.JobFailedExitCode,
+    SIL.Motif.Contract.Jobs.JobStatus.Cancelled => FailureEnvelope.JobCancelledExitCode,
+    _ => null,
+};
+
 /// <summary>The exit code a waited Trial's gate maps to: 0 green, <see cref="FailureEnvelope.TrialLossExitCode"/> loss, the refusal code unmeasured.</summary>
 internal static int TrialGateExitCode(TrialGate gate) => gate.State switch
 {
@@ -285,6 +294,7 @@ try
 
     // Pinned by `ASuccessfulJsonVerbPrintsExactlyOneDocumentAndPickKeepsTheNamedFields`.
     var pickRefused = false;
+    int? jobWaitExit = null;
     CommandResult Picked(CommandResult printed)
     {
         // A failing command keeps its own failure; projecting its text would replace the real error.
@@ -1407,6 +1417,13 @@ try
             if (flags.ContainsKey("receipt") && (flags["receipt"] is "true" or "" || flags.ContainsKey("all-pending")))
                 return Usage("--receipt <file> names a Trial receipt and applies to 'apply --proposal' only.", asJson);
             if (flags.TryGetValue("receipt", out var receiptFlag)) applyAttribution = applyAttribution with { ReceiptPath = receiptFlag };
+            TimeSpan? applyLockWait = null;
+            if (flags.TryGetValue("lock-wait-timeout-ms", out var lockWaitText))
+            {
+                if (!int.TryParse(lockWaitText, NumberStyles.None, CultureInfo.InvariantCulture, out var lockWaitMs))
+                    return Usage("--lock-wait-timeout-ms takes a whole number of milliseconds. " + UsageLineFor("apply --proposal"), asJson);
+                applyLockWait = TimeSpan.FromMilliseconds(lockWaitMs);
+            }
             if (flags.ContainsKey("all-pending"))
             {
                 if (flags.ContainsKey("raise-limit") || flags.ContainsKey("set-aside"))
@@ -1416,10 +1433,10 @@ try
                     !flags.TryGetValue("project", out var pendingApplyProject))
                     return Usage(
                         "Usage: motif apply --all-pending --project <fwdata> [--revision <r>] " +
-                        "[--autonomous] [--message <text>] [--note] [--no-background] [--effects] [--json]", asJson);
+                        "[--autonomous] [--message <text>] [--note] [--lock-wait-timeout-ms <ms>] [--no-background] [--effects] [--json]", asJson);
                 var pendingRequest = new ApplyPendingRequest(pendingApplyProject,
                     DraftId: null, Revision: flags.GetValueOrDefault("revision"),
-                    Attribution: applyAttribution, NoBackground: applyNoBackground);
+                    Attribution: applyAttribution, NoBackground: applyNoBackground, LockWait: applyLockWait);
                 result = RunWithConsoleCancellation(cancellationToken => RenderProposal(
                     WriteApplyEffectsArtifact(PendingChangesWorkflow.Apply(pendingRequest, cancellationToken),
                         pendingApplyProject), includeEffects: flags.ContainsKey("effects")));
@@ -1437,7 +1454,7 @@ try
                     return Usage(UsageLineFor("apply --proposal"), asJson);
                 var proposalRequest = new ApplyProposalRequest(proposalApplyProject, flags["proposal"],
                     flags.GetValueOrDefault("revision"), applyAttribution, applyNoBackground, applyRaise, applySetAside,
-                    Force: flags.ContainsKey("force"), NoTrial: flags.ContainsKey("no-trial"));
+                    Force: flags.ContainsKey("force"), NoTrial: flags.ContainsKey("no-trial"), LockWait: applyLockWait);
                 result = RunWithConsoleCancellation(cancellationToken => RenderProposal(
                     WriteApplyEffectsArtifact(PendingChangesWorkflow.Apply(proposalRequest, cancellationToken),
                         proposalApplyProject), includeEffects: flags.ContainsKey("effects")));
@@ -3571,9 +3588,13 @@ try
                     if (ParseWaitTimeout(flags, jobsWaitUsage, asJson, out var jobsWaitTimeout) is { } jobsWaitError)
                         return jobsWaitError;
                     var jobWaitWarnings = RunnerWarnings.Once(error.WriteLine);
-                    result = RenderCommand(WaitWithConsoleCancellation(waitForTerminal, token => JobCommands.Wait(
+                    var waitedJob = WaitWithConsoleCancellation(waitForTerminal, token => JobCommands.Wait(
                         new JobsWaitRequest(jobsWaitProject, positionals[1], CliProductVersion(), jobsWaitTimeout, waitForTerminal),
-                        token, waitForTerminal ? () => startRunner(jobsWaitProject, jobWaitWarnings) : null)));
+                        token, waitForTerminal ? () => startRunner(jobsWaitProject, jobWaitWarnings) : null));
+                    result = RenderCommand(waitedJob);
+                    // The status stays on stdout; only the exit code says how the job ended.
+                    if (result.ExitCode == 0 && waitedJob.Value?.Status is { } endedStatus)
+                        jobWaitExit = JobWaitExitCode(endedStatus);
                     break;
 
                 case "show":
@@ -3644,7 +3665,7 @@ try
     if (result.ExitCode == 0)
     {
         output.Write(result.Output);
-        return guideCountMismatch ? FailureEnvelope.GuideCountMismatchExitCode : result.ExitCode;
+        return guideCountMismatch ? FailureEnvelope.GuideCountMismatchExitCode : jobWaitExit ?? result.ExitCode;
     }
     if (pickRefused) return result.ExitCode;
     // A caller that asked for JSON gets JSON when it goes wrong too; a Proposal verb already did this itself.

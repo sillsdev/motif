@@ -15,7 +15,7 @@ When Apply is refused with `apply.not-ready`, the current evidence does not sati
 ## Example
 
 ```text
-motif apply --all-pending --project <project> [--revision <r>] [--autonomous] [--message <text>] [--note] [--no-background] [--effects] [--json]
+motif apply --all-pending --project <project> [--revision <r>] [--autonomous] [--message <text>] [--note] [--lock-wait-timeout-ms <ms>] [--no-background] [--effects] [--json]
 ```
 
 ## Mode, message and note
@@ -25,6 +25,8 @@ Autonomous Apply requires a gate declared in `<project>.motif.toml`. Without one
 The newest Trial must have measured the required sets under the current declaration and have a saved `green` gate. When the parser cannot be located or launched, `apply.trial-gate` names `parser-unavailable`, the paths probed and why each failed; set `MOTIF_PANGLOSS_EXE` or put `pangloss` beside `motif`. Motif checks the loaded live project's semantic state and writing-system files under the Apply lease before writing. A changed project, word-set source or policy, missing or historical evidence, a failed or pending newest Trial, incomplete evidence, an unexpected loss, or a new second reading held for review is refused with `apply.trial-gate`. Motif does not fall back to an older green Trial. Capture a fresh Baseline after an external save, then start a fresh Trial with `--wait`. Inspect its named losses, stopped words and held words. Supply `--expect-loss <file>` only for intended losses when starting that Trial; it does not excuse incomplete measurement or a second-reading hold.
 
 Every Receipt records how the Proposal was applied, `person` or `autonomous`, and a message. With no marker the mode is `person`, and the message defaults to the Proposal's label; `--message <text>` replaces it (one line, at most 128 characters). An agent declares Autonomous mode with `--autonomous` or by setting `MOTIF_AUTONOMOUS=1` in its environment, and an autonomous Apply is refused with `apply.message-required` unless it gives a `--message`; combining Autonomous mode with `--force` is refused with `apply.autonomous-force`. The window always records `person`.
+
+`--lock-wait-timeout-ms <ms>` waits up to that long for another Apply on the same project to finish, then takes the project lock. Without it, or when the wait runs out, Apply refuses with `apply.in-progress` and exit code 3, naming the process that holds the project; repeat the command later. Exit code 0 means the changes were applied, so a script needs no check of the output text.
 
 `--note` also writes one Notebook record of the "Motif change" type in the same unit of work as the changes: its title is the Proposal's label, and its text is the Rationale, the Receipt reference and the message. It is off by default. A later Proposal applied with `--note` writes its own note, and the earlier note remains.
 
