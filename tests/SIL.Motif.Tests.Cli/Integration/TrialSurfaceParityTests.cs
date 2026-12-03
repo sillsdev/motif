@@ -15,18 +15,37 @@ public sealed partial class TrialSurfaceParityTests
     private static string Golden(string name, string call) => File.ReadAllText(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..",
         "tests", "SIL.Motif.Tests.Cli", "Golden", "trial-parity", "old", name, call + ".out")));
 
-    [GeneratedRegex(@"^(sha256:[0-9a-f]+|[0-9a-f]{32,64}|revision-[A-Za-z0-9_-]+|review-report/.+|proposal/.+|job/.+|\d{4}-\d\d-\d\dT.+|/tmp/.+|[A-Za-z]:\\.+|motif://.+|[0-9a-f]{8}-[0-9a-f]{4}-.+|[A-Za-z0-9_-]{22})$")]
+    [GeneratedRegex(@"^(sha256:[0-9a-f]+|[0-9a-f]{32,64}|revision-[A-Za-z0-9_-]+|review-report/.+|proposal/.+|job/.+|\d{4}-\d\d-\d\dT.+|motif://.+|[0-9a-f]{8}-[0-9a-f]{4}-.+|[A-Za-z0-9_-]{22})$")]
     private static partial Regex Volatile();
+
+    private static readonly string[] TempRoots = [Path.GetTempPath(), Canonical(Path.GetTempPath())];
+
+    // Resolves every symlink on the path, so macOS /var and /private/var compare equal.
+    private static string Canonical(string path)
+    {
+        var resolved = Path.GetPathRoot(Path.GetFullPath(path)) ?? "";
+        foreach (var part in Path.GetFullPath(path)[resolved.Length..].Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries))
+        {
+            resolved = Path.Combine(resolved, part);
+            if (new DirectoryInfo(resolved).ResolveLinkTarget(true) is { } target) resolved = target.FullName;
+        }
+        return resolved;
+    }
+
+    private static bool UnderTemp(string text) => Path.IsPathRooted(text)
+        && TempRoots.Any(root => text.StartsWith(root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), StringComparison.OrdinalIgnoreCase));
 
     // The next-step commands name flags the old surface had; the one read names its own.
     private static readonly string[] Commands = ["nextStep", "next", "traceTrial", "traceBaseline"];
 
+    // A rows file's size follows the length of the temp path written into it, so it differs by OS.
     private static JsonNode? Mask(JsonNode? node) => node switch
     {
         JsonObject obj => new JsonObject(obj.Select(pair => KeyValuePair.Create(pair.Key,
-            Commands.Contains(pair.Key) && pair.Value is JsonValue or JsonArray ? JsonValue.Create("<command>") : Mask(pair.Value)))),
+            Commands.Contains(pair.Key) && pair.Value is JsonValue or JsonArray ? JsonValue.Create("<command>")
+                : pair.Key == "bytes" && obj.ContainsKey("sha256") ? JsonValue.Create("<size>") : Mask(pair.Value)))),
         JsonArray array => new JsonArray(array.Select(Mask).ToArray()),
-        JsonValue value when value.TryGetValue<string>(out var text) && Volatile().IsMatch(text) => JsonValue.Create("<id>"),
+        JsonValue value when value.TryGetValue<string>(out var text) && (Volatile().IsMatch(text) || UnderTemp(text)) => JsonValue.Create("<id>"),
         _ => node?.DeepClone(),
     };
 
