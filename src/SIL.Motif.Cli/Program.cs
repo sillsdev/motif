@@ -2872,9 +2872,13 @@ try
             {
                 case "add":
                 case "test":
-                    if (!flags.TryGetValue("file", out var hypothesisFile) || !File.Exists(hypothesisFile))
+                    var nonWords = sub == "test" ? flags.GetValueOrDefault("non-words") : null;
+                    if (flags.ContainsKey("non-words") && (sub != "test" || string.IsNullOrWhiteSpace(nonWords)))
                         return Usage(UsageLineFor("hypothesis " + sub), asJson);
-                    var fileJson = File.ReadAllText(hypothesisFile);
+                    var hypothesisFile = flags.GetValueOrDefault("file");
+                    if (hypothesisFile is null ? nonWords is null : !File.Exists(hypothesisFile))
+                        return Usage(UsageLineFor("hypothesis " + sub), asJson);
+                    var fileJson = hypothesisFile is null ? "{}" : File.ReadAllText(hypothesisFile);
                     try
                     {
                         result = sub == "add"
@@ -2886,7 +2890,7 @@ try
                                 {
                                     Command = flags.GetValueOrDefault("command") ??
                                         JsonSerializer.Deserialize<HypothesisTestResult>(fileJson, HypothesisFileOptions)!.Command,
-                                })));
+                                }, nonWords)));
                     }
                     catch (Exception exception) when (exception is JsonException or NullReferenceException)
                     {

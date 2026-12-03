@@ -58,8 +58,9 @@ public sealed record AddHypothesisRequest(string FwDataPath, string ProductVersi
 /// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
 /// <param name="HypothesisId">The hypothesis tested.</param>
 /// <param name="Result">The recorded result.</param>
+/// <param name="NonWords"><c>letter-swap</c> or <c>letter-swap:N</c>: Motif swaps the gained letters of the hypothesis's predicted forms into N non-words, counts which forms and which non-words are attested, and records the counts, so <paramref name="Result"/> then carries only Trial numbers and a command.</param>
 public sealed record RecordHypothesisTestRequest(
-    string FwDataPath, string ProductVersion, string HypothesisId, HypothesisTestResult Result);
+    string FwDataPath, string ProductVersion, string HypothesisId, HypothesisTestResult Result, string? NonWords = null);
 
 /// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
 /// <param name="ProductVersion">The Motif product version used to open its paired store.</param>

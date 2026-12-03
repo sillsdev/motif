@@ -93,13 +93,33 @@ public sealed record HypothesisNeighbour(
 /// <param name="Scored">What the test document's query measured: its scores, evidence and rows; null when the test carried no query.</param>
 /// <param name="NotMeasured">What the scored query could not measure and why; null when the test carried no query.</param>
 /// <param name="Recorded">Whether a test was recorded: false when the query measured without a control score, so there was no verdict to record; null when the test carried no query.</param>
+/// <param name="NonWords">The rule's rate on synthetic non-words beside its rate on real words; null unless the test asked for non-words.</param>
 public sealed record HypothesisResponse(HypothesisItem Hypothesis, IReadOnlyList<HypothesisNeighbour> Neighbours,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     SIL.Motif.Contract.Query.QueryResult? Scored = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<string>? NotMeasured = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    bool? Recorded = null);
+    bool? Recorded = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    HypothesisNonWords? NonWords = null);
+
+/// <summary>
+/// A hypothesis's predicted forms measured against synthetic non-words made from them. Both rates are over the same forms, so
+/// a non-word rate near the real-word rate says the corpus cannot tell the rule's forms from noise.
+/// </summary>
+/// <param name="Kind">How the non-words were made; <c>letter-swap</c>.</param>
+/// <param name="Requested">How many non-words the test asked for.</param>
+/// <param name="Forms">How many predicted forms were swapped; each gives one non-word.</param>
+/// <param name="RealHits">How many of those predicted forms are attested words.</param>
+/// <param name="RealRate">Real hits over forms, from 0 to 1.</param>
+/// <param name="NonWordHits">How many of the swapped forms are attested words anyway.</param>
+/// <param name="NonWordRate">Non-word hits over forms, from 0 to 1; a high rate flags overgeneration.</param>
+/// <param name="Letters">The letters swapped in for the gained letters.</param>
+/// <param name="Seed">The seed that picked the forms when more were available than requested.</param>
+/// <param name="Notes">What the measure could not do or left out.</param>
+public sealed record HypothesisNonWords(string Kind, int Requested, int Forms, int RealHits, double RealRate, int NonWordHits,
+    double NonWordRate, IReadOnlyList<string> Letters, long Seed, IReadOnlyList<string> Notes);
 
 /// <summary>The neighbour check: what the ledger already says about a change, environment, host class and slot.</summary>
 /// <param name="Query">The query as the ledger read it.</param>

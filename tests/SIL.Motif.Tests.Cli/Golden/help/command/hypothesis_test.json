@@ -5,7 +5,8 @@
   "title": "Record a hypothesis result",
   "description": "Records a rule-hypothesis result for a hypothesis from a control.json you fill from \u0060query corpus forms\u0060 counts, or from a scorer query that Motif runs, with optional Trial numbers. A PASS needs 20 predicted forms and no attested loss.",
   "usage": [
-    "Usage: motif hypothesis test \u003CH-n\u003E --project \u003Cfwdata\u003E --file \u003Ccontrol.json|scorer.json\u003E [--command \u003Ctext\u003E] [--json]"
+    "Usage: motif hypothesis test \u003CH-n\u003E --project \u003Cfwdata\u003E --file \u003Ccontrol.json|scorer.json\u003E [--command \u003Ctext\u003E] [--json]",
+    "Usage: motif hypothesis test \u003CH-n\u003E --project \u003Cfwdata\u003E --non-words letter-swap[:N] [--file \u003Ctrial.json\u003E] [--command \u003Ctext\u003E] [--json]"
   ],
   "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/hypothesis-test/"
