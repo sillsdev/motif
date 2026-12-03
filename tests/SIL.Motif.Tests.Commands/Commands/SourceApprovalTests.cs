@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
 using System.Xml.Linq;
@@ -28,8 +29,15 @@ namespace SIL.Motif.Tests.Commands;
 /// </summary>
 [Trait("MotifTestLevel", "Integration")]
 [Collection(LcmCacheParallelCollections.Group3)]
-public sealed class SourceApprovalTests(PristineProjectFixture pristine)
+public sealed class SourceApprovalTests(PristineProjectFixture pristine) : IDisposable
 {
+    private readonly ConcurrentBag<TestTempDirectory> _folders = [];
+
+    public void Dispose()
+    {
+        foreach (var folder in _folders) folder.Dispose();
+    }
+
     private sealed record World(string Path, string Folder, CanonicalId LampA, CanonicalId LampB, CanonicalId Keeps, CanonicalId LampWordform,
         IReadOnlyDictionary<string, CanonicalId> Extras);
 
@@ -900,9 +908,11 @@ public sealed class SourceApprovalTests(PristineProjectFixture pristine)
         }
     }
 
-    private static string Paratext(string? text = null)
+    private string Paratext(string? text = null)
     {
-        var folder = Directory.CreateTempSubdirectory("source-approval-").FullName;
+        var owned = TestTempDirectory.Create("source-approval-");
+        _folders.Add(owned);
+        var folder = owned.FullName;
         File.WriteAllText(Path.Combine(folder, "Settings.xml"), """
             <ScriptureText>
               <StyleSheet>usfm.sty</StyleSheet>

@@ -10,6 +10,7 @@ internal static class ProcessWritingSystemRepositoryInitializer
     [ModuleInitializer]
     internal static void Install()
     {
+        TestTempDirectory.EnsureProcessRoot();
         StaleTestDirectories.SweepTemporaryRoots();
         ProcessWritingSystemRepository.Install();
         // Configure locks before LibLCM starts so the host and its children share one repository lock.
@@ -33,6 +34,6 @@ internal static class ProcessWritingSystemRepositoryInitializer
             Environment.SetEnvironmentVariable(WorkerLockPaths.TestRegistryNamespaceVariable, ProcessIdentity.Name);
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(WorkerLockPaths.TestLockNamespaceVariable)))
             Environment.SetEnvironmentVariable(WorkerLockPaths.TestLockNamespaceVariable,
-                Path.Combine(Path.GetTempPath(), "SIL.Motif.Tests.WorkerLockRegistries", ProcessIdentity.Name));
+                Path.Combine(TestTempDirectory.RunRoot, "SIL.Motif.Tests.WorkerLockRegistries", ProcessIdentity.Name));
     }
 }

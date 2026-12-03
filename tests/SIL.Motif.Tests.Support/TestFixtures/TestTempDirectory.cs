@@ -1,0 +1,145 @@
+using System.Collections.Concurrent;
+
+namespace SIL.Motif.Tests.TestFixtures;
+
+/// <summary>
+/// A directory a test owns, created under the one per-run root this test process gives the temporary directory,
+/// and deleted when the test disposes it.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The first use in a process points <c>TMPDIR</c>, <c>TMP</c> and <c>TEMP</c> at <see cref="RunRoot"/>, so every
+/// <c>Path.GetTempPath()</c> in the test process, and in the CLI and runner processes it starts with their
+/// environment, lands under that root. A process exit hook deletes the root, so a run that forgets a directory
+/// still leaves nothing behind, and a run that is killed leaves one folder rather than thousands.
+/// </para>
+/// <para>
+/// A directory made through <see cref="Create"/> carries a name prefix that <see cref="GuardedPrefixes"/> lists;
+/// <see cref="FindLeaks"/> reports any of them still present when a test run ends, which the test framework turns
+/// into a failed run. The test code deletes nothing outside <see cref="RunRoot"/>.
+/// </para>
+/// </remarks>
+public sealed class TestTempDirectory : IDisposable
+{
+    /// <summary>The name prefixes whose directories every test disposes; a leftover one fails the run.</summary>
+    public static readonly string[] GuardedPrefixes =
+    [
+        "source-approval-", "allomorph-rule-retirement-acceptance-", "motif-baseline-capture-argv-",
+        "parsimony-measure-baseline-", "motif-lock-",
+    ];
+
+    private static readonly ConcurrentDictionary<string, byte> Live = new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<string, byte> Stuck = new(StringComparer.Ordinal);
+    private static readonly DateTime StartedUtc = DateTime.UtcNow;
+    private static readonly HashSet<string> PreexistingOutside;
+    private bool _disposed;
+
+    static TestTempDirectory()
+    {
+        OriginalTempPath = Path.GetFullPath(Path.GetTempPath());
+        PreexistingOutside = EnumerateGuardedEntries(OriginalTempPath).ToHashSet(StringComparer.Ordinal);
+        using var process = System.Diagnostics.Process.GetCurrentProcess();
+        RunRoot = Path.Combine(OriginalTempPath, "motif-tests-" + Environment.ProcessId + "-" +
+            process.StartTime.Ticks.ToString("x"));
+        Directory.CreateDirectory(RunRoot);
+        foreach (var variable in new[] { "TMPDIR", "TMP", "TEMP" })
+            Environment.SetEnvironmentVariable(variable, RunRoot);
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => DeleteTree(RunRoot);
+        System.Runtime.Loader.AssemblyLoadContext.Default.Unloading += _ => DeleteTree(RunRoot);
+    }
+
+    private TestTempDirectory(string fullName) => FullName = fullName;
+
+    /// <summary>
+    /// Whether a new guarded entry in <see cref="OriginalTempPath"/> fails the run. Another process on a shared
+    /// machine can create such an entry while this run is in flight, so only CI and a run that sets
+    /// <c>MOTIF_TEST_STRICT_TMP=1</c> on a quiet machine treat it as a leak.
+    /// </summary>
+    public static bool OutsideCheckIsStrict { get; } =
+        Environment.GetEnvironmentVariable("MOTIF_TEST_STRICT_TMP") == "1" ||
+        Environment.GetEnvironmentVariable("CI") is { Length: > 0 };
+
+    /// <summary>The temporary directory this process had before it was redirected to <see cref="RunRoot"/>.</summary>
+    public static string OriginalTempPath { get; }
+
+    /// <summary>The one folder every temporary path of this test process lives under.</summary>
+    public static string RunRoot { get; }
+
+    /// <summary>The full path of this directory.</summary>
+    public string FullName { get; }
+
+    /// <summary>Redirects the process's temporary directory to <see cref="RunRoot"/>; safe to call any number of times.</summary>
+    public static void EnsureProcessRoot() => _ = RunRoot;
+
+    /// <summary>Creates an empty directory named <paramref name="prefix"/> and a new GUID under <see cref="RunRoot"/>.</summary>
+    public static TestTempDirectory Create(string prefix)
+    {
+        var full = Path.Combine(RunRoot, prefix + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(full);
+        Live[full] = 0;
+        return new TestTempDirectory(full);
+    }
+
+    /// <summary>Combines <see cref="FullName"/> with <paramref name="relative"/>.</summary>
+    public string Combine(string relative) => Path.Combine(FullName, relative);
+
+    /// <inheritdoc />
+    public override string ToString() => FullName;
+
+    /// <summary>Deletes the directory, retrying briefly where Windows still holds a file open.</summary>
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        Live.TryRemove(FullName, out _);
+        if (!DeleteTree(FullName)) Stuck[FullName] = 0;
+    }
+
+    /// <summary>
+    /// Describes every guarded directory left in <see cref="RunRoot"/> and every new guarded entry in
+    /// <see cref="OriginalTempPath"/>; empty when the run cleaned up after itself.
+    /// </summary>
+    public static IReadOnlyList<string> FindLeaks()
+    {
+        var leaks = new List<string>();
+        foreach (var path in Stuck.Keys.ToArray())
+            if (DeleteTree(path)) Stuck.TryRemove(path, out _);
+        leaks.AddRange(Live.Keys.Select(path => "not disposed: " + path));
+        leaks.AddRange(Stuck.Keys.Select(path => "could not be deleted: " + path));
+        foreach (var entry in EnumerateGuardedEntries(RunRoot))
+            if (!Live.ContainsKey(entry)) leaks.Add("left in the run root: " + entry);
+        if (OutsideCheckIsStrict)
+            foreach (var entry in EnumerateGuardedEntries(OriginalTempPath))
+            if (!PreexistingOutside.Contains(entry) && Directory.GetLastWriteTimeUtc(entry) >= StartedUtc)
+                leaks.Add("new in the temporary directory, outside the run root: " + entry);
+        return leaks.Distinct(StringComparer.Ordinal).ToArray();
+    }
+
+    private static IEnumerable<string> EnumerateGuardedEntries(string folder)
+    {
+        foreach (var prefix in GuardedPrefixes)
+        {
+            IEnumerable<string> entries;
+            try { entries = Directory.Exists(folder) ? Directory.EnumerateFileSystemEntries(folder, prefix + "*").ToArray() : []; }
+            catch (IOException) { continue; }
+            catch (UnauthorizedAccessException) { continue; }
+            foreach (var entry in entries) yield return entry;
+        }
+    }
+
+    private static bool DeleteTree(string path)
+    {
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            try
+            {
+                if (Directory.Exists(path)) Directory.Delete(path, recursive: true);
+                return true;
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            Thread.Sleep(50 * (attempt + 1));
+        }
+        return !Directory.Exists(path);
+    }
+}

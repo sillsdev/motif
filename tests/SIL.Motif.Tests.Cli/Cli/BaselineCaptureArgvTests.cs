@@ -19,20 +19,15 @@ namespace SIL.Motif.Tests.Cli;
 public sealed class BaselineCaptureArgvTests : IDisposable
 {
     private readonly PristineProjectFixture _pristine;
-    private readonly string _workerRoot =
-        Path.Combine(Path.GetTempPath(), "motif-baseline-capture-argv-" + Guid.NewGuid().ToString("N"));
+    private readonly TestTempDirectory _temp = TestTempDirectory.Create("motif-baseline-capture-argv-");
+    private string _workerRoot => _temp.FullName;
 
     public BaselineCaptureArgvTests(PristineProjectFixture pristine)
     {
         _pristine = pristine;
-        Directory.CreateDirectory(_workerRoot);
     }
 
-    public void Dispose()
-    {
-        try { Directory.Delete(_workerRoot, recursive: true); }
-        catch (IOException) { } catch (UnauthorizedAccessException) { }
-    }
+    public void Dispose() => _temp.Dispose();
 
     [Fact]
     public void CapturingARealProjectSucceedsAndPrintsHumanTextNamingTheFreshness()

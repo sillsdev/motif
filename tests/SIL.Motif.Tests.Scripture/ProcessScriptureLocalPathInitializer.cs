@@ -10,6 +10,6 @@ internal static class ProcessScriptureLocalPathInitializer
     [ModuleInitializer]
     internal static void Install() =>
         Environment.SetEnvironmentVariable(ScriptureLocalStore.PathEnvironmentVariable,
-            Path.Combine(Path.GetTempPath(), "SIL.Motif.Tests.ScriptureLocal", "process-" + Environment.ProcessId, "scripture-local.json"));
+            Path.Combine(SIL.Motif.Tests.TestFixtures.TestTempDirectory.RunRoot, "SIL.Motif.Tests.ScriptureLocal", "process-" + Environment.ProcessId, "scripture-local.json"));
 #pragma warning restore CA2255
 }

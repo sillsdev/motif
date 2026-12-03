@@ -27,7 +27,7 @@ internal static class ProcessRunnerEnvironmentInitializer
 
     /// <summary>The worker root this process sets, under a root <see cref="StaleTestDirectories"/> sweeps.</summary>
     internal static string Root { get; } = Path.Combine(
-        Path.GetTempPath(), StaleTestDirectories.WorkerRootsFolder, ProcessIdentity.Name);
+        TestTempDirectory.RunRoot, StaleTestDirectories.WorkerRootsFolder, ProcessIdentity.Name);
 
     [ModuleInitializer]
     internal static void Install()

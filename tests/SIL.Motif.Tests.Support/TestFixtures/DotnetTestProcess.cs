@@ -29,6 +29,9 @@ internal static class DotnetTestProcess
             if (value is not null) start.Environment[name] = value;
         }
         start.Environment.Remove("ICU_DATA");
+        // The child redirects its own temporary directory, so it starts from the real one rather than this run's root.
+        foreach (var name in new[] { "TMPDIR", "TMP", "TEMP" })
+            start.Environment[name] = TestTempDirectory.OriginalTempPath;
         // The child names one test; a shard of the parent run would filter that class out.
         start.Environment.Remove(ShardedTestFramework.ShardVariable);
         start.Environment.Remove(TestClassSelection.Variable);
