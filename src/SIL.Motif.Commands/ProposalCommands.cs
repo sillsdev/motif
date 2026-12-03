@@ -104,9 +104,10 @@ public static partial class ProposalCommands
             var store = ProjectStoreCommand.OpenAndUpgradeStore(fullPath, productVersion);
             if (store.Value is { State: StoreOpenState.Upgraded } done) upgraded = done;
             if (!store.Succeeded) return CommandOutcome<ProjectSummaryProjection>.Refused(store.Refusal!);
-            using var reader = BaselineReadCache.Open(fullPath);
-            return CommandOutcome<ProjectSummaryProjection>.Success(ProjectSummaryReader.Read(reader.Cache) with
-            { WritingSystems = SIL.Motif.Host.WritingSystems.WritingSystemDisplayReader.Read(reader.Cache), Store = store.Value! });
+            var identity = SIL.Motif.Host.Projects.FwDataIdentityReader.Read(fullPath);
+            return CommandOutcome<ProjectSummaryProjection>.Success(
+                new ProjectSummaryProjection(identity.Name, identity.LexicalEntryCount)
+                { WritingSystems = identity.WritingSystems, Store = store.Value! });
         }
         catch (Exception ex) when (ex is not ProjectWritingSystemsUnavailableException)
         {
