@@ -15,7 +15,7 @@ public sealed partial class TrialSurfaceParityTests
     private static string Golden(string name, string call) => File.ReadAllText(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..",
         "tests", "SIL.Motif.Tests.Cli", "Golden", "trial-parity", "old", name, call + ".out")));
 
-    [GeneratedRegex(@"^(sha256:[0-9a-f]+|[0-9a-f]{32,64}|revision-[A-Za-z0-9_-]+|review-report/.+|proposal/.+|job/.+|\d{4}-\d\d-\d\dT.+|/tmp/.+|motif://.+|[0-9a-f]{8}-[0-9a-f]{4}-.+|[A-Za-z0-9_-]{22})$")]
+    [GeneratedRegex(@"^(sha256:[0-9a-f]+|[0-9a-f]{32,64}|revision-[A-Za-z0-9_-]+|review-report/.+|proposal/.+|job/.+|\d{4}-\d\d-\d\dT.+|/tmp/.+|[A-Za-z]:\\.+|motif://.+|[0-9a-f]{8}-[0-9a-f]{4}-.+|[A-Za-z0-9_-]{22})$")]
     private static partial Regex Volatile();
 
     // The next-step commands name flags the old surface had; the one read names its own.
