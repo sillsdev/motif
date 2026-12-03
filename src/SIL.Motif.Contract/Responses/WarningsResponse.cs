@@ -60,6 +60,10 @@ public sealed record WarningsResponse(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? NextStep { get; init; }
 
+    /// <summary>The file holding the whole answer, when <c>--out</c> asked for one.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public OutReceipt? Out { get; init; }
+
     /// <summary>This page with the command for the next one, built from its cursor; unchanged at the end.</summary>
     public WarningsResponse WithNextStep(System.Func<string, string> step) =>
         NextCursor is { } next ? this with { NextStep = step(next) } : this;

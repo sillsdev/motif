@@ -24,6 +24,11 @@ public sealed record CommandOutcome<T> where T : class?
 
     public Refusal? Refusal { get; }
 
+    /// <summary>The outcome <paramref name="next"/> makes of the value; a refusal passes through untouched.</summary>
+    public CommandOutcome<T> Then(Func<T, CommandOutcome<T>> next) =>
+        Succeeded && Value is not null ? next(Value) : this;
+
+
     public static CommandOutcome<T> Success(T? value) => new(value, null);
 
     public static CommandOutcome<T> Refused(Refusal refusal) => new(default, refusal);

@@ -166,6 +166,18 @@ public sealed record ProposalStandings(IReadOnlyList<ProposalCard> Proposals, in
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? NextCursor { get; init; }
 
+    /// <summary>The command that reads the next page with the caller's own flags; null at the end or when not set.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? NextStep { get; init; }
+
+    /// <summary>The file holding the whole answer, when <c>--out</c> asked for one.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public OutReceipt? Out { get; init; }
+
+    /// <summary>This page with the command for the next one, built from its cursor; unchanged at the end.</summary>
+    public ProposalStandings WithNextStep(System.Func<string, string> step) =>
+        NextCursor is { } next ? this with { NextStep = step(next) } : this;
+
     /// <summary>One page of the Proposals, with the total and the offset that starts the next page.</summary>
     public ProposalStandings Window(int offset, int limit)
     {

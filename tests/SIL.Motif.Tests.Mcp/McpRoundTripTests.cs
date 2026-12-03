@@ -924,7 +924,10 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
             }).ToArray()));
         Assert.True(batched.GetProperty("ok").GetBoolean(), batched.ToString());
 
-        var whole = (await session.CallAsync("motif_proposals", ("proposal", proposalId))).GetProperty("result");
+        var byDefault = (await session.CallAsync("motif_proposals", ("proposal", proposalId))).GetProperty("result");
+        Assert.True(byDefault.GetProperty("operations").GetArrayLength() < byDefault.GetProperty("operationTotal").GetInt32());
+        Assert.True(byDefault.TryGetProperty("nextCursor", out _));
+        var whole = (await session.CallAsync("motif_proposals", ("proposal", proposalId), ("limit", 200))).GetProperty("result");
         Assert.Equal(whole.GetProperty("operationTotal").GetInt32(), whole.GetProperty("operations").GetArrayLength());
         Assert.True(whole.GetProperty("operations").GetArrayLength() >= 14);
         Assert.False(whole.TryGetProperty("operationsTruncated", out _));

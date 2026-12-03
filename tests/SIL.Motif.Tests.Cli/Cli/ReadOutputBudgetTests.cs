@@ -1,0 +1,321 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using SIL.LCModel;
+using SIL.LCModel.Infrastructure;
+using SIL.Motif.Commands.Baselines;
+using SIL.Motif.Commands.Catalog;
+using SIL.Motif.Contract.Requests;
+using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Contract.Query.Subjects;
+using SIL.Motif.Tests.TestFixtures;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace SIL.Motif.Tests.Cli;
+
+/// <summary>
+/// Every Read-class verb run at default flags on a project with more than a screenful of grammar prints at most the
+/// shared read budget (<see cref="ReadBudget.Bytes"/>), as text and as <c>--json</c>. A capped verb keeps its answer
+/// shape and names the cursor, <c>--limit</c> and <c>--out</c> that read the rest.
+/// </summary>
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
+public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITestOutputHelper output) : IDisposable
+{
+    private const int Budget = ReadBudget.Bytes;
+    private const int DuplicatePairs = 12;
+    private const int StubStems = 12;
+    private const int DraftOperations = 40;
+
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-read-budget-" + Guid.NewGuid().ToString("N"));
+
+    // Default-flag arguments per measured verb; {p} is the project, {in} an input file.
+    private static readonly (string Verb, string Arguments)[] Measured =
+    [
+        ("show", "show d --project {p}"),
+        ("warnings", "warnings --project {p}"),
+        ("grammar check", "grammar check --project {p}"),
+        ("proposals", "proposals --project {p} --include-set-aside"),
+        ("proposal review", "proposal review --project {p}"),
+        ("query forms", "query forms --project {p} --at baseline"),
+        ("query subject", "query entries --project {p}"),
+        ("overview", "overview --project {p}"),
+        ("grammar progress", "grammar progress --project {p}"),
+        ("progress", "progress --project {p}"),
+        ("analyses", "analyses --project {p}"),
+        ("writing-systems", "writing-systems --project {p}"),
+        ("texts list", "texts list --project {p}"),
+        ("selection show", "selection show --project {p}"),
+        ("selection regression show", "selection regression show --project {p}"),
+        ("config show", "config show --project {p}"),
+        ("project tag", "project tag --project {p}"),
+        ("source list", "source list --project {p}"),
+        ("current get", "current get --project {p}"),
+        ("corpora", "corpora --project {p}"),
+        ("evidence list", "evidence list --project {p}"),
+        ("jobs list", "jobs list"),
+        ("list requests", "list requests --project {p}"),
+        ("list hypotheses", "list hypotheses --project {p}"),
+        ("phonology-examples list", "phonology-examples list --project {p}"),
+        ("parsimony measures", "parsimony measures --project {p}"),
+        ("parsimony expectations", "parsimony expectations --project {p}"),
+        ("parsimony record-types", "parsimony record-types --project {p}"),
+        ("disposition list", "disposition list --project {p}"),
+        ("find-composer", "find-composer --goal rule"),
+    ];
+
+    // Read-class verbs this project cannot reach, each with why.
+    private static readonly Dictionary<string, string> NotMeasured = new()
+    {
+        ["guide list"] = "an Autonomous-surface verb",
+        ["parsimony latest"] = "needs a stored parsimony report",
+        ["hand-analysis check"] = "needs a hand-analysis file naming real words",
+        ["query pairs"] = "needs a corpus file or a configured corpus",
+        ["open"] = "takes the project as its argument and prints one summary line block of fixed size",
+        ["record export"] = "writes a file and prints a receipt",
+        ["pending-changes"] = "developer verb for the window; reads the window's pending store",
+        ["review-numbers"] = "developer verb that needs a Trial's stored numbers",
+        ["log"] = "developer verb that reads the project's operation log",
+        ["citations"] = "developer verb that needs a stored citation set",
+        ["evidence show"] = "needs a stored evidence subject",
+        ["evidence export"] = "writes a file and prints a receipt",
+        ["show-corpus"] = "needs a registered corpus",
+        ["corpus-range"] = "developer verb that needs a registered corpus",
+        ["id convert"] = "takes ids as its arguments and prints one line per id",
+        ["report"] = "needs a stored report kind and subject",
+        ["report --list-kinds"] = "prints the fixed list of report kinds",
+        ["parsimony --rule-attempts"] = "needs a stored parsimony report",
+        ["parsimony status"] = "needs a Proposal with a parsimony run",
+        ["parsimony show"] = "needs a stored parsimony report",
+        ["parsimony retirement-review"] = "needs a Draft retirement review",
+        ["phonology-examples show"] = "needs a stored phonology example revision",
+        ["phonology-examples results"] = "needs a stored phonology assessment",
+        ["guide show"] = "needs a Guide section",
+        ["guide check"] = "runs the parser over the Guide's claims",
+        ["source show"] = "needs a registered source",
+        ["source passage"] = "needs a registered source",
+        ["source where"] = "needs a registered source",
+        ["group"] = "needs an ending and a parsed word list",
+        ["workset build"] = "writes a word list and needs a hypothesis",
+        ["query timing"] = "needs a stored Assessment with timings",
+        ["query corpus forms"] = "needs a corpus file and a parser Assessment",
+        ["activity"] = "reads a call log, not the project",
+        ["word-context"] = "needs an analysed word",
+        ["jobs wait"] = "needs a job id",
+        ["jobs show"] = "needs a job id",
+        ["jobs assessments"] = "needs a job id",
+        ["hypothesis neighbours"] = "needs a stored hypothesis",
+        ["hypothesis report"] = "needs stored hypotheses",
+        ["disposition show"] = "needs a word with a stored disposition",
+        ["coverage"] = "needs a ledger, a sidecar and a frequency file",
+    };
+
+    // Verb modes still over the budget, each with why; one that now fits fails the test.
+    private static readonly Dictionary<string, string> KnownOver = new()
+    {
+        ["show [text]"] = "one operation fits, but the header carries the composer extensions in full (about 10 KB for 40 composed intents)",
+        ["show [json]"] = "one operation fits, but extensionsJson carries every composer's input and operation ids (about 20 KB for 40 composed intents)",
+        ["query forms [text]"] = "has no page block; it prints every row until --limit",
+        ["query forms [json]"] = "has no page block; it prints every row until --limit",
+        ["overview [json]"] = "the stored-evidence sections are whole and 8.5 KB together; paging them is a design choice",
+        ["grammar progress [text]"] = "the per-code rows are whole and 8.2 KB together; paging them is a design choice",
+        ["grammar progress [json]"] = "the per-code rows are whole and 12.5 KB together; paging them is a design choice",
+        ["parsimony measures [json]"] = "the measure table is whole at 26 KB; paging it is a design choice",
+    };
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_root, true); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    [Fact]
+    public void EveryReadClassVerbIsMeasuredOrNamedWithTheReasonItIsNot()
+    {
+        var read = CommandCatalog.All.Where(command => command.Agent == AgentClass.Read).Select(command => command.Name)
+            .Append("grammar check").ToHashSet(StringComparer.Ordinal);
+        var named = Measured.Select(entry => entry.Verb).Concat(NotMeasured.Keys).ToList();
+
+        Assert.Empty(named.GroupBy(verb => verb).Where(group => group.Count() > 1).Select(group => group.Key));
+        Assert.Empty(read.Except(named));
+        Assert.Empty(named.Except(read));
+        Assert.All(NotMeasured.Values, reason => Assert.False(string.IsNullOrWhiteSpace(reason)));
+    }
+
+    [Fact]
+    public void EveryMeasuredReadVerbPrintsAtMostTheSharedReadBudgetAtDefaultFlagsInTextAndJson()
+    {
+        var project = PrepareProject();
+        var inputFile = Path.Combine(_root, "hand-analysis.json");
+        File.WriteAllText(inputFile, "{\"analyses\":[]}");
+        var failures = new List<string>();
+        var table = new StringBuilder();
+
+        foreach (var (verb, template) in Measured)
+        {
+            var arguments = Split(template.Replace("{p}", project, StringComparison.Ordinal)
+                .Replace("{in}", inputFile, StringComparison.Ordinal));
+            foreach (var json in new[] { false, true })
+            {
+                var mode = json ? "json" : "text";
+                var result = Run(json ? [.. arguments, "--json"] : arguments);
+                var bytes = Encoding.UTF8.GetByteCount(result.Output) + Encoding.UTF8.GetByteCount(result.Error);
+                table.AppendLine($"{verb} [{mode}] exit={result.ExitCode} bytes={bytes}");
+                var key = verb + " [" + mode + "]";
+                if (result.ExitCode != 0)
+                    failures.Add($"{key} exited {result.ExitCode}, so its size proves nothing: " + (result.Output + result.Error)[..Math.Min(200, (result.Output + result.Error).Length)]);
+                var over = bytes > Budget;
+                if (over && !KnownOver.ContainsKey(key))
+                    failures.Add($"{key} printed {bytes} bytes (exit {result.ExitCode}); budget is {Budget}.");
+                if (!over && KnownOver.ContainsKey(key))
+                    failures.Add($"{key} fits ({bytes} bytes); remove it from the known-over list.");
+            }
+        }
+
+        output.WriteLine(table.ToString());
+        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures) + Environment.NewLine + table);
+    }
+
+    [Fact]
+    public void ADefaultPageNamesTheTotalAndItsCursorAndTheCursorsReachEveryOperation()
+    {
+        var project = PrepareProject();
+        var every = JsonNode.Parse(Run("show", "d", "--project", project, "--limit", "200", "--json").Output)!;
+        var total = every["operationTotal"]!.GetValue<int>();
+
+        var seen = 0;
+        string? cursor = null;
+        do
+        {
+            var arguments = new List<string> { "show", "d", "--project", project, "--json" };
+            if (cursor is not null) arguments.AddRange(["--cursor", cursor]);
+            var page = JsonNode.Parse(Run([.. arguments]).Output)!;
+            Assert.Equal(total, page["operationTotal"]!.GetValue<int>());
+            seen += page["operations"]!.AsArray().Count;
+            cursor = page["nextCursor"]?.GetValue<string>();
+        }
+        while (cursor is not null);
+
+        Assert.Equal(total, seen);
+        Assert.Contains("--cursor", Run("show", "d", "--project", project).Output, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("proposals", "proposals")]
+    [InlineData("warnings", "findings")]
+    public void OutWritesEveryRowToAFileAndAnswersWithItsReceipt(string verb, string rows)
+    {
+        var project = PrepareProject();
+        var file = Path.Combine(_root, verb + "-all.json");
+        var page = JsonNode.Parse(Run(verb, "--project", project, "--limit", "1", "--out", file, "--json").Output)!;
+        var written = JsonNode.Parse(File.ReadAllText(file))!;
+
+        Assert.Single(page[rows]!.AsArray());
+        Assert.Equal(written[rows]!.AsArray().Count, page["out"]!["rows"]!.GetValue<int>());
+        Assert.True(written[rows]!.AsArray().Count > 1);
+        Assert.Equal(file, page["out"]!["path"]!.GetValue<string>());
+        Assert.StartsWith("sha256:", page["out"]!["sha256"]!.GetValue<string>(), StringComparison.Ordinal);
+        var again = Run(verb, "--project", project, "--out", file, "--json");
+        Assert.NotEqual(0, again.ExitCode);
+        Assert.Contains("exists", again.Output + again.Error, StringComparison.Ordinal);
+    }
+
+    private string PrepareProject()
+    {
+        Directory.CreateDirectory(_root);
+        string path;
+        using (var cache = pristine.NewScratch())
+        {
+            AddEntryHygieneFindings(cache);
+            new FwDataProjectLoader().Save(cache);
+            path = cache.ProjectId.Path;
+        }
+
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), MachineRoot).Succeeded);
+        Assert.Equal(0, Run("grammar", "check", "--project", path).ExitCode);
+        Assert.Equal(0, Run("new", "--project", path, "--draft", "d").ExitCode);
+        var intents = Path.Combine(_root, "intents.json");
+        File.WriteAllText(intents, JsonSerializer.Serialize(new
+        {
+            intents = Enumerable.Range(0, DraftOperations).Select(i => new
+            {
+                verb = "compose-author-phoneme",
+                intent = new { name = "phoneme " + i, representations = new[] { "p" + i } },
+            }),
+        }));
+        var composed = Run("compose-batch", "--project", path, "--draft", "d", "--intents", intents);
+        Assert.True(composed.ExitCode == 0, composed.Output + composed.Error);
+        for (var proposal = 0; proposal < 12; proposal++) FinalizedProposal(path, "p" + proposal);
+        for (var i = 0; i < 12; i++)
+            Assert.Equal(0, Run("request", "create", "--project", path, "--kind", "word", "--target", "w" + i,
+                "--label", "a request label long enough to take space " + i).ExitCode);
+        return path;
+    }
+
+    private void FinalizedProposal(string path, string name)
+    {
+        var created = Run("new", "--project", path, "--draft", name, "--label", "Proposal " + name + " with a label of ordinary length");
+        Assert.True(created.ExitCode == 0, created.Output + created.Error);
+        const string marker = "proposalId: ";
+        var id = created.Output[(created.Output.IndexOf(marker, StringComparison.Ordinal) + marker.Length)..].Split('\n')[0].Trim();
+        var intents = Path.Combine(_root, name + ".json");
+        File.WriteAllText(intents, JsonSerializer.Serialize(new
+        {
+            intents = Enumerable.Range(0, 3).Select(i => new
+            {
+                verb = "compose-author-phoneme",
+                intent = new { name = name + " phoneme " + i, representations = new[] { name + i } },
+            }),
+        }));
+        Assert.Equal(0, Run("compose-batch", "--project", path, "--draft", name, "--intents", intents).ExitCode);
+        var rationale = Run("proposal", "rationale", id, "--project", path, "--text", "A rationale for " + name);
+        Assert.True(rationale.ExitCode == 0, rationale.Output + rationale.Error);
+        var finalized = Run("finalize", "--project", path, "--draft", name);
+        Assert.True(finalized.ExitCode == 0, finalized.Output + finalized.Error);
+    }
+
+    private static void AddEntryHygieneFindings(LcmCache cache)
+    {
+        var services = cache.ServiceLocator;
+        var vernWs = cache.DefaultVernWs;
+        var analWs = cache.DefaultAnalWs;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var stemType = services.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphStem);
+            var noun = services.GetInstance<IPartOfSpeechFactory>().Create();
+            cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.Add(noun);
+            noun.Name.set_String(analWs, "Noun");
+            for (var i = 0; i < StubStems; i++)
+                MakeEntry(cache, stemType, noun, "q" + (char)('a' + i), "= see another entry " + i, vernWs, analWs);
+            for (var i = 0; i < DuplicatePairs; i++)
+                for (var copy = 0; copy < 2; copy++)
+                    MakeEntry(cache, stemType, noun, "dupe" + (char)('a' + i) + "x", "same gloss " + i, vernWs, analWs);
+        });
+    }
+
+    private static void MakeEntry(
+        LcmCache cache, IMoMorphType stemType, IPartOfSpeech pos, string form, string gloss, int vernWs, int analWs)
+    {
+        var services = cache.ServiceLocator;
+        var entry = services.GetInstance<ILexEntryFactory>().Create();
+        var lexemeForm = services.GetInstance<IMoStemAllomorphFactory>().Create();
+        entry.LexemeFormOA = lexemeForm;
+        lexemeForm.MorphTypeRA = stemType;
+        lexemeForm.Form.set_String(vernWs, form);
+        var msa = services.GetInstance<IMoStemMsaFactory>().Create();
+        entry.MorphoSyntaxAnalysesOC.Add(msa);
+        msa.PartOfSpeechRA = pos;
+        var sense = services.GetInstance<ILexSenseFactory>().Create();
+        entry.SensesOS.Add(sense);
+        sense.Gloss.set_String(analWs, gloss);
+        sense.MorphoSyntaxAnalysisRA = msa;
+    }
+
+    private string MachineRoot => Path.Combine(_root, "machine");
+
+    private CliProcessResult Run(params string[] arguments) =>
+        CliInProcess.Run(MachineRoot, FakeParser.ExecutablePath, true, arguments);
+
+    private static string[] Split(string commandLine) => commandLine.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+}

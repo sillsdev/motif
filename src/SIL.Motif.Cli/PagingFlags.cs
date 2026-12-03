@@ -1,6 +1,9 @@
 using System.Globalization;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Responses;
 
 namespace SIL.Motif.Cli;
@@ -47,9 +50,52 @@ internal static class PagingFlags
         static (PagingWindow, Refusal?) Fail(string message) => (default, PagingWindow.Invalid(message));
     }
 
+    /// <summary>The page <paramref name="window"/> cuts: exactly <c>--limit</c> rows when it was given, otherwise as many as fit the default byte budget.</summary>
+    internal static T Page<T>(PagingWindow window, IReadOnlyDictionary<string, string> flags, Func<int, int, T> cut) where T : class =>
+        flags.ContainsKey("limit") ? cut(window.Offset, window.Limit) : ReadBudget.Fit(window.Limit, rows => cut(window.Offset, rows));
+
+    /// <summary>The capped answer, and with <c>--out</c> a file holding every row beside its receipt.</summary>
+    internal static CommandOutcome<T> Paged<T>(
+        T whole, PagingWindow window, IReadOnlyDictionary<string, string> flags, string verb,
+        Func<T, int, int, T> cut, Func<T, int> total, Func<T, Func<string, string>, T> withStep, Func<T, OutReceipt, T> withOut)
+        where T : class
+    {
+        OutReceipt? receipt = null;
+        if (flags.TryGetValue("out", out var path))
+        {
+            var written = WriteWhole(path, flags.ContainsKey("force"), cut(whole, 0, int.MaxValue), total(whole));
+            if (written.Refusal is not null) return CommandOutcome<T>.Refused(written.Refusal);
+            receipt = written.Receipt;
+        }
+        var limit = flags.ContainsKey("limit") ? window.Limit : (int?)null;
+        var page = withStep(Page(window, flags, (offset, rows) => cut(whole, offset, rows)), next => NextCommand(verb, [], flags, next, limit));
+        return CommandOutcome<T>.Success(receipt is null ? page : withOut(page, receipt));
+    }
+
+    private static (OutReceipt? Receipt, Refusal? Refusal) WriteWhole<T>(string path, bool force, T whole, int rows)
+    {
+        if (path is "true" or "")
+            return (null, PagingInvalid("--out needs a file path."));
+        try
+        {
+            var full = Path.GetFullPath(path);
+            if (File.Exists(full) && !force) return (null, PagingInvalid($"--out '{full}' exists. Pass --force to replace it."));
+            var bytes = Encoding.UTF8.GetBytes(ProjectionJson.Serialize(whole) + "\n");
+            if (Path.GetDirectoryName(full) is { Length: > 0 } folder) Directory.CreateDirectory(folder);
+            File.WriteAllBytes(full, bytes);
+            return (new OutReceipt(full, "json", rows, "sha256:" + Convert.ToHexStringLower(SHA256.HashData(bytes))), null);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return (null, PagingInvalid($"--out '{path}' could not be written: {exception.Message}"));
+        }
+
+        static Refusal PagingInvalid(string message) => PagingWindow.Invalid(message);
+    }
+
     /// <summary>The command that reads the page after this one, repeating the caller's own flags and page size.</summary>
     internal static string NextCommand(
-        string verb, IReadOnlyList<string> positionals, IReadOnlyDictionary<string, string> flags, string nextCursor, int limit)
+        string verb, IReadOnlyList<string> positionals, IReadOnlyDictionary<string, string> flags, string nextCursor, int? limit)
     {
         var parts = new List<string> { "motif", verb };
         parts.AddRange(positionals.Select(Quote));
@@ -61,8 +107,11 @@ internal static class PagingFlags
         }
         parts.Add("--cursor");
         parts.Add(nextCursor);
-        parts.Add("--limit");
-        parts.Add(limit.ToString(CultureInfo.InvariantCulture));
+        if (limit is { } rows)
+        {
+            parts.Add("--limit");
+            parts.Add(rows.ToString(CultureInfo.InvariantCulture));
+        }
         return string.Join(' ', parts);
 
         static string Quote(string text) =>

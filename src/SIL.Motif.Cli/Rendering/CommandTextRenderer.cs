@@ -939,6 +939,8 @@ public static class CommandTextRenderer
             text.AppendLine();
             text.AppendLine(ClosedProposalHint(standings.SetAsideCount - closedShown));
         }
+        if (standings.Total is { } listed && standings.Offset is { } skipped && skipped + standings.Proposals.Count < listed)
+            text.AppendLine($"{listed - skipped - standings.Proposals.Count} more Proposals: {standings.NextStep ?? "--cursor " + standings.NextCursor}");
         return text.Append(UnreadableProposalsText(standings)).ToString();
     }
 

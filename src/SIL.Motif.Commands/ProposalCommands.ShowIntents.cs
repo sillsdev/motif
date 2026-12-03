@@ -88,7 +88,7 @@ public static partial class ProposalCommands
         }
         return CommandOutcome<ProposalDetailProjection>.Success(header with
         {
-            Out = new IntentsOutReceipt(fullPath, "json", rows, "sha256:" + Convert.ToHexStringLower(SHA256.HashData(bytes))),
+            Out = new OutReceipt(fullPath, "json", rows, "sha256:" + Convert.ToHexStringLower(SHA256.HashData(bytes))),
         });
     }
 

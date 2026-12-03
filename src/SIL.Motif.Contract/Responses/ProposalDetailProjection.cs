@@ -200,7 +200,7 @@ public sealed record ProposalDetailProjection(
 
     /// <summary>With <c>--select intents --out</c>, the file written; null otherwise.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public IntentsOutReceipt? Out { get; init; }
+    public OutReceipt? Out { get; init; }
 
     /// <summary>Every operation the Proposal holds, when <see cref="Operations"/> is one page of them; null when it is all of them.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -252,9 +252,9 @@ public sealed record ProposalDetailProjection(
     }
 }
 
-/// <summary>The file <c>show --select intents --out</c> wrote.</summary>
+/// <summary>The file an <c>--out</c> wrote: the intents of <c>show --select intents</c>, or the whole answer of a capped read.</summary>
 /// <param name="Path">The full path written.</param>
 /// <param name="Format">The file's format, <c>json</c>.</param>
-/// <param name="Rows">How many intents the file holds.</param>
+/// <param name="Rows">How many rows the file holds.</param>
 /// <param name="Sha256"><c>sha256:</c> and the hex of the file's bytes.</param>
-public sealed record IntentsOutReceipt(string Path, string Format, int Rows, string Sha256);
+public sealed record OutReceipt(string Path, string Format, int Rows, string Sha256);

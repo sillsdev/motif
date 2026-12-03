@@ -124,7 +124,7 @@ public sealed class ComposerOnEffectsCliTests : IDisposable
     {
         var id = AppliedTwoVerbProposal(out _);
 
-        var shown = RunJson("show", id, "--project", _project, "--json");
+        var shown = RunJson("show", id, "--project", _project, "--limit", "200", "--json");
 
         Assert.All(shown["operations"]!.AsArray(), operation => Assert.NotNull(operation!["composer"]));
         Assert.True(shown["appliedRecord"]!["composers"]!.AsArray().Count >= 2);
@@ -146,7 +146,7 @@ public sealed class ComposerOnEffectsCliTests : IDisposable
         var unknown = RunJson("proposals", "--project", _project, "--composer", "unknown", "--json");
         var card = Assert.Single(unknown["proposals"]!.AsArray())!;
         Assert.Equal("unknown", Assert.Single(card["appliedComposers"]!.AsArray())!["composer"]!.GetValue<string>());
-        Assert.Empty(RunJson("show", id, "--project", _project, "--json")["appliedRecord"]!["composers"]!.AsArray());
+        Assert.Empty(RunJson("show", id, "--project", _project, "--limit", "200", "--json")["appliedRecord"]!["composers"]!.AsArray());
     }
 
     [Fact]

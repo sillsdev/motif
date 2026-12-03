@@ -989,9 +989,8 @@ try
                         ? new ShowRecordGrouping(flags.GetValueOrDefault("sort", "path"), flags.ContainsKey("refused")) : null,
                     flags.GetValueOrDefault("select"), flags.GetValueOrDefault("out"), flags.ContainsKey("force")))
                 .Map(detail => detail.Out is not null || detail.Intents is not null ? detail
-                    : asJson && !flags.ContainsKey("cursor") && !flags.ContainsKey("limit")
-                    ? detail.WithTotal() : detail.Window(showWindow.Offset, showWindow.Limit).WithNextStep(
-                        next => PagingFlags.NextCommand("show", positionals, flags, next, showWindow.Limit))));
+                    : PagingFlags.Page(showWindow, flags, detail.Window).WithNextStep(
+                        next => PagingFlags.NextCommand("show", positionals, flags, next, flags.ContainsKey("limit") ? showWindow.Limit : null))));
             break;
 
         case "pending-changes":
@@ -2832,9 +2831,17 @@ try
                 return Usage(UsageLineFor("proposals"), asJson);
             if (flags.TryGetValue("composer", out var proposalsComposer) && string.IsNullOrWhiteSpace(proposalsComposer))
                 return Usage(UsageLineFor("proposals"), asJson);
+            var (proposalsWindow, proposalsPagingRefusal) = PagingFlags.Read(flags, ResultPaging.DefaultLimit);
+            if (proposalsPagingRefusal is not null)
+            {
+                result = RenderCommand(CommandOutcome<ProposalStandings>.Refused(proposalsPagingRefusal));
+                break;
+            }
             result = RenderCommand(ProposalStandingsCommand.Read(new ProposalStandingsRequest(
                 proposalsProject, flags.ContainsKey("include-set-aside"), proposalsStatus,
-                flags.ContainsKey("applied"), proposalsComposer)));
+                flags.ContainsKey("applied"), proposalsComposer))
+                .Then(standings => PagingFlags.Paged(standings, proposalsWindow, flags, "proposals", (all, offset, rows) => all.Window(offset, rows),
+                    all => all.Proposals.Count, (page, step) => page.WithNextStep(step), (page, receipt) => page with { Out = receipt })));
             break;
 
         case "request":
@@ -3064,8 +3071,9 @@ try
             }
             result = RenderCommand(WarningsCommand.Warnings(new WarningsRequest(
                 warningsProject, flags.GetValueOrDefault("kind"), flags.ContainsKey("left-out"),
-                flags.GetValueOrDefault("proposal"))).Map(warnings => warnings.Window(warningsWindow.Offset, warningsWindow.Limit).WithNextStep(
-                    next => PagingFlags.NextCommand("warnings", [], flags, next, warningsWindow.Limit))));
+                flags.GetValueOrDefault("proposal"))).Then(warnings => PagingFlags.Paged(warnings, warningsWindow, flags, "warnings",
+                (all, offset, rows) => all.Window(offset, rows), all => all.Findings.Count, (page, step) => page.WithNextStep(step),
+                (page, receipt) => page with { Out = receipt })));
             break;
 
         case "difference":
@@ -3114,8 +3122,8 @@ try
             }
             result = RunWithConsoleCancellation(token => RenderCommand(
                 GrammarCheckQuery.Query(new GrammarCheckRequest(grammarProject, StoredAnalyses: storedAnalyses), token)
-                    .Map(check => check.Window(checkWindow.Offset, checkWindow.Limit).WithNextStep(
-                        next => PagingFlags.NextCommand("grammar check", [], flags, next, checkWindow.Limit)))));
+                    .Then(check => PagingFlags.Paged(check, checkWindow, flags, "grammar check", (all, offset, rows) => all.Window(offset, rows),
+                        all => all.Findings.Count, (page, step) => page.WithNextStep(step), (page, receipt) => page with { Out = receipt }))));
             break;
 
         case "activity":
