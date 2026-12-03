@@ -4,7 +4,7 @@ A short list of test words can pass a Proposal that breaks other forms of the sa
 
 ## Run it
 
-You need a corpus-types file (or a project that declares `[corpus] source`, which `--siblings` reads when you leave `--corpus-types` out) and a word list. The word list is the `--words` list of the Trial.
+You need a corpus-types file (or a project with a corpus Source, which `--siblings` reads when you leave `--corpus-types` out) and a word list. The word list is the `--words` list of the Trial.
 
 ```powershell
 motif trial --project "C:\Projects\Koro\Koro.fwdata" <proposalId> --words gold.tsv --siblings --corpus-types types.tsv --wait
@@ -24,7 +24,7 @@ Motif skips a form that is shorter than two characters, and a form found in more
 
 Siblings count like any word in the list. A sibling that stops parsing and is not in your retirement list is a mismatch. The Trial's `readings` read also has a `siblings` block that lists the sample, the lost words and the doubled words, with examples of each.
 
-Motif refuses the run with `trial.siblings-invalid` if neither the corpus-types file nor `[corpus] source` can be read, the word list is missing, or the options contradict each other. It refuses with `trial.siblings-none` if no touched form is found, or no corpus word that is not already in the list shares one.
+Motif refuses the run with `trial.siblings-invalid` if neither the corpus-types file nor the corpus Sources can be read, the word list is missing, or the options contradict each other. It refuses with `trial.siblings-none` if no touched form is found, or no corpus word that is not already in the list shares one.
 
 ## Related pages
 

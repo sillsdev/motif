@@ -1,9 +1,14 @@
 using System.Text.Json;
+using SIL.Motif.Commands.Baselines;
+using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Tests.Scripture;
+using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
 namespace SIL.Motif.Tests.Cli;
 
-public sealed class CorpusQueryCliTests : IDisposable
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+public sealed class CorpusQueryCliTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly string _folder = Directory.CreateTempSubdirectory("corpus-cli").FullName;
 
@@ -118,37 +123,46 @@ public sealed class CorpusQueryCliTests : IDisposable
         Assert.DoesNotContain("TRUNCATED", output);
     }
 
-    private string DeclaredProject(string? toml)
+    private string SourceProject(bool registered)
     {
-        Words();
-        var project = Write("lane.fwdata", "marker");
-        if (toml is not null) Write("lane.motif.toml", toml);
+        using var cache = pristine.NewScratch();
+        if (registered) SeededSourceList.AddList(cache, new SeededSourceList.Item("W1", "Words", "", "word-list", null, null, "words.tsv"));
+        else SeededSourceList.AddList(cache);
+        var project = cache.ProjectId.Path;
+        new FwDataProjectLoader().Save(cache);
+        var corpora = Path.Combine(Path.GetDirectoryName(project)!, "corpora");
+        Directory.CreateDirectory(corpora);
+        File.Copy(Words(), Path.Combine(corpora, "words.tsv"), overwrite: true);
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project), Directory.CreateTempSubdirectory("cli-baseline").FullName).Succeeded);
         return project;
     }
 
     [Fact]
-    public void WithoutCorpusTheDeclaredSourceIsReadAndTheOutputSaysSo()
+    public void WithoutCorpusTheRegisteredSourceIsReadAndTheOutputSaysSo()
     {
-        var project = DeclaredProject("[corpus]\nsource = \"words.tsv\"\n");
-        var words = Path.Combine(_folder, "words.tsv");
+        var project = SourceProject(registered: true);
+        var words = Path.Combine(Path.GetDirectoryName(project)!, "corpora", "words.tsv");
 
         var pairs = Run("query", "pairs", "--project", project, "--differ", "suffix");
         Assert.Equal(0, pairs.Code);
-        Assert.Contains($"corpus: {words} (from [corpus] source)", pairs.Output);
+        Assert.Contains($"corpus: {words} (from Sources: W1)", pairs.Output);
 
         var forms = Run("query", "corpus", "forms", "--project", project, "forms", "where", "form ~ \"kaon.*\"");
         Assert.Equal(0, forms.Code);
-        Assert.Contains($"corpus: {words} (from [corpus] source)", forms.Output);
+        Assert.Contains($"corpus: {words} (from Sources: W1)", forms.Output);
         Assert.Contains("kaonan", forms.Output);
 
+        var named = Run("query", "corpus", "forms", "--corpus", "source:W1", "--project", project, "forms", "where", "form ~ \"kaon.*\"");
+        Assert.Equal(0, named.Code);
+
         var given = Run("query", "corpus", "forms", "--corpus", words, "--project", project, "forms", "where", "form ~ \"kaon.*\"");
-        Assert.DoesNotContain("from [corpus] source", given.Output);
+        Assert.DoesNotContain("from Sources", given.Output);
     }
 
     [Fact]
-    public void WithNeitherCorpusNorDeclarationTheRefusalNamesTheFlagAndTheKey()
+    public void WithNeitherCorpusNorSourceTheRefusalNamesTheFlagAndSourceAdd()
     {
-        var project = DeclaredProject(null);
+        var project = SourceProject(registered: false);
         foreach (var run in new[]
         {
             Run("query", "pairs", "--project", project, "--differ", "suffix", "--json"),
@@ -157,7 +171,7 @@ public sealed class CorpusQueryCliTests : IDisposable
         {
             Assert.Equal(1, run.Code);
             Assert.Contains("--corpus", run.Error);
-            Assert.Contains("[corpus] source", run.Error);
+            Assert.Contains("source add", run.Error);
         }
     }
 

@@ -5,6 +5,8 @@ using SIL.Motif.Contract.Responses;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.LiveHost.Baselines;
 using SIL.Motif.Projection;
+using SIL.Motif.Commands.Queries;
+using SIL.Motif.Scripture;
 using SIL.Motif.Worker.Store;
 
 namespace SIL.Motif.Commands;
@@ -69,11 +71,13 @@ public static class ProjectCopyCommand
         var writingSystems = Path.Combine(destinationFolder, "WritingSystemStore");
         var settings = Path.Combine(destinationFolder, "SharedSettings");
         var config = Path.ChangeExtension(destination, ".motif.toml");
+        var corpora = Path.Combine(destinationFolder, "corpora");
         var inTheWay = File.Exists(destination) ? destination
             : File.Exists(storePath) ? storePath
             : File.Exists(config) ? config
             : Directory.Exists(writingSystems) && Directory.EnumerateFileSystemEntries(writingSystems).Any() ? writingSystems
             : Directory.Exists(settings) && Directory.EnumerateFileSystemEntries(settings).Any() ? settings
+            : Directory.Exists(corpora) && Directory.EnumerateFileSystemEntries(corpora).Any() ? corpora
             : null;
         if (inTheWay is not null)
             return Refused(RefusalCodes.ProjectCopyDestinationExists, FailureReason.Refused,
@@ -124,6 +128,11 @@ public static class ProjectCopyCommand
                 "Motif could not copy the project's files, and removed what it had written.",
                 ("projectPath", source), ("to", destination), ("exceptionDetail", exception.Message));
         }
+        catch
+        {
+            Cleanup(destination, destinationFolder, written);
+            throw;
+        }
         finally
         {
             try { if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true); }
@@ -139,6 +148,23 @@ public static class ProjectCopyCommand
             Cleanup(destination, destinationFolder, written, stem);
             return CommandOutcome<ProjectCopiedResponse>.Refused(captured.Refusal!);
         }
+        var corporaExisted = Directory.Exists(corpora);
+        var corporaDone = false;
+        CommandOutcome<ProjectCopiedResponse>? corporaRefusal;
+        try
+        {
+            corporaRefusal = CopyCorpora(source, destination, corpora, written);
+            corporaDone = corporaRefusal is null;
+        }
+        finally
+        {
+            if (!corporaDone)
+            {
+                RemoveCopiedCorpora(corpora, corporaExisted);
+                Cleanup(destination, destinationFolder, written, stem);
+            }
+        }
+        if (corporaRefusal is not null) return corporaRefusal;
         var copyLocator = new SIL.Motif.Contract.Projects.ProjectLocator(destination, stem);
         var tag = captured.Value!.RegistrationFailure is null
             ? KnownProjectRecorder.ReadTag(managedRoot ?? SIL.Motif.Worker.RunnerOptions.ResolveRoot(), copyLocator)
@@ -151,6 +177,70 @@ public static class ProjectCopyCommand
                 ("projectPath", destination), ("baselineBundleDigest", captured.Value.Token.BundleDigest));
         return CommandOutcome<ProjectCopiedResponse>.Success(
             new ProjectCopiedResponse(source, destination, captured.Value.Token, written));
+    }
+
+    // Copies the corpora folder, after checking each Source has its file.
+    private static CommandOutcome<ProjectCopiedResponse>? CopyCorpora(string source, string destination, string corpora, List<string> written)
+    {
+        var facts = new[] { ("projectPath", (string?)source), ("to", destination) };
+        var located = ProjectStoreCommand.LocateProject(source);
+        if (!located.Succeeded)
+            return Refused(RefusalCodes.ProjectCopySourcesUnreadable, FailureReason.Refused,
+                $"The copy's Sources could not be checked because the source project could not be located: {located.Refusal!.Message}", facts);
+        var entries = SourceQuery.Read<IReadOnlyList<SourceListEntry>>(destination, null,
+            (context, _, _) => CommandOutcome<IReadOnlyList<SourceListEntry>>.Success(context.Entries));
+        if (!entries.Succeeded)
+            return Refused(RefusalCodes.ProjectCopySourcesUnreadable, FailureReason.Refused,
+                $"The copy's Sources could not be read ({entries.Refusal!.Code}: {entries.Refusal.Message}), so the copy cannot be checked for missing files.", facts);
+        var sourceCorpora = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(source)!, "corpora"));
+        foreach (var entry in entries.Value!.Where(entry => entry.Status == SourceStatus.Active && entry.Kind != SourceKind.Paratext))
+        {
+            if (entry.Error is not null)
+                return Refused(RefusalCodes.ProjectCopySourcesUnreadable, FailureReason.Refused,
+                    $"Source '{entry.Id}' has an error ({entry.Error}), so the copy cannot be checked for its file.", facts);
+            if (entry.Path.Length == 0 || Path.IsPathRooted(entry.Path)) continue;
+            var file = Path.GetFullPath(entry.Path, sourceCorpora);
+            var relative = Path.GetRelativePath(sourceCorpora, file);
+            if (relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) || Path.IsPathRooted(relative))
+                return Refused(RefusalCodes.ProjectCopyCorporaUnsupported, FailureReason.InvalidArgument,
+                    $"Source '{entry.Id}' names {file}, outside the corpora folder, which a copy does not carry. Move the file into corpora or give its absolute path.",
+                    ("projectPath", source), ("to", destination), ("sourceId", entry.Id), ("path", file));
+            if (!File.Exists(file) && !Directory.Exists(file))
+                return Refused(RefusalCodes.ProjectCopySourceMissing, FailureReason.InvalidArgument,
+                    $"Source '{entry.Id}' names {file}, which does not exist, so the copy would hold a Source with no words. " +
+                    "Restore the file or remove the Source, then copy again.",
+                    ("projectPath", source), ("to", destination), ("sourceId", entry.Id), ("path", file));
+        }
+        if (!Directory.Exists(sourceCorpora)) return null;
+        if (CorpusFolderCopy.FirstLink(sourceCorpora) is { } link)
+            return Refused(RefusalCodes.ProjectCopyCorporaUnsupported, FailureReason.InvalidArgument,
+                $"The corpora folder holds a symbolic link, {link}, which a copy does not carry. Replace it with the file itself.",
+                ("projectPath", source), ("to", destination), ("path", link));
+        try
+        {
+            CorpusFolderCopy.Copy(sourceCorpora, corpora);
+            written.Add("corpora");
+            return null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return Refused(RefusalCodes.ProjectCopyFailed, FailureReason.Refused,
+                "Motif could not copy the project's corpora folder, and removed what it had written.",
+                ("projectPath", source), ("to", destination), ("exceptionDetail", exception.Message));
+        }
+    }
+
+    // Removes what this command put in the corpora folder, and the folder itself only when the command created it.
+    private static void RemoveCopiedCorpora(string corpora, bool existedBefore)
+    {
+        try
+        {
+            if (!Directory.Exists(corpora)) return;
+            if (!existedBefore) { Directory.Delete(corpora, recursive: true); return; }
+            foreach (var directory in Directory.EnumerateDirectories(corpora)) Directory.Delete(directory, recursive: true);
+            foreach (var file in Directory.EnumerateFiles(corpora)) File.Delete(file);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
     }
 
     // Removes the files this command wrote and its capture store, and the folder when it is then empty.

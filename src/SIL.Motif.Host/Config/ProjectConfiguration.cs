@@ -147,12 +147,6 @@ public sealed record ProjectConfiguration
     /// </summary>
     public ParserWorkLimit? SecondPassWorkLimit { get; init; }
 
-    /// <summary>
-    /// The corpus the project declares under <c>[corpus] source</c>: a word list file or folder, as <c>query corpus forms --corpus</c>
-    /// takes it, relative to the configuration file. Null when it declares none. <c>grammar progress</c> reads it.
-    /// </summary>
-    public string? CorpusSource { get; init; }
-
     /// <summary>The share of parsed words that may newly gain a second Reading before the Trial raises doubled-word Alerts; 0 raises on any.</summary>
     public double DoubledSlop { get; init; } = DefaultDoubledSlop;
 

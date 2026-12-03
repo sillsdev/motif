@@ -1,4 +1,5 @@
 using System.Text.Json;
+using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
@@ -25,10 +26,40 @@ public static partial class ProposalCommands
                 FailureReason.NotFound, $"The folder '{request.Folder}' does not exist on this machine.",
                 new Dictionary<string, string> { ["path"] = request.Folder }));
         var id = request.Id?.Trim() ?? "";
+        var kind = request.Kind.Trim().ToLowerInvariant();
+        if (request.Provenance is not null && kind != "corpus")
+            return CommandOutcome<SourceStageResponse>.Refused(new Refusal(RefusalCodes.SourceKindUnsupported,
+                FailureReason.InvalidArgument, "Provenance flags (--uri, --tokeniser, --may-derive and the like) describe a corpus Source; pass --kind corpus."));
         var folder = request.Folder is null ? null : Path.GetFullPath(request.Folder);
-        return StageSource(request.ProjectPath, new AddSourceDefinition(), id, "source-add", $"Add Source {id}",
-            new { id, name = request.Name, versification = request.Versification, context = request.Context, kind = request.Kind },
+        var staged = StageSource(request.ProjectPath, new AddSourceDefinition(), id, "source-add", $"Add Source {id}",
+            new
+            {
+                id, name = request.Name, versification = request.Versification, context = request.Context,
+                kind = request.Kind.Trim().ToLowerInvariant(), path = request.Path ?? "", origin = request.Origin ?? "",
+                licence = request.Licence ?? "", filter = request.Filter ?? "",
+            },
             folder);
+        if (!staged.Succeeded || kind != "corpus") return staged;
+        // A corpus of this id already in the store is adopted, not refused.
+        var existing = CorpusCommands.ShowCorpus(new SIL.Motif.Commands.Requests.ShowCorpusRequest(request.ProjectPath, MotifProductVersion.CurrentText, id));
+        if (existing.Succeeded) return staged;
+        var recorded = CorpusCommands.AddCorpus(CorpusRequest(request, id));
+        return recorded.Succeeded ? staged : CommandOutcome<SourceStageResponse>.Refused(recorded.Refusal!);
+    }
+
+    // The sidecar is named by the Source id, so the Documents of a corpus Source are found from its item.
+    private static AddCorpusRequest CorpusRequest(SourceAddRequest request, string id)
+    {
+        var provenance = request.Provenance ?? new SourceCorpusProvenance();
+        var any = provenance.MayDerive is not null || provenance.MayRedistribute is not null ||
+            provenance.MayUseCommercially is not null || provenance.RequiresAttribution is not null || provenance.LicenceBasis is not null;
+        var capabilities = any
+            ? new SIL.Motif.Host.Corpus.LicenceCapabilities(provenance.MayRedistribute, provenance.MayDerive, provenance.MayUseCommercially,
+                provenance.RequiresAttribution ?? true, provenance.LicenceBasis ?? "stated on the command line, source unrecorded")
+            : SIL.Motif.Host.Corpus.LicenceCapabilities.Unknown();
+        return new AddCorpusRequest(request.ProjectPath, MotifProductVersion.CurrentText, id,
+            string.IsNullOrWhiteSpace(request.Origin) ? request.Name : request.Origin, provenance.Uri, request.Licence, capabilities,
+            provenance.Tokeniser ?? "motif-basic", provenance.TokeniserVersion ?? "1", provenance.TokeniserNotes);
     }
 
     /// <summary>Stages a new display name for a Source.</summary>

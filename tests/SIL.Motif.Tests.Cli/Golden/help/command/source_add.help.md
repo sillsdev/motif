@@ -1,0 +1,21 @@
+# Add a Source
+
+`source add` stages a new Source in the pending changes. Every corpus is a Source: a Paratext project, a folder of plain-text or JSONL Documents, a word list or a list of non-words. `--kind` is `paratext` (the default), `corpus`, `word-list` or `non-word`.
+
+- A Paratext Source needs `--name`, `--versification` and `--context`. With `--folder` its folder is recorded on this machine at once, because it never reaches the project.
+- Any other Source needs `--name` and `--path`, the folder or file of its material relative to the project's `corpora` folder. `--origin` and `--licence` are optional. `--filter` is refused with `source.filter-not-applied`: reads do not apply a Source's filter yet, and a filter that is stored but ignored would mislead; narrow a read with `--where`.
+- A corpus Source also takes the provenance flags `--uri`, `--tokeniser`, `--tokeniser-version`, `--tokeniser-notes`, `--may-derive`, `--may-redistribute`, `--may-use-commercially`, `--requires-attribution` and `--licence-basis`. They are kept in the Source's corpus sidecar, and an unknown permission stays unknown.
+
+Add `--apply` to apply every pending change straight after staging. The first Apply that needs them adds the Source's custom fields to the project.
+
+## Example
+
+```text
+motif source add --project Koro.fwdata WEB --name "World English Bible" --versification English --context MAT-JHN --folder /data/Paratext/WEB --apply
+motif source add --project Koro.fwdata stories --name "Folktales" --kind corpus --path stories --origin "Published folktales" --licence CC-BY-4.0 --apply
+```
+
+## Related commands
+
+- [Read the Sources](cmd:source%20list) shows the result once it is applied.
+- [Apply the pending changes](cmd:apply%20--all-pending) writes the staged change to the project.

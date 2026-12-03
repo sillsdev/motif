@@ -655,6 +655,12 @@
       "group": "source",
       "verbs": [
         {
+          "name": "source add",
+          "summary": "Stages a new Source of any kind (a Paratext project, a corpus folder, a word list or a list of no...",
+          "gate": "Released",
+          "helpTopic": "motif help source add"
+        },
+        {
           "name": "source list",
           "summary": "Lists the Sources the project\u0027s Motif Sources list holds, with their Context and any reason one c...",
           "gate": "Released",

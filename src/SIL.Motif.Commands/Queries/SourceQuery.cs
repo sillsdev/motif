@@ -42,7 +42,11 @@ public static class SourceQuery
             if (entry is null) return NotFound<SourceShowResponse>(request.Id);
             var summary = context.Summarize(entry, null);
             var count = entry.Context is { } parsed ? parsed.Books.Sum(book => parsed.ChaptersOf(book).Count) : 0;
-            return CommandOutcome<SourceShowResponse>.Success(new(summary, count) { Baseline = baseline, IsStale = stale });
+            var corpus = entry.Kind == SourceKind.Corpus
+                ? CorpusCommands.ShowCorpus(new SIL.Motif.Commands.Requests.ShowCorpusRequest(
+                    request.ProjectPath, MotifProductVersion.CurrentText, entry.Id)).Value
+                : null;
+            return CommandOutcome<SourceShowResponse>.Success(new(summary, count) { Baseline = baseline, IsStale = stale, Corpus = corpus });
         });
     }
 
@@ -157,8 +161,9 @@ public static class SourceQuery
         public SourceSummary Summarize(SourceListEntry entry, ChapterRef? chapter)
         {
             var folder = Local.SourcePaths.GetValueOrDefault(entry.Id);
-            var summary = new SourceSummary(entry.Id, entry.Name, entry.Kind.ToString(), entry.Status.ToString(),
-                entry.VersificationName, entry.ContextText, Ranges(entry.Context), folder, entry.Error);
+            var summary = new SourceSummary(entry.Id, entry.Name, SourceListFormat.KindText(entry.Kind), entry.Status.ToString(),
+                entry.VersificationName, entry.ContextText, Ranges(entry.Context), folder, entry.Error,
+                Path: entry.Path, Origin: entry.Origin, Licence: entry.Licence, Filter: entry.Filter);
             if (chapter is not { } asked || entry.Context is not { } parsed) return summary;
 
             var current = Local.Current.TryGetValue(entry.Id, out var kept) ? kept : (ChapterRef?)null;

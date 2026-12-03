@@ -36,6 +36,18 @@ public static class ScriptureSourceFields
     /// <summary>The internal name of the custom field that holds the status.</summary>
     public const string StatusField = "MotifSourceStatus";
 
+    /// <summary>The internal name of the custom field that holds a Source's origin.</summary>
+    public const string OriginField = "MotifSourceOrigin";
+
+    /// <summary>The internal name of the custom field that holds a Source's licence.</summary>
+    public const string LicenceField = "MotifSourceLicence";
+
+    /// <summary>The internal name of the custom field that holds a Source's filter.</summary>
+    public const string FilterField = "MotifSourceFilter";
+
+    /// <summary>The internal name of the custom field that holds a Source's path.</summary>
+    public const string PathField = "MotifSourcePath";
+
     /// <summary>The class the custom fields belong to.</summary>
     public const string FieldOwnerClass = "CmPossibility";
 
@@ -45,20 +57,27 @@ public static class ScriptureSourceFields
     /// <summary>The stored text of a removed Source.</summary>
     public const string Removed = "Removed";
 
-    /// <summary>The stored text of the only kind that is built.</summary>
-    public const string Paratext = "Paratext";
+    /// <summary>The stored text of a Paratext Source.</summary>
+    public const string Paratext = "paratext";
+
+    /// <summary>The stored texts of the other kinds.</summary>
+    public static readonly IReadOnlyList<string> OtherKinds = ["corpus", "word-list", "non-word"];
 }
 
 /// <summary>
 /// The operations that write the "Motif Sources" list. The list is found by its name and created by the first
 /// <see cref="Create"/>; an item is a CmPossibility whose Abbreviation is the Source id, Name its display name,
-/// Description its Context text, and whose three reserved custom String fields hold kind, versification and status.
+/// Description its Context text (a Source that is not Paratext keeps its description there), and whose reserved custom String fields
+/// hold kind, versification, status and, for a Source that is not Paratext, origin, licence, filter and path.
 /// The item's text goes in the project's default analysis writing system; the other alternatives of a field are
 /// cleared so a Source has one name and one Context.
 /// </summary>
 public static class ScriptureSourceOperationKinds
 {
-    /// <summary>Adds a Source: {id, name, versification, context, kind}; the target is the language project.</summary>
+    /// <summary>
+    /// Adds a Source: {id, name, versification, context, kind} and, for a Source that is not Paratext, {path, origin, licence, filter};
+    /// the target is the language project.
+    /// </summary>
     public const string Create = "scripture/source/create";
 
     /// <summary>Sets a Source's name: {name}; the target is the item.</summary>
@@ -128,7 +147,8 @@ internal static class ScriptureSourceSupport
     internal static readonly string[] CustomFields =
     [
         ScriptureSourceFields.KindField, ScriptureSourceFields.VersificationField, ScriptureSourceFields.StatusField,
-        ScriptureApprovalFields.ApprovalsField,
+        ScriptureApprovalFields.ApprovalsField, ScriptureSourceFields.OriginField, ScriptureSourceFields.LicenceField,
+        ScriptureSourceFields.FilterField, ScriptureSourceFields.PathField,
     ];
 
     internal static void RequireCompatible(LcmCache cache)
@@ -275,17 +295,23 @@ internal sealed class ScriptureSourceCreateHandler : IOperationHandler
         var entityId = operation.EntityId ?? throw new InvalidOperationException($"'{Kind}' requires entityId.");
         var after = operation.After ?? throw new InvalidOperationException($"'{Kind}' requires after.");
         ClosedPayloadParsing.RequireObject(after, Kind);
-        ClosedPayloadParsing.RejectUnknownProperties(after, ["id", "name", "versification", "context", "kind"], Kind);
+        ClosedPayloadParsing.RejectUnknownProperties(after, ["id", "name", "versification", "context", "kind", "path", "origin", "licence", "filter"], Kind);
         var sourceId = ClosedPayloadParsing.GetRequiredString(after, "id", Kind);
         var name = ClosedPayloadParsing.GetRequiredString(after, "name", Kind);
-        var versification = ClosedPayloadParsing.GetRequiredString(after, "versification", Kind);
-        var context = ClosedPayloadParsing.GetRequiredString(after, "context", Kind);
         var kind = ClosedPayloadParsing.GetRequiredString(after, "kind", Kind);
         ScriptureSourceSupport.RequireId(sourceId, Kind);
-        if (kind != ScriptureSourceFields.Paratext)
-            throw new InvalidOperationException($"'{Kind}': only a {ScriptureSourceFields.Paratext} Source can be added.");
-        if (versification.Length == 0)
+        var paratext = string.Equals(kind, ScriptureSourceFields.Paratext, StringComparison.Ordinal);
+        if (!paratext && !ScriptureSourceFields.OtherKinds.Contains(kind))
+            throw new InvalidOperationException($"'{Kind}': the kind '{kind}' is not known.");
+        string Optional(string name) => after.TryGetProperty(name, out var value) && value.ValueKind == System.Text.Json.JsonValueKind.String
+            ? value.GetString() ?? "" : "";
+        var versification = Optional("versification");
+        var context = Optional("context");
+        var path = Optional("path");
+        if (paratext && versification.Length == 0)
             throw new InvalidOperationException($"'{Kind}': a Source needs a versification.");
+        if (!paratext && path.Length == 0)
+            throw new InvalidOperationException($"'{Kind}': a {kind} Source needs a path.");
         var (id, project) = TargetResolution.Resolve<ILangProject>(cache, operation, Kind);
         CreateIdentity.RequireFresh(cache, entityId, Kind, "CmPossibility");
         var list = ScriptureSourceSupport.FindList(cache);
@@ -308,7 +334,12 @@ internal sealed class ScriptureSourceCreateHandler : IOperationHandler
         ScriptureSourceSupport.WriteName(cache, item, name);
         ScriptureSourceSupport.WriteContext(cache, item, context);
         ScriptureSourceSupport.WriteCustom(cache, item, ScriptureSourceFields.KindField, kind);
-        ScriptureSourceSupport.WriteCustom(cache, item, ScriptureSourceFields.VersificationField, versification);
+        if (paratext)
+            ScriptureSourceSupport.WriteCustom(cache, item, ScriptureSourceFields.VersificationField, versification);
+        else
+            foreach (var (field, property) in new[] { (ScriptureSourceFields.PathField, "path"), (ScriptureSourceFields.OriginField, "origin"),
+                (ScriptureSourceFields.LicenceField, "licence"), (ScriptureSourceFields.FilterField, "filter") })
+                if (Optional(property).Length > 0) ScriptureSourceSupport.WriteCustom(cache, item, field, Optional(property));
         ScriptureSourceSupport.WriteCustom(cache, item, ScriptureSourceFields.StatusField, ScriptureSourceFields.Active);
         touchedTargets.Add(id);
         return new ExpectedEffect(id, SnapshotFields.ScriptureSourceItems, before, Read(cache, entityId, sourceId));

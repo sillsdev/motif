@@ -15,7 +15,7 @@ internal static class CorpusQueryCli
 
     /// <summary>
     /// True for <c>query --corpus ...</c>, <c>query pairs</c> and <c>query corpus forms</c>, which read no Trial. Without --corpus the corpus is
-    /// the project's <c>[corpus] source</c>.
+    /// the project's corpus Sources.
     /// </summary>
     public static bool Handles(IReadOnlyDictionary<string, string> flags, IReadOnlyList<string> positionals) =>
         flags.ContainsKey("corpus") || positionals.FirstOrDefault() == "pairs" || positionals is ["corpus", "forms", ..];

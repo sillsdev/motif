@@ -126,7 +126,7 @@ public sealed class SourceListTests(PristineProjectFixture pristine)
     [InlineData("Paratext", "", "has no versification")]
     [InlineData("Paratext", "Klingon", "not known")]
     [InlineData("Alien", "English", "kind 'Alien'")]
-    [InlineData("Corpus", "English", "not supported yet")]
+    [InlineData("Corpus", "English", "has no path")]
     public void UnusableItemsAreReportedWithAReason(string kind, string versification, string fragment)
     {
         using var cache = pristine.NewScratch();
@@ -138,13 +138,32 @@ public sealed class SourceListTests(PristineProjectFixture pristine)
         Assert.Contains(fragment, entry.Error);
     }
 
-    [Fact]
-    public void CorpusKindIsRecordedEvenThoughItIsNotBuilt()
+    [Theory]
+    [InlineData("corpus", SourceKind.Corpus)]
+    [InlineData("Word-List", SourceKind.WordList)]
+    [InlineData("non-word", SourceKind.NonWord)]
+    public void ANonParatextKindIsReadWithItsPathOriginLicenceAndFilter(string kind, SourceKind expected)
     {
         using var cache = pristine.NewScratch();
-        SeededSourceList.AddList(cache, new SeededSourceList.Item("NOTES", "Notes", "*.txt", "Corpus", "English"));
+        SeededSourceList.AddList(cache, new SeededSourceList.Item("NOTES", "Notes", "", kind, null, null, "notes", "Field notes", "CC0", "form ~ \"a.*\""));
 
-        Assert.Equal(SourceKind.Corpus, Assert.Single(SourceList.Read(cache)).Kind);
+        var entry = Assert.Single(SourceList.Read(cache));
+
+        Assert.True(entry.IsValid, entry.Error);
+        Assert.Equal(expected, entry.Kind);
+        Assert.Equal(("notes", "Field notes", "CC0", "form ~ \"a.*\""), (entry.Path, entry.Origin, entry.Licence, entry.Filter));
+    }
+
+    [Fact]
+    public void ANonParatextItemWithNoPathIsUnusableAndSaysSo()
+    {
+        using var cache = pristine.NewScratch();
+        SeededSourceList.AddList(cache, new SeededSourceList.Item("NOTES", "Notes", "", "corpus", null));
+
+        var entry = Assert.Single(SourceList.Read(cache));
+
+        Assert.False(entry.IsValid);
+        Assert.Contains("has no path", entry.Error);
     }
 
     [Fact]

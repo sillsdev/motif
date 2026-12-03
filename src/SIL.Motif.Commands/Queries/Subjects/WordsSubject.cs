@@ -138,7 +138,7 @@ internal static class WordsSubject
         {
             if (string.IsNullOrWhiteSpace(project))
                 return Fail("words reads a source: give --in corpus:<paths>, file:<words> or texts.", "in", next);
-            given = ProjectCorpusSource.Declares(project) ? "corpus" : "texts";
+            given = ProjectSources.Declares(project) ? "corpus" : "texts";
         }
         if (given == "texts")
             return string.IsNullOrWhiteSpace(project)

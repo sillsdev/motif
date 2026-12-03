@@ -370,6 +370,18 @@ try
     }
 
     // --apply stages the change, then applies every pending change like apply --all-pending.
+    static SourceCorpusProvenance? CorpusProvenanceFromFlags(IReadOnlyDictionary<string, string> sourceFlags)
+    {
+        bool? Tri(string name) => sourceFlags.TryGetValue(name, out var text) && bool.TryParse(text, out var parsed) ? parsed : null;
+        var names = new[] { "uri", "tokeniser", "tokeniser-version", "tokeniser-notes", "licence-basis", "may-derive", "may-redistribute",
+            "may-use-commercially", "requires-attribution" };
+        if (!names.Any(sourceFlags.ContainsKey)) return null;
+        return new SourceCorpusProvenance(sourceFlags.GetValueOrDefault("uri"), sourceFlags.GetValueOrDefault("tokeniser"),
+            sourceFlags.GetValueOrDefault("tokeniser-version"), sourceFlags.GetValueOrDefault("tokeniser-notes"),
+            sourceFlags.GetValueOrDefault("licence-basis"), Tri("may-derive"), Tri("may-redistribute"), Tri("may-use-commercially"),
+            Tri("requires-attribution"));
+    }
+
     CommandResult StageSource<TStaged>(string projectPath, Func<CommandOutcome<TStaged>> stage) where TStaged : class
     {
         if (!flags.ContainsKey("apply")) return RenderCommand(stage());
@@ -1515,34 +1527,6 @@ try
             }
             return Usage(UsageLineFor("evidence show"), asJson);
 
-        case "add-corpus":
-            if (!flags.TryGetValue("project", out var addCorpusProject) ||
-                !flags.TryGetValue("id", out var corpusId) ||
-                !flags.TryGetValue("description", out var corpusDescription) ||
-                !flags.TryGetValue("tokeniser", out var corpusTokeniser) ||
-                !flags.TryGetValue("tokeniser-version", out var corpusTokeniserVersion))
-            {
-                return Usage(
-                    "Usage: motif add-corpus --project <fwdata> --id <id> --description <text> --tokeniser <name> " +
-                    "--tokeniser-version <v> [--uri <url>] [--licence <text>] [--tokeniser-notes <text>] " +
-                    "[--may-derive true|false] [--may-redistribute true|false] " +
-                    "[--may-use-commercially true|false] [--requires-attribution true|false] " +
-                    "[--licence-basis <text>]", asJson);
-            }
-
-            result = RenderCommand(CorpusCommands.AddCorpus(new AddCorpusRequest(
-                addCorpusProject,
-                CliProductVersion(),
-                corpusId,
-                corpusDescription,
-                flags.GetValueOrDefault("uri"),
-                flags.GetValueOrDefault("licence"),
-                CorpusCommands.CapabilitiesFromFlags(flags),
-                corpusTokeniser,
-                corpusTokeniserVersion,
-                flags.GetValueOrDefault("tokeniser-notes"))));
-            break;
-
         case "add-document":
             if (!flags.TryGetValue("project", out var addDocumentProject) ||
                 !flags.TryGetValue("corpus", out var documentCorpus) ||
@@ -1611,20 +1595,6 @@ try
                 return Usage(UsageLineFor("corpus-range"), asJson);
             result = RenderCommand(CorpusCommands.ReadRange(new CorpusRangeRequest(rangeProject, CliProductVersion(),
                 rangeCorpus, rangeDocument, rangeHash, rangeOffset, rangeLength)));
-            break;
-
-        case "corpora":
-            if (!flags.TryGetValue("project", out var corporaProject))
-                return Usage("Usage: motif corpora --project <fwdata> [--json]", asJson);
-            result = RenderCommand(
-                CorpusCommands.ListCorpora(new ListCorporaRequest(corporaProject, CliProductVersion())));
-            break;
-
-        case "show-corpus":
-            if (!flags.TryGetValue("project", out var showCorpusProject) || positionals.Count != 1)
-                return Usage("Usage: motif show-corpus --project <fwdata> <corpusId> [--json]", asJson);
-            result = RenderCommand(CorpusCommands.ShowCorpus(
-                new ShowCorpusRequest(showCorpusProject, CliProductVersion(), positionals[0])));
             break;
 
         case "config":
@@ -2472,10 +2442,14 @@ try
                     result = RenderCommand(SourceLocalCommand.ClearFolder(new SourceClearFolderRequest(sourceProject, positionals[1])));
                     if (result.ExitCode == 0) startRunner(sourceProject, error.WriteLine);
                     break;
-                case "add" when positionals.Count == 2 && flags.ContainsKey("name") && flags.ContainsKey("versification") && flags.ContainsKey("context"):
+                case "add" when positionals.Count == 2 && flags.ContainsKey("name") &&
+                    (flags.GetValueOrDefault("kind", "paratext").ToLowerInvariant() == "paratext"
+                        ? flags.ContainsKey("versification") && flags.ContainsKey("context") : flags.ContainsKey("path")):
                     result = StageSource(sourceProject, () => ProposalCommands.StageSourceAdd(new SourceAddRequest(
-                        sourceProject, positionals[1], flags["name"], flags["versification"], flags["context"],
-                        flags.GetValueOrDefault("kind", "Paratext"), flags.GetValueOrDefault("folder"))));
+                        sourceProject, positionals[1], flags["name"], flags.GetValueOrDefault("versification", ""), flags.GetValueOrDefault("context", ""),
+                        flags.GetValueOrDefault("kind", "paratext"), flags.GetValueOrDefault("folder"), flags.GetValueOrDefault("path"),
+                        flags.GetValueOrDefault("origin"), flags.GetValueOrDefault("licence"), flags.GetValueOrDefault("filter"),
+                        CorpusProvenanceFromFlags(flags))));
                     break;
                 case "set-name" when positionals.Count == 3:
                     result = StageSource(sourceProject, () => ProposalCommands.StageSourceSetName(

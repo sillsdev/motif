@@ -94,8 +94,10 @@
         },
         "kind": {
           "enum": [
-            "Paratext",
-            "Corpus"
+            "paratext",
+            "corpus",
+            "word-list",
+            "non-word"
           ]
         },
         "status": {
@@ -117,6 +119,18 @@
           }
         },
         "folder": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "origin": {
+          "type": "string"
+        },
+        "licence": {
+          "type": "string"
+        },
+        "filter": {
           "type": "string"
         },
         "error": {

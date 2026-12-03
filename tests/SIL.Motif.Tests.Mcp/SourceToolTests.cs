@@ -65,14 +65,14 @@ public sealed class SourceToolTests(PristineProjectFixture pristine) : IDisposab
     }
 
     [Fact]
-    public void ThereIsNoToolThatWritesASourceItsCurrentChapterOrItsFolder()
+    public void NoSourceToolWritesItsCurrentChapterOrItsFolder()
     {
         var names = AgentTools.All.Select(tool => tool.Name).Where(name => name.Contains("source", StringComparison.Ordinal) ||
             name.Contains("current", StringComparison.Ordinal) || name.Contains("folder", StringComparison.Ordinal)).Order().ToArray();
 
-        // The reads, the four non-composer ones aside, and the five composers that only work in a named Draft.
+        // The reads, source add (stages; Apply is human) and the five Draft composers.
         Assert.Equal(["motif_add_source", "motif_current", "motif_set_source_context", "motif_set_source_name",
-            "motif_set_source_status", "motif_set_source_versification", "motif_source_passage", "motif_sources"], names.Where(name =>
+            "motif_set_source_status", "motif_set_source_versification", "motif_source_add", "motif_source_passage", "motif_sources"], names.Where(name =>
                 !name.Contains("validated", StringComparison.Ordinal)).ToArray());
         Assert.All(ProposalCommands.ComposerDescriptors.Where(composer => SourceAiGuard.IsSourceVerb(composer.Verb)), composer =>
         {

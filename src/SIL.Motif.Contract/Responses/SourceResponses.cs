@@ -16,7 +16,7 @@ public sealed record SourceContextRange(string Book, string Chapters);
 /// <summary>One Source as the list shows it. Wire values are strings, so this record carries no Scripture types.</summary>
 /// <param name="Id">The Source id.</param>
 /// <param name="Name">The display name.</param>
-/// <param name="Kind"><c>Paratext</c> or <c>Corpus</c>.</param>
+/// <param name="Kind"><c>paratext</c>, <c>corpus</c>, <c>word-list</c> or <c>non-word</c>.</param>
 /// <param name="Status"><c>Active</c> or <c>Removed</c>.</param>
 /// <param name="Versification">The versification name as stored; empty when the item has none.</param>
 /// <param name="Context">The Context text as stored.</param>
@@ -24,9 +24,14 @@ public sealed record SourceContextRange(string Book, string Chapters);
 /// <param name="Folder">The folder of the Source on this machine, or null when none is recorded.</param>
 /// <param name="Error">Why the item cannot be used, or null.</param>
 /// <param name="Place">Where the asked chapter sits (<c>InContext</c>, <c>Current</c>, <c>Later</c>); null when no chapter was asked or it cannot be told.</param>
+/// <param name="Path">The folder or file of a Source that is not Paratext; empty otherwise.</param>
+/// <param name="Origin">Where its material came from; empty when not recorded.</param>
+/// <param name="Licence">Its licence; empty when not recorded.</param>
+/// <param name="Filter">Its filter, a query expression; empty for none.</param>
 public sealed record SourceSummary(
     string Id, string Name, string Kind, string Status, string Versification, string Context,
-    IReadOnlyList<SourceContextRange> ContextRanges, string? Folder, string? Error, string? Place = null);
+    IReadOnlyList<SourceContextRange> ContextRanges, string? Folder, string? Error, string? Place = null,
+    string Path = "", string Origin = "", string Licence = "", string Filter = "");
 
 /// <summary>The Sources of the current Baseline.</summary>
 public sealed record SourceListResponse(IReadOnlyList<SourceSummary> Sources)
@@ -42,6 +47,9 @@ public sealed record SourceListResponse(IReadOnlyList<SourceSummary> Sources)
 /// <param name="ChapterCount">How many chapters its Context selects; 0 when the Context is unusable.</param>
 public sealed record SourceShowResponse(SourceSummary Source, int ChapterCount)
 {
+    /// <summary>For a corpus Source: its provenance, licence capabilities and Documents from the corpus sidecar; null when it has none yet.</summary>
+    public CorpusDetailProjection? Corpus { get; init; }
+
     public int SchemaVersion { get; init; } = SourceWire.SchemaVersion;
     public BaselineToken? Baseline { get; init; }
     public bool IsStale { get; init; }

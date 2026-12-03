@@ -27,16 +27,9 @@ Motif stages the parser pinned in [`pangloss-release.json`](../pangloss-release.
 
 The documentation site consumes the Help export. With Node 22.12 or later, export it with `motif help --all --json`, set `MOTIF_HELP_EXPORT` to the export, then run `npm ci`, `npm test` and `npm run build` in `site/`.
 
-## Project-declared corpus
+## The corpus is a Source
 
-`<project>.motif.toml` names the corpus that `grammar progress` measures and that `query corpus forms`, `query pairs`, `query corpus screen` and the `trial` siblings read when `--corpus` (`--corpus-types` for siblings) is left out. With neither given, the refusal names the flag and the key; `config show` reports a declared path that does not exist:
-
-```toml
-[corpus]
-source = "corpus/types.tsv"
-```
-
-`source` takes what `query corpus forms --corpus` takes (a forms-and-counts TSV, a folder of `.txt` files, or several joined by commas); a relative path resolves beside the TOML file. Progress reads the parse index that `query corpus forms` stored for the current grammar and builds none. Its gold and negatives are the review word sets of `[gate] word-sets`, below.
+A project's corpus is its Sources of kind corpus or word-list (the "Motif Sources" list in the project, ADR 0024 D3), registered with `motif source add <id> --kind corpus --path <folder|file> [--origin <text>] [--licence <text>]` and applied. `grammar progress` measures them, and `query corpus forms`, `query pairs`, `query corpus screen` and the `trial` siblings read them when `--corpus` (`--corpus-types` for siblings) is left out; `--corpus source:<id>` reads one, and `--corpus <path>` still reads an unregistered file. A Source's path is relative to the project's `corpora` folder. With no Source and no flag, the refusal is `corpus.no-source` and its next step is `source add`. A `[corpus]` table in `<project>.motif.toml` is refused as unknown, with the same advice. Progress reads the parse index that `query corpus forms` stored for the current grammar and builds none. Its gold and negatives are the review word sets of `[gate] word-sets`, below.
 
 ## Project-declared Autonomous Apply gate
 

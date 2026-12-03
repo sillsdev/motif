@@ -55,7 +55,6 @@ public sealed class ReadToolByteBudgetTests(ITestOutputHelper output)
         ["motif_query_timing"] = "the fixtures hold no ParseTime Assessment",
         ["motif_report"] = "needs a registered report kind",
         ["motif_retirement_review"] = "needs a stored Draft Proposal",
-        ["motif_show_corpus"] = "needs a stored corpus",
         ["motif_source_passage"] = "needs a Source and passage reference",
         ["motif_workset_build"] = "needs a stored hypothesis",
     };

@@ -10,16 +10,9 @@ motif grammar progress --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" --jso
 
 Use it only when you want where the grammar stands as measures; otherwise read one thing with `query corpus forms`, `trial` or `overview`.
 
-A project that declares its corpus is measured on that corpus. Add this to `<project>.motif.toml`, beside the project:
+A project with a corpus or word-list Source is measured on those Sources. Register one with `motif source add <id> --kind corpus --path <words.tsv or folder>` and apply it. The Source's path is a word list that `query corpus forms --corpus` reads: a TSV of forms and counts, a folder of `.txt` files, or several of those; a relative path resolves beside the project's `corpora` folder. The progress command never parses the corpus. It reads the parse index that `query corpus forms --project <fwdata> --grammar <fwdata> --group-by readings --sum tokens` stored (with no `--corpus`, that command reads the project's Sources; give no `--fold-case` or `--split-hyphens`, which key the index on different words) for the current grammar and PanGloss build; when none is stored, the measures are `unavailable` and the reason gives that command. The gold and negative sets are the review word sets that `[gate] word-sets` names (see [config show](cmd:config%20show)). A corpus parse index records no approvals and no parser work, so 7b and 11a are `unavailable` there.
 
-```toml
-[corpus]
-source = "corpus/types.tsv"
-```
-
-`source` is the word list that `query corpus forms --corpus` reads: a TSV of forms and counts, a folder of `.txt` files, or several of those separated by commas. A relative path resolves beside the TOML file. The progress command never parses the corpus. It reads the parse index that `query corpus forms --project <fwdata> --grammar <fwdata> --group-by readings --sum tokens` stored (with no `--corpus`, that command reads `[corpus] source`; give no `--fold-case` or `--split-hyphens`, which key the index on different words) for the current grammar and PanGloss build; when none is stored, the measures are `unavailable` and the reason gives that command. The gold and negative sets are the review word sets that `[gate] word-sets` names (see [config show](cmd:config%20show)). A corpus parse index records no approvals and no parser work, so 7b and 11a are `unavailable` there.
-
-A project with no `[corpus]` uses its default Selection and the stored parse of `assess`. A project with neither says in each measure's `reason` which key to set.
+A project with no such Source uses its default Selection and the stored parse of `assess`. A project with neither says in each measure's `reason` which key to set.
 
 ## What each row says
 

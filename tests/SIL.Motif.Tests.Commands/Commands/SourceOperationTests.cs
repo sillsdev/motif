@@ -20,7 +20,7 @@ namespace SIL.Motif.Tests.Commands;
 public sealed class SourceOperationTests(PristineProjectFixture pristine)
 {
     private static OperationEnvelope Create(LcmCache cache, CanonicalId item, string id, string name = "World English Bible",
-        string versification = "English", string context = "GEN-ROM; 1CO 13-15", string kind = "Paratext") =>
+        string versification = "English", string context = "GEN-ROM; 1CO 13-15", string kind = "paratext") =>
         new(CanonicalId.Mint(), ScriptureSourceOperationKinds.Create, entityId: item,
             target: CanonicalId.FromGuid(cache.LangProject.Guid),
             after: JsonSerializer.SerializeToElement(new { id, name, versification, context, kind }));
@@ -82,9 +82,9 @@ public sealed class SourceOperationTests(PristineProjectFixture pristine)
     }
 
     [Theory]
-    [InlineData("", "Paratext")]
-    [InlineData("W EB", "Paratext")]
-    [InlineData("WEB", "Corpus")]
+    [InlineData("", "paratext")]
+    [InlineData("W EB", "paratext")]
+    [InlineData("WEB", "bogus")]
     public void AnUnusableIdOrKindIsRefused(string id, string kind)
     {
         using var cache = pristine.NewScratch();

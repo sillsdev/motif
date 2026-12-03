@@ -13,7 +13,7 @@ public sealed record CorpusListItem(
 /// <summary>The <c>corpora</c> report: every Corpus currently in the Motif store.</summary>
 public sealed record CorpusListProjection(IReadOnlyList<CorpusListItem> Corpora);
 
-/// <summary>One Document in the <c>show-corpus</c> report, without its stored text.</summary>
+/// <summary>One Document in the <c>source show</c> report, without its stored text.</summary>
 public sealed record CorpusDocumentView(
     string DocumentId,
     string Title,
@@ -22,7 +22,7 @@ public sealed record CorpusDocumentView(
     string? Licence,
     bool PermitsDerivedArtefacts);
 
-/// <summary>The <c>show-corpus</c> report: provenance, tokenisation, permissions, and Documents.</summary>
+/// <summary>The <c>source show</c> report: provenance, tokenisation, permissions, and Documents.</summary>
 public sealed record CorpusDetailProjection(
     string CorpusId,
     string Description,

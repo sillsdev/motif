@@ -12,9 +12,10 @@ public sealed class SourceContractTests
         "2026-01-01T00:00:00Z", "sha256:" + new string('b', 64), "session-1", 3);
 
     private static SourceListResponse ListSample() => new([
-        new SourceSummary("WEB", "World English Bible", "Paratext", "Active", "English", "GEN-ROM; 1CO 13-15",
+        new SourceSummary("WEB", "World English Bible", "paratext", "Active", "English", "GEN-ROM; 1CO 13-15",
             [new SourceContextRange("GEN", "all"), new SourceContextRange("1CO", "13-15")], "/data/WEB", "bad", "InContext"),
-        new SourceSummary("OLD", "Old", "Paratext", "Removed", "English", "MAT", [new SourceContextRange("MAT", "all")], null, null),
+        new SourceSummary("OLD", "Old", "paratext", "Removed", "English", "MAT", [new SourceContextRange("MAT", "all")], null, null),
+        new SourceSummary("CRP", "Corpus", "corpus", "Active", "", "", [], null, null, null, "stories", "Fieldwork", "CC-BY", "form:a*"),
     ]) { Baseline = Token, IsStale = true };
 
     private static CurrentGetResponse CurrentSample() =>

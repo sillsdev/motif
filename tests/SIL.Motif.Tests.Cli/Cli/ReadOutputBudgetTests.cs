@@ -51,7 +51,6 @@ public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITest
         ("project tag", "project tag --project {p}"),
         ("source list", "source list --project {p}"),
         ("current get", "current get --project {p}"),
-        ("corpora", "corpora --project {p}"),
         ("evidence list", "evidence list --project {p}"),
         ("jobs list", "jobs list"),
         ("list requests", "list requests --project {p}"),
@@ -78,7 +77,6 @@ public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITest
         ["citations"] = "developer verb that needs a stored citation set",
         ["evidence show"] = "needs a stored evidence subject",
         ["evidence export"] = "writes a file and prints a receipt",
-        ["show-corpus"] = "needs a registered corpus",
         ["corpus-range"] = "developer verb that needs a registered corpus",
         ["id convert"] = "takes ids as its arguments and prints one line per id",
         ["report"] = "needs a stored report kind and subject",
@@ -117,7 +115,6 @@ public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITest
         ["query forms [text]"] = "has no page block; it prints every row until --limit",
         ["query forms [json]"] = "has no page block; it prints every row until --limit",
         ["overview [json]"] = "the stored-evidence sections are whole and 8.5 KB together; paging them is a design choice",
-        ["grammar progress [text]"] = "the per-code rows are whole and 8.2 KB together; paging them is a design choice",
         ["grammar progress [json]"] = "the per-code rows are whole and 12.5 KB together; paging them is a design choice",
         ["parsimony measures [json]"] = "the measure table is whole at 26 KB; paging it is a design choice",
     };

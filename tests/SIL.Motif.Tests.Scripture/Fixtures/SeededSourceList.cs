@@ -15,13 +15,15 @@ namespace SIL.Motif.Tests.Scripture;
 internal static class SeededSourceList
 {
     /// <summary>One item to write; null kind or versification leaves that custom field empty.</summary>
-    public sealed record Item(string Id, string Name, string Context, string? Kind, string? Versification, string? Status = null);
+    public sealed record Item(string Id, string Name, string Context, string? Kind, string? Versification, string? Status = null,
+        string? Path = null, string? Origin = null, string? Licence = null, string? Filter = null);
 
     /// <summary>Adds the two custom fields once.</summary>
     public static void AddFields(LcmCache cache)
     {
         var metadata = (IFwMetaDataCacheManaged)cache.MetaDataCacheAccessor;
-        foreach (var name in new[] { SourceListFormat.KindField, SourceListFormat.VersificationField, SourceListFormat.StatusField })
+        foreach (var name in new[] { SourceListFormat.KindField, SourceListFormat.VersificationField, SourceListFormat.StatusField,
+            SourceListFormat.OriginField, SourceListFormat.LicenceField, SourceListFormat.FilterField, SourceListFormat.PathField })
         {
             if (metadata.GetFieldIds().Any(flid => metadata.GetFieldName(flid) == name)) continue;
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -43,6 +45,7 @@ internal static class SeededSourceList
         var kindField = metadata.GetFieldIds().FirstOrDefault(flid => metadata.GetFieldName(flid) == SourceListFormat.KindField);
         var versificationField = metadata.GetFieldIds().FirstOrDefault(flid => metadata.GetFieldName(flid) == SourceListFormat.VersificationField);
         var statusField = metadata.GetFieldIds().FirstOrDefault(flid => metadata.GetFieldName(flid) == SourceListFormat.StatusField);
+        int Field(string name) => metadata.GetFieldIds().FirstOrDefault(flid => metadata.GetFieldName(flid) == name);
         var analysis = cache.DefaultAnalWs;
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
@@ -62,6 +65,13 @@ internal static class SeededSourceList
                     cache.DomainDataByFlid.SetString(possibility.Hvo, versificationField, TsStringUtils.MakeString(item.Versification, analysis));
                 if (item.Status is not null && statusField != 0)
                     cache.DomainDataByFlid.SetString(possibility.Hvo, statusField, TsStringUtils.MakeString(item.Status, analysis));
+                foreach (var (name, value) in new[]
+                {
+                    (SourceListFormat.PathField, item.Path), (SourceListFormat.OriginField, item.Origin),
+                    (SourceListFormat.LicenceField, item.Licence), (SourceListFormat.FilterField, item.Filter),
+                })
+                    if (value is not null && Field(name) != 0)
+                        cache.DomainDataByFlid.SetString(possibility.Hvo, Field(name), TsStringUtils.MakeString(value, analysis));
             }
         });
     }

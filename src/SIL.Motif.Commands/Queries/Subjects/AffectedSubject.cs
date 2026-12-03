@@ -57,9 +57,9 @@ internal static class AffectedSubject
             return SubjectEngine.Refuse<JsonObject>(subject, "--out writes rows, never groups; drop --group, or read the groups without --out.", "out", [], next + " --out rows.tsv");
 
         IReadOnlyList<string> corpus = [];
-        if (ProjectCorpusSource.Declares(request.ProjectPath))
+        if (ProjectSources.Declares(request.ProjectPath))
         {
-            var declared = ProjectCorpusSource.Resolve(null, request.ProjectPath);
+            var declared = ProjectSources.Resolve(null, request.ProjectPath);
             if (!declared.Succeeded) return CommandOutcome<JsonObject>.Refused(declared.Refusal!);
             try { corpus = [.. CorpusWordList.LoadMany(CorpusWordList.SplitSources(declared.Value!.Path), new CorpusOptions(), out _).Words.Select(word => word.Form)]; }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or CorpusFormatException or ArgumentException)

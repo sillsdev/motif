@@ -18,5 +18,5 @@ Human output identifies the Corpus and document count, then shows its origin, li
 
 ## Related commands
 
-- [Describe a Corpus](cmd:add-corpus) creates the Corpus directly.
-- [List Corpora](cmd:corpora) reads Corpora already recorded for the project.
+- [Add a Source](cmd:source%20add) with `--kind corpus` creates the Corpus directly.
+- [List Sources](cmd:source%20list) reads the Sources already registered for the project.

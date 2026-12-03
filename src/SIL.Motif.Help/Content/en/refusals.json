@@ -539,8 +539,20 @@
     "source": "Hand-written from SourceComposers."
   },
   "source.kind-unsupported": {
-    "why": "Only a Paratext Source can be added so far. A corpus Source is planned but not built.",
+    "why": "A Source's kind is paratext, corpus, word-list or non-word.",
     "source": "Hand-written from SourceComposers."
+  },
+  "source.path-missing": {
+    "why": "A corpus, word-list or non-word Source names the folder or file of its material with --path, relative to the project's corpora folder.",
+    "source": "Hand-written from SourceComposers."
+  },
+  "source.filter-not-applied": {
+    "why": "Reads do not apply a Source's filter yet, so a Source that carried one would be read whole. Leave --filter out; narrow a read with --where on the query instead.",
+    "source": "Hand-written from SourceComposers."
+  },
+  "corpus.no-source": {
+    "why": "A verb that reads a corpus takes --corpus <file|folder|source:id>, or reads every corpus and word-list Source the project has. The project has none: register one with source add.",
+    "source": "Hand-written from the Sources registry."
   },
   "source.ai-needs-proposal": {
     "why": "An AI may not edit Sources in the pending changes, which hold a person's own Save. Start a Proposal with motif_start_proposal, compose the Source edits in that Draft, and Finalize it for a person to review and Apply.",

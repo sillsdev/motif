@@ -71,7 +71,6 @@ public static class ProjectConfigurationFile
         List<string>? gateSets = null;
         ParserWorkLimit? projectWorkLimit = null;
         ParserWorkLimit? secondPassWorkLimit = null;
-        string? corpusSource = null;
         double? doubledSlop = null;
         var declaredGate = false;
         var scopes = new List<AssessmentScopeConfiguration>();
@@ -109,7 +108,9 @@ public static class ProjectConfigurationFile
                 var name = HeaderName(trimmed, "[", "]", path, lineNumber);
                 if (name == ScopeTable)
                     throw Malformed(path, lineNumber, "'scope' must be declared as '[[scope]]', not '[scope]'");
-                if (name != ParserTable && name != CorpusTable && name != AlertsTable && name != RegressionTable && name != ApplyTable && name != RetentionTable && name != GainGateTable && name != ParsimonyTable && name != GateTable)
+                if (name == CorpusTable)
+                    throw Malformed(path, lineNumber, "the [corpus] table is gone; register each corpus as a Source with: motif source add <id> --kind corpus --path <folder> (or --kind word-list|non-word)");
+                if (name != ParserTable && name != AlertsTable && name != RegressionTable && name != ApplyTable && name != RetentionTable && name != GainGateTable && name != ParsimonyTable && name != GateTable)
                     throw Malformed(path, lineNumber, $"unknown table '[{name}]'");
                 if (name == GateTable)
                 {
@@ -142,12 +143,6 @@ public static class ProjectConfigurationFile
                         throw Malformed(path, lineNumber, $"duplicate key '{key}'");
                     if (key == "work-limit") projectWorkLimit = ParseParserWorkLimit(path, lineNumber, key, rawValue);
                     else secondPassWorkLimit = ParseParserWorkLimit(path, lineNumber, key, rawValue);
-                    break;
-                case CorpusTable:
-                    if (key != "source") throw UnknownKey(path, lineNumber, key, "[corpus]");
-                    if (corpusSource is not null) throw Malformed(path, lineNumber, $"duplicate key '{key}'");
-                    corpusSource = ParseString(path, lineNumber, key, rawValue);
-                    if (string.IsNullOrWhiteSpace(corpusSource)) throw Malformed(path, lineNumber, "[corpus] source names a word list file or folder");
                     break;
                 case ApplyTable:
                     if (!ApplyKeys.Contains(key)) throw UnknownKey(path, lineNumber, key, "[apply]");
@@ -221,7 +216,7 @@ public static class ProjectConfigurationFile
             standaloneCount ?? ProjectConfiguration.DefaultStandaloneAssessmentCount, reviewSets,
             new GainGatePolicy(gateMode ?? GainGatePolicy.Default.Mode,
                 gateMinimum ?? GainGatePolicy.Default.MinAttestedPerObject),
-            blockOn, fold, gateSets) { ParserWorkLimit = projectWorkLimit, SecondPassWorkLimit = secondPassWorkLimit, CorpusSource = corpusSource,
+            blockOn, fold, gateSets) { ParserWorkLimit = projectWorkLimit, SecondPassWorkLimit = secondPassWorkLimit,
             DoubledSlop = doubledSlop ?? ProjectConfiguration.DefaultDoubledSlop };
     }
 
@@ -246,13 +241,6 @@ public static class ProjectConfigurationFile
             if (configuration.ParserWorkLimit is { } projectLimit) sb.AppendLine($"work-limit = {projectLimit.ToArgument()}");
             if (configuration.SecondPassWorkLimit is { } secondPassLimit)
                 sb.AppendLine($"second-pass-work-limit = {secondPassLimit.ToArgument()}");
-        }
-
-        if (configuration.CorpusSource is { } corpusSource)
-        {
-            sb.AppendLine();
-            sb.AppendLine($"[{CorpusTable}]");
-            sb.AppendLine($"source = {Quote(corpusSource)}");
         }
 
         if (configuration.DoubledSlop != ProjectConfiguration.DefaultDoubledSlop)

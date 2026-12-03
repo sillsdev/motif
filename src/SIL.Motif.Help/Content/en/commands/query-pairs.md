@@ -1,6 +1,6 @@
 # Query pairs
 
-`motif query pairs --corpus <words.tsv|folder> --differ suffix|prefix` (or `motif query --corpus <words.tsv|folder> pairs --differ suffix|prefix`) finds pairs of words of a plain word list that differ only by an affix: a base and base+X (suffix) or X+base (prefix). It needs no Trial or parse, and changes nothing. Leave `--corpus` out and pass `--project <fwdata>` to read the project's `[corpus] source`; the output says `corpus: <path> (from [corpus] source)`, and with neither the command is refused naming both.
+`motif query pairs --corpus <words.tsv|folder> --differ suffix|prefix` (or `motif query --corpus <words.tsv|folder> pairs --differ suffix|prefix`) finds pairs of words of a plain word list that differ only by an affix: a base and base+X (suffix) or X+base (prefix). It needs no Trial or parse, and changes nothing. Leave `--corpus` out and pass `--project <fwdata>` to read the project's corpus and word-list Sources, or `--corpus source:<id>` for one; the output says `corpus: <path> (from Sources: <ids>)`, and with neither the command is refused with `corpus.no-source`, which names `source add`.
 
 ```powershell
 motif query --corpus words.tsv pairs --differ suffix

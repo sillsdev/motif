@@ -53,13 +53,34 @@ public sealed record CurrentClearRequest(string ProjectPath, string Source);
 /// <param name="ProjectPath">The recorded project path.</param>
 /// <param name="Id">The new Source id, such as <c>WEB</c>; never one used before, in any letter case.</param>
 /// <param name="Name">The display name.</param>
-/// <param name="Versification">The versification the Context is written in, such as <c>English</c>.</param>
-/// <param name="Context">The books and chapters the Source covers, such as <c>MAT-JHN; PSA 1-50</c>.</param>
-/// <param name="Kind">The kind of Source: <c>Paratext</c> (the only one built).</param>
+/// <param name="Versification">The versification the Context is written in, such as <c>English</c>; Paratext only.</param>
+/// <param name="Context">The books and chapters the Source covers, such as <c>MAT-JHN; PSA 1-50</c>; Paratext only.</param>
+/// <param name="Kind">The kind of Source: <c>paratext</c>, <c>corpus</c>, <c>word-list</c> or <c>non-word</c>.</param>
 /// <param name="Folder">The Paratext folder on this machine; recorded in the local file at once when the add is staged.</param>
+/// <param name="Path">The folder or file of a Source that is not Paratext, relative to the project's corpora folder.</param>
+/// <param name="Origin">Where the material came from; not Paratext.</param>
+/// <param name="Licence">The licence of the material; not Paratext.</param>
+/// <param name="Filter">A query expression that selects the words to read; not Paratext. Checked when staged.</param>
+/// <param name="Provenance">For a corpus Source, how its material was collected; kept in the corpus sidecar.</param>
 public sealed record SourceAddRequest(
-    string ProjectPath, string Id, string Name, string Versification, string Context,
-    string Kind = "Paratext", string? Folder = null);
+    string ProjectPath, string Id, string Name, string Versification = "", string Context = "",
+    string Kind = "paratext", string? Folder = null, string? Path = null, string? Origin = null, string? Licence = null,
+    string? Filter = null, SourceCorpusProvenance? Provenance = null);
+
+/// <summary>How a corpus Source's material was collected, kept with its Documents in the corpus sidecar.</summary>
+/// <param name="Uri">Where the material came from, when it has an address.</param>
+/// <param name="Tokeniser">The name of the tokeniser that splits its text into words.</param>
+/// <param name="TokeniserVersion">The version of that tokeniser.</param>
+/// <param name="TokeniserNotes">Notes on how the text was tokenised.</param>
+/// <param name="LicenceBasis">Why the licence capabilities are what they are.</param>
+/// <param name="MayDerive">Whether derived artefacts such as n-gram models are permitted; null when not established.</param>
+/// <param name="MayRedistribute">Whether the material may be redistributed; null when not established.</param>
+/// <param name="MayUseCommercially">Whether commercial use is permitted; null when not established.</param>
+/// <param name="RequiresAttribution">Whether attribution is required; null means yes.</param>
+public sealed record SourceCorpusProvenance(
+    string? Uri = null, string? Tokeniser = null, string? TokeniserVersion = null, string? TokeniserNotes = null,
+    string? LicenceBasis = null, bool? MayDerive = null, bool? MayRedistribute = null, bool? MayUseCommercially = null,
+    bool? RequiresAttribution = null);
 
 /// <summary>Stages a new display name for a Source.</summary>
 /// <param name="ProjectPath">The recorded project path.</param>
