@@ -1,0 +1,337 @@
+{
+  "schemaVersion": 1,
+  "jobId": "job/acceptance",
+  "proposalRevision": "revision-lncisg",
+  "counts": {
+    "measured": 7,
+    "parsedBefore": 6,
+    "lost": 1,
+    "gained": 1,
+    "changed": 1,
+    "doubled": 1,
+    "rejectedNegatives": 0,
+    "retiredReadings": 3,
+    "addedReadings": 3,
+    "unmeasured": 0,
+    "senseChanged": 1,
+    "readingChanges": 7,
+    "newCompetingParse": 0,
+    "entryMerged": 0
+  },
+  "classes": [
+    {
+      "class": "lost",
+      "total": 1,
+      "rows": [
+        {
+          "word": "lost",
+          "caseKey": "case/0",
+          "beforeCount": 1,
+          "afterCount": 0,
+          "retired": [
+            {
+              "id": "sha256:a21e7547b43645e22d42d95349995be6acac5178fc5e4eefc6289fd56870dd30",
+              "count": 1,
+              "signature": [
+                {
+                  "allomorphId": "AAAAyQAAAAABAgMEBQYHCA",
+                  "entryId": "AAAAAQAAAAABAgMEBQYHCA",
+                  "features": {
+                    "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                  },
+                  "isStem": true,
+                  "msaId": "AAAAZQAAAAABAgMEBQYHCA",
+                  "senseId": "AA27oQAAAAABAgMEBQYHCA"
+                }
+              ]
+            }
+          ],
+          "added": [],
+          "senseChanged": 0,
+          "senseChanges": []
+        }
+      ]
+    },
+    {
+      "class": "gained",
+      "total": 1,
+      "rows": [
+        {
+          "word": "gained",
+          "caseKey": "case/1",
+          "beforeCount": 0,
+          "afterCount": 1,
+          "retired": [],
+          "added": [
+            {
+              "id": "sha256:94bd2bb80c48fb15c4d0d41031b974185960d5d91f59580beddbbe6ca8e780c8",
+              "count": 1,
+              "signature": [
+                {
+                  "allomorphId": "AAAAygAAAAABAgMEBQYHCA",
+                  "entryId": "AAAAAgAAAAABAgMEBQYHCA",
+                  "features": {
+                    "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                  },
+                  "isStem": true,
+                  "msaId": "AAAAZgAAAAABAgMEBQYHCA",
+                  "senseId": "AA27oQAAAAABAgMEBQYHCA"
+                }
+              ]
+            }
+          ],
+          "senseChanged": 0,
+          "senseChanges": []
+        }
+      ]
+    },
+    {
+      "class": "changed",
+      "total": 1,
+      "rows": [
+        {
+          "word": "changed",
+          "caseKey": "case/2",
+          "beforeCount": 1,
+          "afterCount": 1,
+          "retired": [
+            {
+              "id": "sha256:3f61cea58191b919a5a1b4813e1db7e57d88f32571494c1890227bc7999589c5",
+              "count": 1,
+              "signature": [
+                {
+                  "allomorphId": "AAAAywAAAAABAgMEBQYHCA",
+                  "entryId": "AAAAAwAAAAABAgMEBQYHCA",
+                  "features": {
+                    "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                  },
+                  "isStem": true,
+                  "msaId": "AAAAZwAAAAABAgMEBQYHCA",
+                  "senseId": "AA27oQAAAAABAgMEBQYHCA"
+                }
+              ]
+            }
+          ],
+          "added": [
+            {
+              "id": "sha256:215d788e4453cbce705a6b63e683f61a83a6e7a852e31faefc0fc08ac661f32d",
+              "count": 1,
+              "signature": [
+                {
+                  "allomorphId": "AAAAzAAAAAABAgMEBQYHCA",
+                  "entryId": "AAAABAAAAAABAgMEBQYHCA",
+                  "features": {
+                    "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                  },
+                  "isStem": true,
+                  "msaId": "AAAAaAAAAAABAgMEBQYHCA",
+                  "senseId": "AA27oQAAAAABAgMEBQYHCA"
+                }
+              ]
+            }
+          ],
+          "senseChanged": 0,
+          "senseChanges": []
+        }
+      ]
+    },
+    {
+      "class": "doubled",
+      "total": 1,
+      "rows": [
+        {
+          "word": "doubled",
+          "caseKey": "case/3",
+          "beforeCount": 1,
+          "afterCount": 2,
+          "retired": [],
+          "added": [
+            {
+              "id": "sha256:abe616ff9bf164202eef2961b800ac8242ac6297480517700937703544feed9a",
+              "count": 1,
+              "signature": [
+                {
+                  "allomorphId": "AAAAzgAAAAABAgMEBQYHCA",
+                  "entryId": "AAAABgAAAAABAgMEBQYHCA",
+                  "features": {
+                    "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                  },
+                  "isStem": true,
+                  "msaId": "AAAAagAAAAABAgMEBQYHCA",
+                  "senseId": "AA27oQAAAAABAgMEBQYHCA"
+                }
+              ]
+            }
+          ],
+          "senseChanged": 0,
+          "senseChanges": []
+        }
+      ]
+    },
+    {
+      "class": "new-competing-parse",
+      "total": 0,
+      "rows": []
+    },
+    {
+      "class": "sense-changed",
+      "total": 1,
+      "rows": [
+        {
+          "word": "sensed",
+          "caseKey": "case/6",
+          "beforeCount": 1,
+          "afterCount": 1,
+          "retired": [],
+          "added": [],
+          "senseChanged": 1,
+          "senseChanges": [
+            {
+              "before": {
+                "id": "sha256:c51154baa4cf52816c1181922028b9621c1114cf36a55e5ab267fe379ed7c1fe",
+                "count": 1,
+                "signature": [
+                  {
+                    "allomorphId": "AAAA0QAAAAABAgMEBQYHCA",
+                    "entryId": "AAAACQAAAAABAgMEBQYHCA",
+                    "features": {
+                      "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                    },
+                    "isStem": true,
+                    "msaId": "AAAAbQAAAAABAgMEBQYHCA",
+                    "senseId": "AA27oQAAAAABAgMEBQYHCA"
+                  }
+                ]
+              },
+              "after": {
+                "id": "sha256:4832c5a86341223a38045474f5ca0789cebe3ba297e728814e2efdb7131feff0",
+                "count": 1,
+                "signature": [
+                  {
+                    "allomorphId": "AAAA0QAAAAABAgMEBQYHCA",
+                    "entryId": "AAAACQAAAAABAgMEBQYHCA",
+                    "features": {
+                      "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                    },
+                    "isStem": true,
+                    "msaId": "AAAAbQAAAAABAgMEBQYHCA",
+                    "senseCandidates": [
+                      "AA27oQAAAAABAgMEBQYHCA",
+                      "AA27ogAAAAABAgMEBQYHCA"
+                    ]
+                  }
+                ]
+              },
+              "count": 1
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "manifests": [],
+  "limitations": [],
+  "expectations": {
+    "state": "unmeasured",
+    "reason": "The Trial\u0027s Proposal revision or Baseline could not be read: Stored Proposal JSON must be a non-null BLOB (store inconsistency).",
+    "mismatchedWords": 3,
+    "mismatches": [
+      {
+        "kind": "retired",
+        "word": "changed",
+        "unexpected": [
+          {
+            "id": "sha256:3f61cea58191b919a5a1b4813e1db7e57d88f32571494c1890227bc7999589c5",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAAAywAAAAABAgMEBQYHCA",
+                "entryId": "AAAAAwAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAAZwAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "lost",
+        "unexpected": [
+          {
+            "id": "sha256:a21e7547b43645e22d42d95349995be6acac5178fc5e4eefc6289fd56870dd30",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAAAyQAAAAABAgMEBQYHCA",
+                "entryId": "AAAAAQAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAAZQAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "partial",
+        "unexpected": [
+          {
+            "id": "sha256:fb318382a110ff747c67b2643de09a50e3e14aa68d379442f05cea971942ebd9",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAAAzwAAAAABAgMEBQYHCA",
+                "entryId": "AAAABwAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAAawAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      }
+    ],
+    "manifestWordsNotMeasured": 0,
+    "doubled": 1,
+    "doubledSample": [
+      "doubled"
+    ],
+    "doubledParsedBefore": 6,
+    "maxDoubled": 5,
+    "maxDoubledFrac": 0.5,
+    "doubledOverCap": false,
+    "trialWordCount": 7,
+    "trialWordSources": [
+      "word-sets",
+      "proposal-touched"
+    ],
+    "uncovered": [],
+    "sets": [],
+    "goldDoubled": {
+      "declared": [
+        "twice0",
+        "twice1"
+      ],
+      "waived": [],
+      "unused": [
+        "twice0",
+        "twice1"
+      ]
+    }
+  }
+}

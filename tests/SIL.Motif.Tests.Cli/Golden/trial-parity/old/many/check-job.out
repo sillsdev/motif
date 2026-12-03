@@ -1,0 +1,1439 @@
+{
+  "schemaVersion": 1,
+  "jobId": "job/acceptance",
+  "proposalRevision": "revision-WYoXww",
+  "counts": {
+    "measured": 107,
+    "parsedBefore": 106,
+    "lost": 1,
+    "gained": 1,
+    "changed": 71,
+    "doubled": 31,
+    "rejectedNegatives": 0,
+    "retiredReadings": 73,
+    "addedReadings": 103,
+    "unmeasured": 0,
+    "senseChanged": 1,
+    "readingChanges": 177,
+    "newCompetingParse": 0,
+    "entryMerged": 0
+  },
+  "classes": [
+    {
+      "class": "lost",
+      "total": 1,
+      "rows": [
+        {
+          "word": "lost",
+          "caseKey": "case/0",
+          "beforeCount": 1,
+          "afterCount": 0,
+          "retired": [
+            {
+              "id": "sha256:a21e7547b43645e22d42d95349995be6acac5178fc5e4eefc6289fd56870dd30",
+              "count": 1,
+              "signature": [
+                {
+                  "allomorphId": "AAAAyQAAAAABAgMEBQYHCA",
+                  "entryId": "AAAAAQAAAAABAgMEBQYHCA",
+                  "features": {
+                    "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                  },
+                  "isStem": true,
+                  "msaId": "AAAAZQAAAAABAgMEBQYHCA",
+                  "senseId": "AA27oQAAAAABAgMEBQYHCA"
+                }
+              ]
+            }
+          ],
+          "added": [],
+          "senseChanged": 0,
+          "senseChanges": []
+        }
+      ]
+    },
+    {
+      "class": "gained",
+      "total": 1,
+      "rows": [
+        {
+          "word": "gained",
+          "caseKey": "case/1",
+          "beforeCount": 0,
+          "afterCount": 1,
+          "retired": [],
+          "added": [
+            {
+              "id": "sha256:94bd2bb80c48fb15c4d0d41031b974185960d5d91f59580beddbbe6ca8e780c8",
+              "count": 1,
+              "signature": [
+                {
+                  "allomorphId": "AAAAygAAAAABAgMEBQYHCA",
+                  "entryId": "AAAAAgAAAAABAgMEBQYHCA",
+                  "features": {
+                    "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                  },
+                  "isStem": true,
+                  "msaId": "AAAAZgAAAAABAgMEBQYHCA",
+                  "senseId": "AA27oQAAAAABAgMEBQYHCA"
+                }
+              ]
+            }
+          ],
+          "senseChanged": 0,
+          "senseChanges": []
+        }
+      ]
+    },
+    {
+      "class": "changed",
+      "total": 71,
+      "rows": [
+        {
+          "word": "changed",
+          "caseKey": "case/2",
+          "beforeCount": 1,
+          "afterCount": 1,
+          "retired": [
+            {
+              "id": "sha256:3f61cea58191b919a5a1b4813e1db7e57d88f32571494c1890227bc7999589c5",
+              "count": 1,
+              "signature": [
+                {
+                  "allomorphId": "AAAAywAAAAABAgMEBQYHCA",
+                  "entryId": "AAAAAwAAAAABAgMEBQYHCA",
+                  "features": {
+                    "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                  },
+                  "isStem": true,
+                  "msaId": "AAAAZwAAAAABAgMEBQYHCA",
+                  "senseId": "AA27oQAAAAABAgMEBQYHCA"
+                }
+              ]
+            }
+          ],
+          "added": [
+            {
+              "id": "sha256:215d788e4453cbce705a6b63e683f61a83a6e7a852e31faefc0fc08ac661f32d",
+              "count": 1,
+              "signature": [
+                {
+                  "allomorphId": "AAAAzAAAAAABAgMEBQYHCA",
+                  "entryId": "AAAABAAAAAABAgMEBQYHCA",
+                  "features": {
+                    "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                  },
+                  "isStem": true,
+                  "msaId": "AAAAaAAAAAABAgMEBQYHCA",
+                  "senseId": "AA27oQAAAAABAgMEBQYHCA"
+                }
+              ]
+            }
+          ],
+          "senseChanged": 0,
+          "senseChanges": []
+        }
+      ],
+      "nextCursor": "cDE"
+    },
+    {
+      "class": "doubled",
+      "total": 31,
+      "rows": [
+        {
+          "word": "doubled",
+          "caseKey": "case/3",
+          "beforeCount": 1,
+          "afterCount": 2,
+          "retired": [],
+          "added": [
+            {
+              "id": "sha256:abe616ff9bf164202eef2961b800ac8242ac6297480517700937703544feed9a",
+              "count": 1,
+              "signature": [
+                {
+                  "allomorphId": "AAAAzgAAAAABAgMEBQYHCA",
+                  "entryId": "AAAABgAAAAABAgMEBQYHCA",
+                  "features": {
+                    "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                  },
+                  "isStem": true,
+                  "msaId": "AAAAagAAAAABAgMEBQYHCA",
+                  "senseId": "AA27oQAAAAABAgMEBQYHCA"
+                }
+              ]
+            }
+          ],
+          "senseChanged": 0,
+          "senseChanges": []
+        }
+      ],
+      "nextCursor": "cDE"
+    },
+    {
+      "class": "new-competing-parse",
+      "total": 0,
+      "rows": []
+    },
+    {
+      "class": "sense-changed",
+      "total": 1,
+      "rows": [
+        {
+          "word": "sensed",
+          "caseKey": "case/6",
+          "beforeCount": 1,
+          "afterCount": 1,
+          "retired": [],
+          "added": [],
+          "senseChanged": 1,
+          "senseChanges": [
+            {
+              "before": {
+                "id": "sha256:c51154baa4cf52816c1181922028b9621c1114cf36a55e5ab267fe379ed7c1fe",
+                "count": 1,
+                "signature": [
+                  {
+                    "allomorphId": "AAAA0QAAAAABAgMEBQYHCA",
+                    "entryId": "AAAACQAAAAABAgMEBQYHCA",
+                    "features": {
+                      "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                    },
+                    "isStem": true,
+                    "msaId": "AAAAbQAAAAABAgMEBQYHCA",
+                    "senseId": "AA27oQAAAAABAgMEBQYHCA"
+                  }
+                ]
+              },
+              "after": {
+                "id": "sha256:4832c5a86341223a38045474f5ca0789cebe3ba297e728814e2efdb7131feff0",
+                "count": 1,
+                "signature": [
+                  {
+                    "allomorphId": "AAAA0QAAAAABAgMEBQYHCA",
+                    "entryId": "AAAACQAAAAABAgMEBQYHCA",
+                    "features": {
+                      "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                    },
+                    "isStem": true,
+                    "msaId": "AAAAbQAAAAABAgMEBQYHCA",
+                    "senseCandidates": [
+                      "AA27oQAAAAABAgMEBQYHCA",
+                      "AA27ogAAAAABAgMEBQYHCA"
+                    ]
+                  }
+                ]
+              },
+              "count": 1
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "manifests": [],
+  "limitations": [],
+  "expectations": {
+    "state": "unmeasured",
+    "reason": "The Trial\u0027s Proposal revision or Baseline could not be read: Stored Proposal JSON must be a non-null BLOB (store inconsistency).",
+    "mismatchedWords": 73,
+    "mismatches": [
+      {
+        "kind": "retired",
+        "word": "changed",
+        "unexpected": [
+          {
+            "id": "sha256:3f61cea58191b919a5a1b4813e1db7e57d88f32571494c1890227bc7999589c5",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAAAywAAAAABAgMEBQYHCA",
+                "entryId": "AAAAAwAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAAZwAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "lost",
+        "unexpected": [
+          {
+            "id": "sha256:a21e7547b43645e22d42d95349995be6acac5178fc5e4eefc6289fd56870dd30",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAAAyQAAAAABAgMEBQYHCA",
+                "entryId": "AAAAAQAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAAZQAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "partial",
+        "unexpected": [
+          {
+            "id": "sha256:fb318382a110ff747c67b2643de09a50e3e14aa68d379442f05cea971942ebd9",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAAAzwAAAAABAgMEBQYHCA",
+                "entryId": "AAAABwAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAAawAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "swap0",
+        "unexpected": [
+          {
+            "id": "sha256:35aea0178a2baa3f0474b616f387fb228534fc60b9fda55d5820213a2e8fac67",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAABLAAAAAABAgMEBQYHCA",
+                "entryId": "AAAAZAAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAAyAAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "swap1",
+        "unexpected": [
+          {
+            "id": "sha256:c9b8b270db1ace7741d0d5cca9ec706822d0d0cdeb6c744cee392ee56c2e8a36",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAABLQAAAAABAgMEBQYHCA",
+                "entryId": "AAAAZQAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAAyQAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "swap10",
+        "unexpected": [
+          {
+            "id": "sha256:60f0a9343a84d5f42592bd6a7390a125c2db7ec48c85e7e60b3ae110e2108ee6",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAABNgAAAAABAgMEBQYHCA",
+                "entryId": "AAAAbgAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAA0gAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "swap11",
+        "unexpected": [
+          {
+            "id": "sha256:024262114468418e5f16c8765e9fdb9ccef7a27cf3288689f0b15cb77194b08e",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAABNwAAAAABAgMEBQYHCA",
+                "entryId": "AAAAbwAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAA0wAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "swap12",
+        "unexpected": [
+          {
+            "id": "sha256:e35c37fa5eff5b7e94299f8f25030e52966aee76e76289eaea46c4a12b58cd53",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAABOAAAAAABAgMEBQYHCA",
+                "entryId": "AAAAcAAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAA1AAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "swap13",
+        "unexpected": [
+          {
+            "id": "sha256:114eb5687dddb6940ee021dd218e1b4a6e42c23d8deb41e6e0c2952eb4683523",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAABOQAAAAABAgMEBQYHCA",
+                "entryId": "AAAAcQAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAA1QAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "swap14",
+        "unexpected": [
+          {
+            "id": "sha256:16a268e33f9cd1bbdb207a86be4da44965ef94d5693f373319c57786ed52a2b0",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAABOgAAAAABAgMEBQYHCA",
+                "entryId": "AAAAcgAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAA1gAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "swap15",
+        "unexpected": [
+          {
+            "id": "sha256:7832b8dd3cd897804af1e6c8c5a71ae2ee18f08cacc1b132b34fd4d0d559b3c2",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAABOwAAAAABAgMEBQYHCA",
+                "entryId": "AAAAcwAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAA1wAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "swap16",
+        "unexpected": [
+          {
+            "id": "sha256:23acf7a9744543f79f57257c75575af2b841a53b84ca78012b38f9615a094d14",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAABPAAAAAABAgMEBQYHCA",
+                "entryId": "AAAAdAAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAA2AAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "swap17",
+        "unexpected": [
+          {
+            "id": "sha256:f2fbdc0036a4bd89e7d707b79c2f3e9e84db3a2e423facdd8479c123b530200d",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAABPQAAAAABAgMEBQYHCA",
+                "entryId": "AAAAdQAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAA2QAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "swap18",
+        "unexpected": [
+          {
+            "id": "sha256:59564e4442dcc7b59630a2e71248982ce6215913c5c0d7ba26139d875704fd3d",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAABPgAAAAABAgMEBQYHCA",
+                "entryId": "AAAAdgAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAA2gAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "swap19",
+        "unexpected": [
+          {
+            "id": "sha256:40931bedd038ecc968e1cbf272bc382e41c4c612e6da88c4f46785fe4e6724d4",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAABPwAAAAABAgMEBQYHCA",
+                "entryId": "AAAAdwAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAA2wAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "swap2",
+        "unexpected": [
+          {
+            "id": "sha256:49374eb4e05a83876730c606b9457ee3a431f4bf6d193004a2a445b13d6e2876",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAABLgAAAAABAgMEBQYHCA",
+                "entryId": "AAAAZgAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAAygAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "swap20",
+        "unexpected": [
+          {
+            "id": "sha256:6729456554a930653dd7e8b61a728c1a7d502f2d29c0b1440ef2b6022bef7566",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAABQAAAAAABAgMEBQYHCA",
+                "entryId": "AAAAeAAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAA3AAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "swap21",
+        "unexpected": [
+          {
+            "id": "sha256:747ed7ae5acdbc0bff73951ea9dfe01915515a178c36bbdf3f291d12c9957422",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAABQQAAAAABAgMEBQYHCA",
+                "entryId": "AAAAeQAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAA3QAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "swap22",
+        "unexpected": [
+          {
+            "id": "sha256:d98c24c776f7d644b2c3739d7f34dbd95eac87cbb68cecf1b74b762cee05f055",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAABQgAAAAABAgMEBQYHCA",
+                "entryId": "AAAAegAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAA3gAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "swap23",
+        "unexpected": [
+          {
+            "id": "sha256:53e09db73c60b1ba1c1a93c2e1b8fa4230ede9fbe9274e9f05cf62c7628acca8",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAABQwAAAAABAgMEBQYHCA",
+                "entryId": "AAAAewAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAA3wAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "swap24",
+        "unexpected": [
+          {
+            "id": "sha256:cf7e6ade4a3524319ab4a282fa41a72598579ec349444045271c4169b49b8abb",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAABRAAAAAABAgMEBQYHCA",
+                "entryId": "AAAAfAAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAA4AAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "swap25",
+        "unexpected": [
+          {
+            "id": "sha256:6b01185cd4dc21c40bdb5a051b77bd4dfb11957fe54b1b3b99784c03b8ef3731",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAABRQAAAAABAgMEBQYHCA",
+                "entryId": "AAAAfQAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAA4QAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "swap26",
+        "unexpected": [
+          {
+            "id": "sha256:13007b77ce7a47752eac6b4b32e6b0e41e46b81e89d055bb23ed8a7dee019e86",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAABRgAAAAABAgMEBQYHCA",
+                "entryId": "AAAAfgAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAA4gAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "swap27",
+        "unexpected": [
+          {
+            "id": "sha256:8a70d431bf17dbaf1b66afc203ce8e1cc5fef317a28d955e32cec9948c511c0a",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAABRwAAAAABAgMEBQYHCA",
+                "entryId": "AAAAfwAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAA4wAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "swap28",
+        "unexpected": [
+          {
+            "id": "sha256:61e7b244787392fd7676e502cb177c506b08615c630ed71df098d48d40fe89ff",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAABSAAAAAABAgMEBQYHCA",
+                "entryId": "AAAAgAAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAA5AAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "swap29",
+        "unexpected": [
+          {
+            "id": "sha256:e5c8c1d9eb4de1389e78a812eaa08d52cc38557991975f0196c8fc6eb5b057e5",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAABSQAAAAABAgMEBQYHCA",
+                "entryId": "AAAAgQAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAA5QAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "swap3",
+        "unexpected": [
+          {
+            "id": "sha256:761f047ce14f73be1e3a7bba3924a6387a3c4929a51ca15e43c37ce75c7b7206",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAABLwAAAAABAgMEBQYHCA",
+                "entryId": "AAAAZwAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAAywAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "swap30",
+        "unexpected": [
+          {
+            "id": "sha256:0b5726d62ae58804f49a39ea459a2b7e44b7199febfa6595ab7b5a70dae60a57",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAABSgAAAAABAgMEBQYHCA",
+                "entryId": "AAAAggAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAA5gAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "swap31",
+        "unexpected": [
+          {
+            "id": "sha256:1c81247c9d7867120df9cbc659a0865ab191a4853fec36f7aba0420f4410fe11",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAABSwAAAAABAgMEBQYHCA",
+                "entryId": "AAAAgwAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAA5wAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "swap32",
+        "unexpected": [
+          {
+            "id": "sha256:78cc416f123c65e96d37d56ff6bfcb57c1c7f783c3b12b62f8ce990493a7d62c",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAABTAAAAAABAgMEBQYHCA",
+                "entryId": "AAAAhAAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAA6AAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "swap33",
+        "unexpected": [
+          {
+            "id": "sha256:22fbd0fa485adf5758651f6684e5658fc7da5356c14c9a700d0c05ebc254b89d",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAABTQAAAAABAgMEBQYHCA",
+                "entryId": "AAAAhQAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAA6QAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "swap34",
+        "unexpected": [
+          {
+            "id": "sha256:319dd4efc431dcdc824599e809e5bf7c9717dff49dd8a9fa158ea6ab55bb5812",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAABTgAAAAABAgMEBQYHCA",
+                "entryId": "AAAAhgAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAA6gAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "swap35",
+        "unexpected": [
+          {
+            "id": "sha256:9e0e6b3f0cb901eeffe038317c568da62daad35df6d958307cf5bec7585a2b95",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAABTwAAAAABAgMEBQYHCA",
+                "entryId": "AAAAhwAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAA6wAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "swap36",
+        "unexpected": [
+          {
+            "id": "sha256:f80069d603a21d1523652cb3b585e82318238ac8f150e4564604f215a352d018",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAABUAAAAAABAgMEBQYHCA",
+                "entryId": "AAAAiAAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAA7AAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "swap37",
+        "unexpected": [
+          {
+            "id": "sha256:32a7bdaa72a6929b9a98bf464abda678ad98a5fe6e8b4c70a848758758f4824b",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAABUQAAAAABAgMEBQYHCA",
+                "entryId": "AAAAiQAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAA7QAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "swap38",
+        "unexpected": [
+          {
+            "id": "sha256:2a01ece6c8e92bed2f8efb64a25e8237338ef8dc5ef345de82a7ea5f97b40b91",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAABUgAAAAABAgMEBQYHCA",
+                "entryId": "AAAAigAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAA7gAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "swap39",
+        "unexpected": [
+          {
+            "id": "sha256:b28396fa1d44b7301de94388a8c6ea330bc5e245065ae526b97160bbbd8129cb",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAABUwAAAAABAgMEBQYHCA",
+                "entryId": "AAAAiwAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAA7wAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "swap4",
+        "unexpected": [
+          {
+            "id": "sha256:4ed6cbd03234b525e912a5fb07fd65cd89fc31a6da29585705792cc3a346abd1",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAABMAAAAAABAgMEBQYHCA",
+                "entryId": "AAAAaAAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAAzAAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "swap40",
+        "unexpected": [
+          {
+            "id": "sha256:37a1e24f55ac654fa35c7c9ac6e62f02b262c18ac0dc00313ed8b243fe8cc7ef",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAABVAAAAAABAgMEBQYHCA",
+                "entryId": "AAAAjAAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAA8AAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "swap41",
+        "unexpected": [
+          {
+            "id": "sha256:3997b63638c2a34cc227a5377a7acb1391264f7cdaeabbba0ea62b9fdc9425ff",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAABVQAAAAABAgMEBQYHCA",
+                "entryId": "AAAAjQAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAA8QAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "swap42",
+        "unexpected": [
+          {
+            "id": "sha256:239e4fae3b528e6a7a4da6580d99d797ba8450626323ff40b60e08e0ab15d04c",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAABVgAAAAABAgMEBQYHCA",
+                "entryId": "AAAAjgAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAA8gAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "swap43",
+        "unexpected": [
+          {
+            "id": "sha256:e197a6073f24c0f97ef03f6b780f2e42bdc1bb797326bb01d0ab773c55094fce",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAABVwAAAAABAgMEBQYHCA",
+                "entryId": "AAAAjwAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAA8wAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "swap44",
+        "unexpected": [
+          {
+            "id": "sha256:251e7a2e7f6a2d4a6234422d87de2e87e8d5cca9c9d7cfb08b479d964e0ebaa6",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAABWAAAAAABAgMEBQYHCA",
+                "entryId": "AAAAkAAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAA9AAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "swap45",
+        "unexpected": [
+          {
+            "id": "sha256:7e6915396b5bb2cd017c9c331c446271455767caace14af761911983fa6ff99e",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAABWQAAAAABAgMEBQYHCA",
+                "entryId": "AAAAkQAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAA9QAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "swap46",
+        "unexpected": [
+          {
+            "id": "sha256:f23b0e0c12d725111ef30a41e587d5262e98d194240ec7390a207fd4bcb51597",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAABWgAAAAABAgMEBQYHCA",
+                "entryId": "AAAAkgAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAA9gAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "swap47",
+        "unexpected": [
+          {
+            "id": "sha256:328bc149eef75d9ddbb4f53a970c33efecab23bcfa23acedf874120d8b37e720",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAABWwAAAAABAgMEBQYHCA",
+                "entryId": "AAAAkwAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAA9wAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "swap48",
+        "unexpected": [
+          {
+            "id": "sha256:75bf6673c64ba3b6922a309112d8074c925b1a42fdd0e0e11ec3169959262e1e",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAABXAAAAAABAgMEBQYHCA",
+                "entryId": "AAAAlAAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAA-AAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "swap49",
+        "unexpected": [
+          {
+            "id": "sha256:83d362c62143e67ca6b29b99c145fdfd8952d6c60a784e0180ac1e37bc8c6201",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAABXQAAAAABAgMEBQYHCA",
+                "entryId": "AAAAlQAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAA-QAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "swap5",
+        "unexpected": [
+          {
+            "id": "sha256:a9e4fa5570412717c841ec8d4c7bf467d47a4207a059fec699826ed9ccd25b1f",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAABMQAAAAABAgMEBQYHCA",
+                "entryId": "AAAAaQAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAAzQAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      },
+      {
+        "kind": "retired",
+        "word": "swap50",
+        "unexpected": [
+          {
+            "id": "sha256:e67c5ff49150fd50109158632a9043b5f3961c10666006e41a8e84aa7ddea24c",
+            "count": 1,
+            "signature": [
+              {
+                "allomorphId": "AAABXgAAAAABAgMEBQYHCA",
+                "entryId": "AAAAlgAAAAABAgMEBQYHCA",
+                "features": {
+                  "inflection:AAAABwAAAAABAgMEBQYHCA": "AAAACAAAAAABAgMEBQYHCA,AAAACQAAAAABAgMEBQYHCA"
+                },
+                "isStem": true,
+                "msaId": "AAAA-gAAAAABAgMEBQYHCA",
+                "senseId": "AA27oQAAAAABAgMEBQYHCA"
+              }
+            ]
+          }
+        ],
+        "missing": []
+      }
+    ],
+    "manifestWordsNotMeasured": 0,
+    "doubled": 31,
+    "doubledSample": [
+      "doubled",
+      "twice0",
+      "twice1",
+      "twice10",
+      "twice11",
+      "twice12",
+      "twice13",
+      "twice14",
+      "twice15",
+      "twice16",
+      "twice17",
+      "twice18",
+      "twice19",
+      "twice2",
+      "twice20",
+      "twice21",
+      "twice22",
+      "twice23",
+      "twice24",
+      "twice25"
+    ],
+    "doubledParsedBefore": 106,
+    "maxDoubled": 5,
+    "maxDoubledFrac": 0.5,
+    "doubledOverCap": true,
+    "trialWordCount": 107,
+    "trialWordSources": [
+      "word-sets",
+      "proposal-touched"
+    ],
+    "uncovered": [],
+    "sets": [],
+    "goldDoubled": {
+      "declared": [
+        "twice0",
+        "twice1"
+      ],
+      "waived": [],
+      "unused": [
+        "twice0",
+        "twice1"
+      ]
+    }
+  }
+}

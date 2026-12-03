@@ -150,8 +150,8 @@ first meet the full schema, coverage, lowering, Apply/read-back, rollback, confl
 
 ### D11. Difference production is explicit and publication is atomic
 
-`difference produce` and `difference show`, with `motif_difference_produce` and
-`motif_proposal_difference`, share Commands queries. Production streams linearly with bounded publication
+`difference produce`, with `motif_difference_produce`, shares Commands queries; the Difference is read
+through `proposal trial`. Production streams linearly with bounded publication
 transactions; no partially produced result is readable. The synchronous slice publishes one complete
 transaction without claim fencing; a Job wrapper is a separate scaling step. Finalize does not produce it.
 Both Baseline checks refuse `difference.baseline-changed` unless captured decisions belong to the Trial's

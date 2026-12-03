@@ -8,12 +8,12 @@
 3. `motif trial --project <p>.fwdata <proposalId> --words work.tsv --wait` with representative positive words
    and, when available, attested negatives. MCP `motif_trial` (default). Refused with `baseline.missing`:
    `motif baseline capture --project <p>.fwdata`, then run the Trial again.
-4. Read the report with `motif proposal trial --project <p>.fwdata <proposalId> --detail failures`: red flags,
-   Incomplete evidence, limitations, named losses. No red flags means only not bad, never good. An incomplete
-   search is not a rejection. Page with `--cursor` and `--limit`.
+4. Read the report with `motif proposal trial --project <p>.fwdata <proposalId>` (an 8 KB summary: red flags,
+   Incomplete evidence, limitations, named losses). No red flags means only not bad, never good. An incomplete
+   search is not a rejection. `--out <file.jsonl>` writes every list and word to a file; `--limit` sizes the summary lists.
 5. Page failures and retained cases, unchanged ones included: `motif proposal trial delta` for Reading changes;
-   `motif difference produce --project <p>.fwdata --proposal <id> --text <guid>` against FieldWorks decisions, then
-   `motif difference show`. MCP `motif_trial` with action `read` (default). Request a case trace only when it would help, and
+   `motif difference produce --project <p>.fwdata --proposal <id> --text <guid>` against FieldWorks decisions.
+   MCP `motif_proposal_trial` (default). Trace a case with `motif trace --proposal <id>` only when it would help, and
    keep that diagnostic apart from batch evidence.
 6. Measure a word list against the Baseline: `motif assess <p>.fwdata --words work.tsv`. MCP `motif_assess` (default).
 7. Parse gates and corpus counts (MCP `motif_query_corpus_forms`): `motif query --corpus <words.tsv> forms --group-by parse.state --sum tokens

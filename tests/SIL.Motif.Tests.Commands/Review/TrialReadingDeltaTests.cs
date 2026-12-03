@@ -225,9 +225,9 @@ public sealed partial class TrialReadingDeltaTests
         Assert.Equal(3, siblings.Sampled);
         Assert.Equal(3, siblings.Measured);
         Assert.Equal(1, siblings.Lost);
-        Assert.Equal(["kuish"], siblings.LostSample);
+        Assert.Equal(["kuish"], siblings.LostWords);
         Assert.Equal(1, siblings.Doubled);
-        Assert.Equal(["kuishe"], siblings.DoubledSample);
+        Assert.Equal(["kuishe"], siblings.DoubledWords);
         Assert.Equal((42L, 1000, "per-form"), (siblings.Seed, siblings.Max, siblings.Pattern));
         Assert.Equal(["ish"], siblings.TouchedForms);
         var directory = Path.Combine(fixture.Root, "manifests");
@@ -441,7 +441,7 @@ public sealed partial class TrialReadingDeltaTests
         Assert.Equal(1, TrialReadingDelta.Read(request).Value!.Counts.Unmeasured);
         var refused = TrialReadingDelta.ReadAndWrite(request, Path.Combine(fixture.Root, "none"));
 
-        Assert.Equal(RefusalCodes.TrialDeltaIncomplete, refused.Refusal?.Code);
+        Assert.Equal(RefusalCodes.TrialCheckIncomplete, refused.Refusal?.Code);
         Assert.False(Directory.Exists(Path.Combine(fixture.Root, "none")));
     }
 
@@ -513,13 +513,34 @@ public sealed partial class TrialReadingDeltaTests
         var overCount = TrialReadingDelta.Check(request, With(0, null)).Value!.Expectations!;
         Assert.Equal(ReadingExpectationStates.DoubledOverCap, overCount.State);
         Assert.True(overCount.DoubledOverCap);
-        Assert.Equal(["doubled"], overCount.DoubledSample);
+        Assert.Equal(["doubled"], overCount.DoubledWords);
         Assert.Equal("doubled 1 > cap --max-doubled 0", overCount.Reason);
         var overFraction = TrialReadingDelta.Check(request, With(null, 0.2)).Value!.Expectations!;
         Assert.Equal(4, overFraction.DoubledParsedBefore);
         Assert.Equal(ReadingExpectationStates.DoubledOverCap, overFraction.State);
-        Assert.Equal("doubled 1 > cap --max-doubled-frac 0.2 x 4 = 0.8", overFraction.Reason);
+        Assert.Equal("doubled 1 > cap --max-doubled-frac 0.2 x 4 = 0.8 (undeclared doubled 1)", overFraction.Reason);
         Assert.Equal(ReadingExpectationStates.Green, TrialReadingDelta.Check(request, With(null, 0.25)).Value!.Expectations!.State);
+    }
+
+    [Fact]
+    public void TheDoubledFractionCountsOnlyDoubledWordsTheTrialDidNotDeclare()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        var proposal = ProposalWithAllClasses(fixture);
+        var directory = Path.Combine(fixture.Root, "manifests");
+        var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal);
+        TrialReadingDelta.ReadAndWrite(request, directory);
+        var retired = Rows(directory, "expect-retired.jsonl");
+        var added = Rows(directory, "expect-added.jsonl");
+        var declared = new TrialExpectations(retired, added, null, 0.2, ["doubled\tdoubles on purpose"]);
+
+        var held = TrialReadingDelta.Check(request, declared).Value!.Expectations!;
+        var undeclared = TrialReadingDelta.Check(request, declared with { GoldDoubledRows = null }).Value!.Expectations!;
+
+        Assert.Equal(ReadingExpectationStates.Green, held.State);
+        Assert.False(held.DoubledOverCap);
+        Assert.Equal(1, held.Doubled);
+        Assert.Equal(ReadingExpectationStates.DoubledOverCap, undeclared.State);
     }
 
     [Fact]
@@ -583,7 +604,7 @@ public sealed partial class TrialReadingDeltaTests
         var row = ReadingManifestFormat.Row("same", Sig(1), 1);
         foreach (var bad in new[] { new TrialExpectations(["not json"]), new TrialExpectations([row, row]),
                      new TrialExpectations(MaxDoubled: -1), new TrialExpectations(MaxDoubledFrac: 1.5) })
-            Assert.Equal(RefusalCodes.TrialDeltaRequestInvalid, TrialReadingDelta.Check(request, bad).Refusal?.Code);
+            Assert.Equal(RefusalCodes.TrialCheckInvalid, TrialReadingDelta.Check(request, bad).Refusal?.Code);
     }
 
     private static void DeclareGate(string project, params (string Id, string Role, string[] Words)[] sets)
@@ -732,8 +753,8 @@ public sealed partial class TrialReadingDeltaTests
     public void RequestsThatNameNoTrialOrAnUnknownClassAreRefused()
     {
         using var fixture = new ReviewAcceptanceFixture();
-        Assert.Equal(RefusalCodes.TrialDeltaRequestInvalid, TrialReadingDelta.Read(new(fixture.Project)).Refusal?.Code);
-        Assert.Equal(RefusalCodes.TrialDeltaRequestInvalid,
+        Assert.Equal(RefusalCodes.TrialCheckInvalid, TrialReadingDelta.Read(new(fixture.Project)).Refusal?.Code);
+        Assert.Equal(RefusalCodes.TrialCheckInvalid,
             TrialReadingDelta.Read(new(fixture.Project, JobId: "job/x", Classes: ["nope"])).Refusal?.Code);
     }
 
@@ -1041,7 +1062,7 @@ public sealed partial class TrialReadingDeltaTests
         Assert.Equal(ReadingExpectationStates.Mismatch, result.Value!.Expectations!.State);
         Assert.Null(result.Value.Receipt);
         Assert.False(File.Exists(path));
-        Assert.Equal(RefusalCodes.TrialDeltaRequestInvalid,
+        Assert.Equal(RefusalCodes.TrialCheckInvalid,
             TrialReadingDelta.Check(request, new TrialExpectations(), receiptPath: path).Refusal?.Code);
     }
 
@@ -1206,7 +1227,7 @@ public sealed partial class TrialReadingDeltaTests
 
         var result = TrialReadingDelta.Read(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal, GroupBy: "word"));
 
-        Assert.Equal(RefusalCodes.TrialDeltaRequestInvalid, result.Refusal!.Code);
+        Assert.Equal(RefusalCodes.TrialCheckInvalid, result.Refusal!.Code);
     }
 
     [Fact]

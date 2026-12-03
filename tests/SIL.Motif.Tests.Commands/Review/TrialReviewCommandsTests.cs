@@ -175,7 +175,7 @@ public sealed class TrialReviewCommandsTests : IDisposable
         var empty = Assert.IsType<NoTrialResult>(result.Value);
         var target = Assert.Single(empty.Next);
         Assert.Equal("motif_trial", target.Tool);
-        Assert.Equal("run", target.Arguments!.Action);
+        Assert.Equal(_proposal.Value, target.Arguments!.Proposal);
     }
 
     [Theory]
@@ -286,7 +286,7 @@ public sealed class TrialReviewCommandsTests : IDisposable
         Assert.All(Assert.Single(matching.Sections).Groups, group =>
         {
             Assert.NotEmpty(group.Samples);
-            Assert.Equal("reference-set", group.Link.Arguments!.Set);
+            Assert.Equal("motif_proposal_trial", group.Link.Tool);
         });
         Assert.NotEmpty(Assert.Single(matching.Sections).Groups);
         var other = Assert.IsType<AvailableTrialResult>(commands.Read(request with { Set = "other" }).Value).Report;
@@ -352,7 +352,7 @@ public sealed class TrialReviewCommandsTests : IDisposable
         Assert.Equal(12, group.Total);
         Assert.Equal(TrialRegressions.WordsPerGroup, group.Words.Count);
         Assert.Equal(2, group.Remaining);
-        Assert.Contains("--flag new-word-failures", group.NextStep);
+        Assert.Contains("--out", group.NextStep);
         Assert.DoesNotContain(group.Words, word => word.Word == "kept");
         var first = group.Words[0];
         Assert.Equal(["kwish (go) + isha (CAUS)"], first.Before);
@@ -435,7 +435,7 @@ public sealed class TrialReviewCommandsTests : IDisposable
         Assert.Equal(1, forms[1].SamplePositionsTotal);
         Assert.Equal(450, Assert.Single(forms[1].SamplePositions!).Weight);
         Assert.Equal("short location", forms[1].SamplePositions![0].SourceLocator);
-        Assert.Equal("new-no-parse", tokenGroup.Link.Arguments!.Outcome);
+        Assert.Equal("motif_proposal_trial", tokenGroup.Link.Tool);
         var cellSection = Assert.Single(Read("paradigm-cells").Sections);
         var lost = Assert.Single(cellSection.Groups, group => group.Cause == "lost");
         Assert.Equal(2, lost.Count);
@@ -506,7 +506,7 @@ public sealed class TrialReviewCommandsTests : IDisposable
         Assert.Equal(6, omitted.Count);
         Assert.Equal(6, omitted.Remaining);
         Assert.Empty(omitted.Samples);
-        Assert.Equal("work-increase", omitted.Link.Arguments!.Outcome);
+        Assert.Equal("motif_proposal_trial", omitted.Link.Tool);
     }
 
     [Fact]

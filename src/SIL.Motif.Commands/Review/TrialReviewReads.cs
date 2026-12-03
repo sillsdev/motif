@@ -18,10 +18,10 @@ public static class TrialReviewReads
     {
         ArgumentNullException.ThrowIfNull(request);
         return ProjectStoreCommand.ReadExisting(projectPath, Absent(request), (database, project) =>
-            TrialReadBounds.Apply(TrialRetirementPaging.Apply(
+            TrialRetirementPaging.Apply(
                 new TrialReviewCommands(database, parserPath).Read(request with { ProjectKey = ProjectWorkspaceKey.Compute(project) }),
                 request.EffectiveDetail == DetailLevel.Full ? null : request.Cursor,
-                request.EffectiveDetail == DetailLevel.Full ? null : request.Limit), request));
+                request.EffectiveDetail == DetailLevel.Full ? null : request.Limit));
     }
 
     /// <summary>Reads a saved report with every retirement row, unpaged, for a caller that writes them to a file.</summary>
@@ -46,7 +46,7 @@ public static class TrialReviewReads
                 "The report was not found for this Proposal."));
         var missing = new NoTrialResult(request.ProposalId,
             [new ReadTarget(TargetKind.Tool, "Start a Trial", null, "motif_trial",
-                new ReadArguments(Proposal: request.ProposalId, Action: "run"))]);
+                new ReadArguments(Proposal: request.ProposalId))]);
         return request.Latest ? TrialReviewCommands.BoundLatest(missing) : CommandOutcome<TrialReviewResult>.Success(missing);
     }
 

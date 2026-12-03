@@ -2257,26 +2257,6 @@ try
                     markContent, markEvidence, !flags.ContainsKey("clear"))));
                 break;
             }
-            if (positionals is ["compare", ..])
-            {
-                if (positionals.Count < 3 || !flags.TryGetValue("project", out var compareReadProject) ||
-                    flags.Keys.Any(flag => flag is not ("project" or "json" or "autonomous" or "cursor" or "limit" or "at" or "snapshot" or "job")))
-                    return Usage(UsageLineFor("proposal compare"), asJson);
-                if (flags.ContainsKey("snapshot") && !flags.ContainsKey("cursor") && !flags.ContainsKey("limit"))
-                    return Usage("--snapshot checks the Trials a page was read from, so it needs --cursor or --limit. " +
-                        UsageLineFor("proposal compare"), asJson);
-                var (compareWindow, comparePagingRefusal) = PagingFlags.Read(flags, CompareRowPage.Size);
-                if (comparePagingRefusal is not null)
-                {
-                    result = RenderCommand(CommandOutcome<ProposalComparison>.Refused(comparePagingRefusal));
-                    break;
-                }
-                result = RenderCommand(ProposalCompareReads.Read(new CompareProposalsRequest(compareReadProject,
-                    positionals.Skip(1).ToArray(), flags.GetValueOrDefault("at"), flags.GetValueOrDefault("cursor"),
-                    flags.GetValueOrDefault("snapshot"), ReadRepeatedFlagValues(flags, "job"),
-                    flags.ContainsKey("limit") ? compareWindow.Limit : null)));
-                break;
-            }
             if (positionals is ["trial", "delta"])
             {
                 var delta = TrialDeltaCli.Run(flags, asJson, out var deltaUsage);
@@ -2293,102 +2273,23 @@ try
                 }
                 break;
             }
-            if (positionals is ["trial", "export", ..])
+            if (positionals.Count != 2 || positionals[0] != "trial" || !flags.TryGetValue("project", out var trialReadProject))
+                return Usage(UsageLineFor("proposal trial"), asJson);
+            var trialRequest = TrialCli.Request(trialReadProject, positionals[1], flags, out var trialProblem);
+            if (trialRequest is null) return Usage(trialProblem + " " + UsageLineFor("proposal trial"), asJson);
+            if (ProposalTrialReads.Validate(trialRequest) is { } trialInvalid)
+                return Usage(trialInvalid.Message + " " + UsageLineFor("proposal trial"), asJson);
+            var trialOutcome = ProposalTrialReads.Run(trialRequest, JobRunnerLaunchOptions.ResolveParserPath());
+            result = RenderCommand(trialOutcome);
+            alreadyRendered = true;
+            // A check that is not green still prints its whole answer; only the exit code fails the command.
+            if (trialOutcome is { Succeeded: true, Value.Green: false } && result.ExitCode == 0)
             {
-                if (positionals.Count != 3 || !flags.TryGetValue("project", out var exportProject) ||
-                    flags.Keys.Any(flag => flag is not ("project" or "json" or "autonomous" or "cursor" or "limit" or "at")))
-                    return Usage(UsageLineFor("proposal trial export"), asJson);
-                var (exportWindow, exportPagingRefusal) = PagingFlags.Read(flags, TrialExportPage.Size);
-                if (exportPagingRefusal is not null)
-                {
-                    result = RenderCommand(CommandOutcome<TrialExportReceipt>.Refused(exportPagingRefusal));
-                    break;
-                }
-                result = RenderCommand(TrialExportReads.Read(new ReadTrialExportRequest(exportProject, positionals[2],
-                    flags.GetValueOrDefault("at"), flags.GetValueOrDefault("cursor"),
-                    flags.ContainsKey("limit") ? exportWindow.Limit : null)));
-                break;
+                var projected = Picked(result);
+                if (pickRefused) return projected.ExitCode;
+                output.Write(projected.Output);
+                return FailureEnvelope.TrialLossExitCode;
             }
-            if (positionals.Count != 2 || positionals[0] != "trial" ||
-                !flags.TryGetValue("project", out var trialReadProject))
-                return Usage("Usage: motif proposal trial --project <fwdata> <proposalId> [--json] [--word-results] [--cost-top <n>]", asJson);
-            DetailLevel? reviewDetail = flags.GetValueOrDefault("detail") switch
-            {
-                null => flags.ContainsKey("word-results") ? DetailLevel.Full : null,
-                "summary" => DetailLevel.Summary, "failures" => DetailLevel.Failures, "full" => DetailLevel.Full,
-                _ => (DetailLevel)(-1)
-            };
-            if (flags.ContainsKey("word-results") && reviewDetail != DetailLevel.Full)
-                return Usage("--word-results requires full detail.", asJson);
-            ReviewFlagId? reviewFlag = null;
-            if (flags.TryGetValue("flag", out var reviewFlagText))
-            {
-                try { reviewFlag = JsonSerializer.Deserialize<ReviewFlagId>(JsonSerializer.Serialize(reviewFlagText), ReviewJson.Options); }
-                catch (JsonException) { return Usage("Unknown Trial review flag.", asJson); }
-            }
-            Side? reviewSide = flags.GetValueOrDefault("side") switch
-            { null => null, "before" => Side.Before, "after" => Side.After, _ => (Side)(-1) };
-            int? reviewLimit = null;
-            if (flags.TryGetValue("limit", out var reviewLimitText))
-            {
-                if (!int.TryParse(reviewLimitText, NumberStyles.None, CultureInfo.InvariantCulture, out var parsedLimit))
-                    return PagingUsage(PagingFlags.LimitMessage);
-                reviewLimit = parsedLimit;
-            }
-            if (!TrialCostCli.TryRead(flags, out var readCostTop))
-                return Usage(TrialCostCli.Problem, asJson);
-            var reviewRequest = new ReviewReadRequest("project", positionals[1], flags.GetValueOrDefault("job"),
-                flags.GetValueOrDefault("report"), reviewDetail, flags.GetValueOrDefault("section"), flags.GetValueOrDefault("set"),
-                flags.GetValueOrDefault("outcome"), reviewFlag, flags.GetValueOrDefault("filter"), flags.GetValueOrDefault("word"),
-                flags.GetValueOrDefault("case"), flags.ContainsKey("trace"), reviewSide, flags.GetValueOrDefault("cursor"), reviewLimit,
-                Latest: flags.ContainsKey("latest"));
-            if (reviewRequest.Validate() is { } reviewProblem) return Usage(reviewProblem, asJson);
-            if (flags.TryGetValue("out", out var retirementOut))
-            {
-                if (retirementOut == "true" || retirementOut.Length == 0 || reviewRequest.Latest || flags.ContainsKey("refresh-report") ||
-                    reviewRequest.Detail is not null || reviewRequest.Section is not null || reviewRequest.Set is not null ||
-                    reviewRequest.Outcome is not null || reviewRequest.Flag is not null || reviewRequest.Filter is not null ||
-                    reviewRequest.Word is not null || reviewRequest.Case is not null || reviewRequest.Trace ||
-                    reviewRequest.Side is not null || reviewRequest.Cursor is not null || reviewRequest.Limit is not null)
-                    return Usage("--out takes a file and combines only with --job or --report. " + UsageLineFor("proposal trial"), asJson);
-                result = RenderCommand(TrialReportRowsExport.Write(trialReadProject, reviewRequest, retirementOut,
-                    JobRunnerLaunchOptions.ResolveParserPath()));
-                break;
-            }
-            var refresh = flags.ContainsKey("refresh-report");
-            IReadOnlyList<string>? declaredLosses = null;
-            if (flags.TryGetValue("expect-loss", out var declaredLossPath))
-            {
-                if (!refresh)
-                    return Usage("--expect-loss on a saved Trial needs --refresh-report, which rebuilds the gate from the retained evidence.", asJson);
-                // Each line is a word, or a word, TAB and analysis id naming a Reading; WordListFile would drop the id.
-                if (declaredLossPath == "true" || !File.Exists(declaredLossPath))
-                    return Usage("--expect-loss names a file of word or word<TAB>analysisId lines that exists.", asJson);
-                declaredLosses = File.ReadAllLines(declaredLossPath).Where(line => !string.IsNullOrWhiteSpace(line)).ToArray();
-                if (declaredLosses.Count == 0) return Usage("--expect-loss names a file with at least one word.", asJson);
-            }
-            string? expectedDeclaredSets = null;
-            if (flags.TryGetValue("expect-declared-sets", out var declaredSetsFlag))
-            {
-                if (!refresh || declaredSetsFlag == "true" || declaredSetsFlag.Length == 0)
-                    return Usage("--expect-declared-sets <digest> checks the declared word sets a Trial gated and needs --refresh-report.", asJson);
-                expectedDeclaredSets = declaredSetsFlag;
-            }
-            if (refresh && (reviewRequest.Latest || reviewRequest.Section is not null || reviewRequest.Set is not null || reviewRequest.Outcome is not null ||
-                reviewRequest.Flag is not null || reviewRequest.Filter is not null || reviewRequest.Word is not null || reviewRequest.Case is not null ||
-                reviewRequest.Trace || reviewRequest.Side is not null || reviewRequest.Cursor is not null || reviewRequest.Limit is not null ||
-                reviewRequest.Detail is not null)) return Usage("Refresh cannot be combined with detail selectors.", asJson);
-            var reviewRead = !refresh && !reviewRequest.Trace
-                ? TrialReviewReads.ReadStored(trialReadProject, reviewRequest with { ProjectKey = "project" },
-                    JobRunnerLaunchOptions.ResolveParserPath())
-                : ProjectStoreCommand.Run<TrialReviewResult>(trialReadProject, CliProductVersion(), (database, project) =>
-            {
-                var commands = new TrialReviewCommands(database, JobRunnerLaunchOptions.ResolveParserPath());
-                var key = ProjectWorkspaceKey.Compute(project);
-                return TrialReadBounds.Apply(refresh ? commands.ProduceAsync(new ReviewProduceRequest(key, positionals[1], reviewRequest.JobId,
-                        reviewRequest.ReportId, declaredLosses, expectedDeclaredSets)).GetAwaiter().GetResult() : commands.Read(reviewRequest with { ProjectKey = key }), reviewRequest);
-            });
-            result = RenderCommand(TrialCostCli.Apply(reviewRead, readCostTop));
             break;
 
         case "hand-analysis":
@@ -3212,21 +3113,6 @@ try
                 result = RenderCommand(ProposalDifferenceCommands.Produce(new ProposalDifferenceProduceRequest(
                     differenceProject, differenceProposal, differenceText, flags.GetValueOrDefault("job")),
                     flags.GetValueOrDefault("reference") ?? ProposalDifferenceReferences.Human), asJson);
-                break;
-            }
-            if (positionals.Count == 1 && positionals[0] == "show")
-            {
-                if (!flags.TryGetValue("project", out var deltaShowProject) ||
-                    !(flags.ContainsKey("proposal") || flags.ContainsKey("difference")))
-                    return Usage(UsageLineFor("difference show"), asJson);
-                if (!PagingFlags.TryLimit(flags, 25, out var differenceLimit)) return PagingUsage(PagingFlags.LimitMessage);
-                result = RenderCommand(ProposalDifferenceCommands.Show(new ProposalDifferenceShowRequest(deltaShowProject,
-                    flags.GetValueOrDefault("proposal"), flags.GetValueOrDefault("difference"),
-                    flags.ContainsKey("could-be-bad"), flags.GetValueOrDefault("bucket"),
-                    flags.GetValueOrDefault("before"), flags.GetValueOrDefault("after"), flags.GetValueOrDefault("cursor"),
-                    differenceLimit, flags.GetValueOrDefault("limitation"), flags.GetValueOrDefault("word"),
-                    flags.GetValueOrDefault("text"),
-                    flags.GetValueOrDefault("reference"))), asJson);
                 break;
             }
             return Usage(UsageLineFor("difference"), asJson);

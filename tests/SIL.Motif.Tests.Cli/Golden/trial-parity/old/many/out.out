@@ -1,0 +1,31 @@
+{
+  "path": "/tmp/claude-1000/-home-johnm-work/b819085e-c6c5-4e83-a190-c3b1b8b02373/scratchpad/parity/old/many/files/rows.jsonl",
+  "rows": 111,
+  "retirementRows": 0,
+  "signatureRows": 0,
+  "bytes": 209981,
+  "sha256": "5cda966809fb87fe7494e1e6fc58f3b168ef7eeae7dde74f5dc6049ab327b7c3",
+  "reportId": "review-report/96177c45eaf44cae9d0ee8d0ddc9167c",
+  "reportDigest": "sha256:d76e41375e9043e8ed7cb062acd264bafb6cfbd3c3a9aa05dee722997a0f2753",
+  "hasAttestation": false,
+  "complete": false,
+  "waivedWords": [],
+  "limitations": [],
+  "trialJobId": "job/acceptance",
+  "witnessRows": 107,
+  "comparisonComplete": true,
+  "lossLists": [
+    {
+      "flag": "new-word-failures",
+      "totalMatching": 2,
+      "written": 2,
+      "listAvailability": "complete"
+    },
+    {
+      "flag": "confirmed-readings-lost",
+      "totalMatching": 2,
+      "written": 2,
+      "listAvailability": "complete"
+    }
+  ]
+}

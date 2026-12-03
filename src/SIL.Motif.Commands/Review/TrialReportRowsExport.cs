@@ -24,10 +24,17 @@ public static class TrialReportRowsExport
     public static CommandOutcome<TrialReportRowsSummary> Write(string projectPath, ReviewReadRequest request, string outPath,
         string? parserPath = null) => Write(projectPath, request, outPath, interceptPage: null, parserPath);
 
+    /// <summary>Writes the report line, the row lines or both, then the check line when one is given.</summary>
+    public static CommandOutcome<TrialReportRowsSummary> Write(string projectPath, ReviewReadRequest request, string outPath,
+        TrialRowsSelection selection, string? parserPath = null) =>
+        Write(projectPath, request, outPath, interceptPage: null, parserPath, interceptWitnessPage: null, selection);
+
     internal static CommandOutcome<TrialReportRowsSummary> Write(string projectPath, ReviewReadRequest request, string outPath,
         Func<ReviewReadRequest, CommandOutcome<TrialReviewResult>, CommandOutcome<TrialReviewResult>>? interceptPage,
-        string? parserPath = null, Func<TrialExportReceipt, TrialExportReceipt?>? interceptWitnessPage = null)
+        string? parserPath = null, Func<TrialExportReceipt, TrialExportReceipt?>? interceptWitnessPage = null,
+        TrialRowsSelection? selection = null)
     {
+        selection ??= new TrialRowsSelection();
         var absent = CommandOutcome<TrialReportRowsSummary>.Refused(NotFound(TrialReviewReads.Absent(request)));
         return ProjectStoreCommand.ReadExisting(projectPath, absent, (database, project) =>
         {
@@ -53,6 +60,17 @@ public static class TrialReportRowsExport
                 Refusal? pageRefusal = null;
                 using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 {
+                    void RawLine(string kind, string json)
+                    {
+                        var line = System.Text.Encoding.UTF8.GetBytes("{\"kind\":\"" + kind + "\",\"row\":" + json + "}");
+                        file.Write(line);
+                        file.WriteByte((byte)'\n');
+                        hash.AppendData(line);
+                        hash.AppendData("\n"u8);
+                        bytes += line.Length + 1;
+                        lines++;
+                    }
+
                     void Line(string kind, string? flag, object row)
                     {
                         var line = JsonSerializer.SerializeToUtf8Bytes(flag is null
@@ -65,10 +83,15 @@ public static class TrialReportRowsExport
                         lines++;
                     }
 
+                    if (selection.Report)
+                    {
+                        var whole = System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.Serialize(read.Value, ReviewJson.Options))!.ToJsonString();
+                        RawLine("report", whole);
+                    }
                     var retirement = (losses?.NewlyLostReadings ?? []).OrderBy(row => row.Signature is not null).ToArray();
-                    if (losses?.RetirementAttestation is not null)
+                    if (selection.Rows && losses?.RetirementAttestation is not null)
                         foreach (var row in retirement) Line("retirement", null, row);
-                    foreach (var flag in LossFlags)
+                    foreach (var flag in selection.Rows ? LossFlags : [])
                     {
                         var written = 0;
                         long? total = null;
@@ -105,7 +128,7 @@ public static class TrialReportRowsExport
                         if (pageRefusal is not null) break;
                         lists.Add(new TrialLossList(Wire(flag), total, written, availability));
                     }
-                    if (pageRefusal is null)
+                    if (pageRefusal is null && selection.Rows)
                     {
                         var jobId = report.Pins.TrialJobId;
                         int? offset = 0;
@@ -157,6 +180,7 @@ public static class TrialReportRowsExport
                         if (pageRefusal is null && witnesses != total)
                             pageRefusal = IncompleteWitnesses(witnesses, total, jobId, report.ReportId);
                     }
+                    if (pageRefusal is null && selection.CheckRow is not null) RawLine("check", selection.CheckRow);
                     file.Flush(flushToDisk: true);
                 }
                 if (pageRefusal is not null) return CommandOutcome<TrialReportRowsSummary>.Refused(pageRefusal);
@@ -190,15 +214,15 @@ public static class TrialReportRowsExport
         new(RefusalCodes.TrialLossListIncomplete, FailureReason.Refused,
             $"The saved Trial cannot list every row of loss flag '{Wire(flag)}' (listAvailability {availability}, {written} of " +
             $"{total?.ToString() ?? "an unknown number"} rows), so no file was written and no stub rows are ever written. " +
-            $"Read the rows with: motif proposal trial --project <fwdata> <proposalId> --report {reportId} --detail full " +
-            $"--section wordforms --flag {Wire(flag)} --limit 200 (follow nextCursor), or rerun the Trial.");
+            $"Rerun the Trial (report {reportId}) so every loss row is retained, then write the rows again with: " +
+            $"motif proposal trial --project <fwdata> <proposalId> --out <file.jsonl>.");
 
     private static Refusal IncompleteWitnesses(int written, int? total, string jobId, string reportId) =>
         new(RefusalCodes.TrialWitnessListIncomplete, FailureReason.Refused,
             $"The retained export of Trial {jobId} cannot list every case ({written} of {total?.ToString() ?? "an unknown number"} read; " +
             $"the export is missing, short or unreadable), so no file was written and no stub rows are ever written. " +
-            $"Read the cases with: motif proposal trial export {jobId} --project <fwdata> --limit 200 (follow page.nextCursor), or rerun the Trial " +
-            $"(report {reportId}).");
+            $"Rerun the Trial (report {reportId}) so its export is retained, then write the rows again with: " +
+            $"motif proposal trial --project <fwdata> <proposalId> --job {jobId} --out <file.jsonl>.");
 
     private static string Wire<T>(T value) => JsonSerializer.Serialize(value, ReviewJson.Options).Trim('"');
 
@@ -206,3 +230,9 @@ public static class TrialReportRowsExport
         outcome.Refusal ?? new Refusal(RefusalCodes.DifferenceNoTrial, FailureReason.NotFound,
             "The Proposal has no saved Trial report to read rows from.");
 }
+
+/// <summary>Which lines <c>--out</c> writes: the whole report as line 1, the row lines, and a last check line.</summary>
+/// <param name="Report">Write the report line.</param>
+/// <param name="Rows">Write the retirement, loss and witness lines.</param>
+/// <param name="CheckRow">The check result as compact JSON, written as the last line, or null.</param>
+public sealed record TrialRowsSelection(bool Report = true, bool Rows = true, string? CheckRow = null);

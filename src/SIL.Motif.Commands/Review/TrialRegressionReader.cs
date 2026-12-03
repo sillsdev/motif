@@ -90,8 +90,7 @@ internal static class TrialRegressionReader
                 if (total == 0) continue;
                 var words = page.Items.OfType<WordRow>().Select(row => Describe(repository, report, reportId, row, proposalId, context, notes)).ToArray();
                 groups.Add(new RegressionGroup(cause, total, Math.Max(0, total - words.Length), words,
-                    "motif proposal trial --project <fwdata> " + proposalId + " --detail full --section wordforms --flag " +
-                    cause + " --limit 200 [--json]"));
+                    "motif proposal trial --project <fwdata> " + proposalId + " --out <file.jsonl> --select report [--json]"));
             }
         }
         catch (ReviewDetailUnavailableException) { return null; }

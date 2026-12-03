@@ -69,7 +69,6 @@ public sealed class RefusalMappingTests
         Assert.DoesNotContain("call again", next, StringComparison.OrdinalIgnoreCase);
         var text = Assert.IsType<ModelContextProtocol.Protocol.TextContentBlock>(Assert.Single(result.Content)).Text;
         Assert.EndsWith("Next: " + next, text);
-        Assert.True(Json.Schema.JsonSchema.FromText(TrialReviewTools.OutputSchema.ToJsonString()).Evaluate(body).IsValid);
     }
 
     [Fact]

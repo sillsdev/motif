@@ -9,16 +9,6 @@ public static partial class RefusalCodes
     public const string ProposalRationaleFindings = "proposal.rationale-findings";
     public const string ProposalRationaleUnchecked = "proposal.rationale-unchecked";
     public const string ProposalRationaleStale = "proposal.rationale-stale";
-    /// <summary>A comparison needs two to eight distinct Proposals.</summary>
-    public const string ProposalCompareProposalsInvalid = "proposal.compare-proposals-invalid";
-    /// <summary>A Proposal has no completed Trial with a retained evidence export to compare.</summary>
-    public const string ProposalCompareTrialMissing = "proposal.compare-trial-missing";
-    /// <summary>The Trials were measured on different Baselines, so their gains and losses are not comparable.</summary>
-    public const string ProposalCompareBaselineMismatch = "proposal.compare-baseline-mismatch";
-    /// <summary>A Trial was not measured on the Baseline the comparison was asked to use.</summary>
-    public const string ProposalCompareAtMismatch = "proposal.compare-at-mismatch";
-    /// <summary>A newer Trial has replaced one the comparison's earlier pages were read from.</summary>
-    public const string ProposalCompareSnapshotChanged = "proposal.compare-snapshot-changed";
     /// <summary>The Proposal was already applied.</summary>
     public const string ProposalAlreadyApplied = "proposal.already-applied";
     /// <summary>--applied or --composer was combined with a status other than applied.</summary>

@@ -156,7 +156,7 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
                         SIL.Motif.Contract.Commands.RefusalCodes.AssessmentStoppedByBudget,
                         SIL.Motif.Contract.Responses.FailureReason.StoppedByBudget, "Stopped")));
                 Assert.True(job.Succeeded, job.Refusal?.Message);
-                var outcome = TrialExportReads.Read(new(path, job.Value!.JobId));
+                var outcome = SIL.Motif.Tests.TestFixtures.ProposalCompareExports.ReadExport(path, job.Value!.JobId);
                 Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
                 var receipt = outcome.Value!;
                 Assert.NotNull(receipt.ReportDigest);

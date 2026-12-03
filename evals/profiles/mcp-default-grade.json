@@ -58,7 +58,7 @@
     { "name": "motif_open", "class": "Read" },
     { "name": "motif_list_projects", "class": "Read" },
     { "name": "motif_assess", "class": "Evaluate" },
-    { "name": "motif_proposal_difference", "class": "Read" },
+    { "name": "motif_proposal_trial", "class": "Evaluate" },
     { "name": "motif_difference_produce", "class": "Evaluate" },
     { "name": "motif_add_feature_value", "class": "Draft" }
   ],

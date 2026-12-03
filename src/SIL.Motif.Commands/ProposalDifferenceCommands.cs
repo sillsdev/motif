@@ -176,7 +176,7 @@ public static class ProposalDifferenceCommands
     private static CommandOutcome<ProposalDifferenceResponse> Decided() =>
         Refuse("difference.proposal-decided", FailureReason.Refused,
             "The Proposal is decided, so its word detail is gone and a new comparison would not be kept. " +
-            "Read the saved summary with: motif difference show --project <fwdata> --proposal <id>");
+            "Read the saved summary with: motif proposal trial --project <fwdata> <id>");
 
     // Same Trial, Baseline, policy, reference and staged decisions: the saved result already answers it.
     private static bool IsSameComparison(ProposalDifferenceSummary summary, TrialRecord trial, string reference,

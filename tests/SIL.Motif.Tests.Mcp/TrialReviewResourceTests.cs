@@ -81,7 +81,7 @@ public sealed class TrialReviewResourceTests
             Assert.Equal(2, ReviewReportResources.Templates(allowDrillDown: false).ResourceTemplates.Count);
             var word = Read(prefix + "/cases/case-a", root);
             Assert.Equal("case-a", word.GetProperty("row").GetProperty("caseKey").GetString());
-            Assert.Equal("motif_trial", word.GetProperty("traceRequest").GetProperty("tool").GetString());
+            Assert.Equal(JsonValueKind.Null, word.GetProperty("traceRequest").ValueKind);
             var memberships = Read(prefix + "/cases/case-a/memberships", root);
             Assert.Equal(JsonValueKind.Array, memberships.GetProperty("items").ValueKind);
             var trace = Read(prefix + "/traces/" + new string('a', 64), root);

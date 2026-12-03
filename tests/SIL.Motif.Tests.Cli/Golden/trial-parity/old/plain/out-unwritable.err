@@ -1,0 +1,7 @@
+{
+  "ok": false,
+  "code": "trial.rows-out-unwritable",
+  "reason": "InvalidArgument",
+  "message": "--out \u0027/tmp/claude-1000/-home-johnm-work/b819085e-c6c5-4e83-a190-c3b1b8b02373/scratchpad/parity/old/plain/files/no-dir/x/rows.jsonl\u0027 could not be written: Could not find a part of the path \u0027/tmp/claude-1000/-home-johnm-work/b819085e-c6c5-4e83-a190-c3b1b8b02373/scratchpad/parity/old/plain/files/no-dir/x/rows.jsonl.31fe6a1b9ff34c22bd61dc6e4b86c3ba.tmp\u0027.",
+  "next": "Fix the argument the message names and try again."
+}

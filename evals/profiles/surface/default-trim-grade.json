@@ -61,6 +61,10 @@
     {
       "name": "motif_list_projects",
       "class": "Read"
+    },
+    {
+      "name": "motif_proposal_trial",
+      "class": "Evaluate"
     }
   ],
   "hiddenTools": [

@@ -2247,11 +2247,6 @@
     "description": "Compares a completed Trial's parses with the approved, disapproved and misspelled decisions FieldWorks records for one Text, and saves the result. It reads stored evidence, runs no parser and never blocks an Apply.",
     "source": "Authored from the Proposal Difference contract."
   },
-  "difference show": {
-    "title": "Read a saved comparison",
-    "description": "Reads a saved comparison of a Trial with FieldWorks' recorded decisions: totals, a before and after table and a page of changed words. Filter to words that could be bad, to one category, to one approval state or to one limitation, and page through one word's places in the Text. Every word is counted, but only changed or categorised words are listed: each count keeps its best 100 words and each word its first 10 places, and the response says how many are counted but not listed (WordsListed, Listed).",
-    "source": "Authored from the Proposal Difference contract."
-  },
   "discard-draft": {
     "title": "Discard a Draft",
     "description": "Deletes a Draft that was never finalized, with its Trial jobs and their evidence, and frees its name; a reopened Draft is reverted instead. The pending-changes Draft, a running Trial, pinned or cited evidence and a changed --revision keep the Draft. Over MCP a caller may discard only a Draft it created, and a refusal names the creator.",
@@ -2745,11 +2740,6 @@
     "description": "Replaces the text of a Comment on an open Proposal. Only a person edits a Comment; it then shows that it was edited, and when.",
     "source": "Hand-written from command behavior."
   },
-  "proposal compare": {
-    "title": "Compare Proposals",
-    "description": "Compares two to eight Proposals side by side from each one's Trial before and after and by the approved analyses each keeps and loses. It reads retained Trial evidence and the project's approved analyses and measures nothing.",
-    "source": "Authored from the typed command contract."
-  },
   "proposal rationale": {
     "title": "Write a Proposal's Rationale",
     "description": "Writes or replaces what a Proposal changes and why, in Markdown. The Rationale stays outside the Proposal's content, so rewriting it never changes what the Proposal does, and it can be rewritten until the Proposal is applied or closed.",
@@ -2766,18 +2756,13 @@
     "source": "Hand-written from command behavior."
   },
   "proposal trial": {
-    "title": "Read a Trial report",
-    "description": "Reads the saved report of a Proposal's Trial: red flags, incomplete cases, named losses, stopped words with their causes and second-reading holds. It reads stored evidence and does not rerun the parser. With no job id it reads the gate Trial (the newest full-sample Trial); use --latest or --job for a word-list Trial, and latestWorkingSetTrial names a newer word-list one.",
-    "source": "Authored from ADR 0021 and the typed command contract."
+    "title": "Read or check a Trial",
+    "description": "Reads the saved report of a Proposal's Trial as a summary of at most 8 KB, writes the whole report and its rows to a file (--out), checks the Trial's Reading changes against expectations (exit 6 unless green), or rebuilds the report from retained evidence (--refresh-report). It reads stored evidence and does not rerun the parser; no list is ever cut.",
+    "source": "Authored from the typed command contract."
   },
   "proposal trial delta": {
     "title": "Read a Trial's Reading changes",
     "description": "Lists the words a Trial lost, gained, changed or doubled by Reading signature, or groups the retired and added Readings by entry or slot, from the evidence the Trial already retained, and writes the expected-retired and expected-added manifests. A retired and an added Reading that differ only in sense resolution count as one change (counts.senseChanged, counts.readingChanges) only when every sense of the retired one is still resolved or listed in the added one, and a Reading an entry merge only renamed, by the ids the merge recorded while the Trial ran, is dropped, counted in counts.entryMerged and listed in remapped.jsonl. It measures nothing.",
-    "source": "Authored from the typed command contract."
-  },
-  "proposal trial export": {
-    "title": "Read a Trial export",
-    "description": "Finds the retained evidence file for an exact Trial job. The file contains the observed forms and Readings on both sides, the completion counts and the provenance used to measure the Trial.",
     "source": "Authored from the typed command contract."
   },
   "proposals": {

@@ -109,9 +109,7 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
                         if (request.Side is not null)
                             word = word with { Readings = repository.ReadChildren(new ReviewChildPageRequest(request.ProjectKey,
                                 new ReviewReportId(reportId), "readings", cases[0], Limit: request.Limit ?? 50) { Side = request.Side }) };
-                        word = word with { TraceRequest = new ReadTarget(TargetKind.Tool, "Trace this case", null, "motif_trial",
-                            new ReadArguments(Proposal: request.ProposalId, Action: "read", Report: reportId, Detail: DetailLevel.Full,
-                                Case: cases[0], Trace: true)) };
+                        word = word with { TraceRequest = null };
                         report = report with { Word = word };
                     }
                 }
@@ -243,9 +241,8 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
                 var samples = repository.ReadFailureSamples(new ReviewPageRequest(report.Pins.ProjectKey,
                     new ReviewReportId(report.ReportId), group.Section, Set: set, Outcome: group.Outcome), Math.Min(5, remaining));
                 remaining -= samples.Count;
-                var target = new ReadTarget(TargetKind.Tool, group.Cause, null, "motif_trial",
-                    new ReadArguments(Proposal: report.Pins.ProposalId, Action: "read", Report: report.ReportId, Detail: DetailLevel.Full,
-                        Section: group.Section, Set: set, Outcome: group.Outcome));
+                var target = new ReadTarget(TargetKind.Tool, group.Cause, null, "motif_proposal_trial",
+                    new ReadArguments(ProposalId: report.Pins.ProposalId, ReportId: report.ReportId));
                 causes.Add(new CauseGroup(group.Cause, count, page.Unit, samples,
                     count is null ? null : Math.Max(0, count.Value - samples.Count), target));
             }
@@ -267,9 +264,8 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
                 var page = repository.ReadPage(request);
                 var samples = remaining == 0 ? [] : page.Items.Take(remaining).ToArray();
                 remaining -= samples.Length;
-                var target = new ReadTarget(TargetKind.Tool, outcome, null, "motif_trial",
-                    new ReadArguments(Proposal: report.Pins.ProposalId, Action: "read", Report: report.ReportId, Detail: DetailLevel.Full,
-                        Section: section, Outcome: outcome, Flag: ReviewFlagId.NewWarningsOrParsimony));
+                var target = new ReadTarget(TargetKind.Tool, outcome, null, "motif_proposal_trial",
+                    new ReadArguments(ProposalId: report.Pins.ProposalId, ReportId: report.ReportId));
                 causes.Add(new CauseGroup(outcome, count, page.Unit, samples, count - samples.Length, target));
             }
             if (causes.Count > 0 || selected is not null)
@@ -292,9 +288,8 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
                     new ReviewReportId(report.ReportId), id, Set: set, Outcome: outcome, Limit: Math.Max(1, Math.Min(5, remaining)));
                 var page = repository.ReadPage(request);
                 total = page.TotalInSection;
-                var link = new ReadTarget(TargetKind.Tool, outcome, null, "motif_trial",
-                    new ReadArguments(Proposal: report.Pins.ProposalId, Action: "read", Report: report.ReportId,
-                        Detail: DetailLevel.Full, Section: id, Set: set, Outcome: outcome));
+                var link = new ReadTarget(TargetKind.Tool, outcome, null, "motif_proposal_trial",
+                    new ReadArguments(ProposalId: report.Pins.ProposalId, ReportId: report.ReportId));
                 if (id == "sampled-tokens")
                 {
                     var forms = repository.ReadSampledFailureForms(request, Math.Min(5, remaining));
@@ -315,9 +310,8 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
             sections.Add(new SectionView(id, label, "Stored Trial evidence", report.Pins.EvidenceManifestDigest,
                 new SectionCounts(id == "sampled-tokens" ? "positions" : "cells", total, null, null), causes,
                 report.Limitations.Where(item => item.SectionIds.Contains(id)).ToArray(),
-                [new ReadTarget(TargetKind.Tool, label, null, "motif_trial",
-                    new ReadArguments(Proposal: report.Pins.ProposalId, Action: "read", Report: report.ReportId,
-                        Detail: DetailLevel.Full, Section: id, Set: set))]));
+                [new ReadTarget(TargetKind.Tool, label, null, "motif_proposal_trial",
+                    new ReadArguments(ProposalId: report.Pins.ProposalId, ReportId: report.ReportId))]));
         }
         if (selected == "parser-work" || selected is null &&
             report.Summary.Flags.Any(flag => flag.Id == ReviewFlagId.ParserWorkIncrease))
@@ -339,15 +333,13 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
                     if (page.TotalMatching == 0) continue;
                     var samples = page.Items.Take(remaining).ToArray();
                     remaining -= samples.Length;
-                    var target = new ReadTarget(TargetKind.Tool, outcome, null, "motif_trial",
-                        new ReadArguments(Proposal: report.Pins.ProposalId, Action: "read", Report: report.ReportId,
-                            Detail: DetailLevel.Full, Section: id, Set: set, Outcome: outcome));
+                    var target = new ReadTarget(TargetKind.Tool, outcome, null, "motif_proposal_trial",
+                        new ReadArguments(ProposalId: report.Pins.ProposalId, ReportId: report.ReportId));
                     causes.Add(new CauseGroup(outcome, page.TotalMatching, page.Unit, samples,
                         page.TotalMatching is null ? null : page.TotalMatching - samples.Length, target));
                 }
-                var full = new ReadTarget(TargetKind.Tool, "Parser work", null, "motif_trial",
-                    new ReadArguments(Proposal: report.Pins.ProposalId, Action: "read", Report: report.ReportId,
-                        Detail: DetailLevel.Full, Section: id, Set: set));
+                var full = new ReadTarget(TargetKind.Tool, "Parser work", null, "motif_proposal_trial",
+                    new ReadArguments(ProposalId: report.Pins.ProposalId, ReportId: report.ReportId));
                 sections.Add(new SectionView(id, "Parser work", "Stored Trial evidence", report.Pins.EvidenceManifestDigest,
                     new SectionCounts("rows", total, null, null), causes, limitations, [full]));
             }
@@ -361,9 +353,8 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
         foreach (var (id, label) in new[] { ("effects", "Changes to the project"), ("evidence", "What was measured") }
             .Where(item => selected == item.Item1))
         {
-            var target = new ReadTarget(TargetKind.Tool, label, null, "motif_trial",
-                new ReadArguments(Proposal: report.Pins.ProposalId, Action: "read", Report: report.ReportId,
-                    Detail: DetailLevel.Full, Section: id, Set: set));
+            var target = new ReadTarget(TargetKind.Tool, label, null, "motif_proposal_trial",
+                new ReadArguments(ProposalId: report.Pins.ProposalId, ReportId: report.ReportId));
             var limitations = report.Limitations.Where(item => item.SectionIds.Contains(id)).ToList();
             try
             {
@@ -494,7 +485,7 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
     private static CommandOutcome<TrialReviewResult> Invalid(string message) =>
         Refused(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument, message);
     private static NoTrialResult NoTrial(string proposal) => new(proposal,
-        [new ReadTarget(TargetKind.Tool, "Start a Trial", null, "motif_trial", new ReadArguments(Proposal: proposal, Action: "run"))]);
+        [new ReadTarget(TargetKind.Tool, "Start a Trial", null, "motif_trial", new ReadArguments(Proposal: proposal))]);
     private static CommandOutcome<TrialReviewResult> Refused(string code, FailureReason reason, string message) =>
         CommandOutcome<TrialReviewResult>.Refused(new Refusal(code, reason, message));
 }

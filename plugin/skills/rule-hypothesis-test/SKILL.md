@@ -35,7 +35,7 @@ shows 0 attested losses. Record it as in Completion, with the citation in `--com
    for each of 5 control letters (same class as the target, from the language's own letters). A rule that is
    not a one-letter change goes through the same count: 5 controls that change one thing each.
 3. **Add the Trial.** On a rig copy: `motif trial --project <p>.fwdata <proposalId> --words work.tsv --wait`, then
-   `motif proposal trial --project <p>.fwdata <proposalId> --detail failures`. Done when attested losses, new
+   `motif proposal trial --project <p>.fwdata <proposalId>`. Done when attested losses, new
    readings on words that already parsed and work steps are reported; any attested loss is a FAIL until explained.
 4. **Read the margin** with [references/reading-results.md](references/reading-results.md) (thresholds,
    chance-match trap, minimum N), then write the verdict.

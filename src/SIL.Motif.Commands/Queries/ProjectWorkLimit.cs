@@ -44,7 +44,7 @@ internal static class ProjectWorkLimit
     /// </summary>
     public static ResolvedWorkLimit ForTrace(MotifDatabase database, ProjectLocator project, string? trialJobId)
     {
-        if (trialJobId is not null && TrialExportReads.FrozenWorkLimit(database, trialJobId) is { } frozen)
+        if (trialJobId is not null && SIL.Motif.Commands.Review.TrialFrozenLimits.FrozenWorkLimit(database, trialJobId) is { } frozen)
             return new ResolvedWorkLimit(frozen, $"frozen by Trial job {trialJobId}");
         return new ResolvedWorkLimit(Effective(database, project), "the project's current limit");
     }

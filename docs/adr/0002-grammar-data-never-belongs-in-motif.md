@@ -38,6 +38,8 @@ exhaustive semantic scan has found every possible payload.
 record-shape rule is lifted there. All its other rules still apply; real language data remains prohibited.
 Schematic patterns in methodology text, including the starter interview, are not language data. This does
 not exempt real language examples or serialized grammar content.
+`tests/SIL.Motif.Tests.Cli/Golden/trial-parity/` holds recorded Trial reads of a synthetic fixture, whose word lists trip the same
+record-shape rule; only that rule is lifted there, and a test fails unless every word in the folder belongs to the fixture.
 The shared field's sealed boundary is defined in
 [ADR 0006](0006-rich-text-is-fieldworks-markdown-in-the-shared-textediting-field.md).
 

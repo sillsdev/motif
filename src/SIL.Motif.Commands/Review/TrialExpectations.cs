@@ -24,9 +24,6 @@ public sealed record TrialExpectations(IReadOnlyList<string>? RetiredRows = null
 /// </summary>
 internal static class TrialExpectationCheck
 {
-    private const int MaxMismatchRows = 50;
-    private const int DoubledSampleSize = 20;
-
     /// <summary>The message of a request that cannot be evaluated, or null when it can.</summary>
     internal static string? Invalid(TrialExpectations expectations)
     {
@@ -135,16 +132,19 @@ internal static class TrialExpectationCheck
         var doubled = forms.Where(form => form.Classes.Contains(ReadingDeltaClasses.Doubled)).Select(form => form.Word)
             .Order(StringComparer.Ordinal).ToArray();
         var parsedBefore = counts.ParsedBefore;
+        var (waived, waiverError) = Waivers(expectations, gate.QueuedGoldDoubled);
+        // The fraction counts only doubled words nobody declared.
+        var declared = waived.Keys.Select(word => word.Normalize(System.Text.NormalizationForm.FormC)).ToHashSet(StringComparer.Ordinal);
+        var undeclared = doubled.Count(word => !declared.Contains(word.Normalize(System.Text.NormalizationForm.FormC)));
         var parts = new List<string>();
         if (expectations.MaxDoubled is { } cap && doubled.Length > cap)
             parts.Add(string.Create(CultureInfo.InvariantCulture, $"--max-doubled {cap}"));
-        if (expectations.MaxDoubledFrac is { } fraction && doubled.Length > fraction * parsedBefore)
+        if (expectations.MaxDoubledFrac is { } fraction && undeclared > fraction * parsedBefore)
             parts.Add(string.Create(CultureInfo.InvariantCulture,
-                $"--max-doubled-frac {fraction} x {parsedBefore} = {fraction * parsedBefore:g}"));
+                $"--max-doubled-frac {fraction} x {parsedBefore} = {fraction * parsedBefore:g} (undeclared doubled {undeclared})"));
         var overCap = parts.Count > 0;
         var capReason = overCap ? string.Create(CultureInfo.InvariantCulture, $"doubled {doubled.Length} > cap ") + string.Join(" and ", parts) : null;
 
-        var (waived, waiverError) = Waivers(expectations, gate.QueuedGoldDoubled);
         var verdict = TrialGateVerdict.Judge(forms, gate.Sets, gate.IntendedLosses, retiredRows is not null, keepCase,
             waived.Keys.ToArray());
         string state;
@@ -181,10 +181,12 @@ internal static class TrialExpectationCheck
         else (state, reason) = (ReadingExpectationStates.Green, null);
 
         var result = new ReadingExpectationResult(state, reason, mismatched,
-            [.. mismatches.OrderBy(item => item.Kind, StringComparer.Ordinal).ThenBy(item => item.Word, StringComparer.Ordinal).Take(MaxMismatchRows)],
-            notMeasured, doubled.Length, [.. doubled.Take(DoubledSampleSize)], parsedBefore, expectations.MaxDoubled,
+            [.. mismatches.OrderBy(item => item.Kind, StringComparer.Ordinal).ThenBy(item => item.Word, StringComparer.Ordinal)],
+            notMeasured, doubled.Length, [.. doubled], parsedBefore, expectations.MaxDoubled,
             expectations.MaxDoubledFrac, overCap)
         {
+            DoubledDeclared = doubled.Length - undeclared,
+            DoubledUndeclared = undeclared,
             TrialWordCount = measured.Count,
             TrialWordSources = trialWordSources ?? [],
             Uncovered = [.. uncovered.OrderBy(gap => gap.Set, StringComparer.Ordinal)],
