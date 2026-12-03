@@ -47,7 +47,7 @@ public sealed class ExplainParityTests : IDisposable
         var summary = Run(managed, parser, "explain", "--batch", rows, "--project", fwdata, "--out", rowsOut, "--json");
 
         Assert.Equal(Golden("batch.sum.json"), Normalize(summary));
-        Assert.Equal(Golden("batch.rows.jsonl"), File.ReadAllText(rowsOut));
+        Assert.Equal(Golden("batch.rows.jsonl"), Normalize(File.ReadAllText(rowsOut)));
     }
 
     private string Work() { Directory.CreateDirectory(_work); return _work; }
@@ -71,11 +71,12 @@ public sealed class ExplainParityTests : IDisposable
 
     private static string Normalize(string text)
     {
+        text = text.ReplaceLineEndings("\n");
         text = Regex.Replace(text, "\"(parserVersion|parserBuild|panglossVersion)\":\\s*\"[^\"]*\"", "\"$1\": \"<parser>\"");
         return Regex.Replace(text, "\"out\":\\s*\"[^\"]*\"", "\"out\": \"<out>\"");
     }
 
-    private static string Golden(string name) => File.ReadAllText(Path.Combine(GoldenRoot(), name));
+    private static string Golden(string name) => File.ReadAllText(Path.Combine(GoldenRoot(), name)).ReplaceLineEndings("\n");
 
     private static string GoldenRoot() => Path.Combine(
         Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..")), "tests", "SIL.Motif.Tests.Cli", "Golden", "explain-parity");
