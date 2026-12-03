@@ -14,9 +14,9 @@ runs:
     - uses: actions/cache/restore@v4
       with:
         path: ~/.nuget/packages
-        key: nuget-${{ runner.os }}-linux-x64-${{ hashFiles('**/*.csproj', '**/Directory.Build.props', 'SilVersions.props', 'nuget.config') }}
+        key: nuget-${{ runner.os }}-linux-x64-rtpacks-${{ hashFiles('**/*.csproj', '**/Directory.Build.props', 'SilVersions.props', 'nuget.config') }}
         restore-keys: |
-          nuget-${{ runner.os }}-linux-x64-
+          nuget-${{ runner.os }}-linux-x64-rtpacks-
 
     - uses: actions/download-artifact@v4
       with:
@@ -32,7 +32,7 @@ runs:
       uses: actions/cache/restore@v4
       with:
         path: bin/.cache/synthetic-samples
-        key: synthetic-samples-${{ hashFiles('evals/synthetic-samples.lock.json') }}
+        key: synthetic-samples-${{ hashFiles('evals/synthetic-samples.lock.json', 'evals/Get-SyntheticSamples.ps1') }}
 
     - name: Provision approved synthetic sample inputs
       shell: pwsh
@@ -77,10 +77,3 @@ runs:
         $artifact = Get-PinnedPanGlossArtifact -RepositoryRoot (Get-Location).Path `
           -CacheDirectory (Join-Path (Get-Location).Path '.tmp/pangloss')
         "MOTIF_PANGLOSS_EXE=$($artifact.Path)" >> $env:GITHUB_ENV
-
-    - name: Prefetch self-contained runtime packs (the portable-package restore is offline)
-      shell: pwsh
-      run: |
-        $env:MOTIF_PACKAGE_INTERMEDIATE_ROOT = Join-Path $env:RUNNER_TEMP 'runtime-pack-prefetch/obj'
-        dotnet restore src/SIL.Motif.Cli/SIL.Motif.Cli.csproj --runtime linux-x64 -p:SelfContained=true -p:MotifPortablePackage=true "-p:MotifBinRoot=$(Join-Path $env:RUNNER_TEMP 'runtime-pack-prefetch/bin/')" --nologo -v q
-        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

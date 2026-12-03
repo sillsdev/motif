@@ -167,9 +167,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-linux-x64-${{ hashFiles('**/*.csproj', '**/Directory.Build.props', 'SilVersions.props', 'nuget.config') }}
+          key: nuget-${{ runner.os }}-linux-x64-rtpacks-${{ hashFiles('**/*.csproj', '**/Directory.Build.props', 'SilVersions.props', 'nuget.config') }}
           restore-keys: |
-            nuget-${{ runner.os }}-linux-x64-
+            nuget-${{ runner.os }}-linux-x64-rtpacks-
 
       - name: Restore pinned PanGloss release
         id: pangloss-cache
@@ -190,7 +190,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: bin/.cache/synthetic-samples
-          key: synthetic-samples-${{ hashFiles('evals/synthetic-samples.lock.json') }}
+          key: synthetic-samples-${{ hashFiles('evals/synthetic-samples.lock.json', 'evals/Get-SyntheticSamples.ps1') }}
 
       - name: Provision approved synthetic sample inputs
         shell: pwsh
@@ -203,7 +203,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: bin/.cache/synthetic-samples
-          key: synthetic-samples-${{ hashFiles('evals/synthetic-samples.lock.json') }}
+          key: synthetic-samples-${{ hashFiles('evals/synthetic-samples.lock.json', 'evals/Get-SyntheticSamples.ps1') }}
 
       - name: Fetch SIL ICU runtime
         shell: bash
@@ -232,6 +232,15 @@ jobs:
       - name: Build under a read-only home, then test one project
         shell: pwsh
         run: ./tools/Test-HermeticBuild.ps1 -Configuration Release
+
+      # The shards' portable-package publish restores offline from the NuGet cache, so the packs are fetched here, before this
+      # job saves the cache, and the shards only restore it.
+      - name: Prefetch self-contained runtime packs
+        shell: pwsh
+        run: |
+          $env:MOTIF_PACKAGE_INTERMEDIATE_ROOT = Join-Path $env:RUNNER_TEMP 'runtime-pack-prefetch/obj'
+          dotnet restore src/SIL.Motif.Cli/SIL.Motif.Cli.csproj --runtime linux-x64 -p:SelfContained=true -p:MotifPortablePackage=true "-p:MotifBinRoot=$(Join-Path $env:RUNNER_TEMP 'runtime-pack-prefetch/bin/')" --nologo -v q
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       # build.ps1 downloaded the pinned PanGloss into .tmp/pangloss; save it before a later failure can lose it.
       - name: Save pinned PanGloss release
@@ -519,7 +528,13 @@ jobs:
       - name: Check the shards ran every planned test run once
         if: env.CODE != 'false' && needs.linux-build.outputs.shards != '0'
         shell: pwsh
-        run: ./tools/Assert-ShardResults.ps1 -PlanPath (Join-Path $env:RUNNER_TEMP 'plan/test-run-plan.json') -ResultsDirectory (Join-Path $env:RUNNER_TEMP 'shards')
+        env:
+          ALL: ${{ needs.linux-build.outputs.all }}
+        run: |
+          # The whole suite runs about 16,800 tests; the floor catches a run that silently finds far fewer.
+          $floor = if ($env:ALL -eq 'false') { 0 } else { 15000 }
+          ./tools/Assert-ShardResults.ps1 -PlanPath (Join-Path $env:RUNNER_TEMP 'plan/test-run-plan.json') -ResultsDirectory (Join-Path $env:RUNNER_TEMP 'shards') -MinimumTotal $floor
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       # Needs the whole suite's results: its critical tests live in several projects.
       - name: Require released PanGloss integration results
@@ -615,7 +630,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: bin/.cache/synthetic-samples
-          key: synthetic-samples-${{ hashFiles('evals/synthetic-samples.lock.json') }}
+          key: synthetic-samples-${{ hashFiles('evals/synthetic-samples.lock.json', 'evals/Get-SyntheticSamples.ps1') }}
 
       - name: Provision approved synthetic sample inputs
         if: env.CODE != 'false'
@@ -629,7 +644,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: bin/.cache/synthetic-samples
-          key: synthetic-samples-${{ hashFiles('evals/synthetic-samples.lock.json') }}
+          key: synthetic-samples-${{ hashFiles('evals/synthetic-samples.lock.json', 'evals/Get-SyntheticSamples.ps1') }}
 
       - name: Read pinned SIL ICU source revision
         if: env.CODE != 'false' && (runner.os == 'macOS')

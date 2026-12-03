@@ -12,13 +12,17 @@
   .PARAMETER PlanPath
   The plan JSON test.ps1 -PlanShards wrote.
 
+  .PARAMETER MinimumTotal
+  Fail when the tests counted over all shards fall below this floor (a run that finds no tests would otherwise stay green).
+
   .PARAMETER ResultsDirectory
   A folder holding one subfolder per shard; each shard folder holds the shard's test-results folder (run-shard.json and the per-run TRX files).
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string] $PlanPath,
-    [Parameter(Mandatory)][string] $ResultsDirectory
+    [Parameter(Mandatory)][string] $ResultsDirectory,
+    [int] $MinimumTotal = 0
 )
 
 Set-StrictMode -Version Latest
@@ -61,13 +65,16 @@ foreach ($index in ($byShard.Keys | Sort-Object)) {
     foreach ($label in $byShard[$index].Labels) {
         $trx = @(Get-ChildItem -LiteralPath (Join-Path $byShard[$index].Folder $label) -Filter '*.trx' -File -Recurse -ErrorAction SilentlyContinue)
         if ($trx.Count -eq 0) { $problems.Add("run $label (shard $index) left no TRX result."); continue }
+        $runTotal = 0
         foreach ($file in $trx) {
             [xml] $document = Get-Content -LiteralPath $file.FullName -Raw
             foreach ($result in $document.SelectNodes("//*[local-name()='UnitTestResult']")) {
                 $totals.total++
+                $runTotal++
                 switch ($result.outcome) { 'Passed' { $totals.passed++ } 'NotExecuted' { $totals.skipped++ } default { $totals.failed++ } }
             }
         }
+        if ($runTotal -eq 0) { $problems.Add("run $label (shard $index) has TRX files but no test results.") }
     }
 }
 
@@ -77,6 +84,7 @@ if ($env:GITHUB_STEP_SUMMARY) {
     "Test shards: $($planned.Count) runs in $($plan.shards) shards; tests total $($totals.total), passed $($totals.passed), failed $($totals.failed), skipped $($totals.skipped)." |
         Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
 }
+if ($totals.total -lt $MinimumTotal) { $problems.Add("Only $($totals.total) tests ran; the floor is $MinimumTotal.") }
 if ($problems.Count -gt 0) {
     $problems | ForEach-Object { Write-Host "::error::$_" }
     exit 1
