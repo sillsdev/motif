@@ -342,7 +342,7 @@ public sealed class EvidenceQueryBaselineTests : IDisposable
         var bytes = File.ReadAllBytes(path);
         var saved = File.GetLastWriteTimeUtc(path);
         using var owner = new FwDataProjectLoader().LoadCache(path);
-        var open = ProposalCommands.Open(new SIL.Motif.Commands.Requests.OpenRequest(path));
+        var open = ProposalCommands.Open(new SIL.Motif.Commands.Requests.OpenRequest(path, "1.0"));
         var analyses = ProposalCommands.Analyses(new SIL.Motif.Commands.Requests.ManualAnalysesRequest(path));
         Assert.True(open.Succeeded, open.Refusal?.Message);
         Assert.True(analyses.Succeeded, analyses.Refusal?.Message);

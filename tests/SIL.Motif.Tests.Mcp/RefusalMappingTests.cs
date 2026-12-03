@@ -72,6 +72,18 @@ public sealed class RefusalMappingTests
     }
 
     [Fact]
+    public void AnOlderStoreRefusalNamesOpenWithThePathAndANewerOneAsksAPerson()
+    {
+        var older = new Refusal("store.other-version", FailureReason.Refused, "Older.", new Dictionary<string, string>
+            { ["fwDataPath"] = "/p/swh.fwdata", [RefusalFactNames.StoreUpgradable] = "true" });
+        var newer = new Refusal("store.other-version", FailureReason.Refused, "Newer.", new Dictionary<string, string>
+            { ["fwDataPath"] = "/p/swh.fwdata", [RefusalFactNames.StoreNewer] = "true" });
+
+        Assert.Contains("Call `motif_open` with path set to /p/swh.fwdata", RefusalMapper.NextFor(older));
+        Assert.DoesNotContain("motif_open", RefusalMapper.NextFor(newer));
+    }
+
+    [Fact]
     public void AMissingBaselineSaysHowToTakeOne()
     {
         var refusal = new Refusal("baseline.missing", FailureReason.NotFound, "None yet.");

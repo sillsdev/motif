@@ -1,6 +1,6 @@
 {
   "name": "motif_open",
-  "description": "Open a project. Reads the saved FieldWorks language project and reports its identity and key counts. Use it to confirm a project path before measuring it.\nCommand: open. Agent class: Read.\n",
+  "description": "Open a project. Reads the saved FieldWorks language project and reports its identity and key counts, and upgrades an older Motif store beside it (after a backup) so later reads work. It captures no Baseline and starts no background work. Use it to confirm a project path and to upgrade its store.\nCommand: open. Agent class: Draft.\n",
   "inputSchema": {
     "type": "object",
     "properties": {

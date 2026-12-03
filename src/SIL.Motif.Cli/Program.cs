@@ -450,7 +450,7 @@ try
         case "open":
             if (positionals.Count != 1)
                 return Usage("Usage: motif open <path-to-.fwdata> [--json]", asJson);
-            result = RenderProposal(ProposalCommands.Open(new OpenRequest(positionals[0])));
+            result = RenderProposal(ProposalCommands.Open(new OpenRequest(positionals[0], CliProductVersion())));
             break;
 
         case "analyses":

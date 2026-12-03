@@ -22,7 +22,7 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.StoreOtherProject, FailureReason.Refused,
             NextStep.PersonStep()),
         Spec(RefusalCodes.StoreOtherVersion, FailureReason.Refused,
-            NextStep.PersonStep()),
+            Command("open", ("path", NextArg.Fact("fwDataPath"))) with { RequiresFact = RefusalFactNames.StoreUpgradable }),
         Spec(RefusalCodes.StoreUpgradeFailed, FailureReason.Refused,
             NextStep.PersonStep()),
         Spec(RefusalCodes.StoreRelocateConfirmationRequired, FailureReason.InvalidArgument),

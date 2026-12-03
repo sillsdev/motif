@@ -83,7 +83,7 @@ public sealed class McpJobExecutionTests(PristineProjectFixture pristine)
     {
         var project = new WalkthroughProject(pristine);
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project.FwDataPath), project.ManagedRoot).Succeeded);
-        Assert.True(ProposalCommands.Open(new OpenRequest(project.FwDataPath)).Succeeded);
+        Assert.True(ProposalCommands.Open(new OpenRequest(project.FwDataPath, "1.0")).Succeeded);
         using (var machine = MachineDatabase.Open(project.ManagedRoot))
             new KnownProjectRegistry(machine).Record(ProjectWorkspaceKey.Compute(
                 new ProjectLocator(project.FwDataPath, Path.GetFileNameWithoutExtension(project.FwDataPath))),

@@ -10,6 +10,10 @@ public sealed record RefusalSpec(string Code, FailureReason DefaultReason, NextS
 {
     /// <summary>Whether the window can show this refusal, so it needs a sentence in the window's words.</summary>
     public bool ShownInWindow { get; init; }
+
+    /// <summary>The step for a refusal carrying <paramref name="facts"/>: <see cref="Next"/>, or a person's step when its required fact is absent.</summary>
+    public NextStep? StepFor(IReadOnlyDictionary<string, string> facts) =>
+        Next is { RequiresFact: { } fact } && !facts.ContainsKey(fact) ? NextStep.PersonStep() : Next;
 }
 
 /// <summary>
@@ -27,6 +31,9 @@ public sealed record NextStep(string Command, IReadOnlyDictionary<string, NextAr
 
     /// <summary>The step is for the person; the refusal's Help text says what to ask.</summary>
     public const string AskPerson = "@person";
+
+    /// <summary>A fact the refusal must carry for this step to apply; without it the step is the person's.</summary>
+    public string? RequiresFact { get; init; }
 
     /// <summary>Repeats the refused call with the given arguments set.</summary>
     public static NextStep Repeat(params (string Name, NextArg Arg)[] args) =>

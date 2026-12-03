@@ -15,7 +15,7 @@ Every command takes `--project <p>.fwdata`; there is no current project.
 
 ## The path
 
-1. **Find the project.** `motif open <p>.fwdata`, then `motif overview --project <p>.fwdata`.
+1. **Find the project.** `motif open <p>.fwdata` (confirms the path and upgrades an older Motif store), then `motif overview --project <p>.fwdata`.
    [references/find-project.md](references/find-project.md)
 2. **Draft.** `motif new --draft <name>`, one `compose-*` verb per change, `motif proposal rationale`.
    [references/draft.md](references/draft.md)

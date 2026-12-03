@@ -1053,10 +1053,10 @@ internal static class AgentTools
                 ? ToolOutcome.From(ActivityQuery.Read(new ActivityRequest(log), ToolProfile.Builtin.Tools.Select(selection => selection.Tool)))
                 : Activity(c)))
             { Requests = [typeof(ActivityRequest)], FieldNames = new Dictionary<string, string?> { ["LogPath"] = "log" } },
-        new("motif_open", string.Empty, AgentClass.Read,
+        new("motif_open", string.Empty, AgentClass.Draft,
             Schema.Object(("path", Schema.String("Path to an existing FieldWorks .fwdata project."), true)),
             false, true, false, true,
-            (c, a, ct) => Task.Run(() => OpenProject(a), ct))
+            (c, a, ct) => Task.Run(() => OpenProject(c, a), ct))
             { Requests = [typeof(OpenRequest)], NeedsProject = false },
         new("motif_list_projects", string.Empty, AgentClass.Read, Schema.Object(), true, true, false, false,
             (c, a, ct) => Task.FromResult(ToolOutcome.Ok(System.Text.Json.JsonSerializer.SerializeToNode(
@@ -1544,10 +1544,10 @@ internal static class AgentTools
     private static string Listed(IReadOnlyList<TextFinding> findings) =>
         string.Join("; ", findings.Select(finding => $"{finding.Line}:{finding.Column} {finding.Id} {finding.Message}"));
 
-    private static ToolOutcome OpenProject(ToolArgs args)
+    private static ToolOutcome OpenProject(ServerContext c, ToolArgs args)
     {
         var fwDataPath = args.Required("path");
-        return ToolOutcome.From(ProposalCommands.Open(new OpenRequest(fwDataPath)));
+        return ToolOutcome.From(ProposalCommands.Open(new OpenRequest(fwDataPath, c.ProductVersion)));
     }
 
     private static ToolOutcome ReadGuide(ToolArgs args)

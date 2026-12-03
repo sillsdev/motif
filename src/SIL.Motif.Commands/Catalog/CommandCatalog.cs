@@ -53,7 +53,7 @@ public static class CommandCatalog
         new CommandDescriptor("query corpus forms", typeof(CorpusFormsRequest), typeof(CorpusFormsResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("query corpus screen", typeof(CorpusScreenRequest), typeof(CorpusScreenResponse), CommandSurface.Released, AgentClass.Evaluate),
         // ProposalCommands
-        new CommandDescriptor("open", typeof(OpenRequest), typeof(ProjectSummaryProjection), CommandSurface.Released, AgentClass.Read),
+        new CommandDescriptor("open", typeof(OpenRequest), typeof(ProjectSummaryProjection), CommandSurface.Released, AgentClass.Draft),
         new CommandDescriptor("hand-analysis check", typeof(HandAnalysisCheckRequest), typeof(HandAnalysisCheckResponse),
             CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("progress", typeof(ProgressRequest), typeof(ProgressResponse), CommandSurface.Released, AgentClass.Read),

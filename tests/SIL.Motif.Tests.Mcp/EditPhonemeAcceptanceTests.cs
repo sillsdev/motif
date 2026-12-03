@@ -177,7 +177,7 @@ public sealed class EditPhonemeAcceptanceTests(PristineProjectFixture pristine)
 
         public static async Task<Session> Start(string path)
         {
-            Assert.True(ProposalCommands.Open(new(path)).Succeeded);
+            Assert.True(ProposalCommands.Open(new(path, "1.0")).Succeeded);
             KnownProjectTestSetup.AssignUniqueTag(RunnerOptions.ResolveRoot(), path, Path.GetFileNameWithoutExtension(path));
             var toServer = new Pipe();
             var fromServer = new Pipe();

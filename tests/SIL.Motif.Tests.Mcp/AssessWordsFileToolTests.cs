@@ -228,7 +228,7 @@ public sealed class AssessWordsFileIngressTests(PristineProjectFixture pristine)
 
     private static void PrepareProject(string projectPath)
     {
-        var opened = ProposalCommands.Open(new OpenRequest(projectPath));
+        var opened = ProposalCommands.Open(new OpenRequest(projectPath, "1.0"));
         Assert.True(opened.Succeeded, opened.Refusal?.Message);
         KnownProjectTestSetup.AssignUniqueTag(RunnerOptions.ResolveRoot(), projectPath,
             Path.GetFileNameWithoutExtension(projectPath));

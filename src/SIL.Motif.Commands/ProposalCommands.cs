@@ -1,3 +1,4 @@
+using System.Globalization;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using System;
@@ -92,21 +93,42 @@ public static partial class ProposalCommands
     };
 
     public static CommandOutcome<ProjectSummaryProjection> Open(OpenRequest request) =>
-        BuildProjectSummary(request.FwDataPath);
+        BuildProjectSummary(request.FwDataPath, request.ProductVersion);
 
-    private static CommandOutcome<ProjectSummaryProjection> BuildProjectSummary(string fwDataPath)
+    private static CommandOutcome<ProjectSummaryProjection> BuildProjectSummary(string fwDataPath, string productVersion)
     {
+        StoreOpenState? upgraded = null;
         try
         {
             var fullPath = ResolveProjectPath(fwDataPath);
+            var store = ProjectStoreCommand.OpenAndUpgradeStore(fullPath, productVersion);
+            if (store.Value is { State: StoreOpenState.Upgraded } done) upgraded = done;
+            if (!store.Succeeded) return CommandOutcome<ProjectSummaryProjection>.Refused(store.Refusal!);
             using var reader = BaselineReadCache.Open(fullPath);
             return CommandOutcome<ProjectSummaryProjection>.Success(ProjectSummaryReader.Read(reader.Cache) with
-            { WritingSystems = SIL.Motif.Host.WritingSystems.WritingSystemDisplayReader.Read(reader.Cache) });
+            { WritingSystems = SIL.Motif.Host.WritingSystems.WritingSystemDisplayReader.Read(reader.Cache), Store = store.Value! });
         }
         catch (Exception ex) when (ex is not ProjectWritingSystemsUnavailableException)
         {
-            return CommandOutcome<ProjectSummaryProjection>.Refused(ProjectFileRefusal(ex));
+            return CommandOutcome<ProjectSummaryProjection>.Refused(
+                upgraded is null ? ProjectFileRefusal(ex) : AfterUpgrade(ProjectFileRefusal(ex), upgraded));
         }
+    }
+
+    // The project load failed after the store was upgraded, so the refusal still says what the upgrade did.
+    private static Refusal AfterUpgrade(Refusal refusal, StoreOpenState upgraded)
+    {
+        var facts = new Dictionary<string, string>(refusal.Facts, StringComparer.Ordinal)
+        {
+            [RefusalFactNames.StoreUpgraded] = "true",
+            ["fromSchema"] = upgraded.FromSchema?.ToString(CultureInfo.InvariantCulture) ?? "",
+            ["toSchema"] = upgraded.ToSchema?.ToString(CultureInfo.InvariantCulture) ?? "",
+        };
+        if (upgraded.BackupDirectory is { } backup) facts[RefusalFactNames.StoreBackupDirectory] = backup;
+        if (upgraded.ReportPath is { } report) facts[RefusalFactNames.StoreUpgradeReport] = report;
+        return new Refusal(refusal.Code, refusal.Reason,
+            $"{refusal.Message} The Motif store was already upgraded" +
+            (upgraded.BackupDirectory is null ? "." : $"; backup {upgraded.BackupDirectory}."), facts);
     }
 
     public static CommandOutcome<AnalysisAggregateProjection> Analyses(ManualAnalysesRequest request)

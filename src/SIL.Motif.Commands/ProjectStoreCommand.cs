@@ -162,6 +162,37 @@ public static class ProjectStoreCommand
     private static readonly object CurrentStoreAbsent = new();
 
     /// <summary>
+    /// Brings an existing store to the current schema the way a writing verb's open does (backup, <c>upgrade.json</c>,
+    /// <c>user_version</c>), and says what it found. A project with no store is left without one.
+    /// </summary>
+    internal static CommandOutcome<StoreOpenState> OpenAndUpgradeStore(string fwDataPath, string productVersion)
+    {
+        var located = LocateProject(fwDataPath);
+        if (!located.Succeeded) return CommandOutcome<StoreOpenState>.Refused(located.Refusal!);
+        var current = new StoreOpenState(StoreOpenState.Current, ToSchema: MotifSchema.CurrentSchema);
+        var probe = ReadExistingCore<object>(fwDataPath, CommandOutcome<object>.Success(CurrentStoreAbsent),
+            (_, _) => CommandOutcome<object>.Success(new object()), retainDatabase: false);
+        if (probe.Succeeded)
+            return CommandOutcome<StoreOpenState>.Success(
+                ReferenceEquals(probe.Value, CurrentStoreAbsent) ? new StoreOpenState(StoreOpenState.Absent) : current);
+        var refusal = probe.Refusal!;
+        if (refusal.Code != RefusalCodes.StoreOtherVersion || !refusal.Facts.ContainsKey(RefusalFactNames.StoreUpgradable))
+            return CommandOutcome<StoreOpenState>.Refused(refusal);
+        var upgraded = Run<object>(fwDataPath, productVersion, (_, _) => CommandOutcome<object>.Success(new object()));
+        if (!upgraded.Succeeded) return CommandOutcome<StoreOpenState>.Refused(upgraded.Refusal!);
+        var reportPath = ProjectDatabaseCatalog.DatabasePathFor(located.Value!) + ".upgrade.json";
+        MotifStoreUpgrade.Report? report = null;
+        try
+        {
+            if (File.Exists(reportPath))
+                report = System.Text.Json.JsonSerializer.Deserialize<MotifStoreUpgrade.Report>(File.ReadAllText(reportPath));
+        }
+        catch (Exception exception) when (exception is System.Text.Json.JsonException or IOException) { }
+        return CommandOutcome<StoreOpenState>.Success(new StoreOpenState(StoreOpenState.Upgraded, report?.SourceSchema,
+            MotifSchema.CurrentSchema, report?.BackupDirectory, report is null ? null : reportPath));
+    }
+
+    /// <summary>
     /// The pre-check a writing path inside a Read-class action must pass before it may open with <see cref="Run{T}"/>.
     /// </summary>
     /// <param name="fwDataPath">The path to the FieldWorks project data file.</param>
