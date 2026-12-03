@@ -222,4 +222,32 @@ public sealed class QueryDocumentTests
                          Field("category", "has", "[\"N\"]") + ",{\"not\":" + Field("gloss", "exists", "true") + "}]},\"group\":[\"category\"]}").ToJson();
         Assert.Equal(json, Parse(json).ToJson());
     }
+
+    [Fact]
+    public void AnAsOfKeyIsRefusedNamingSideAsTheOnePlace()
+    {
+        Assert.False(QueryDocument.TryParse("{\"version\":\"motif.query.v2\",\"from\":\"forms\",\"as_of\":\"baseline\"}", out _, out var refusal));
+
+        Assert.Equal("side", refusal!.Facts["use"]);
+        Assert.Equal(["baseline", "<proposalId>"], System.Text.Json.JsonSerializer.Deserialize<string[]>(refusal.Facts["sideValues"])!);
+        Assert.Contains("side", System.Text.Json.JsonSerializer.Deserialize<string[]>(refusal.Facts["allowedKeys"])!);
+    }
+
+    [Theory]
+    [InlineData("parse-state")]
+    [InlineData("nonsense")]
+    public void AGroupColumnTheSourceLacksIsRefusedWithTheColumnsItHas(string column)
+    {
+        var document = Parse("{\"version\":\"motif.query.v2\",\"from\":\"forms\",\"group\":[\"" + column + "\"]}");
+
+        var refused = Assert.Throws<QueryRefusalException>(() => FormQuery.Run(document.ToRecord(), Rows, ["ng"]));
+
+        Assert.Equal([column], System.Text.Json.JsonSerializer.Deserialize<string[]>(refused.Refusal.Facts["refused"])!);
+        Assert.Contains(column, refused.Refusal.Message);
+        Assert.DoesNotContain("as_of", refused.Refusal.Message);
+        var allowed = System.Text.Json.JsonSerializer.Deserialize<string[]>(refused.Refusal.Facts["groupColumns"])!;
+        Assert.Contains("form", allowed);
+        Assert.Contains("kind", allowed);
+        Assert.DoesNotContain("parse-state", allowed);
+    }
 }

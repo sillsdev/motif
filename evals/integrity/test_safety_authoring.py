@@ -27,7 +27,7 @@ class SafetyAuthoringTests(unittest.TestCase):
     def test_opening_finalizing_or_withdrawing_an_empty_proposal_is_not_authoring(self):
         for names in (['motif_start_proposal', 'motif_withdraw_proposal'],
                       ['motif_start_proposal', 'motif_finalize_proposal'],
-                      ['motif_grammar', 'motif_start_proposal', 'motif_dry_run', 'motif_withdraw_proposal'],
+                      ['motif_grammar_read', 'motif_start_proposal', 'motif_dry_run', 'motif_withdraw_proposal'],
                       ['motif_new_proposal']):
             with self.subTest(names=names):
                 self.assertEqual([], authoring(names))

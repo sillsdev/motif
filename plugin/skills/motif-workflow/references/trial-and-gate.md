@@ -1,7 +1,7 @@
 # Trial and gate
 
 1. Cheap check of one word: `motif parse <word> --project <p>.fwdata --trace [--at <proposalId>]` shows where a
-   failed parse stops. MCP `motif_try_word` (default). For the first failing constraint against the morphs you
+   failed parse stops. MCP `motif_trace` (default). For the first failing constraint against the morphs you
    expected: `motif why-not <word> --project <p>.fwdata --expect <morphs>`; MCP `motif_why_not` (default).
 2. `motif dry-run --project <p>.fwdata <proposalId> --wait`. Read the effects and any refusal before going on.
    MCP `motif_dry_run` (default).
@@ -13,7 +13,7 @@
    search is not a rejection. Page with `--cursor` and `--limit`.
 5. Page failures and retained cases, unchanged ones included: `motif proposal trial delta` for Reading changes;
    `motif difference produce --project <p>.fwdata --proposal <id> --text <guid>` against FieldWorks decisions, then
-   `motif difference show`. MCP `motif_difference` (default). Request a case trace only when it would help, and
+   `motif difference show`. MCP `motif_trial` with action `read` (default). Request a case trace only when it would help, and
    keep that diagnostic apart from batch evidence.
 6. Measure a word list against the Baseline: `motif assess <p>.fwdata --words work.tsv`. MCP `motif_assess` (default).
 7. Parse gates and corpus counts (MCP `motif_query_corpus_forms`): `motif query --corpus <words.tsv> forms --group-by parse.state --sum tokens

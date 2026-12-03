@@ -25,7 +25,6 @@ public sealed class ReadToolByteBudgetTests(ITestOutputHelper output)
     private static readonly Dictionary<string, (string Reason, int Bytes)> OverBudget = new(StringComparer.Ordinal)
     {
         ["motif_analyses"] = ("the default call returns more than the budget", 579001),
-        ["motif_difference"] = ("the default call returns more than the budget", 11628),
         ["motif_grammar_progress"] = ("the default call returns more than the budget", 11407),
         ["motif_parsimony_expectations"] = ("the default call returns more than the budget", 469455),
         ["motif_parsimony_measures"] = ("the default call returns more than the budget", 18358),
@@ -45,7 +44,6 @@ public sealed class ReadToolByteBudgetTests(ITestOutputHelper output)
         ["motif_hypothesis_report"] = "needs a change or report kind",
         ["motif_jobs_assessments"] = "the fixture job recorded no Assessments",
         ["motif_jobs_wait"] = "the request needs a typed argument the generic fixture value cannot supply",
-        ["motif_lexicon_find"] = "the request needs a typed argument the generic fixture value cannot supply",
         ["motif_parsimony_latest"] = "the fixtures hold no Parsimony Report",
         ["motif_parsimony_report"] = "needs a stored Parsimony Report id",
         ["motif_parsimony_rule_attempts"] = "needs a rule-attempt plan",

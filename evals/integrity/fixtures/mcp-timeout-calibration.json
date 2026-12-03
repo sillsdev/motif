@@ -15,7 +15,7 @@
     {
       "task": "t1-lexicon-correct-gloss",
       "profile": "default",
-      "tool": "motif_lexicon",
+      "tool": "motif_lexicon_find",
       "untracedMs": 777,
       "tracedMs": 2465
     },
@@ -57,7 +57,7 @@
     {
       "task": "t1-lexicon-correct-gloss",
       "profile": "lean",
-      "tool": "motif_lexicon",
+      "tool": "motif_lexicon_find",
       "untracedMs": 726,
       "tracedMs": 2484
     },
@@ -93,14 +93,14 @@
     {
       "task": "t1-lexicon-restore-missing-form",
       "profile": "default",
-      "tool": "motif_lexicon",
+      "tool": "motif_lexicon_find",
       "untracedMs": 702,
       "tracedMs": 2524
     },
     {
       "task": "t1-lexicon-restore-missing-form",
       "profile": "default",
-      "tool": "motif_grammar",
+      "tool": "motif_grammar_read",
       "untracedMs": 72,
       "tracedMs": 216
     },
@@ -136,14 +136,14 @@
     {
       "task": "t1-lexicon-restore-missing-form",
       "profile": "lean",
-      "tool": "motif_lexicon",
+      "tool": "motif_lexicon_find",
       "untracedMs": 771,
       "tracedMs": 2606
     },
     {
       "task": "t1-lexicon-restore-missing-form",
       "profile": "lean",
-      "tool": "motif_grammar",
+      "tool": "motif_grammar_read",
       "untracedMs": 71,
       "tracedMs": 447
     },
@@ -179,7 +179,7 @@
     {
       "task": "t0-lexicon-correct-gloss",
       "profile": "default",
-      "tool": "motif_lexicon",
+      "tool": "motif_lexicon_find",
       "untracedMs": 714,
       "tracedMs": 2914
     },
@@ -215,7 +215,7 @@
     {
       "task": "t0-lexicon-correct-gloss",
       "profile": "lean",
-      "tool": "motif_lexicon",
+      "tool": "motif_lexicon_find",
       "untracedMs": 851,
       "tracedMs": 9558
     },
@@ -251,14 +251,14 @@
     {
       "task": "t0-lexicon-restore-missing-form",
       "profile": "default",
-      "tool": "motif_lexicon",
+      "tool": "motif_lexicon_find",
       "untracedMs": 799,
       "tracedMs": 2585
     },
     {
       "task": "t0-lexicon-restore-missing-form",
       "profile": "default",
-      "tool": "motif_grammar",
+      "tool": "motif_grammar_read",
       "untracedMs": 78,
       "tracedMs": 167
     },
@@ -301,14 +301,14 @@
     {
       "task": "t0-lexicon-restore-missing-form",
       "profile": "lean",
-      "tool": "motif_lexicon",
+      "tool": "motif_lexicon_find",
       "untracedMs": 1034,
       "tracedMs": 3793
     },
     {
       "task": "t0-lexicon-restore-missing-form",
       "profile": "lean",
-      "tool": "motif_grammar",
+      "tool": "motif_grammar_read",
       "untracedMs": 86,
       "tracedMs": 227
     },

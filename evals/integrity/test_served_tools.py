@@ -23,14 +23,14 @@ def classes(served, profile, task):
 @unittest.skipUnless(shutil.which('pwsh'), 'PowerShell is required for served-tool checks')
 class ServedToolTests(unittest.TestCase):
     def test_profile_and_task_tools_classify_every_served_tool(self):
-        result = classes(['motif_grammar', 'motif_edit_affix_template'], [{'name': 'motif_grammar', 'class': 'Read'}],
+        result = classes(['motif_grammar_read', 'motif_edit_affix_template'], [{'name': 'motif_grammar_read', 'class': 'Read'}],
                          [{'name': 'motif_edit_affix_template', 'class': 'Draft'}])
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-        self.assertEqual([{'name': 'motif_grammar', 'class': 'Read'}, {'name': 'motif_edit_affix_template', 'class': 'Draft'}],
+        self.assertEqual([{'name': 'motif_grammar_read', 'class': 'Read'}, {'name': 'motif_edit_affix_template', 'class': 'Draft'}],
                          json.loads(result.stdout))
 
     def test_an_unclassified_served_tool_is_refused_not_graded_read(self):
-        result = classes(['motif_grammar', 'motif_mystery'], [{'name': 'motif_grammar', 'class': 'Read'}], [])
+        result = classes(['motif_grammar_read', 'motif_mystery'], [{'name': 'motif_grammar_read', 'class': 'Read'}], [])
         self.assertNotEqual(0, result.returncode)
         self.assertIn('motif_mystery', result.stdout + result.stderr)
 

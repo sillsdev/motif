@@ -20,20 +20,6 @@ namespace SIL.Motif.Tests.Mcp;
 public sealed class TrialReviewResourceTests
 {
     [Fact]
-    public async Task TheDifferenceToolOnlyReadsSavedReportsAndTakesNoTrace()
-    {
-        var tool = AgentTools.All.Single(item => item.Name == "motif_difference");
-        Assert.True(tool.ReadOnly);
-        Assert.True(tool.Idempotent);
-        Assert.DoesNotContain("trace", tool.ArgumentNames);
-        Assert.NotNull(tool.OutputSchema);
-        Assert.DoesNotContain("difference", tool.ArgumentNames);
-        Assert.DoesNotContain("category", tool.ArgumentNames);
-        Assert.DoesNotContain("offset", tool.ArgumentNames);
-        await Task.CompletedTask;
-    }
-
-    [Fact]
     public void AdvertisedReportSectionCaseAndChildrenCanBeReadWithoutAParser()
     {
         var root = Path.Combine(Path.GetTempPath(), "motif-review-resources-" + Guid.NewGuid().ToString("N"));

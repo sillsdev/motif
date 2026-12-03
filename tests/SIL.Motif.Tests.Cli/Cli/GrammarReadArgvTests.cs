@@ -279,6 +279,30 @@ public sealed class GrammarReadArgvTests(PristineProjectFixture pristine) : IDis
     }
 
     [Fact]
+    public void NoKindReturnsTheCountOfEveryKind()
+    {
+        Directory.CreateDirectory(_root);
+        var cache = NewLangProjFixture.CreateCache(_root);
+        string projectPath;
+        try
+        {
+            new FwDataProjectLoader().Save(cache);
+            projectPath = cache.ProjectId.Path;
+        }
+        finally
+        {
+            if (!cache.IsDisposed) cache.Dispose();
+        }
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), _root).Succeeded);
+
+        using var response = Read(projectPath, null);
+
+        var counts = response.RootElement.GetProperty("counts");
+        Assert.Equal(Enum.GetNames<SIL.Motif.Contract.Requests.GrammarReadKind>().Order(), counts.EnumerateObject().Select(pair => pair.Name).Order());
+        Assert.Equal(0, counts.GetProperty("phoneme").GetInt32());
+    }
+
+    [Fact]
     public void EmptyProjectReturnsAnEmptyPageForAllSixKinds()
     {
         Directory.CreateDirectory(_root);
@@ -322,10 +346,11 @@ public sealed class GrammarReadArgvTests(PristineProjectFixture pristine) : IDis
         "phonological_rule",
     ];
 
-    private JsonDocument Read(string projectPath, string kind, string? id = null, string? query = null,
+    private JsonDocument Read(string projectPath, string? kind, string? id = null, string? query = null,
         int? offset = null, int? limit = null)
     {
-        var arguments = new List<string> { "grammar", "read", "--project", projectPath, "--kind", kind };
+        var arguments = new List<string> { "grammar", "read", "--project", projectPath };
+        if (kind is not null) arguments.AddRange(["--kind", kind]);
         if (id is not null) arguments.AddRange(["--id", id]);
         if (query is not null) arguments.AddRange(["--query", query]);
         if (offset is not null) arguments.AddRange(["--cursor", SIL.Motif.Contract.Responses.ResultPaging.Cursor(offset.Value)]);

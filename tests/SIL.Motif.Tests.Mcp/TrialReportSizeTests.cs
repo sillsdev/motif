@@ -91,21 +91,21 @@ public sealed class TrialReportSizeTests(ITestOutputHelper output)
             Assert.True(summary.GetProperty("report").GetProperty("summary").GetProperty("flags").GetArrayLength() > 0);
             Assert.True(Same(summary, await Cli("--limit", "5")));
 
-            var (difference, differenceBytes) = await Mcp("motif_difference", ("limit", 1));
+            var (difference, differenceBytes) = await Mcp("motif_trial", ("action", "read"), ("limit", 1));
             Assert.True(differenceBytes < SummaryBytes, differenceBytes + " bytes");
             Assert.True(Same(difference, await Cli("--limit", "1")));
 
-            var (word, wordBytes) = await Mcp("motif_difference", ("detail", "full"), ("word", "extra7"));
+            var (word, wordBytes) = await Mcp("motif_trial", ("action", "read"), ("detail", "full"), ("word", "extra7"));
             Assert.True(wordBytes < RowReadBytes, wordBytes + " bytes");
             Assert.Equal("extra7", word.GetProperty("report").GetProperty("word").GetProperty("row").GetProperty("word").GetString());
             Assert.True(Same(word, await Cli("--detail", "full", "--word", "extra7")));
 
-            var (flagged, flaggedBytes) = await Mcp("motif_difference", ("detail", "full"), ("flag", "new-word-failures"), ("limit", 1));
+            var (flagged, flaggedBytes) = await Mcp("motif_trial", ("action", "read"), ("detail", "full"), ("flag", "new-word-failures"), ("limit", 1));
             Assert.True(flaggedBytes < RowReadBytes, flaggedBytes + " bytes");
             Assert.Single(flagged.GetProperty("report").GetProperty("page").GetProperty("items").EnumerateArray());
             Assert.True(Same(flagged, await Cli("--detail", "full", "--flag", "new-word-failures", "--limit", "1")));
 
-            var (failures, failuresBytes) = await Mcp("motif_difference", ("detail", "failures"), ("limit", 3));
+            var (failures, failuresBytes) = await Mcp("motif_trial", ("action", "read"), ("detail", "failures"), ("limit", 3));
             Assert.True(failuresBytes < 4 * RowReadBytes, failuresBytes + " bytes");
             Assert.NotEmpty(failures.GetProperty("report").GetProperty("pins").GetProperty("parsimonyPairs").EnumerateArray());
 

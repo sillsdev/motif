@@ -33,7 +33,7 @@ to Proposal and exact intent digest. Neither reading nor staleness triggers a re
 
 ### D2. The report belongs to the measured Trial
 
-CLI `proposal trial`, MCP `motif_trial` and `motif_difference` drill-downs present frozen Trial, Baseline,
+CLI `proposal trial` and MCP `motif_trial` (run, read and refresh) drill-downs present frozen Trial, Baseline,
 Assessment, warning and Parsimony inputs. Bind intent digest, prerequisites, scope and evidence identities;
 a Draft needs no revision. Reads never parse or refresh. An explicit one-word trace can request new
 diagnostic work against the recorded candidate, labelled separately from the saved measurement.

@@ -53,8 +53,7 @@ public static class MotifMcpServer
             new SIL.Motif.Commands.Catalog.CommandSurfacePolicy(false), profile), AgentTools.All);
         var exposed = policy.Tools;
         var includeParsimonyResources = policy.Exposes("parsimony measures");
-        var includeReviewDrillDown = exposed.Any(tool => tool.Tool.Name == "motif_difference");
-        var includeReviewResources = includeReviewDrillDown || exposed.Any(tool => tool.Tool.Name == "motif_trial");
+        var includeReviewResources = exposed.Any(tool => tool.Tool.Name == "motif_trial");
         var prompts = new[]
         {
             new Prompt
@@ -108,11 +107,11 @@ public static class MotifMcpServer
                 ListResourcesHandler = (_, _) => ValueTask.FromResult(
                     ParsimonyTools.ListResources(includeParsimonyResources)),
                 ListResourceTemplatesHandler = (_, _) => ValueTask.FromResult(includeReviewResources
-                    ? ReviewReportResources.Templates(includeReviewDrillDown) : new ListResourceTemplatesResult { ResourceTemplates = [] }),
+                    ? ReviewReportResources.Templates() : new ListResourceTemplatesResult { ResourceTemplates = [] }),
                 ReadResourceHandler = (request, _) => ValueTask.FromResult(ReadResourceNotingUpgrades(context, () =>
                     request.Params?.Uri is { } uri && uri.StartsWith(ReviewReportResources.Prefix, StringComparison.Ordinal)
                         ? includeReviewResources ? ReviewReportResources.Read(uri, context.ProductVersion, SIL.Motif.Worker.RunnerOptions.ResolveRoot(),
-                            includeReviewDrillDown, context.JobParserPath)
+                            parserPath: context.JobParserPath)
                             : throw new McpProtocolException("Report resources are unavailable.", McpErrorCode.InvalidParams)
                         : includeParsimonyResources && request.Params?.Uri == ParsimonyTools.MeasuresResourceUri
                             ? ParsimonyTools.ReadMeasuresResource(string.Empty, MotifProductVersion.CurrentText)
@@ -253,7 +252,7 @@ public static class MotifMcpServer
 
     private static CallToolResult Success(ExposedTool tool, ToolOutcome outcome, JsonObject args)
     {
-        var detailed = (args["detail"]?.GetValue<string>() ?? tool.DefaultDetail) == "detailed";
+        var detailed = (args["detail"] is JsonValue detailValue && detailValue.TryGetValue<string>(out var chosen) ? chosen : tool.DefaultDetail) == "detailed";
         var limit = args["limit"]?.GetValue<int>() ?? 25;
         var isDryRun = tool.Tool.Name == "motif_dry_run";
         var value = tool.Tool.HasDetail && !detailed && !isDryRun
@@ -263,7 +262,7 @@ public static class MotifMcpServer
         OutputText.NfcTree(envelope);
         var text = envelope.ToJsonString(Json);
         var content = new List<ContentBlock> { new TextContentBlock { Text = outcome.Next is null ? text : text + "\nNext: " + outcome.Next } };
-        if (tool.Tool.Name is "motif_trial" or "motif_difference")
+        if (tool.Tool.Name == "motif_trial")
             AddReportLinks(value, content, new HashSet<string>(StringComparer.Ordinal));
         return new CallToolResult
         {
@@ -291,13 +290,13 @@ public static class MotifMcpServer
 
     private static void ValidateDetailAndLimit(ExposedTool tool, JsonObject args)
     {
-        if (tool.Tool.ArgumentNames.Contains("detail"))
+        if (tool.Tool.ArgumentNames.Contains("detail") && tool.Tool.InputSchema["properties"]?["detail"]?["enum"] is JsonArray)
         {
             if (!args.TryGetPropertyValue("detail", out var detailNode))
             {
                 var latestTrial = tool.Tool.Name == "motif_trial" && args["latest"] is JsonValue latest &&
                     latest.TryGetValue<bool>(out var enabled) && enabled;
-                if (!latestTrial && (tool.Tool.Name is not ("motif_trial" or "motif_difference" or "motif_progress") ||
+                if (!latestTrial && (tool.Tool.Name is not ("motif_trial" or "motif_progress") ||
                     tool.DefaultDetail != "summary"))
                     args["detail"] = tool.DefaultDetail;
             }

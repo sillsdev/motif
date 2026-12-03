@@ -245,6 +245,16 @@ try
         return ProposalCommandRenderer.Render(outcome, asJson, successAsJson, includeEffects);
     }
 
+    static bool TryGrammarReadKind(string? text, out GrammarReadKind? kind)
+    {
+        kind = null;
+        if (text is null) return true;
+        if (!Enum.TryParse<GrammarReadKind>(text == "phonological_rules" ? "phonological_rule" : text, ignoreCase: false, out var parsed) ||
+            !Enum.IsDefined(parsed)) return false;
+        kind = parsed;
+        return true;
+    }
+
     int PagingUsage(string message)
     {
         var refused = RenderCommand(CommandOutcome<object>.Refused(PagingWindow.Invalid(message)));
@@ -3243,10 +3253,7 @@ try
                 if (flags.Keys.Any(name => name is not ("project" or "kind" or "id" or "query" or "cursor" or "limit" or "json" or "exact" or
                     "morph-type" or "at" or "stems" or "recursive")) ||
                     !flags.TryGetValue("project", out var grammarReadProject) ||
-                    !flags.TryGetValue("kind", out var grammarReadKindText) ||
-                    !Enum.TryParse<GrammarReadKind>(grammarReadKindText == "phonological_rules" ? "phonological_rule" : grammarReadKindText,
-                        ignoreCase: false, out var grammarReadKind) ||
-                    !Enum.IsDefined(grammarReadKind))
+                    !TryGrammarReadKind(flags.GetValueOrDefault("kind"), out var grammarReadKind))
                     return Usage(UsageLineFor("grammar read"), asJson);
                 if (!PagingFlags.TryLimit(flags, 25, out var grammarReadLimit)) return PagingUsage(PagingFlags.LimitMessage);
                 var grammarRead = GrammarReadQuery.Query(new GrammarReadRequest(

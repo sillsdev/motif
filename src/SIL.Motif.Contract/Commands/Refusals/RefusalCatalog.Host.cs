@@ -14,7 +14,6 @@ public static partial class RefusalCatalog
             NextStep.Repeat()),
         Spec(HostRefusalCodes.CliUnexpected, FailureReason.StoreInconsistent),
         Spec(HostRefusalCodes.CliPickPath, FailureReason.InvalidArgument),
-        Spec(HostRefusalCodes.GrammarUnknownKind, FailureReason.InvalidArgument),
         Spec(HostRefusalCodes.GuideUnknownTopic, FailureReason.InvalidArgument),
         Spec(HostRefusalCodes.ProjectUnknown, FailureReason.InvalidArgument),
         Spec(HostRefusalCodes.ToolCancelled, FailureReason.Cancelled),

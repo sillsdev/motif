@@ -11,11 +11,11 @@
       "class": "Evaluate"
     },
     {
-      "name": "motif_grammar",
+      "name": "motif_grammar_read",
       "class": "Read"
     },
     {
-      "name": "motif_lexicon",
+      "name": "motif_lexicon_find",
       "class": "Read"
     },
     {
@@ -131,7 +131,7 @@
       "class": "Evaluate"
     },
     {
-      "name": "motif_try_word",
+      "name": "motif_trace",
       "class": "Evaluate"
     },
     {

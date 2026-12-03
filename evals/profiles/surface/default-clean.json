@@ -12,11 +12,11 @@
       "description": "Capture a Baseline. Reads the saved .fwdata project to create or reuse a file-backed Baseline. Use it when the latest FieldWorks save should be the point of comparison for later work."
     },
     {
-      "tool": "motif_grammar",
+      "tool": "motif_grammar_read",
       "description": "Read grammar. Reads the Baseline grammar by kind and exact object identity. Choose a kind to page through its objects, or omit it for counts."
     },
     {
-      "tool": "motif_lexicon",
+      "tool": "motif_lexicon_find",
       "description": "Read lexicon. Searches Baseline entries and counts them by morph type and category. Filter by morphType, affix, category, headword or hasGloss. Concise results are one line per entry with its sense ids; detailed results include senses, allomorphs and their environments."
     },
     {
@@ -52,7 +52,7 @@
       "description": "Trial a Proposal. Measures a Draft or finalized Proposal on a throwaway copy, producing a Dry Run and Assessments. Read negatives now parsing, positives lost, unfinished cases, other changes and counts before revising. Read Trial progress. Waits for a Trial job and reads its state. Read the stored Difference after the Trial completes."
     },
     {
-      "tool": "motif_try_word",
+      "tool": "motif_trace",
       "description": "Trace a word. Runs PanGloss for one word against the project's current Baseline and returns its diagnostic. Use it to inspect recorded analyses and trace events."
     },
     {
@@ -78,10 +78,6 @@
     {
       "tool": "motif_assess",
       "description": "Measure a Selection. Runs PanGloss over chosen Texts or word forms and stores the resulting Assessments. After FieldWorks saves project changes, capture a new Baseline before measuring them."
-    },
-    {
-      "tool": "motif_difference",
-      "description": "Read Trial Difference. Pages through a stored Trial Difference by category. Unfinished parser cases are separate from words that no longer parse."
     }
   ]
 }

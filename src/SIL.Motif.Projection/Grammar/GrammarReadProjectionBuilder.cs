@@ -39,7 +39,13 @@ public static class GrammarReadProjectionBuilder
         ArgumentNullException.ThrowIfNull(cache);
         ArgumentNullException.ThrowIfNull(request);
 
-        var filtered = Objects(cache, request.Kind, withMsas: request.Id is not null)
+        if (request.Kind is not { } kind)
+            return new GrammarReadResponse(null, 0, request.Limit, [])
+            {
+                Counts = Enum.GetValues<GrammarReadKind>().ToDictionary(item => item.ToString(),
+                    item => Objects(cache, item, withMsas: false).Count(), StringComparer.Ordinal),
+            };
+        var filtered = Objects(cache, kind, withMsas: request.Id is not null)
             .Where(item => Matches(item, request.Query))
             .Where(item => MatchesExact(item, request.Exact))
             .Where(item => MatchesMorphType(item, request.MorphType))
@@ -115,6 +121,13 @@ public static class GrammarReadProjectionBuilder
         GrammarReadKind.inflection_class => Categories(cache.LangProject.PartsOfSpeechOA.PossibilitiesOS)
             .SelectMany(category => category.InflectionClassesOC.SelectMany(ClassTree))
             .Select(inflectionClass => ReadClassShell(cache, inflectionClass)),
+        GrammarReadKind.phonological_feature => cache.LangProject.PhFeatureSystemOA.FeaturesOC
+            .Select(feature => ReadPhonologicalFeature(cache, feature)),
+        GrammarReadKind.stratum => cache.LangProject.MorphologicalDataOA.StrataOS
+            .Select(stratum => new GrammarStratumRead(Id(stratum), Text(cache, stratum.Name), Text(cache, stratum.Abbreviation))),
+        GrammarReadKind.morph_type => cache.LangProject.LexDbOA.MorphTypesOA.PossibilitiesOS.OfType<IMoMorphType>()
+            .Select(type => new GrammarMorphTypeRead(Id(type), Text(cache, type.Name), Text(cache, type.Abbreviation),
+                EmptyToNull(type.Prefix), EmptyToNull(type.Postfix))),
         _ => [],
     };
 
@@ -135,7 +148,8 @@ public static class GrammarReadProjectionBuilder
     private static GrammarNaturalClassRead ReadNaturalClass(LcmCache cache, IPhNaturalClass naturalClass)
     {
         var members = naturalClass is IPhNCSegments segments
-            ? segments.SegmentsRC.Select(member => new GrammarNamedObjectRead(Id(member), Text(cache, member.Name))).ToArray()
+            ? segments.SegmentsRC.Select(member => new GrammarNaturalClassMemberRead(Id(member), Text(cache, member.Name),
+                member.CodesOS.Select(code => Text(cache, code.Representation)).FirstOrDefault(text => !string.IsNullOrEmpty(text)))).ToArray()
             : [];
         var features = naturalClass is IPhNCFeatures featureClass && featureClass.FeaturesOA is { } structure
             ? structure.FeatureSpecsOC.Where(spec => spec.FeatureRA is not null)
@@ -144,8 +158,10 @@ public static class GrammarReadProjectionBuilder
                     spec is IFsClosedValue closed && closed.ValueRA is { } value ? Named(cache, value) : null))
                 .ToArray()
             : [];
-        return new GrammarNaturalClassRead(Id(naturalClass), Text(cache, naturalClass.Name),
-            Text(cache, naturalClass.Abbreviation), naturalClass.ClassName, members, features);
+        var abbreviation = Text(cache, naturalClass.Abbreviation);
+        return new GrammarNaturalClassRead(Id(naturalClass), Text(cache, naturalClass.Name), abbreviation, naturalClass.ClassName,
+            members, features, naturalClass is IPhNCSegments ? members.Length : null,
+            string.IsNullOrEmpty(abbreviation) ? null : GrammarPatternToken.Of(abbreviation));
     }
 
     private static GrammarEnvironmentRead ReadEnvironment(LcmCache cache, IPhEnvironment environment) => new(
@@ -156,6 +172,12 @@ public static class GrammarReadProjectionBuilder
         category.Owner is ICmPossibility parent ? Named(cache, parent) : null);
 
     private static GrammarInflectionFeatureRead ReadFeature(LcmCache cache, IFsFeatDefn feature) => new(
+        Id(feature), Text(cache, feature.Name), Text(cache, feature.Abbreviation), feature.ClassName,
+        feature is IFsClosedFeature closed
+            ? closed.ValuesOC.Select(value => Named(cache, value)).ToArray()
+            : []);
+
+    private static GrammarPhonologicalFeatureRead ReadPhonologicalFeature(LcmCache cache, IFsFeatDefn feature) => new(
         Id(feature), Text(cache, feature.Name), Text(cache, feature.Abbreviation), feature.ClassName,
         feature is IFsClosedFeature closed
             ? closed.ValuesOC.Select(value => Named(cache, value)).ToArray()
@@ -414,6 +436,10 @@ public static class GrammarReadProjectionBuilder
         GrammarInflectionFeatureRead feature => [feature.Name, feature.Abbreviation,
             .. feature.Values.Select(value => value.Name)],
         GrammarPhonologicalRuleRead rule => [rule.Name],
+        GrammarPhonologicalFeatureRead feature => [feature.Name, feature.Abbreviation,
+            .. feature.Values.Select(value => value.Name)],
+        GrammarStratumRead stratum => [stratum.Name, stratum.Abbreviation],
+        GrammarMorphTypeRead type => [type.Name, type.Abbreviation],
         GrammarAffixTemplateRead template => [template.Name],
         GrammarInflectionClassRead inflectionClass => [inflectionClass.Name, inflectionClass.Abbreviation],
         GrammarLexicalEntryRead entry => [entry.Headword, entry.MorphType,
@@ -431,6 +457,9 @@ public static class GrammarReadProjectionBuilder
         GrammarInflectionFeatureRead feature => feature.Name ?? feature.Abbreviation ?? string.Empty,
         GrammarLexicalEntryRead entry => entry.Headword ?? string.Empty,
         GrammarPhonologicalRuleRead rule => rule.Name ?? string.Empty,
+        GrammarPhonologicalFeatureRead feature => feature.Name ?? feature.Abbreviation ?? string.Empty,
+        GrammarStratumRead stratum => stratum.Name ?? stratum.Abbreviation ?? string.Empty,
+        GrammarMorphTypeRead type => type.Name ?? type.Abbreviation ?? string.Empty,
         GrammarAffixTemplateRead template => template.Name ?? string.Empty,
         GrammarInflectionClassRead inflectionClass => inflectionClass.Name ?? inflectionClass.Abbreviation ?? string.Empty,
         _ => string.Empty,

@@ -1,7 +1,8 @@
 using System.Text.Json.Nodes;
 using SIL.LCModel;
 using SIL.LCModel.Infrastructure;
-using SIL.Motif.Mcp;
+using SIL.Motif.Contract.Requests;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -43,22 +44,22 @@ public sealed class GrammarLookupTests(PristineProjectFixture pristine) : IDispo
     {
         AddCategories("Noun", "Nounish", "Verb");
 
-        Assert.Equal(["Noun", "Nounish"], Names(GrammarReader.Read(_cache, "categories", "noun", false))
+        Assert.Equal(["Noun", "Nounish"], Names(GrammarReadSupport.Read(_cache, GrammarReadKind.part_of_speech, query: "noun"))
             .Where(name => name.StartsWith("Noun", StringComparison.Ordinal)));
-        Assert.Equal(["Noun"], Names(GrammarReader.Read(_cache, "categories", null, false, exact: "noun")));
-        Assert.Equal(["Verb"], Names(GrammarReader.Read(_cache, "categories", null, false, exact: "v")));
+        Assert.Equal(["Noun"], Names(GrammarReadSupport.Read(_cache, GrammarReadKind.part_of_speech, exact: "noun")));
+        Assert.Equal(["Verb"], Names(GrammarReadSupport.Read(_cache, GrammarReadKind.part_of_speech, exact: "v")));
     }
 
     [Fact]
     public void AnIdFetchesTheOneObjectAndAnUnknownIdFindsNone()
     {
         var ids = AddCategories("Noun", "Verb");
-        var id = GrammarReader.Id(_cache.ServiceLocator.GetInstance<IPartOfSpeechRepository>().GetObject(ids[1]));
+        var id = GrammarReadSupport.Id(_cache.ServiceLocator.GetInstance<IPartOfSpeechRepository>().GetObject(ids[1]));
 
-        var one = GrammarReader.Read(_cache, "categories", null, false, id: id);
+        var one = GrammarReadSupport.Read(_cache, GrammarReadKind.part_of_speech, id: id);
         Assert.Equal(1, one["total"]!.GetValue<int>());
         Assert.Equal(["Verb"], Names(one));
-        Assert.Equal(0, GrammarReader.Read(_cache, "categories", null, false, id: "AaHnUob1K5UlJwJZtEhh_w")["total"]!.GetValue<int>());
+        Assert.Equal(0, GrammarReadSupport.Read(_cache, GrammarReadKind.part_of_speech, id: "AaHnUob1K5UlJwJZtEhh_w")["total"]!.GetValue<int>());
     }
 
     [Fact]
@@ -66,11 +67,11 @@ public sealed class GrammarLookupTests(PristineProjectFixture pristine) : IDispo
     {
         AddCategories("A1", "B1", "C1");
 
-        var first = GrammarReader.Page(GrammarReader.Read(_cache, "categories", null, false), 0, 2);
+        var first = GrammarReadSupport.Read(_cache, GrammarReadKind.part_of_speech, limit: 2);
         Assert.Equal(2, first["returned"]!.GetValue<int>());
-        Assert.Equal(SIL.Motif.Contract.Responses.ResultPaging.Cursor(2), first["nextCursor"]!.GetValue<string>());
+        Assert.Equal(ResultPaging.Cursor(2), first["nextCursor"]!.GetValue<string>());
         Assert.True(first["total"]!.GetValue<int>() >= 3);
-        var last = GrammarReader.Page(GrammarReader.Read(_cache, "categories", null, false), first["total"]!.GetValue<int>() - 1, 2);
+        var last = GrammarReadSupport.Read(_cache, GrammarReadKind.part_of_speech, offset: first["total"]!.GetValue<int>() - 1, limit: 2);
         Assert.Equal(1, last["returned"]!.GetValue<int>());
         Assert.False(last.ContainsKey("nextCursor"));
     }
@@ -79,16 +80,16 @@ public sealed class GrammarLookupTests(PristineProjectFixture pristine) : IDispo
     public void PagesConcatenatedAreTheUnpagedListInOrderWithNoGapOrRepeat()
     {
         AddCategories("Noun", "Verb", "Adjective", "Adverb", "Particle");
-        var expected = Names(GrammarReader.Read(_cache, "categories", null, false), keepOrder: true);
+        var expected = Names(GrammarReadSupport.Read(_cache, GrammarReadKind.part_of_speech, limit: 100), keepOrder: true);
 
         var paged = new List<string>();
         var offset = 0;
         while (true)
         {
-            var page = GrammarReader.Page(GrammarReader.Read(_cache, "categories", null, false), offset, 2);
+            var page = GrammarReadSupport.Read(_cache, GrammarReadKind.part_of_speech, offset: offset, limit: 2);
             paged.AddRange(Names(page, keepOrder: true));
             if (page["nextCursor"] is not { } next) break;
-            Assert.True(SIL.Motif.Contract.Responses.ResultPaging.TryOffset(next.GetValue<string>(), out offset));
+            Assert.True(ResultPaging.TryOffset(next.GetValue<string>(), out offset));
         }
 
         Assert.Equal(expected, paged);
@@ -107,7 +108,7 @@ public sealed class GrammarLookupTests(PristineProjectFixture pristine) : IDispo
             }
         });
 
-        var items = GrammarReader.Read(_cache, "phonological_rules", null, false)["items"]!.AsArray();
+        var items = GrammarReadSupport.Read(_cache, GrammarReadKind.phonological_rule)["items"]!.AsArray();
         Assert.Equal(["Zeta", "Alpha"], items.Select(item => item!["name"]!.GetValue<string>()).ToArray());
         Assert.Equal([1, 2], items.Select(item => item!["position"]!.GetValue<int>()).ToArray());
     }

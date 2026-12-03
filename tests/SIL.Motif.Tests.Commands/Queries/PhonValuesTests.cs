@@ -12,14 +12,14 @@ public sealed class PhonValuesTests
     [InlineData("Exact featured V", "[Exact featured V]")]
     [InlineData("A(B)", "[A(B)]")]
     public void ATokenIsBracketedOnlyWhenThePatternParserWouldSplitIt(string text, string token) =>
-        Assert.Equal(token, PhonValues.PatternToken(text));
+        Assert.Equal(token, SIL.Motif.Projection.Grammar.GrammarPatternToken.Of(text));
 
     [Fact]
     public void TheRecordedInventoryListsEveryClassWithItsKindAndTheOneNoSpellingReaches()
     {
         var inventory = ResidentPhonMatcher.ReadInventory(SIL.Motif.Tests.TestFixtures.RecordedMatch.Inventory);
         Assert.Equal(13, inventory.Classes.Count);
-        Assert.Equal("[Nasal Stop]", PhonValues.PatternToken(inventory.Classes.Single(c => c.Id == "ncNas").Token!));
+        Assert.Equal("[Nasal Stop]", SIL.Motif.Projection.Grammar.GrammarPatternToken.Of(inventory.Classes.Single(c => c.Id == "ncNas").Token!));
         Assert.Null(inventory.Classes.Single(c => c.Id == "no]way").Token);
     }
 }

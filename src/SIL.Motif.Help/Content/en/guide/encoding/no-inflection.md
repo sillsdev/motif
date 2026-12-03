@@ -11,7 +11,7 @@ A linguist may find that words keep the same form across grammatical contexts th
 
 ## Motif support
 
-`motif_lexicon`, `motif_grammar` and `motif_word` can show the forms and analyses already recorded. `motif_add_lexeme_form` can edit an existing form, and `motif_add_feature_structure` can add an empty structure to an existing stem analysis; neither is needed to record the absence of an affix. No grammar composer is required to leave an unsupported affix out.
+`motif_lexicon_find`, `motif_grammar_read` and `motif_word` can show the forms and analyses already recorded. `motif_add_lexeme_form` can edit an existing form, and `motif_add_feature_structure` can add an empty structure to an existing stem analysis; neither is needed to record the absence of an affix. No grammar composer is required to leave an unsupported affix out.
 
 ## Check with a Trial
 

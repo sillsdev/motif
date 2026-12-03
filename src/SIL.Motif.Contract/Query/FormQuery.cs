@@ -25,7 +25,7 @@ public static partial class FormQuery
     internal static bool IsFormSet(string column) => Sets.Contains(column);
 
     private static readonly QuerySpec FormSpec = new(
-        c => Columns.Contains(c) || QuerySources.IsTextColumn(c), Sets.Contains, c => QuerySources.IsNumeric(QuerySources.Forms, c));
+        c => Columns.Contains(c) || QuerySources.IsTextColumn(c), Sets.Contains, c => QuerySources.IsNumeric(QuerySources.Forms, c), QuerySources.Forms);
 
     /// <summary>Evaluates a forms query over the rows: matching rows or grouped counts.</summary>
     /// <param name="query">The record to evaluate.</param>
@@ -71,7 +71,7 @@ public static partial class FormQuery
         var segmentIndex = Index(query.RawLetters ? [] : graphemes);
         var stored = QuerySources.StoredColumns(source);
         var spec = new QuerySpec(c => QuerySources.IsColumn(source, c), c => QuerySources.IsStoredSet(source, c),
-            c => QuerySources.IsNumeric(source, c));
+            c => QuerySources.IsNumeric(source, c), source);
         if (QueryAnalysis.Wants(query)) return AnalyseStems(query, rows, graphemes, segmentIndex, fold, stored, spec);
         var outcome = QueryEngine.Execute(query, rows.Select(row => (IQueryRowView)new StoredValues(source, stored, row, segmentIndex, fold)), spec);
         QueryItem Item(IQueryRowView view) => ((StoredValues)view).Project();

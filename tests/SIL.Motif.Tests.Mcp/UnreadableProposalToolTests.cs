@@ -31,7 +31,7 @@ public sealed class UnreadableProposalToolTests
     {
         using var project = UnreadableProposalProject.Create();
 
-        var result = await CallAsync(project, "motif_try_word", ("word", "cat"), ("proposal", project.ProposalId));
+        var result = await CallAsync(project, "motif_trace", ("word", "cat"), ("proposal", project.ProposalId));
 
         AssertRefused(result);
     }

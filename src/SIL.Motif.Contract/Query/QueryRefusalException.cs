@@ -15,6 +15,25 @@ public sealed class QueryRefusalException(Refusal refusal) : ArgumentException(r
         $"The {op} op does not fit {field}, which is a {columnType} column.",
         new Dictionary<string, string>(StringComparer.Ordinal) { ["field"] = field, ["op"] = op, ["columnType"] = columnType }));
 
+    internal static QueryRefusalException AsOfInDocument(string name, IReadOnlyList<string> keys) => new(new Refusal(
+        RefusalCodes.QueryDocumentInvalid, FailureReason.InvalidArgument,
+        $"{name} is not a key of a query document; the revision to read is its side key: \"side\":\"baseline\" or \"side\":\"<proposalId>\".",
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["path"] = name, ["use"] = "side", ["sideValues"] = RefusalText.JsonArray(["baseline", "<proposalId>"]),
+            ["allowedKeys"] = RefusalText.JsonArray(keys),
+        }));
+
+    internal static QueryRefusalException UnknownGroupColumns(IReadOnlyList<string> unknown, string source) => new(new Refusal(
+        RefusalCodes.QueryInvalid, FailureReason.InvalidArgument,
+        $"{string.Join(", ", unknown)} {(unknown.Count == 1 ? "is not a column" : "are not columns")} of the {source} source, so a group cannot use {(unknown.Count == 1 ? "it" : "them")}. " +
+        $"Group on one of: {string.Join(", ", QuerySources.Columns(source).Select(column => column.Name))}.",
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["source"] = source, ["refused"] = RefusalText.JsonArray(unknown),
+            ["groupColumns"] = RefusalText.JsonArray(QuerySources.Columns(source).Select(column => column.Name)),
+        }));
+
     internal static QueryRefusalException NotYetAvailable(string kind) => new(new Refusal(
         RefusalCodes.QueryNotYetAvailable, FailureReason.Refused,
         $"The {kind} predicate is not yet available; this release runs and, or, not and field predicates.",

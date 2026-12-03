@@ -6,12 +6,12 @@ using SIL.Motif.Contract.Requests;
 namespace SIL.Motif.Contract.Responses;
 
 /// <summary>A page of project objects read from a saved Baseline.</summary>
-/// <param name="Kind">The kind of objects in the page.</param>
+/// <param name="Kind">The kind of objects in the page; null for the counts of every kind.</param>
 /// <param name="Total">The number of objects matching the filters.</param>
 /// <param name="Limit">The maximum number of objects requested for this page.</param>
 /// <param name="Items">The typed objects in this page.</param>
 public sealed record GrammarReadResponse(
-    GrammarReadKind Kind,
+    GrammarReadKind? Kind,
     int Total,
     int Limit,
     IReadOnlyList<GrammarReadItem> Items)
@@ -39,6 +39,9 @@ public sealed record GrammarReadResponse(
     /// </summary>
     public string? ExactNote { get; init; }
 
+    /// <summary>For a read with no kind: the number of objects of each kind, keyed by kind name.</summary>
+    public IReadOnlyDictionary<string, int>? Counts { get; init; }
+
     /// <summary>The number of objects returned on this page.</summary>
     public int Returned => Items.Count;
 
@@ -57,6 +60,9 @@ public sealed record GrammarReadResponse(
 [JsonDerivedType(typeof(GrammarPhonologicalRuleRead), "phonological_rule")]
 [JsonDerivedType(typeof(GrammarAffixTemplateRead), "affix_template")]
 [JsonDerivedType(typeof(GrammarInflectionClassRead), "inflection_class")]
+[JsonDerivedType(typeof(GrammarPhonologicalFeatureRead), "phonological_feature")]
+[JsonDerivedType(typeof(GrammarStratumRead), "stratum")]
+[JsonDerivedType(typeof(GrammarMorphTypeRead), "morph_type")]
 public abstract record GrammarReadItem(string Id);
 
 /// <summary>A phoneme and the writing-system representations authored for it.</summary>
@@ -80,13 +86,23 @@ public sealed record GrammarRepresentationRead(string? Text, string? WritingSyst
 /// <param name="ClassKind">The LibLCM natural-class kind.</param>
 /// <param name="Members">The phonemes in a segment natural class.</param>
 /// <param name="Features">The feature specifications in a feature natural class.</param>
+/// <param name="MemberCount">The number of phonemes in a segment natural class; null for a feature class.</param>
+/// <param name="Token">What to type in a <c>phon</c> pattern to name the class: its abbreviation, in brackets when that has spaces or pattern characters; null when it has no abbreviation.</param>
 public sealed record GrammarNaturalClassRead(
     string Id,
     string? Name,
     string? Abbreviation,
     string ClassKind,
-    IReadOnlyList<GrammarNamedObjectRead> Members,
-    IReadOnlyList<GrammarFeatureSpecificationRead> Features) : GrammarReadItem(Id);
+    IReadOnlyList<GrammarNaturalClassMemberRead> Members,
+    IReadOnlyList<GrammarFeatureSpecificationRead> Features,
+    int? MemberCount = null,
+    string? Token = null) : GrammarReadItem(Id);
+
+/// <summary>A phoneme in a segment natural class.</summary>
+/// <param name="Id">The phoneme's canonical id.</param>
+/// <param name="Name">The phoneme's name.</param>
+/// <param name="Symbol">The first non-empty representation of the phoneme's codes, as written in the project.</param>
+public sealed record GrammarNaturalClassMemberRead(string Id, string? Name, string? Symbol);
 
 /// <summary>A linked project object identified by its canonical id and display name.</summary>
 /// <param name="Id">The linked object's canonical id.</param>
@@ -129,6 +145,38 @@ public sealed record GrammarInflectionFeatureRead(
     string? Abbreviation,
     string FeatureKind,
     IReadOnlyList<GrammarNamedObjectRead> Values) : GrammarReadItem(Id);
+
+/// <summary>A phonological feature and its closed values when it declares them.</summary>
+/// <param name="Id">The feature's canonical id.</param>
+/// <param name="Name">The feature's name.</param>
+/// <param name="Abbreviation">The feature's abbreviation, when present.</param>
+/// <param name="FeatureKind">The LibLCM feature kind.</param>
+/// <param name="Values">The feature's declared symbolic values.</param>
+public sealed record GrammarPhonologicalFeatureRead(
+    string Id,
+    string? Name,
+    string? Abbreviation,
+    string FeatureKind,
+    IReadOnlyList<GrammarNamedObjectRead> Values) : GrammarReadItem(Id);
+
+/// <summary>A morphological stratum.</summary>
+/// <param name="Id">The stratum's canonical id.</param>
+/// <param name="Name">The stratum's name.</param>
+/// <param name="Abbreviation">The stratum's abbreviation, when present.</param>
+public sealed record GrammarStratumRead(string Id, string? Name, string? Abbreviation) : GrammarReadItem(Id);
+
+/// <summary>A morph type and the markers FieldWorks writes before and after a form of that type.</summary>
+/// <param name="Id">The morph type's canonical id.</param>
+/// <param name="Name">The morph type's name.</param>
+/// <param name="Abbreviation">The morph type's abbreviation, when present.</param>
+/// <param name="Prefix">The marker written before a form of this type, such as a hyphen for a suffix.</param>
+/// <param name="Postfix">The marker written after a form of this type, such as a hyphen for a prefix.</param>
+public sealed record GrammarMorphTypeRead(
+    string Id,
+    string? Name,
+    string? Abbreviation,
+    string? Prefix,
+    string? Postfix) : GrammarReadItem(Id);
 
 /// <summary>A lexical entry with its lexeme form, senses and alternate forms.</summary>
 /// <param name="Id">The entry's canonical id.</param>

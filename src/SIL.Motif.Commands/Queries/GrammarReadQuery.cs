@@ -22,8 +22,11 @@ public static class GrammarReadQuery
     public static CommandOutcome<GrammarReadResponse> Query(GrammarReadRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (!Enum.IsDefined(request.Kind))
+        if (request.Kind is { } chosen && !Enum.IsDefined(chosen))
             return Invalid("Choose a supported grammar object kind.");
+        if (request.Kind is null && (request.Id is not null || request.Query is not null || request.Exact is not null ||
+            request.MorphType is not null || request.Stems || request.Recursive || request.Cursor is not null))
+            return Invalid("Name a kind to filter or page; with no kind the read returns the counts of every kind.");
         if (request.Id is not null)
         {
             if (string.IsNullOrWhiteSpace(request.Id) || !ObjectId.TryParse(request.Id, out var exactId))

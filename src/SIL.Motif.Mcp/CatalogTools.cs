@@ -144,7 +144,6 @@ internal static class CatalogTools
             ["CorpusPath"] = "corpus", ["SegmentsPath"] = "segments", ["GrammarPath"] = "grammar",
             ["BaselineGrammarPath"] = "baseline_grammar",
         },
-        [typeof(QueryValuesRequest)] = new Dictionary<string, string?> { ["GrammarPath"] = "grammar" },
         [typeof(HandAnalysisCheckRequest)] = new Dictionary<string, string?> { ["InputJson"] = "input" },
         [typeof(GenerateBatchRequest)] = new Dictionary<string, string?> { ["BatchPath"] = "batch", ["OutPath"] = "out" },
         [typeof(ListHypothesesRequest)] = new Dictionary<string, string?> { ["HypothesisId"] = "id" },

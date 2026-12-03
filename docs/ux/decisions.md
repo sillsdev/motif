@@ -25,5 +25,5 @@ These decisions preserve the current window choices and record the work that bel
   naming, decided 2026-11-30: `motif try-word <word>` will replace `motif trace`, mirroring the panel. By default it shows
   the analyses and why this; `--expect` gives why-not and `--at <proposal>` gives the Trial view; it also prints a corpus
   count line, and `trace --load` becomes `try-word --load`. `why-not` and `proposal why-lost` stay as the focused verbs,
-  and MCP keeps `motif_try_word`. Planned, not shipped: `trace` is the current verb. This is a target design, not shipped
+  and MCP keeps `motif_trace`. Planned, not shipped: `trace` is the current verb. This is a target design, not shipped
   behaviour.

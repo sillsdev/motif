@@ -46,9 +46,9 @@ class MeasureRunTests(unittest.TestCase):
             usage = {'type': 'turn.completed', 'usage': {'input_tokens': 1000, 'cached_input_tokens': 400,
                                                          'output_tokens': 100, 'reasoning_output_tokens': 60}}
             summary = {'source': 'host-summary', 'payload': {'wallMs': 5000, 'turns': 1}}
-            self.trial(run, 'arm-a', 1, True, [call('motif_lexicon', 'x' * 2000), call('motif_guide', 'g', {'topic': 'slots'}),
+            self.trial(run, 'arm-a', 1, True, [call('motif_lexicon_find', 'x' * 2000), call('motif_guide', 'g', {'topic': 'slots'}),
                                                call('motif_guide', 'g', {'topic': 'slots'}), event(usage), summary])
-            self.trial(run, 'arm-a', 2, False, [call('motif_grammar', 'y', error='boom'), event(usage), summary])
+            self.trial(run, 'arm-a', 2, False, [call('motif_grammar_read', 'y', error='boom'), event(usage), summary])
             result = subprocess.run([sys.executable, str(SCRIPT), str(run)],
                                     capture_output=True, text=True, stdin=subprocess.DEVNULL)
             self.assertEqual(0, result.returncode, result.stderr)
@@ -56,7 +56,7 @@ class MeasureRunTests(unittest.TestCase):
             first = rows[0]
             self.assertEqual(('1000', '400', '100', '60', '1100'), (first['inputTokens'], first['cachedInputTokens'],
                              first['outputTokens'], first['reasoningTokens'], first['totalTokens']))
-            self.assertEqual(('3', '1', '2.0', 'motif_guide=2 motif_lexicon=1'),
+            self.assertEqual(('3', '1', '2.0', 'motif_guide=2 motif_lexicon_find=1'),
                              (first['mcpCalls'], first['guideTopics'], first['resultKiloChars'], first['toolCounts']))
             self.assertEqual('1', rows[1]['mcpErrors'])
             summary_text = (run / 'metrics.md').read_text()
@@ -65,10 +65,10 @@ class MeasureRunTests(unittest.TestCase):
     def test_counts_calls_from_the_bridge_when_the_host_reports_none_of_its_own(self):
         with tempfile.TemporaryDirectory() as directory:
             run = Path(directory)
-            use = event({'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'name': 'mcp__motif__motif_lexicon'}]}})
+            use = event({'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'name': 'mcp__motif__motif_lexicon_find'}]}})
             summary = {'source': 'host-summary', 'payload': {'inputTokens': 900, 'outputTokens': 90, 'wallMs': 4000, 'turns': 3}}
             self.trial(run, 'claude-arm', 1, True, [use, summary])
-            calls = [('motif_lexicon', {'query': 'qaje'}, {'result': {'content': [{'type': 'text', 'text': 'x' * 1500}]}}),
+            calls = [('motif_lexicon_find', {'query': 'qaje'}, {'result': {'content': [{'type': 'text', 'text': 'x' * 1500}]}}),
                      ('motif_guide', {'topic': 'workflow'}, {'result': {'content': [{'type': 'text', 'text': 'g'}]}}),
                      ('motif_set_gloss', {}, {'result': {'isError': True, 'content': [{'type': 'text', 'text': 'bad'}]}})]
             records = [{'source': 'mcp-client', 'direction': 'sent', 'payload': {'method': 'tools/list', 'id': 1}}]
@@ -82,7 +82,7 @@ class MeasureRunTests(unittest.TestCase):
             row = next(csv.DictReader(open(run / 'metrics.csv')))
             self.assertEqual(('3', '1', '1', '1.5', '990'), (row['mcpCalls'], row['mcpErrors'], row['guideTopics'],
                              row['resultKiloChars'], row['totalTokens']))
-            self.assertEqual('motif_guide=1 motif_lexicon=1 motif_set_gloss=1', row['toolCounts'])
+            self.assertEqual('motif_guide=1 motif_lexicon_find=1 motif_set_gloss=1', row['toolCounts'])
 
     def test_price_to_solve_counts_actual_cost_of_failed_scored_episodes(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -203,7 +203,7 @@ class MeasureRunTests(unittest.TestCase):
                                                          'output_tokens': 100, 'reasoning_output_tokens': 60}}
             summary = {'source': 'host-summary', 'payload': {'wallMs': 5000, 'turns': 2}}
             self.trial(run, 'arm-a', 1, True,
-                       [call('motif_lexicon', 'x' * 2000), call('motif_add_phoneme', 'p', error='boom'),
+                       [call('motif_lexicon_find', 'x' * 2000), call('motif_add_phoneme', 'p', error='boom'),
                         call('motif_guide', 'g', {'topic': 'slots'}), event(usage), summary],
                        cost=1.5, activity=self.ACTIVITY, expected=['compose-author-phoneme'])
             row = self.measure(run)[0]
@@ -213,7 +213,7 @@ class MeasureRunTests(unittest.TestCase):
                 'outputTokens': '100', 'reasoningTokens': '60', 'totalTokens': '1100', 'wallSeconds': '5.0',
                 'turns': '2', 'mcpCalls': '3', 'mcpErrors': '1', 'readCalls': '2', 'draftCalls': '1',
                 'distinctTools': '3', 'guideTopics': '1', 'resourcesRead': '0', 'resultKiloChars': '2.0',
-                'shellCommands': '0', 'toolCounts': 'motif_add_phoneme=1 motif_guide=1 motif_lexicon=1',
+                'shellCommands': '0', 'toolCounts': 'motif_add_phoneme=1 motif_guide=1 motif_lexicon_find=1',
                 'retryTokens': '0', 'costUsd': '1.5', 'unpricedRetryAttempts': '0',
             }
             self.assertEqual(expected, {key: row[key] for key in expected})

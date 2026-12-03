@@ -105,7 +105,7 @@ internal static class AgentTools
             true,
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(OverviewCommand.Overview(new OverviewRequest(c.ProjectPath)),
-                _ => "Read the grammar behind a failing word with motif_grammar, or look at one word with motif_word."))) { Requests = [typeof(OverviewRequest)] },
+                _ => "Read the grammar behind a failing word with motif_grammar_read, or look at one word with motif_word."))) { Requests = [typeof(OverviewRequest)] },
 
         new("motif_capture_baseline",
             string.Empty,
@@ -126,7 +126,7 @@ internal static class AgentTools
                     c.StartRunner();
                 }
                 return Task.FromResult(ToolOutcome.From(captured,
-                    _ => "Now read with motif_grammar, motif_lexicon or motif_overview."));
+                    _ => "Now read with motif_grammar_read, motif_lexicon_find or motif_overview."));
             }) { Requests = [typeof(BaselineCaptureRequest)],
                 FieldNames = new Dictionary<string, string?> { ["NoBackground"] = "no_background" } },
 
@@ -156,48 +156,6 @@ internal static class AgentTools
                 .Map(check => a.Page(check.Window))))) { Requests = [typeof(GrammarCheckRequest)] },
 
         // Read
-        new("motif_grammar",
-            string.Empty,
-            AgentClass.Read,
-            Schema.Object([("kind", Schema.String("What to list. Omit for counts of every kind. Detailed natural classes " +
-                    "include members as {id,symbol}; reuse each member id unchanged in membership edits.",
-                    GrammarReader.Kinds.ToArray()), false),
-                ("query", Schema.String("Only objects whose name or abbreviation contains this text."), false),
-                ("exact", Schema.String("Only objects whose name or abbreviation equals this text, ignoring case."), false),
-                ("id", Schema.String("Only the object with this canonical id."), false),
-                ("cursor", Schema.String("Opaque cursor from a previous response's nextCursor; omit for the first page."), false),
-                ("at", Schema.String("What to read: 'baseline' (default) for the current Baseline, or a Proposal id for the grammar after a Proposal (its Trial copy when current, otherwise a scratch build). " +
-                    "The result returns at, and for a Proposal also atLabel: how that grammar was built, not the Baseline."), false),
-                ..Schema.Verbosity()]),
-            true,
-            true,
-            true,
-            true,
-            (c, a, ct) => Task.FromResult(ReadGrammar(c, a))),
-
-        new("motif_lexicon",
-            string.Empty,
-            AgentClass.Read,
-            Schema.Object([("query", Schema.String("Text the headword, a gloss or a form contains."), false),
-                ("exact", Schema.String("Only entries whose headword or a form equals this text, ignoring case; " +
-                    "a bare 'zi' also finds the affix 'zi-' and exactNote says so, while 'zi-' finds only that prefix."), false),
-                ("morph_type", Schema.StringArray("Only entries of these morph types, such as 'stem', 'root', 'prefix' or 'suffix'."), false),
-                ("affix", Schema.Boolean("True keeps affix entries (prefix, suffix, infix, circumfix and the like); false keeps the rest."), false),
-                ("category", Schema.String("Only entries with an analysis in this category, by exact name or id."), false),
-                ("headword", Schema.String("Only entries whose headword starts with this text."), false),
-                ("headword_contains", Schema.String("Only entries whose headword contains this text."), false),
-                ("has_gloss", Schema.Boolean("True keeps entries with a gloss; false keeps those without one."), false),
-                ("class_restricted", Schema.Boolean("True keeps entries with an affix form restricted to an inflection class; false keeps entries with an affix form that has none. An entry matches if ANY affix form qualifies, so a mixed entry appears under both true and false; stem entries match neither."), false),
-                ("cursor", Schema.String("Opaque cursor from a previous response's nextCursor; omit for the first page."), false),
-                ("at", Schema.String("What to read: 'baseline' (default) for the current Baseline, or a Proposal id for the grammar after a Proposal (its Trial copy when current, otherwise a scratch build). " +
-                    "The result returns at, and for a Proposal also atLabel: how that grammar was built, not the Baseline."), false),
-                ..Schema.Verbosity()]),
-            true,
-            true,
-            true,
-            true,
-            (c, a, ct) => Task.FromResult(ReadLexicon(c, a))),
-
         new("motif_entry",
             string.Empty,
             AgentClass.Read,
@@ -221,7 +179,7 @@ internal static class AgentTools
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(WordContextQuery.Query(
                 new WordContextRequest(c.ProjectPath, a.Required("word"))),
-                _ => "To see why the parser does or does not analyze it, call motif_try_word."))) { Requests = [typeof(WordContextRequest)] },
+                _ => "To see why the parser does or does not analyze it, call motif_trace."))) { Requests = [typeof(WordContextRequest)] },
 
         ..SourceTools.All,
 
@@ -408,7 +366,7 @@ internal static class AgentTools
                 ("draft", Schema.String("Draft name from motif_start_proposal."), true),
                 ("target", Schema.String("Canonical id, exact natural class name or abbreviation; names use NFD and ordinal case-insensitive equality, without trimming."), true),
                 ("expected_members", Schema.StringArray("Exact current phoneme ids in the class; copy all members[].id " +
-                    "from a detailed motif_grammar natural_classes listing."), true),
+                    "from a detailed motif_grammar_read natural_classes listing."), true),
                 ("members", Schema.StringArray("Requested distinct phoneme ids; the class must remain nonempty."), true)),
             false,
             false,
@@ -580,7 +538,7 @@ internal static class AgentTools
                 c.ProjectPath, c.ProductVersion, a.Required("draft"),
                 a.IntentJson("form", "formWs", "morphType", "gloss", "analysisWs", "definition", "msa", "inflectionClasses",
                     "environments"))),
-                r => $"Draft now has {r.OperationCount} changes. Dry Run, try the new word with motif_try_word, then Finalize; only a person can Apply."))) { Requests = [typeof(ComposeAuthorLexicalEntryRequest)] },
+                r => $"Draft now has {r.OperationCount} changes. Dry Run, try the new word with motif_trace, then Finalize; only a person can Apply."))) { Requests = [typeof(ComposeAuthorLexicalEntryRequest)] },
 
         new("motif_add_alternate_form",
             string.Empty,
@@ -603,7 +561,7 @@ internal static class AgentTools
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeAuthorAlternateForm(new(
                 c.ProjectPath, c.ProductVersion, a.Required("draft"),
                 a.IntentJson("entry", "form", "formWs", "morphType", "environments", "inflectionClasses", "placement"))),
-                r => $"Draft now has {r.OperationCount} changes. Dry Run, try the affected words with motif_try_word, then Finalize; only a person can Apply."))) { Requests = [typeof(ComposeAuthorAlternateFormRequest)] },
+                r => $"Draft now has {r.OperationCount} changes. Dry Run, try the affected words with motif_trace, then Finalize; only a person can Apply."))) { Requests = [typeof(ComposeAuthorAlternateFormRequest)] },
 
         new("motif_add_part_of_speech",
             string.Empty,
@@ -951,7 +909,7 @@ internal static class AgentTools
                     ["ProjectKey"] = null, ["EffectiveDetail"] = null, ["EffectiveSide"] = null,
                 } },
 
-        new("motif_try_word",
+        new("motif_trace",
             string.Empty,
             AgentClass.Evaluate,
             Schema.Object([("word", Schema.String("The word to parse."), true),
@@ -965,7 +923,7 @@ internal static class AgentTools
                 a.Optional("detail") == "detailed", ct, c.ParserPath)))
             { Requests = [typeof(WordTraceRequest)] },
 
-        new("motif_explain_parse",
+        new("motif_parse",
             string.Empty,
             AgentClass.Evaluate,
             Schema.Object([("word", Schema.String("The word to explain."), true),
@@ -978,7 +936,7 @@ internal static class AgentTools
             (c, a, ct) => Task.FromResult(ToolOutcome.From(
                 RejectionTraceQuery.Parse(new ParseTraceRequest(c.ProjectPath, a.Required("word"), a.Optional("at"),
                     a.OptionalInt("max_paths")), c.ParserPath, ct),
-                _ => "A path with attribution 'unknown' has no recorded stop; do not guess one. Fix the first named stop, then call motif_try_word.")))
+                _ => "A path with attribution 'unknown' has no recorded stop; do not guess one. Fix the first named stop, then call motif_trace.")))
             { Requests = [typeof(ParseTraceRequest)], FieldNames = new Dictionary<string, string?> { ["Word"] = "word", ["At"] = "at", ["TimeoutMs"] = "timeout_ms", ["MaxWork"] = "max_work", ["MaxPaths"] = "max_paths", ["ProjectPath"] = null } },
 
         new("motif_why_not",
@@ -998,7 +956,7 @@ internal static class AgentTools
                 WhyNotQuery.Explain(new WhyNotRequest(c.ProjectPath, a.Required("word"), a.RequiredList("expect"), a.Optional("at")),
                     c.ParserPath, ct),
                 _ => "A rejected candidate names the first failing constraint and the grammar object it is about; an unknown one says why PanGloss " +
-                    "could not tell, so do not guess a cause. Fix the first named failure, then call motif_try_word.")))
+                    "could not tell, so do not guess a cause. Fix the first named failure, then call motif_trace.")))
             { Requests = [typeof(WhyNotRequest)], FieldNames = new Dictionary<string, string?> { ["Word"] = "word", ["Expect"] = "expect", ["At"] = "at", ["ProjectPath"] = null } },
 
         new("motif_forms_explain",
@@ -1180,21 +1138,6 @@ internal static class AgentTools
                     ["ReplaceAssessmentId"] = null, ["FullObjectTimingDetail"] = null, ["BudgetSeconds"] = null,
                     ["Collect"] = null, ["NoBackground"] = "no_background",
                 } },
-        new("motif_difference", string.Empty, AgentClass.Read,
-            Schema.Object(("proposal", Schema.String("Proposal for the report."), false),
-                ("report", Schema.String("Exact Trial report id."), false),
-                ("detail", Schema.String("Report disclosure level.", "summary", "failures", "full"), false),
-                ("section", Schema.String("Report section."), false),
-                ("set", Schema.String("Review set."), false),
-                ("outcome", Schema.String("Outcome selector."), false),
-                ("flag", Schema.String("Flag selector."), false),
-                ("filter", Schema.String("Case filter."), false),
-                ("word", Schema.String("Exact word selector."), false),
-                ("case", Schema.String("Exact case selector."), false),
-                ("side", Schema.String("Trace side.", "before", "after"), false),
-                ("cursor", Schema.String("Report page continuation."), false),
-                ("limit", Schema.Integer("Page size, maximum 200.", 1, 200), false)), true, true, false, true,
-            (c, a, ct) => Task.FromResult(TrialReviewTools.Difference(c, a))) { OutputSchema = TrialReviewTools.OutputSchema },
         new("motif_proposal_difference", string.Empty, AgentClass.Read,
             Schema.Object(("proposal", Schema.String("Proposal whose newest saved Difference to read; the response lists every " +
                     "Difference the Proposal has saved with its Text and reference."), false),
@@ -1702,42 +1645,6 @@ internal static class AgentTools
         summary["tracedAgainst"] = outcome.Value!.Subject is { } subject ? subject.TracedAgainst + ", built from " + subject.BuiltFrom : "baseline";
         if (outcome.Value.Before is { } before) summary["before"] = JsonSerializer.SerializeToNode(before);
         return ToolOutcome.From(CommandOutcome<JsonObject>.Success(summary));
-    }
-
-    private static ToolOutcome ReadGrammar(ServerContext context, ToolArgs args)
-    {
-        var kind = args.Optional("kind");
-        if (kind is not null && !GrammarReader.Kinds.Contains(kind))
-            return ToolOutcome.Refused("grammar.unknown-kind", FailureReason.InvalidArgument,
-                $"'{kind}' is not a grammar kind. Kinds are: {string.Join(", ", GrammarReader.Kinds)}.");
-        if (args.Optional("exact") is not null && args.Optional("query") is not null)
-            return ToolOutcome.Refused("grammar-read.invalid-request", FailureReason.InvalidArgument,
-                "Choose either an exact form or a name query, not both.");
-        if (args.Optional("id") is not null && (args.Optional("exact") is not null || args.Optional("query") is not null))
-            return ToolOutcome.Refused("grammar-read.invalid-request", FailureReason.InvalidArgument,
-                "An id is read on its own; drop the exact form and name query.");
-        var detailed = args.Optional("detail") == "detailed";
-        var offset = args.Offset();
-        var limit = args.Int("limit", 25);
-        var outcome = BaselineReads.ReadAt(context.ProjectPath, args.Optional("at"), cache => kind is null
-            ? GrammarReader.Summary(cache) : GrammarReader.Page(GrammarReader.Read(cache, kind, args.Optional("query"),
-                detailed, args.Optional("exact"), args.Optional("id")), offset, limit));
-        return ToolOutcome.From(outcome, kind is null
-            ? "Pick a kind and call motif_grammar again to list it, or motif_lexicon for stems and affixes."
-            : "Use these ids in changes. For detailed natural classes, pass each members[].id unchanged as " +
-                "expectedMembers when editing. Page on with cursor=nextCursor while a result has one.");
-    }
-
-    private static ToolOutcome ReadLexicon(ServerContext context, ToolArgs args)
-    {
-        var detailed = args.Optional("detail") == "detailed";
-        var filter = new LexiconFilter(args.Optional("query"), args.List("morph_type"), args.OptionalBoolean("affix"),
-            args.Optional("category"), args.Optional("headword"), args.Optional("headword_contains"),
-            args.OptionalBoolean("has_gloss"), args.Optional("exact"), ClassRestricted: args.OptionalBoolean("class_restricted"));
-        var outcome = BaselineReads.ReadLexicon(context.ProjectPath, filter, args.Int("limit", 25), args.Offset(), detailed,
-            args.Optional("at"));
-        return ToolOutcome.From(outcome, "Narrow with morphType, affix, category or headword, or page on with cursor. " +
-            "Concise entries carry the entry and sense ids changes need; detail=detailed adds allomorphs and grammatical info.");
     }
 
     private static string LexemeFormIntent(ToolArgs args)

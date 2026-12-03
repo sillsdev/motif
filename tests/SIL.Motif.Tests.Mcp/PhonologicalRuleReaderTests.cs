@@ -2,7 +2,7 @@ using System.Text.Json;
 using SIL.LCModel;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Contract.Ids;
-using SIL.Motif.Mcp;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Runner.Composers;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -17,9 +17,7 @@ public sealed class PhonologicalRuleReaderTests(PristineProjectFixture pristine)
     {
         using var cache = pristine.NewScratch();
         var rule = Rule(cache);
-        var summary = GrammarReader.Read(cache, "phonological_rules", "Sequence", detailed: false)["items"]![0]!;
-        Assert.Null(summary["intent"]);
-        var detail = GrammarReader.Read(cache, "phonological_rules", "Sequence", detailed: true)["items"]![0]!;
+        var detail = GrammarReadSupport.Read(cache, GrammarReadKind.phonological_rule, query: "Sequence")["items"]![0]!;
         var intent = Assert.IsType<System.Text.Json.Nodes.JsonObject>(detail["intent"]);
         Assert.Equal(2, intent["input"]!.AsArray().Count);
         Assert.Equal(2, intent["output"]!.AsArray().Count);
@@ -52,7 +50,7 @@ public sealed class PhonologicalRuleReaderTests(PristineProjectFixture pristine)
         var rule = Rule(cache);
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             rule.RightHandSidesOS.Add(cache.ServiceLocator.GetInstance<IPhSegRuleRHSFactory>().Create()));
-        var detail = GrammarReader.Read(cache, "phonological_rules", "Sequence", detailed: true)["items"]![0]!.AsObject();
+        var detail = GrammarReadSupport.Read(cache, GrammarReadKind.phonological_rule, query: "Sequence")["items"]![0]!.AsObject();
         Assert.True(detail.ContainsKey("intent"));
         var intent = Assert.IsType<System.Text.Json.Nodes.JsonObject>(detail["intent"]);
         Assert.Equal(2, detail["rightHandSideCount"]!.GetValue<int>());
@@ -94,7 +92,7 @@ public sealed class PhonologicalRuleReaderTests(PristineProjectFixture pristine)
         using var cache = pristine.NewScratch();
         var rule = Rule(cache);
         var context = AddNaturalClassContext(cache, rule, location);
-        var before = GrammarReader.Read(cache, "phonological_rules", "Sequence", detailed: true)["items"]![0]!;
+        var before = GrammarReadSupport.Read(cache, GrammarReadKind.phonological_rule, query: "Sequence")["items"]![0]!;
         var wire = Assert.IsType<System.Text.Json.Nodes.JsonObject>(before["intent"]);
         var edit = EditPhonologicalRuleIntentParser.Parse(JsonSerializer.SerializeToElement(new
         {
@@ -117,7 +115,7 @@ public sealed class PhonologicalRuleReaderTests(PristineProjectFixture pristine)
         var plus = context.PlusConstrRS.Select(item => item.Guid).ToArray();
         var minus = context.MinusConstrRS.Select(item => item.Guid).ToArray();
 
-        var detail = GrammarReader.Read(cache, "phonological_rules", "Sequence", detailed: true)["items"]![0]!.AsObject();
+        var detail = GrammarReadSupport.Read(cache, GrammarReadKind.phonological_rule, query: "Sequence")["items"]![0]!.AsObject();
         Assert.Equal(1, detail["rightHandSideCount"]!.GetValue<int>());
         Assert.True(detail.ContainsKey("intent"));
         var read = Assert.IsType<System.Text.Json.Nodes.JsonObject>(detail["intent"]);

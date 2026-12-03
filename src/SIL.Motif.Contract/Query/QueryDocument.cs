@@ -252,7 +252,9 @@ internal static class QueryDocumentJson
     {
         foreach (var (name, _) in node)
             if (!names.Contains(name))
-                throw QueryRefusalException.DocumentInvalid($"Unknown property '{name}'.", path.Length == 0 ? name : path + "." + name);
+                throw path.Length == 0 && name is "as_of" or "asOf" or "as-of"
+                    ? QueryRefusalException.AsOfInDocument(name, names)
+                    : QueryRefusalException.DocumentInvalid($"Unknown property '{name}'.", path.Length == 0 ? name : path + "." + name);
     }
 
     private static string? Text(JsonObject node, string name, string path = "")

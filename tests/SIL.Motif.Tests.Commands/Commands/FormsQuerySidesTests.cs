@@ -78,6 +78,22 @@ public sealed class FormsQuerySidesTests(PristineProjectFixture pristine) : IDis
         Assert.Equal(response.Sides.Rows.Count, response.Result.Rows.Count);
     }
 
+    [Theory]
+    [InlineData("baseline", "both", false)]
+    [InlineData("proposal", "both", true)]
+    public void ASidesBothRefusalNamesTheCombinationsThatWork(string asOf, string sides, bool withGroup)
+    {
+        using var fixture = new TrialsTests.ProjectFixture(_root);
+        var proposal = fixture.SaveProposal();
+        var query = Forms(asOf == "baseline" ? asOf : proposal.Id.Value, sides) with { Group = withGroup ? ["kind"] : [] };
+
+        var refusal = FormsQueryCommand.Run(new FormsQueryRequest(fixture.Project.FullFwDataPath, "test", query)).Refusal!;
+
+        Assert.Equal(RefusalCodes.QueryInvalid, refusal.Code);
+        Assert.Contains("as_of=<proposalId>,sides=both", System.Text.Json.JsonSerializer.Deserialize<string[]>(refusal.Facts["allowedSides"])!);
+        Assert.Equal("as_of=<proposalId>", refusal.Facts["sidesBothNeeds"]);
+    }
+
     [Fact]
     public void WithoutAsOfTheQueryStillNeedsATrial()
     {

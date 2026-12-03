@@ -26,45 +26,10 @@ internal static class BaselineReads
     public static CommandOutcome<JsonObject> Read(string projectPath, Func<LcmCache, JsonObject> read) =>
         Read(projectPath, (cache, _) => read(cache), SharedReaders);
 
-    /// <summary>
-    /// Runs <paramref name="read"/> at <paramref name="at"/>: the current Baseline (<c>baseline</c> or absent), or a
-    /// Proposal's id for the grammar after it. The result says which it read.
-    /// </summary>
-    public static CommandOutcome<JsonObject> ReadAt(string projectPath, string? at, Func<LcmCache, JsonObject> read) =>
-        ReadAtOutcome(projectPath, at, (cache, _) => CommandOutcome<JsonObject>.Success(read(cache)));
-
     /// <summary>Runs a read with an isolated reader session.</summary>
     internal static CommandOutcome<JsonObject> Read(
         string projectPath, Func<LcmCache, JsonObject> read, BaselineReadSession readers) =>
         Read(projectPath, (cache, _) => read(cache), readers);
-
-    /// <summary>A lexicon page with the captured source of its entries and filtered count.</summary>
-    public static CommandOutcome<JsonObject> ReadLexicon(string projectPath, LexiconFilter filter,
-        int limit, int offset, bool detailed, string? at = null) =>
-        ReadAtOutcome(projectPath, at, (cache, baseline) =>
-        {
-            var page = LexiconFindCommand.ReadPage(cache, filter, limit, offset, detailed);
-            if (!page.Succeeded) return page;
-            var result = page.Value!;
-            if (baseline is not null)
-                result["source"] = JsonNode.Parse(ProjectionJson.Serialize(new BaselineReadSource(
-                    baseline.Token, baseline.SourceLastWriteUtc, baseline.PublishedUtc)));
-            return CommandOutcome<JsonObject>.Success(result);
-        });
-
-    private static CommandOutcome<JsonObject> ReadAtOutcome(string projectPath, string? at,
-        Func<LcmCache, BaselineRecord?, CommandOutcome<JsonObject>> read)
-    {
-        if (GrammarReadQuery.ValidateAt(at, out var proposalId, "at") is { } invalid)
-            return CommandOutcome<JsonObject>.Refused(invalid);
-        if (proposalId is not null)
-            return GrammarReadQuery.ReadAtProposal(projectPath, proposalId, cache => read(cache, null));
-        return ReadOutcome(projectPath, (cache, baseline) => read(cache, baseline).Map(result =>
-        {
-            result["at"] = "baseline";
-            return result;
-        }), SharedReaders);
-    }
 
     private static CommandOutcome<JsonObject> Read(
         string projectPath, Func<LcmCache, BaselineRecord, JsonObject> read, BaselineReadSession readers) =>

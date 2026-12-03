@@ -1,0 +1,73 @@
+{
+  "name": "motif_grammar_read",
+  "description": "Read grammar objects. Reads phonemes, natural classes, environments, parts of speech, inflection features, lexical entries (with their analyses), phonological rules or affix templates with their slots and affixes from the current Baseline, or with --at \u003CproposalId\u003E from the grammar after that Proposal (its Trial copy when current, otherwise a scratch build, rebuilt on each page). Use an exact canonical id, an exact form or a name query, and page through larger lists. A bare exact form such as zi also matches the affix headword zi-, and the result says so; write the marker to match only the marked form.\nCommand: grammar read. Agent class: Read.\nKind: The one project object kind to read; omit it to get how many objects of each kind the grammar holds.\nId: An exact canonical id, when one object is requested.\nQuery: Text to match against names, forms, representations or sense glosses.\nCursor: Opaque cursor from a previous response\u0027s nextCursor; omit for the first page.\nLimit: The maximum number of matches to return; the default page is 25 and the most is 100.\nExact: Text a name, form or representation must equal, ignoring case and Unicode normalization form, instead of containing it. A bare form such as zi also equals an affix headword that carries a marker, such as zi-; a form written with a marker equals only that marker.\nMorphType: Lexical entries only: morph type names, separated by commas, or canonical morph type ids, that the lexeme form must have, such as prefix,suffix.\nAt: What to read: baseline (or absent) for the current Baseline, or a Proposal id for the grammar after it: its Trial copy when current, otherwise a scratch build that each page rebuilds.\nStems: Inflection classes only, and only for one class: return the stems whose stem analysis names it (with that analysis and the entry\u0027s forms) and the affix forms restricted to it. The cursor and limit page those rows, stems first.\nRecursive: Inflection classes only: count and list the stems and restricted affix forms of the class\u0027s subclasses, at any depth, as well as its own.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "kind": {
+        "type": "string",
+        "description": "Declared choice.",
+        "enum": [
+          "phoneme",
+          "natural_class",
+          "environment",
+          "part_of_speech",
+          "inflection_feature",
+          "lexical_entry",
+          "phonological_rule",
+          "affix_template",
+          "inflection_class",
+          "phonological_feature",
+          "stratum",
+          "morph_type"
+        ]
+      },
+      "id": {
+        "type": "string",
+        "description": "Value for the request field."
+      },
+      "query": {
+        "type": "string",
+        "description": "Value for the request field."
+      },
+      "cursor": {
+        "type": "string",
+        "description": "Opaque cursor from a previous response\u0027s nextCursor; omit for the first page."
+      },
+      "limit": {
+        "type": "integer"
+      },
+      "exact": {
+        "type": "string",
+        "description": "Value for the request field."
+      },
+      "morph_type": {
+        "type": "string",
+        "description": "Value for the request field."
+      },
+      "at": {
+        "type": "string",
+        "description": "Value for the request field."
+      },
+      "stems": {
+        "type": "boolean",
+        "description": "Value for the request field."
+      },
+      "recursive": {
+        "type": "boolean",
+        "description": "Value for the request field."
+      },
+      "project": {
+        "type": "string",
+        "description": "Known project name or recorded .fwdata path."
+      }
+    },
+    "additionalProperties": false,
+    "required": [
+      "project"
+    ]
+  },
+  "readOnlyHint": true,
+  "destructiveHint": false,
+  "idempotentHint": true
+}

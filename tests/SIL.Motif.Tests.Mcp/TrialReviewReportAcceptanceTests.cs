@@ -171,14 +171,15 @@ public sealed class TrialReviewReportAcceptanceTests
                 ["project"] = JsonSerializer.SerializeToElement(fixture.Project), ["proposal"] = JsonSerializer.SerializeToElement(fixture.Proposal),
                 ["report"] = JsonSerializer.SerializeToElement(fixture.Report), ["detail"] = JsonSerializer.SerializeToElement("full"),
                 ["case"] = JsonSerializer.SerializeToElement("approved"), ["section"] = JsonSerializer.SerializeToElement("readings"),
-                ["side"] = JsonSerializer.SerializeToElement("before"), ["limit"] = JsonSerializer.SerializeToElement(1) };
-            var first = await MotifMcpServer.CallAsync(context, MotifMcpServer.Expose(ToolProfile.Load("full")), "motif_difference", args, CancellationToken.None);
+                ["side"] = JsonSerializer.SerializeToElement("before"), ["limit"] = JsonSerializer.SerializeToElement(1),
+                ["action"] = JsonSerializer.SerializeToElement("read") };
+            var first = await MotifMcpServer.CallAsync(context, MotifMcpServer.Expose(ToolProfile.Load("full")), "motif_trial", args, CancellationToken.None);
             Assert.NotEqual(true, first.IsError);
             var next = first.StructuredContent!.Value.GetProperty("result").GetProperty("report").GetProperty("page").GetProperty("nextCursor").GetString();
             Assert.NotNull(next);
             args["cursor"] = JsonSerializer.SerializeToElement(next);
             args["side"] = JsonSerializer.SerializeToElement("after");
-            var invalid = await MotifMcpServer.CallAsync(context, MotifMcpServer.Expose(ToolProfile.Load("full")), "motif_difference", args, CancellationToken.None);
+            var invalid = await MotifMcpServer.CallAsync(context, MotifMcpServer.Expose(ToolProfile.Load("full")), "motif_trial", args, CancellationToken.None);
             Assert.True(invalid.IsError);
             Assert.Equal("paging.invalid", invalid.StructuredContent!.Value.GetProperty("code").GetString());
         }

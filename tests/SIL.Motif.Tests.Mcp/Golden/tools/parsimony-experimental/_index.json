@@ -27,5 +27,5 @@
   "motif_parsimony_view",
   "motif_revise_parsimony_disposition",
   "motif_retract_parsimony_disposition",
-  "motif_query_values"
+  "motif_grammar_read"
 ]

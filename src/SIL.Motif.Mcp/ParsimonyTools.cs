@@ -27,7 +27,12 @@ internal static class ParsimonyTools
                     ["description"] = "A motif.query.v2 document: version \"motif.query.v2\", from, where (and/or/not over {field, op, value} " +
                         "predicates; ops eq ne in nin lt gt has regex contains exists; regex is anchored, contains is not), side, sides, " +
                         "sort, limit, group and the options below. Replaces every other query argument. The full JSON Schema is " +
-                        "returned by motif_query_schema and printed by motif query --schema. phon {\"phon\":\"Stop V Stop V\"} and env {\"env\":\"[Stop] / # _ V\"} match phonological patterns through PanGloss (syntax in motif_query_schema; class names from motif_query_values); morph, seq and realizes are reserved and refused as not yet available.",
+                        "returned by motif_query_schema and printed by motif query --schema. phon {\"phon\":\"Stop V Stop V\"} and env {\"env\":\"[Stop] / # _ V\"} match phonological patterns through PanGloss (syntax in motif_query_schema; class names from motif_grammar_read kind natural_class); morph, seq and realizes are reserved and refused as not yet available. "+
+                        "Examples, one per source (all with \"version\":\"motif.query.v2\"): forms {\"from\":\"forms\",\"where\":{\"field\":\"kind\",\"op\":\"eq\",\"value\":\"suffix\"},\"group\":[\"morph-type\"]}; "+
+                        "stems {\"from\":\"stems\",\"where\":{\"field\":\"category\",\"op\":\"has\",\"value\":\"Noun\"},\"limit\":20}; "+
+                        "uses {\"from\":\"uses\",\"where\":{\"field\":\"role\",\"op\":\"eq\",\"value\":\"environment\"},\"group\":[\"target-kind\"]}; "+
+                        "objects {\"from\":\"objects\",\"where\":{\"field\":\"class\",\"op\":\"eq\",\"value\":\"PhNCSegments\"}}. "+
+                        "The revision goes in side (baseline or a Proposal id, never as_of) and sides is both only with a Proposal side and no group; group takes the columns of the from source.",
                 }, false),
                 ("saved", Schema.String("A measure id whose saved query replaces from, where and group.", SavedQueries.Ids.ToArray()), false),
                 ("from", Schema.String("Query source; required unless saved is given.", QuerySources.All.ToArray()), false),
@@ -79,7 +84,7 @@ internal static class ParsimonyTools
                     if (input["query"] is { } queryNode)
                     {
                         if (queryNode is not JsonObject queryObject || input.Any(pair => pair.Key != "query"))
-                            throw new ToolArgumentException("tool.invalid-argument", "query is one motif.query.v2 object and replaces every other argument.");
+                            throw new ToolArgumentException("tool.invalid-argument", "query is one motif.query.v2 object and replaces every other argument; put the revision in query.side (baseline or a Proposal id) and the row order in query.sort.");
                         try
                         {
                             return Task.FromResult(ToolOutcome.From(!QueryDocument.TryParse(queryObject, out var document, out var documentRefusal)
@@ -121,7 +126,7 @@ internal static class ParsimonyTools
             }) { Requests = [typeof(FormsQueryRequest)], FieldNames = new Dictionary<string, string?> { ["Query"] = null } },
         new("motif_query_schema",
             "Returns the JSON Schema of a motif.query.v2 document: every op, source and column with its type, the phon and env pattern syntax, and the reserved kinds. " +
-            "The natural-class and feature names a phon or env pattern can use come from motif_query_values.",
+            "The natural-class and feature names a phon or env pattern can use come from motif_grammar_read with kind natural_class or phonological_feature.",
             AgentClass.Read,
             Schema.Object(),
             true,

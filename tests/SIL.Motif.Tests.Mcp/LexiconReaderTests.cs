@@ -41,7 +41,7 @@ public sealed class LexiconReaderTests(PristineProjectFixture pristine) : IDispo
             sense.SocioLinguisticsNote.set_String(_cache.DefaultAnalWs, "sociolinguistics");
         });
         var detailed = LexiconReader.Read(_cache, new(), 100, 0, detailed: true)["entries"]!.AsArray()
-            .Single(item => item!["id"]!.GetValue<string>() == GrammarReader.Id(entry))!;
+            .Single(item => item!["id"]!.GetValue<string>() == GrammarReadSupport.Id(entry))!;
         Assert.Equal("entry example", detailed["note"]![ws]!.GetValue<string>());
         var readSense = detailed["senses"]![0]!;
         Assert.Equal("full meaning", readSense["definition"]![ws]!.GetValue<string>());
@@ -50,7 +50,7 @@ public sealed class LexiconReaderTests(PristineProjectFixture pristine) : IDispo
         foreach (var field in SIL.Motif.Runner.Composers.EditLexicalTextComposer.NoteFields.Where(field => field != "note"))
             Assert.False(string.IsNullOrEmpty(readSense["notes"]![field]![ws]!.GetValue<string>()));
         var concise = LexiconReader.Read(_cache, new(), 100, 0, detailed: false)["entries"]!.AsArray()
-            .Single(item => item!["id"]!.GetValue<string>() == GrammarReader.Id(entry))!;
+            .Single(item => item!["id"]!.GetValue<string>() == GrammarReadSupport.Id(entry))!;
         Assert.Null(concise["note"]);
         Assert.Null(concise["senses"]![0]!["definition"]);
     }
@@ -72,39 +72,39 @@ public sealed class LexiconReaderTests(PristineProjectFixture pristine) : IDispo
             sense.MorphoSyntaxAnalysisRA = msa;
         });
         JsonNode? Info() => LexiconReader.Read(_cache, new(), 100, 0, detailed: true)["entries"]!.AsArray()
-            .Single(item => item!["id"]!.GetValue<string>() == GrammarReader.Id(entry))!["senses"]![0]!["grammaticalInfo"];
+            .Single(item => item!["id"]!.GetValue<string>() == GrammarReadSupport.Id(entry))!["senses"]![0]!["grammaticalInfo"];
 
         Assert.Null(Info()!["maxApps"]);
 
         NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () => _cache.LangProject.MorphologicalDataOA.ParserParameters =
             SIL.Motif.Runner.Operations.AffixMaxAppsParserParameters.Write(null, msa.Guid, 2));
         Assert.Equal(2, Info()!["maxApps"]!.GetValue<int>());
-        Assert.Equal(GrammarReader.Id(msa), Info()!["id"]!.GetValue<string>());
+        Assert.Equal(GrammarReadSupport.Id(msa), Info()!["id"]!.GetValue<string>());
     }
 
     [Fact]
     public void AnAffixEntryWithTwoFormsInDifferentClassesShowsBothClassesInFindDetailAndTheDetailedRead()
     {
         var (entry, first, second) = SeedAffixWithTwoClassedForms();
-        var id = GrammarReader.Id(entry);
+        var id = GrammarReadSupport.Id(entry);
         string[] ClassIds(JsonNode form) => form["inflectionClasses"]!.AsArray().Select(item => item!["id"]!.GetValue<string>()).ToArray();
 
         var found = LexiconReader.Read(_cache, new(), 100, 0, detailed: false, withForms: true, withAllomorphs: true)["entries"]!.AsArray()
             .Single(item => item!["id"]!.GetValue<string>() == id)!["allomorphs"]!.AsArray();
-        Assert.Equal([[GrammarReader.Id(first)], [GrammarReader.Id(second)]], found.Select(form => ClassIds(form!)));
+        Assert.Equal([[GrammarReadSupport.Id(first)], [GrammarReadSupport.Id(second)]], found.Select(form => ClassIds(form!)));
         Assert.Equal("ClassOne", found[0]!["inflectionClasses"]![0]!["name"]!.GetValue<string>());
 
         var read = LexiconReader.Read(_cache, new(), 100, 0, detailed: true)["entries"]!.AsArray()
             .Single(item => item!["id"]!.GetValue<string>() == id)!;
-        Assert.Equal([GrammarReader.Id(first)], ClassIds(read["lexemeForm"]!));
-        Assert.Equal([GrammarReader.Id(second)], ClassIds(read["alternateForms"]![0]!));
+        Assert.Equal([GrammarReadSupport.Id(first)], ClassIds(read["lexemeForm"]!));
+        Assert.Equal([GrammarReadSupport.Id(second)], ClassIds(read["alternateForms"]![0]!));
     }
 
     [Fact]
     public void ClassRestrictedKeepsEntriesByWhetherAnAffixFormIsRestrictedAndTheEntryClassListIsLabelledAsStemClasses()
     {
         var (entry, _, _) = SeedAffixWithTwoClassedForms();
-        var id = GrammarReader.Id(entry);
+        var id = GrammarReadSupport.Id(entry);
         string[] Ids(bool restricted) => LexiconReader.Read(_cache, new LexiconFilter(ClassRestricted: restricted), 100, 0, detailed: false)["entries"]!
             .AsArray().Select(item => item!["id"]!.GetValue<string>()).ToArray();
 
@@ -345,7 +345,7 @@ public sealed class LexiconReaderTests(PristineProjectFixture pristine) : IDispo
             secondSense.Gloss.set_String(secondAnalysisWs.Handle, "casa");
         });
 
-        var expectedIds = new[] { GrammarReader.Id(firstSense), GrammarReader.Id(secondSense) };
+        var expectedIds = new[] { GrammarReadSupport.Id(firstSense), GrammarReadSupport.Id(secondSense) };
         var concisePage = Read(new LexiconFilter(Headword: "balay"), limit: 1);
         var concise = concisePage["entries"]![0]!["senses"]!.AsArray();
 
@@ -581,7 +581,7 @@ public sealed class LexiconReaderTests(PristineProjectFixture pristine) : IDispo
     public void UsedByMatchesACanonicalIdOrAGuidAndGuidFormatOutputRoundTrips()
     {
         var (prefix, _, template) = FillSlots();
-        Assert.Equal(["mag"], Headwords(Read(new LexiconFilter(UsedBy: SIL.Motif.Mcp.GrammarReader.Id(prefix)))));
+        Assert.Equal(["mag"], Headwords(Read(new LexiconFilter(UsedBy: GrammarReadSupport.Id(prefix)))));
         Assert.Equal(["mag"], Headwords(Read(new LexiconFilter(UsedBy: prefix.Guid.ToString("D")))));
         Assert.Equal(["mag", "um"], Headwords(Read(new LexiconFilter(UsedBy: template.Guid.ToString("D")))));
         var outcome = LexiconFindCommand.ReadPage(_cache, new LexiconFilter(UsedBy: "Pre"), 10, 0, detailed: false, withForms: true,
@@ -598,12 +598,12 @@ public sealed class LexiconReaderTests(PristineProjectFixture pristine) : IDispo
         var outcome = LexiconFindCommand.ReadPage(_cache, new LexiconFilter(UsedBy: "case"), 10, 0, detailed: false);
         Assert.False(outcome.Succeeded);
         Assert.Equal("lexicon.used-by-ambiguous", outcome.Refusal!.Code);
-        Assert.Contains(SIL.Motif.Mcp.GrammarReader.Id(prefix), outcome.Refusal.Message, StringComparison.Ordinal);
-        Assert.Contains(SIL.Motif.Mcp.GrammarReader.Id(middle), outcome.Refusal.Message, StringComparison.Ordinal);
+        Assert.Contains(GrammarReadSupport.Id(prefix), outcome.Refusal.Message, StringComparison.Ordinal);
+        Assert.Contains(GrammarReadSupport.Id(middle), outcome.Refusal.Message, StringComparison.Ordinal);
         Assert.Contains("slot", outcome.Refusal.Message, StringComparison.Ordinal);
         Assert.Contains("'Tpl'", outcome.Refusal.Message, StringComparison.Ordinal);
         Assert.Contains("Pass the id", outcome.Refusal.Message, StringComparison.Ordinal);
-        Assert.True(LexiconFindCommand.ReadPage(_cache, new LexiconFilter(UsedBy: SIL.Motif.Mcp.GrammarReader.Id(prefix)), 10, 0, detailed: false).Succeeded);
+        Assert.True(LexiconFindCommand.ReadPage(_cache, new LexiconFilter(UsedBy: GrammarReadSupport.Id(prefix)), 10, 0, detailed: false).Succeeded);
     }
 
     [Fact]
@@ -616,7 +616,7 @@ public sealed class LexiconReaderTests(PristineProjectFixture pristine) : IDispo
     private string CanonicalIdOf(string name)
     {
         Fill();
-        return SIL.Motif.Mcp.GrammarReader.Id(
+        return GrammarReadSupport.Id(
             _cache.ServiceLocator.GetInstance<IPartOfSpeechRepository>().GetObject(_categories[name]));
     }
 }

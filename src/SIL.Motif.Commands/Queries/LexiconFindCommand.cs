@@ -16,7 +16,7 @@ using SIL.Motif.Worker.Projects;
 namespace SIL.Motif.Commands.Queries;
 
 /// <summary>
-/// Finds lexical entries in the current Baseline. The CLI's <c>lexicon find</c> and the MCP tool <c>motif_lexicon</c>
+/// Finds lexical entries in the current Baseline. The CLI's <c>lexicon find</c> and the MCP tool <c>motif_lexicon_find</c>
 /// both run <see cref="ReadPage"/>, so a filter means the same in each.
 /// </summary>
 public static class LexiconFindCommand
