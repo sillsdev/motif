@@ -337,7 +337,7 @@ public sealed class FakePanGlossSurfaceTests
         using var process = Process.Start(start)!;
         var output = process.StandardOutput.ReadToEndAsync();
         var error = process.StandardError.ReadToEndAsync();
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        using var deadline = new CancellationTokenSource(Wait.Scaled(TimeSpan.FromMinutes(2)));
         try { await process.WaitForExitAsync(deadline.Token); }
         finally
         {

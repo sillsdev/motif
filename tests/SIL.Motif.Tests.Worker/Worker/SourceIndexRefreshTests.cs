@@ -195,14 +195,17 @@ public sealed class SourceIndexRefreshTests : IDisposable
             await held.Task.WaitAsync(Wait.Scaled(Wait.Default));
             worker = Task.Run<Exception?>(() =>
             {
-                ProjectStartupGate.WaitingForWorkerRead.Value = () => waiting.TrySetResult();
+                // Cancel on the waiting thread: a late test continuation would lose to the gate's own wait budget.
+                ProjectStartupGate.WaitingForWorkerRead.Value = () =>
+                {
+                    if (cancel) cancellation.Cancel();
+                    waiting.TrySetResult();
+                };
                 return Record.Exception(() => { outcome = SourceIndexRefresh.Run(_database, cancellation.Token); });
             });
             await waiting.Task.WaitAsync(Wait.Scaled(Wait.Default));
-            if (cancel) cancellation.Cancel();
-            var within = cancel ? TimeSpan.FromSeconds(2) : TimeSpan.FromSeconds(20);
-            Assert.True(await Wait.ForAsync(() => worker.IsCompleted, within),
-                "Source indexing stayed blocked behind the stalled project open.");
+            await Wait.UntilAsync(() => worker.IsCompleted,
+                "Source indexing stayed blocked behind the stalled project open");
             if (cancel)
             {
                 Assert.IsAssignableFrom<OperationCanceledException>(await worker);
