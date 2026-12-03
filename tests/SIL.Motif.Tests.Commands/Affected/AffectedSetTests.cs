@@ -129,6 +129,20 @@ public sealed class AffectedSetTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void FlippingTheNoDefaultCompoundingSettingMakesTheWholeCorpusTheSetWithAnUnmarkableCode()
+    {
+        using var cache = pristine.NewScratch();
+        var marks = AffectedMarks.Compute([new OperationEnvelope(CanonicalId.Mint("op/"), "grammar/moMorphData/setNoDefaultCompounding",
+            target: CanonicalId.FromGuid(cache.LangProject.MorphologicalDataOA.Guid), after: JsonSerializer.SerializeToElement(new { value = true }))], cache, cache);
+
+        var set = AffectedSet.Compute(Words("a", "b"), marks, Run(words: [new MarkedWord("a", "no", [], null)]));
+
+        Assert.Equal("unmarkable:grammar/moMorphData/setNoDefaultCompounding", set.WholeCorpusReason);
+        Assert.All(set.Rows, row => Assert.Equal("unmarkable:grammar/moMorphData/setNoDefaultCompounding", row.Fallback));
+        Assert.Equal(2, set.Rows.Count);
+    }
+
+    [Fact]
     public void TheDigestIsTheStatedHashOfTheRowsFormsSoTheRowsOfAnOutFileCanBeRehashed()
     {
         var set = AffectedSet.Compute(Words("zi", "ka"), Marked(out _), Run(whole: "screen-unavailable"));

@@ -19,9 +19,6 @@ public enum MarkFamily
     /// <summary>The operation names words that join the set without a screen.</summary>
     DirectWords,
 
-    /// <summary>The operation changes the default compounding rules, which have no id.</summary>
-    CompoundDefault,
-
     /// <summary>The operation reorders phonological rules.</summary>
     RuleOrder,
 
@@ -169,7 +166,8 @@ public static class MarkRules
 
     private static readonly IReadOnlyDictionary<string, MarkRule> Kinds = new Dictionary<string, MarkRule>(StringComparer.Ordinal)
     {
-        ["grammar/moMorphData/setNoDefaultCompounding"] = new(MarkFamily.CompoundDefault),
+        ["grammar/moMorphData/setNoDefaultCompounding"] = new(MarkFamily.Unmarkable,
+            "noDefaultCompounding: the setting turns the default compounding rules on or off, and no query member names it"),
         ["grammar/phPhonData/movePhonRules"] = new(MarkFamily.RuleOrder),
         ["grammar/phPhonData/createPhonemeSets"] = new(MarkFamily.Unmarkable, Alphabet),
         ["scripture/source/approveOccurrence"] = new(MarkFamily.SourceApproval),
@@ -228,10 +226,6 @@ public static class MarkRules
         {
             case MarkFamily.Inert: return Done(OperationDisposition.Inert, rule.Reason);
             case MarkFamily.Unmarkable: return Done(OperationDisposition.Unmarkable, rule.Reason);
-            case MarkFamily.CompoundDefault:
-                return Done(OperationDisposition.Marked, null, Query(operation, null,
-                    [new MarkedObject(MarkKinds.Wire(MarkKind.CompoundDefault), null, false)],
-                    [new MarkedObject(MarkKinds.Wire(MarkKind.CompoundDefault), null, false)]));
             case MarkFamily.SourceApproval:
                 return operation.After is { ValueKind: JsonValueKind.Object } payload && payload.TryGetProperty("word", out var word) &&
                     word.ValueKind == JsonValueKind.String && word.GetString() is { Length: > 0 } text
