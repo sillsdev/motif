@@ -34,7 +34,6 @@ public sealed class ScreenMappingTests
             [("yes", null), ("yes", null), ("no", null), ("undecided", "capped"), ("undecided", "capped"), ("undecided", "timed-out"),
                 ("undecided", "unsegmentable"), ("undecided", "failed"), ("undecided", "failed")],
             rows.Select(row => (row.Outcome, row.Reason)));
-        Assert.All(rows, row => Assert.Empty(row.Segmentations));
     }
 
     [Theory]
@@ -115,10 +114,10 @@ public sealed class ScreenMappingTests
     [Fact]
     public void ARepeatedRowIndexIsRefusedFromAnyBackend() =>
         Assert.Throws<ArgumentException>(() => ScreenSummarizer.Count(
-            [new(0, "a", ScreenOutcomes.Yes, null, []), new(0, "a", ScreenOutcomes.No, null, [])], TwoWords));
+            [new(0, "a", ScreenOutcomes.Yes, null), new(0, "a", ScreenOutcomes.No, null)], TwoWords));
 
     [Fact]
     public void ARowIndexOutsideTheCorpusIsRefusedFromAnyBackend() =>
         Assert.Throws<ArgumentException>(() => ScreenSummarizer.Count(
-            [new(0, "a", ScreenOutcomes.Yes, null, []), new(5, "b", ScreenOutcomes.No, null, [])], TwoWords));
+            [new(0, "a", ScreenOutcomes.Yes, null), new(5, "b", ScreenOutcomes.No, null)], TwoWords));
 }

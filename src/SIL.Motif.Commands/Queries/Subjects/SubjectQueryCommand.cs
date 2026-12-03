@@ -31,6 +31,7 @@ public static class SubjectQueryCommand
         if (!isReadings && (request.In is not null || request.Vs is not null))
             return Refuse(request.Subject, $"--in and --vs are read by readings only, not by {request.Subject}.", request.In is not null ? "in" : "vs");
         if (isReadings) return ReadingsSubject.Run(request, ToQuery(request), output);
+        if (request.Subject == ReadSubjects.Affected.Name) return AffectedSubject.Run(request, ToQuery(request), output, cancellationToken);
         return SubjectRunner.Run(request.ProjectPath, request.At, ToQuery(request), output, cancellationToken);
     }
 

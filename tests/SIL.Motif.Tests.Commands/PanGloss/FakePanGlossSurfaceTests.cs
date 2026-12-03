@@ -142,6 +142,18 @@ public sealed class FakePanGlossSurfaceTests
 
 
     [Fact]
+    public void ScreenRequestPassesItsQueriesAndBothOutputFiles()
+    {
+        var start = new ProcessStartInfo();
+
+        new PanGlossRequest.Screen("project.fwdata", "words.tsv", "queries.json", "rows.jsonl", "summary.json")
+            .AddArguments(start, "scratch");
+
+        Assert.Equal(new[] { "screen", "project.fwdata", "words.tsv", "--query", "queries.json", "--out", "rows.jsonl",
+            "--summary-out", "summary.json" }, start.ArgumentList);
+    }
+
+    [Fact]
     public void GrammarHealthRequestWritesItsReportToStandardOutput()
     {
         var request = new PanGlossRequest.GrammarHealth("project.fwdata", "project");
@@ -199,11 +211,11 @@ public sealed class FakePanGlossSurfaceTests
         if (!includeFacts) requests = requests.Where(request => request is not PanGlossRequest.Facts).ToArray();
         // The fake parser does not advertise generate; the real description does, with --requests and --out.
         if (!includeGenerate) requests = requests.Where(request => request is not PanGlossRequest.GenerateRequests).ToArray();
-        // Trace requests are checked elsewhere; the fake parser does not advertise why-not.
+        // Trace and screen requests are checked elsewhere; the fake parser advertises neither why-not nor screen.
         var requestTypes = typeof(PanGlossRequest).GetNestedTypes()
             .Where(type => typeof(PanGlossRequest).IsAssignableFrom(type) && type != typeof(PanGlossRequest.Trace) &&
                 type != typeof(PanGlossRequest.RejectionTrace) && type != typeof(PanGlossRequest.PhonologyExamples) &&
-                type != typeof(PanGlossRequest.WhyNot))
+                type != typeof(PanGlossRequest.WhyNot) && type != typeof(PanGlossRequest.Screen))
             .Where(type => includeFacts || type != typeof(PanGlossRequest.Facts))
             .Where(type => includeGenerate || type != typeof(PanGlossRequest.GenerateRequests))
             .OrderBy(type => type.Name);

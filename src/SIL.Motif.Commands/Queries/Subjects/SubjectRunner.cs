@@ -58,6 +58,8 @@ public static class SubjectRunner
                 new Dictionary<string, string>(StringComparer.Ordinal) { ["allowed"] = RefusalText.JsonArray(Names) }));
         if (subject.Name == ReadSubjects.Readings.Name)
             return SubjectEngine.Refuse<JsonObject>(subject, "readings reads one Trial and does not batch: name it with --in trial:<jobId>.", "batch", [], subject.Example);
+        if (subject.Name == ReadSubjects.Affected.Name)
+            return SubjectEngine.Refuse<JsonObject>(subject, "affected reads one Proposal and does not batch: name it with --at <proposalId>.", "batch", [], subject.Example);
         var plan = SubjectEngine.Plan(subject, query);
         if (!plan.Succeeded) return CommandOutcome<JsonObject>.Refused(plan.Refusal!);
         var rows = SubjectSources.Rows(cache, subject.Name, plan.Value!.Needed);

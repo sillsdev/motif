@@ -598,6 +598,43 @@ public abstract record PanGlossRequest
         }
     }
 
+    /// <summary><c>pangloss screen --query</c>: the FST's answer for every word and every marked query, written where the caller says.</summary>
+    public sealed record Screen(string GrammarPath, string WordsPath, string QueriesPath, string RowsPath, string SummaryPath) : PanGlossRequest
+    {
+        public override string Subcommand => "screen";
+
+        internal override void Validate()
+        {
+            foreach (var (name, value) in new[] { (nameof(WordsPath), WordsPath), (nameof(QueriesPath), QueriesPath), (nameof(RowsPath), RowsPath),
+                (nameof(SummaryPath), SummaryPath), (nameof(GrammarPath), GrammarPath) })
+                if (string.IsNullOrWhiteSpace(value)) throw new ArgumentException("Required.", name);
+            if (!File.Exists(GrammarPath))
+                throw new FileNotFoundException("The project file the parser must read does not exist.", GrammarPath);
+        }
+
+        internal override void AddArguments(ProcessStartInfo startInfo, string scratch)
+        {
+            startInfo.ArgumentList.Add("screen");
+            startInfo.ArgumentList.Add(GrammarPath);
+            startInfo.ArgumentList.Add(WordsPath);
+            startInfo.ArgumentList.Add("--query");
+            startInfo.ArgumentList.Add(QueriesPath);
+            startInfo.ArgumentList.Add("--out");
+            startInfo.ArgumentList.Add(RowsPath);
+            startInfo.ArgumentList.Add("--summary-out");
+            startInfo.ArgumentList.Add(SummaryPath);
+        }
+
+        internal override PanGlossOutcome Finish(string scratch, string standardOutput, string standardError,
+            TimeSpan elapsed, out BatchInvocationEvidence.BatchFileDigests? batchFileDigests)
+        {
+            batchFileDigests = null;
+            return File.Exists(SummaryPath) && File.Exists(RowsPath)
+                ? new PanGlossOutcome.Completed(standardOutput, standardError, elapsed)
+                : new PanGlossOutcome.Incomplete($"pangloss screen exited 0 but wrote no rows or summary under '{Path.GetDirectoryName(SummaryPath)}'.", standardError);
+        }
+    }
+
     /// <summary><c>pangloss import</c>: the grammar snapshot of a saved <c>.fwdata</c>, written where the caller says.</summary>
     public sealed record Import(string FwDataPath, string GrammarJsonPath) : PanGlossRequest
     {

@@ -1,0 +1,64 @@
+namespace SIL.Motif.Commands.Affected;
+
+/// <summary>What a marked screen is asked: the Proposal's marks, the two grammars and the words to answer for.</summary>
+/// <param name="BaselinePath">The Baseline project file the before queries screen.</param>
+/// <param name="AfterPath">The after-grammar project file the after queries screen.</param>
+/// <param name="Marks">The marks whose queries are sent.</param>
+/// <param name="Words">The words to answer for, NFD, in ordinal order.</param>
+/// <param name="Project">The project, named in the notices a waiting query hears.</param>
+internal sealed record MarkedScreenInput(string BaselinePath, string AfterPath, AffectedMarks Marks, IReadOnlyList<string> Words, string? Project);
+
+/// <summary>The answer for one word: <c>maybe</c> (some marked query reaches it), <c>no</c> (none does) or <c>undecided</c>.</summary>
+/// <param name="Form">The word, NFD.</param>
+/// <param name="Verdict">maybe, no or undecided.</param>
+/// <param name="Objects">The names of the queries that reach the word.</param>
+/// <param name="Reason">Why the word is undecided; null otherwise.</param>
+internal sealed record MarkedWord(string Form, string Verdict, IReadOnlyList<string> Objects, string? Reason);
+
+/// <summary>A query a screen refused on one side, which makes the whole corpus the set.</summary>
+/// <param name="Query">The query's name.</param>
+/// <param name="Side">before or after.</param>
+/// <param name="Code">The screen's refusal code.</param>
+internal sealed record MarkedFallback(string Query, string Side, string Code);
+
+/// <summary>What the screens made of the words.</summary>
+/// <param name="Words">One answer per word the screen decided about; a word it did not answer is undecided.</param>
+/// <param name="Fallbacks">Every query a screen refused, by side.</param>
+/// <param name="WholeCorpusReason">Why the whole corpus is the set whatever the rows say, or null.</param>
+/// <param name="Backend">The name shown beside the result.</param>
+/// <param name="Seconds">The seconds the screens took.</param>
+internal sealed record MarkedScreenRun(IReadOnlyList<MarkedWord> Words, IReadOnlyList<MarkedFallback> Fallbacks, string? WholeCorpusReason,
+    string Backend, double Seconds);
+
+/// <summary>The one seam of an Affected Set: marks and two grammars in, an answer per word out.</summary>
+internal interface IMarkedScreenSource
+{
+    /// <summary>Screens the words; the caller's token ends a long run.</summary>
+    MarkedScreenRun Screen(MarkedScreenInput input, Action<string> notice, CancellationToken cancellationToken);
+}
+
+/// <summary>The codes a whole-corpus fallback carries.</summary>
+internal static class AffectedFallbacks
+{
+    /// <summary>No marked screen backend answered, so every word is in the set.</summary>
+    public const string ScreenUnavailable = "screen-unavailable";
+
+    /// <summary>An operation's kind cannot be marked, so every word is in the set.</summary>
+    public const string Unmarkable = "unmarkable";
+
+    /// <summary>A screen refused a query, so every word is in the set.</summary>
+    public const string QueryRefused = "query-refused";
+
+    /// <summary>A word the screen could not decide is in the set.</summary>
+    public const string Undecided = "undecided";
+}
+
+/// <summary>A backend that answers nothing, so the set is the whole universe with <c>reason</c> on every row.</summary>
+internal sealed class NoMarkedScreenSource(string reason = AffectedFallbacks.ScreenUnavailable) : IMarkedScreenSource
+{
+    /// <summary>The name this backend gives its results.</summary>
+    public const string Name = "none";
+
+    public MarkedScreenRun Screen(MarkedScreenInput input, Action<string> notice, CancellationToken cancellationToken) =>
+        new([], [], reason, Name, 0);
+}
