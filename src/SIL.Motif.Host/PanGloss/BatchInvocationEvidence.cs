@@ -274,6 +274,17 @@ public sealed record StoppedWordRetry(
 
     public int NotRetried => Stopped - Retried;
 
+    /// <summary>
+    /// The parser work limit a Trial's second pass ran the unfinished words under; null for a retry of time-limit stops.
+    /// A second pass runs every unfinished word, whether the work limit or the time net stopped it.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ParserWorkLimit? SecondPassWorkLimit { get; init; }
+
+    /// <summary>How long the second pass took, in seconds; null for a retry of time-limit stops.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? SecondPassSeconds { get; init; }
+
     /// <summary>Why the retry gave nothing, when it was attempted and failed; the stopped rows then stay as the first pass left them.</summary>
     public string? Failure { get; init; }
 
@@ -287,6 +298,16 @@ public sealed record StoppedWordRetry(
 
     [JsonIgnore]
     public IReadOnlyList<string> GrammarWarningLines => BatchInvocationEvidence.SplitWarnings(GrammarWarnings);
+
+    /// <summary>Names the parser keys a failed retry was attempted on; their rows stayed as the first pass left them.</summary>
+    public IEnumerable<string> FailedWords()
+    {
+        foreach (var line in Words.Split('\n'))
+        {
+            var fields = line.Split('\t');
+            if (fields.Length == 5 && fields[4] == "retry-failed") yield return fields[1];
+        }
+    }
 
     /// <summary>Names the exact parser keys whose rows were replaced by the retry.</summary>
     public IEnumerable<string> ReplacedWords()

@@ -67,7 +67,7 @@ internal static class BeforeAssessmentReuse
                 var token = JsonSerializer.Deserialize<BaselineToken>(record.BaselineToken, MotifJson.CreateOptions());
                 if (record.AssessmentId != bound && !baseline.HasSameSemanticIdentity(token)) continue;
                 var invocation = record.Invocation;
-                if (invocation is null || invocation.StoppedWordRetry is not null ||
+                if (invocation is null || invocation.StoppedWordRetry is { SecondPassWorkLimit: null } ||
                     invocation.ExecutableBytesSha256 != parserHash ||
                     invocation.PerWordParserWorkLimit != limits.PerWordParserWorkLimit ||
                     invocation.PerWordTimeoutMs is not { } milliseconds) continue;
@@ -84,6 +84,11 @@ internal static class BeforeAssessmentReuse
         }
         return kept;
     }
+
+    // A record that measured words again serves only a Trial with the same second-pass limit, never a plain Assess.
+    private static bool SecondPassAgrees(BatchInvocationEvidence? invocation, TrialLimits? requested) =>
+        invocation?.StoppedWordRetry is not { SecondPassWorkLimit: { } stored } ||
+        requested?.PerWordParserWorkLimit == stored;
 
     /// <summary>The earlier evidence that serves a Trial's before-parse, or why the closest candidate did not.</summary>
     /// <param name="AssessmentId">The reusable assessment, or null when the words must be parsed.</param>
@@ -130,9 +135,14 @@ internal static class BeforeAssessmentReuse
                 if (!isBound && !baseline.HasSameSemanticIdentity(token)) continue;
                 any = true;
                 // A stopped-word retry is a by-product of the record it retries; its refusal is not the story.
-                if (record.Invocation?.StoppedWordRetry is not null)
+                if (record.Invocation?.StoppedWordRetry is { SecondPassWorkLimit: null })
                 {
                     retried = "a stored word timed out or was capped and was retried";
+                    continue;
+                }
+                if (!SecondPassAgrees(record.Invocation, scope.SecondPass))
+                {
+                    retried = "a stored word was measured again under a different second-pass work limit";
                     continue;
                 }
                 var why = HeaderRefusal(record, parserHash, version, cache, scope, expected, selection);
@@ -244,7 +254,8 @@ internal static class BeforeAssessmentReuse
                 if (record.Assessor != PanGlossAssessor.AssessorName) continue;
                 var token = JsonSerializer.Deserialize<BaselineToken>(record.BaselineToken, MotifJson.CreateOptions());
                 if (record.AssessmentId != bound && !baseline.HasSameSemanticIdentity(token)) continue;
-                if (record.Invocation?.StoppedWordRetry is not null) continue;
+                if (record.Invocation?.StoppedWordRetry is { SecondPassWorkLimit: null } ||
+                    !SecondPassAgrees(record.Invocation, scope.SecondPass)) continue;
                 if (HeaderRefusal(record, parserHash, version, cache, scope, null, null) is not null) continue;
                 var stored = ScopeCodec.ReadTrial(record.ScopeJson, "reuse");
                 var collected = stored.Collect.Count == 0

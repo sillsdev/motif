@@ -24,6 +24,10 @@ public sealed record ProjectConfigurationProjection(
     /// <summary>The project-wide parser work limit (<c>[parser] work-limit</c>); null when the project declares none.</summary>
     public ParserWorkLimit? ParserWorkLimit { get; init; }
 
+    /// <summary>The limit a Trial's second pass measures unfinished words under (<c>[parser] second-pass-work-limit</c>); null when none is declared.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ParserWorkLimit? SecondPassWorkLimit { get; init; }
+
     /// <summary>The corpus the project declares (<c>[corpus] source</c>), as written; null when it declares none.</summary>
     public string? CorpusSource { get; init; }
 

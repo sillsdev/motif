@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Jobs;
 using System.Globalization;
 using System.Text;
@@ -30,24 +31,34 @@ internal static class StoppedWordRetryRunner
     internal static async Task<Outcome?> RunAsync(
         IPanGlossInvoker invoker, IAssessorCachePathResolver paths, PanGlossRequest.Batch first,
         BatchInvocationEvidence evidence, string tsv, string analyses, Action<bool>? onAdmissionWait,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, TrialLimits? secondPass = null)
     {
-        if (first.PerWordLimit is not { } limit || evidence.AnalysesPath is null || evidence.AnalysesSha256 is null)
-            return null;
-        var stopped = BatchTsvParser.Parse(tsv).Where(row => row.Outcome == WordOutcome.TimedOut)
+        if (evidence.AnalysesPath is null || evidence.AnalysesSha256 is null) return null;
+        TimeSpan? retryTime;
+        if (secondPass is null)
+        {
+            if (first.PerWordLimit is not { } limit) return null;
+            retryTime = TimeSpan.FromMilliseconds(Math.Min(
+                limit.TotalMilliseconds * StoppedWordRetry.Multiplier, int.MaxValue - 1));
+        }
+        else retryTime = secondPass.PerWordLimit;
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        // A second pass takes every work-capped or timed-out word; the time retry takes a few timed-out ones.
+        var stopped = BatchTsvParser.Parse(tsv).Where(row => secondPass is null
+                ? row.Outcome == WordOutcome.TimedOut
+                : row.Outcome is WordOutcome.TimedOut or WordOutcome.Capped)
             .OrderBy(row => row.Index).ToArray();
         if (stopped.Length == 0) return null;
-        var chosen = stopped.Take(StoppedWordRetry.MaxWords).ToArray();
-        var retryLimit = TimeSpan.FromMilliseconds(Math.Min(
-            limit.TotalMilliseconds * StoppedWordRetry.Multiplier, int.MaxValue - 1));
+        var chosen = secondPass is null ? stopped.Take(StoppedWordRetry.MaxWords).ToArray() : stopped;
+        var retryLimitMs = retryTime is { } time ? (int)Math.Min(time.TotalMilliseconds, int.MaxValue - 1) : 0;
         var retryWords = chosen.Select(row => row.Word).ToArray();
         var retryDirectory = paths.DirectoryFor(Guid.NewGuid().ToString("N"));
         var retryStatsPath = first.StatsCachePath is null ? null : Path.Combine(retryDirectory, "retry-stats.sqlite");
         AssessmentArtifactLease? lease = null;
         try
         {
-            var request = new PanGlossRequest.Batch(evidence.SourcePath, retryWords, retryLimit, retryStatsPath,
-                first.PerWordParserWorkLimit, retryDirectory)
+            var request = new PanGlossRequest.Batch(evidence.SourcePath, retryWords, retryTime, retryStatsPath,
+                secondPass?.PerWordParserWorkLimit ?? first.PerWordParserWorkLimit, retryDirectory)
             {
                 CollectAnalyses = true,
                 ImportedSnapshot = first.ImportedSnapshot is { } snapshot && evidence.ImportedSnapshotPath is { } path
@@ -55,7 +66,7 @@ internal static class StoppedWordRetryRunner
                 SharedArtifactDirectory = first.SharedArtifactDirectory,
                 AllowMissingStatsCache = true,
                 OnAdmissionWait = onAdmissionWait,
-                ThreadCount = 1,
+                ThreadCount = secondPass is null ? 1 : first.ThreadCount,
             };
             var outcome = await invoker.RunAsync(request, "assess:retry-stopped", cancellationToken)
                 .ConfigureAwait(false);
@@ -112,12 +123,14 @@ internal static class StoppedWordRetryRunner
                     again.ElapsedMs.ToString(CultureInfo.InvariantCulture),
                     again.Outcome is WordOutcome.TimedOut or WordOutcome.Capped or WordOutcome.MemoryCapped ? "still-stopped" : "recovered");
             });
-            var record = new StoppedWordRetry((int)retryLimit.TotalMilliseconds, stopped.Length, chosen.Length,
+            var record = new StoppedWordRetry(retryLimitMs, stopped.Length, chosen.Length,
                 recovered, chosen.Length - recovered, retry.InvocationId, evidence.TsvSha256,
                 evidence.AnalysesSha256, retry.TsvSha256, retry.AnalysesSha256, string.Join('\n', lines))
             {
                 RetryStandardErrorSha256 = retry.StandardErrorSha256,
                 GrammarWarnings = BatchInvocationEvidence.ExtractWarnings(done.StandardError),
+                SecondPassWorkLimit = secondPass?.PerWordParserWorkLimit,
+                SecondPassSeconds = secondPass is null ? null : System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalSeconds,
             };
             return new Outcome(merged.Value.Tsv, merged.Value.Analyses, evidence with
             {
@@ -138,9 +151,11 @@ internal static class StoppedWordRetryRunner
                 row.Word, row.ElapsedMs.ToString(CultureInfo.InvariantCulture), "-", "retry-failed"));
             return new Outcome(tsv, analyses, evidence with
             {
-                StoppedWordRetry = new StoppedWordRetry((int)retryLimit.TotalMilliseconds, stopped.Length,
+                StoppedWordRetry = new StoppedWordRetry(retryLimitMs, stopped.Length,
                     chosen.Length, 0, chosen.Length, string.Empty, string.Empty, string.Empty, string.Empty,
-                    string.Empty, string.Join('\n', rows)) { Failure = reason },
+                    string.Empty, string.Join('\n', rows)) { Failure = reason,
+                        SecondPassWorkLimit = secondPass?.PerWordParserWorkLimit,
+                        SecondPassSeconds = secondPass is null ? null : System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalSeconds },
             }, new HashSet<int>(), null);
         }
     }

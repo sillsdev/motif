@@ -151,6 +151,151 @@ public sealed class TrialBaselineLimitsTests : IDisposable
         }
     }
 
+    private void CapFirstFormUntil(long? workCap) => FakeParser.BehaveBesideExecutable(_parser, new
+    {
+        words = new object[] { new { word = SeededProject.FirstForm, outcome = "capped", recoversAtWorkCap = workCap } },
+    });
+
+    private int BatchCount() => FakeParser.Invocations(_parser).Count(command => command == "batch");
+
+    [Fact]
+    public void ATrialFreezesTheSecondPassLimitAndTheBeforeSideMeasuresACappedWordUnderIt()
+    {
+        CapFirstFormUntil(50_000_000);
+
+        var (before, trial) = RunPair(NewRequest());
+
+        Assert.NotNull(trial.Limits!.SecondPass);
+        Assert.Equal(new ParserWorkLimit(200_000_000), trial.Limits.SecondPass.PerWordParserWorkLimit);
+        Assert.NotNull(trial.Limits.SecondPass.PerWordLimit);
+        Assert.Equal(ParserWorkLimit.Default, before.Invocation!.PerWordParserWorkLimit);
+        Assert.Equal(new ParserWorkLimit(200_000_000), before.Invocation.StoppedWordRetry!.SecondPassWorkLimit);
+        Assert.False(Assert.Single(before.Words!).IsIncomplete);
+    }
+
+    [Fact]
+    public void TheDefaultSecondPassLimitCoversTheLargestSmeFormThatNeeded33MillionAgainstTheTwentyMillionCap()
+    {
+        const long largestSmeForm = 33_300_000;
+        CapFirstFormUntil(largestSmeForm);
+
+        var (before, trial) = RunPair(NewRequest());
+
+        Assert.Equal(20_000_000, ParserWorkLimit.Default.Work);
+        Assert.True(largestSmeForm < trial.Limits!.SecondPass!.PerWordParserWorkLimit!.Work);
+        Assert.False(Assert.Single(before.Words!).IsIncomplete);
+    }
+
+    [Fact]
+    public void ACappedStoredBeforeIsNotReusedAndIsMeasuredAgainUnderTheRaisedLimit()
+    {
+        CapFirstFormUntil(50_000_000);
+        var firstPassOnly = new TrialLimits(TimeSpan.FromMilliseconds(80_000), ParserWorkLimit.Default);
+        var (cappedBefore, _) = RunPair(NewRequest() with { Limits = firstPassOnly });
+        Assert.True(Assert.Single(cappedBefore.Words!).IsIncomplete);
+        Assert.Null(cappedBefore.Invocation!.StoppedWordRetry);
+        var batches = BatchCount();
+
+        var (before, _) = RunPair(NewRequest("raised"));
+
+        Assert.NotEqual(cappedBefore.AssessmentId, before.AssessmentId);
+        Assert.True(BatchCount() > batches);
+        Assert.False(Assert.Single(before.Words!).IsIncomplete);
+        Assert.NotNull(before.Invocation!.StoppedWordRetry!.SecondPassWorkLimit);
+    }
+
+    [Fact]
+    public void ABeforeThatTheSecondPassSettledIsReusedByTheNextTrialWithoutParsing()
+    {
+        CapFirstFormUntil(50_000_000);
+        var (settled, _) = RunPair(NewRequest());
+        var batches = BatchCount();
+
+        var (again, _) = RunPair(NewRequest("again"));
+
+        Assert.Equal(settled.AssessmentId, again.AssessmentId);
+        Assert.Equal(batches, BatchCount());
+    }
+
+    [Fact]
+    public void APlainAssessDoesNotReuseABeforeTheSecondPassSettled()
+    {
+        CapFirstFormUntil(50_000_000);
+        var (settled, _) = RunPair(NewRequest());
+        Assert.False(Assert.Single(settled.Words!).IsIncomplete);
+        var batches = BatchCount();
+
+        var assess = TrialBaselines.Assess(_project.FwDataPath, [SeededProject.FirstForm],
+            _project.ManagedRoot, _parser, CancellationToken.None);
+
+        Assert.True(assess.Succeeded, assess.Refusal?.Message);
+        Assert.True(BatchCount() > batches);
+        using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
+        var measured = new AssessmentRepository(database).Get(assess.Value!.Measurements
+            .First(item => item.Kind == "ParseTime").AssessmentId);
+        Assert.NotEqual(settled.AssessmentId, measured.AssessmentId);
+        Assert.True(Assert.Single(measured.Words!).IsIncomplete);
+    }
+
+    [Fact]
+    public void ATrialWithADifferentSecondPassLimitDoesNotReuseTheEarlierBefore()
+    {
+        CapFirstFormUntil(50_000_000);
+        var (settled, _) = RunPair(NewRequest());
+        File.WriteAllText(Path.ChangeExtension(_project.FwDataPath, ".motif.toml"), "[parser]\nsecond-pass-work-limit = 90000000\n");
+        var batches = BatchCount();
+
+        var (again, trial) = RunPair(NewRequest("different"));
+
+        Assert.NotEqual(settled.AssessmentId, again.AssessmentId);
+        Assert.True(BatchCount() > batches);
+        Assert.Equal(new ParserWorkLimit(90_000_000), again.Invocation!.StoppedWordRetry!.SecondPassWorkLimit);
+    }
+
+    [Fact]
+    public void AFiniteSecondPassLimitKeepsATimeNetEvenWhenNoEstimateSizesOne()
+    {
+        using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
+
+        var limits = ParseRunLimits.SecondPass(database, new ParserWorkLimit(long.MaxValue), ParserWorkLimit.Default,
+            TimeSpan.FromMinutes(2));
+
+        Assert.NotNull(limits.PerWordLimit);
+    }
+
+    [Fact]
+    public void AWordStillCappedAfterTheSecondPassStaysUnfinishedOnTheBeforeSide()
+    {
+        CapFirstFormUntil(null);
+
+        var (before, _) = RunPair(NewRequest());
+
+        Assert.True(Assert.Single(before.Words!).IsIncomplete);
+        Assert.Equal(1, before.Invocation!.StoppedWordRetry!.StillStopped);
+    }
+
+    [Fact]
+    public void AnExplicitUnboundedSecondPassLimitHasNoTimeNet()
+    {
+        File.WriteAllText(Path.ChangeExtension(_project.FwDataPath, ".motif.toml"), "[parser]\nsecond-pass-work-limit = unbounded\n");
+
+        var (_, trial) = RunPair(NewRequest());
+
+        Assert.True(trial.Limits!.SecondPass!.PerWordParserWorkLimit.IsUnbounded);
+        Assert.Null(trial.Limits.SecondPass.PerWordLimit);
+    }
+
+    [Fact]
+    public void ASecondPassWorkLimitInTheProjectFileIsFrozenIntoTheTrial()
+    {
+        File.WriteAllText(Path.ChangeExtension(_project.FwDataPath, ".motif.toml"), "[parser]\nsecond-pass-work-limit = 90000000\n");
+
+        var (_, trial) = RunPair(NewRequest());
+
+        Assert.Equal(new ParserWorkLimit(90_000_000), trial.Limits!.SecondPass!.PerWordParserWorkLimit);
+        Assert.NotNull(trial.Limits.SecondPass.PerWordLimit);
+    }
+
     private void SaveDefault(SelectionParsingLimits limits)
     {
         var saved = SelectionCommands.ReadDefault(new ReadDefaultSelectionRequest(_project.FwDataPath));
@@ -161,11 +306,11 @@ public sealed class TrialBaselineLimitsTests : IDisposable
         Assert.True(result.Succeeded, result.Refusal?.Message);
     }
 
-    private EnqueueTrialRequest NewRequest()
+    private EnqueueTrialRequest NewRequest(string name = "limits")
     {
-        var created = ProposalCommands.New(new NewDraftRequest(_project.FwDataPath, ProductVersion, "limits", null));
+        var created = ProposalCommands.New(new NewDraftRequest(_project.FwDataPath, ProductVersion, name, null));
         Assert.True(created.Succeeded, created.Refusal?.Message);
-        var edited = ProposalCommands.AddSetGloss(new AddSetGlossRequest(_project.FwDataPath, ProductVersion, "limits",
+        var edited = ProposalCommands.AddSetGloss(new AddSetGlossRequest(_project.FwDataPath, ProductVersion, name,
             SIL.Motif.Contract.Ids.CanonicalId.FromGuid(_project.Seed.FirstSenseId).Value, "en", "changed gloss"));
         Assert.True(edited.Succeeded, edited.Refusal?.Message);
         return new EnqueueTrialRequest(_project.FwDataPath, ProductVersion, created.Value!.ProposalId,

@@ -776,7 +776,12 @@ public static class CommandTextRenderer
         var location = receipt.PathIsStoreSuffix ? "Trial evidence next to the paired store" : "Trial evidence";
         var comparison = (receipt.PerWordParserWorkLimit is { } limit
             ? "Parser work limit: " + (limit.Work is { } work ? work.ToString("N0", CultureInfo.CurrentCulture) + " per word\n" : "none\n")
-            : string.Empty) + (receipt.ComparisonComplete ? "Comparison complete" : "Comparison incomplete");
+            : string.Empty) + (receipt.SecondPass is { } pass
+                ? $"Second pass: {pass.Words:N0} words measured again, {pass.Settled:N0} settled, {pass.StillUnmeasured:N0} still unmeasured ({pass.Seconds:N1} s)\n" +
+                  string.Concat(pass.Forms.Select(form =>
+                      $"  {form.Form}: before {form.BeforeWork?.ToString("N0") ?? "-"}, after {form.AfterWork?.ToString("N0") ?? "-"} work, " +
+                      (form.Unfinished is null ? "settled" : "unfinished (" + form.Unfinished + ")") + "\n"))
+                : string.Empty) + (receipt.ComparisonComplete ? "Comparison complete" : "Comparison incomplete");
         var summary = $"{location}: {receipt.Path} ({receipt.Bytes:N0} bytes, {receipt.PublishMilliseconds:N0} ms to write and hash)\n" +
             $"Submitted: {counts.Submitted:N0}  Expanded: {counts.Expanded:N0}\n" +
             $"Before: {counts.Before.Dispatched:N0} dispatched or reused, {counts.Before.Finished:N0} finished\n" +

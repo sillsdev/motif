@@ -180,13 +180,13 @@ public sealed class PanGlossAssessor : IAssessor
                 throw new AssessorUnavailableException(AssessorName, exception.Message);
             }
             StoppedWordRetryRunner.Outcome? retried = null;
-            // Words stopped at the wall-clock limit run again serially under a longer one; the record names each.
+            // Stopped words run again under a longer limit, or the second-pass limits; the record names each.
             if (completed.MorphologyOutput is { } firstAnalyses)
             {
                 try
                 {
                     retried = await StoppedWordRetryRunner.RunAsync(_invoker, _paths, batch, evidence,
-                        completed.Output, firstAnalyses, onAdmissionWait, cancellationToken).ConfigureAwait(false);
+                        completed.Output, firstAnalyses, onAdmissionWait, cancellationToken, wordsScope.SecondPass).ConfigureAwait(false);
                 }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 {

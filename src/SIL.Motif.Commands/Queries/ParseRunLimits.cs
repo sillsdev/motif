@@ -53,6 +53,32 @@ public static class ParseRunLimits
             : new Assess.BeforeAssessmentReuse.AdoptedSafetyNet(limits, null);
     }
 
+    /// <summary>
+    /// The limits a Trial's second pass measures its unfinished words under: the project's
+    /// <c>[parser] second-pass-work-limit</c>, or <see cref="SecondPassFactor"/> times the first pass's work limit, with
+    /// the estimated time safety net. An unbounded setting has no time net.
+    /// </summary>
+    internal static TrialLimits SecondPass(MotifDatabase database, ParserWorkLimit? declared, ParserWorkLimit firstPass,
+        TimeSpan? firstPassNet)
+    {
+        var raised = declared ?? (firstPass.Work is { } work
+            ? new ParserWorkLimit(work > long.MaxValue / SecondPassFactor ? long.MaxValue : work * SecondPassFactor)
+            : ParserWorkLimit.Unbounded);
+        var resolved = Resolve(new SelectionParsingLimits(raised, SelectionTimeLimitMode.Estimated, null),
+            ReadRate(new AssessmentRepository(database)));
+        // A finite work limit always keeps a time net; only an explicit unbounded setting drops it.
+        if (resolved.PerWordLimit is not null || raised.IsUnbounded) return resolved;
+        var net = firstPassNet is { } first && first.TotalMilliseconds < int.MaxValue / SecondPassFactor
+            ? first * SecondPassFactor : SecondPassFallbackNet;
+        return resolved with { PerWordLimit = net };
+    }
+
+    /// <summary>The second pass's per-word time net when no estimate sizes one: one hour.</summary>
+    public static readonly TimeSpan SecondPassFallbackNet = TimeSpan.FromHours(1);
+
+    /// <summary>How many times the first pass's work limit the second pass allows when the project declares none.</summary>
+    public const long SecondPassFactor = 10;
+
     /// <summary>The estimated-mode safety net for a parser work limit, or null when the cap is unbounded or too large to size.</summary>
     public static TimeSpan? SafetyNetTime(ParserWorkLimit parserWorkLimit, ParserAttemptRate rate)
     {
