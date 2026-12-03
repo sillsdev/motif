@@ -96,12 +96,6 @@
       "group": "forms",
       "verbs": [
         {
-          "name": "forms explain",
-          "summary": "Asks PanGloss to generate every form of a root, alone or with the morphemes you list, and shows e...",
-          "gate": "Released",
-          "helpTopic": "motif help forms explain"
-        },
-        {
           "name": "forms transduce",
           "summary": "Fills one vernacular writing system\u0027s forms from another\u0027s with an ICU transliterator such as Tam...",
           "gate": "Released",
@@ -538,12 +532,6 @@
           "summary": "Finds the retained evidence file for an exact Trial job.",
           "gate": "Released",
           "helpTopic": "motif help proposal trial export"
-        },
-        {
-          "name": "proposal why-lost",
-          "summary": "Compares a word\u0027s parse at the Baseline with its parse on the grammar after a Proposal and, for e...",
-          "gate": "Released",
-          "helpTopic": "motif help proposal why-lost"
         }
       ]
     },

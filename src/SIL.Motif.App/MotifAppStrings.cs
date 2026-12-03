@@ -2816,19 +2816,19 @@ public static class MotifAppStrings
 
     public static string RefusalRejectionTraceCaptureLimit => Text("MotifApp.RefusalRejectionTraceCaptureLimit");
 
-    public static string RefusalWhyNotRequestInvalid => Text("MotifApp.RefusalWhyNotRequestInvalid");
+    public static string RefusalExplainExpectInvalid => Text("MotifApp.RefusalExplainExpectInvalid");
 
-    public static string RefusalWhyNotParserUnsupported => Text("MotifApp.RefusalWhyNotParserUnsupported");
+    public static string RefusalExplainParserUnsupported => Text("MotifApp.RefusalExplainParserUnsupported");
 
-    public static string RefusalWhyNotInputRefused => Text("MotifApp.RefusalWhyNotInputRefused");
+    public static string RefusalExplainInputRefused => Text("MotifApp.RefusalExplainInputRefused");
 
-    public static string RefusalWhyNotMalformed => Text("MotifApp.RefusalWhyNotMalformed");
+    public static string RefusalExplainMalformed => Text("MotifApp.RefusalExplainMalformed");
 
-    public static string RefusalWhyNotUnfinished => Text("MotifApp.RefusalWhyNotUnfinished");
+    public static string RefusalExplainUnfinished => Text("MotifApp.RefusalExplainUnfinished");
 
-    public static string RefusalWhyLostRequestInvalid => Text("MotifApp.RefusalWhyLostRequestInvalid");
+    public static string RefusalExplainVsInvalid => Text("MotifApp.RefusalExplainVsInvalid");
 
-    public static string RefusalWhyLostIncomparable => Text("MotifApp.RefusalWhyLostIncomparable");
+    public static string RefusalExplainIncomparable => Text("MotifApp.RefusalExplainIncomparable");
 
     public static string RefusalFormsExplainRequestInvalid => Text("MotifApp.RefusalFormsExplainRequestInvalid");
 

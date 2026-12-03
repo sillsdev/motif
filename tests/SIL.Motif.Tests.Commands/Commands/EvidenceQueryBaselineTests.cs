@@ -468,7 +468,7 @@ public sealed class EvidenceQueryBaselineTests : IDisposable
         var heldPath = held.ProjectId.Path;
 
         var child = await CliProcess.RunAsync(Path.Combine(_root, "worker"), parser, true,
-            "trace", "--project", project.Path, "--word", SeededProject.AnalysedWordForm, "--json");
+            "explain", "--project", project.Path, "--word", SeededProject.AnalysedWordForm, "--show", "steps", "--json");
 
         Assert.True(child.ExitCode == 0, child.FailureDetails);
         var trace = ProjectionJson.Deserialize<SIL.Motif.Commands.Review.StandaloneTraceProjection>(child.Output)!;

@@ -1,0 +1,848 @@
+{
+  "operation": "parse",
+  "input": "xxxxxxxxxxxxk",
+  "tracedAgainst": "baseline",
+  "producer": {
+    "parserVersion": "<parser>",
+    "parserBuild": "<parser>",
+    "schema": "pangloss.diagnostic 2",
+    "mode": "lineage",
+    "grammarHash": "55ea39983153013f2e68939b6c49591de081d7fd4530145a6842e322cd9d5ec3",
+    "grammarHashSemantics": "snapshot-semantic-sha256-v1"
+  },
+  "search": {
+    "status": "complete",
+    "outputCensus": "complete",
+    "outputCount": 1,
+    "stopReasons": [],
+    "workLimitUsedPercent": 0.17,
+    "workCap": {
+      "state": "bounded",
+      "value": 20000000
+    },
+    "workLimitReached": false,
+    "description": "search complete"
+  },
+  "capture": {
+    "coverage": "lineage",
+    "truncatedBy": [
+      "paths",
+      "events"
+    ],
+    "omittedPaths": {
+      "value": 8280,
+      "accuracy": "exact"
+    },
+    "omittedEvents": {
+      "value": 8279,
+      "accuracy": "exact"
+    },
+    "omittedOutputs": {
+      "value": 0,
+      "accuracy": "exact"
+    }
+  },
+  "outputs": [
+    {
+      "outputId": 0,
+      "surface": "x\u002B?x\u002B?x\u002B?x\u002B?x\u002B?x\u002B?x\u002B?x\u002B?x\u002B?x\u002B?x\u002B?x\u002B?k",
+      "rootIndex": 12,
+      "projection": "exact",
+      "morphs": [
+        {
+          "kind": "authored",
+          "entry": {
+            "kind": "entry",
+            "key": "797c6d85-b9b1-4b1d-9bef-d7c8b4cdfa47",
+            "quality": "authored",
+            "bindingStatus": "exact",
+            "resolved": true,
+            "ids": [
+              {
+                "id": "eXxthbmxSx2b79fItM36Rw",
+                "kind": "entry",
+                "relation": "authored",
+                "ordinal": 0,
+                "isSubject": true
+              }
+            ]
+          },
+          "msa": {
+            "kind": "msa",
+            "key": "74f02ea2-b426-42b3-b564-4b82b48fb845",
+            "quality": "authored",
+            "bindingStatus": "exact",
+            "resolved": true,
+            "ids": [
+              {
+                "id": "dPAuorQmQrO1ZEuCtI-4RQ",
+                "kind": "msa",
+                "relation": "authored",
+                "ordinal": 0,
+                "isSubject": true
+              }
+            ]
+          },
+          "forms": [
+            {
+              "kind": "form",
+              "key": "49759dad-3ca0-44f0-a597-43fc8015ebca",
+              "quality": "authored",
+              "bindingStatus": "exact",
+              "resolved": true,
+              "ids": [
+                {
+                  "id": "SXWdrTygRPCll0P8gBXryg",
+                  "kind": "form",
+                  "relation": "authored",
+                  "ordinal": 0,
+                  "isSubject": true
+                }
+              ]
+            }
+          ],
+          "senseResolution": "unique_association",
+          "associatedSenseIds": [
+            "tNQu5I-sRCWnw8QlOg2cJQ"
+          ]
+        },
+        {
+          "kind": "authored",
+          "entry": {
+            "kind": "entry",
+            "key": "37b070ab-a233-404a-90ca-88dbcd6aff02",
+            "quality": "authored",
+            "bindingStatus": "exact",
+            "resolved": true,
+            "ids": [
+              {
+                "id": "N7Bwq6IzQEqQyojbzWr_Ag",
+                "kind": "entry",
+                "relation": "authored",
+                "ordinal": 0,
+                "isSubject": true
+              }
+            ]
+          },
+          "msa": {
+            "kind": "msa",
+            "key": "2eadd27a-2155-4a81-bf1c-6eefe4a05e18",
+            "quality": "authored",
+            "bindingStatus": "exact",
+            "resolved": true,
+            "ids": [
+              {
+                "id": "Lq3SeiFVSoG_HG7v5KBeGA",
+                "kind": "msa",
+                "relation": "authored",
+                "ordinal": 0,
+                "isSubject": true
+              }
+            ]
+          },
+          "forms": [
+            {
+              "kind": "form",
+              "key": "772c3c21-408b-4a67-ae70-3ff902946bc5",
+              "quality": "authored",
+              "bindingStatus": "exact",
+              "resolved": true,
+              "ids": [
+                {
+                  "id": "dyw8IUCLSmeucD_5ApRrxQ",
+                  "kind": "form",
+                  "relation": "authored",
+                  "ordinal": 0,
+                  "isSubject": true
+                }
+              ]
+            }
+          ],
+          "senseResolution": "unique_association",
+          "associatedSenseIds": [
+            "v4Z6vkTtTIW7_WULrjRcJQ"
+          ]
+        },
+        {
+          "kind": "authored",
+          "entry": {
+            "kind": "entry",
+            "key": "379f08a4-b2b2-4540-b5db-80710ba2e122",
+            "quality": "authored",
+            "bindingStatus": "exact",
+            "resolved": true,
+            "ids": [
+              {
+                "id": "N58IpLKyRUC124BxC6LhIg",
+                "kind": "entry",
+                "relation": "authored",
+                "ordinal": 0,
+                "isSubject": true
+              }
+            ]
+          },
+          "msa": {
+            "kind": "msa",
+            "key": "b2935a58-ebdb-496e-a999-0fdd15740e23",
+            "quality": "authored",
+            "bindingStatus": "exact",
+            "resolved": true,
+            "ids": [
+              {
+                "id": "spNaWOvbSW6pmQ_dFXQOIw",
+                "kind": "msa",
+                "relation": "authored",
+                "ordinal": 0,
+                "isSubject": true
+              }
+            ]
+          },
+          "forms": [
+            {
+              "kind": "form",
+              "key": "ccf408c9-99f0-4ff0-ac67-efa4f0a256bc",
+              "quality": "authored",
+              "bindingStatus": "exact",
+              "resolved": true,
+              "ids": [
+                {
+                  "id": "zPQIyZnwT_CsZ--k8KJWvA",
+                  "kind": "form",
+                  "relation": "authored",
+                  "ordinal": 0,
+                  "isSubject": true
+                }
+              ]
+            }
+          ],
+          "senseResolution": "unique_association",
+          "associatedSenseIds": [
+            "2Q6IZUTjSBm-yqsZJIuz-g"
+          ]
+        },
+        {
+          "kind": "authored",
+          "entry": {
+            "kind": "entry",
+            "key": "735d0376-5f62-4e5d-bf22-0b4c74b2138c",
+            "quality": "authored",
+            "bindingStatus": "exact",
+            "resolved": true,
+            "ids": [
+              {
+                "id": "c10Ddl9iTl2_IgtMdLITjA",
+                "kind": "entry",
+                "relation": "authored",
+                "ordinal": 0,
+                "isSubject": true
+              }
+            ]
+          },
+          "msa": {
+            "kind": "msa",
+            "key": "d1da630c-0e8b-49aa-b4e0-45f1cfd4aa87",
+            "quality": "authored",
+            "bindingStatus": "exact",
+            "resolved": true,
+            "ids": [
+              {
+                "id": "0dpjDA6LSaq04EXxz9Sqhw",
+                "kind": "msa",
+                "relation": "authored",
+                "ordinal": 0,
+                "isSubject": true
+              }
+            ]
+          },
+          "forms": [
+            {
+              "kind": "form",
+              "key": "1166c2a4-528e-4dcd-8e08-4daefd95d600",
+              "quality": "authored",
+              "bindingStatus": "exact",
+              "resolved": true,
+              "ids": [
+                {
+                  "id": "EWbCpFKOTc2OCE2u_ZXWAA",
+                  "kind": "form",
+                  "relation": "authored",
+                  "ordinal": 0,
+                  "isSubject": true
+                }
+              ]
+            }
+          ],
+          "senseResolution": "unique_association",
+          "associatedSenseIds": [
+            "MsGzVH-DTTONB0y6ulWs3g"
+          ]
+        },
+        {
+          "kind": "authored",
+          "entry": {
+            "kind": "entry",
+            "key": "c5096247-efdf-46f2-a064-0ddf14600039",
+            "quality": "authored",
+            "bindingStatus": "exact",
+            "resolved": true,
+            "ids": [
+              {
+                "id": "xQliR-_fRvKgZA3fFGAAOQ",
+                "kind": "entry",
+                "relation": "authored",
+                "ordinal": 0,
+                "isSubject": true
+              }
+            ]
+          },
+          "msa": {
+            "kind": "msa",
+            "key": "bddca7b0-652b-46c6-b539-f6a55840ffda",
+            "quality": "authored",
+            "bindingStatus": "exact",
+            "resolved": true,
+            "ids": [
+              {
+                "id": "vdynsGUrRsa1OfalWED_2g",
+                "kind": "msa",
+                "relation": "authored",
+                "ordinal": 0,
+                "isSubject": true
+              }
+            ]
+          },
+          "forms": [
+            {
+              "kind": "form",
+              "key": "009df337-59cb-4d1c-b875-5e1fc68dba37",
+              "quality": "authored",
+              "bindingStatus": "exact",
+              "resolved": true,
+              "ids": [
+                {
+                  "id": "AJ3zN1nLTRy4dV4fxo26Nw",
+                  "kind": "form",
+                  "relation": "authored",
+                  "ordinal": 0,
+                  "isSubject": true
+                }
+              ]
+            }
+          ],
+          "senseResolution": "unique_association",
+          "associatedSenseIds": [
+            "vaGEpyVFSDyFXKuQnCn9xw"
+          ]
+        },
+        {
+          "kind": "authored",
+          "entry": {
+            "kind": "entry",
+            "key": "236eff12-6cc2-4a0b-a3d2-c68b42a9dd34",
+            "quality": "authored",
+            "bindingStatus": "exact",
+            "resolved": true,
+            "ids": [
+              {
+                "id": "I27_EmzCSguj0saLQqndNA",
+                "kind": "entry",
+                "relation": "authored",
+                "ordinal": 0,
+                "isSubject": true
+              }
+            ]
+          },
+          "msa": {
+            "kind": "msa",
+            "key": "dac28aad-456a-4fb5-8b01-22d64d700d7e",
+            "quality": "authored",
+            "bindingStatus": "exact",
+            "resolved": true,
+            "ids": [
+              {
+                "id": "2sKKrUVqT7WLASLWTXANfg",
+                "kind": "msa",
+                "relation": "authored",
+                "ordinal": 0,
+                "isSubject": true
+              }
+            ]
+          },
+          "forms": [
+            {
+              "kind": "form",
+              "key": "308e9b48-3370-4103-be25-f765a0c6f734",
+              "quality": "authored",
+              "bindingStatus": "exact",
+              "resolved": true,
+              "ids": [
+                {
+                  "id": "MI6bSDNwQQO-JfdloMb3NA",
+                  "kind": "form",
+                  "relation": "authored",
+                  "ordinal": 0,
+                  "isSubject": true
+                }
+              ]
+            }
+          ],
+          "senseResolution": "unique_association",
+          "associatedSenseIds": [
+            "2yyqzMhxSS-7wVLoriS0iw"
+          ]
+        },
+        {
+          "kind": "authored",
+          "entry": {
+            "kind": "entry",
+            "key": "305d2dfb-4468-4dd4-9d2c-42b2057d944a",
+            "quality": "authored",
+            "bindingStatus": "exact",
+            "resolved": true,
+            "ids": [
+              {
+                "id": "MF0t-0RoTdSdLEKyBX2USg",
+                "kind": "entry",
+                "relation": "authored",
+                "ordinal": 0,
+                "isSubject": true
+              }
+            ]
+          },
+          "msa": {
+            "kind": "msa",
+            "key": "fafe6823-8090-4a2f-b229-6cd3600d6eca",
+            "quality": "authored",
+            "bindingStatus": "exact",
+            "resolved": true,
+            "ids": [
+              {
+                "id": "-v5oI4CQSi-yKWzTYA1uyg",
+                "kind": "msa",
+                "relation": "authored",
+                "ordinal": 0,
+                "isSubject": true
+              }
+            ]
+          },
+          "forms": [
+            {
+              "kind": "form",
+              "key": "759313da-93ff-45db-ad70-ea7734bc423e",
+              "quality": "authored",
+              "bindingStatus": "exact",
+              "resolved": true,
+              "ids": [
+                {
+                  "id": "dZMT2pP_RdutcOp3NLxCPg",
+                  "kind": "form",
+                  "relation": "authored",
+                  "ordinal": 0,
+                  "isSubject": true
+                }
+              ]
+            }
+          ],
+          "senseResolution": "unique_association",
+          "associatedSenseIds": [
+            "d23GYLtOQ8aEY73SEozbBA"
+          ]
+        },
+        {
+          "kind": "authored",
+          "entry": {
+            "kind": "entry",
+            "key": "83be80d8-148c-4a21-9ff5-e3a429d839fe",
+            "quality": "authored",
+            "bindingStatus": "exact",
+            "resolved": true,
+            "ids": [
+              {
+                "id": "g76A2BSMSiGf9eOkKdg5_g",
+                "kind": "entry",
+                "relation": "authored",
+                "ordinal": 0,
+                "isSubject": true
+              }
+            ]
+          },
+          "msa": {
+            "kind": "msa",
+            "key": "be9be864-9137-409a-aca2-bd0f04d1d10b",
+            "quality": "authored",
+            "bindingStatus": "exact",
+            "resolved": true,
+            "ids": [
+              {
+                "id": "vpvoZJE3QJqsor0PBNHRCw",
+                "kind": "msa",
+                "relation": "authored",
+                "ordinal": 0,
+                "isSubject": true
+              }
+            ]
+          },
+          "forms": [
+            {
+              "kind": "form",
+              "key": "f964f15b-fa85-4b64-a5a9-39ea912f54b6",
+              "quality": "authored",
+              "bindingStatus": "exact",
+              "resolved": true,
+              "ids": [
+                {
+                  "id": "-WTxW_qFS2SlqTnqkS9Utg",
+                  "kind": "form",
+                  "relation": "authored",
+                  "ordinal": 0,
+                  "isSubject": true
+                }
+              ]
+            }
+          ],
+          "senseResolution": "unique_association",
+          "associatedSenseIds": [
+            "XM-px_TxTiufvgL_gyxMaA"
+          ]
+        },
+        {
+          "kind": "authored",
+          "entry": {
+            "kind": "entry",
+            "key": "17a6f27a-158f-4eaa-80ab-84a96853eef0",
+            "quality": "authored",
+            "bindingStatus": "exact",
+            "resolved": true,
+            "ids": [
+              {
+                "id": "F6byehWPTqqAq4SpaFPu8A",
+                "kind": "entry",
+                "relation": "authored",
+                "ordinal": 0,
+                "isSubject": true
+              }
+            ]
+          },
+          "msa": {
+            "kind": "msa",
+            "key": "386281d3-c1a8-47e1-8bf2-54dd62a58c62",
+            "quality": "authored",
+            "bindingStatus": "exact",
+            "resolved": true,
+            "ids": [
+              {
+                "id": "OGKB08GoR-GL8lTdYqWMYg",
+                "kind": "msa",
+                "relation": "authored",
+                "ordinal": 0,
+                "isSubject": true
+              }
+            ]
+          },
+          "forms": [
+            {
+              "kind": "form",
+              "key": "1112b582-2d13-493c-bef5-8c62188c3678",
+              "quality": "authored",
+              "bindingStatus": "exact",
+              "resolved": true,
+              "ids": [
+                {
+                  "id": "ERK1gi0TSTy-9YxiGIw2eA",
+                  "kind": "form",
+                  "relation": "authored",
+                  "ordinal": 0,
+                  "isSubject": true
+                }
+              ]
+            }
+          ],
+          "senseResolution": "unique_association",
+          "associatedSenseIds": [
+            "lPCDa7GnQ0mU8DNZRqrNDQ"
+          ]
+        },
+        {
+          "kind": "authored",
+          "entry": {
+            "kind": "entry",
+            "key": "edb1493b-53d5-4cf6-aefd-9a9d888051aa",
+            "quality": "authored",
+            "bindingStatus": "exact",
+            "resolved": true,
+            "ids": [
+              {
+                "id": "7bFJO1PVTPau_ZqdiIBRqg",
+                "kind": "entry",
+                "relation": "authored",
+                "ordinal": 0,
+                "isSubject": true
+              }
+            ]
+          },
+          "msa": {
+            "kind": "msa",
+            "key": "81580a7b-5b34-4463-85ef-7f96de757e05",
+            "quality": "authored",
+            "bindingStatus": "exact",
+            "resolved": true,
+            "ids": [
+              {
+                "id": "gVgKe1s0RGOF73-W3nV-BQ",
+                "kind": "msa",
+                "relation": "authored",
+                "ordinal": 0,
+                "isSubject": true
+              }
+            ]
+          },
+          "forms": [
+            {
+              "kind": "form",
+              "key": "b0bf2753-7792-44a2-bda5-754b13582865",
+              "quality": "authored",
+              "bindingStatus": "exact",
+              "resolved": true,
+              "ids": [
+                {
+                  "id": "sL8nU3eSRKK9pXVLE1goZQ",
+                  "kind": "form",
+                  "relation": "authored",
+                  "ordinal": 0,
+                  "isSubject": true
+                }
+              ]
+            }
+          ],
+          "senseResolution": "unique_association",
+          "associatedSenseIds": [
+            "xilUv47xQEWTeC6oQvQPjQ"
+          ]
+        },
+        {
+          "kind": "authored",
+          "entry": {
+            "kind": "entry",
+            "key": "22228121-053a-494b-a029-6c9e71abd920",
+            "quality": "authored",
+            "bindingStatus": "exact",
+            "resolved": true,
+            "ids": [
+              {
+                "id": "IiKBIQU6SUugKWyecavZIA",
+                "kind": "entry",
+                "relation": "authored",
+                "ordinal": 0,
+                "isSubject": true
+              }
+            ]
+          },
+          "msa": {
+            "kind": "msa",
+            "key": "3b2b6474-95b2-488e-ad86-c745fc09ef91",
+            "quality": "authored",
+            "bindingStatus": "exact",
+            "resolved": true,
+            "ids": [
+              {
+                "id": "OytkdJWySI6thsdF_AnvkQ",
+                "kind": "msa",
+                "relation": "authored",
+                "ordinal": 0,
+                "isSubject": true
+              }
+            ]
+          },
+          "forms": [
+            {
+              "kind": "form",
+              "key": "3cb5bc99-8a47-42c2-bf7f-aefa1cef9f3d",
+              "quality": "authored",
+              "bindingStatus": "exact",
+              "resolved": true,
+              "ids": [
+                {
+                  "id": "PLW8mYpHQsK_f676HO-fPQ",
+                  "kind": "form",
+                  "relation": "authored",
+                  "ordinal": 0,
+                  "isSubject": true
+                }
+              ]
+            }
+          ],
+          "senseResolution": "unique_association",
+          "associatedSenseIds": [
+            "h2i82tL_TIG4WHvxpKoEaA"
+          ]
+        },
+        {
+          "kind": "authored",
+          "entry": {
+            "kind": "entry",
+            "key": "87d6dbc3-5918-4404-88d6-520ec61f51c1",
+            "quality": "authored",
+            "bindingStatus": "exact",
+            "resolved": true,
+            "ids": [
+              {
+                "id": "h9bbw1kYRASI1lIOxh9RwQ",
+                "kind": "entry",
+                "relation": "authored",
+                "ordinal": 0,
+                "isSubject": true
+              }
+            ]
+          },
+          "msa": {
+            "kind": "msa",
+            "key": "b50f1d61-7ce6-4f11-b5e0-977c9fb5dac0",
+            "quality": "authored",
+            "bindingStatus": "exact",
+            "resolved": true,
+            "ids": [
+              {
+                "id": "tQ8dYXzmTxG14Jd8n7XawA",
+                "kind": "msa",
+                "relation": "authored",
+                "ordinal": 0,
+                "isSubject": true
+              }
+            ]
+          },
+          "forms": [
+            {
+              "kind": "form",
+              "key": "cd8aacfd-695f-4944-b3e7-bd849d696a8a",
+              "quality": "authored",
+              "bindingStatus": "exact",
+              "resolved": true,
+              "ids": [
+                {
+                  "id": "zYqs_WlfSUSz572EnWlqig",
+                  "kind": "form",
+                  "relation": "authored",
+                  "ordinal": 0,
+                  "isSubject": true
+                }
+              ]
+            }
+          ],
+          "senseResolution": "unique_association",
+          "associatedSenseIds": [
+            "FND1cn9dRDqQKSgTr2y5hw"
+          ]
+        },
+        {
+          "kind": "authored",
+          "entry": {
+            "kind": "entry",
+            "key": "0562019d-9f0a-469c-a232-fea24ee87a24",
+            "quality": "authored",
+            "bindingStatus": "exact",
+            "resolved": true,
+            "ids": [
+              {
+                "id": "BWIBnZ8KRpyiMv6iTuh6JA",
+                "kind": "entry",
+                "relation": "authored",
+                "ordinal": 0,
+                "isSubject": true
+              }
+            ]
+          },
+          "msa": {
+            "kind": "msa",
+            "key": "d71a9c35-5dd1-4659-997a-b3ad043e06f2",
+            "quality": "authored",
+            "bindingStatus": "exact",
+            "resolved": true,
+            "ids": [
+              {
+                "id": "1xqcNV3RRlmZerOtBD4G8g",
+                "kind": "msa",
+                "relation": "authored",
+                "ordinal": 0,
+                "isSubject": true
+              }
+            ]
+          },
+          "forms": [
+            {
+              "kind": "form",
+              "key": "dad4fed7-93cb-46f8-b428-ef50ea86b4cf",
+              "quality": "authored",
+              "bindingStatus": "exact",
+              "resolved": true,
+              "ids": [
+                {
+                  "id": "2tT-15PLRvi0KO9Q6oa0zw",
+                  "kind": "form",
+                  "relation": "authored",
+                  "ordinal": 0,
+                  "isSubject": true
+                }
+              ]
+            }
+          ],
+          "senseResolution": "unique_association",
+          "associatedSenseIds": [
+            "unT6pfRwTu6Nw_d76ph1SA"
+          ]
+        }
+      ]
+    }
+  ],
+  "paths": [
+    {
+      "pathId": 1,
+      "parentPathId": 22,
+      "depth": 12,
+      "outcome": "unresolved",
+      "attribution": "unknown",
+      "unknown": "unknown: PanGloss did not record a stop for this path, which was still unresolved when the capture ended",
+      "sentence": "Motif cannot name where this path stopped; PanGloss did not record a stop for this path, which was still unresolved when the capture ended."
+    },
+    {
+      "pathId": 3,
+      "parentPathId": 20,
+      "depth": 11,
+      "outcome": "unresolved",
+      "attribution": "unknown",
+      "unknown": "unknown: PanGloss did not record a stop for this path, which was still unresolved when the capture ended",
+      "sentence": "Motif cannot name where this path stopped; PanGloss did not record a stop for this path, which was still unresolved when the capture ended."
+    },
+    {
+      "pathId": 5,
+      "parentPathId": 20,
+      "depth": 11,
+      "outcome": "unresolved",
+      "attribution": "unknown",
+      "unknown": "unknown: PanGloss did not record a stop for this path, which was still unresolved when the capture ended",
+      "sentence": "Motif cannot name where this path stopped; PanGloss did not record a stop for this path, which was still unresolved when the capture ended."
+    },
+    {
+      "pathId": 7,
+      "parentPathId": 18,
+      "depth": 10,
+      "outcome": "unresolved",
+      "attribution": "unknown",
+      "unknown": "unknown: PanGloss did not record a stop for this path, which was still unresolved when the capture ended",
+      "sentence": "Motif cannot name where this path stopped; PanGloss did not record a stop for this path, which was still unresolved when the capture ended."
+    }
+  ],
+  "bound": {
+    "maxPaths": 4,
+    "terminalPathsRetained": 4,
+    "pathsShown": 4,
+    "pathsOmittedByCap": 0,
+    "outputsShown": 1,
+    "outputsOmittedByCap": 0,
+    "truncated": false
+  },
+  "notes": [
+    "Each stop is the first terminal decision PanGloss recorded on that path; optional skips and failed alternatives on a surviving path are observations, not causes.",
+    "Traced: used 0.17% of the work limit.",
+    "Traced under 20,000,000 work units (the project\u0027s current limit)."
+  ]
+}

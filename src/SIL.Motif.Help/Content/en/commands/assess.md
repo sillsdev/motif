@@ -70,7 +70,7 @@ Word files must be at most 8 MiB of valid UTF-8 text without NUL bytes; an initi
 
 ## Words in another writing system
 
-Words are parsed in the default vernacular writing system. A word you name in another vernacular writing system is moved to its wordform's default spelling. It is refused with `selection.words-unresolved`, naming the word, when its wordform has no default spelling yet (run `forms transduce` first) or when two wordforms spell it (the answer lists both). A word that matches no wordform is refused only when every letter is in the script that a non-default vernacular's script subtag declares (such as `ta-Taml`) and that script differs from the default's; with no script subtag, or the same script, it is never refused. A project with one vernacular writing system is untouched. Selections, `why-not` and `trace` follow the same rule.
+Words are parsed in the default vernacular writing system. A word you name in another vernacular writing system is moved to its wordform's default spelling. It is refused with `selection.words-unresolved`, naming the word, when its wordform has no default spelling yet (run `forms transduce` first) or when two wordforms spell it (the answer lists both). A word that matches no wordform is refused only when every letter is in the script that a non-default vernacular's script subtag declares (such as `ta-Taml`) and that script differs from the default's; with no script subtag, or the same script, it is never refused. A project with one vernacular writing system is untouched. Selections and `explain` follow the same rule.
 
 ## Foreground-only
 

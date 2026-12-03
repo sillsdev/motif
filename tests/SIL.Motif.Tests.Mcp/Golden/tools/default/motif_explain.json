@@ -1,0 +1,98 @@
+{
+  "name": "motif_explain",
+  "description": "Explain a word or a morpheme. Says why the parser did what it did for one word or one morpheme, in the Baseline or after a Proposal: where each candidate path stopped, the full trace, the forms generated, why a word did not parse as morphs you expected, which Readings a Proposal lost, every form of a root, a batch of roots, or a saved trace. JSON answers stop at 8 KB with a cursor; --out writes everything.\nCommand: explain. Agent class: Evaluate.\nword: The exact word form to explain. Give exactly one of word, morpheme, batch or load.\nmorpheme: The root to generate forms for: an entry guid or Motif id, entry:msa, or a form in the lexicon.\nwith: Morphemes generated with the root, in order, each named like the root; only with morpheme.\nexpect: One to 16 morph sequences the word was expected to parse as, each morph,morph|morph,...; with word this asks why not.\nbatch: A JSONL file of morpheme rows (entry or sense, and a cell of affixes) to generate in one run; needs out.\nload: A saved trace file to read back, with no project and no parser.\nat: baseline (the default) for the current published Baseline, or a Proposal id for the grammar after it: its Trial copy when current, otherwise a scratch build.\nvs: With word and a Proposal id in at, baseline compares the word\u0027s Readings after the Proposal with the Baseline\u0027s and says why each lost one was lost.\nshow: What to show about a word: paths (the default) where each candidate path stopped, steps the full trace of attempts, or forms the forms generated from each analysis.\nmax_paths: The most terminal paths to read, 1 through 64; paths and the comparison only.\nmax_work: Lowers PanGloss\u0027s generation work cap for each request; morpheme, batch and show=forms only.\ntimeout_ms: The wall-clock deadline for each generate request, 1 through 240000; morpheme, batch and show=forms only.\nout: A file for the full answer. For a word or morpheme it receives the whole JSON and the reply carries a receipt (path, bytes, sha256); for a batch it receives one JSON row per line.\nforce: Overwrite the out file when it exists; otherwise that is refused and nothing is written.\ncursor: The nextCursor of an earlier page of the same call; the reply stops at 8 KB and names it when rows remain.\nlimit: The most rows each list shows on a page, 1 or more; the reply still stops at 8 KB.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "word": {
+        "type": "string",
+        "description": "The word to explain. Give exactly one of word, morpheme, batch or load."
+      },
+      "morpheme": {
+        "type": "string",
+        "description": "The root: an entry guid or Motif id, \u0027entryGuid:msaGuid\u0027, or a form in the lexicon."
+      },
+      "with": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Morphemes to generate with the root, in order, each named like the root. Only with morpheme."
+      },
+      "expect": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "With word: one to 16 expected morph sequences, asking why the word did not parse as them. Write each as morph ids in surface order, \u0027,\u0027 between positions and \u0027|\u0027 between choices at a position, such as \u0027kib,ak|ik,ek\u0027. Name an entry by FieldWorks identity as \u0027entryGuid:msaGuid\u0027 (a GUID or a Motif id), check an id\u0027s identity with \u0027id=entryGuid:msaGuid\u0027, and pin an allomorph with \u0027id@allomorphId\u0027. One call reads candidates by id or by guid alone, not both."
+      },
+      "batch": {
+        "type": "string",
+        "description": "A JSONL file of morpheme rows to generate in one run; needs out."
+      },
+      "load": {
+        "type": "string",
+        "description": "A saved trace file to read back."
+      },
+      "at": {
+        "type": "string",
+        "description": "\u0027baseline\u0027 (default) for the current Baseline, or a proposal id for the grammar after a Proposal (its Trial copy when current, otherwise a scratch build)."
+      },
+      "vs": {
+        "type": "string",
+        "description": "\u0027baseline\u0027, with word and a proposal id in at: why that Proposal lost Readings the Baseline had."
+      },
+      "show": {
+        "type": "string",
+        "description": "With word: \u0027paths\u0027 (default) where each candidate path stopped, \u0027steps\u0027 the full trace of attempts, or \u0027forms\u0027 the forms generated from each analysis."
+      },
+      "max_paths": {
+        "type": "integer",
+        "description": "Most terminal paths to read; default 16 for paths, 64 for the comparison.",
+        "minimum": 1,
+        "maximum": 64
+      },
+      "max_work": {
+        "type": "integer",
+        "description": "Lowers PanGloss\u0027s generation work cap for each request; morpheme, batch and show=forms only.",
+        "minimum": 1,
+        "maximum": 2147483647
+      },
+      "timeout_ms": {
+        "type": "integer",
+        "description": "Deadline for each generate request in milliseconds, 1 to 240000; default 30000. Morpheme, batch and show=forms only.",
+        "minimum": 1,
+        "maximum": 240000
+      },
+      "out": {
+        "type": "string",
+        "description": "A file for the whole answer: its JSON for a word or morpheme, one JSON row per line for a batch. The reply stops at 8 KB and carries the file\u0027s path, size and sha256."
+      },
+      "force": {
+        "type": "boolean",
+        "description": "Overwrite the out file when it exists."
+      },
+      "cursor": {
+        "type": "string",
+        "description": "Opaque cursor from a previous reply\u0027s truncated.nextCursor; omit for the first page."
+      },
+      "limit": {
+        "type": "integer",
+        "description": "The most rows each list shows on a page; the reply still stops at 8 KB.",
+        "minimum": 1,
+        "maximum": 2147483647
+      },
+      "project": {
+        "type": "string",
+        "description": "Known project name or recorded .fwdata path."
+      }
+    },
+    "additionalProperties": false,
+    "required": [
+      "project"
+    ]
+  },
+  "readOnlyHint": false,
+  "destructiveHint": false,
+  "idempotentHint": true
+}

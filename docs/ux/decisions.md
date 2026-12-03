@@ -18,12 +18,11 @@ These decisions preserve the current window choices and record the work that bel
 - Try a Word returns as a panel in the redone window (owner decision, 2026-11-30). It uses the FieldWorks name and is
   reachable from any word: Texts, Guide examples, corpus query rows and its own type-a-word box. It has five sections,
   all outside Diagnostics: Analyses (with Open in FieldWorks); Why this? (the rules on the best path); Why not... (type
-  the expected morphs and get the first blocking constraint, built on `why-not`); In a Trial (Baseline against a
-  Proposal for this word, built on `why-not --at` and `proposal why-lost`); and In the corpus (token count, similar
+  the expected morphs and get the first blocking constraint, built on `explain --expect`); In a Trial (Baseline against a
+  Proposal for this word, built on `explain --at` and `explain --vs baseline`); and In the corpus (token count, similar
   forms and a link to a query). Diagnostics adds only a strip: Full trace, Parser work and Copy trace. Today's
   "Why This Analysis?" fold in the Texts word panel, visible only with Diagnostics on, becomes this panel. CLI
-  naming, decided 2026-11-30: `motif try-word <word>` will replace `motif trace`, mirroring the panel. By default it shows
-  the analyses and why this; `--expect` gives why-not and `--at <proposal>` gives the Trial view; it also prints a corpus
-  count line, and `trace --load` becomes `try-word --load`. `why-not` and `proposal why-lost` stay as the focused verbs,
-  and MCP keeps `motif_trace`. Planned, not shipped: `trace` is the current verb. This is a target design, not shipped
+  naming: `motif explain` answers every word and morpheme question (`--show steps` is the full trace, `--expect` gives why a
+  word did not parse as given morphs, `--at <proposal> --vs baseline` gives the Trial view, `--load` reads a saved trace), and MCP
+  has `motif_explain`. A `try-word` verb is not planned. This is a target design, not shipped
   behaviour.

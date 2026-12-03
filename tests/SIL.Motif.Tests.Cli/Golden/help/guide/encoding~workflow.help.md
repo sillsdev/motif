@@ -8,7 +8,7 @@ Start by learning what the saved project and words already show. Make one small 
   needed, call `motif_open` with that path, then pass it as `project` on later calls. Use the Known project name or
   recorded path for other calls.
 - Read `motif_overview`, then `motif_grammar_read` and `motif_lexicon_find` for the relevant objects and forms.
-- Use `motif_word` for the linguist's recorded analysis and `motif_trace` to see how the current grammar handles a form.
+- Use `motif_word` for the linguist's recorded analysis and `motif_explain` to see how the current grammar handles a form.
 - Read the guide for the phenomenon: `motif_guide` over MCP, or `motif help guide:encoding/<topic> --full` from the CLI (`motif help` lists the topics). Check whether Motif has a composer for every object the encoding needs. When a parse is wrong, choose the mechanism in the order of the [mechanism ladder](guide:encoding/mechanism-ladder); a stem form chosen by inflection features takes a [stem name](guide:encoding/stem-names).
 
 ## Draft one small Proposal
@@ -57,7 +57,7 @@ The guides name MCP tools. From the CLI, use the matching `motif` command; run `
 | `motif_lexicon_find` | `motif lexicon find` |
 | `motif_texts` | `motif texts list` |
 | `motif_word` | `motif word-context --word <word>` |
-| `motif_trace` | `motif trace --word <word>` |
+| `motif_explain` | `motif explain --word <word>` |
 | `motif_start_proposal` | `motif new --draft <name>` |
 | the add and edit tools, such as `motif_add_phonological_rule` or `motif_edit_allomorph_condition` | the `compose-author-*` and `compose-edit-*` commands, such as `motif compose-author-phonological-rule` |
 | `motif_compose_batch` | `motif compose-batch` |

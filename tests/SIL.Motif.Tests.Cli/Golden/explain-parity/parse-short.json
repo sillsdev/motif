@@ -1,0 +1,316 @@
+{
+  "operation": "parse",
+  "input": "k",
+  "tracedAgainst": "baseline",
+  "producer": {
+    "parserVersion": "<parser>",
+    "parserBuild": "<parser>",
+    "schema": "pangloss.diagnostic 2",
+    "mode": "lineage",
+    "grammarHash": "55ea39983153013f2e68939b6c49591de081d7fd4530145a6842e322cd9d5ec3",
+    "grammarHashSemantics": "snapshot-semantic-sha256-v1"
+  },
+  "search": {
+    "status": "complete",
+    "outputCensus": "complete",
+    "outputCount": 1,
+    "stopReasons": [],
+    "workLimitUsedPercent": 0,
+    "workCap": {
+      "state": "bounded",
+      "value": 20000000
+    },
+    "workLimitReached": false,
+    "description": "search complete"
+  },
+  "capture": {
+    "coverage": "lineage",
+    "truncatedBy": [
+      "paths"
+    ],
+    "omittedPaths": {
+      "value": 12,
+      "accuracy": "exact"
+    },
+    "omittedEvents": {
+      "value": 11,
+      "accuracy": "exact"
+    },
+    "omittedOutputs": {
+      "value": 0,
+      "accuracy": "exact"
+    }
+  },
+  "outputs": [
+    {
+      "outputId": 0,
+      "surface": "k",
+      "rootIndex": 0,
+      "projection": "exact",
+      "morphs": [
+        {
+          "kind": "authored",
+          "entry": {
+            "kind": "entry",
+            "key": "0562019d-9f0a-469c-a232-fea24ee87a24",
+            "quality": "authored",
+            "bindingStatus": "exact",
+            "resolved": true,
+            "ids": [
+              {
+                "id": "BWIBnZ8KRpyiMv6iTuh6JA",
+                "kind": "entry",
+                "relation": "authored",
+                "ordinal": 0,
+                "isSubject": true
+              }
+            ]
+          },
+          "msa": {
+            "kind": "msa",
+            "key": "d71a9c35-5dd1-4659-997a-b3ad043e06f2",
+            "quality": "authored",
+            "bindingStatus": "exact",
+            "resolved": true,
+            "ids": [
+              {
+                "id": "1xqcNV3RRlmZerOtBD4G8g",
+                "kind": "msa",
+                "relation": "authored",
+                "ordinal": 0,
+                "isSubject": true
+              }
+            ]
+          },
+          "forms": [
+            {
+              "kind": "form",
+              "key": "dad4fed7-93cb-46f8-b428-ef50ea86b4cf",
+              "quality": "authored",
+              "bindingStatus": "exact",
+              "resolved": true,
+              "ids": [
+                {
+                  "id": "2tT-15PLRvi0KO9Q6oa0zw",
+                  "kind": "form",
+                  "relation": "authored",
+                  "ordinal": 0,
+                  "isSubject": true
+                }
+              ]
+            }
+          ],
+          "senseResolution": "unique_association",
+          "associatedSenseIds": [
+            "unT6pfRwTu6Nw_d76ph1SA"
+          ]
+        }
+      ]
+    }
+  ],
+  "paths": [
+    {
+      "pathId": 1,
+      "parentPathId": 0,
+      "depth": 1,
+      "outcome": "unresolved",
+      "attribution": "unknown",
+      "unknown": "unknown: PanGloss did not record a stop for this path, which was still unresolved when the capture ended",
+      "sentence": "Motif cannot name where this path stopped; PanGloss did not record a stop for this path, which was still unresolved when the capture ended."
+    },
+    {
+      "pathId": 3,
+      "parentPathId": 0,
+      "depth": 1,
+      "outcome": "unresolved",
+      "attribution": "unknown",
+      "unknown": "unknown: PanGloss did not record a stop for this path, which was still unresolved when the capture ended",
+      "sentence": "Motif cannot name where this path stopped; PanGloss did not record a stop for this path, which was still unresolved when the capture ended."
+    },
+    {
+      "pathId": 5,
+      "parentPathId": 0,
+      "depth": 1,
+      "outcome": "unresolved",
+      "attribution": "unknown",
+      "unknown": "unknown: PanGloss did not record a stop for this path, which was still unresolved when the capture ended",
+      "sentence": "Motif cannot name where this path stopped; PanGloss did not record a stop for this path, which was still unresolved when the capture ended."
+    },
+    {
+      "pathId": 7,
+      "parentPathId": 0,
+      "depth": 1,
+      "outcome": "unresolved",
+      "attribution": "unknown",
+      "unknown": "unknown: PanGloss did not record a stop for this path, which was still unresolved when the capture ended",
+      "sentence": "Motif cannot name where this path stopped; PanGloss did not record a stop for this path, which was still unresolved when the capture ended."
+    },
+    {
+      "pathId": 9,
+      "parentPathId": 0,
+      "depth": 1,
+      "outcome": "unresolved",
+      "attribution": "unknown",
+      "unknown": "unknown: PanGloss did not record a stop for this path, which was still unresolved when the capture ended",
+      "sentence": "Motif cannot name where this path stopped; PanGloss did not record a stop for this path, which was still unresolved when the capture ended."
+    },
+    {
+      "pathId": 11,
+      "parentPathId": 0,
+      "depth": 1,
+      "outcome": "unresolved",
+      "attribution": "unknown",
+      "unknown": "unknown: PanGloss did not record a stop for this path, which was still unresolved when the capture ended",
+      "sentence": "Motif cannot name where this path stopped; PanGloss did not record a stop for this path, which was still unresolved when the capture ended."
+    },
+    {
+      "pathId": 13,
+      "parentPathId": 0,
+      "depth": 1,
+      "outcome": "unresolved",
+      "attribution": "unknown",
+      "unknown": "unknown: PanGloss did not record a stop for this path, which was still unresolved when the capture ended",
+      "sentence": "Motif cannot name where this path stopped; PanGloss did not record a stop for this path, which was still unresolved when the capture ended."
+    },
+    {
+      "pathId": 15,
+      "parentPathId": 0,
+      "depth": 1,
+      "outcome": "unresolved",
+      "attribution": "unknown",
+      "unknown": "unknown: PanGloss did not record a stop for this path, which was still unresolved when the capture ended",
+      "sentence": "Motif cannot name where this path stopped; PanGloss did not record a stop for this path, which was still unresolved when the capture ended."
+    },
+    {
+      "pathId": 17,
+      "parentPathId": 0,
+      "depth": 1,
+      "outcome": "unresolved",
+      "attribution": "unknown",
+      "unknown": "unknown: PanGloss did not record a stop for this path, which was still unresolved when the capture ended",
+      "sentence": "Motif cannot name where this path stopped; PanGloss did not record a stop for this path, which was still unresolved when the capture ended."
+    },
+    {
+      "pathId": 19,
+      "parentPathId": 0,
+      "depth": 1,
+      "outcome": "unresolved",
+      "attribution": "unknown",
+      "unknown": "unknown: PanGloss did not record a stop for this path, which was still unresolved when the capture ended",
+      "sentence": "Motif cannot name where this path stopped; PanGloss did not record a stop for this path, which was still unresolved when the capture ended."
+    },
+    {
+      "pathId": 21,
+      "parentPathId": 0,
+      "depth": 1,
+      "outcome": "unresolved",
+      "attribution": "unknown",
+      "unknown": "unknown: PanGloss did not record a stop for this path, which was still unresolved when the capture ended",
+      "sentence": "Motif cannot name where this path stopped; PanGloss did not record a stop for this path, which was still unresolved when the capture ended."
+    },
+    {
+      "pathId": 23,
+      "parentPathId": 0,
+      "depth": 1,
+      "outcome": "unresolved",
+      "attribution": "unknown",
+      "unknown": "unknown: PanGloss did not record a stop for this path, which was still unresolved when the capture ended",
+      "sentence": "Motif cannot name where this path stopped; PanGloss did not record a stop for this path, which was still unresolved when the capture ended."
+    },
+    {
+      "pathId": 25,
+      "parentPathId": 0,
+      "depth": 1,
+      "outcome": "rejected",
+      "attribution": "rejected",
+      "earliestRejection": {
+        "eventId": 12,
+        "direction": "analysis",
+        "stage": "lookup",
+        "reason": "lookup_no_seed",
+        "subject": {
+          "kind": "stratum",
+          "key": "48e97578227cf802e2ad178cacc338f995eafec2:snapshot-semantic-sha256-v1:55ea39983153013f2e68939b6c49591de081d7fd4530145a6842e322cd9d5ec3:stratum:2",
+          "quality": "synthetic",
+          "bindingStatus": "structural",
+          "resolved": false,
+          "ids": [],
+          "unknown": "unknown: a compiled object with no authored counterpart"
+        },
+        "related": [],
+        "operands": {
+          "kind": "lookup",
+          "materializedCount": "0",
+          "root": "unavailable",
+          "status": "captured"
+        },
+        "sentence": "The lexical lookup found no root for this spelling."
+      },
+      "sentence": "The lexical lookup found no root for this spelling."
+    },
+    {
+      "pathId": 27,
+      "parentPathId": 0,
+      "depth": 1,
+      "outcome": "rejected",
+      "attribution": "rejected",
+      "earliestRejection": {
+        "eventId": 13,
+        "direction": "analysis",
+        "stage": "lookup",
+        "reason": "lookup_no_seed",
+        "subject": {
+          "kind": "stratum",
+          "key": "48e97578227cf802e2ad178cacc338f995eafec2:snapshot-semantic-sha256-v1:55ea39983153013f2e68939b6c49591de081d7fd4530145a6842e322cd9d5ec3:stratum:1",
+          "quality": "synthetic",
+          "bindingStatus": "structural",
+          "resolved": false,
+          "ids": [],
+          "unknown": "unknown: a compiled object with no authored counterpart"
+        },
+        "related": [],
+        "operands": {
+          "kind": "lookup",
+          "materializedCount": "0",
+          "root": "unavailable",
+          "status": "captured"
+        },
+        "sentence": "The lexical lookup found no root for this spelling."
+      },
+      "sentence": "The lexical lookup found no root for this spelling."
+    },
+    {
+      "pathId": 29,
+      "parentPathId": 0,
+      "depth": 1,
+      "outcome": "unresolved",
+      "attribution": "unknown",
+      "unknown": "unknown: PanGloss did not record a stop for this path, which was still unresolved when the capture ended",
+      "sentence": "Motif cannot name where this path stopped; PanGloss did not record a stop for this path, which was still unresolved when the capture ended."
+    },
+    {
+      "pathId": 31,
+      "parentPathId": 4,
+      "depth": 3,
+      "outcome": "unresolved",
+      "attribution": "unknown",
+      "unknown": "unknown: PanGloss did not record a stop for this path, which was still unresolved when the capture ended",
+      "sentence": "Motif cannot name where this path stopped; PanGloss did not record a stop for this path, which was still unresolved when the capture ended."
+    }
+  ],
+  "bound": {
+    "maxPaths": 16,
+    "terminalPathsRetained": 16,
+    "pathsShown": 16,
+    "pathsOmittedByCap": 0,
+    "outputsShown": 1,
+    "outputsOmittedByCap": 0,
+    "truncated": false
+  },
+  "notes": [
+    "Each stop is the first terminal decision PanGloss recorded on that path; optional skips and failed alternatives on a surviving path are observations, not causes.",
+    "The word has outputs; the rejected paths are other candidates for the same spelling.",
+    "Traced: used 0% of the work limit.",
+    "Traced under 20,000,000 work units (the project\u0027s current limit)."
+  ]
+}

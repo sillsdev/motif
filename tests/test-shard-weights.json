@@ -1508,7 +1508,6 @@
   "SIL.Motif.Tests.Mcp.TrialReviewResourceTests": 1.1,
   "SIL.Motif.Tests.Mcp.TrialReviewToolTests": 3.5,
   "SIL.Motif.Tests.Mcp.TrialTouchedReportTests": 0.0,
-  "SIL.Motif.Tests.Mcp.TryWordSummaryTests": 0.1,
   "SIL.Motif.Tests.Mcp.UnreadableProposalToolTests": 0.9,
   "SIL.Motif.Tests.Mcp.WordListFileToolRefusalTests": 1.2,
   "SIL.Motif.Tests.Mcp.WritingSystemMissingToolTests": 1.0,

@@ -444,7 +444,7 @@ public sealed class RejectionTraceTests
     {
         var result = RejectionTraceQuery.Parse(new ParseTraceRequest("p", "word", null, cap));
 
-        Assert.Equal(RefusalCodes.RejectionTraceRequestInvalid, result.Refusal!.Code);
+        Assert.Equal(RefusalCodes.ExplainPathsInvalid, result.Refusal!.Code);
     }
 
     [Theory]
@@ -455,7 +455,7 @@ public sealed class RejectionTraceTests
     {
         var result = RejectionTraceQuery.InvalidCap(text);
 
-        Assert.Equal(RefusalCodes.RejectionTraceRequestInvalid, result.Refusal!.Code);
+        Assert.Equal(RefusalCodes.ExplainPathsInvalid, result.Refusal!.Code);
         Assert.Contains(text, result.Refusal.Message);
     }
 
@@ -491,7 +491,7 @@ public sealed class RejectionTraceTests
     {
         var result = RejectionTraceQuery.Parse(new ParseTraceRequest("p", "w", "sha256:abc"), parserPath: null);
 
-        Assert.Equal(RefusalCodes.RejectionTraceUnsupported, result.Refusal!.Code);
+        Assert.Equal(RefusalCodes.ExplainPathsUnsupported, result.Refusal!.Code);
     }
 
     [Fact]
@@ -503,7 +503,7 @@ public sealed class RejectionTraceTests
 
         var result = RejectionTraceQuery.Shape(refused, "p", "w", 16, "baseline");
 
-        Assert.Equal(RefusalCodes.RejectionTraceCaptureRefused, result.Refusal!.Code);
+        Assert.Equal(RefusalCodes.ExplainPathsCaptureRefused, result.Refusal!.Code);
         Assert.Equal("bad_request", result.Refusal.Facts!["parserCode"]);
         Assert.Contains("--trace-max-depth", result.Refusal.Message);
     }
@@ -518,7 +518,7 @@ public sealed class RejectionTraceTests
         var noFooter = new PanGlossOutcome.Completed(string.Join('\n', lines.Take(lines.Length - 1)), "", TimeSpan.Zero);
 
         foreach (var outcome in new[] { wrongSchema, unknownType, noFooter })
-            Assert.Equal(RefusalCodes.RejectionTraceMalformed,
+            Assert.Equal(RefusalCodes.ExplainPathsMalformed,
                 RejectionTraceQuery.Shape(outcome, "p", "w", 16, "baseline").Refusal!.Code);
     }
 
@@ -527,7 +527,7 @@ public sealed class RejectionTraceTests
     {
         var result = RejectionTraceQuery.Shape(new Trace { Status = "refused" }.Completed(), "p", "w", 16, "baseline");
 
-        Assert.Equal(RefusalCodes.RejectionTraceCaptureLimit, result.Refusal!.Code);
+        Assert.Equal(RefusalCodes.ExplainPathsCaptureLimit, result.Refusal!.Code);
     }
 
     [Fact]
@@ -535,9 +535,9 @@ public sealed class RejectionTraceTests
     {
         foreach (var code in new[]
         {
-            RefusalCodes.RejectionTraceRequestInvalid, RefusalCodes.RejectionTraceUnsupported,
-            RefusalCodes.RejectionTraceCaptureRefused, RefusalCodes.RejectionTraceMalformed,
-            RefusalCodes.RejectionTraceCaptureLimit,
+            RefusalCodes.ExplainPathsInvalid, RefusalCodes.ExplainPathsUnsupported,
+            RefusalCodes.ExplainPathsCaptureRefused, RefusalCodes.ExplainPathsMalformed,
+            RefusalCodes.ExplainPathsCaptureLimit,
         })
             Assert.True(RefusalCatalog.Specs.ContainsKey(code), code);
     }

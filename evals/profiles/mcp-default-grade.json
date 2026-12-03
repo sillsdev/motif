@@ -48,7 +48,7 @@
     { "name": "motif_remove_operations", "class": "Draft" },
     { "name": "motif_dry_run", "class": "Evaluate" },
     { "name": "motif_trial", "class": "Evaluate" },
-    { "name": "motif_trace", "class": "Evaluate" },
+    { "name": "motif_explain", "class": "Evaluate" },
     { "name": "motif_finalize_proposal", "class": "Draft" },
     { "name": "motif_withdraw_proposal", "class": "Draft" },
     { "name": "motif_set_rationale", "class": "Draft" },

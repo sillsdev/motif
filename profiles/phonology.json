@@ -45,7 +45,7 @@
       "tool": "motif_trial"
     },
     {
-      "tool": "motif_trace"
+      "tool": "motif_explain"
     },
     {
       "tool": "motif_finalize_proposal"

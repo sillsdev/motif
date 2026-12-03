@@ -335,7 +335,7 @@ internal static class RealizesQuery
     internal static ResolvedMorpheme Resolve(LcmCache cache, string text, bool? asRoot)
     {
         var lookup = FormsMorphemeResolver.Resolve(cache, text, asRoot ?? false);
-        if (lookup.Morpheme is null && asRoot is null && lookup.Refusal?.Code == RefusalCodes.FormsExplainMorphemeUnresolved)
+        if (lookup.Morpheme is null && asRoot is null && lookup.Refusal?.Code == RefusalCodes.ExplainMorphemeUnresolved)
         {
             var asStem = FormsMorphemeResolver.Resolve(cache, text, asRoot: true);
             if (asStem.Morpheme is not null) return asStem.Morpheme;

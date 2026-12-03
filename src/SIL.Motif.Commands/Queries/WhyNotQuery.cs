@@ -14,7 +14,7 @@ namespace SIL.Motif.Commands.Queries;
 /// <summary>Which word to explain and the morph sequences it was expected to parse as.</summary>
 /// <param name="ProjectPath">The recorded project path.</param>
 /// <param name="Word">The exact word form.</param>
-/// <param name="Expect">One to 16 candidates, each <c>morph,morph|morph,…</c>; see the why-not Help page for the spelling.</param>
+/// <param name="Expect">One to 16 candidates, each <c>morph,morph|morph,…</c>; see the explain Help page for the spelling.</param>
 /// <param name="At"><c>baseline</c> (the default) for the current published Baseline, or a Proposal id for the grammar after it: its Trial copy when current, otherwise a scratch build.</param>
 public sealed record WhyNotRequest(string ProjectPath, string Word, IReadOnlyList<string> Expect, string? At = null);
 
@@ -49,7 +49,7 @@ public static class WhyNotQuery
         var proposalId = string.IsNullOrWhiteSpace(request.At) || request.At == "baseline" ? null : request.At;
         return ProjectStoreCommand.ReadExisting(request.ProjectPath, TracedGrammar.NoBaseline<WhyNotResponse>(request.ProjectPath), (database, project) =>
         {
-            using var parseLease = ProjectParseLease.TryAcquire(database);
+            using var parseLease = ProjectParseLease.TryAcquireQueued(database, cancellationToken);
             if (parseLease is null) return CommandOutcome<WhyNotResponse>.Refused(ProjectParseLease.BusyRefusal());
             var resolved = TracedGrammar.Resolve(database, project, proposalId, cancellationToken);
             if (!resolved.Succeeded) return CommandOutcome<WhyNotResponse>.Refused(resolved.Refusal!);
@@ -84,7 +84,7 @@ public static class WhyNotQuery
                 return WhyNotProjection.TryProject(completed.Output, word, tracedAgainst, candidates,
                     completed.WhyNotKinds ?? [], out var response, out var error)
                     ? CommandOutcome<WhyNotResponse>.Success(response!)
-                    : Refuse(RefusalCodes.WhyNotMalformed, FailureReason.Refused,
+                    : Refuse(RefusalCodes.ExplainMalformed, FailureReason.Refused,
                         "PanGloss's why-not report could not be used: " + error);
             case PanGlossOutcome.Cancelled:
                 return Refuse(RefusalCodes.WordTraceCancelled, FailureReason.Cancelled, "The why-not question was cancelled.");
@@ -92,18 +92,18 @@ public static class WhyNotQuery
                 return CommandOutcome<WhyNotResponse>.Refused(ParserMemoryRefusal.From(projectPath, memory.Kill));
             case PanGlossOutcome.Refused refused:
                 return CommandOutcome<WhyNotResponse>.Refused(
-                    ParserExecutionRefusal.From(RefusalCodes.WhyNotInputRefused, projectPath, refused));
+                    ParserExecutionRefusal.From(RefusalCodes.ExplainInputRefused, projectPath, refused));
             case PanGlossOutcome.Unavailable { MissingCapability: "why-not-guid-choices" } incapable:
-                return Refuse(RefusalCodes.WhyNotParserUnsupported, FailureReason.Refused,
+                return Refuse(RefusalCodes.ExplainParserUnsupported, FailureReason.Refused,
                     incapable.Detail + " Update PanGloss to a release after 0.27.0 that declares it (why-not slice 4), or name every morph by its id.");
             case PanGlossOutcome.Unavailable { MissingCapability: not null } incapable:
-                return Refuse(RefusalCodes.WhyNotParserUnsupported, FailureReason.Refused,
+                return Refuse(RefusalCodes.ExplainParserUnsupported, FailureReason.Refused,
                     incapable.Detail + " Update PanGloss to a release whose --describe declares interfaces.whyNot.");
             case PanGlossOutcome.Unavailable unavailable:
                 return CommandOutcome<WhyNotResponse>.Refused(new Refusal(RefusalCodes.WordTraceParserUnavailable,
                     FailureReason.Refused, unavailable.Detail, ParserNotFoundFact.Mark(null, unavailable.ExecutableMissing)));
             default:
-                return Refuse(RefusalCodes.WhyNotUnfinished, FailureReason.Refused, outcome.Message);
+                return Refuse(RefusalCodes.ExplainUnfinished, FailureReason.Refused, outcome.Message);
         }
     }
 
@@ -130,7 +130,7 @@ public static class WhyNotQuery
     }
 
     private static Checked Invalid(string message) =>
-        new(null, Refuse(RefusalCodes.WhyNotRequestInvalid, FailureReason.InvalidArgument, message));
+        new(null, Refuse(RefusalCodes.ExplainExpectInvalid, FailureReason.InvalidArgument, message));
 
     private static CommandOutcome<WhyNotResponse> Refuse(string code, FailureReason reason, string message) =>
         CommandOutcome<WhyNotResponse>.Refused(new Refusal(code, reason, message));

@@ -110,6 +110,37 @@ public sealed class GenerateBatchQueryTests
     }
 
     [Fact]
+    public void ExplainBatchPrintsTodaysSummaryJsonByteForByte()
+    {
+        var plan = PlanWithCell();
+        var rows = new[] { OkRow, NoneRow, CapRow, ErrorRow }.Select(json => GenerateBatchQuery.Project(json, plan)).ToArray();
+        var summary = GenerateBatchQuery.Summarize("/tmp/out.jsonl", rows, "sha256:ab", "0.35.6", "baseline");
+
+        var shaped = ExplainOutput.Shape(new ExplainRequest("p.fwdata", Batch: "rows.jsonl", Out: "/tmp/out.jsonl"), summary);
+
+        Assert.True(shaped.Succeeded);
+        Assert.Equal(SIL.Motif.Contract.Responses.ProjectionJson.Serialize(summary),
+            SIL.Motif.Contract.Responses.ProjectionJson.Serialize(shaped.Value));
+        Assert.NotNull(shaped.Value!["rows"]);
+    }
+
+    [Fact]
+    public void ABatchSummaryPastTheReplyBudgetIsNeverCutAndNeverGainsTruncated()
+    {
+        var plan = PlanWithCell();
+        var rows = Enumerable.Range(0, 400).Select(index => GenerateBatchQuery.Project(
+            ErrorRow.Replace("\"id\":\"", "\"id\":\"" + index + "-" + new string('x', 200), StringComparison.Ordinal), plan)).ToArray();
+        var summary = GenerateBatchQuery.Summarize("/tmp/out.jsonl", rows, "sha256:ab", "0.35.6", "baseline");
+        var whole = SIL.Motif.Contract.Responses.ProjectionJson.Serialize(summary);
+
+        var shaped = ExplainOutput.Shape(new ExplainRequest("p.fwdata", Batch: "rows.jsonl", Out: "/tmp/out.jsonl"), summary);
+
+        Assert.True(shaped.Succeeded);
+        Assert.Equal(whole, SIL.Motif.Contract.Responses.ProjectionJson.Serialize(shaped.Value));
+        Assert.Null(shaped.Value!["truncated"]);
+    }
+
+    [Fact]
     public void ARequestLineNamesTheTargetCellAndAlwaysAsksForTheTrace()
     {
         var line = new GenerateBatchQuery.PlannedLine(1, "a", Entry, "s1", null, [[Affix], []]).ToLine(500, 9);

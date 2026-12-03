@@ -56,7 +56,7 @@ public static class WhyLostQuery
         var maxPaths = request.MaxPaths ?? DefaultPaths;
         return ProjectStoreCommand.ReadExisting(request.ProjectPath, TracedGrammar.NoBaseline<WhyLostResponse>(request.ProjectPath), (database, project) =>
         {
-            using var parseLease = ProjectParseLease.TryAcquire(database);
+            using var parseLease = ProjectParseLease.TryAcquireQueued(database, cancellationToken);
             if (parseLease is null) return CommandOutcome<WhyLostResponse>.Refused(ProjectParseLease.BusyRefusal());
             var baselineGrammar = TracedGrammar.Resolve(database, project, null, cancellationToken);
             if (!baselineGrammar.Succeeded) return CommandOutcome<WhyLostResponse>.Refused(baselineGrammar.Refusal!);
@@ -115,7 +115,7 @@ public static class WhyLostQuery
     {
         if (baseline.Producer.GrammarHashSemantics is { } left && trial.Producer.GrammarHashSemantics is { } right &&
             !string.Equals(left, right, StringComparison.Ordinal))
-            return CommandOutcome<WhyLostResponse>.Refused(new Refusal(RefusalCodes.WhyLostIncomparable,
+            return CommandOutcome<WhyLostResponse>.Refused(new Refusal(RefusalCodes.ExplainIncomparable,
                 FailureReason.Refused,
                 $"The Baseline trace hashes its grammar as '{left}' and the Trial copy's as '{right}', so the two are not " +
                 "compared."));
@@ -136,7 +136,7 @@ public static class WhyLostQuery
     }
 
     private static CommandOutcome<WhyLostResponse> Refuse(string message) =>
-        CommandOutcome<WhyLostResponse>.Refused(new Refusal(RefusalCodes.WhyLostRequestInvalid,
+        CommandOutcome<WhyLostResponse>.Refused(new Refusal(RefusalCodes.ExplainVsInvalid,
             FailureReason.InvalidArgument, message));
 
     /// <summary>Reads form text and owning entries from the Trial copy the trace ran on.</summary>

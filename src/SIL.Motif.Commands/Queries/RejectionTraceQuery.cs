@@ -49,7 +49,7 @@ public static class RejectionTraceQuery
         var proposalId = ProposalOf(request.At);
         return ProjectStoreCommand.ReadExisting(request.ProjectPath, TracedGrammar.NoBaseline<RejectionTraceResponse>(request.ProjectPath), (database, project) =>
         {
-            using var parseLease = ProjectParseLease.TryAcquire(database);
+            using var parseLease = ProjectParseLease.TryAcquireQueued(database, cancellationToken);
             if (parseLease is null)
                 return CommandOutcome<RejectionTraceResponse>.Refused(ProjectParseLease.BusyRefusal());
             var resolved = TracedGrammar.Resolve(database, project, proposalId, cancellationToken);
@@ -112,10 +112,10 @@ public static class RejectionTraceQuery
         {
             case PanGlossOutcome.Completed completed:
                 if (!RejectionTraceDocument.TryRead(completed.Output, out var document, out var error))
-                    return Refuse(RefusalCodes.RejectionTraceMalformed, FailureReason.Refused,
+                    return Refuse(RefusalCodes.ExplainPathsMalformed, FailureReason.Refused,
                         "PanGloss's rejection trace could not be read: " + error);
                 if (document!.Footer.TryGetProperty("status", out var status) && status.GetString() != "complete")
-                    return Refuse(RefusalCodes.RejectionTraceCaptureLimit, FailureReason.Refused,
+                    return Refuse(RefusalCodes.ExplainPathsCaptureLimit, FailureReason.Refused,
                         "PanGloss did not finish the rejection trace" + FooterError(document.Footer) + ".");
                 return CommandOutcome<RejectionTraceResponse>.Success(
                     RejectionTraceProjection.Project(document, word, tracedAgainst, maxPaths));
@@ -125,7 +125,7 @@ public static class RejectionTraceQuery
                 return CommandOutcome<RejectionTraceResponse>.Refused(ParserMemoryRefusal.From(projectPath, memory.Kill));
             case PanGlossOutcome.Refused refused:
                 return TypedError(refused.StandardError) is { } typed
-                    ? Refuse(RefusalCodes.RejectionTraceCaptureRefused, FailureReason.Refused,
+                    ? Refuse(RefusalCodes.ExplainPathsCaptureRefused, FailureReason.Refused,
                         $"PanGloss refused the rejection trace ({typed.Code}): {typed.Message}",
                         new Dictionary<string, string> { ["parserCode"] = typed.Code })
                     : CommandOutcome<RejectionTraceResponse>.Refused(
@@ -134,7 +134,7 @@ public static class RejectionTraceQuery
                 return CommandOutcome<RejectionTraceResponse>.Refused(new Refusal(RefusalCodes.WordTraceParserUnavailable,
                     FailureReason.Refused, unavailable.Detail, ParserNotFoundFact.Mark(null, unavailable.ExecutableMissing)));
             default:
-                return Refuse(RefusalCodes.RejectionTraceCaptureLimit, FailureReason.Refused, outcome.Message);
+                return Refuse(RefusalCodes.ExplainPathsCaptureLimit, FailureReason.Refused, outcome.Message);
         }
     }
 
@@ -169,20 +169,20 @@ public static class RejectionTraceQuery
     internal static CommandOutcome<RejectionTraceResponse>? Check(string subject, string? at, int? maxPaths)
     {
         if (string.IsNullOrWhiteSpace(subject) || subject.EnumerateRunes().Count() > MaxWordScalars)
-            return Refuse(RefusalCodes.RejectionTraceRequestInvalid, FailureReason.InvalidArgument,
+            return Refuse(RefusalCodes.ExplainPathsInvalid, FailureReason.InvalidArgument,
                 $"Give one word of 1 to {MaxWordScalars} characters.");
         if (maxPaths is < 1 or > RejectionTraceLimits.MaximumPaths)
-            return Refuse(RefusalCodes.RejectionTraceRequestInvalid, FailureReason.InvalidArgument,
+            return Refuse(RefusalCodes.ExplainPathsInvalid, FailureReason.InvalidArgument,
                 $"The cap on paths must be 1 to {RejectionTraceLimits.MaximumPaths}; it was {maxPaths!.Value.ToString(CultureInfo.InvariantCulture)}.");
         if (ProposalOf(at) is { } proposal && !CanonicalId.TryParse(proposal, out _))
-            return Refuse(RefusalCodes.RejectionTraceUnsupported, FailureReason.Refused,
+            return Refuse(RefusalCodes.ExplainPathsUnsupported, FailureReason.Refused,
                 $"'{at}' is neither 'baseline' nor a Proposal id. Revision digests cannot be resolved yet.");
         return null;
     }
 
     /// <summary>The refusal for a path cap that is not a whole number in range.</summary>
     public static CommandOutcome<RejectionTraceResponse> InvalidCap(string text) =>
-        Refuse(RefusalCodes.RejectionTraceRequestInvalid, FailureReason.InvalidArgument,
+        Refuse(RefusalCodes.ExplainPathsInvalid, FailureReason.InvalidArgument,
             $"The cap on paths must be 1 to {RejectionTraceLimits.MaximumPaths}; it was '{text}'.");
 
     private static CommandOutcome<RejectionTraceResponse> Refuse(

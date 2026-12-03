@@ -18,28 +18,28 @@ public sealed class WhyLostArgvTests : IDisposable
     }
 
     private Task<CliProcessResult> Run(params string[] arguments) =>
-        CliProcess.RunAsync(_workerRoot, null, false, ["proposal", "why-lost", .. arguments]);
+        CliProcess.RunAsync(_workerRoot, null, false, ["explain", .. arguments]);
 
     [Theory]
-    [InlineData("--project", "p.fwdata", "--proposal", "x")]
-    [InlineData("w", "--proposal", "x")]
-    [InlineData("w", "--project", "p.fwdata")]
-    [InlineData("w", "--project", "p.fwdata", "--proposal", "x", "--bogus", "y")]
+    [InlineData("--project", "p.fwdata", "--at", "x", "--vs", "baseline")]
+    [InlineData("--word", "w", "--at", "x", "--vs", "baseline")]
+    [InlineData("--word", "w", "--project", "p.fwdata", "--vs", "baseline")]
+    [InlineData("--word", "w", "--project", "p.fwdata", "--at", "x", "--vs", "baseline", "--bogus", "y")]
     public async Task AMissingWordProjectOrProposalAndAnUnknownFlagPrintTheUsage(params string[] arguments)
     {
         var result = await Run(arguments);
 
         Assert.NotEqual(0, result.ExitCode);
-        Assert.Contains("proposal why-lost <word> --project <fwdata> --proposal <id>", result.Error + result.Output, StringComparison.Ordinal);
+        Assert.Contains("explain", result.Error + result.Output, StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task AProposalIdMotifCannotReadIsRefusedWithItsCodeBeforeAnyProjectOpens()
     {
-        var result = await Run("w", "--project", "never-opened.fwdata", "--proposal", "baseline", "--json");
+        var result = await Run("--word", "w", "--project", "never-opened.fwdata", "--at", "baseline", "--vs", "baseline", "--json");
 
         Assert.NotEqual(0, result.ExitCode);
-        Assert.Contains("why-lost.request-invalid", result.Error + result.Output, StringComparison.Ordinal);
+        Assert.Contains("explain.request-invalid", result.Error + result.Output, StringComparison.Ordinal);
     }
 
     [Fact]

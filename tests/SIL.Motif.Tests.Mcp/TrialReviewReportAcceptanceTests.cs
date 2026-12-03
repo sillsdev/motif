@@ -204,8 +204,7 @@ public sealed class TrialReviewReportAcceptanceTests
             DiagnosticJson = "{\"nested\":{\"parserWork\":12345}}",
             Effort = [new TraceEffort("rule", 1, 2, 3, 4, 5, 6, 7) { Work = 12345 }],
         };
-        var outputs = new[] { TryWordSummary.Concise(trace).ToJsonString(),
-            ProjectionJson.Serialize(StandaloneTraceProjection.From(trace)),
+        var outputs = new[] { ProjectionJson.Serialize(StandaloneTraceProjection.From(trace)),
             ProjectionJson.Serialize(StandaloneTraceProjection.From(trace with { Lowercase = trace })) };
         foreach (var output in outputs)
         {

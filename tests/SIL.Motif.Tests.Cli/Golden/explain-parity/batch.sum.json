@@ -1,0 +1,44 @@
+{
+  "schema": "motif.generate-batch.v1",
+  "out": "<out>",
+  "rows": 3,
+  "status": {
+    "error": 1,
+    "none": 1,
+    "ok": 1
+  },
+  "causes": {
+    "no_stem_msa": 1,
+    "unknown_entry": 1
+  },
+  "surfaces": 1,
+  "incomplete": 0,
+  "firstNone": [
+    {
+      "line": 3,
+      "id": "r2",
+      "target": {
+        "entry": "17a6f27a-158f-4eaa-80ab-84a96853eef0"
+      },
+      "cause": {
+        "code": "no_stem_msa",
+        "message": "the entry has no stem MSA to generate from"
+      }
+    }
+  ],
+  "firstErrors": [
+    {
+      "line": 4,
+      "id": "r3",
+      "target": {},
+      "cause": {
+        "code": "unknown_entry",
+        "message": "no compiled source entry 00000000-0000-0000-0000-000000000001"
+      }
+    }
+  ],
+  "complete": false,
+  "grammarHash": "sha256:422b25a01014e01abe06263ef0f62c969f946b03ff37fc360bad445162eac39c",
+  "panglossVersion": "<parser>",
+  "tracedAgainst": "baseline"
+}

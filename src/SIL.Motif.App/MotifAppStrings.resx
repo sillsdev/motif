@@ -4563,83 +4563,83 @@ Never included unless you tick it in the preview: local details, which may conta
   </data>
   <data name="MotifApp.RefusalRejectionTraceRequestInvalid" xml:space="preserve">
     <value>That word or option cannot be traced. Check the word and the cap on paths, then try again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.RejectionTraceRequestInvalid. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ExplainPathsInvalid. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalRejectionTraceUnsupported" xml:space="preserve">
     <value>This trace is not available with the PanGloss Motif uses. Parsing can be traced; generation cannot yet.</value>
-    <comment>Sentence the window shows when the command refuses with code C.RejectionTraceUnsupported. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ExplainPathsUnsupported. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalRejectionTraceCaptureRefused" xml:space="preserve">
     <value>PanGloss refused to capture the trace. Open the details to read its reason.</value>
-    <comment>Sentence the window shows when the command refuses with code C.RejectionTraceCaptureRefused. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ExplainPathsCaptureRefused. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalRejectionTraceMalformed" xml:space="preserve">
     <value>PanGloss wrote a trace Motif cannot read. Update Motif and PanGloss together, then try again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.RejectionTraceMalformed. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ExplainPathsMalformed. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalRejectionTraceCaptureLimit" xml:space="preserve">
     <value>The trace was too large or did not finish. Lower the number of paths and try again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.RejectionTraceCaptureLimit. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ExplainPathsCaptureLimit. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
-  <data name="MotifApp.RefusalWhyNotRequestInvalid" xml:space="preserve">
+  <data name="MotifApp.RefusalExplainExpectInvalid" xml:space="preserve">
     <value>That word cannot be explained. Check the word and the readings asked about, then try again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.WhyNotRequestInvalid. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ExplainExpectInvalid. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
-  <data name="MotifApp.RefusalWhyNotParserUnsupported" xml:space="preserve">
+  <data name="MotifApp.RefusalExplainParserUnsupported" xml:space="preserve">
     <value>This explanation is not available with the PanGloss Motif uses. Update Motif and PanGloss together, then try again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.WhyNotParserUnsupported. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ExplainParserUnsupported. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
-  <data name="MotifApp.RefusalWhyNotInputRefused" xml:space="preserve">
+  <data name="MotifApp.RefusalExplainInputRefused" xml:space="preserve">
     <value>PanGloss refused the question about this word. Open the details to read its reason.</value>
-    <comment>Sentence the window shows when the command refuses with code C.WhyNotInputRefused. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ExplainInputRefused. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
-  <data name="MotifApp.RefusalWhyNotMalformed" xml:space="preserve">
+  <data name="MotifApp.RefusalExplainMalformed" xml:space="preserve">
     <value>PanGloss wrote an explanation Motif cannot read. Update Motif and PanGloss together, then try again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.WhyNotMalformed. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ExplainMalformed. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
-  <data name="MotifApp.RefusalWhyNotUnfinished" xml:space="preserve">
+  <data name="MotifApp.RefusalExplainUnfinished" xml:space="preserve">
     <value>The explanation did not finish in time. Try again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.WhyNotUnfinished. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ExplainUnfinished. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
-  <data name="MotifApp.RefusalWhyLostRequestInvalid" xml:space="preserve">
+  <data name="MotifApp.RefusalExplainVsInvalid" xml:space="preserve">
     <value>That word or Proposal cannot be compared. Check the word and the Proposal, then try again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.WhyLostRequestInvalid. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ExplainVsInvalid. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
-  <data name="MotifApp.RefusalWhyLostIncomparable" xml:space="preserve">
+  <data name="MotifApp.RefusalExplainIncomparable" xml:space="preserve">
     <value>The Baseline and the Trial copy cannot be compared. Update Motif and PanGloss together, then try again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.WhyLostIncomparable. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ExplainIncomparable. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalFormsExplainRequestInvalid" xml:space="preserve">
     <value>That root or word cannot be explained. Check what you named, then try again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.FormsExplainRequestInvalid. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ExplainMorphemeInvalid. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalFormsExplainParserUnsupported" xml:space="preserve">
     <value>This explanation needs a newer PanGloss than the one Motif uses. Update Motif and PanGloss together, then try again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.FormsExplainParserUnsupported. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ExplainFormsParserUnsupported. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalFormsExplainMorphemeUnresolved" xml:space="preserve">
     <value>Motif could not find that morpheme in the project. Check the spelling or name its entry and analysis exactly.</value>
-    <comment>Sentence the window shows when the command refuses with code C.FormsExplainMorphemeUnresolved. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ExplainMorphemeUnresolved. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalFormsExplainMorphemeAmbiguous" xml:space="preserve">
     <value>More than one entry or analysis matches that morpheme. Name the one you mean exactly.</value>
-    <comment>Sentence the window shows when the command refuses with code C.FormsExplainMorphemeAmbiguous. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ExplainMorphemeAmbiguous. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalFormsExplainParserRefused" xml:space="preserve">
     <value>PanGloss refused the request to generate forms. Open the details to read its reason.</value>
-    <comment>Sentence the window shows when the command refuses with code C.FormsExplainParserRefused. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ExplainFormsParserRefused. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalFormsExplainMalformed" xml:space="preserve">
     <value>PanGloss's generation reply has a part Motif cannot read. This is a PanGloss reply-shape problem; report it to PanGloss with the field name the message gives.</value>
-    <comment>Sentence the window shows when the command refuses with code C.FormsExplainMalformed. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ExplainFormsMalformed. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalFormsExplainUnfinished" xml:space="preserve">
     <value>The explanation did not finish. Try again.</value>
-    <comment>Sentence the window shows when the command refuses with code C.FormsExplainUnfinished. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ExplainFormsUnfinished. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalFormsExplainNoReading" xml:space="preserve">
     <value>PanGloss gave this word no analysis Motif could generate from. Try another word.</value>
-    <comment>Sentence the window shows when the command refuses with code C.FormsExplainNoReading. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
+    <comment>Sentence the window shows when the command refuses with code C.ExplainNoReading. Product names (PanGloss, FieldWorks, Motif) stay as written; Baseline, Selection and Text are Motif terms.</comment>
   </data>
   <data name="MotifApp.RefusalWordTraceCancelled" xml:space="preserve">
     <value>Trying the word was cancelled.</value>

@@ -14,19 +14,19 @@
     "why": "Another Motif task holds this project, so it cannot be used yet. Wait about ten seconds.",
     "source": "Hand-written from the Motif MCP refusal advice."
   },
-  "rejection-trace.request-invalid": {
+  "explain.paths-invalid": {
     "why": "The request is not one Motif can trace. Check the word, the cap on paths (1 to 64) and --at, then try again.",
     "source": "Hand-written from the rejection-trace request check."
   },
-  "rejection-trace.unsupported": {
+  "explain.paths-unsupported": {
     "why": "The pinned PanGloss cannot give this trace. Parsing is traced; generation and revision selectors are not available yet.",
     "source": "Hand-written from the rejection-trace capability check."
   },
-  "rejection-trace.capture-refused": {
+  "explain.paths-capture-refused": {
     "why": "PanGloss refused to capture the trace and said why. Read its reason, then change the request or the grammar.",
     "source": "Hand-written from PanGloss's typed diagnostic error."
   },
-  "rejection-trace.malformed": {
+  "explain.paths-malformed": {
     "why": "PanGloss wrote a trace Motif cannot read. Update Motif and PanGloss together, then try again.",
     "source": "Hand-written from the rejection-trace reader."
   },
@@ -34,68 +34,72 @@
     "why": "Motif could not build the grammar after the Proposal, and no current Trial copy of it exists, so the verb read nothing. Fix the Proposal so its Dry Run succeeds, or run its Trial again, then ask again.",
     "source": "Hand-written from the after-state resolver."
   },
-  "why-lost.request-invalid": {
-    "why": "The request is not one Motif can compare. Give one word, --project and --proposal with a Proposal id, and a cap on paths of 1 to 64.",
+  "explain.request-invalid": {
+    "why": "Explain answers one question at a time: give exactly one of --word, --morpheme, --batch or --load, and only the options that question takes. The refusal lists the allowed options (facts.allowed) and a worked call (next).",
+    "source": "Hand-written from the explain request check."
+  },
+  "explain.vs-invalid": {
+    "why": "The request is not one Motif can compare. Give one word, --project, --at with a Proposal id, --vs baseline, and a cap on paths of 1 to 64.",
     "source": "Hand-written from the why-lost request check."
   },
-  "why-lost.incomparable": {
+  "explain.incomparable": {
     "why": "The Baseline and the Trial copy were traced with grammar hashes that do not compare, so Motif will not diff them. Update Motif and PanGloss together, then try again.",
     "source": "Hand-written from the why-lost comparison check."
   },
-  "rejection-trace.capture-limit": {
+  "explain.paths-capture-limit": {
     "why": "The trace did not finish or was larger than Motif keeps. Lower the cap on paths and try again.",
     "source": "Hand-written from the rejection-trace capture limit."
   },
-  "why-not.request-invalid": {
+  "explain.expect-invalid": {
     "why": "Motif cannot send this question. Give one word with no spaces and one to 16 candidates written like kib,ak|ik,ek; name every choice by morph id, or every choice by entry:msa guid, not both in one call.",
     "source": "Hand-written from the why-not request check."
   },
-  "why-not.parser-unsupported": {
+  "explain.parser-unsupported": {
     "why": "The installed PanGloss cannot answer why-not: its --describe does not declare the why-not capability Motif reads. Install a PanGloss release that does, then try again.",
     "source": "Hand-written from the why-not capability check."
   },
-  "why-not.input-refused": {
+  "explain.input-refused": {
     "why": "PanGloss refused the question and said why, such as an unknown morph id or a guid that is not the morph's. Read its reason, correct the candidate, and try again.",
     "source": "Hand-written from PanGloss's why-not input errors."
   },
-  "why-not.malformed": {
+  "explain.malformed": {
     "why": "PanGloss wrote a why-not report Motif cannot use, or one that does not match the candidates asked. Update Motif and PanGloss together, then try again.",
     "source": "Hand-written from the why-not report reader."
   },
-  "why-not.unfinished": {
+  "explain.unfinished": {
     "why": "PanGloss did not finish the why-not question or wrote no report. Try fewer candidates or choices, then try again.",
     "source": "Hand-written from the why-not run outcomes."
   },
-  "forms-explain.request-invalid": {
+  "explain.morpheme-invalid": {
     "why": "Motif cannot send this question. Name one root morpheme, or one word with --word, not both; give each --with morpheme as an entry guid, entry:msa, or a form in the lexicon.",
     "source": "Hand-written from the forms-explain request check."
   },
-  "forms-explain.parser-unsupported": {
+  "explain.forms-parser-unsupported": {
     "why": "The installed PanGloss cannot generate forms with a rule trace: its --describe does not declare interfaces.serveOps.generate. Install a PanGloss release after 0.27.0 that does (sillsdev/PanGloss#434), then try again.",
     "source": "Hand-written from the forms-explain capability check."
   },
-  "forms-explain.morpheme-unresolved": {
+  "explain.morpheme-unresolved": {
     "why": "No entry in the project's saved copy matches the morpheme you named. Check its spelling, or name it by entry guid or entry:msa.",
     "source": "Hand-written from the forms-explain morpheme lookup."
   },
-  "forms-explain.morpheme-ambiguous": {
+  "explain.morpheme-ambiguous": {
     "why": "The morpheme you named matches more than one entry or analysis. The refusal lists them; name one as entry:msa and try again.",
     "source": "Hand-written from the forms-explain morpheme lookup."
   },
-  "forms-explain.parser-refused": {
+  "explain.forms-parser-refused": {
     "why": "PanGloss refused the generate request and said why, such as an unknown entry or an analysis class it cannot generate from. Read its reason, correct the morpheme, and try again.",
     "source": "Hand-written from PanGloss's serve generate errors."
   },
-  "forms-explain.malformed": {
+  "explain.forms-malformed": {
     "why": "PanGloss's generate reply has a part Motif cannot read; the message names the field. This is a PanGloss reply-shape problem: report it to PanGloss with that field name and the grammar hash. Retrying or updating will not change it.",
     "source": "Hand-written from the forms-explain reader."
   },
-  "forms-explain.unfinished": {
+  "explain.forms-unfinished": {
     "why": "The resident PanGloss failed, died or timed out before it answered. Try again; if it repeats, name fewer morphemes.",
     "source": "Hand-written from the forms-explain run outcomes."
   },
-  "forms-explain.no-reading": {
-    "why": "PanGloss gave the word no analysis Motif can name in the lexicon, so there is nothing to generate from. Parse the word with motif parse --trace to see why.",
+  "explain.no-reading": {
+    "why": "PanGloss gave the word no analysis Motif can name in the lexicon, so there is nothing to generate from. Explain the word with motif explain --word <word> --max-paths 16 to see why.",
     "source": "Hand-written from the forms-explain word path."
   },
   "project.startup-busy": {

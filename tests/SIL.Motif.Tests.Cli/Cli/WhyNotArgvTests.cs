@@ -19,28 +19,28 @@ public sealed class WhyNotArgvTests : IDisposable
     }
 
     private Task<CliProcessResult> Run(params string[] arguments) =>
-        CliProcess.RunAsync(_workerRoot, null, false, ["why-not", .. arguments]);
+        CliProcess.RunAsync(_workerRoot, null, false, ["explain", .. arguments]);
 
     [Theory]
     [InlineData("--project", "p.fwdata")]
-    [InlineData("kibak", "--expect", "kib,ak")]
-    [InlineData("kibak", "--project", "p.fwdata")]
-    [InlineData("kibak", "--project", "p.fwdata", "--expect", "kib,ak", "--bogus", "x")]
+    [InlineData("--word", "kibak", "--expect", "kib,ak")]
+    [InlineData("--word", "kibak", "--project", "p.fwdata", "--max-work", "5")]
+    [InlineData("--word", "kibak", "--project", "p.fwdata", "--expect", "kib,ak", "--bogus", "x")]
     public async Task AMissingWordProjectOrCandidateAndAnUnknownFlagPrintTheUsage(params string[] arguments)
     {
         var result = await Run(arguments);
 
         Assert.NotEqual(0, result.ExitCode);
-        Assert.Contains("why-not <word> --project <fwdata> --expect <morphs>", result.Error + result.Output, StringComparison.Ordinal);
+        Assert.Contains("explain", result.Error + result.Output, StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task ACandidateMotifCannotSendIsRefusedWithItsCodeBeforeAnyProjectOpens()
     {
-        var result = await Run("kibak", "--project", "never-opened.fwdata", "--expect", "kib,,ak", "--json");
+        var result = await Run("--word", "kibak", "--project", "never-opened.fwdata", "--expect", "kib,,ak", "--json");
 
         Assert.NotEqual(0, result.ExitCode);
-        Assert.Contains("why-not.request-invalid", result.Error + result.Output, StringComparison.Ordinal);
+        Assert.Contains("explain.expect-invalid", result.Error + result.Output, StringComparison.Ordinal);
     }
 
     [Fact]

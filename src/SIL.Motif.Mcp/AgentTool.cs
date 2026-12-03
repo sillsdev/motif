@@ -84,7 +84,7 @@ internal sealed class ToolArgs
 
     // A word may arrive composed or decomposed; matching is decomposed (ADR 0037).
     private static string Matchable(string name, string text) =>
-        name is "word" or "words" or "negative_words" or "expect" or "with" or "filter" ? SIL.Motif.Contract.Responses.OutputText.Nfd(text) : text;
+        name is "word" or "words" or "negative_words" or "morpheme" or "expect" or "with" or "filter" ? SIL.Motif.Contract.Responses.OutputText.Nfd(text) : text;
 
     public bool RequiredBoolean(string name)
     {

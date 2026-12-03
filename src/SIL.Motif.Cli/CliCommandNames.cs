@@ -37,7 +37,7 @@ internal static class CliCommandNames
         if (verb == "proposal" && positionals is ["trial", "delta", ..]) return "proposal trial delta";
         if (verb == "proposal" && positionals is ["trial", "export", ..])
             return "proposal trial export";
-        if (verb == "proposal" && positionals.FirstOrDefault() is "trial" or "review" or "looked-at" or "rationale" or "note" or "why-lost" or "regression")
+        if (verb == "proposal" && positionals.FirstOrDefault() is "trial" or "review" or "looked-at" or "rationale" or "note" or "regression")
             return "proposal " + positionals[0];
         if (verb == "selection" && positionals is ["regression", "show" or "add" or "set-aside" or "restore" or "remove" or "limit", ..])
             return "selection regression " + positionals[1];
@@ -48,7 +48,6 @@ internal static class CliCommandNames
         if (verb == "query" && (flags.ContainsKey("corpus") || positionals.FirstOrDefault() == "pairs"))
             return positionals.FirstOrDefault() == "forms" ? "query corpus forms" : "query pairs";
         if (verb == "lexicon" && positionals.FirstOrDefault() == "find") return "lexicon find";
-        if (verb == "forms" && positionals.FirstOrDefault() == "explain") return "forms explain";
         if (verb == "forms" && positionals.FirstOrDefault() == "transduce") return "forms transduce";
         if (verb == "query" && (positionals.FirstOrDefault() is "forms" or "stems" or "uses" or "objects" or "wordforms" or "saved" or "evidence" ||
                                 flags.ContainsKey("schema") || flags.ContainsKey("query-json"))) return "query forms";
@@ -110,10 +109,6 @@ internal static class CliCommandNames
 
         if (verb == "report" && flags.ContainsKey("list-kinds"))
             return "report --list-kinds";
-        if (verb == "trace" && flags.ContainsKey("load"))
-            return "trace --load";
-        if (verb == "generate" && flags.ContainsKey("batch"))
-            return "generate --batch";
         if (verb is "dry-run" or "trial" && flags.ContainsKey("wait"))
             return verb + " --wait";
         return verb;

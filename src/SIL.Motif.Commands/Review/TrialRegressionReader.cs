@@ -128,8 +128,8 @@ internal static class TrialRegressionReader
         var quoted = ShellQuote(row.Word);
         return new RegressedWord(row.Word, row.CaseKey, row.Before.ObservedReadingCount, row.After.ObservedReadingCount,
             [.. before.Select(Analysis)], [.. after.Select(Analysis)], beforeIds, [.. after.Select(Ids)],
-            "motif parse " + quoted + " --project <fwdata> --trace --at baseline [--json]",
-            "motif parse " + quoted + " --project <fwdata> --trace --at " + proposalId + " [--json]", touchedBy);
+            "motif explain --word " + quoted + " --project <fwdata> --at baseline [--json]",
+            "motif explain --word " + quoted + " --project <fwdata> --at " + proposalId + " [--json]", touchedBy);
     }
 
     private static string? Canonical(string? id) =>

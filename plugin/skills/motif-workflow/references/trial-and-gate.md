@@ -1,8 +1,8 @@
 # Trial and gate
 
-1. Cheap check of one word: `motif parse <word> --project <p>.fwdata --trace [--at <proposalId>]` shows where a
-   failed parse stops. MCP `motif_trace` (default). For the first failing constraint against the morphs you
-   expected: `motif why-not <word> --project <p>.fwdata --expect <morphs>`; MCP `motif_why_not` (default).
+1. Cheap check of one word: `motif explain --word <word> --project <p>.fwdata --max-paths 16 [--at <proposalId>]` shows where a
+   failed parse stops. MCP `motif_explain` (default). For the first failing constraint against the morphs you
+   expected: `motif explain --word <word> --project <p>.fwdata --expect <morphs>`; the same MCP tool.
 2. `motif dry-run --project <p>.fwdata <proposalId> --wait`. Read the effects and any refusal before going on.
    MCP `motif_dry_run` (default).
 3. `motif trial --project <p>.fwdata <proposalId> --words work.tsv --wait` with representative positive words

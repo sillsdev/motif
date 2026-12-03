@@ -100,7 +100,7 @@ public sealed class RealizesQueryTests(PristineProjectFixture pristine) : IDispo
     public void AMorphemeThatIsNotInTheLexiconIsRefused()
     {
         var outcome = Run(RealizesCorpusFixture.Create(pristine), "realizes(sfx:-zzz, attested)");
-        Assert.Equal(RefusalCodes.FormsExplainMorphemeUnresolved, outcome.Refusal!.Code);
+        Assert.Equal(RefusalCodes.ExplainMorphemeUnresolved, outcome.Refusal!.Code);
     }
 
     [Fact]

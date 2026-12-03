@@ -37,7 +37,7 @@ public sealed class CliProcessSmokeTests : IDisposable
     public async Task TraceRefusesAMissingSavedTraceFromARealProcess()
     {
         var result = await CliProcess.RunAsync(_root, null, false,
-            "trace", "--load", Path.Combine(_root, "missing.trace.json"));
+            "explain", "--load", Path.Combine(_root, "missing.trace.json"));
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.NotEmpty(result.Error);

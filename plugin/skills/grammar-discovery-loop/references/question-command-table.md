@@ -9,7 +9,7 @@ MCP tools, for a worker that has no shell (arguments are the CLI flags in snake_
 |---|---|---|
 | `motif query --corpus <c> forms ...` | `motif_query_corpus_forms` (`corpus`, `where`, `what_if_draft`, `write_words`, `out`, ...) | default |
 | `motif lexicon find ...` (and `--batch`) | `motif_lexicon_find` (`batch` is an array of filter objects) | default |
-| `motif generate --batch <f> --out <o>` | `motif_generate_batch` | default |
+| `motif explain --batch <f> --out <o>` (also `--word`, `--morpheme`, `--load`) | `motif_explain` | default |
 | `motif hand-analysis check --input <f>` | `motif_hand_analysis_check` (`input` is the document itself) | default |
 | `motif query --corpus <c> pairs ...` | `motif_query_pairs` | full |
 | `motif hypothesis neighbours` / `report`, `motif list hypotheses` | `motif_hypothesis_neighbours` / `motif_hypothesis_report` / `motif_list_hypotheses` | full |
@@ -74,7 +74,7 @@ in seconds. `readings`, `only-via`, `--what-if-retire`, `--group-by cause`, `seq
 | Many such questions at once. | `motif lexicon find --project <p>.fwdata --batch q.jsonl` (one JSON object per line keyed by flag name, such as `{"exact":"serikali"}`) | `lexicon find` |
 | Phonemes, classes, environments, POS, rules? | `motif grammar read --project <p>.fwdata --kind <kind> --query <text>` | `grammar read` |
 | Guid to canonical id, or back? | `motif id convert <id>...` | `id convert` |
-| Why does this word not parse? | `motif parse <word> --project <p>.fwdata --trace` | `parse` |
+| Why does this word not parse? | `motif explain --word <word> --project <p>.fwdata --max-paths 16` | `explain` |
 
 ## Not answered yet (gaps)
 
@@ -84,7 +84,7 @@ Do not write a script; file or add to a `motif-query` issue.
   `morph` or `seq` predicate, and `--group-by cause` shows one example per cause.
 - Which words fall in a cause, and a per-entry roll-up of "stems a derivation also produces" (`--group-by cause` gives counts and one example).
 - A stratified sample (`--stratify tokens`), and a tally of the matches by an external label column.
-- A one-line parse summary: `parse --trace` prints 16 paths per word, and text mode lists no output readings.
+- A one-line parse summary: `explain --word <word> --max-paths 16` prints 16 paths per word, and text mode lists no output readings.
 - A POS default inflection class and allomorph class restrictions, and MSA feature structures, from `grammar read`.
 - Retire entries or prohibitions from a query result or an id file (`compose-batch --from-query`); the retire list is built by hand.
 - Paradigm tables from parse analyses.

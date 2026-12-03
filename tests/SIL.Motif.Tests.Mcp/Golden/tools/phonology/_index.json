@@ -21,7 +21,7 @@
   "motif_set_gloss",
   "motif_dry_run",
   "motif_trial",
-  "motif_trace",
+  "motif_explain",
   "motif_finalize_proposal",
   "motif_proposals",
   "motif_activity",

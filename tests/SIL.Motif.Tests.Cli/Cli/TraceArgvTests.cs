@@ -27,14 +27,14 @@ public sealed class TraceArgvTests(PristineProjectFixture pristine) : IDisposabl
         Directory.CreateDirectory(_managedRoot);
         var path = Path.Combine(_managedRoot, "captured-rule.json");
         File.WriteAllText(path, TraceEnvelope.CapturedRuleLabel);
-        var text = await CliInProcess.RunAsync(_managedRoot, null, false, "trace", "--load", path);
+        var text = await CliInProcess.RunAsync(_managedRoot, null, false, "explain", "--load", path);
         Assert.True(text.ExitCode == 0, text.Error);
         Assert.Contains("Stopped 1 attempt(s): Recorded reason code PartialParse: This attempt did not complete the required rules and templates. Owner explanation not recorded.", text.Output);
         Assert.Empty(WordTraceQuery.LoadDiagnostic(TraceEnvelope.CapturedRuleLabel).Value!.Reading.RulesOnBestPath);
         Assert.Contains("phonologicalRule Vowel harmony", text.Output);
         Assert.DoesNotContain("Producer name", text.Output);
 
-        var json = await CliInProcess.RunAsync(_managedRoot, null, false, "trace", "--load", path, "--json");
+        var json = await CliInProcess.RunAsync(_managedRoot, null, false, "explain", "--load", path, "--json");
         Assert.True(json.ExitCode == 0, json.Error);
         var response = ProjectionJson.Deserialize<StandaloneTraceProjection>(json.Output)!;
         Assert.Equal("Producer name", Assert.Single(response.Refs).Label);
@@ -181,9 +181,9 @@ public sealed class TraceArgvTests(PristineProjectFixture pristine) : IDisposabl
         var (project, _) = TracedProject();
 
         var text = await CliInProcess.RunAsync(_managedRoot, null, false,
-            "trace", "--project", project, "--word", SeededProject.FirstForm);
+            "explain", "--project", project, "--word", SeededProject.FirstForm, "--show", "steps");
         var json = await CliInProcess.RunAsync(_managedRoot, null, false,
-            "trace", "--project", project, "--word", SeededProject.FirstForm, "--json");
+            "explain", "--project", project, "--word", SeededProject.FirstForm, "--show", "steps", "--json");
 
         Assert.True(text.ExitCode == 0, text.Error);
         Assert.True(json.ExitCode == 0, json.Error);
@@ -199,7 +199,7 @@ public sealed class TraceArgvTests(PristineProjectFixture pristine) : IDisposabl
         var project = pristine.CopyProjectFile();
 
         var refusalResult = await CliInProcess.RunAsync(_managedRoot, null, false,
-            "trace", "--project", project, "--word", SeededProject.FirstForm, "--json");
+            "explain", "--project", project, "--word", SeededProject.FirstForm, "--show", "steps", "--json");
 
         Assert.Equal(FailureEnvelope.ExitCodeFor(FailureReason.Refused), refusalResult.ExitCode);
         var refusal = ProjectionJson.Deserialize<FailureEnvelope>(refusalResult.Error)!;
@@ -213,7 +213,7 @@ public sealed class TraceArgvTests(PristineProjectFixture pristine) : IDisposabl
         ConfigureTracedParser(baseline);
 
         var traceResult = await CliInProcess.RunAsync(_managedRoot, null, false,
-            "trace", "--project", project, "--word", SeededProject.FirstForm, "--json");
+            "explain", "--project", project, "--word", SeededProject.FirstForm, "--show", "steps", "--json");
         Assert.True(traceResult.ExitCode == 0, traceResult.Error);
         Assert.True(ProjectionJson.Deserialize<StandaloneTraceProjection>(traceResult.Output)!.Parsed);
     }
@@ -224,7 +224,7 @@ public sealed class TraceArgvTests(PristineProjectFixture pristine) : IDisposabl
         var (project, baseline) = TracedProject();
 
         var result = await CliInProcess.RunAsync(_managedRoot, null, false,
-            "trace", "--project", project, "--word", SeededProject.FirstForm, "--json");
+            "explain", "--project", project, "--word", SeededProject.FirstForm, "--show", "steps", "--json");
 
         Assert.True(result.ExitCode == 0, result.Error);
         var trace = ProjectionJson.Deserialize<StandaloneTraceProjection>(result.Output)!;
@@ -240,7 +240,7 @@ public sealed class TraceArgvTests(PristineProjectFixture pristine) : IDisposabl
         var (project, _) = TracedProject();
 
         var result = await CliInProcess.RunAsync(_managedRoot, null, false,
-            "trace", "--project", project, "--word", SeededProject.FirstForm);
+            "explain", "--project", project, "--word", SeededProject.FirstForm, "--show", "steps");
 
         Assert.True(result.ExitCode == 0, result.Error);
         Assert.Contains("Trace of motifa: parsed, 1 analysis", result.Output, StringComparison.Ordinal);
@@ -256,10 +256,11 @@ public sealed class TraceArgvTests(PristineProjectFixture pristine) : IDisposabl
         var path = Path.Combine(_managedRoot, "adapted-trace.json");
         File.WriteAllText(path, SIL.Motif.Tests.TestFixtures.TestTraceFixture.Read(fixture));
 
-        var result = await CliInProcess.RunAsync(_managedRoot, null, false, "trace", "--load", path, "--json");
+        var result = await CliInProcess.RunAsync(_managedRoot, null, false, "explain", "--load", path, "--out", Path.Combine(_managedRoot, "whole.json"), "--json");
 
         Assert.True(result.ExitCode == 0, result.Error);
-        var loaded = ProjectionJson.Deserialize<StandaloneTraceProjection>(result.Output)!;
+        Assert.True(result.Output.Length <= 8192 + 400, "the console answer stops at the 8 KB budget");
+        var loaded = ProjectionJson.Deserialize<StandaloneTraceProjection>(File.ReadAllText(Path.Combine(_managedRoot, "whole.json")))!;
         var window = WordTraceQuery.LoadDiagnostic(File.ReadAllText(path)).Value!;
         Assert.Equal(ProjectionJson.Serialize(StandaloneTraceProjection.From(window)), ProjectionJson.Serialize(loaded));
         Assert.NotEmpty(loaded.Refs);
@@ -269,7 +270,7 @@ public sealed class TraceArgvTests(PristineProjectFixture pristine) : IDisposabl
     public async Task AMissingSavedTraceIsNotFound()
     {
         var result = await CliInProcess.RunAsync(_managedRoot, null, false,
-            "trace", "--load", Path.Combine(_managedRoot, "absent.json"), "--json");
+            "explain", "--load", Path.Combine(_managedRoot, "absent.json"), "--json");
 
         Assert.Equal(FailureEnvelope.ExitCodeFor(FailureReason.NotFound), result.ExitCode);
         var envelope = ProjectionJson.Deserialize<FailureEnvelope>(result.Error)!;
@@ -277,15 +278,15 @@ public sealed class TraceArgvTests(PristineProjectFixture pristine) : IDisposabl
     }
 
     [Theory]
-    [InlineData("trace", "--project", "x.fwdata")]
-    [InlineData("trace", "--word", "motifa")]
-    [InlineData("trace", "--load", "x.json", "--word", "motifa")]
-    public async Task InvalidTraceArgumentsPrintTheUsageLine(params string[] arguments)
+    [InlineData("explain", "--project", "x.fwdata")]
+    [InlineData("explain", "--word", "motifa")]
+    [InlineData("explain", "--load", "x.json", "--word", "motifa")]
+    public async Task InvalidExplainArgumentsAreRefusedWithAWorkedCall(params string[] arguments)
     {
         var result = await CliInProcess.RunAsync(_managedRoot, null, false, arguments);
 
         Assert.Equal(1, result.ExitCode);
-        Assert.Contains("Usage: motif trace", result.Error, StringComparison.Ordinal);
+        Assert.Contains("Next: ", result.Error, StringComparison.Ordinal);
     }
 
     public void Dispose()
@@ -301,8 +302,8 @@ public sealed class TraceArgvTests(PristineProjectFixture pristine) : IDisposabl
         var path = Path.Combine(_managedRoot, name + ".json");
         File.WriteAllText(path, diagnostic);
         return asJson
-            ? await CliInProcess.RunAsync(_managedRoot, null, false, "trace", "--load", path, "--json")
-            : await CliInProcess.RunAsync(_managedRoot, null, false, "trace", "--load", path);
+            ? await CliInProcess.RunAsync(_managedRoot, null, false, "explain", "--load", path, "--json")
+            : await CliInProcess.RunAsync(_managedRoot, null, false, "explain", "--load", path);
     }
 
     private static string Envelope(string word, string? trace, bool capped = false, bool invalidShape = false)
