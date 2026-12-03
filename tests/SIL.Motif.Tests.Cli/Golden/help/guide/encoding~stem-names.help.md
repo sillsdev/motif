@@ -15,7 +15,7 @@ A stem takes one shape in some grammatical contexts and another in the rest, and
 
 The steps are Black's figure 38 (lines 3703-3742), each mapped to the Motif verb that does it. Each verb stages operations in a Draft; Dry Run and Trial before Finalize; only a person can Apply.
 
-1. **Find what exists.** `motif lexicon-find --stem-name <name|id>` lists entries whose stem allomorph already carries a name; `--detail` shows each allomorph with its stem name (see [find entries](cmd:lexicon%20find)). `motif find-composer --subject stem-alternation` lists the verbs for this work and the pitfalls are in that subject's page.
+1. **Find what exists.** `motif query entries --where "stem-name exists" --select +forms` lists entries whose stem allomorph already carries a name, and each form shows its stem name (see [read the grammar](cmd:query%20subject)). `motif find-composer --subject stem-alternation` lists the verbs for this work and the pitfalls are in that subject's page.
 2. **Make sure the features exist** (figure 38 step 1). Features and their values: `compose-author-inflection-feature`, then `compose-author-feature-value`; put them on the affixes that bear them with `compose-author-feature-structure` (see [feature-conditioned slots](guide:encoding/feature-conditioned-slots)). Without an affix in a template that supplies the tested feature, the name never matches.
 3. **Create the stem name** (step 2): `compose-author-stem-name` (MCP `motif_add_stem_name`). Give the category, a name, and regions: one region for each mutually exclusive set of choices, each choice a closed feature and one of its values.
 4. **Add the special allomorph** if the entry does not have it: `compose-author-alternate-form`.

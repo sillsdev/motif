@@ -34,7 +34,7 @@ public static class LexicalEntryQuery
             var id = raw?.Trim() ?? "";
             if (!ObjectId.TryParse(id, out var canonical))
                 return Refused(RefusalCodes.LexicalEntryInvalidId, FailureReason.InvalidArgument,
-                    $"'{id}' is not a portable id or a guid. Use an id from a Proposal change or from motif_lexicon_find.");
+                    $"'{id}' is not a portable id or a guid. Use an id from a Proposal change or from motif_query.");
             parsed.Add((id, canonical));
         }
 

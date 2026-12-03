@@ -1,5 +1,5 @@
-{"tool": "motif_grammar_read", "arguments": {"kind": "environment"}, "capture": {"afterVowel": "items[name=After a vowel].id", "afterConsonant": "items[name=After a consonant].id"}}
-{"tool": "motif_lexicon_find", "arguments": {"query": "PST", "detail": true}, "capture": {"allomorph": "entries[headword=-nu].alternateForms[form=du].id"}}
+{"tool": "motif_query", "arguments": {"from": "objects", "where": "class is environment", "select": "+detail", "limit": 200}, "capture": {"afterVowel": "rows[label=After a vowel].id", "afterConsonant": "rows[label=After a consonant].id"}}
+{"tool": "motif_query", "arguments": {"from": "entries", "limit": 200, "where": "form ~ 'PST' or glosses ~ 'PST'", "select": "+senses,+forms,+msas"}, "capture": {"allomorph": "rows[headword=-nu].forms[form=du].id"}}
 {"tool": "motif_start_proposal", "arguments": {"draft": "past-environment", "label": "Past -du after consonants", "comment": "The recorded form does not parse; allowing the ending in both contexts lets it through."}}
 {"tool": "motif_edit_allomorph_condition", "arguments": {"draft": "past-environment", "target": "${allomorph}", "field": "phoneEnv", "expectedEnvironments": ["${afterVowel}"], "environments": ["${afterVowel}", "${afterConsonant}"]}}
 {"tool": "motif_finalize_proposal", "arguments": {"draft": "past-environment"}}

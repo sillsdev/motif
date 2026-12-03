@@ -9,13 +9,7 @@
       "tool": "motif_capture_baseline"
     },
     {
-      "tool": "motif_grammar_read"
-    },
-    {
-      "tool": "motif_lexicon_find"
-    },
-    {
-      "tool": "motif_entry"
+      "tool": "motif_query"
     },
     {
       "tool": "motif_word"

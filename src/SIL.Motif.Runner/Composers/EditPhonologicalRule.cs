@@ -215,7 +215,7 @@ public static class EditPhonologicalRuleComposer
         if (stale.Count > 0)
             throw new InvalidOperationException(
                 $"'{ConstructName}': '{rule.Value}' no longer matches the expectation for {string.Join(", ", stale)}. " +
-                "Read it again with motif_grammar_read (kind phonological_rule) and repeat the edit.");
+                "Read it again with motif_query (from objects, where class is phonological_rule) and repeat the edit.");
 
         void Compare(string part, JsonNode? wanted)
         {

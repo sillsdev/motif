@@ -12,12 +12,8 @@
       "description": "Capture a Baseline. Reads the saved .fwdata project to create or reuse a file-backed Baseline. Use it when the latest FieldWorks save should be the point of comparison for later work."
     },
     {
-      "tool": "motif_grammar_read",
+      "tool": "motif_query",
       "description": "Read grammar. Reads the Baseline grammar by kind and exact object identity. Choose a kind to page through its objects, or omit it for counts."
-    },
-    {
-      "tool": "motif_lexicon_find",
-      "description": "Read lexicon. Searches Baseline entries and counts them by morph type and category. Filter by morphType, affix, category, headword or hasGloss. Concise results are one line per entry with its sense ids; detailed results include senses, allomorphs and their environments."
     },
     {
       "tool": "motif_word",

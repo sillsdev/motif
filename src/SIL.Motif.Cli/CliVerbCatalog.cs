@@ -27,9 +27,17 @@ public static class CliVerbCatalog
     public static IReadOnlyList<CliVerbDescriptor> All { get; } = AddCitationOptions(new[]
     {
         new CliVerbDescriptor("Project", "query", "query pairs", new[] { "query pairs [--corpus <words.tsv|folder>] [--project <fwdata>] --differ suffix|prefix [--x <regex>] [--having <x1,x2>] [--segments <file>] [--fold-case] [--split-hyphens] [--max-x <1-12>] [--limit <n>] [--examples <n>] [--json]" }),
-        new CliVerbDescriptor("Project", "query", "query values", new[] { "query values --values classes (--project <fwdata> | --grammar <path>) [--verbose] [--json]" }),
+        new CliVerbDescriptor("Project", "query", "query subject", new[]
+        {
+            "query <subject> (--project <fwdata> | --at file:<fwdata>) [--at baseline|<proposalId>|file:<fwdata>] [--where <expression>] " +
+            "[--select <columns>[,+preset]] [--group <columns>] [--having <expression>] [--examples <n>] [--fold-case] [--sort <column>[:desc]] " +
+            "[--limit <1-200>] [--cursor <c>] [--out <file> [--format tsv|jsonl] [--force]] [--json]",
+            "query <subject> --project <fwdata> --batch <file|-> [--at baseline|<proposalId>|file:<fwdata>]",
+            "<subject> is entries, msas, senses, objects or uses; --schema lists a subject's columns and presets.",
+            "A batch file holds one JSON object per line, keyed by the flag names (\"where\", \"select\", \"group\", \"limit\"...); the state is opened once and each line answers as one JSON line.",
+        }),
         new CliVerbDescriptor("Project", "query", "query corpus forms", new[] { "query corpus forms [--corpus <words.tsv|folder>] (forms where <expression> | forms --where <expression> | forms --query-json <file|->) [--at baseline|<proposalId>|draft:<name>|trial:<jobId>|file:<fwdata>|retire:<ids>] [--vs baseline|<proposalId>|trial:<jobId>|file:<fwdata>] [--project <fwdata>] [--thorough] [--segments <file>] [--fold-case] [--split-hyphens] [--limit <n>] [--segment-test engine|identity] [--group-by cause|parse.state|readings|shape] [--sum tokens] [--sample <n>] [--seed <n>] [--write-words <file>] [--with-counts] [--force] [--out <file>] [--count-by morph-seq] [--adjacent] [--by-morph] [--twin <template>] [--approved <file>] [--no-wait] [--json]" }),
-        new CliVerbDescriptor("Project", "query", "query forms", new[] { "query forms --project <fwdata> [--where <selector>] [--group <columns>] [--min-count <n>] [--distinct <column>] [--fold <set>] [--examples <n>] [--ids] [--raw-letters] [--segment-test engine|identity] [--limit <n>] [--at baseline|<proposalId>|trial:<jobId>|file:<fwdata>|retire:<ids> [--vs baseline|<proposalId>|trial:<jobId>|file:<fwdata>] [--sort [vs.]<column>[:desc]]] [--json] OR motif query --project <fwdata> --query-json <file|-> [--json] OR motif query --schema OR motif query <stems|uses|objects> --project <fwdata> [--where <selector>] [--group <columns>] [--min-count <n>] [--distinct <column>] [--fold <set>] [--examples <n>] [--ids] [--raw-letters] [--at trial:<jobId>] [--json]" }),
+        new CliVerbDescriptor("Project", "query", "query forms", new[] { "query forms --project <fwdata> [--where <selector>] [--group <columns>] [--min-count <n>] [--distinct <column>] [--fold <set>] [--examples <n>] [--ids] [--raw-letters] [--segment-test engine|identity] [--limit <n>] [--at baseline|<proposalId>|trial:<jobId>|file:<fwdata>|retire:<ids> [--vs baseline|<proposalId>|trial:<jobId>|file:<fwdata>] [--sort [vs.]<column>[:desc]]] [--json] OR motif query --project <fwdata> --query-json <file|-> [--json] OR motif query --schema [--json]" }),
         new CliVerbDescriptor("Commands", "open", "open", new[] { "open <fwdata> [--json]" }),
         new CliVerbDescriptor("Project", "hand-analysis", "hand-analysis check",
             new[] { "hand-analysis check --project <project> --input <file.json> [--json]" }),
@@ -113,8 +121,6 @@ public static class CliVerbCatalog
             }),
         new CliVerbDescriptor("Project", "word-context", "word-context",
             new[] { "word-context --project <fwdata> --word <word> [--json]" }),
-        new CliVerbDescriptor("Project", "lexical-entry", "lexical-entry",
-            new[] { "lexical-entry --project <fwdata> <entryOrSenseId>... [--json]" }),
         new CliVerbDescriptor("Project", "phonology-examples", "phonology-examples save",
             new[] { "phonology-examples save --project <fwdata> --file <examples.json> [--json]" }),
         new CliVerbDescriptor("Project", "phonology-examples", "phonology-examples list",
@@ -513,8 +519,6 @@ public static class CliVerbCatalog
             new[] { "overview --project <fwdata> [--proposal <id>] [--json]" }),
         new CliVerbDescriptor("Commands", "group", "group",
             new[] { "group <suffix|prefix> --project <fwdata> (--ending <text> | --start <text> | --pattern <regex>) [--parse-state parsed|unparsed|approved|all] [--limit <1-200>] [--cursor <c>] [--min-stem <N>] [--fold <set>] [--as-of baseline|<proposalId>] [--format table|json] [--json]" }),
-        new CliVerbDescriptor("Commands", "inventory", "inventory",
-            new[] { "inventory --project <fwdata> [--kind templates|inflection-classes|prohibitions|glosses|alternates|whole-word-environments] [--limit <1-200>] [--cursor <c>] [--json]" }),
         new CliVerbDescriptor("Commands", "workset", "workset build",
             new[] { "workset build --project <fwdata> --hypothesis <H-n> [--max <1-5000>] [--sanity <0-1000>] [--seed <n>] [--out <words.tsv>] [--json]" }),
         new CliVerbDescriptor("Commands", "proposal trial delta", "proposal trial delta",
@@ -535,25 +539,6 @@ public static class CliVerbCatalog
             "Project", "grammar", "grammar check",
             new[] { "grammar check --project <fwdata> [--stored-analyses budget|all|off] [--limit <1-200>] [--cursor <c>] [--json]" }),
         new CliVerbDescriptor(
-            "Project", "grammar", "grammar read",
-            new[]
-            {
-                "grammar read --project <fwdata> [--kind <phoneme|natural_class|environment|part_of_speech|inflection_feature|lexical_entry|phonological_rule|affix_template|inflection_class|phonological_feature|stratum|morph_type>] " +
-                "[--id <canonicalId> | --query <text> | --exact <form>] [--morph-type <name>[,<name>]] [--stems [--recursive]] [--at baseline|<proposalId>] [--limit <1-100>] [--cursor <c>] [--json]",
-            }),
-        new CliVerbDescriptor(
-            "Project", "lexicon", "lexicon find",
-            new[]
-            {
-                "lexicon find --project <fwdata> [--query <text> | --exact <form>] [--form-regex <regex>] [--suffix <text>] [--class <name|id>] " +
-                "[--environment <text>] [--stem-name <name|id>] [--used-by <slot|template>] [--class-restricted [true|false]] [--detail] " +
-                "[--morph-type <name>[,<name>]] [--affix [true|false]] [--category <name|id>] [--headword <prefix>] [--headword-contains <text>] " +
-                "[--has-gloss [true|false]] [--id-format canonical|guid] [--at baseline|<proposalId>] [--limit <1-200>] " +
-                "[--cursor <c>] [--json]",
-                "lexicon find --project <fwdata> --batch <file|-> [--at baseline|<proposalId>]",
-                "A batch file holds one JSON object per line, keyed by the flag names above (\"form-regex\", \"suffix\", \"class\", \"limit\"...); the Baseline is opened once and each line answers as one JSON line.",
-            }),
-        new CliVerbDescriptor(
             "Project", "query", "query timing",
             new[]
             {
@@ -566,26 +551,6 @@ public static class CliVerbCatalog
         new CliVerbDescriptor(
             "Project", "activity", "activity",
             new[] { "activity --log <file.jsonl|folder> [--json]" }),
-        new CliVerbDescriptor(
-            "Project", "uses", "uses",
-            new[]
-            {
-                "uses --project <fwdata> [--allomorph <guid>] [--grammatical-info <guid>] [--timing <kind>:<key>] " +
-                "[--structural | --local --scope <scope>] " +
-                "[--words <word,word>] [--json]",
-                "Name an object, some words, or both; objects and morphemes are matched by identity, never by spelling.",
-                "An object also gets what the Baseline's FieldWorks project says about it, and its timing key when none is given.",
-            }),
-        new CliVerbDescriptor(
-            "Project", "inspect", "inspect",
-            new[]
-            {
-                "inspect --project <fwdata> [--proposal <id>] (--allomorph <guid> [--grammatical-info <guid>] | --grammatical-info <guid> | " +
-                "--rule <kind>:<key> [--structural] | --slot <guid> | --environment <guid> | --feature <guid> | " +
-                "--warning <code>[:<guid>]) [--json]",
-                "One subject, by identity: FieldWorks' facts from the Baseline, its words and times from the stored Parse all words,",
-                "and the stored grammar check's findings that name it. Each section says whether it was read, and why not.",
-            }),
 
         new CliVerbDescriptor(
             "Trace", "explain", "explain",

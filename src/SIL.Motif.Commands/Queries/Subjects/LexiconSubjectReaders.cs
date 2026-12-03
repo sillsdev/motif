@@ -1,0 +1,251 @@
+using System.Text.Json.Nodes;
+using SIL.LCModel;
+using SIL.LCModel.DomainServices;
+using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Query.Subjects;
+using SIL.Motif.Projection;
+
+namespace SIL.Motif.Commands.Queries.Subjects;
+
+/// <summary>Reads the entries, analyses and senses of an open project copy as subject rows; it never writes.</summary>
+public sealed class LexiconSubjectReaders(LcmCache cache)
+{
+    private readonly LexiconFilter _uses = new();
+    private readonly Dictionary<Guid, string?> _names = [];
+
+    /// <summary>One row per lexical entry carrying the columns in <paramref name="needed"/>.</summary>
+    public IEnumerable<SubjectRow> Entries(IReadOnlySet<string> needed)
+    {
+        foreach (var entry in cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances().OrderBy(entry => entry.Guid))
+            yield return EntryRow(entry, needed);
+    }
+
+    private SubjectRow EntryRow(ILexEntry entry, IReadOnlySet<string> needed)
+    {
+        var values = new Dictionary<string, JsonNode?>(StringComparer.Ordinal);
+        var flats = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        var id = Id(entry);
+        var senses = entry.AllSenses.ToList();
+        var forms = Forms(entry);
+        values["id"] = id;
+        if (needed.Contains("headword")) values["headword"] = entry.HeadWord?.Text;
+        if (needed.Contains("morph-type")) values["morph-type"] = entry.LexemeFormOA?.MorphTypeRA is { } type ? Name(type) : null;
+        if (needed.Contains("category"))
+        {
+            var categories = LexiconFilter.MsaCategories(entry).DistinctBy(category => category.Guid).Select(category => Name(category)).OfType<string>().ToList();
+            values["category"] = Joined(categories);
+            flats["category"] = categories;
+        }
+        if (needed.Contains("class"))
+        {
+            var classes = LexiconFilter.InflectionClasses(entry).DistinctBy(cls => cls.Guid).ToList();
+            values["class"] = Joined(classes.Select(cls => Name(cls)).OfType<string>().ToList());
+            flats["class"] = [.. classes.SelectMany(ClassAliases).Distinct(StringComparer.Ordinal)];
+        }
+        if (needed.Contains("gloss") || needed.Contains("has-gloss") || needed.Contains("glosses"))
+        {
+            var glosses = senses.Select(sense => Gloss(sense)).Where(gloss => gloss.Length > 0).ToList();
+            values["gloss"] = senses.Count > 0 && Gloss(senses[0]) is { Length: > 0 } first ? first : null;
+            values["has-gloss"] = glosses.Count > 0;
+            values["glosses"] = new JsonArray([.. glosses.Select(gloss => (JsonNode)gloss)]);
+        }
+        if (needed.Contains("used-by") || needed.Contains("slot") || needed.Contains("template"))
+        {
+            var uses = _uses.UsesOf(cache, entry, name => LexiconReader.Text(cache, name));
+            values["slot"] = uses["slots"]!.DeepClone();
+            values["template"] = uses["templates"]!.DeepClone();
+            values["used-by"] = uses["slots"]!.AsArray().Count + uses["templates"]!.AsArray().Count;
+        }
+        if (needed.Contains("search"))
+            values["search"] = Search([entry.HeadWord?.Text, .. senses.Select(sense => Gloss(sense)), .. entry.AlternateFormsOS.Select(form => LexiconReader.FormText(cache, form))]);
+        if (needed.Contains("form")) values["form"] = new JsonArray([.. FormTexts(entry).Select(text => (JsonNode)text)]);
+        if (needed.Contains("environment"))
+            values["environment"] = new JsonArray([.. AllForms(entry).SelectMany(LexiconFilter.EnvironmentsOf)
+                .Select(env => env.StringRepresentation?.Text).OfType<string>().Distinct(StringComparer.Ordinal).Select(text => (JsonNode)text)]);
+        if (needed.Contains("stem-name"))
+            values["stem-name"] = new JsonArray([.. AllForms(entry).OfType<IMoStemAllomorph>().Select(form => form.StemNameRA)
+                .OfType<IMoStemName>().Select(name => LexiconReader.Text(cache, name.Name)).OfType<string>().Distinct(StringComparer.Ordinal).Select(text => (JsonNode)text)]);
+        if (needed.Contains("affix")) values["affix"] = entry.LexemeFormOA is IMoAffixForm;
+        var guids = needed.Contains("guid");
+        if (needed.Contains("senses")) values["senses"] = new JsonArray([.. senses.Select(sense => (JsonNode)SenseJson(sense, includeEntry: false, guids))]);
+        if (needed.Contains("forms")) values["forms"] = new JsonArray([.. forms.Select(form => (JsonNode)FormJson(entry, form, guids))]);
+        if (needed.Contains("msas")) values["msas"] = new JsonArray([.. entry.MorphoSyntaxAnalysesOC.OrderBy(msa => msa.Guid).Select(msa => (JsonNode)MsaJson(msa, includeEntry: false, guids))]);
+        if (needed.Contains("environments"))
+            values["environments"] = new JsonArray([.. AllForms(entry).SelectMany(Environments).DistinctBy(env => env.Guid)
+                .Select(env => (JsonNode)new JsonObject { ["id"] = Id(env), ["name"] = env.StringRepresentation?.Text })]);
+        if (needed.Contains("guid")) values["guid"] = entry.Guid.ToString();
+        return new SubjectRow(id, values, flats);
+    }
+
+    /// <summary>One row per analysis carrying the columns in <paramref name="needed"/>.</summary>
+    public IEnumerable<SubjectRow> Msas(IReadOnlySet<string> needed)
+    {
+        foreach (var entry in cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances().OrderBy(entry => entry.Guid))
+            foreach (var msa in entry.MorphoSyntaxAnalysesOC.OrderBy(msa => msa.Guid))
+            {
+                var json = MsaJson(msa, includeEntry: true, guid: false);
+                var values = new Dictionary<string, JsonNode?>(StringComparer.Ordinal);
+                foreach (var column in ReadSubjects.Msas.Columns)
+                    if (needed.Contains(column.Name) && json.TryGetPropertyValue(column.Key, out var value)) values[column.Name] = value?.DeepClone();
+                values["id"] = Id(msa);
+                if (needed.Contains("headword")) values["headword"] = entry.HeadWord?.Text;
+                if (needed.Contains("to-category") || needed.Contains("to-class"))
+                {
+                    var derivation = msa as IMoDerivAffMsa;
+                    values["to-category"] = derivation?.ToPartOfSpeechRA is { } toCategory ? Name(toCategory) : null;
+                    values["to-class"] = derivation?.ToInflectionClassRA is { } toClass ? Name(toClass) : null;
+                }
+                if (needed.Contains("guid")) values["guid"] = msa.Guid.ToString();
+                yield return new SubjectRow(Id(msa), values);
+            }
+    }
+
+    /// <summary>One row per sense carrying the columns in <paramref name="needed"/>.</summary>
+    public IEnumerable<SubjectRow> Senses(IReadOnlySet<string> needed)
+    {
+        foreach (var entry in cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances().OrderBy(entry => entry.Guid))
+            foreach (var sense in entry.AllSenses)
+            {
+                var json = SenseJson(sense, includeEntry: true, guid: false);
+                var values = new Dictionary<string, JsonNode?>(StringComparer.Ordinal);
+                foreach (var column in ReadSubjects.Senses.Columns)
+                    if (needed.Contains(column.Name) && json.TryGetPropertyValue(column.Key, out var value)) values[column.Name] = value?.DeepClone();
+                values["id"] = Id(sense);
+                if (needed.Contains("headword")) values["headword"] = entry.HeadWord?.Text;
+                if (needed.Contains("search")) values["search"] = Search([entry.HeadWord?.Text, Gloss(sense)]);
+                if (needed.Contains("category"))
+                    values["category"] = sense.MorphoSyntaxAnalysisRA is { } msa && Categories(msa).FirstOrDefault() is { } category ? Name(category) : null;
+                if (needed.Contains("guid")) values["guid"] = sense.Guid.ToString();
+                yield return new SubjectRow(Id(sense), values);
+            }
+    }
+
+    private JsonObject SenseJson(ILexSense sense, bool includeEntry, bool guid)
+    {
+        var json = new JsonObject { ["id"] = Id(sense) };
+        if (includeEntry) json["entry"] = Id(sense.Entry);
+        json["msa"] = sense.MorphoSyntaxAnalysisRA is { } msa ? Id(msa) : null;
+        json["gloss"] = Gloss(sense) is { Length: > 0 } gloss ? gloss : null;
+        json["outline"] = sense.LexSenseOutline?.Text;
+        if (guid) json["guid"] = sense.Guid.ToString();
+        return json;
+    }
+
+    private JsonObject MsaJson(IMoMorphSynAnalysis msa, bool includeEntry, bool guid)
+    {
+        var json = new JsonObject { ["id"] = Id(msa) };
+        if (includeEntry) json["entry"] = Id(msa.Owner);
+        string? kind = msa.ClassName;
+        IMoInflClass? cls = null;
+        var slots = new List<IMoInflAffixSlot>();
+        IFsFeatStruc? features = null;
+        IEnumerable<ICmPossibility> exceptions = [];
+        switch (msa)
+        {
+            case IMoStemMsa stem:
+                (kind, cls, features, exceptions) = ("stem", stem.InflectionClassRA, stem.MsFeaturesOA, stem.ProdRestrictRC);
+                break;
+            case IMoInflAffMsa inflectional:
+                (kind, features, exceptions) = ("inflectional", inflectional.InflFeatsOA, inflectional.FromProdRestrictRC);
+                slots = [.. inflectional.SlotsRC];
+                break;
+            case IMoDerivAffMsa derivational:
+                (kind, cls, features, exceptions) = ("derivational", derivational.FromInflectionClassRA, derivational.FromMsFeaturesOA, derivational.FromProdRestrictRC);
+                break;
+        }
+        json["kind"] = kind;
+        json["category"] = Categories(msa).FirstOrDefault() is { } first ? Name(first) : null;
+        json["class"] = cls is null ? null : Name(cls);
+        json["slots"] = new JsonArray([.. slots.Select(slot => (JsonNode)new JsonObject { ["id"] = Id(slot), ["name"] = LexiconReader.Text(cache, slot.Name) })]);
+        json["features"] = features is null ? null : Bracket(features);
+        json["exceptionFeatures"] = exceptions.Any() ? "[" + string.Join(", ", exceptions.Select(feature => LexiconReader.Text(cache, feature.Name))) + "]" : null;
+        if (guid) json["guid"] = msa.Guid.ToString();
+        return json;
+    }
+
+    private static IEnumerable<IPartOfSpeech> Categories(IMoMorphSynAnalysis msa) => (msa switch
+    {
+        IMoStemMsa stem => new[] { stem.PartOfSpeechRA },
+        IMoInflAffMsa inflectional => [inflectional.PartOfSpeechRA],
+        IMoDerivAffMsa derivational => [derivational.FromPartOfSpeechRA],
+        IMoDerivStepMsa step => [step.PartOfSpeechRA],
+        IMoUnclassifiedAffixMsa unclassified => [unclassified.PartOfSpeechRA],
+        _ => Array.Empty<IPartOfSpeech>(),
+    }).OfType<IPartOfSpeech>();
+
+    // The bracketed notation FieldWorks shows a feature structure in: [feature:value, feature:[nested]].
+    private string? Bracket(IFsFeatStruc structure)
+    {
+        var parts = structure.FeatureSpecsOC.Where(spec => spec.FeatureRA is not null).Select(spec => (Name: LexiconReader.Text(cache, spec.FeatureRA!.Name) ?? "", Value: spec switch
+        {
+            IFsClosedValue { ValueRA: { } value } => LexiconReader.Text(cache, value.Name) ?? "",
+            IFsComplexValue { ValueOA: IFsFeatStruc nested } => Bracket(nested) ?? "[]",
+            _ => "",
+        })).OrderBy(part => part.Name, StringComparer.Ordinal).Select(part => part.Value.Length == 0 ? part.Name : part.Name + ":" + part.Value).ToList();
+        return parts.Count == 0 ? null : "[" + string.Join(", ", parts) + "]";
+    }
+
+    private JsonObject FormJson(ILexEntry entry, IMoForm form, bool guid)
+    {
+        var isLexeme = form.Guid == entry.LexemeFormOA?.Guid;
+        var variant = isLexeme && entry.EntryRefsOS.Any(reference => reference.RefType == LexEntryRefTags.krtVariant);
+        var json = new JsonObject
+        {
+            ["id"] = Id(form),
+            ["form"] = LexiconReader.FormText(cache, form),
+            ["kind"] = variant ? "variant" : isLexeme ? "lexeme" : "alternate",
+            ["morphType"] = form.MorphTypeRA is { } type ? Name(type) : null,
+            ["environments"] = new JsonArray([.. Environments(form).Select(env => (JsonNode)new JsonObject { ["id"] = Id(env), ["name"] = env.StringRepresentation?.Text })]),
+            ["classes"] = new JsonArray([.. (form is IMoAffixAllomorph affix ? affix.InflectionClassesRC.Select(cls => (JsonNode)new JsonObject { ["id"] = Id(cls), ["name"] = LexiconReader.Text(cache, cls.Name) }) : [])]),
+            ["stemName"] = form is IMoStemAllomorph { StemNameRA: { } stemName } ? LexiconReader.Text(cache, stemName.Name) : null,
+        };
+        if (guid) json["guid"] = form.Guid.ToString();
+        return json;
+    }
+
+    private static IEnumerable<IPhEnvironment> Environments(IMoForm form) => form switch
+    {
+        IMoStemAllomorph stem => stem.PhoneEnvRC,
+        IMoAffixAllomorph affix => affix.PhoneEnvRC.Concat(affix.PositionRS),
+        _ => [],
+    };
+
+    private static List<IMoForm> AllForms(ILexEntry entry) => [.. entry.LexemeFormOA is { } lexeme ? entry.AlternateFormsOS.Prepend(lexeme) : entry.AlternateFormsOS];
+
+    private static List<IMoForm> Forms(ILexEntry entry) => AllForms(entry);
+
+    private IEnumerable<string> FormTexts(ILexEntry entry)
+    {
+        if (entry.HeadWord?.Text is { Length: > 0 } headword) yield return headword;
+        foreach (var form in AllForms(entry))
+            if (LexiconReader.FormText(cache, form) is { Length: > 0 } text) yield return text;
+    }
+
+    // A class also matches by its ancestors' names, abbreviations and ids.
+    private IEnumerable<string> ClassAliases(IMoInflClass inflectionClass)
+    {
+        for (ICmObject? current = inflectionClass; current is IMoInflClass candidate; current = candidate.Owner)
+        {
+            if (LexiconReader.Text(cache, candidate.Name) is { Length: > 0 } name) yield return name;
+            if (LexiconReader.Text(cache, candidate.Abbreviation) is { Length: > 0 } abbreviation) yield return abbreviation;
+            yield return Id(candidate);
+        }
+    }
+
+    private static string Search(IEnumerable<string?> texts) =>
+        string.Join('\n', texts.Where(text => !string.IsNullOrWhiteSpace(text)).Select(text => SubjectFilterRules.Fold(text!)));
+
+    private string Gloss(ILexSense sense) => WritingSystemTextReader.BestAnalysis(cache, sense.Gloss).Text ?? "";
+
+    private string? Name(ICmPossibility item)
+    {
+        if (!_names.TryGetValue(item.Guid, out var name)) _names[item.Guid] = name = LexiconReader.Text(cache, item.Name);
+        return name;
+    }
+
+    private string? Name(IMoInflClass item) => LexiconReader.Text(cache, item.Name);
+
+    private static JsonNode? Joined(IReadOnlyList<string> items) => items.Count == 0 ? null : string.Join("|", items);
+
+    private static string Id(ICmObject target) => CanonicalId.FromGuid(target.Guid).Value;
+}

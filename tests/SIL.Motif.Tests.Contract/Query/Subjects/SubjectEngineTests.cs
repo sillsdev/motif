@@ -1,0 +1,124 @@
+using System.Text.Json.Nodes;
+using SIL.Motif.Contract.Query.Subjects;
+using Xunit;
+
+namespace SIL.Motif.Tests.Contract.Query.Subjects;
+
+public sealed class SubjectEngineTests
+{
+    private static readonly SubjectDescriptor Things = new("things", "Thing", "Test things.",
+    [
+        new("id", SubjectColumnKind.Text, "The id."),
+        new("name", SubjectColumnKind.Text, "The name."),
+        new("size", SubjectColumnKind.Number, "The size."),
+        new("tag", SubjectColumnKind.Multi, "The tags."),
+        new("morph-type", SubjectColumnKind.Text, "The morph type."),
+        new("extra", SubjectColumnKind.Text, "A preset.", Preset: true),
+    ], ["id", "name", "size"], "id", "motif query things");
+
+    private static SubjectRow Row(string id, string name, int size, string[] tags, string morph = "stem") => new(id,
+        new Dictionary<string, JsonNode?>
+        {
+            ["id"] = id, ["name"] = name, ["size"] = size, ["tag"] = new JsonArray([.. tags.Select(t => (JsonNode)t)]),
+            ["morph-type"] = morph, ["extra"] = "x",
+        });
+
+    private static readonly SubjectRow[] Rows =
+    [
+        Row("c", "cat", 3, ["a", "b"]), Row("a", "ant", 10, ["a"], "prefix"), Row("b", "bee", 7, [], "prefix"),
+    ];
+
+    private static JsonObject Read(SubjectQuery query)
+    {
+        var plan = SubjectEngine.Plan(Things, query);
+        Assert.True(plan.Succeeded, plan.Refusal?.Message);
+        var result = SubjectEngine.Run(plan.Value!, Rows);
+        Assert.True(result.Succeeded, result.Refusal?.Message);
+        return SubjectEngine.Page(plan.Value!, result.Value!, new JsonObject());
+    }
+
+    [Fact]
+    public void RowsCarryTheDefaultColumnsUnderCamelCaseKeysInDefaultOrder()
+    {
+        var answer = Read(new SubjectQuery("things"));
+        var rows = answer["rows"]!.AsArray();
+        Assert.Equal(["a", "b", "c"], rows.Select(r => (string)r!["id"]!));
+        Assert.Equal(["id", "name", "size"], rows[0]!.AsObject().Select(p => p.Key));
+        Assert.Equal(3, (int)answer["total"]!);
+    }
+
+    [Fact]
+    public void SelectReplacesTheDefaultAndAPresetAdds()
+    {
+        var answer = Read(new SubjectQuery("things", Select: "name,morph-type,+extra"));
+        Assert.Equal(["name", "morphType", "extra"], answer["rows"]![0]!.AsObject().Select(p => p.Key));
+    }
+
+    [Fact]
+    public void WhereHasMatchesAMultiColumnAndSizeCompares()
+    {
+        Assert.Equal(["a", "c"], Read(new SubjectQuery("things", Where: "tag has b or size > 8"))["rows"]!.AsArray().Select(r => (string)r!["id"]!).OrderBy(x => x));
+        Assert.Equal(["c"], Read(new SubjectQuery("things", Where: "tag has b"))["rows"]!.AsArray().Select(r => (string)r!["id"]!));
+    }
+
+    [Fact]
+    public void GroupCountsRowsHavingCutsGroupsAndExamplesListRows()
+    {
+        var answer = Read(new SubjectQuery("things", Group: ["morph-type"], Having: "count > 1", Examples: 1));
+        var groups = answer["groups"]!.AsArray();
+        Assert.Single(groups);
+        Assert.Equal("prefix", (string)groups[0]!["morphType"]!);
+        Assert.Equal(2, (int)groups[0]!["count"]!);
+        Assert.Single(groups[0]!["examples"]!.AsArray());
+    }
+
+    [Fact]
+    public void AMultiColumnExplodesIntoOneGroupPerValue()
+    {
+        var groups = Read(new SubjectQuery("things", Group: ["tag"]))["groups"]!.AsArray();
+        Assert.Equal([("a", 2), ("b", 1)], groups.Select(g => ((string)g!["tag"]!, (int)g["count"]!)));
+    }
+
+    [Fact]
+    public void SortDescendingAndCursorPage()
+    {
+        var first = Read(new SubjectQuery("things", Sort: "size:desc", Limit: 2));
+        Assert.Equal(["a", "b"], first["rows"]!.AsArray().Select(r => (string)r!["id"]!));
+        var second = Read(new SubjectQuery("things", Sort: "size:desc", Limit: 2, Cursor: (string)first["nextCursor"]!));
+        Assert.Equal(["c"], second["rows"]!.AsArray().Select(r => (string)r!["id"]!));
+        Assert.Null(second["nextCursor"]);
+    }
+
+    [Theory]
+    [InlineData("nope exists")]
+    [InlineData("extra is x")]
+    [InlineData("phon(a)")]
+    public void ABadWhereIsRefusedWithTheColumns(string where)
+    {
+        var plan = SubjectEngine.Plan(Things, new SubjectQuery("things", Where: where));
+        Assert.False(plan.Succeeded);
+        Assert.StartsWith("query.", plan.Refusal!.Code);
+    }
+
+    [Fact]
+    public void AGroupOnAPresetAndAHavingWithoutAGroupAreRefused()
+    {
+        Assert.False(SubjectEngine.Plan(Things, new SubjectQuery("things", Group: ["extra"])).Succeeded);
+        Assert.False(SubjectEngine.Plan(Things, new SubjectQuery("things", Having: "count > 1")).Succeeded);
+        Assert.False(SubjectEngine.Plan(Things, new SubjectQuery("things", Limit: 201)).Succeeded);
+    }
+
+    [Fact]
+    public void TheBudgetCutsRowsAndKeepsTheHeaderAndTotal()
+    {
+        var many = Enumerable.Range(0, 200).Select(i => Row($"id{i:000}", new string('n', 100), i, [])).ToArray();
+        var plan = SubjectEngine.Plan(Things, new SubjectQuery("things", Limit: 200)).Value!;
+        var result = SubjectEngine.Run(plan, many).Value!;
+        var answer = SubjectEngine.Page(plan, result, new JsonObject { ["state"] = "baseline" });
+        Assert.Equal("baseline", (string)answer["state"]!);
+        Assert.Equal(200, (int)answer["total"]!);
+        Assert.True(answer.ToJsonString().Length <= ReadBudget.Bytes + 200);
+        Assert.NotNull(answer["truncated"]);
+        Assert.Equal(answer["truncated"]!["nextCursor"]!.ToString(), answer["nextCursor"]!.ToString());
+    }
+}

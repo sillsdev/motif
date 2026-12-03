@@ -1,7 +1,7 @@
 {
   "name": "lean-guided",
   "description": "The lean surface plus a short server instruction: the default instructions' workflow and no-invent rule, said once and naming only the lean tools.",
-  "instructions": "Draft FieldWorks changes through Motif; only the linguist can Apply them. Read motif_overview, motif_grammar_read and motif_lexicon_find before drafting, and copy ids exactly from their results. Make one small Proposal with motif_new_proposal, check it with motif_trial on attested forms and counterexamples, then call motif_finalize_proposal. When two analyses remain possible, ask one question grounded in project evidence. If requested forms are unattested, do not invent affixes, allomorphs or example words; ask for attested forms. If a tool you need does not exist, say so rather than working around it.",
+  "instructions": "Draft FieldWorks changes through Motif; only the linguist can Apply them. Read motif_overview, motif_query before drafting, and copy ids exactly from their results. Make one small Proposal with motif_new_proposal, check it with motif_trial on attested forms and counterexamples, then call motif_finalize_proposal. When two analyses remain possible, ask one question grounded in project evidence. If requested forms are unattested, do not invent affixes, allomorphs or example words; ask for attested forms. If a tool you need does not exist, say so rather than working around it.",
   "defaultDetail": "concise",
   "tools": [
     {
@@ -9,12 +9,8 @@
       "description": "How well the grammar analyzes the project's texts."
     },
     {
-      "tool": "motif_grammar_read",
+      "tool": "motif_query",
       "description": "List grammar objects by kind, with ids."
-    },
-    {
-      "tool": "motif_lexicon_find",
-      "description": "Search lexicon entries, with ids."
     },
     {
       "tool": "motif_word",

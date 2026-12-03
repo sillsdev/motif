@@ -32,6 +32,9 @@ public sealed class ProposalLifecycleSourceTests
         ["SIL.Motif.Commands/Queries/RejectionTraceSentences.cs"] = "the parser's event reason words in a rejection trace",
         ["SIL.Motif.Commands/Queries/FormsQueryCommand.cs"] = "the applied-count column of the objects query source",
         ["SIL.Motif.Contract/Query/SavedQueries.cs"] = "the applied-count column of a saved objects query",
+        ["SIL.Motif.Contract/Query/Subjects/ReadSubjects.cs"] = "the applied-count column of the objects and uses subjects",
+        ["SIL.Motif.Commands/Queries/Subjects/SubjectRunner.cs"] = "the applied-count column of a subject read",
+        ["SIL.Motif.Commands/Queries/Subjects/GrammarObjectSubjectReaders.cs"] = "the applied-count column of the objects and uses subjects",
     };
 
     [Fact]

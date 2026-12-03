@@ -142,9 +142,9 @@ public static class QueryRunLine
                 DocumentNext, ("positionals", string.Join(" ", positionals)));
             return false;
         }
-        if (!(positionals.Count == 1 && QuerySources.All.Contains(positionals[0])))
+        if (!(positionals.Count == 1 && positionals[0] is QuerySources.Forms or QuerySources.Wordforms))
         {
-            refusal = Invalid("A query names a source: forms, stems, uses or objects.",
+            refusal = Invalid("A query names a source: forms or wordforms; entries, msas, senses, objects and uses are read by motif query <subject>.",
                 ("positionals", string.Join(" ", positionals)));
             return false;
         }

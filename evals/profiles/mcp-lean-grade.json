@@ -3,8 +3,7 @@
   "instructions": "",
   "tools": [
     { "name": "motif_overview", "class": "Read" },
-    { "name": "motif_grammar_read", "class": "Read" },
-    { "name": "motif_lexicon_find", "class": "Read" },
+    { "name": "motif_query", "class": "Read" },
     { "name": "motif_word", "class": "Read" },
     { "name": "motif_new_proposal", "class": "Draft" },
     { "name": "motif_add_lexeme_form", "class": "Draft" },

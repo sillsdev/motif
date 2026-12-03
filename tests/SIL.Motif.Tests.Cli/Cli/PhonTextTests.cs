@@ -33,17 +33,4 @@ public sealed class PhonTextTests : IDisposable
         Assert.Contains("INCOMPLETE: 1", header);
         Assert.DoesNotContain("Unsegmentable: 0", header);
     }
-
-    [Fact]
-    public void TheValuesListLeadsWithTheTokenToTypeAndBracketsANameWithSpaces()
-    {
-        var response = new PhonValuesResponse(PhonValuesResponse.SchemaName, "grammar",
-            [new PhonValue("V", null, null, "V", "segment"), new PhonValue("Exact featured V", null, null, "[Exact featured V]", "feature"), new PhonValue("hidden", null, null, null, "segment")],
-            [new PhonValue("voice", null, Values: ["+", "-"])], "note");
-        var text = PhonText.Values(response);
-        Assert.Contains("  V  V  segment", text);
-        Assert.Contains("  [Exact featured V]  Exact featured V  feature", text);
-        Assert.Contains("  (none)  hidden  segment  (no spelling reaches this class)", text);
-        Assert.Contains("  voice  + -", text);
-    }
 }

@@ -172,7 +172,6 @@ public sealed class ToolSurfaceTests
         "guide check",
         "guide decide",
         "guide list",
-        "inspect",
         "log",
         "parsimony negative confirm",
         "parsimony negative retract",
@@ -187,7 +186,6 @@ public sealed class ToolSurfaceTests
         "proposal picture remove",
         "proposal picture show",
         "put-pending-change",
-        "query values",
         "recheck-pending-changes",
         "reconfirm-pending-change",
         "remove-analysis",
@@ -208,7 +206,6 @@ public sealed class ToolSurfaceTests
         "store artifacts",
         "store restore",
         "trial --pending",
-        "uses",
         "word read-state",
     ];
 
@@ -250,7 +247,6 @@ public sealed class ToolSurfaceTests
             "compose-set-stem-part-of-speech",
             "compose-tag-stems-by-query",
             "project tag",
-            "query values",
             "store restore",
         }, optedOut);
 
@@ -286,7 +282,7 @@ public sealed class ToolSurfaceTests
         Assert.All(CommandCatalog.All.Except(numeralEditors).Where(command =>
             command.Name is not ("store backup" or "store restore") &&
             command.Name != "project tag" && command.Name != "proposal trial" &&
-            command.Name != "store artifacts" && command.Name != "store prune" && command.Name != "store relocate" && command.Name != "query values" &&
+            command.Name != "store artifacts" && command.Name != "store prune" && command.Name != "store relocate" &&
             command.Name != "worker stop"), command =>
             Assert.True(command.ExposeAsAgentTool));
     }
@@ -679,13 +675,13 @@ public sealed class DetailedNaturalClassMemberToolTests(PristineProjectFixture p
             new NoRunnerLauncher(new JobRunnerLaunchOptions(managedRoot, null)), new ActivityLog(),
             defaultProfile, TextWriter.Null);
         var fullTools = MotifMcpServer.Expose(ToolProfile.Load("full"));
-        var grammar = await MotifMcpServer.CallAsync(context, fullTools, "motif_grammar_read",
-            Arguments(("project", project.FwDataPath), ("kind", "natural_class")), CancellationToken.None);
+        var grammar = await MotifMcpServer.CallAsync(context, fullTools, "motif_query",
+            Arguments(("project", project.FwDataPath), ("from", "objects"), ("where", "class is natural_class"), ("select", "+detail"), ("limit", 200)), CancellationToken.None);
 
         Assert.False(grammar.IsError ?? false, grammar.StructuredContent?.GetRawText());
-        var naturalClass = grammar.StructuredContent!.Value.GetProperty("result").GetProperty("items")
+        var naturalClass = grammar.StructuredContent!.Value.GetProperty("result").GetProperty("rows")
             .EnumerateArray().Single(item => item.GetProperty("id").GetString() == CanonicalId.FromGuid(naturalClassGuid).Value);
-        var members = naturalClass.GetProperty("members").EnumerateArray().ToArray();
+        var members = naturalClass.GetProperty("detail").GetProperty("members").EnumerateArray().ToArray();
         Assert.Equal(2, members.Length);
         var member = members.Single(item => item.GetProperty("id").GetString() == CanonicalId.FromGuid(phonemeGuid).Value);
         var memberId = member.GetProperty("id").GetString()!;
@@ -769,7 +765,7 @@ public sealed class DetailedNaturalClassMemberToolTests(PristineProjectFixture p
         Assert.Contains(CanonicalId.FromGuid(environmentGuid).Value, missingMessage);
         Assert.Equal(12, Regex.Matches(missingMessage, @"\[[A-Za-z0-9_-]{22}\]").Count);
         Assert.Contains($"Total: {baselineEnvironmentCount + 3}", missingMessage);
-        Assert.Contains("motif_grammar_read(kind=environment)", missingMessage);
+        Assert.Contains("motif_query(from=objects", missingMessage);
         var suggestions = await Relink("zzz");
         Assert.True(suggestions.IsError);
         var suggestionMessage = suggestions.StructuredContent!.Value.GetProperty("message").GetString()!;

@@ -8,7 +8,7 @@ MCP tools, for a worker that has no shell (arguments are the CLI flags in snake_
 | CLI verb | MCP tool | Profile |
 |---|---|---|
 | `motif query --corpus <c> forms ...` | `motif_query_corpus_forms` (`corpus`, `where`, `at`, `write_words`, `out`, ...) | default |
-| `motif lexicon find ...` (and `--batch`) | `motif_lexicon_find` (`batch` is an array of filter objects) | default |
+| `motif query <entries\|msas\|senses\|objects\|uses> ...` (and `--batch`) | `motif_query` (`from` names the subject; `batch` is an array of query objects) | default |
 | `motif explain --batch <f> --out <o>` (also `--word`, `--morpheme`, `--load`) | `motif_explain` | default |
 | `motif hand-analysis check --input <f>` | `motif_hand_analysis_check` (`input` is the document itself) | default |
 | `motif query --corpus <c> pairs ...` | `motif_query_pairs` | full |
@@ -51,7 +51,7 @@ in seconds. `readings`, `only-via`, `--at retire:<ids>`, `--group-by cause`, `se
 | Does the word without the suffix exist, and does it parse? | `motif query --corpus <words.tsv> forms where 'form ~ "(.*)ni$"' --twin '${1}' --group-by parse.state,twin.parse.state --at file:<p>.fwdata --project <p>.fwdata` | `query corpus forms` |
 | How does the grammar compare with a linguist's approved readings? | `motif query --corpus <words.tsv> forms --approved approved.jsonl --at file:<p>.fwdata --project <p>.fwdata` | `query corpus forms` |
 | Which affix candidates are there, ranked by distinct stems? | `motif query --corpus <words.tsv> pairs --differ suffix` (or `prefix`; needs no project) | `query pairs` |
-| Which words match a sound pattern? | `motif query --corpus <words.tsv> forms where 'phon(Cvl V C V)' --at file:<p>.fwdata` (class names from `motif query values --values classes --project <p>.fwdata`) | `query corpus forms` |
+| Which words match a sound pattern? | `motif query --corpus <words.tsv> forms where 'phon(Cvl V C V)' --at file:<p>.fwdata` (class names from `motif query objects --project <p>.fwdata --where "class is natural_class"`) | `query corpus forms` |
 
 ## Stacked affixes and rule changes
 
@@ -69,11 +69,11 @@ in seconds. `readings`, `only-via`, `--at retire:<ids>`, `--group-by cause`, `se
 
 | Question | Command | Help page |
 |---|---|---|
-| Which templates, slots and affixes, with ids? | `motif grammar read --project <p>.fwdata --kind affix_template --limit 5` (`--json` for all) | `grammar read` |
-| One inflection class with its stems, their analyses and forms, and the affix forms restricted to it? | `motif grammar read --project <p>.fwdata --kind inflection_class --exact <name> --stems [--recursive] --json` | `grammar read` |
-| Which entries match a form, class, category or gloss, with allomorphs and slots? | `motif lexicon find --project <p>.fwdata --exact serikali --detail --id-format guid --json` | `lexicon find` |
-| Many such questions at once. | `motif lexicon find --project <p>.fwdata --batch q.jsonl` (one JSON object per line keyed by flag name, such as `{"exact":"serikali"}`) | `lexicon find` |
-| Phonemes, classes, environments, POS, rules? | `motif grammar read --project <p>.fwdata --kind <kind> --query <text>` | `grammar read` |
+| Which templates, slots and affixes, with ids? | `motif query objects --project <p>.fwdata --where "class is affix_template" --select +detail --limit 5` (`--json` for all) | `query subject` |
+| One inflection class with its stems, their analyses and forms, and the affix forms restricted to it? | `motif query entries --project <p>.fwdata --where "class has '<name>'" --select +forms,+msas --json` (the class itself: `motif query objects --where "class is inflection_class and label is '<name>'" --select +detail`) | `query subject` |
+| Which entries match a form, class, category or gloss, with allomorphs and slots? | `motif query entries --project <p>.fwdata --where "form is serikali" --select +senses,+forms,+msas,+guid --json` | `query subject` |
+| Many such questions at once. | `motif query entries --project <p>.fwdata --batch q.jsonl` (one JSON object per line keyed by flag name, such as `{"where":"form is serikali"}`) | `query subject` |
+| Phonemes, classes, environments, POS, rules? | `motif query objects --project <p>.fwdata --where "class is <kind> and label ~ '<text>'"` | `query subject` |
 | Guid to canonical id, or back? | `motif id convert <id>...` | `id convert` |
 | Why does this word not parse? | `motif explain --word <word> --project <p>.fwdata --max-paths 16` | `explain` |
 
@@ -86,6 +86,6 @@ Do not write a script; file or add to a `motif-query` issue.
 - Which words fall in a cause, and a per-entry roll-up of "stems a derivation also produces" (`--group-by cause` gives counts and one example).
 - A stratified sample (`--stratify tokens`), and a tally of the matches by an external label column.
 - A one-line parse summary: `explain --word <word> --max-paths 16` prints 16 paths per word, and text mode lists no output readings.
-- A POS default inflection class and allomorph class restrictions, and MSA feature structures, from `grammar read`.
+- A POS default inflection class and allomorph class restrictions, and MSA feature structures, from `query objects --select +detail`.
 - Retire entries or prohibitions from a query result or an id file (`compose-batch --from-query`); the retire list is built by hand.
 - Paradigm tables from parse analyses.

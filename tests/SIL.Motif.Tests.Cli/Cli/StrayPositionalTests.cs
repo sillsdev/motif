@@ -84,6 +84,8 @@ public sealed class StrayPositionalTests : IDisposable
     {
         // Only the widest form of a verb is held to the limit.
         if (formMax != CliPositionalArity.MaxFor(command) || formMax == CliPositionalArity.Unbounded) return;
+        // The subject is itself the first positional, so a stray before it is a different verb.
+        if (command == "query subject") return;
         var lead = LeadingWords(argv);
         // Strays go behind the command words and take the form one past its limit.
         var own = Positionals(argv) - 1 - CliPositionalArity.NormalizedAway(command);

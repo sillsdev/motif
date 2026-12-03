@@ -60,7 +60,7 @@ public sealed class QueryRunLineTests
     [InlineData("--members", "ids.txt")]
     public void AScorerFlagIsRefusedNamingTheHypothesisDocument(string flag, string value)
     {
-        Assert.False(QueryRunLine.TryParse($"motif query stems {flag} {value}", out _, out var refusal));
+        Assert.False(QueryRunLine.TryParse($"motif query forms {flag} {value}", out _, out var refusal));
         Assert.Equal("query.invalid", refusal.Code);
         Assert.Contains("hypothesis test", refusal.Facts["next"]);
     }
@@ -181,7 +181,7 @@ public sealed class QueryRunLineTests
     [Fact]
     public void AQuotedAngleBracketIsData()
     {
-        Assert.True(QueryRunLine.TryParse("motif query stems --where \"msa-count>1\"", out var record, out _));
+        Assert.True(QueryRunLine.TryParse("motif query forms --where \"msa-count>1\"", out var record, out _));
         Assert.Equal("msa-count", record.Where[0].Col);
     }
 

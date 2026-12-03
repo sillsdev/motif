@@ -12,7 +12,6 @@
     { "tool": "motif_trial", "description": "Parse sample words with and without the draft's changes." },
     { "tool": "motif_finalize_proposal", "description": "Finalize the Draft so the linguist can review it." },
     { "tool": "motif_proposals", "description": "List Proposals, or show one. For Comment findings, missing means not checked, [] means checked and clean, and a non-empty array lists findings." },
-    { "tool": "motif_grammar_read", "description": "List grammar objects by kind, with ids." },
-    { "tool": "motif_lexicon_find", "description": "Search lexicon entries, with ids." }
+    { "tool": "motif_query", "description": "Read entries, msas, senses, objects and uses, with ids." }
   ]
 }

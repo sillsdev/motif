@@ -6,7 +6,7 @@
     { "tool": "motif_word" },
     { "tool": "motif_difference_produce" },
     { "tool": "motif_decision_evidence" },
-    { "tool": "motif_evidence_export" },
-    { "tool": "motif_grammar_read" }
+    { "tool": "motif_query" },
+    { "tool": "motif_evidence_export" }
   ]
 }

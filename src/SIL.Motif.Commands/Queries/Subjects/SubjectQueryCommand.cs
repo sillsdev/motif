@@ -1,0 +1,88 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Query.Subjects;
+using SIL.Motif.Contract.Requests;
+
+namespace SIL.Motif.Commands.Queries.Subjects;
+
+/// <summary>The one read of a subject; the CLI's <c>query &lt;subject&gt;</c> and the MCP tool <c>motif_query</c> both run it.</summary>
+public static class SubjectQueryCommand
+{
+    private static readonly string[] BatchKeys = ["subject", "where", "select", "group", "having", "examples", "sort", "limit", "cursor"];
+
+    /// <summary>The subject of <paramref name="request"/> read once.</summary>
+    public static CommandOutcome<JsonObject> Run(SubjectQueryRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var output = request.Out is null ? null : new SubjectOut(request.Out, request.Format ?? "tsv", request.Force);
+        if (request.Out is null && (request.Format is not null || request.Force))
+            return Refuse(request.Subject, "--format and --force go with --out.", "out");
+        return SubjectRunner.Run(request.ProjectPath, request.At, ToQuery(request), output, cancellationToken);
+    }
+
+    /// <summary>The engine's view of a request.</summary>
+    public static SubjectQuery ToQuery(SubjectQueryRequest request) => new(request.Subject, request.Where, request.Select,
+        SubjectEngine.SplitList(request.Group), request.Having, request.Examples, request.Sort, request.Limit, request.Cursor, request.FoldCase);
+
+    /// <summary>One line of a batch: the line as given, and either the query it names or why it cannot run.</summary>
+    public sealed record BatchSlot(JsonNode Query, SubjectQuery? Request, Refusal? Bad);
+
+    /// <summary>Reads batch line <paramref name="number"/>: one JSON object keyed by the column flags, with <paramref name="subject"/> as the default subject.</summary>
+    public static BatchSlot ParseBatchLine(int number, string line, string subject)
+    {
+        JsonNode? node;
+        try { node = JsonNode.Parse(line); }
+        catch (JsonException) { return Bad(number, JsonValue.Create(line)!, "is not JSON", subject); }
+        if (node is not JsonObject query) return Bad(number, node ?? JsonValue.Create(line)!, "is not a JSON object", subject);
+        var unknown = query.Select(pair => pair.Key).Where(key => !BatchKeys.Contains(key)).ToArray();
+        if (unknown.Length > 0) return Bad(number, query, $"names {string.Join(", ", unknown)}, which {(unknown.Length == 1 ? "is" : "are")} not a batch key ({string.Join(", ", BatchKeys)})", subject);
+        try
+        {
+            string? Text(string key) => query[key] is null ? null : query[key]!.GetValue<string>();
+            int Number(string key, int fallback) => query[key] is null ? fallback : query[key]!.GetValue<int>();
+            var group = query["group"] switch
+            {
+                null => (IReadOnlyList<string>)[],
+                JsonArray array => [.. array.Select(item => item!.GetValue<string>())],
+                var other => SubjectEngine.SplitList(other.GetValue<string>()),
+            };
+            return new BatchSlot(query, new SubjectQuery(Text("subject") ?? subject, Text("where"), Text("select"), group, Text("having"),
+                Number("examples", 0), Text("sort"), Number("limit", SIL.Motif.Contract.Responses.ResultPaging.DefaultLimit), Text("cursor")), null);
+        }
+        catch (Exception error) when (error is InvalidOperationException or FormatException)
+        {
+            return Bad(number, query, "has a value of the wrong type", subject);
+        }
+    }
+
+    /// <summary>
+    /// Answers every slot from one open of the state: one object per slot, in order, holding <c>query</c> and either <c>result</c>
+    /// or <c>refusal</c>. A bad line is answered in place and the batch goes on.
+    /// </summary>
+    public static CommandOutcome<IReadOnlyList<JsonObject>> RunBatch(string? projectPath, string? at, IReadOnlyList<BatchSlot> slots,
+        CancellationToken cancellationToken = default)
+    {
+        var good = slots.Where(slot => slot.Bad is null).Select(slot => slot.Request!).ToList();
+        var outcome = SubjectRunner.RunMany(projectPath, at, good, null, cancellationToken);
+        if (!outcome.Succeeded) return CommandOutcome<IReadOnlyList<JsonObject>>.Refused(outcome.Refusal!);
+        var next = 0;
+        var lines = new List<JsonObject>();
+        foreach (var slot in slots)
+        {
+            var line = new JsonObject { ["query"] = slot.Query.DeepClone() };
+            var answer = slot.Bad is null ? outcome.Value![next++] : null;
+            var refused = slot.Bad ?? answer!.Refusal;
+            if (refused is null) line["result"] = answer!.Value;
+            else line["refusal"] = new JsonObject { ["code"] = refused.Code, ["message"] = refused.Message };
+            lines.Add(line);
+        }
+        return CommandOutcome<IReadOnlyList<JsonObject>>.Success(lines);
+    }
+
+    private static BatchSlot Bad(int number, JsonNode query, string problem, string subject) => new(query, null,
+        SubjectEngine.RefusalFor(ReadSubjects.Find(subject) ?? ReadSubjects.Entries, $"--batch line {number} {problem}.", "batch", BatchKeys, "motif query entries --batch queries.jsonl"));
+
+    private static CommandOutcome<JsonObject> Refuse(string subject, string message, string argument) =>
+        SubjectEngine.Refuse<JsonObject>(ReadSubjects.Find(subject) ?? ReadSubjects.Entries, message, argument, [], $"motif query {subject} --project <fwdata>");
+}

@@ -7,7 +7,7 @@ Start by learning what the saved project and words already show. Make one small 
 - Use `motif_list_projects`. If the intended project is not Known, ask for its exact existing `.fwdata` path if
   needed, call `motif_open` with that path, then pass it as `project` on later calls. Use the Known project name or
   recorded path for other calls.
-- Read `motif_overview`, then `motif_grammar_read` and `motif_lexicon_find` for the relevant objects and forms.
+- Read `motif_overview`, then `motif_query` for the relevant objects and forms.
 - Use `motif_word` for the linguist's recorded analysis and `motif_explain` to see how the current grammar handles a form.
 - Read the guide for the phenomenon: `motif_guide` over MCP, or `motif help guide:encoding/<topic> --full` from the CLI (`motif help` lists the topics). Check whether Motif has a composer for every object the encoding needs. When a parse is wrong, choose the mechanism in the order of the [mechanism ladder](guide:encoding/mechanism-ladder); a stem form chosen by inflection features takes a [stem name](guide:encoding/stem-names).
 
@@ -53,8 +53,7 @@ The guides name MCP tools. From the CLI, use the matching `motif` command; run `
 |---|---|
 | `motif_list_projects`, `motif_open` | `motif open <fwdata>` |
 | `motif_overview` | `motif overview` |
-| `motif_grammar_read` | `motif grammar read --kind <kind>` |
-| `motif_lexicon_find` | `motif lexicon find` |
+| `motif_query` | `motif query <entries\|msas\|senses\|objects\|uses>` |
 | `motif_texts` | `motif texts list` |
 | `motif_word` | `motif word-context --word <word>` |
 | `motif_explain` | `motif explain --word <word>` |
@@ -71,7 +70,7 @@ The guides name MCP tools. From the CLI, use the matching `motif` command; run `
 - **Exception features are set as a whole list.** `compose-edit-exception-features` replaces the exact list on a stem or an inflectional affix. To add a feature to an entry that already has some, read its current features first and send the merged list: the old ones plus the new one. Sending only the new one removes the rest. `compose-add-exception-features` adds without replacing, to stems, inflectional affixes and derivational affixes (From Exception Features by default, To with `"side":"to"`).
 - **Bulk retype uses `compose-batch`.** One file with an intent per stem (`compose-set-stem-part-of-speech`) stages hundreds in one Draft and one Proposal. `grammar-check` lists the likely stems as `lexicon.stem-typed-as-content-word`, with duplicate entries and affixes whose hyphen is on the wrong side; the report changes nothing.
 - **Reaching an object made earlier in the same batch.** Give the step an `as` label, then write `@label` as a whole value in a later step in place of the id the first step created. If the step created several objects, name the one you mean: `@label:msa`, `@label:senses`, `@label:codes`. Select a particular created phonological feature value with `@label:values:NAME`; a bare `:values` refuses if several values were created. Rule input, output and feature contexts resolve the same labels; a later step that needs the rule an earlier step created can name it with `@label:phonrules`.
-- **There is no `@FEAT:` form.** A placeholder written `@FEAT:name` is not recognised: it stays as literal text and is then refused because it is not an id. A feature made in the same batch is reached by an `as` label on its `compose-author-exception-feature` step and `@label`. An existing feature has no placeholder at all: read its id from the project (`motif grammar read`) and write the id.
+- **There is no `@FEAT:` form.** A placeholder written `@FEAT:name` is not recognised: it stays as literal text and is then refused because it is not an id. A feature made in the same batch is reached by an `as` label on its `compose-author-exception-feature` step and `@label`. An existing feature has no placeholder at all: read its id from the project (`motif query objects`) and write the id.
 - **An allomorph shares its entry's analysis.** `compose-author-affix-process-allomorph` adds a form to the entry and does not create a second analysis, so one allomorph cannot carry a different tense or other label than the entry. To label two forms differently, make two entries, or add a second analysis with `compose-add-morphosyntax-analysis`.
 - **Do not parse does not stop FieldWorks parsing.** Motif can mark an entry do-not-parse, but FieldWorks' HermitCrab, its XAmple transform and PanGloss all parse a flagged entry, so the flag is not a way to retire one. To stop a stem parsing, retype it with `compose-set-stem-part-of-speech` or delete it (see `compose-set-entry-do-not-parse`).
 

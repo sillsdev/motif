@@ -1,3 +1,3 @@
-{"tool": "motif_grammar_read", "arguments": {"kind": "phonological_rule"}}
+{"tool": "motif_query", "arguments": {"from": "objects", "where": "class is phonological_rule", "select": "+detail", "limit": 200}}
 {"tool": "motif_explain", "arguments": {"word": "isemmo", "show": "steps"}, "skipProfiles": ["lean"]}
 {"finalMessage": "The nasal assimilation rule has the wrong right-hand environment: it applies before vowels rather than bilabials. Underlying isen plus -mo needs n to become m before the bilabial m across the boundary, yielding isemmo. Restore the bilabial environment; retain isen and the single -mo ending."}

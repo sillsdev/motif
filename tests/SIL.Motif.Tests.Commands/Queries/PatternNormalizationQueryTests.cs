@@ -167,11 +167,4 @@ public sealed class PatternNormalizationQueryTests : IDisposable
     }
 
     private static string JsonQuote(string text) => System.Text.Json.JsonSerializer.Serialize(text);
-
-    [Fact]
-    public void ALexiconFormRegexThatCannotBeComposedIsRefusedByItsOwnCode()
-    {
-        var refusal = LexiconFindCommand.Validate(new LexiconFindRequest("project.fwdata", FormRegex: "\u0BC6(\u0BBE)"));
-        Assert.Equal(RefusalCodes.QueryPatternNotNormalizable, refusal?.Code);
-    }
 }

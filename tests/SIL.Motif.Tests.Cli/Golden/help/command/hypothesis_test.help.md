@@ -24,7 +24,7 @@ Scoring a hypothesised change on stems is a member of this document, not a flag 
   "trial_attested_losses": 0 }
 ```
 
-Motif runs the query as `query stems` ran it. A `control` score gives the verdict, `predicted`, `rule_hits`, `controls` and `margin`, and the test is recorded with them; the response also carries `scored` (the scores, and the evidence screen when `evidence` is true) and `notMeasured`. A query with no `control` score measures and records nothing: the response says `recorded: false`. A scorer member in a `query` run outside this document is refused, naming this command.
+Motif runs the query over the stems the Trial read. A `control` score gives the verdict, `predicted`, `rule_hits`, `controls` and `margin`, and the test is recorded with them; the response also carries `scored` (the scores, and the evidence screen when `evidence` is true) and `notMeasured`. A query with no `control` score measures and records nothing: the response says `recorded: false`. A scorer member in a `query` run outside this document is refused, naming this command.
 
 ## Related commands
 

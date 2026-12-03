@@ -18,7 +18,6 @@
   "motif_dry_run",
   "motif_finalize_proposal",
   "motif_query",
-  "motif_query_schema",
   "motif_parsimony_measures",
   "motif_run_parsimony_measure",
   "motif_parsimony_status",
@@ -26,6 +25,5 @@
   "motif_retirement_review",
   "motif_parsimony_view",
   "motif_revise_parsimony_disposition",
-  "motif_retract_parsimony_disposition",
-  "motif_grammar_read"
+  "motif_retract_parsimony_disposition"
 ]

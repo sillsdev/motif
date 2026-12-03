@@ -1,0 +1,34 @@
+namespace SIL.Motif.Contract.Requests;
+
+/// <summary>A read of one LibLCM-shaped subject of the project: entries, msas, senses, objects or uses.</summary>
+/// <param name="ProjectPath">The FieldWorks project to read; not needed when <paramref name="At"/> is <c>file:&lt;fwdata&gt;</c>.</param>
+/// <param name="Subject">entries, msas, senses, objects or uses.</param>
+/// <param name="At">The grammar state: <c>baseline</c>, a Proposal id or <c>file:&lt;fwdata&gt;</c>.</param>
+/// <param name="Where">A where expression over the subject's columns.</param>
+/// <param name="Select">Columns and presets: <c>a,b</c> replaces the default, <c>+name</c> adds one.</param>
+/// <param name="Group">Comma-separated scalar or multi-valued columns to count rows by.</param>
+/// <param name="Having">An expression over <c>count</c> and the group columns.</param>
+/// <param name="Examples">How many rows each group lists.</param>
+/// <param name="Sort">A column, with <c>:desc</c> for descending.</param>
+/// <param name="Limit">The most rows or groups one page holds, 1 to 200.</param>
+/// <param name="Cursor">The <c>nextCursor</c> of the page before.</param>
+/// <param name="Out">A file to write every matched row to instead of returning them.</param>
+/// <param name="Format">The format of <paramref name="Out"/>: tsv or jsonl.</param>
+/// <param name="Force">Whether <paramref name="Out"/> may replace an existing file.</param>
+/// <param name="FoldCase">Whether <c>is</c>, <c>not</c>, <c>in</c> and <c>has</c> ignore case.</param>
+public sealed record SubjectQueryRequest(
+    string? ProjectPath,
+    string Subject,
+    string? At = null,
+    string? Where = null,
+    string? Select = null,
+    string? Group = null,
+    string? Having = null,
+    int Examples = 0,
+    string? Sort = null,
+    int Limit = 25,
+    string? Cursor = null,
+    string? Out = null,
+    string? Format = null,
+    bool Force = false,
+    bool FoldCase = false);

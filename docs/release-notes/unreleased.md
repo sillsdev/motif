@@ -5,6 +5,17 @@
 - `guide check --claims [--approved <file>] [--at baseline|<proposal-id>]` tests `motif-claim` blocks and sorts each claim's words into fits, fits unverified, does not fit, unknown predicted and unknown; `guide add` and `guide edit` accept `motif-claim` blocks beside `motif-query` and `motif-show` and still refuse other fences (Part of #394, S4).
 - `guide check --claims` now counts the approved analyses the Baseline already holds when no `--approved` file is given, reports an Outside check per claim (approved words outside its words block that fit, bounded and advisory), and takes `--at baseline|<proposal-id>` to read the stored Baseline copy or the grammar after a Proposal (its Trial copy when current, else a scratch build, as `trace --proposal`); a Trial prints one bounded `Guide claim (advisory)` line per claim its changed words touch (Part of #394, S4; #928).
 
+## Removed: the read verbs fold into `query <subject>`
+
+`motif query` reads one model: `entries`, `msas`, `senses`, `objects` and `uses`, each with `--where`, `--select`, `--group`, `--having`, `--sort`, `--limit`, `--out` and `--batch`, at `--at baseline|<proposal-id>|file:<fwdata>`. The old verbs are removed with no aliases. Update scripts, agent prompts and MCP profiles.
+
+- `lexicon find` and `lexical-entry` are `query entries` (`+senses`, `+forms`, `+msas`) and `query senses`; `motif_lexicon`, `motif_lexicon_find` and `motif_entry` are `motif_query` with `from`.
+- `grammar read` and `motif_grammar_read` are `query objects` (`--select +detail` for the old item); `inventory`, `uses`, `inspect` and `query stems|values|uses|objects` are `query objects`, `query entries`, `query senses` and `query uses`; `motif_inventory` and `motif_query_schema` are gone.
+- `motif_query` takes the subject as `from`. A custom profile that names a removed tool fails to load.
+- Filters that moved: `--exact X` is `--where "headword is X"` (NFD, with the marker rule; add `--fold-case` to ignore case), or `--where "form is X"` when alternate forms matter (the old `--exact` matched them), `--query abc` is `--where 'search ~ "abc"'` (the headword, glosses and alternate forms, folded the same way), and `--all` or a `--limit` above 200 is `--out rows.tsv`. A lane that paged with `--limit` now has `--cursor` for the next page and `--out` for every row.
+- `--select +guid` adds the guid to nested senses, forms and analyses too, and `--where "id = <guid>"` takes a guid or a canonical id.
+- Lost until the corpus `--in` arrives: the measured `attested`, `applied` and `carriers` columns (S4b adds them) and the `class_restricted` filter.
+
 ## Breaking for MCP and CLI clients
 
 The Grammar Design Records list is now the Grammar Guide, and its commands are renamed with no aliases. Update scripts, agent prompts and MCP profiles.

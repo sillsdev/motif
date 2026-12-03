@@ -122,7 +122,7 @@ internal sealed partial class ClassNameResolver(IPhonMatcher inner) : IPhonMatch
         }
         if (advice.Count == 0) return refused;
         return QueryRefusalException.PhonPatternRefused(
-            refused.Refusal.Message + " " + string.Join(" ", advice) + " Run motif query --values classes to list them.", facts);
+            refused.Refusal.Message + " " + string.Join(" ", advice) + " List them with motif query objects --where \"class is natural_class\".", facts);
     }
 
     private static string Describe(PhonInventoryClass value) =>

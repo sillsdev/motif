@@ -8,12 +8,10 @@
    a project by its exact path.
 4. `motif overview --project <p>.fwdata` reads the grammar and saved state. MCP: `motif_overview` (default).
 5. Read only the objects the change needs:
-   - `motif grammar read --project <p>.fwdata --kind <kind> --query <text>`; MCP `motif_grammar_read` (default).
-   - `motif lexicon find --project <p>.fwdata --exact <form> --detail`; MCP `motif_lexicon_find` (default), same
-     filters as snake_case arguments and a `batch` array for many questions; `motif_lexicon_find` (default) is the
-     short lexicon view.
-   - `motif lexical-entry --project <p>.fwdata <entryOrSenseId>`: one entry with every sense and gloss.
-     MCP `motif_entry` (default).
+   - `motif query objects --project <p>.fwdata --where "class is <kind> and label ~ '<text>'"`; MCP `motif_query` (default).
+   - `motif query entries --project <p>.fwdata --where "form is <form>" --select +senses,+forms,+msas`; MCP `motif_query`
+     (default), same names in snake_case and a `batch` array for many questions. `--where "id is <entryOrSenseId>"` reads
+     one entry, and `query senses` reads its senses and glosses.
    - `motif word-context --project <p>.fwdata --word <word>`: one word's stored analyses.
      MCP `motif_word` (default).
    - `motif guide show --project <p>.fwdata GDR-<n>`: a Grammar Guide section. MCP `motif_guide` (default).

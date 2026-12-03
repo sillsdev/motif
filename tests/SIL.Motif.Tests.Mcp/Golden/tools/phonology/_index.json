@@ -1,7 +1,6 @@
 [
   "motif_overview",
   "motif_capture_baseline",
-  "motif_entry",
   "motif_word",
   "motif_sources",
   "motif_current",
@@ -25,9 +24,8 @@
   "motif_finalize_proposal",
   "motif_proposals",
   "motif_activity",
+  "motif_query",
   "motif_guide_show",
-  "motif_grammar_read",
-  "motif_lexicon_find",
   "motif_add_affix_process",
   "motif_add_affix_process_allomorph",
   "motif_add_feature_value",

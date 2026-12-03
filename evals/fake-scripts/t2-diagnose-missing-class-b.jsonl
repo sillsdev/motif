@@ -1,4 +1,4 @@
-{"tool": "motif_grammar_read", "arguments": {"kind": "affix_template"}}
-{"tool": "motif_lexicon_find", "arguments": {"query": "NCL", "detail": true}}
+{"tool": "motif_query", "arguments": {"from": "objects", "where": "class is affix_template", "select": "+detail", "limit": 200}}
+{"tool": "motif_query", "arguments": {"from": "entries", "limit": 200, "where": "search ~ \"NCL\"", "select": "+senses,+forms,+msas"}}
 {"tool": "motif_explain", "arguments": {"word": "daputa", "show": "steps"}, "skipProfiles": ["lean"]}
 {"finalMessage": "The obligatory class-marker slot lacks its class B allomorph -ta. dapu is class B; -na requires class A and cannot fill the slot for it. Restore -ta with its class B requirement while keeping the slot obligatory. Making the slot optional would license bare dapu and mask the defect."}

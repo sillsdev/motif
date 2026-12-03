@@ -1,0 +1,178 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json.Nodes;
+using SIL.LCModel;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Query;
+using SIL.Motif.Contract.Query.Subjects;
+using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host.Baselines;
+using SIL.Motif.Projection;
+using SIL.Motif.Worker.Baselines;
+using SIL.Motif.Worker.Projects;
+
+namespace SIL.Motif.Commands.Queries.Subjects;
+
+/// <summary>Where a subject read writes its rows: a file in one format, never a group.</summary>
+/// <param name="Path">The file to write.</param>
+/// <param name="Format">tsv or jsonl.</param>
+/// <param name="Force">Whether an existing file is replaced.</param>
+public sealed record SubjectOut(string Path, string Format, bool Force);
+
+/// <summary>Runs a subject read against an open grammar state; every verb and tool that reads a subject goes through here.</summary>
+public static class SubjectRunner
+{
+    private static readonly QueryStateKind[] States = [QueryStateKind.Baseline, QueryStateKind.Proposal, QueryStateKind.File];
+
+    /// <summary>The names of the subjects this runner serves.</summary>
+    public static IReadOnlyList<string> Names => ReadSubjects.All.Select(subject => subject.Name).ToArray();
+
+    /// <summary>Reads one subject at <paramref name="at"/>.</summary>
+    public static CommandOutcome<JsonObject> Run(string? projectPath, string? at, SubjectQuery query, SubjectOut? output,
+        CancellationToken cancellationToken = default)
+    {
+        var outcome = RunMany(projectPath, at, [query], output, cancellationToken);
+        return outcome.Succeeded ? outcome.Value![0] : CommandOutcome<JsonObject>.Refused(outcome.Refusal!);
+    }
+
+    /// <summary>Answers every query from one open of the state, each with its own outcome, in order.</summary>
+    public static CommandOutcome<IReadOnlyList<CommandOutcome<JsonObject>>> RunMany(string? projectPath, string? at,
+        IReadOnlyList<SubjectQuery> queries, SubjectOut? output, CancellationToken cancellationToken = default)
+    {
+        var next = $"motif query {queries.FirstOrDefault()?.Subject ?? "entries"} --project <fwdata> --at baseline";
+        if (!QueryState.TryParse("at", string.IsNullOrWhiteSpace(at) ? QueryState.BaselineText : at, States, next, out var state, out var refusal))
+            return CommandOutcome<IReadOnlyList<CommandOutcome<JsonObject>>>.Refused(refusal);
+        return Open(projectPath, state, (cache, stamp) =>
+        {
+            var answers = queries.Select(query => Read(cache, query, output, stamp)).ToList();
+            return CommandOutcome<IReadOnlyList<CommandOutcome<JsonObject>>>.Success(answers);
+        }, cancellationToken);
+    }
+
+    private static CommandOutcome<JsonObject> Read(LcmCache cache, SubjectQuery query, SubjectOut? output, Action<JsonObject> stamp)
+    {
+        var subject = ReadSubjects.Find(query.Subject);
+        if (subject is null)
+            return CommandOutcome<JsonObject>.Refused(new Refusal(RefusalCodes.QueryInvalid, FailureReason.InvalidArgument,
+                $"{query.Subject} is not a subject of motif query here; the subjects are: {string.Join(", ", Names)}.",
+                new Dictionary<string, string>(StringComparer.Ordinal) { ["allowed"] = RefusalText.JsonArray(Names) }));
+        var plan = SubjectEngine.Plan(subject, query);
+        if (!plan.Succeeded) return CommandOutcome<JsonObject>.Refused(plan.Refusal!);
+        var rows = SubjectSources.Rows(cache, subject.Name, plan.Value!.Needed);
+        var result = SubjectEngine.Run(plan.Value, rows);
+        if (!result.Succeeded) return CommandOutcome<JsonObject>.Refused(result.Refusal!);
+        var header = new JsonObject();
+        stamp(header);
+        if (subject.Name is "entries" or "senses" && cache.ServiceLocator.WritingSystems.DefaultAnalysisWritingSystem is { } analysis)
+            header["glossWs"] = analysis.Id;
+        if (output is null) return CommandOutcome<JsonObject>.Success(SubjectEngine.Page(plan.Value, result.Value!, header));
+        return WriteOut(plan.Value, result.Value!, output, header);
+    }
+
+    private static CommandOutcome<JsonObject> WriteOut(SubjectPlan plan, SubjectResult result, SubjectOut output, JsonObject header)
+    {
+        if (plan.Group.Count > 0)
+            return SubjectEngine.Refuse<JsonObject>(plan.Subject, "--out writes rows, never groups; drop --group, or read the groups without --out.", "out", [], plan.Subject.Example + " --out rows.tsv");
+        if (output.Format is not ("tsv" or "jsonl"))
+            return SubjectEngine.Refuse<JsonObject>(plan.Subject, $"--format is tsv or jsonl, not {output.Format}.", "format", ["tsv", "jsonl"], plan.Subject.Example + " --out rows.tsv --format tsv");
+        if (File.Exists(output.Path) && !output.Force)
+            return SubjectEngine.Refuse<JsonObject>(plan.Subject, $"{output.Path} exists; add --force to replace it.", "out", [], plan.Subject.Example + $" --out {output.Path} --force");
+        var text = new StringBuilder();
+        if (output.Format == "tsv") text.Append(string.Join('\t', plan.Select.Select(column => column.Key))).Append('\n');
+        foreach (var row in result.Rows)
+        {
+            var json = SubjectEngine.RowJson(plan, row);
+            if (output.Format == "jsonl") text.Append(json.ToJsonString()).Append('\n');
+            else text.Append(string.Join('\t', plan.Select.Select(column => Cell(json[column.Key])))).Append('\n');
+        }
+        var bytes = new UTF8Encoding(false).GetBytes(text.ToString());
+        try
+        {
+            if (Path.GetDirectoryName(Path.GetFullPath(output.Path)) is { Length: > 0 } directory) Directory.CreateDirectory(directory);
+            File.WriteAllBytes(output.Path, bytes);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return SubjectEngine.Refuse<JsonObject>(plan.Subject, $"{output.Path} cannot be written: {error.Message}", "out", [], plan.Subject.Example);
+        }
+        header["subject"] = plan.Subject.Name;
+        header["total"] = result.Total;
+        header["out"] = new JsonObject
+        {
+            ["path"] = output.Path, ["format"] = output.Format, ["rows"] = result.Rows.Count,
+            ["sha256"] = "sha256:" + Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(),
+        };
+        return CommandOutcome<JsonObject>.Success(header);
+    }
+
+    // A cell is the value as text; a list joins with ';' and an object by its name, so a row stays one line.
+    private static string Cell(JsonNode? node) => (node switch
+    {
+        null => "",
+        JsonArray array => string.Join(';', array.Select(Cell)),
+        JsonObject obj => obj["name"] is { } name ? Cell(name) : Cell(obj["id"]),
+        JsonValue value => value.TryGetValue<string>(out var s) ? s : value.ToJsonString(),
+        _ => node.ToJsonString(),
+    }).Replace('\t', ' ').Replace('\n', ' ').Replace('\r', ' ');
+
+    private static CommandOutcome<T> Open<T>(string? projectPath, QueryState state, Func<LcmCache, Action<JsonObject>, CommandOutcome<T>> use,
+        CancellationToken cancellationToken) where T : class
+    {
+        if (state.Kind == QueryStateKind.File)
+        {
+            if (!File.Exists(state.Value))
+                return CommandOutcome<T>.Refused(new Refusal(RefusalCodes.QueryStateUnavailable, FailureReason.Refused, $"{state.Value} is not a file."));
+            using var file = BaselineReadCache.Open(state.Value);
+            return use(file.Cache, header => header["at"] = state.ToString());
+        }
+        return ProjectStoreCommand.ReadExisting(projectPath ?? "",
+            CommandOutcome<T>.Refused(new Refusal(RefusalCodes.QueryStateUnavailable, FailureReason.Refused,
+                BaselineAdvice.Missing("There is no Baseline to read.", projectPath ?? ""))),
+            (database, project) =>
+            {
+                if (state.Kind == QueryStateKind.Proposal)
+                {
+                    var traced = TracedGrammar.Resolve(database, project, state.Value, cancellationToken);
+                    if (!traced.Succeeded) return CommandOutcome<T>.Refused(traced.Refusal!);
+                    using var after = traced.Value!;
+                    using var trial = BaselineReadCache.Open(after.FwDataPath);
+                    return use(trial.Cache, header =>
+                    {
+                        header["at"] = after.TracedAgainst;
+                        header["atLabel"] = after.BuiltFrom;
+                    });
+                }
+                var baseline = new BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(project));
+                if (baseline is null)
+                    return CommandOutcome<T>.Refused(new Refusal(RefusalCodes.QueryStateUnavailable, FailureReason.Refused,
+                        BaselineAdvice.Missing("The project has no Baseline yet.", project.FullFwDataPath)));
+                if (!File.Exists(baseline.FwDataPath))
+                    return CommandOutcome<T>.Refused(new Refusal(RefusalCodes.QueryStateUnavailable, FailureReason.Refused,
+                        "The current Baseline file is missing. Capture a new Baseline before reading."));
+                using var reader = BaselineReadCache.Open(baseline.FwDataPath);
+                return use(reader.Cache, header =>
+                {
+                    header["at"] = "baseline";
+                    header["source"] = ProjectionJson.ToNode(new BaselineReadSource(baseline.Token, baseline.SourceLastWriteUtc, baseline.PublishedUtc));
+                });
+            });
+    }
+}
+
+/// <summary>The row readers of the subjects, by name.</summary>
+internal static class SubjectSources
+{
+    public static IEnumerable<SubjectRow> Rows(LcmCache cache, string subject, IReadOnlySet<string> needed)
+    {
+        var readers = new LexiconSubjectReaders(cache);
+        return subject switch
+        {
+            "entries" => readers.Entries(needed),
+            "msas" => readers.Msas(needed),
+            "senses" => readers.Senses(needed),
+            "objects" => new GrammarObjectSubjectReaders(cache).Objects(needed),
+            "uses" => new GrammarObjectSubjectReaders(cache).Uses(needed),
+            _ => throw new ArgumentOutOfRangeException(nameof(subject), subject, null),
+        };
+    }
+}

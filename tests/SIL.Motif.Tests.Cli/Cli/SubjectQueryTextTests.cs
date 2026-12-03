@@ -1,0 +1,60 @@
+using SIL.Motif.Cli;
+using SIL.Motif.Contract.Ids;
+using SIL.Motif.Tests.TestFixtures;
+using Xunit;
+
+namespace SIL.Motif.Tests.Cli;
+
+/// <summary>Text output of a subject read prints every nested item in full, one indented line each.</summary>
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+public sealed class SubjectQueryTextTests(PristineProjectFixture pristine)
+{
+    private string Text(RichGrammar rich, string file, string select)
+    {
+        _ = rich;
+        var flags = new Dictionary<string, string> { ["at"] = "file:" + file, ["where"] = "id is " + rich.SuffixEntry, ["select"] = select };
+        var result = SubjectQueryCli.Run(["entries"], flags, asJson: false)!;
+        Assert.Equal(0, result.ExitCode);
+        return result.Output;
+    }
+
+    [Fact]
+    public void NestedSensesFormsAndAnalysesPrintEveryColumn()
+    {
+        var file = pristine.CopyProjectFile();
+        var rich = RichGrammarFixture.Add(file);
+        var lines = Text(rich, file, "id,+senses,+forms,+msas").Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        var id = CanonicalId.FromGuid(rich.SuffixEntry).Value;
+        Assert.Equal("# entries at file:" + file + ": 1 matched", lines[0]);
+        Assert.Equal("# id\tsenses\tforms\tmsas", lines[1]);
+        Assert.Equal(id + "\t1\t2\t1", lines[2]);
+        var sense = lines.Single(line => line.StartsWith("  senses\t", StringComparison.Ordinal));
+        Assert.Contains("gloss=seeded suffix", sense);
+        Assert.Contains("id=", sense);
+        Assert.Contains("msa=", sense);
+        var forms = lines.Where(line => line.StartsWith("  forms\t", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(2, forms.Length);
+        Assert.Contains("form=" + RichGrammarFixture.SuffixForm, forms[0]);
+        Assert.Contains("kind=lexeme", forms[0]);
+        Assert.Contains("environments=id=", forms[0]);
+        Assert.Contains("name=" + RichGrammarFixture.EnvironmentText, forms[0]);
+        Assert.Contains("name=SeededClass", forms[0]);
+        Assert.Contains("kind=alternate", forms[1]);
+        var msa = lines.Single(line => line.StartsWith("  msas\t", StringComparison.Ordinal));
+        Assert.Contains("kind=inflectional", msa);
+        Assert.Contains("name=SeededSlot", msa);
+    }
+
+    [Fact]
+    public void DetailPrintsTheWholeItemOfAnObject()
+    {
+        var file = pristine.CopyProjectFile();
+        var rich = RichGrammarFixture.Add(file);
+        var flags = new Dictionary<string, string> { ["at"] = "file:" + file, ["where"] = "class is affix_template", ["select"] = "id,label,+detail" };
+        var text = SubjectQueryCli.Run(["objects"], flags, asJson: false)!.Output;
+        Assert.Contains("SeededTemplate", text);
+        Assert.Contains(CanonicalId.FromGuid(rich.Template).Value, text);
+        Assert.Contains("  detail\t", text);
+        Assert.Contains("id=" + CanonicalId.FromGuid(rich.Template).Value, text);
+    }
+}

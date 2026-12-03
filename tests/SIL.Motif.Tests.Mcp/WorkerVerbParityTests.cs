@@ -194,7 +194,7 @@ public sealed class WorkerVerbParityTests : IDisposable
     public async Task ActivityAnswersAsTheCliDoesForALogFile()
     {
         var log = Write("calls-2026-12-02.jsonl",
-            "{\"tool\":\"motif_overview\",\"outcome\":\"ok\"}\n{\"tool\":\"motif_grammar_read\",\"outcome\":\"error\",\"code\":\"x.y\"}\nnot json\n");
+            "{\"tool\":\"motif_overview\",\"outcome\":\"ok\"}\n{\"tool\":\"motif_query\",\"outcome\":\"error\",\"code\":\"x.y\"}\nnot json\n");
         SameAnswer(Cli("activity", "--log", log), await Mcp(_root, _project, "motif_activity", new JsonObject { ["log"] = log }));
     }
 

@@ -29,24 +29,6 @@ internal static class PhonText
         else text.AppendLine("Incomplete: 0 words not decided");
     }
 
-    /// <summary>Lists the class and feature names a pattern can use.</summary>
-    public static string Values(SIL.Motif.Commands.Queries.PhonValuesResponse response)
-    {
-        var text = new StringBuilder();
-        string Feature(SIL.Motif.Commands.Queries.PhonValue value) =>
-            value.Name + (value.Values is { } values ? "  " + string.Join(" ", values) : "");
-        // The first column is what to type in a pattern; a name with spaces needs the brackets shown.
-        string Class(SIL.Motif.Commands.Queries.PhonValue value) =>
-            (value.Token ?? "(none)") + "  " + (value.FullName ?? value.Name) + (value.Kind is { } kind ? "  " + kind : "") +
-            (value.Token is null ? "  (no spelling reaches this class)" : "");
-        text.AppendLine($"Natural classes ({response.NaturalClasses.Count}), from the {response.Source}; the first column is what to type in a pattern, then the full name (the label when the class has none) and the class kind:");
-        foreach (var value in response.NaturalClasses) text.AppendLine("  " + Class(value));
-        text.AppendLine($"Phonological features ({response.Features.Count}):");
-        foreach (var value in response.Features) text.AppendLine("  " + Feature(value));
-        text.AppendLine(response.Note);
-        return text.ToString();
-    }
-
     /// <summary>The matched text of each predicate, as <c>phon(pattern)=text@start-end</c>.</summary>
     public static string Spans(IReadOnlyList<QueryMatch> matches) =>
         string.Join("; ", matches.Where(match => match.Spans.Count > 0).Select(match =>

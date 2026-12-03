@@ -145,7 +145,6 @@ internal static class CatalogTools
         [typeof(HandAnalysisCheckRequest)] = new Dictionary<string, string?> { ["InputJson"] = "input" },
         [typeof(GenerateBatchRequest)] = new Dictionary<string, string?> { ["BatchPath"] = "batch", ["OutPath"] = "out" },
         [typeof(ListHypothesesRequest)] = new Dictionary<string, string?> { ["HypothesisId"] = "id" },
-        [typeof(LexiconFindRequest)] = new Dictionary<string, string?> { ["MorphTypes"] = "morph_type", ["InflectionClass"] = "class" },
         [typeof(FormsTransduceRequest)] = new Dictionary<string, string?>(),
         [typeof(HypothesisNeighboursRequest)] = new Dictionary<string, string?>(),
         [typeof(HypothesisReportRequest)] = new Dictionary<string, string?>(),
@@ -180,8 +179,6 @@ internal static class CatalogTools
 
     private static JsonObject ArgumentSchema(Type request, PropertyInfo property)
     {
-        if (property.PropertyType == typeof(LexiconIdFormat))
-            return Schema.String("How ids are spelled in the result; canonical is the default.", "canonical", "guid");
         if (!InlineJson.Contains((request, property.Name))) return FieldSchema(property.PropertyType);
         return new JsonObject
         {
@@ -260,7 +257,7 @@ internal static class CatalogTools
             NeedsProject = command.RequestType.GetProperties().Any(p => p.Name is "ProjectPath" or "FwDataPath"),
             Title = command.Name == "list requests" ? Help.Find(HelpEntryKind.Command, command.Name)?.Title : null,
         };
-        return command.RequestType == typeof(LexiconFindRequest) ? LexiconFindBatch.Wrap(tool) : tool;
+        return tool;
     }
 
     private static bool Required(Type type, PropertyInfo property) =>

@@ -1,59 +1,69 @@
 {
   "name": "motif_query",
-  "description": "Query forms. Filters and groups forms, stems, uses or objects from available Trial evidence with and, or, not and typed field predicates, reads forms at the Baseline or a Proposal with parse state and analyses (--at, --vs baseline), or runs a motif.query.v2 JSON document (--query-json) or prints its schema (--schema).\nCommand: query forms. Agent class: Read.\n",
+  "description": "Query forms. Filters and groups forms, stems, uses or objects from available Trial evidence with and, or, not and typed field predicates, reads forms at the Baseline or a Proposal with parse state and analyses (--at, --vs baseline), or runs a motif.query.v2 JSON document (--query-json) or prints its schema (--schema).\nCommand: query forms. Agent class: Read.\n\nRead the grammar by subject. Reads one subject of the project\u0027s grammar state, one row per LibLCM object: entries, msas, senses, objects or uses. Filter with --where, count with --group and --having, choose columns with --select and presets, page with --cursor, write every row with --out, or answer many questions from one open with --batch.\nCommand: query subject. Agent class: Read.\nfrom: entries, msas, senses, objects or uses.\nat: The grammar state: baseline, a Proposal id or file:\u003Cfwdata\u003E.\nwhere: A where expression over the subject\u0027s columns.\nselect: Columns and presets: a,b replaces the default, \u002Bname adds one.\ngroup: Comma-separated scalar or multi-valued columns to count rows by.\nhaving: An expression over count and the group columns.\nexamples: How many rows each group lists.\nsort: A column, with :desc for descending.\nlimit: The most rows or groups one page holds, 1 to 200.\ncursor: The nextCursor of the page before.\nout: A file to write every matched row to instead of returning them.\nformat: The format of : tsv or jsonl.\nforce: Whether may replace an existing file.\nfold_case: Whether is, not, in and has ignore case.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "query": {
         "type": "object",
-        "description": "A motif.query.v2 document: version \u0022motif.query.v2\u0022, from, where (and/or/not over {field, op, value} predicates; ops eq ne in nin lt gt has regex contains exists; regex is anchored, contains is not), at, vs, sort, limit, group and the options below. Replaces every other query argument. The full JSON Schema is returned by motif_query_schema and printed by motif query --schema. phon {\u0022phon\u0022:\u0022Stop V Stop V\u0022} and env {\u0022env\u0022:\u0022[Stop] / # _ V\u0022} match phonological patterns through PanGloss (syntax in motif_query_schema; class names from motif_grammar_read kind natural_class); morph, seq and realizes are reserved and refused as not yet available. Examples, one per source (all with \u0022version\u0022:\u0022motif.query.v2\u0022): forms {\u0022from\u0022:\u0022forms\u0022,\u0022where\u0022:{\u0022field\u0022:\u0022kind\u0022,\u0022op\u0022:\u0022eq\u0022,\u0022value\u0022:\u0022suffix\u0022},\u0022group\u0022:[\u0022morph-type\u0022]}; stems {\u0022from\u0022:\u0022stems\u0022,\u0022where\u0022:{\u0022field\u0022:\u0022category\u0022,\u0022op\u0022:\u0022has\u0022,\u0022value\u0022:\u0022Noun\u0022},\u0022limit\u0022:20}; uses {\u0022from\u0022:\u0022uses\u0022,\u0022where\u0022:{\u0022field\u0022:\u0022role\u0022,\u0022op\u0022:\u0022eq\u0022,\u0022value\u0022:\u0022environment\u0022},\u0022group\u0022:[\u0022target-kind\u0022]}; objects {\u0022from\u0022:\u0022objects\u0022,\u0022where\u0022:{\u0022field\u0022:\u0022class\u0022,\u0022op\u0022:\u0022eq\u0022,\u0022value\u0022:\u0022PhNCSegments\u0022}}. The grammar state goes in at (baseline, a Proposal id or trial:\u003CjobId\u003E) and vs is baseline only with a Proposal at and no group; group takes the columns of the from source."
+        "description": "A motif.query.v2 document: version \u0022motif.query.v2\u0022, from, where (and/or/not over {field, op, value} predicates; ops eq ne in nin lt gt has regex contains exists; regex is anchored, contains is not), at, vs, sort, limit, group and the options below. Replaces every other query argument. The full JSON Schema is returned by motif_query with schema true and printed by motif query --schema. phon {\u0022phon\u0022:\u0022Stop V Stop V\u0022} and env {\u0022env\u0022:\u0022[Stop] / # _ V\u0022} match phonological patterns through PanGloss (syntax in the schema; class names from motif_query with from objects); morph, seq and realizes are reserved and refused as not yet available. Examples, one per source (all with \u0022version\u0022:\u0022motif.query.v2\u0022): forms {\u0022from\u0022:\u0022forms\u0022,\u0022where\u0022:{\u0022field\u0022:\u0022kind\u0022,\u0022op\u0022:\u0022eq\u0022,\u0022value\u0022:\u0022suffix\u0022},\u0022group\u0022:[\u0022morph-type\u0022]}; The grammar state goes in at (baseline, a Proposal id or trial:\u003CjobId\u003E) and vs is baseline only with a Proposal at and no group; group takes the columns of the from source."
       },
       "from": {
         "type": "string",
-        "description": "Query source; required unless query is given.",
+        "description": "Query source or subject (entries, msas, senses, objects, uses); required unless query is given.",
         "enum": [
           "forms",
-          "stems",
-          "uses",
+          "wordforms",
+          "entries",
+          "msas",
+          "senses",
           "objects",
-          "wordforms"
+          "uses"
         ]
       },
       "where": {
-        "type": "array",
-        "items": {
-          "type": "object",
-          "properties": {
-            "col": {
-              "type": "string",
-              "description": "Column name."
-            },
-            "op": {
-              "type": "string",
-              "description": "Selector operator.",
-              "enum": [
-                "is",
-                "in",
-                "not",
-                "~",
-                "has",
-                "\u003C",
-                "\u003E"
-              ]
-            },
-            "value": {
-              "type": "string",
-              "description": "Selector value."
-            }
+        "description": "A where expression over the subject\u0027s columns (entries, msas, senses, objects, uses), such as \u0022morph-type is suffix and class has Class1\u0022; for forms, wordforms, a list of ANDed selectors.",
+        "oneOf": [
+          {
+            "type": "string"
           },
-          "required": [
-            "col",
-            "op",
-            "value"
-          ],
-          "additionalProperties": false
-        },
-        "description": "ANDed selectors."
+          {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "col": {
+                  "type": "string",
+                  "description": "Column name."
+                },
+                "op": {
+                  "type": "string",
+                  "description": "Selector operator.",
+                  "enum": [
+                    "is",
+                    "in",
+                    "not",
+                    "~",
+                    "has",
+                    "\u003C",
+                    "\u003E"
+                  ]
+                },
+                "value": {
+                  "type": "string",
+                  "description": "Selector value."
+                }
+              },
+              "required": [
+                "col",
+                "op",
+                "value"
+              ],
+              "additionalProperties": false
+            },
+            "description": "ANDed selectors."
+          }
+        ]
       },
       "group": {
         "type": "array",
@@ -109,6 +119,55 @@
       "sort": {
         "type": "string",
         "description": "Order of an at run\u0027s rows: [vs.]column[:desc], with column form, base, kind, entry, id, morph-type, variant-type, environments, category, tokens, parse.state, parse.tokens, readings or signature; vs. reads the vs state."
+      },
+      "select": {
+        "type": "string",
+        "description": "Subjects: columns and presets; \u0022a,b\u0022 replaces the default columns and \u0022\u002Bsenses\u0022 adds a preset."
+      },
+      "having": {
+        "type": "string",
+        "description": "Subjects: an expression over count and the group columns that keeps groups."
+      },
+      "limit": {
+        "type": "integer",
+        "description": "Subjects: the most rows or groups one page holds. Default 25.",
+        "minimum": 1,
+        "maximum": 200
+      },
+      "cursor": {
+        "type": "string",
+        "description": "Subjects: the next_cursor a previous page returned."
+      },
+      "out": {
+        "type": "string",
+        "description": "Subjects: a file to write every matched row to instead of returning them."
+      },
+      "format": {
+        "type": "string",
+        "description": "Subjects: the format of out.",
+        "enum": [
+          "tsv",
+          "jsonl"
+        ]
+      },
+      "force": {
+        "type": "boolean",
+        "description": "Subjects: let out replace an existing file."
+      },
+      "fold_case": {
+        "type": "boolean",
+        "description": "Subjects: is, not, in and has ignore case."
+      },
+      "batch": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        },
+        "description": "Subjects: many questions answered from one open of the state; give it with from and at only. Each item is an object keyed by subject, where, select, group, having, examples, sort, limit and cursor."
+      },
+      "schema": {
+        "type": "boolean",
+        "description": "Return the columns, presets and default select of the subject named by from, or the query document schema when from is absent."
       },
       "project": {
         "type": "string",

@@ -109,7 +109,6 @@ public static class CommandTextRenderer
             ParsimonyExpectationProjection p => RenderParsimonyExpectations(p),
             FindComposerResponse r => RenderFindComposer(r),
             GroupResponse r => RenderGroup(r),
-            InventoryResponse r => InventoryText.Render(r),
             WorksetBuildResponse r => WorksetText.Render(r),
             CorpusScreenResponse r => ScreenText.Render(r),
             GrammarProgressResponse r => GrammarProgressText.Render(r),
@@ -153,7 +152,6 @@ public static class CommandTextRenderer
             TimingResponse r => TimingTextRenderer.RenderTiming(r),
             SIL.Motif.Contract.Query.Corpus.PairsQueryResponse r => PairsText.Render(r),
             SIL.Motif.Contract.Query.Corpus.CorpusFormsResponse r => CorpusFormsText.Render(r),
-            SIL.Motif.Commands.Queries.PhonValuesResponse r => PhonText.Values(r),
             ActivitySummary r => RenderActivity(r),
             ObjectUsesResponse r => RenderUses(r),
             InspectResponse r => RenderInspect(r),
@@ -165,7 +163,6 @@ public static class CommandTextRenderer
             FormsTransduceResponse r => RenderFormsTransduce(r),
             GenerateBatchResponse r => GenerateBatchMarkdown.Render(r),
             FormsQueryResponse r => RenderFormsQuery(r),
-            GrammarReadResponse r => GrammarReadTextRenderer.Render(r),
             ProposalDeletedResponse r => RenderProposalDeleted(r),
             ProposalReviewResponse r => RenderProposalReview(r),
             ReviewMarkResponse r => $"Proposal {r.ProposalId}: entry {r.EntryKey} is " +
@@ -212,7 +209,6 @@ public static class CommandTextRenderer
             ListDispositionsResponse r => DispositionRenderer.RenderListed(r),
             RequestCreatedResponse r => $"Request {r.Request.RequestId} is open: {r.Request.TargetLabel}.{Environment.NewLine}",
             RequestWithdrawnResponse r => $"Request {r.RequestId} withdrawn.{Environment.NewLine}",
-            System.Text.Json.Nodes.JsonObject page => LexiconFindCli.RenderPage(page),
             _ => throw new NotSupportedException($"No text rendering registered for '{typeof(T)}'."),
         };
         return new CommandResult(0, text);

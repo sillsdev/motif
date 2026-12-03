@@ -97,8 +97,6 @@ public sealed class AutonomousAudienceTests
 
     [Theory]
     [InlineData("word read-state")]
-    [InlineData("inspect")]
-    [InlineData("uses")]
     [InlineData("store artifacts")]
     [InlineData("pending-changes")]
     public void TheDeveloperDiagnosticsStayOnTheDeveloperSurface(string name) =>

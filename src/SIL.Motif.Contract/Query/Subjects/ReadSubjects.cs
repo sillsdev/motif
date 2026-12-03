@@ -1,0 +1,113 @@
+namespace SIL.Motif.Contract.Query.Subjects;
+
+/// <summary>The subjects of <c>motif query</c> that read the LibLCM objects of a grammar project, with their columns.</summary>
+public static class ReadSubjects
+{
+    private static SubjectColumn Text(string name, string doc) => new(name, SubjectColumnKind.Text, doc);
+
+    private static SubjectColumn Many(string name, string doc) => new(name, SubjectColumnKind.Multi, doc);
+
+    private static SubjectColumn Count(string name, string doc) => new(name, SubjectColumnKind.Number, doc);
+
+    private static SubjectColumn Preset(string name, string doc, SubjectColumnKind kind = SubjectColumnKind.Multi) => new(name, kind, doc, Preset: true);
+
+    /// <summary>Lexical entries: one row per ILexEntry.</summary>
+    public static readonly SubjectDescriptor Entries = new("entries", "ILexEntry", "One row per lexical entry, with its morph type, categories, classes and first gloss.",
+    [
+        Text("id", "The entry's canonical id."),
+        Text("headword", "ILexEntry.HeadWord."),
+        Text("morph-type", "The morph type of the lexeme form."),
+        Many("category", "The category of each analysis; a derivation names its source and target."),
+        Many("class", "The inflection class of each analysis; a class also matches by its abbreviation, id and ancestors."),
+        Text("gloss", "The gloss of the first sense."),
+        Text("has-gloss", "true when some sense has a gloss."),
+        Count("used-by", "How many slots and templates an inflectional analysis of the entry reaches."),
+        Many("form", "The lexeme form and every alternate form, and the headword."),
+        Many("environment", "The string form of every environment of every allomorph."),
+        Many("stem-name", "The stem name of every stem allomorph."),
+        Many("slot", "The affix slots the entry's inflectional analyses fill, by id and name."),
+        Many("template", "The templates that list those slots, by id and name."),
+        Many("glosses", "The gloss of every sense."),
+        Text("search", "The headword, glosses and alternate forms folded to lower case without diacritics; test with ~."),
+        Text("affix", "true when the lexeme form is an affix form."),
+        Preset("senses", "Each sense as a senses row without entry."),
+        Preset("forms", "Each lexeme, alternate and variant form with its environments, classes and stem name."),
+        Preset("msas", "Each analysis as an msas row without entry."),
+        Preset("environments", "Every environment of every allomorph, each as {id, name}."),
+        Preset("guid", "The entry's guid."),
+    ], ["id", "headword", "morph-type", "category", "class", "gloss", "has-gloss", "used-by"], "headword", "motif query entries --project <fwdata>");
+
+    /// <summary>Analyses: one row per IMoMorphSynAnalysis.</summary>
+    public static readonly SubjectDescriptor Msas = new("msas", "IMoMorphSynAnalysis", "One row per morpho-syntactic analysis, with its kind, category, class, slots and features.",
+    [
+        Text("id", "The analysis's canonical id."),
+        Text("entry", "The id of the entry that owns it."),
+        Text("kind", "stem, inflectional or derivational."),
+        Text("category", "The category; a derivation's source."),
+        Text("class", "The inflection class; a derivation's source class."),
+        Many("slots", "The affix slots an inflectional analysis fills, each {id, name}."),
+        Text("features", "The inflection features in bracketed FieldWorks notation."),
+        Text("exception-features", "The exception features in bracketed FieldWorks notation."),
+        Text("headword", "The owning entry's headword."),
+        Text("to-category", "A derivation's target category."),
+        Text("to-class", "A derivation's target inflection class."),
+        Preset("guid", "The analysis's guid.", SubjectColumnKind.Text),
+    ], ["id", "entry", "kind", "category", "class", "slots", "features", "exception-features"], "id", "motif query msas --project <fwdata>");
+
+    /// <summary>Senses: one row per ILexSense.</summary>
+    public static readonly SubjectDescriptor Senses = new("senses", "ILexSense", "One row per sense, with its analysis, gloss and outline number.",
+    [
+        Text("id", "The sense's canonical id."),
+        Text("entry", "The id of the entry that owns it."),
+        Text("msa", "The id of the analysis the sense names."),
+        Text("gloss", "The best analysis-language gloss."),
+        Text("outline", "ILexSense.LexSenseOutline, such as 1.2."),
+        Text("headword", "The owning entry's headword."),
+        Text("category", "The category of the sense's analysis."),
+        Text("search", "The headword and gloss folded to lower case without diacritics; test with ~."),
+        Preset("guid", "The sense's guid.", SubjectColumnKind.Text),
+    ], ["id", "entry", "msa", "gloss", "outline"], "entry", "motif query senses --project <fwdata>");
+
+    /// <summary>The kinds of grammar object the objects subject reads, as its class column spells them.</summary>
+    public static readonly IReadOnlyList<string> ObjectClasses =
+    [
+        "phoneme", "natural_class", "environment", "part_of_speech", "inflection_feature", "phonological_rule", "affix_template",
+        "affix_slot", "inflection_class", "phonological_feature", "stratum", "morph_type", "exception_feature", "stem_name",
+    ];
+
+    /// <summary>Grammar objects: one row per phoneme, class, environment, category, feature, rule, template, slot, stratum, morph type or stem name.</summary>
+    public static readonly SubjectDescriptor Objects = new("objects", "ICmObject", "One row per grammar object of the project: phonology, categories, features, templates, slots and rules.",
+    [
+        Text("id", "The object's canonical id."),
+        Text("class", "The kind of grammar object: " + string.Join(", ", ObjectClasses) + "."),
+        Text("liblcm-class", "The LibLCM class name, such as PhEnvironment."),
+        Text("label", "The object's name."),
+        Text("abbreviation", "The object's abbreviation."),
+        Text("parent", "The name of the owning category, class or feature value that holds it."),
+        Text("notation", "An environment's string form."),
+        Text("whole-word", "true for an environment that anchors a word boundary on both sides of the target."),
+        Count("members", "How many members a natural class lists."),
+        Count("uses", "How many objects refer to it."),
+        Preset("detail", "The full grammar item of the object, with its kind-specific fields.", SubjectColumnKind.Text),
+        Preset("guid", "The object's guid.", SubjectColumnKind.Text),
+    ], ["id", "class", "label", "abbreviation", "uses"], "label", "motif query objects --project <fwdata>");
+
+    /// <summary>Uses: one row per object that refers to a grammar object.</summary>
+    public static readonly SubjectDescriptor Uses = new("uses", "ICmObject", "One row per object that refers to a grammar object, with the role the reference plays.",
+    [
+        Text("target-kind", "The kind of grammar object referred to: " + string.Join(", ", ObjectClasses) + "."),
+        Text("target", "The referred-to object's canonical id."),
+        Text("target-label", "The referred-to object's name."),
+        Text("user-kind", "The LibLCM class of the object that refers to it, such as MoStemAllomorph."),
+        Text("user", "The referring object's canonical id."),
+        Text("role", "How it is used: the target kind, with from- or to- for a derivation's categories and classes."),
+        Text("owner", "The entry or rule that holds the referring object."),
+        Text("owner-label", "The owning entry's headword, or the owning rule's name."),
+    ], ["target-kind", "target", "user-kind", "user", "role", "owner"], "target", "motif query uses --project <fwdata> --where 'target-kind is environment'");
+
+    /// <summary>Every subject the new reader serves, by name.</summary>
+    public static IReadOnlyList<SubjectDescriptor> All { get; } = [Entries, Msas, Senses, Objects, Uses];
+
+    /// <summary>The subject named <paramref name="name"/>, or null.</summary>
+    public static SubjectDescriptor? Find(string name) => All.FirstOrDefault(subject => subject.Name == name);
+}

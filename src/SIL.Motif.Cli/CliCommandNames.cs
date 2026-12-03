@@ -7,8 +7,8 @@ namespace SIL.Motif.Cli;
 internal static class CliCommandNames
 {
     /// <summary>
-    /// The words of <c>query corpus forms ...</c> and <c>query values ...</c>, the names the usage lines print, reduced to the
-    /// <c>query --corpus ... forms ...</c> and <c>query --values ...</c> the dispatch reads; every other invocation is returned as is.
+    /// The words of <c>query corpus forms ...</c>, the names the usage lines print, reduced to the
+    /// <c>query --corpus ... forms ...</c> the dispatch reads; every other invocation is returned as is.
     /// </summary>
     internal static List<string> NormalizeQueryWords(string verb, IReadOnlyDictionary<string, string> flags,
         List<string> positionals)
@@ -17,7 +17,6 @@ internal static class CliCommandNames
         var words = positionals.ToList();
         if (words is ["corpus", "forms", ..] && flags.ContainsKey("corpus")) words.RemoveAt(0);
         if (words is ["forms", "forms", ..]) words.RemoveAt(0);
-        if (words is ["values", ..] && flags.ContainsKey("values")) words.RemoveAt(0);
         return words;
     }
 
@@ -37,15 +36,14 @@ internal static class CliCommandNames
             return "proposal " + positionals[0];
         if (verb == "selection" && positionals is ["regression", "show" or "add" or "set-aside" or "restore" or "remove" or "limit", ..])
             return "selection regression " + positionals[1];
-        if (verb == "query" && flags.ContainsKey("values")) return "query values";
+        if (verb == "query" && SubjectQueryCli.Handles(positionals)) return "query subject";
         if (verb == "query" && positionals.FirstOrDefault() == "timing") return "query timing";
         if (verb == "query" && positionals is ["corpus", "screen"]) return "query corpus screen";
         if (verb == "query" && positionals is ["corpus", "forms", ..]) return "query corpus forms";
         if (verb == "query" && (flags.ContainsKey("corpus") || positionals.FirstOrDefault() == "pairs"))
             return positionals.FirstOrDefault() == "forms" ? "query corpus forms" : "query pairs";
-        if (verb == "lexicon" && positionals.FirstOrDefault() == "find") return "lexicon find";
         if (verb == "forms" && positionals.FirstOrDefault() == "transduce") return "forms transduce";
-        if (verb == "query" && (positionals.FirstOrDefault() is "forms" or "stems" or "uses" or "objects" or "wordforms" or "saved" or "evidence" ||
+        if (verb == "query" && (positionals.FirstOrDefault() is "forms" or "wordforms" or "saved" or "evidence" ||
                                 flags.ContainsKey("schema") || flags.ContainsKey("query-json"))) return "query forms";
         if (verb == "parsimony")
         {
