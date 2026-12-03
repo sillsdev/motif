@@ -523,7 +523,8 @@ public static class JobCommands
         if (!waited.Succeeded) return CommandOutcome<DryRunProjection>.Refused(waited.Refusal!);
 
         // The runner may still hold the store's write lock when the job ends, so reading the result waits that out.
-        return JobWait.RunStoreWithinAsync(() => ReadDryRunResult(request), request.JobId, request.Timeout)
+        return JobWait.RunStoreWithinAsync(() => ReadDryRunResult(request), request.JobId, request.Timeout,
+            cancellationToken)
             .GetAwaiter().GetResult();
     }
 

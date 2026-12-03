@@ -317,18 +317,28 @@ public static class JobWait
         }
     }
 
-    /// <summary>Runs one store access of a wait, retrying while the store is busy until <paramref name="timeout"/>, then refusing with a wait timeout.</summary>
+    /// <summary>Called each time a store access of a wait finds the store busy; tests use it to know a retry is due.</summary>
+    internal static Action? StoreBusyObserved { get; set; }
+
+    /// <summary>Runs one store access of a wait, retrying while the store is busy until <paramref name="timeout"/>, then refusing with a wait timeout; cancellation ends the retry.</summary>
     internal static async Task<CommandOutcome<T>> RunStoreWithinAsync<T>(
-        Func<CommandOutcome<T>> operation, string jobId, TimeSpan? timeout) where T : class?
+        Func<CommandOutcome<T>> operation, string jobId, TimeSpan timeout, CancellationToken cancellationToken)
+        where T : class?
     {
         var elapsed = Stopwatch.StartNew();
         while (true)
         {
             var outcome = await RunStoreAsync(operation, CancellationToken.None).ConfigureAwait(false);
             if (outcome.Succeeded || outcome.Refusal?.Reason != FailureReason.Busy) return outcome;
-            if (timeout is { } limit && elapsed.Elapsed >= limit)
-                return CommandOutcome<T>.Refused(StoreBusyTimeout(jobId, limit).Refusal!);
-            await Task.Delay(PollInterval).ConfigureAwait(false);
+            StoreBusyObserved?.Invoke();
+            if (cancellationToken.IsCancellationRequested)
+                return CommandOutcome<T>.Refused(new Refusal(RefusalCodes.JobWaitCancelled, FailureReason.Cancelled,
+                    "Waiting for job '" + jobId + "' was cancelled while the project store was busy.",
+                    new Dictionary<string, string>(StringComparer.Ordinal) { ["jobId"] = jobId, ["storeBusy"] = "true" }));
+            if (elapsed.Elapsed >= timeout)
+                return CommandOutcome<T>.Refused(StoreBusyTimeout(jobId, timeout).Refusal!);
+            try { await Task.Delay(PollInterval, cancellationToken).ConfigureAwait(false); }
+            catch (OperationCanceledException) { }
         }
     }
 
