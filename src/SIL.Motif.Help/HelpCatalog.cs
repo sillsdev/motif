@@ -168,6 +168,7 @@ public sealed class HelpCatalog
                     : localizedMetadata?.Title ?? englishMetadata?.Title;
                 var description = localizedMetadata?.Description ?? englishMetadata?.Description;
                 var source = localizedMetadata?.Source ?? englishMetadata?.Source;
+                description = description?.Replace("{subjects}", SIL.Motif.Contract.Query.Subjects.ReadSubjects.NameList(), StringComparison.Ordinal);
                 if (title is null || description is null || source is null)
                     throw new InvalidDataException($"Help metadata for '{code}' is incomplete.");
 

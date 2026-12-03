@@ -1,6 +1,6 @@
 # Read the grammar by subject
 
-`query entries`, `query msas`, `query senses`, `query objects` and `query uses` read the grammar state of a project one LibLCM object at a time. Each row is one `ILexEntry`, `IMoMorphSynAnalysis`, `ILexSense`, grammar object or reference, and its columns are that object's own fields. Every subject answers `--where`, `--group`, `--having`, `--sort`, `--select`, `--limit`, `--cursor` and `--out` the same way; `--at` names the state to read.
+`query entries`, `query msas`, `query senses`, `query objects`, `query uses` and `query readings` read the grammar state of a project, or a Trial's Reading changes, one row at a time. Each row is one `ILexEntry`, `IMoMorphSynAnalysis`, `ILexSense`, grammar object, reference or Reading, and its columns are that object's own fields. Every subject answers `--where`, `--group`, `--having`, `--sort`, `--select`, `--limit`, `--cursor` and `--out` the same way; `--at` names the state to read.
 
 ```powershell
 motif query entries --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" --where "morph-type is suffix and class has 'Class 1'" --select +senses

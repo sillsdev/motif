@@ -20,7 +20,7 @@ internal static class ParsimonyTools
 
     internal static IReadOnlyList<AgentTool> All { get; } =
     [
-        new("motif_query", "Reads and groups forms, stems, uses or objects from available Trial evidence, reads forms at the Baseline or a Proposal, or reads the entries, msas, senses, objects and uses of a grammar state one LibLCM object per row.", AgentClass.Read,
+        new("motif_query", "Reads and groups forms, stems, uses or objects from available Trial evidence, reads forms at the Baseline or a Proposal, or reads the " + SIL.Motif.Contract.Query.Subjects.ReadSubjects.NameList() + " of a grammar state or Trial one LibLCM object per row; from readings with format manifests writes a Trial's four manifest files.", AgentClass.Read,
             SubjectQueryTool.Extend(Schema.Object(
                 ("query", new JsonObject
                 {
@@ -32,7 +32,7 @@ internal static class ParsimonyTools
                         "Examples, one per source (all with \"version\":\"motif.query.v2\"): forms {\"from\":\"forms\",\"where\":{\"field\":\"kind\",\"op\":\"eq\",\"value\":\"suffix\"},\"group\":[\"morph-type\"]}; "+
                         "The grammar state goes in at (baseline, a Proposal id or trial:<jobId>) and vs is baseline only with a Proposal at and no group; group takes the columns of the from source.",
                 }, false),
-                ("from", Schema.String("Query source or subject (entries, msas, senses, objects, uses); required unless query is given.", [QuerySources.Forms, QuerySources.Wordforms, .. SubjectQueryTool.Names]), false),
+                ("from", Schema.String("Query source or subject (forms, wordforms, " + SIL.Motif.Contract.Query.Subjects.ReadSubjects.NameList() + "); required unless query is given.", [QuerySources.Forms, QuerySources.Wordforms, .. SubjectQueryTool.Names]), false),
                 ("where", SubjectQueryTool.WhereSchema(Schema.Array("ANDed selectors.", Schema.Object(
                     ("col", Schema.String("Column name."), true),
                     ("op", Schema.String("Selector operator.", "is", "in", "not", "~", "has", "<", ">"), true),

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using SIL.Motif.Contract.Query.Subjects;
 
 namespace SIL.Motif.Cli;
 
@@ -33,7 +34,8 @@ public static class CliVerbCatalog
             "[--select <columns>[,+preset]] [--group <columns>] [--having <expression>] [--examples <n>] [--fold-case] [--sort <column>[:desc]] " +
             "[--limit <1-200>] [--cursor <c>] [--out <file> [--format tsv|jsonl] [--force]] [--json]",
             "query <subject> --project <fwdata> --batch <file|-> [--at baseline|<proposalId>|file:<fwdata>]",
-            "<subject> is entries, msas, senses, objects or uses; --schema lists a subject's columns and presets.",
+            "<subject> is " + ReadSubjects.NameList() + "; --schema lists a subject's columns and presets.",
+            "query <subject> --project <fwdata> --in trial:<jobId> --at trial:<jobId> --vs baseline [--where <expression>] [--group <columns>] [--out <dir> --format manifests[:keep-case]]",
             "A batch file holds one JSON object per line, keyed by the flag names (\"where\", \"select\", \"group\", \"limit\"...); the state is opened once and each line answers as one JSON line.",
         }),
         new CliVerbDescriptor("Project", "query", "query corpus forms", new[] { "query corpus forms [--corpus <words.tsv|folder>] (forms where <expression> | forms --where <expression> | forms --query-json <file|->) [--at baseline|<proposalId>|draft:<name>|trial:<jobId>|file:<fwdata>|retire:<ids>] [--vs baseline|<proposalId>|trial:<jobId>|file:<fwdata>] [--project <fwdata>] [--thorough] [--segments <file>] [--fold-case] [--split-hyphens] [--limit <n>] [--segment-test engine|identity] [--group-by cause|parse.state|readings|shape] [--sum tokens] [--sample <n>] [--seed <n>] [--write-words <file>] [--with-counts] [--force] [--out <file>] [--count-by morph-seq] [--adjacent] [--by-morph] [--twin <template>] [--approved <file>] [--no-wait] [--json]" }),

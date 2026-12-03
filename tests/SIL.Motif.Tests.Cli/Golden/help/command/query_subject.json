@@ -3,10 +3,11 @@
   "code": "query subject",
   "slug": "query-subject",
   "title": "Read the grammar by subject",
-  "description": "Reads one subject of the project\u0027s grammar state, one row per LibLCM object: entries, msas, senses, objects or uses. Filter with --where, count with --group and --having, choose columns with --select and presets, page with --cursor, write every row with --out, or answer many questions from one open with --batch.",
+  "description": "Reads one subject of the project\u0027s grammar state, one row per LibLCM object: entries, msas, senses, objects, uses or readings. Filter with --where, count with --group and --having, choose columns with --select and presets, page with --cursor, write every row with --out, or answer many questions from one open with --batch. The readings subject reads a Trial\u0027s Reading changes (--in trial:\u003CjobId\u003E --at trial:\u003CjobId\u003E --vs baseline); with --out \u003Cdir\u003E --format manifests it writes the four manifest files and refuses where, select, group, having, sort and cursor.",
   "usage": [
     "Usage: motif query \u003Csubject\u003E (--project \u003Cfwdata\u003E | --at file:\u003Cfwdata\u003E) [--at baseline|\u003CproposalId\u003E|file:\u003Cfwdata\u003E] [--where \u003Cexpression\u003E] [--select \u003Ccolumns\u003E[,\u002Bpreset]] [--group \u003Ccolumns\u003E] [--having \u003Cexpression\u003E] [--examples \u003Cn\u003E] [--fold-case] [--sort \u003Ccolumn\u003E[:desc]] [--limit \u003C1-200\u003E] [--cursor \u003Cc\u003E] [--out \u003Cfile\u003E [--format tsv|jsonl] [--force]] [--json]",
-    "Usage: motif query \u003Csubject\u003E --project \u003Cfwdata\u003E --batch \u003Cfile|-\u003E [--at baseline|\u003CproposalId\u003E|file:\u003Cfwdata\u003E]"
+    "Usage: motif query \u003Csubject\u003E --project \u003Cfwdata\u003E --batch \u003Cfile|-\u003E [--at baseline|\u003CproposalId\u003E|file:\u003Cfwdata\u003E]",
+    "Usage: motif query \u003Csubject\u003E --project \u003Cfwdata\u003E --in trial:\u003CjobId\u003E --at trial:\u003CjobId\u003E --vs baseline [--where \u003Cexpression\u003E] [--group \u003Ccolumns\u003E] [--out \u003Cdir\u003E --format manifests[:keep-case]]"
   ],
   "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/query-subject/"
