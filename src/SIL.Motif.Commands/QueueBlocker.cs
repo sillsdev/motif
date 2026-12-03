@@ -17,8 +17,9 @@ namespace SIL.Motif.Commands;
 /// <param name="RunnerPid">The live runner the worker root records, or <see langword="null"/> when there is none.</param>
 /// <param name="AheadInProject">How many of those jobs belong to the job's own project.</param>
 /// <param name="FirstElsewhere">The job at the front of another project's queue, or <see langword="null"/>.</param>
+/// <param name="RunnerStarted">When the live runner started, or <see langword="null"/> when none is recorded.</param>
 internal sealed record QueueBlocker(int Ahead, JobQueueEntryResponse? First, int? RunnerPid,
-    int AheadInProject = 0, JobQueueEntryResponse? FirstElsewhere = null)
+    int AheadInProject = 0, JobQueueEntryResponse? FirstElsewhere = null, DateTimeOffset? RunnerStarted = null)
 {
     /// <summary>Reads the global queue for <paramref name="jobId"/>; <see langword="null"/> when it cannot be read.</summary>
     public static QueueBlocker? Find(string jobId, string productVersion)
@@ -27,7 +28,10 @@ internal sealed record QueueBlocker(int Ahead, JobQueueEntryResponse? First, int
         {
             var queue = JobCommands.ListAll(new ListActiveJobsRequest(productVersion));
             if (!queue.Succeeded) return null;
-            return For(queue.Value!.Jobs, jobId, RunnerIdentity.ReadLive(RunnerOptions.ResolveRoot())?.Pid);
+            var runner = RunnerIdentity.ReadLive(RunnerOptions.ResolveRoot());
+            var started = DateTimeOffset.TryParse(runner?.StartedUtc, CultureInfo.InvariantCulture,
+                DateTimeStyles.RoundtripKind, out var parsed) ? parsed : (DateTimeOffset?)null;
+            return For(queue.Value!.Jobs, jobId, runner?.Pid) with { RunnerStarted = started };
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
             Microsoft.Data.Sqlite.SqliteException or InvalidDataException)
@@ -53,7 +57,10 @@ internal sealed record QueueBlocker(int Ahead, JobQueueEntryResponse? First, int
     }
 
     /// <summary>Sentences naming the job in front and the runner, for a wait that has stalled.</summary>
-    public string Describe()
+    public string Describe() => Describe(DateTimeOffset.UtcNow);
+
+    /// <summary>As <see cref="Describe()"/>, measuring the runner's age against <paramref name="now"/>.</summary>
+    internal string Describe(DateTimeOffset now)
     {
         var text = string.Empty;
         if (First is { } first)
@@ -69,7 +76,11 @@ internal sealed record QueueBlocker(int Ahead, JobQueueEntryResponse? First, int
                 " projects at once, so they delay this job only while every slot is taken; first: " + Name(other) + ".";
         }
         text += RunnerPid is { } pid
-            ? " The runner is pid " + pid.ToString(CultureInfo.InvariantCulture) + "; `motif worker stop` ends it."
+            ? " The runner is pid " + pid.ToString(CultureInfo.InvariantCulture) +
+                (RunnerStarted is { } started
+                    ? ", started " + Math.Max(0, (int)(now - started).TotalSeconds).ToString(CultureInfo.InvariantCulture) +
+                        " seconds ago (a runner opening a large store can take minutes before it claims a job)"
+                    : "") + "; `motif worker stop` ends it."
             : " No live runner is recorded for this worker root.";
         return text;
     }
@@ -93,6 +104,8 @@ internal sealed record QueueBlocker(int Ahead, JobQueueEntryResponse? First, int
             facts["otherProjectJobId"] = other.JobId;
             facts["otherProjectPath"] = other.ProjectPath;
         }
+        if (RunnerStarted is { } startedAt)
+            facts["runnerStartedUtc"] = startedAt.ToString("O", CultureInfo.InvariantCulture);
         if (RunnerPid is { } pid) facts["runnerPid"] = pid.ToString(CultureInfo.InvariantCulture);
     }
 }

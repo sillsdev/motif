@@ -146,8 +146,22 @@ public sealed record JobQueueEntryResponse
 public sealed record JobQueueListResponse
 {
     [JsonConstructor]
-    public JobQueueListResponse(IReadOnlyList<JobQueueEntryResponse> jobs) =>
+    public JobQueueListResponse(IReadOnlyList<JobQueueEntryResponse> jobs,
+        IReadOnlyList<UnreadableProject>? unreadable = null)
+    {
         Jobs = jobs ?? throw new ArgumentNullException(nameof(jobs));
+        Unreadable = unreadable is { Count: > 0 } ? unreadable : null;
+    }
 
     [JsonPropertyOrder(0)] public IReadOnlyList<JobQueueEntryResponse> Jobs { get; }
+
+    /// <summary>The Known projects whose store could not be read, so their jobs are missing from <see cref="Jobs"/>.</summary>
+    [JsonPropertyOrder(1)]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<UnreadableProject>? Unreadable { get; }
 }
+
+/// <summary>One Known project whose store a queue read could not open, and why.</summary>
+/// <param name="Project">The project's FieldWorks data file.</param>
+/// <param name="Unreadable">Why: <c>store-busy</c> when another process held the store, else <c>store-unreadable</c>.</param>
+public sealed record UnreadableProject(string Project, string Unreadable);
