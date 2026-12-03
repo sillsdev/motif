@@ -9,16 +9,65 @@ Set-StrictMode -Version Latest
   or died never has one. A gate is skipped only when the hash of everything it reads equals the hash stored at
   its last pass, and the output files it was run against still have the size and time recorded then. Any doubt
   (git failing, a file that cannot be hashed, an output gone) runs the gate. Stamps live under bin/.cache and are
-  never committed. CI starts from a clean checkout and neither reads nor writes them unless MOTIF_GATE_STAMPS=1;
-  MOTIF_GATE_STAMPS=0 turns them off everywhere.
+  never committed. Unknown callers are strict: stamps are used only when MOTIF_GATE_STAMPS=1 or the worktree has
+  the opt-in marker bin/.cache/gate-stamps/ENABLED (build.ps1 -EnableGateStamps writes it). CI, and
+  MOTIF_GATE_STAMPS=0, always turn them off. A rig or lane gate runs in a fresh worktree without the marker.
 #>
 
 function Test-MotifGateStampsEnabled {
     [CmdletBinding()]
-    param()
+    param([string] $RepoRoot)
     if ($env:MOTIF_GATE_STAMPS -eq '0') { return $false }
     if ($env:MOTIF_GATE_STAMPS -eq '1') { return $true }
-    return $env:CI -notmatch '^(?i:true|1|yes)$'
+    if ($env:CI -match '^(?i:true|1|yes)$') { return $false }
+    return [bool] $RepoRoot -and [IO.File]::Exists((Join-Path $RepoRoot 'bin/.cache/gate-stamps/ENABLED'))
+}
+
+# Marks this worktree so later builds and tests use stamps without an environment variable.
+function Enable-MotifGateStamps {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string] $RepoRoot)
+    $directory = Join-Path $RepoRoot 'bin/.cache/gate-stamps'
+    New-Item -ItemType Directory -Force -Path $directory | Out-Null
+    [IO.File]::WriteAllText((Join-Path $directory 'ENABLED'), "gate stamps are on in this worktree`n")
+}
+
+$script:SdkVersions = @{}
+
+<#
+  .SYNOPSIS
+  A hash of the build inputs git does not list: the SDK that global.json resolves to here, the intermediate-output
+  root, ignored per-user MSBuild files, and Directory.Build files in the folders above the repository.
+#>
+function Get-MotifAmbientInputs {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string] $RepoRoot)
+
+    if (-not $script:SdkVersions.ContainsKey($RepoRoot)) {
+        Push-Location -LiteralPath $RepoRoot
+        try { $script:SdkVersions[$RepoRoot] = ([string] (& dotnet --version 2>$null)).Trim() } finally { Pop-Location }
+        $global:LASTEXITCODE = 0
+    }
+    $parts = [Collections.Generic.List[string]]::new()
+    $parts.Add("sdk=$($script:SdkVersions[$RepoRoot])")
+    $parts.Add("intermediate=$($env:MOTIF_PACKAGE_INTERMEDIATE_ROOT)")
+    $ignored = @(& git -C $RepoRoot ls-files -z -o -i --exclude-standard 2>$null) -join ''
+    $global:LASTEXITCODE = 0
+    $pattern = '(?i)(\.user$|(^|/)Directory\.(Build|Packages)\.[^/]*$)'
+    $named = @($ignored -split "`0" | Where-Object { $_ -and $_ -match $pattern -and $_ -notmatch '^(bin|obj)/|/(bin|obj)/' } | Sort-Object -Unique -CaseSensitive)
+    $folder = Split-Path -Parent $RepoRoot
+    while ($folder) {
+        foreach ($leaf in 'Directory.Build.props', 'Directory.Build.targets', 'Directory.Packages.props') {
+            $candidate = Join-Path $folder $leaf
+            if ([IO.File]::Exists($candidate)) { $named += $candidate }
+        }
+        $folder = Split-Path -Parent $folder
+    }
+    foreach ($name in $named) {
+        $full = if ([IO.Path]::IsPathRooted($name)) { $name } else { Join-Path $RepoRoot $name }
+        $parts.Add("$name=$((Get-FileHash -LiteralPath $full -Algorithm SHA256).Hash)")
+    }
+    return ($parts -join "`n")
 }
 
 function Get-MotifSha256 {
@@ -58,7 +107,8 @@ function Get-MotifTreeSnapshot {
             $files[$names[$index]] = $hashes[$index]
             [void] $builder.Append($names[$index]).Append("`0").Append($hashes[$index]).Append("`n")
         }
-        return [pscustomobject]@{ Files = $files; Hash = Get-MotifSha256 $builder.ToString() }
+        $ambient = Get-MotifAmbientInputs -RepoRoot $RepoRoot
+        return [pscustomobject]@{ Files = $files; Ambient = Get-MotifSha256 $ambient; Hash = Get-MotifSha256 ($builder.ToString() + "`nambient=$ambient") }
     }
     finally { Pop-Location }
 }
@@ -128,13 +178,14 @@ function Start-MotifGate {
         [Parameter(Mandatory)][string] $Name,
         [string] $Key,
         [switch] $Force,
-        [switch] $Peek
+        [switch] $Peek,
+        [string] $TreeHash
     )
 
-    $enabled = Test-MotifGateStampsEnabled
+    $enabled = Test-MotifGateStampsEnabled -RepoRoot $RepoRoot
     $directory = Join-Path $RepoRoot 'bin/.cache/gate-stamps'
     $path = Join-Path $directory ($Name -replace '[^A-Za-z0-9._-]', '_')
-    $gate = [pscustomobject]@{ Name = $Name; Key = $Key; Path = $path; Enabled = $enabled; Skip = $false }
+    $gate = [pscustomobject]@{ Name = $Name; Key = $Key; Path = $path; Enabled = $enabled; Skip = $false; RepoRoot = $RepoRoot; TreeHash = $TreeHash }
     if (-not $enabled) { return $gate }
 
     if (-not $Force -and $Key -and [IO.File]::Exists($path)) {
@@ -180,7 +231,7 @@ function Get-MotifCompileGate {
         Get-MotifGateKey -Part @('compile', $Snapshot.Hash, $Configuration, $Target, $env:LOCAL_NUGET_REPO,
             "newest=$(Get-MotifNewestSourceTicks -RepoRoot $RepoRoot)")
     }
-    Start-MotifGate -RepoRoot $RepoRoot -Name "compile-$($Target -replace '[/\\]', '_')-$Configuration" -Key $key -Force:$Force -Peek:$Peek
+    Start-MotifGate -RepoRoot $RepoRoot -Name "compile-$($Target -replace '[/\\]', '_')-$Configuration" -Key $key -Force:$Force -Peek:$Peek -TreeHash $Snapshot.Hash
 }
 
 # Records a pass. State is the Get-MotifFileState lines of the files the gate ran against, read after it ran.
@@ -189,6 +240,11 @@ function Complete-MotifGate {
     param([Parameter(Mandatory)] $Gate, [AllowEmptyCollection()][string[]] $State = @())
 
     if (-not $Gate.Enabled -or [string]::IsNullOrEmpty($Gate.Key)) { return }
+    # A tree edited during the run was not what the gate checked, so no stamp.
+    if ($Gate.TreeHash) {
+        $now = Get-MotifTreeSnapshot -RepoRoot $Gate.RepoRoot
+        if ($null -eq $now -or $now.Hash -cne $Gate.TreeHash) { return }
+    }
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Gate.Path) | Out-Null
     $temporary = "$($Gate.Path).tmp-$PID"
     [IO.File]::WriteAllText($temporary, ([ordered]@{ key = $Gate.Key; state = @($State) } | ConvertTo-Json -Compress))
@@ -208,7 +264,7 @@ function Get-MotifGrammarGuardGate {
     $mergeBase = ([string] (& git -C $RepoRoot merge-base HEAD origin/main 2>$null)).Trim()
     $global:LASTEXITCODE = 0
     $key = if ($Snapshot) { Get-MotifGateKey -Part @('grammar-guard', $Snapshot.Hash, "full=$FullScan", "base=$mergeBase", "ci=$($env:CI)") }
-    Start-MotifGate -RepoRoot $RepoRoot -Name "grammar-guard-$(if ($FullScan) { 'full' } else { 'changed' })" -Key $key -Force:$Force
+    Start-MotifGate -RepoRoot $RepoRoot -Name "grammar-guard-$(if ($FullScan) { 'full' } else { 'changed' })" -Key $key -Force:$Force -TreeHash $Snapshot.Hash
 }
 
 <#
@@ -244,6 +300,11 @@ function Assert-MotifBuildOutputsCurrent {
         $written = [IO.File]::GetLastWriteTimeUtc((Join-Path $RepoRoot $name))
         if ($null -eq $newest -or $written -gt $newest.Time) { $newest = [pscustomobject]@{ Path = $name; Time = $written } }
     }
+    $recordPath = Join-Path $RepoRoot 'bin/.cache/gate-stamps/source-set'
+    if ([IO.File]::Exists($recordPath) -and [IO.File]::ReadAllText($recordPath) -cne (Get-MotifSha256 (($snapshotNames | Sort-Object -CaseSensitive) -join "`n"))) {
+        throw ('-SkipBuild refused: a source file was added, deleted or renamed since the last build, so the binaries are stale. ' +
+            "Run pwsh ./build.ps1 -Configuration $Configuration -Project <name> and then test.ps1 -SkipBuild, or drop -SkipBuild.")
+    }
     if ($newest -and $newest.Time -gt $oldest.Time) {
         throw ("-SkipBuild refused: $($newest.Path) changed at $($newest.Time.ToString('u')), after $($oldest.Path) was built at " +
             "$($oldest.Time.ToString('u')), so the binaries are stale. Run pwsh ./build.ps1 -Configuration $Configuration -Project <name> " +
@@ -262,6 +323,17 @@ function Get-MotifNewestSourceTicks {
         if ($ticks -gt $newest) { $newest = $ticks }
     }
     return $newest
+}
+
+# Records the compile's source set so -SkipBuild sees a source deleted or renamed since.
+function Write-MotifSourceSet {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string] $RepoRoot)
+    $names = Get-MotifSourceFiles -RepoRoot $RepoRoot
+    if ($null -eq $names) { return }
+    $directory = Join-Path $RepoRoot 'bin/.cache/gate-stamps'
+    New-Item -ItemType Directory -Force -Path $directory | Out-Null
+    [IO.File]::WriteAllText((Join-Path $directory 'source-set'), (Get-MotifSha256 (($names | Sort-Object -CaseSensitive) -join "`n")))
 }
 
 # Repository-relative paths of the files that feed a compile, or $null when git cannot list them.
@@ -286,4 +358,4 @@ function Get-MotifSourceFiles {
 
 Export-ModuleMember -Function Test-MotifGateStampsEnabled, Get-MotifSha256, Get-MotifTreeSnapshot, Get-MotifSubsetHash,
     Get-MotifGateKey, Get-MotifFileState, Get-MotifOutputAssemblies, Get-MotifAssetsFiles, Start-MotifGate,
-    Complete-MotifGate, Assert-MotifBuildOutputsCurrent, Get-MotifSourceFiles, Get-MotifGrammarGuardGate, Get-MotifNewestSourceTicks, Get-MotifCompileGate
+    Complete-MotifGate, Assert-MotifBuildOutputsCurrent, Get-MotifSourceFiles, Get-MotifGrammarGuardGate, Get-MotifNewestSourceTicks, Get-MotifCompileGate, Enable-MotifGateStamps, Get-MotifAmbientInputs, Write-MotifSourceSet

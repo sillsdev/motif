@@ -16,7 +16,7 @@ $savedIdle = $env:MOTIF_IDLE_CLASS
 $root = Join-Path ([IO.Path]::GetTempPath()) ("motif-gate-stamp-test-" + [guid]::NewGuid().ToString('N'))
 try {
     New-Item -ItemType Directory -Path $root | Out-Null
-    $env:MOTIF_GATE_STAMPS = $null
+    $env:MOTIF_GATE_STAMPS = '1'
     $env:CI = $null
     & git -C $root init -q
     New-Item -ItemType Directory -Path (Join-Path $root 'src'), (Join-Path $root 'bin') | Out-Null
@@ -82,13 +82,54 @@ try {
 
     # Stamps are off in CI unless asked for, and off when MOTIF_GATE_STAMPS=0.
     $env:CI = 'true'
-    Assert-Equal $false (Test-MotifGateStampsEnabled) 'CI uses no stamps.'
+    $env:MOTIF_GATE_STAMPS = $null
+    Assert-Equal $false (Test-MotifGateStampsEnabled -RepoRoot $root) 'CI uses no stamps.'
     $env:MOTIF_GATE_STAMPS = '1'
-    Assert-Equal $true (Test-MotifGateStampsEnabled) 'MOTIF_GATE_STAMPS=1 turns them on in CI.'
+    Assert-Equal $true (Test-MotifGateStampsEnabled -RepoRoot $root) 'MOTIF_GATE_STAMPS=1 turns them on in CI.'
     $env:CI = $null
     $env:MOTIF_GATE_STAMPS = '0'
-    Assert-Equal $false (Test-MotifGateStampsEnabled) 'MOTIF_GATE_STAMPS=0 turns them off.'
+    Assert-Equal $false (Test-MotifGateStampsEnabled -RepoRoot $root) 'MOTIF_GATE_STAMPS=0 turns them off.'
+
+    # Unknown callers are strict: no variable and no marker means no stamps.
     $env:MOTIF_GATE_STAMPS = $null
+    $markerRoot = Join-Path $root 'marker'
+    New-Item -ItemType Directory -Path $markerRoot | Out-Null
+    Assert-Equal $false (Test-MotifGateStampsEnabled -RepoRoot $markerRoot) 'No variable and no marker: strict.'
+    Assert-Equal $false (Test-MotifGateStampsEnabled) 'No repository root: strict.'
+    Enable-MotifGateStamps -RepoRoot $markerRoot
+    Assert-Equal $true (Test-MotifGateStampsEnabled -RepoRoot $markerRoot) 'The marker opts the worktree in.'
+    $env:MOTIF_GATE_STAMPS = '0'
+    Assert-Equal $false (Test-MotifGateStampsEnabled -RepoRoot $markerRoot) 'MOTIF_GATE_STAMPS=0 beats the marker.'
+    $env:CI = 'true'; $env:MOTIF_GATE_STAMPS = $null
+    Assert-Equal $false (Test-MotifGateStampsEnabled -RepoRoot $markerRoot) 'CI beats the marker.'
+    $env:CI = $null; $env:MOTIF_GATE_STAMPS = '1'
+
+    # An edit during the run leaves no stamp, so edit-then-revert reruns the gate.
+    $racing = Get-MotifTreeSnapshot -RepoRoot $root
+    $racingKey = Get-MotifGateKey -Part @('racing', $racing.Hash)
+    $racingGate = Start-MotifGate -RepoRoot $root -Name 'racing' -Key $racingKey -TreeHash $racing.Hash
+    Set-Content -LiteralPath (Join-Path $root 'src/b.cs') -Value 'class B { int during; }'
+    Complete-MotifGate $racingGate
+    Set-Content -LiteralPath (Join-Path $root 'src/b.cs') -Value 'class B {}'
+    Assert-Equal $false (Start-MotifGate -RepoRoot $root -Name 'racing' -Key $racingKey).Skip 'An edit during the run, then a revert, reruns the gate.'
+    $steadyGate = Start-MotifGate -RepoRoot $root -Name 'racing' -Key $racingKey -TreeHash $racing.Hash
+    Complete-MotifGate $steadyGate
+    Assert-Equal $true (Start-MotifGate -RepoRoot $root -Name 'racing' -Key $racingKey).Skip 'An unchanged tree during the run is stamped.'
+
+    # The snapshot hash moves with the SDK, the intermediate root and ignored .user files.
+    $baseHash = (Get-MotifTreeSnapshot -RepoRoot $root).Hash
+    $env:MOTIF_PACKAGE_INTERMEDIATE_ROOT = '/elsewhere'
+    if ((Get-MotifTreeSnapshot -RepoRoot $root).Hash -eq $baseHash) { throw 'MOTIF_PACKAGE_INTERMEDIATE_ROOT must change the key.' }
+    $env:MOTIF_PACKAGE_INTERMEDIATE_ROOT = $null
+    Assert-Equal $baseHash (Get-MotifTreeSnapshot -RepoRoot $root).Hash 'Clearing it restores the key.'
+    if ((Get-MotifAmbientInputs -RepoRoot $root) -notmatch 'sdk=\S') { throw 'The dotnet SDK version must be in the ambient inputs.' }
+    Set-Content -LiteralPath (Join-Path $root '.gitignore') -Value "bin/`n*.user`n"
+    & git -C $root add .gitignore
+    $ignoredBase = (Get-MotifTreeSnapshot -RepoRoot $root).Hash
+    Set-Content -LiteralPath (Join-Path $root 'src/x.csproj.user') -Value '<Project/>'
+    if ((Get-MotifTreeSnapshot -RepoRoot $root).Hash -eq $ignoredBase) { throw 'An ignored .csproj.user that MSBuild imports must change the key.' }
+    Remove-Item (Join-Path $root 'src/x.csproj.user')
+    Assert-Equal $ignoredBase (Get-MotifTreeSnapshot -RepoRoot $root).Hash 'Removing it restores the key.'
 
     # -SkipBuild staleness: outputs older than a source are refused.
     $dll = Join-Path $root 'bin/Debug/tests/T.dll'
@@ -103,6 +144,21 @@ try {
     $missing = ''
     try { Assert-MotifBuildOutputsCurrent -RepoRoot $root -Configuration Debug -AssemblyPath @((Join-Path $root 'bin/Debug/tests/Nope.dll')) } catch { $missing = $_.Exception.Message }
     if ($missing -notlike '*does not exist*') { throw "A missing assembly must be refused. Got: $missing" }
+
+    # A deleted or renamed source keeps no mtime to compare, so the recorded source set catches it.
+    (Get-Item (Join-Path $root 'src/a.cs')).LastWriteTimeUtc = [datetime]::UtcNow.AddMinutes(-30)
+    Write-MotifSourceSet -RepoRoot $root
+    Assert-Equal 'ok' (& { Assert-MotifBuildOutputsCurrent -RepoRoot $root -Configuration Debug -AssemblyPath @($dll); 'ok' }) 'An unchanged source set passes.'
+    Move-Item (Join-Path $root 'src/b.cs') (Join-Path $root 'src/b2.cs')
+    (Get-Item (Join-Path $root 'src/b2.cs')).LastWriteTimeUtc = [datetime]::UtcNow.AddMinutes(-30)
+    $renamed = ''
+    try { Assert-MotifBuildOutputsCurrent -RepoRoot $root -Configuration Debug -AssemblyPath @($dll) } catch { $renamed = $_.Exception.Message }
+    if ($renamed -notlike '*added, deleted or renamed*') { throw "A renamed source must be refused. Got: $renamed" }
+    Move-Item (Join-Path $root 'src/b2.cs') (Join-Path $root 'src/b.cs')
+    Remove-Item (Join-Path $root 'src/a.cs')
+    $deletedMessage = ''
+    try { Assert-MotifBuildOutputsCurrent -RepoRoot $root -Configuration Debug -AssemblyPath @($dll) } catch { $deletedMessage = $_.Exception.Message }
+    if ($deletedMessage -notlike '*added, deleted or renamed*') { throw "A deleted source must be refused. Got: $deletedMessage" }
 
     # Idle class: the environment decides, else /proc/<pid>/stat field 41 == 5.
     $env:MOTIF_IDLE_CLASS = '1'

@@ -44,7 +44,11 @@ Keep the worktree lock and process policy but skip stale-process cleanup.
 .PARAMETER Force
   Run every gate, ignoring the stamps under bin/.cache/gate-stamps. Without it, a gate is skipped only when the hash of
   all its inputs equals the hash at its last pass; a gate whose last run failed has no stamp and always runs. CI never
-  uses stamps (MOTIF_GATE_STAMPS=1 turns them on, 0 off).
+  uses stamps; an unknown caller (a rig or lane gate) is strict too. Stamps are on only with MOTIF_GATE_STAMPS=1 or
+  after -EnableGateStamps has marked this worktree (MOTIF_GATE_STAMPS=0 turns them off).
+
+.PARAMETER EnableGateStamps
+  Mark this worktree so its later build.ps1 and test.ps1 runs skip gates whose inputs are unchanged.
 
   .NOTES
   MSBuild node count: restore and build pass -m:N. N is MOTIF_BUILD_NODES when that is a positive whole
@@ -64,7 +68,8 @@ param(
     [switch] $SkipHygiene,
     [switch] $FullGrammarScan,
     [switch] $NoProcessSweep,
-    [switch] $Force
+    [switch] $Force,
+    [switch] $EnableGateStamps
 )
 
 Set-StrictMode -Version Latest
@@ -134,6 +139,8 @@ function Write-StepTimes {
 Import-Module (Join-Path $repoRoot 'tools/MotifGateStamp.psm1') -Force
 # One hash of the whole working tree (edits and new files included) keys every gate that reads the tree.
 $treeSnapshot = Get-MotifTreeSnapshot -RepoRoot $repoRoot
+$treeHash = if ($treeSnapshot) { $treeSnapshot.Hash }
+if ($EnableGateStamps) { Enable-MotifGateStamps -RepoRoot $repoRoot }
 function Get-GateKey {
     param([string] $Name, [string[]] $Extra = @())
     if ($null -eq $treeSnapshot) { return $null }
@@ -169,7 +176,7 @@ if ($SkipHygiene) {
     Write-Step 'comment and design-token hygiene -- SKIPPED (-SkipHygiene)'
 }
 else {
-    $commentGate = Start-MotifGate -RepoRoot $repoRoot -Name 'comment-hygiene' -Key (Get-GateKey 'comment-hygiene') -Force:$Force
+    $commentGate = Start-MotifGate -RepoRoot $repoRoot -Name 'comment-hygiene' -Key (Get-GateKey 'comment-hygiene') -Force:$Force -TreeHash $treeHash
     if ($commentGate.Skip) { Write-GateSkipped 'comment hygiene' }
     else {
         Write-Step 'comment hygiene'
@@ -184,7 +191,7 @@ else {
         Complete-MotifGate $commentGate
     }
 
-    $docsGate = Start-MotifGate -RepoRoot $repoRoot -Name 'docs-hygiene' -Key (Get-GateKey 'docs-hygiene') -Force:$Force
+    $docsGate = Start-MotifGate -RepoRoot $repoRoot -Name 'docs-hygiene' -Key (Get-GateKey 'docs-hygiene') -Force:$Force -TreeHash $treeHash
     if ($docsGate.Skip) { Write-GateSkipped 'documentation hygiene' }
     else {
         Write-Step 'documentation hygiene'
@@ -193,7 +200,7 @@ else {
         Complete-MotifGate $docsGate
     }
 
-    $tokenGate = Start-MotifGate -RepoRoot $repoRoot -Name 'token-hygiene' -Key (Get-GateKey 'token-hygiene') -Force:$Force
+    $tokenGate = Start-MotifGate -RepoRoot $repoRoot -Name 'token-hygiene' -Key (Get-GateKey 'token-hygiene') -Force:$Force -TreeHash $treeHash
     if ($tokenGate.Skip) { Write-GateSkipped 'design-token hygiene' }
     else {
         Write-Step 'design-token hygiene'
@@ -208,7 +215,7 @@ else {
         Complete-MotifGate $tokenGate
     }
 
-    $localizationGate = Start-MotifGate -RepoRoot $repoRoot -Name 'localization-hygiene' -Key (Get-GateKey 'localization-hygiene') -Force:$Force
+    $localizationGate = Start-MotifGate -RepoRoot $repoRoot -Name 'localization-hygiene' -Key (Get-GateKey 'localization-hygiene') -Force:$Force -TreeHash $treeHash
     if ($localizationGate.Skip) { Write-GateSkipped 'localization hygiene (report only)' }
     else {
         Write-Step 'localization hygiene (report only)'
@@ -236,9 +243,9 @@ function Invoke-StampedRestore {
     param([string] $Target, [string] $Label, [string] $FailureText)
     $relativeTarget = [IO.Path]::GetRelativePath($repoRoot, $Target) -replace '\\', '/'
     $restoreKey = if ($treeSnapshot) {
-        Get-MotifGateKey -Part @('restore', $restoreInputsHash, $relativeTarget, $env:LOCAL_NUGET_REPO, $env:NUGET_PACKAGES, $userNuGetHash)
+        Get-MotifGateKey -Part @('restore', $restoreInputsHash, $relativeTarget, $env:LOCAL_NUGET_REPO, $env:NUGET_PACKAGES, $userNuGetHash, $treeSnapshot.Ambient)
     }
-    $restoreGate = Start-MotifGate -RepoRoot $repoRoot -Name "restore-$($relativeTarget -replace '[/\\]', '_')" -Key $restoreKey -Force:$Force
+    $restoreGate = Start-MotifGate -RepoRoot $repoRoot -Name "restore-$($relativeTarget -replace '[/\\]', '_')" -Key $restoreKey -Force:$Force -TreeHash $treeHash
     if ($restoreGate.Skip) { Write-GateSkipped "dotnet restore $Label"; return }
     Write-Step "dotnet restore $Label ($nodeText)"
     $restore = Invoke-MotifRestore -Target $Target -MaxNodes $buildNodes
@@ -264,6 +271,7 @@ function Invoke-StampedBuild {
         Write-Host $FailureText -ForegroundColor Red
         exit 1
     }
+    Write-MotifSourceSet -RepoRoot $repoRoot
     Complete-MotifGate $buildGate -State @(Get-MotifFileState -RepoRoot $repoRoot -RelativePath @(Get-MotifOutputAssemblies -RepoRoot $repoRoot -Configuration $Configuration))
 }
 
@@ -316,7 +324,7 @@ $parserHashes = foreach ($parserFile in @($parserTarget, $env:MOTIF_PANGLOSS_EXE
 }
 $interfaceStrict = $Configuration -eq 'Release' -or $env:CI -match '^(?i:true|1|yes)$'
 $interfaceGate = Start-MotifGate -RepoRoot $repoRoot -Name "interface-gate-$Configuration" `
-    -Key (Get-GateKey 'interface-gate' @("strict=$interfaceStrict", "parsers=$($parserHashes -join ',')", "exe=$($env:MOTIF_PANGLOSS_EXE)")) -Force:$Force
+    -Key (Get-GateKey 'interface-gate' @("strict=$interfaceStrict", "parsers=$($parserHashes -join ',')", "exe=$($env:MOTIF_PANGLOSS_EXE)")) -Force:$Force -TreeHash $treeHash
 if ($interfaceGate.Skip) { Write-GateSkipped 'PanGloss interface gate' }
 else {
 Write-Step 'PanGloss interface gate'
@@ -339,7 +347,7 @@ if ($LASTEXITCODE -ne 0) {
 Complete-MotifGate $interfaceGate -State @(Get-MotifFileState -RepoRoot $repoRoot -RelativePath @(Get-MotifOutputAssemblies -RepoRoot $repoRoot -Configuration $Configuration))
 }
 
-$helpGate = Start-MotifGate -RepoRoot $repoRoot -Name "help-golden-$Configuration" -Key (Get-GateKey 'help-golden') -Force:$Force
+$helpGate = Start-MotifGate -RepoRoot $repoRoot -Name "help-golden-$Configuration" -Key (Get-GateKey 'help-golden') -Force:$Force -TreeHash $treeHash
 if ($helpGate.Skip) { Write-GateSkipped 'Help golden' }
 else {
     Write-Step 'Help golden'
