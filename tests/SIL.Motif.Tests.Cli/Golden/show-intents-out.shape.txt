@@ -1,0 +1,11 @@
+/proposalId String
+/status String
+/label String
+/currentIntentDigest String
+/operations Array
+/commentsChanged False
+/replay String
+/out/path String
+/out/format String
+/out/rows Number
+/out/sha256 String

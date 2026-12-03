@@ -401,6 +401,10 @@ public static partial class ProposalCommands
         { return input.GetRawText(); }
     }
 
+    // A replay needs the intent as authored: its @labels seed the ids a step mints.
+    private static JsonElement? AuthoredWhenChanged(ComposeStep step, JsonElement input) =>
+        step.Authored is { } authored && CanonicalOrRaw(authored) != CanonicalOrRaw(input) ? authored : null;
+
     private static CommandOutcome<ComposedOperationsResponse> ComposeIntoDraft(
         MotifDatabase database,
         ProjectLocator project,
@@ -754,7 +758,10 @@ public static partial class ProposalCommands
             });
             advisories?.AddRange(scratchAdvisories);
             draft.Operations = draft.Operations.Where(operation => !replacedSet.Contains(operation.OperationId)).ToList();
-            foreach (var (step, result) in steps.Zip(composed))
+            var composeCall = draft.ComposerProvenance
+                .Select(recorded => recorded.TryGetProperty("composeCall", out var earlier) && earlier.ValueKind == JsonValueKind.Number ? earlier.GetInt32() + 1 : 0)
+                .DefaultIfEmpty(0).Max();
+            foreach (var (step, result, stepPosition) in steps.Zip(composed, (step, result) => (step, result)).Select((pair, at) => (pair.step, pair.result, at)))
             {
                 // A step that is a row of the pending list tags its operations with the change and its fit check.
                 var changeId = step.PendingRow is null || result.Added.Length == 0 ? null : CanonicalId.Mint().Value;
@@ -801,6 +808,10 @@ public static partial class ProposalCommands
                             displayReading = step.PendingRow?.Summary,
                             expandedFrom = step.ExpandedFrom,
                             target = step.Target,
+                            label = step.Label,
+                            authored = AuthoredWhenChanged(step, result.Input),
+                            composeCall,
+                            position = stepPosition,
                         }, ComposerProvenanceOptions));
                 }
             }

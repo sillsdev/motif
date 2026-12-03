@@ -35,11 +35,14 @@ public static class ProposalCommandRenderer
     private static CommandResult RenderSuccess<T>(T value, bool asJson, bool includeEffects) where T : class
     {
         if (!asJson && value is ComposedBatchResponse batch) value = (T)(object)batch.Bounded();
+        // An --out receipt is JSON in both modes, and the intents with no file print as the file they would fill.
+        if (value is ProposalDetailProjection { Out: not null }) asJson = true;
         if (asJson)
             return new CommandResult(0, ProjectionJson.Serialize(value) + Environment.NewLine);
 
         var text = value switch
         {
+            ProposalDetailProjection { Intents: { } intents } => intents.GetRawText() + Environment.NewLine,
             ProjectSummaryProjection p => ProjectionText.Render(p),
             AnalysisAggregateProjection p => ProjectionText.Render(p),
             ProposalListProjection p => ProjectionText.Render(p),

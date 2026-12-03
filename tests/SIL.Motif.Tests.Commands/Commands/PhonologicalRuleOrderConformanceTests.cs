@@ -864,7 +864,7 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
     private string Normalized(string path, string draftName)
     {
         var draft = ReadDraft(path, draftName);
-        var json = JsonSerializer.Serialize(new { draft.Operations, draft.ComposerProvenance });
+        var json = JsonSerializer.Serialize(new { draft.Operations, ComposerProvenance = ReplayProvenance.Without(draft.ComposerProvenance) });
         var ids = draft.Operations.SelectMany(operation => new[] { operation.OperationId, operation.EntityId })
             .OfType<string>().Distinct().Select((id, index) => (id, token: $"#{index}"));
         foreach (var (id, token) in ids) json = json.Replace(id, token, StringComparison.Ordinal);

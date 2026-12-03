@@ -344,8 +344,8 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
             Assert.Equal(feature.Guid, spec.FeatureRA.Guid);
             Assert.Equal(expectedValue, spec.ValueRA.Name.get_String(staged.DefaultAnalWs).Text);
         }
-        Assert.DoesNotContain("@identity", JsonSerializer.Serialize(draft.ComposerProvenance));
-        Assert.DoesNotContain("lookup:", JsonSerializer.Serialize(draft.ComposerProvenance));
+        Assert.DoesNotContain("@identity", JsonSerializer.Serialize(ReplayProvenance.Without(draft.ComposerProvenance)));
+        Assert.DoesNotContain("lookup:", JsonSerializer.Serialize(ReplayProvenance.Without(draft.ComposerProvenance)));
     }
 
     [Theory]
@@ -395,7 +395,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
         var phoneme = batch.Value!.Intents[0].CreatedObjects.Single(created => created.Kind.EndsWith("/createPhonemes")).Id;
         var draft = ReadDraft(path, "labelled");
         Assert.Equal(2, draft.Operations.Count(operation => operation.Kind.EndsWith("/createNaturalClasses")));
-        var provenance = JsonSerializer.Serialize(draft.ComposerProvenance);
+        var provenance = JsonSerializer.Serialize(ReplayProvenance.Without(draft.ComposerProvenance));
         Assert.DoesNotContain("@ph", provenance);
         Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(provenance, phoneme).Count);
     }
@@ -475,7 +475,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
             Members("@ph", "ph") + "]}").Replace('\'', '"')));
 
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
-        var provenance = JsonSerializer.Serialize(ReadDraft(path, "plain").ComposerProvenance);
+        var provenance = JsonSerializer.Serialize(ReplayProvenance.Without(ReadDraft(path, "plain").ComposerProvenance));
         Assert.Contains("\"name\":\"ph\"", provenance);
         Assert.DoesNotContain("@ph", provenance);
     }
@@ -864,7 +864,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
     private static string Normalized(string path, string draft)
     {
         var document = ReadDraft(path, draft);
-        var text = JsonSerializer.Serialize(new { document.Operations, document.ComposerProvenance });
+        var text = JsonSerializer.Serialize(new { document.Operations, ComposerProvenance = ReplayProvenance.Without(document.ComposerProvenance) });
         var tokens = document.Operations
             .SelectMany(operation => new[] { operation.OperationId, operation.EntityId })
             .OfType<string>().Distinct().Select((id, index) => (id, token: $"#{index}"));

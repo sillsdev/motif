@@ -201,6 +201,22 @@ public sealed class ComposeCommandTests(PristineProjectFixture pristine)
             entry.GetProperty("operationIds").EnumerateArray().Any(listed => listed.GetString() == id)));
     }
 
+    [Fact]
+    public void ComposeCallAndPositionAreTheSameForTwoIdenticalComposeRuns()
+    {
+        var (first, _) = StartDraft("stable");
+        var (second, _) = StartDraft("stable");
+        var again = ProposalCommands.ComposeAuthorPhoneme(new(first, Version, "stable",
+            JsonSerializer.Serialize(new { name = "b", representations = new[] { "b" } })));
+        Assert.True(again.Succeeded, again.Refusal?.Message);
+
+        Assert.Equal([0], Replay(second));
+        Assert.Equal([0, 10], Replay(first));
+    }
+
+    private static int[] Replay(string path) => ReadDraft(path, "stable").ComposerProvenance
+        .Select(entry => entry.GetProperty("composeCall").GetInt32() * 10 + entry.GetProperty("position").GetInt32()).ToArray();
+
     private static object SlotEdit(string target) => new { target, expectedOptional = false, optional = true };
 
     private sealed record SlotFixture(string Path, string Slot, Guid SlotGuid);
@@ -322,7 +338,7 @@ public sealed class ComposeCommandTests(PristineProjectFixture pristine)
     private static string Normalized(string path, string draft)
     {
         var document = ReadDraft(path, draft);
-        var text = JsonSerializer.Serialize(new { document.Operations, document.ComposerProvenance });
+        var text = JsonSerializer.Serialize(new { document.Operations, ComposerProvenance = ReplayProvenance.Without(document.ComposerProvenance) });
         var tokens = document.Operations
             .SelectMany(operation => new[] { operation.OperationId, operation.EntityId, operation.Target })
             .OfType<string>().Distinct().Select((id, index) => (id, token: $"#{index}"));

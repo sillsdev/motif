@@ -8,6 +8,22 @@ In the JSON Comment objects returned by `show` and the MCP `motif_proposals` too
 
 An Applied Proposal also carries `appliedRecord`, read from what Apply saved and not recomputed, so it stays true after the project moves on: `appliedUtc`, `mode`, `message`, `user`, `intentDigest`, `effects` (each `{ target, field, before, after }` as the Apply read it back, in the order it made them) and `evidence` (the counts of each Difference saved for the Proposal before the Apply, newest first, at most 50: `words`, `occurrences`, `improvedWords`, `couldBeBadWords`). The words behind those counts were dropped when the Proposal was decided. A Proposal marked Applied without a saved Receipt has no `appliedRecord`.
 
+## Replaying a Proposal: `--select intents`
+
+`--select intents` (MCP `select: "intents"`) replaces the report with the Proposal's header and its intents, in the file format [`compose-batch`](cmd:compose-batch) reads: `{"intents": [{"verb", "as"?, "intent", "citation"?}, ...]}`, one entry per composing intent, in the order they ran. Each `intent` is the one its author wrote, with its `@label` references and `lookup:` forms unresolved, because those seed the ids a step creates. To replay a historic Proposal on a backup of the project, write the file from a store that holds the Proposal and compose it on the backup:
+
+```
+motif show --project <backup.fwdata> <proposalId> --select intents --out intents.json
+motif new --project <backup.fwdata> --draft replay
+motif compose-batch --project <backup.fwdata> --draft replay --intents intents.json
+```
+
+The Draft then goes through Dry Run and Trial as any other. Composed from the project state the Proposal started from, the batch makes the same operations and Applies to the same effect digest. The ids a step creates come from its verb, intent and position in the batch, so the match holds for a Proposal composed in one batch. When the export cannot promise that (several compose calls, a later intent that replaced an earlier one, or a Proposal composed before positions were recorded) it still exports and says `replay: ids-may-differ` with a `replayReason`; an exact one says `replay: exact`.
+
+`--out <file>` writes the file and answers the Proposal's header (no operations, Rationale or Comments) plus `out: {path, format, rows, sha256}`: `format` is `json`, `rows` counts the intents, and `sha256` is `sha256:` and the hex of the file's UTF-8 bytes. An existing file is kept unless `--force` (MCP `force`) replaces it. Over MCP, `out` must lie under the project's folder or the working directory. With no `--out` the intents come back in the reply, which `motif show ... --select intents > intents.json` writes as the same file; a document over 8192 bytes is refused with `proposal.intents-over-budget`, which names `--out`.
+
+`--select` takes only `intents`, and cannot be combined with `--current`, `--records`, `--limit` or `--cursor`, and `--out` needs a path. A Proposal with changes no composing intent made (a record import, a pending-change edit, a Draft with no intents) is refused with `proposal.intents-unreplayable`, naming how many operations have no intent.
+
 ## Output size
 
 In JSON (`--json`, and every MCP `motif_proposals` read) `show` returns every operation, so a reader never gets a silent cut; `operationTotal` is the number of operations the Proposal holds, to check the list against. In text, `show` prints the first 10 operations and ends with the `--cursor` that reads the next page, or `--json` for every operation. `--limit <1-200>` sets the page size and `--cursor <nextCursor>` picks the page (MCP `cursor` and `limit`); in JSON a page like that carries `operationsTruncated: true` when it cuts, with `operationTotal`, `operationOffset` and, when more remain, `nextCursor`. A cursor past the last operation gives an empty page that still names the total. A cursor this command did not return, or a limit outside that range, is refused with `paging.invalid`.

@@ -2966,7 +2966,7 @@
   },
   "show": {
     "title": "Show a Proposal",
-    "description": "Reads one saved Proposal or Draft by id, with its status, label, Rationale, Comments and operations; --current adds the value each change's field holds now, and an Applied Proposal carries its appliedRecord: the effects and evidence counts Apply saved. It returns the first 10 operations and names the next offset, and --limit, --offset, --page and --all read the rest. In JSON Comments, missing findings means unchecked, [] means checked and clean, and a non-empty array lists findings.",
+    "description": "Reads one saved Proposal or Draft by id, with its status, label, Rationale, Comments and operations; --current adds the value each change's field holds now, and an Applied Proposal carries its appliedRecord: the effects and evidence counts Apply saved. It returns the first 10 operations and names the next offset, and --limit, --offset, --page and --all read the rest. In JSON Comments, missing findings means unchecked, [] means checked and clean, and a non-empty array lists findings, and --select intents writes its intents as the file compose-batch reads.",
     "source": "Authored from the typed command contract."
   },
   "show-corpus": {
