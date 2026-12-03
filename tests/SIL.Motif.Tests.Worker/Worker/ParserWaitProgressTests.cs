@@ -410,6 +410,8 @@ public sealed class ParserWaitProgressTests : IDisposable
             firstSlot.Release();
             secondSlot.Release();
             Assert.Equal(23, await pending.WaitAsync(TimeSpan.FromSeconds(10)));
+            // The queue removes its record after the caller has the result, and Exists opens nothing.
+            await Wait.UntilAsync(() => !File.Exists(holderPath), "The queue never removed its holder record");
 
             Assert.Equal(1, Volatile.Read(ref workCount));
             Assert.Equal(JsonSerializer.Serialize(new TrialWordProgress(0, 2, "dog"), MotifJson.CreateOptions()),
@@ -424,7 +426,8 @@ public sealed class ParserWaitProgressTests : IDisposable
                 try { await pending.WaitAsync(TimeSpan.FromSeconds(10)); }
                 catch (OperationCanceledException) { }
             }
-            File.Delete(holderPath);
+            // After a failed assertion the queue may still be removing the record; this never masks the failure.
+            PanGlossSlotHolder.Delete(holderPath, Environment.ProcessId);
         }
     }
 
