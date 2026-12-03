@@ -32,7 +32,7 @@ refusal reason. A bot's mistake is `user_error`; a policy gate is `refused`; a M
 ## Queries
 
 Run the DuckDB queries in docs/call-log.md: usage per lane and tool, error classes by tool, and the
-misuse rate per lane. `motif activity --log <file or calls folder>` reads the same files.
+misuse rate per lane. `motif activity --log <file or calls folder>` reads the same files and gives the per-lane, repeat, never-called and time-span views.
 
 ## The evidence rule
 

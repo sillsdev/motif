@@ -19,11 +19,11 @@ Set the `MOTIF_CALL_LOG` environment variable:
 | `off` | Write nothing. |
 | `full` | Also record argument values. Do not use it with real grammar work. |
 
-`MOTIF_LANE` and `MOTIF_AGENT` name who made the calls. `MOTIF_SESSION` names a session; when it is unset, command line calls started by one parent process share a derived session. `activity` also splits the calls by lane, profile and session, and says how many have no lane.
+`MOTIF_LANE` and `MOTIF_AGENT` name who made the calls. `MOTIF_SESSION` names a session; when it is unset, command line calls started by one parent process share a derived session. `activity` also splits the calls by lane, surface, profile and session, and says how many have no lane.
 
 ## Read it
 
-[`activity`](cmd:activity) summarizes the log: the calls by tool, how many failed, the refusals by code, and how often an agent followed the advice it was given. Give it one day file or the `calls` folder with `--log`.
+[`activity`](cmd:activity) summarizes the log: the calls by tool, how many failed, the refusals by code, how often an agent followed the advice it was given, the time span, repeated calls per lane and hour, and the verbs and default tools nobody called. Give it one day file or the `calls` folder with `--log`.
 
 ```powershell
 motif activity --log "$env:LOCALAPPDATA\SIL\Motif\calls" --json
