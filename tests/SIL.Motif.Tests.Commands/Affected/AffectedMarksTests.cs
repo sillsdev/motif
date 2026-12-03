@@ -238,7 +238,7 @@ public sealed class AffectedMarksTests(PristineProjectFixture pristine)
     }
 
     [Fact]
-    public void APhonologicalRuleMarksTheRuleAndTheDefaultCompoundingRulesCarryNoId()
+    public void APhonologicalRuleMarksTheRuleAndTheDefaultCompoundingSettingIsUnmarkable()
     {
         using var cache = pristine.NewScratch();
         IPhRegularRule rule = null!;
@@ -252,9 +252,9 @@ public sealed class AffectedMarksTests(PristineProjectFixture pristine)
             Op("grammar/moMorphData/setNoDefaultCompounding", cache.LangProject.MorphologicalDataOA.Guid, after: new { value = true })], cache, cache);
 
         Assert.Equal(Sorted(("phon-rule", rule.Guid.ToString("D"), false)), Flat(marks.Operations[0].Query!.Before));
-        Assert.Equal(Sorted(("compound-default", (string?)null, false)), Flat(marks.Operations[1].Query!.Before));
+        Assert.Equal(OperationDisposition.Unmarkable, marks.Operations[1].Disposition);
+        Assert.Null(marks.Operations[1].Query);
         Assert.DoesNotContain("\"id\":null", marks.QueriesJson(after: false));
-        Assert.Contains("{\"kind\":\"compound-default\",\"mayBeAbsent\":false}", marks.QueriesJson(after: true));
     }
 
     [Fact]
