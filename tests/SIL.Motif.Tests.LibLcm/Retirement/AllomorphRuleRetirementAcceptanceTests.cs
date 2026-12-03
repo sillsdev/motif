@@ -53,11 +53,14 @@ namespace SIL.Motif.Tests.Retirement;
 [Collection(LcmCacheParallelCollections.Group2)]
 [Trait("MotifTestLevel", "System")]
 public sealed partial class AllomorphRuleRetirementAcceptanceTests(
-    PristineProjectFixture pristine, ITestOutputHelper output)
+    PristineProjectFixture pristine, ITestOutputHelper output) : IDisposable
 {
     private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "allomorph-rule-retirement-acceptance-" +
-        Guid.NewGuid().ToString("N"));
+    private readonly TestTempDirectory _temp = TestTempDirectory.Create("allomorph-rule-retirement-acceptance-");
+
+    private string _root => _temp.FullName;
+
+    public void Dispose() => _temp.Dispose();
 
     [RealParserFact]
     public void PrefixRetirementUsesWordEdgeAndKeepsLiteralHashAsAStoredMarker()

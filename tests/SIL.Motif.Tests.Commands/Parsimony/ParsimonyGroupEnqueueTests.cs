@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
@@ -18,8 +19,15 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
-public sealed class ParsimonyGroupEnqueueTests
+public sealed class ParsimonyGroupEnqueueTests : IDisposable
 {
+    private readonly ConcurrentBag<TestTempDirectory> _folders = [];
+
+    public void Dispose()
+    {
+        foreach (var folder in _folders) folder.Dispose();
+    }
+
     private static readonly int GrammarMeasureCount = ParsimonyAdmission.MeasureIdsFor(ParsimonyGroupRequest.Grammar).Count;
 
     private static readonly Guid TextId = Guid.NewGuid();
@@ -142,11 +150,11 @@ public sealed class ParsimonyGroupEnqueueTests
         Assert.True(queued.Succeeded, queued.Refusal?.Message);
     }
 
-    private static string NewMarkerProject()
+    private string NewMarkerProject()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "ParsimonyMeasureBaseline", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
-        var path = Path.Combine(directory, "project.fwdata");
+        var owned = TestTempDirectory.Create("parsimony-measure-baseline-");
+        _folders.Add(owned);
+        var path = Path.Combine(owned.FullName, "project.fwdata");
         File.WriteAllText(path, "project marker");
         return path;
     }

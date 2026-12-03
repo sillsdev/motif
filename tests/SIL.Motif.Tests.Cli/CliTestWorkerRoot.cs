@@ -7,7 +7,7 @@ namespace SIL.Motif.Tests.Cli;
 internal static class CliTestWorkerRoot
 {
     private static readonly string Root = Path.Combine(
-        Path.GetTempPath(), "SIL.Motif.Tests.Cli.Worker", Environment.ProcessId + "-" + Guid.NewGuid().ToString("N"));
+        SIL.Motif.Tests.TestFixtures.TestTempDirectory.RunRoot, "SIL.Motif.Tests.Cli.Worker", Environment.ProcessId + "-" + Guid.NewGuid().ToString("N"));
 
     [ModuleInitializer]
     internal static void Install()

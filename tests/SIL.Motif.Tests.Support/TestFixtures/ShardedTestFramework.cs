@@ -143,11 +143,23 @@ public sealed class ShardedTestFramework(IMessageSink messageSink) : XunitTestFr
             if (shard is not { } s)
             {
                 base.RunTestCases(cases, executionMessageSink, executionOptions);
+                FailOnLeftoverTemporaryDirectories();
                 return;
             }
             var assignment = Assign(cases.Select(ClassOf), s.Count, CurrentWeights());
             base.RunTestCases(cases.Where(testCase => assignment[ClassOf(testCase)] == s.Index),
                 executionMessageSink, executionOptions);
+            FailOnLeftoverTemporaryDirectories();
+        }
+
+        // The run's own exception is the only way to fail the process from here, after every result is reported.
+        private static void FailOnLeftoverTemporaryDirectories()
+        {
+            var leaks = TestTempDirectory.FindLeaks();
+            if (leaks.Count == 0) return;
+            throw new InvalidOperationException(
+                "The test run left temporary directories behind; dispose each TestTempDirectory:\n  " +
+                string.Join("\n  ", leaks));
         }
 
         private static string ClassOf(IXunitTestCase testCase) => testCase.TestMethod.TestClass.Class.Name;

@@ -7,7 +7,7 @@ namespace SIL.Motif.Tests.App;
 internal static class ProcessScriptureLocalPathInitializer
 {
     internal static readonly string Path = System.IO.Path.Combine(
-        System.IO.Path.GetTempPath(), "SIL.Motif.Tests.ScriptureLocal.App",
+        SIL.Motif.Tests.TestFixtures.TestTempDirectory.RunRoot, "SIL.Motif.Tests.ScriptureLocal.App",
         "process-" + Environment.ProcessId + "-" + Guid.NewGuid().ToString("N"), "scripture-local.json");
 
 #pragma warning disable CA2255 // The path must be set before tests construct a store.
