@@ -2767,7 +2767,7 @@
   },
   "query subject": {
     "title": "Read the grammar by subject",
-    "description": "Reads one subject of the project's grammar state, one row per LibLCM object: {subjects}. Filter with --where, count with --group and --having, choose columns with --select and presets, page with --cursor, write every row with --out, or answer many questions from one open with --batch. The readings subject reads a Trial's Reading changes (--in trial:<jobId> --at trial:<jobId> --vs baseline); with --out <dir> --format manifests it writes the four manifest files and refuses where, select, group, having, sort and cursor.",
+    "description": "Reads one subject of the project's grammar state, one row per LibLCM object: {subjects}. Filter with --where, count with --group and --having, choose columns with --select and presets, page with --cursor, write every row with --out, or answer many questions from one open with --batch. The words subject reads the word types of a corpus, a word list or the project's Texts (--in corpus:<paths>, file:<words> or texts) with their parse; the readings subject reads a Trial's Reading changes (--in trial:<jobId> --at trial:<jobId> --vs baseline), and with --out <dir> --format manifests it writes the four manifest files and refuses where, select, group, having, sort and cursor.",
     "source": "Authored from the subject read contract."
   },
   "query timing": {

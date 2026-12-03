@@ -28,8 +28,12 @@ public static class SubjectQueryCommand
                     ["allowed"] = RefusalText.JsonArray(["tsv", "jsonl"]),
                     ["next"] = "motif query readings --project <fwdata> --in trial:<jobId> --out <dir> --format manifests",
                 }));
-        if (!isReadings && (request.In is not null || request.Vs is not null))
-            return Refuse(request.Subject, $"--in and --vs are read by readings only, not by {request.Subject}.", request.In is not null ? "in" : "vs");
+        var isWords = request.Subject == ReadSubjects.Words.Name;
+        if (!isReadings && !isWords && (request.In is not null || request.Vs is not null))
+            return Refuse(request.Subject, $"--in and --vs are read by readings and words only, not by {request.Subject}.", request.In is not null ? "in" : "vs");
+        if (!isWords && (request.Twin is { Count: > 0 } || request.NoWait || request.Sample is not null))
+            return Refuse(request.Subject, $"--twin, --no-wait and --sample are read by words only, not by {request.Subject}.", request.Twin is { Count: > 0 } ? "twin" : request.NoWait ? "no-wait" : "sample");
+        if (isWords) return WordsSubject.Run(request, output, cancellationToken);
         if (isReadings) return ReadingsSubject.Run(request, ToQuery(request), output);
         if (request.Subject == ReadSubjects.Affected.Name) return AffectedSubject.Run(request, ToQuery(request), output, cancellationToken);
         return SubjectRunner.Run(request.ProjectPath, request.At, ToQuery(request), output, cancellationToken);

@@ -46,7 +46,7 @@ internal static class ParsimonyTools
                 ("raw_letters", Schema.Boolean("Use characters instead of graphemes."), false),
                 ("segment_test", Schema.String("How phon and env test a segment: engine (the default) is rule application's test, a literal matches every segment with its feature bundle and a [class] the union of its members' features, and the spans are a superset of what a rule rewrites; identity is exact members only. Every phon and env result reports the mode it used.", "engine", "identity"), false),
                 ("at", Schema.String("The grammar state to read: baseline, a Proposal id (its Trial copy when current, else a scratch build, labelled in the answer), trial:<jobId>, file:<fwdata> or retire:<ids>; rows carry the state's own parse. Leave out for the latest Trial's evidence."), false),
-                ("vs", Schema.String("The state to compare with at (baseline, a Proposal id, trial:<jobId> or file:<fwdata>); a vs.<column> selector or sort reads this state."), false),
+                ("vs", Schema.String("The state to compare with at (baseline, a Proposal id, trial:<jobId> or file:<fwdata>); a vs.<column> selector or sort reads this state. For words, approved:<file.jsonl> compares the parse with approved readings."), false),
                 ("sort", Schema.String("Order of an at run's rows: [vs.]column[:desc], with column form, base, kind, entry, id, morph-type, variant-type, environments, category, tokens, parse.state, parse.tokens, readings or signature; vs. reads the vs state."), false))
             ), true, true, false, true,
             (c, a, ct) =>
@@ -85,7 +85,7 @@ internal static class ParsimonyTools
                 {
                     throw new ToolArgumentException("tool.invalid-argument", error.Message);
                 }
-            }) { Requests = [typeof(FormsQueryRequest), typeof(SubjectQueryRequest)], FieldNames = new Dictionary<string, string?> { ["Query"] = null, ["Subject"] = "from", ["At"] = "at", ["Where"] = "where", ["Select"] = "select", ["Group"] = "group", ["Having"] = "having", ["Examples"] = "examples", ["Sort"] = "sort", ["Limit"] = "limit", ["Cursor"] = "cursor", ["Out"] = "out", ["Format"] = "format", ["Force"] = "force", ["FoldCase"] = "fold_case", ["In"] = "in", ["Vs"] = "vs" } },
+            }) { Requests = [typeof(FormsQueryRequest), typeof(SubjectQueryRequest)], FieldNames = new Dictionary<string, string?> { ["Query"] = null, ["Subject"] = "from", ["At"] = "at", ["Where"] = "where", ["Select"] = "select", ["Group"] = "group", ["Having"] = "having", ["Examples"] = "examples", ["Sort"] = "sort", ["Limit"] = "limit", ["Cursor"] = "cursor", ["Out"] = "out", ["Format"] = "format", ["Force"] = "force", ["FoldCase"] = "fold_case", ["In"] = "in", ["Vs"] = "vs", ["Twin"] = "twin", ["NoWait"] = "no_wait", ["Sample"] = "sample" } },
         new("motif_parsimony_measures",
             string.Empty,
             AgentClass.Read,

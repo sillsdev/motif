@@ -58,7 +58,7 @@ public static class SubjectNaming
         var upper = false;
         foreach (var c in name)
         {
-            if (c is '-' or '_') { upper = true; continue; }
+            if (c is '-' or '_' or '.') { upper = true; continue; }
             text.Append(upper ? char.ToUpper(c, CultureInfo.InvariantCulture) : c);
             upper = false;
         }

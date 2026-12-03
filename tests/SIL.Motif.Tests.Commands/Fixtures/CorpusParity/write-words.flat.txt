@@ -1,0 +1,27 @@
+schema	"motif.query.corpus-forms.v1"
+corpus.source	"\u003Cdir\u003E/words.tsv"
+corpus.types	12
+corpus.tokens	193
+corpus.segmentation	"approximate"
+corpus.foldCase	false
+where	"tokens \u003E 5"
+matched	8
+rows[0].form	"tofauti"
+rows[0].tokens	50
+rows[1].form	"kulishana"
+rows[1].tokens	40
+rows[2].form	"pendwa"
+rows[2].tokens	30
+rows[3].form	"dupe"
+rows[3].tokens	20
+rows[4].form	"solo"
+rows[4].tokens	15
+rows[5].form	"cappedw"
+rows[5].tokens	10
+rows[6].form	"nothing"
+rows[6].tokens	8
+rows[7].form	"tamililirunthu"
+rows[7].tokens	6
+written.path	"\u003Cdir\u003E/words.out"
+written.words	8
+written.withCounts	false

@@ -1,0 +1,38 @@
+schema	"motif.query.corpus-forms.v1"
+corpus.source	"\u003Cdir\u003E/words.tsv"
+corpus.types	12
+corpus.tokens	193
+corpus.segmentation	"approximate"
+corpus.foldCase	false
+where	"change is gained or change is lost"
+matched	1
+rows[0].form	"dupe"
+rows[0].tokens	20
+rows[0].parseState	"parsed"
+rows[0].readings	2
+rows[0].signature	"00000000-0000-0000-0000-0000000000c1/00000000-0000-0000-0000-0000000000a1\u002B00000000-0000-0000-0000-0000000000d1/00000000-0000-0000-0000-0000000000b1 | 00000000-0000-0000-0000-0000000000c3/00000000-0000-0000-0000-0000000000a3\u002B00000000-0000-0000-0000-0000000000d2/00000000-0000-0000-0000-0000000000b2"
+rows[0].vs.parseState	"none"
+rows[0].vs.readings	0
+rows[0].vs.signature	""
+rows[0].vs.change	"gained"
+readingsInfo.complete	false
+readingsInfo.types	12
+readingsInfo.capped	1
+readingsInfo.timedOut	0
+readingsInfo.failed	1
+readingsInfo.unsegmentable	0
+readingsInfo.unknownMsa	0
+readingsInfo.morphClasses	"project"
+readingsInfo.note	"1 words stopped at the parser\u0027s work limit, 0 at its word timeout and 1 got no answer, so their reading counts, cause groups and retire estimates may be low or missing. The baseline grammar\u0027s parse: 1 words stopped at the work limit, 0 at the word timeout and 1 got no answer. 2 word types therefore have change = unknown: they are neither gained nor lost."
+written.path	"\u003Cdir\u003E/vs.out"
+written.words	1
+written.withCounts	true
+baselineInfo.complete	false
+baselineInfo.types	12
+baselineInfo.capped	1
+baselineInfo.timedOut	0
+baselineInfo.failed	1
+baselineInfo.unsegmentable	0
+baselineInfo.unknownMsa	0
+baselineInfo.morphClasses	"unavailable"
+baselineInfo.note	"1 words stopped at the parser\u0027s work limit, 0 at its word timeout and 1 got no answer, so their reading counts, cause groups and retire estimates may be low or missing."

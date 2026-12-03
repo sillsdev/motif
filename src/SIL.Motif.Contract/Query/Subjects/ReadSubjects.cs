@@ -105,6 +105,43 @@ public static class ReadSubjects
         Text("owner-label", "The owning entry's headword, or the owning rule's name."),
     ], ["target-kind", "target", "user-kind", "user", "role", "owner"], "target", "motif query uses --project <fwdata> --where 'target-kind is environment'");
 
+    /// <summary>Words: one row per word type of a corpus, a word list or the project's Texts.</summary>
+    public static readonly SubjectDescriptor Words = new("words", "word type", "One row per word type of the source, with its tokens and, at a grammar state, its parse; --vs, --twin and the estimate states add columns.",
+    [
+        Text("form", "The word as the source spells it."),
+        Count("tokens", "How often the word occurs."),
+        Text("shape", "The word's consonant and vowel shape; a where or group column, not shown in rows."),
+        Count("syllables", "The syllable count; a where or group column, not shown in rows."),
+        Text("fold", "The word folded to lower case without diacritics; a where or group column, not shown in rows."),
+        Text("initial:n", "The first n segments, such as initial:2; a where or group column, not shown in rows."),
+        Text("final:n", "The last n segments, such as final:2; a where or group column, not shown in rows."),
+        Text("parse.state", "The parse at --at: parsed, capped, timed-out, none or failed."),
+        Count("readings", "How many readings the grammar at --at gives the word."),
+        Text("signatures", "The readings' PanGloss signatures, sorted and joined by ' | '; given with --vs."),
+        Text("change", "With --vs: gained, lost, more-readings, fewer-readings, readings-changed, same or unknown."),
+        Text("vs.parse.state", "The parse state at --vs."),
+        Count("vs.readings", "The reading count at --vs."),
+        Text("vs.signatures", "The signatures at --vs."),
+        Text("twin.form", "With --twin: the word rewritten by the template; twin2 and later name the later templates."),
+        Count("twin.tokens", "The twin's tokens in the source."),
+        Text("twin.in-corpus", "true when the twin is a word of the source."),
+        Text("twin.parse.state", "The twin's parse state."),
+        Count("twin.readings", "The twin's reading count."),
+        Text("outcome", "At retire: or draft:, what the change does to the word: lost, reduced, capped or failed; null when unaffected."),
+        Count("readings-via", "At retire: the readings that use the retired objects."),
+        Count("readings-other", "At retire: the readings that do not."),
+        Many("alternative", "At retire: for a reduced word, the readings that remain."),
+        Many("operations", "At draft: the Draft operations whose route the word runs through."),
+        Text("in-corpus", "With --vs approved: true when the approved word is in the source."),
+        Many("kept", "With --vs approved: approved readings the grammar produces."),
+        Many("missing", "With --vs approved: approved readings the grammar does not produce."),
+        Many("extra", "With --vs approved: produced readings that are not approved."),
+        Text("all-approved-kept", "With --vs approved: true when no approved reading is missing."),
+        Text("no-extras", "With --vs approved: true when no produced reading is unapproved."),
+        Many("matches", "Where each phon or env predicate of --where matched the word; added when the where has one."),
+        Many("realizes", "The variants of each realizes predicate the word carries; added when the where has one."),
+    ], ["form", "tokens"], "tokens", "motif query words --in corpus:<words.tsv> --where 'tokens > 5'");
+
     /// <summary>The ways a Trial's Reading changes are classified, as the readings subject's change column spells them.</summary>
     public static readonly IReadOnlyList<string> ReadingChanges = SIL.Motif.Contract.Review.ReadingDeltaClasses.All;
 
@@ -136,7 +173,7 @@ public static class ReadSubjects
     ], ["form", "source", "objects", "fallback"], "form", "motif query affected --project <fwdata> --at <proposalId>");
 
     /// <summary>Every subject the new reader serves, by name.</summary>
-    public static IReadOnlyList<SubjectDescriptor> All { get; } = [Entries, Msas, Senses, Objects, Uses, Readings, Affected];
+    public static IReadOnlyList<SubjectDescriptor> All { get; } = [Entries, Msas, Senses, Objects, Uses, Readings, Affected, Words];
 
     /// <summary>The subject names for prose, such as <c>entries, msas or uses</c>, generated from <see cref="All"/>.</summary>
     public static string NameList()

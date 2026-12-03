@@ -6,7 +6,7 @@ using SIL.Motif.Contract.Requests;
 
 namespace SIL.Motif.Mcp;
 
-/// <summary>The subjects of <c>motif_query</c>: entries, msas, senses, objects, uses, readings and affected, read by the one runner the CLI uses.</summary>
+/// <summary>The subjects of <c>motif_query</c>: entries, msas, senses, objects, uses, readings, affected and words, read by the one runner the CLI uses.</summary>
 internal static class SubjectQueryTool
 {
     /// <summary>Whether <paramref name="from"/> names a subject of this reader.</summary>
@@ -30,10 +30,13 @@ internal static class SubjectQueryTool
         ("limit", Schema.Integer("Subjects: the most rows or groups one page holds. Default 25.", 1, 200), false),
         ("cursor", Schema.String("Subjects: the next_cursor a previous page returned."), false),
         ("out", Schema.String("Subjects: a file to write every matched row to instead of returning them."), false),
-        ("format", Schema.String("Subjects: the format of out; readings also writes the four manifest files with manifests or manifests:keep-case, and manifests refuses where, select, group, having, sort and cursor.", "tsv", "jsonl", "manifests", "manifests:keep-case"), false),
+        ("format", Schema.String("Subjects: the format of out; words writes the selected columns tab-joined with no header line; readings also writes the four manifest files with manifests or manifests:keep-case, and manifests refuses where, select, group, having, sort and cursor.", "tsv", "jsonl", "words", "manifests", "manifests:keep-case"), false),
         ("force", Schema.Boolean("Subjects: let out replace an existing file."), false),
         ("fold_case", Schema.Boolean("Subjects: is, not, in and has ignore case."), false),
-        ("in", Schema.String("readings: the Trial whose Reading changes are read, trial:<jobId>."), false),
+        ("in", Schema.String("readings: the Trial whose Reading changes are read, trial:<jobId>. words: the word source, corpus:<paths>, file:<words> or texts."), false),
+        ("twin", Schema.Array("words: templates that rewrite each match of the where's form ~ regex from its groups, such as $1ில்; the twin columns describe the results.", new JsonObject { ["type"] = "string" }), false),
+        ("no_wait", Schema.Boolean("words: refuse at once, naming the holder, when another query is building the parse index this one needs."), false),
+        ("sample", Schema.String("words: n or n:seed; keep that many matching words, chosen by the seed and not by frequency."), false),
         ("batch", Schema.Array("Subjects: many questions answered from one open of the state; give it with from and at only. Each item is an object keyed by subject, where, select, group, having, examples, sort, limit and cursor.", new JsonObject { ["type"] = "object" }), false),
         ("schema", Schema.Boolean("Return the columns, presets and default select of the subject named by from, or the query document schema when from is absent."), false),
     ];
@@ -75,7 +78,13 @@ internal static class SubjectQueryTool
         var examples = args.Copy()["examples"] is { } examplesNode ? examplesNode.GetValue<int>() : 0;
         var request = new SubjectQueryRequest(context.ProjectPath, subject, args.Optional("at"), args.Optional("where"), args.Optional("select"),
             group, args.Optional("having"), examples, args.Optional("sort"), limit, args.Optional("cursor"), args.Optional("out"),
-            args.Optional("format"), args.Flag("force"), args.Flag("fold_case"), args.Optional("in"), args.Optional("vs"));
+            args.Optional("format"), args.Flag("force"), args.Flag("fold_case"), args.Optional("in"), args.Optional("vs"),
+            args.Copy()["twin"] switch
+            {
+                JsonArray templates => [.. templates.Select(item => item!.GetValue<string>())],
+                JsonValue value when value.TryGetValue<string>(out var template) => [template],
+                _ => null,
+            }, args.Flag("no_wait"), args.Optional("sample"));
         return ToolOutcome.From(SubjectQueryCommand.Run(request, cancellation));
     }
 }
