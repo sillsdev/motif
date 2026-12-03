@@ -32,8 +32,10 @@ public sealed class WaitStoreBusyTests(PristineProjectFixture pristine)
         var databasePath = ProjectDatabaseCatalog.DatabasePathFor(project);
 
         Task? holder = null;
-        // The store's own short test timeout stands in for the 15 s one; the lock outlasts it.
-        var hold = TimeSpan.FromSeconds(3);
+        // The store's own short test timeout stands in for the 15 s one; the lock lasts until a busy retry is seen.
+        var release = new ManualResetEventSlim();
+        var busySeen = 0;
+        JobWait.StoreBusyObserved = () => { Interlocked.Increment(ref busySeen); release.Set(); };
         var waited = DryRunJobRunner.Run(path, Version, finalized.Value!.ProposalId, beforeWait: () =>
         {
             Environment.SetEnvironmentVariable("MOTIF_TEST_SQLITE_SHORT_TIMEOUT_FOR", databasePath);
@@ -47,12 +49,15 @@ public sealed class WaitStoreBusyTests(PristineProjectFixture pristine)
                 begin.CommandText = "BEGIN IMMEDIATE";
                 begin.ExecuteNonQuery();
                 held.SetResult();
-                Thread.Sleep(hold);
+                Assert.True(release.Wait(TimeSpan.FromMinutes(2)));
             });
             held.Task.GetAwaiter().GetResult();
         });
+        JobWait.StoreBusyObserved = null;
         await holder!;
         Environment.SetEnvironmentVariable("MOTIF_TEST_SQLITE_SHORT_TIMEOUT_FOR", null);
+
+        Assert.True(busySeen >= 1);
 
         Assert.True(waited.Succeeded, waited.Refusal?.Message);
         Assert.True(waited.Value!.EvidenceCurrent);
@@ -66,10 +71,25 @@ public sealed class WaitStoreBusyTests(PristineProjectFixture pristine)
         {
             calls++;
             throw new SqliteException("database is locked", 5);
-        }, "job-1", TimeSpan.FromMilliseconds(700));
+        }, "job-1", TimeSpan.FromMilliseconds(700), CancellationToken.None);
 
         Assert.True(calls > 1);
         Assert.Equal(RefusalCodes.JobWaitTimeout, outcome.Refusal!.Code);
+    }
+
+    [Fact]
+    public async Task CancellingTheWaitEndsTheBusyRetry()
+    {
+        using var cancel = new CancellationTokenSource();
+        var calls = 0;
+        var outcome = await JobWait.RunStoreWithinAsync<string>(() =>
+        {
+            if (++calls == 2) cancel.Cancel();
+            throw new SqliteException("database is locked", 5);
+        }, "job-1", TimeSpan.FromMinutes(5), cancel.Token);
+
+        Assert.Equal(RefusalCodes.JobWaitCancelled, outcome.Refusal!.Code);
+        Assert.Equal(2, calls);
     }
 
     [Fact]
