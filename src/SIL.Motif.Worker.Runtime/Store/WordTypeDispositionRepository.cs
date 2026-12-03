@@ -201,6 +201,25 @@ public sealed class WordTypeDispositionRepository
         return Current(connection, null, WordTypeKey.Of(form));
     }
 
+    /// <summary>The keys of the forms whose standing disposition is a misspelling or a non-word, each a seek on the current-row index.</summary>
+    public HashSet<string> MisspelledKeys(IEnumerable<string> forms)
+    {
+        ArgumentNullException.ThrowIfNull(forms);
+        var marked = new HashSet<string>(StringComparer.Ordinal);
+        using var connection = _database.OpenConnection();
+        using var lookup = Prepare(connection, null,
+            $"SELECT {Columns} FROM WordTypeDispositions WHERE FormKey = $key AND EndedUtc IS NULL;", "$key")!;
+        var misspelling = DispositionCategories.Wire(DispositionCategory.Misspelling);
+        var nonWord = DispositionCategories.Wire(DispositionCategory.NonWord);
+        foreach (var form in forms)
+        {
+            var key = WordTypeKey.Of(form);
+            if (Read(lookup, key) is { } standing && (standing.Category == misspelling || standing.Category == nonWord))
+                marked.Add(key);
+        }
+        return marked;
+    }
+
     /// <summary>Every disposition that once stood for the type of <paramref name="form"/> and no longer does, newest first.</summary>
     public IReadOnlyList<EndedWordTypeDisposition> History(string form)
     {

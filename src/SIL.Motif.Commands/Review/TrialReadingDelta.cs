@@ -107,7 +107,11 @@ public static class TrialReadingDelta
 
     /// <summary>One Trial's measured forms with what a read needs beside them, open while the store is.</summary>
     internal sealed record TrialMeasure(TrialExportReceipt Receipt, Measured Measured, IReadOnlyDictionary<string, string>? Aliases,
-        IReadingCauseSource? Causes);
+        IReadingCauseSource? Causes, Lazy<AlertRead> Alerts);
+
+    /// <summary>The Alerts of the Trial <paramref name="jobId"/>, raised from the project as it stands now.</summary>
+    internal static CommandOutcome<AlertRead> ReadAlerts(string projectPath, string jobId) =>
+        ReadMeasured(projectPath, jobId, new ManifestOptions(AliasCreated: false), false, false, measure => CommandOutcome<AlertRead>.Success(measure.Alerts.Value));
 
     /// <summary>
     /// Measures the Trial <paramref name="jobId"/> from its retained evidence and runs <paramref name="use"/> while the store is open.
@@ -130,7 +134,7 @@ public static class TrialReadingDelta
                 var (aliases, aliasRefusal) = Aliases(database, receipt, request, options);
                 if (aliasRefusal is not null) return CommandOutcome<T>.Refused(aliasRefusal.Refusal!);
                 var causes = needCauses ? BaselineCauseSource.Open(database, new JobRepository(database).Get(receipt.JobId)?.ProjectKey ?? "") : null;
-                try { return use(new TrialMeasure(receipt, measured, aliases, causes)); }
+                try { return use(new TrialMeasure(receipt, measured, aliases, causes, new Lazy<AlertRead>(() => TrialAlertReader.Read(database, project, measured)))); }
                 finally { (causes as IDisposable)?.Dispose(); }
             }
             catch (Exception exception) when (exception is IOException or InvalidDataException or

@@ -89,6 +89,13 @@ block-on = []
 
 Gain modes are `off`, `advisory` (default) and `hold`. `hold` keeps a declared gate from being green below the threshold. Added phonological rules and affix processes are exempt. Parsimony blocks only opted-in measures: `R-word-disapproved-produced`, `R-word-negative-accepted`, and `P-variant-same-shape`. Missing required measurement remains unmeasured. A person's Apply keeps its existing Readiness checks.
 
+```toml
+[alerts]
+doubled-slop = 0.01
+```
+
+`doubled-slop` is the share, from 0 to 1, of the words that parsed before a change that may gain a second Reading before the Trial raises `newly-doubled` Alerts. The default is 0.01; 0 raises on any.
+
 ## Related commands
 
 - [Measure a Selection](cmd:assess) uses the configured scope when one is named.
