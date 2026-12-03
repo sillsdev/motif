@@ -5,7 +5,7 @@
   "title": "Apply pending changes",
   "description": "Applies current pending changes to the FieldWorks project as one unit of work; the optional --message must be one line of at most 128 characters. Text summarizes counts and points to the full effects file; --effects prints it, --json keeps the full effects array, and a current Dry Run can waive Correctness for a judgment-only Proposal while mixed changes still need normal Readiness evidence. Autonomous mode requires a project-declared gate and the newest Trial\u0027s green verdict for its required words, current policy and live project state.",
   "usage": [
-    "Usage: motif apply --all-pending --project \u003Cfwdata\u003E [--revision \u003Cr\u003E] [--autonomous] [--message \u003Ctext\u003E] [--note] [--no-background] [--effects] [--json]"
+    "Usage: motif apply --all-pending --project \u003Cfwdata\u003E [--revision \u003Cr\u003E] [--autonomous] [--message \u003Ctext\u003E] [--note] [--lock-wait-timeout-ms \u003Cms\u003E] [--no-background] [--effects] [--json]"
   ],
   "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/apply-all-pending/"

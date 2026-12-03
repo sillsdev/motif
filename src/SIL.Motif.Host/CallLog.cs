@@ -154,7 +154,7 @@ public sealed class CallLog
     // A CLI call that failed without a captured refusal is known only by its exit code.
     private static string ClassifyExit(int exit) => exit switch
     {
-        3 or 5 => "transient",
+        3 or 5 or FailureEnvelope.JobCancelledExitCode => "transient",
         4 => "internal_error",
         _ => "user_error",
     };

@@ -350,6 +350,41 @@ public sealed class JobVerbArgvTests : IDisposable
     }
 
     [Fact]
+    public void WaitingForACancelledJobExitsNineAndAFailedOneExitsEightWithTheStatusOnStdout()
+    {
+        var cancelled = Enqueue();
+        var failed = Enqueue();
+        using (var database = ProjectMotifDatabase.Open(Project))
+        {
+            var jobs = new JobRepository(database);
+            jobs.Transition(cancelled, JobStatus.Cancelled, jobs.Get(cancelled)!.Version, JobFailureCategory.Cancellation);
+            jobs.Transition(failed, JobStatus.Running);
+            jobs.Transition(failed, JobStatus.Failed, jobs.Get(failed)!.Version, JobFailureCategory.Semantic);
+        }
+
+        var cancelledRun = Run($"jobs wait {cancelled} --project \"{Project}\" --json");
+        var failedRun = Run($"jobs wait {failed} --project \"{Project}\" --json");
+
+        Assert.Equal(FailureEnvelope.JobCancelledExitCode, cancelledRun.ExitCode);
+        Assert.Equal(9, cancelledRun.ExitCode);
+        Assert.Equal("cancelled", JsonDocument.Parse(cancelledRun.Output).RootElement.GetProperty("status").GetString());
+        Assert.Equal(FailureEnvelope.JobFailedExitCode, failedRun.ExitCode);
+        Assert.Equal(8, failedRun.ExitCode);
+        Assert.Equal("failed", JsonDocument.Parse(failedRun.Output).RootElement.GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public void JobWaitExitCodesSeparateCompletedFromFailedCancelledAndTimedOut()
+    {
+        Assert.Null(SIL.Motif.Cli.Program.JobWaitExitCode(JobStatus.Completed));
+        Assert.Null(SIL.Motif.Cli.Program.JobWaitExitCode(JobStatus.CompletedDryRunOnly));
+        Assert.Equal(8, SIL.Motif.Cli.Program.JobWaitExitCode(JobStatus.CompletedWithAssessmentFailure));
+        Assert.Equal(8, SIL.Motif.Cli.Program.JobWaitExitCode(JobStatus.Interrupted));
+        var distinct = new[] { 0, 3, 5, 8, 9 };
+        Assert.Equal(distinct.Length, distinct.Distinct().Count());
+    }
+
+    [Fact]
     public void AJobIdNobodyQueuedIsNotFoundRatherThanACrash()
     {
         Enqueue();

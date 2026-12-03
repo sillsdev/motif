@@ -312,6 +312,102 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
     }
 
     [Fact]
+    public async Task ALockWaitRefusesNamingTheHolderThenTakesTheLeaseOnceTheHolderProcessIsGone()
+    {
+        string path;
+        Guid wordformId = Guid.Empty;
+        using (var scratch = pristine.NewScratch())
+        {
+            NonUndoableUnitOfWorkHelper.Do(scratch.ActionHandlerAccessor, () =>
+                wordformId = scratch.ServiceLocator.GetInstance<IWfiWordformFactory>()
+                    .Create(TsStringUtils.MakeString("lock-wait", scratch.DefaultVernWs)).Guid);
+            new FwDataProjectLoader().Save(scratch);
+            path = scratch.ProjectId.Path;
+        }
+        var root = NewManagedRoot(path);
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
+        PutChange(path, LoadPending(path).Revision, wordformId, "lock-wait");
+        var held = ProjectApplyLease.PathFor(path) + ".held";
+        var start = CliProcess.Start(IsolatedRunner.Options(root), "apply", "--all-pending", "--project", path, "--json");
+        start.Environment["MOTIF_TEST_HOLD_APPLY_LEASE_FOR"] = path;
+
+        using var child = Process.Start(start)!;
+        try
+        {
+            await Wait.UntilAsync(() => File.Exists(held) || child.HasExited,
+                "The Apply takes the lease", timeout: TimeSpan.FromSeconds(90));
+            if (child.HasExited)
+                Assert.Fail($"The Apply exited with {child.ExitCode} before it held the lease: " +
+                    await ReadWithinAsync(child.StandardError, Wait.Scaled(Wait.Default)));
+
+            var waited = Stopwatch.StartNew();
+            var refused = PendingChangesWorkflow.Apply(
+                new ApplyPendingRequest(path, null, null, LockWait: TimeSpan.FromMilliseconds(400)),
+                runnerLauncher: IsolatedRunner.None(root));
+            Assert.True(waited.Elapsed >= TimeSpan.FromMilliseconds(350), "The second Apply waited for the holder.");
+            Assert.Equal("apply.in-progress", refused.Refusal?.Code);
+            Assert.Equal(3, FailureEnvelope.ExitCodeFor(refused.Refusal!.Reason));
+            Assert.StartsWith(child.Id.ToString(System.Globalization.CultureInfo.InvariantCulture) + " ",
+                refused.Refusal.Facts!["holder"], StringComparison.Ordinal);
+            Assert.Contains("--lock-wait-timeout-ms", refused.Refusal.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            if (!child.HasExited) child.Kill(entireProcessTree: true);
+            await Wait.UntilAsync(() => child.HasExited, $"The killed Apply (process {child.Id}) exits");
+        }
+
+        using var taken = ProjectApplyLease.TryAcquire(path, TimeSpan.FromSeconds(30));
+        Assert.NotNull(taken);
+    }
+
+    [Fact]
+    public void ACancelledLockWaitEndsAtOnceAndAReleasedLeaseLeavesNoHolderFile()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "motif-lease-" + Guid.NewGuid().ToString("N") + ".fwdata");
+        try
+        {
+            var holder = ProjectApplyLease.TryAcquire(path);
+            Assert.NotNull(holder);
+            using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
+            var waited = Stopwatch.StartNew();
+            Assert.Throws<OperationCanceledException>(() =>
+                ProjectApplyLease.TryAcquire(path, TimeSpan.FromMinutes(5), cancel.Token));
+            Assert.True(waited.Elapsed < TimeSpan.FromSeconds(30));
+            holder!.Dispose();
+            Assert.False(File.Exists(ProjectApplyLease.PathFor(path) + ".holder"));
+        }
+        finally
+        {
+            foreach (var file in Directory.GetFiles(Path.GetDirectoryName(path)!, Path.GetFileName(path) + "*"))
+                File.Delete(file);
+        }
+    }
+
+    [Fact]
+    public async Task ALockWaitTakesTheLeaseAsSoonAsTheHolderReleasesIt()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "motif-lease-" + Guid.NewGuid().ToString("N") + ".fwdata");
+        try
+        {
+            var holder = ProjectApplyLease.TryAcquire(path);
+            Assert.NotNull(holder);
+            Assert.Null(ProjectApplyLease.TryAcquire(path));
+            var release = Task.Run(async () => { await Task.Delay(300); holder!.Dispose(); });
+
+            using var second = await Task.Run(() => ProjectApplyLease.TryAcquire(path, TimeSpan.FromSeconds(30)));
+            await release;
+
+            Assert.NotNull(second);
+        }
+        finally
+        {
+            foreach (var file in Directory.GetFiles(Path.GetDirectoryName(path)!, Path.GetFileName(path) + "*"))
+                File.Delete(file);
+        }
+    }
+
+    [Fact]
     public void ApplyAllPendingWhileTheProjectIsHeldIsBusyAndReopensTheChanges()
     {
         string path;
