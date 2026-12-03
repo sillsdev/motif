@@ -230,12 +230,20 @@ public sealed class StoredRecordShapeCorpusTests
     // A Windows build names the resource with a backslash after the folder.
     internal static string SampleKey(string resourceName) => resourceName.Split('/', '\\')[1];
 
+    internal static string SampleFile(string resourceName) => resourceName.Split('/', '\\')[2];
+
     [Theory]
     [InlineData("StoredShapes/Reports.ReportJson/b38d5dc03ae6.json", "Reports.ReportJson")]
     [InlineData("StoredShapes/Reports.ReportJson\\b38d5dc03ae6.json", "Reports.ReportJson")]
     [InlineData("StoredShapes\\Jobs.ResultJson\\source-index.json", "Jobs.ResultJson")]
     public void ASampleKeyIsTheTableAndColumnWhicheverSeparatorTheBuildUsed(string resourceName, string key) =>
         Assert.Equal(key, SampleKey(resourceName));
+
+    [Theory]
+    [InlineData("StoredShapes/Jobs.ResultJson/trial.json", "trial.json")]
+    [InlineData("StoredShapes/Jobs.ResultJson\\trial.json", "trial.json")]
+    public void ASampleFileIsTheNameAfterTheFolderWhicheverSeparatorTheBuildUsed(string resourceName, string file) =>
+        Assert.Equal(file, SampleFile(resourceName));
 
     public static IEnumerable<object[]> SampleCases() => Samples().OrderBy(s => s.Name, StringComparer.Ordinal)
         .Select(s => new object[] { s.Key, s.Name });
@@ -253,7 +261,7 @@ public sealed class StoredRecordShapeCorpusTests
         var readers = column.AnyOf;
         if (key.StartsWith("Jobs.", StringComparison.Ordinal) && key != "Jobs.DryRunJson")
         {
-            var name = resource.Split('/')[2];
+            var name = SampleFile(resource);
             var byKind = $"{key}/{name[..name.IndexOf('.')]}";
             if (JobKindsNotReadWhole.ContainsKey(byKind)) return;
             Assert.True(JobReaders.TryGetValue(byKind, out readers!), $"{byKind} has a sample but no reader; register it in JobReaders or JobKindsNotReadWhole.");
