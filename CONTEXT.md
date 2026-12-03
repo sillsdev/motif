@@ -288,11 +288,7 @@ they are never shown in the window or stored.
 ## Sources and passages
 
 **Source**:
-The texts a person works from: a Paratext project or USFM, FieldWorks texts, or plain-text or JSONL documents.
-A Source is a kind of Corpus: a scripture Source has one versification, its chapters are its Documents, and it is worked
-with like any other Corpus. Motif reads texts where they are and never copies them into the FieldWorks project;
-judgements about their words belong to the language project
-([ADR 0024](docs/adr/0024-sources-are-read-in-place-and-scripture-stays-in-paratext.md)).
+A body of text a person works from, registered once as an item in the project's Sources list in FieldWorks: a Paratext project, a folder of plain-text or JSONL documents, a word list, or a list of non-words. Every Corpus is a Source. The item holds its description, origin, licence and filter, and a stats block Motif refreshes at each Apply. The text itself is read where it is and never enters the FieldWorks project; judgements about its words belong to the language project ([ADR 0024](docs/adr/0024-sources-are-read-in-place-and-scripture-stays-in-paratext.md)).
 _Avoid_: import, corpus copy, home
 
 **Passage**:
@@ -394,11 +390,16 @@ readings. It is computed, never set by a person, so it is not an Opinion.
 _Avoid_: rejected, outvoted, other-approved, wrong
 
 **Opinion**:
-A person's judgement on one analysis, in FieldWorks' words: **Approved**, **Disapproved** or **Unknown**.
-Shown with FieldWorks' colours (cyan, red, brown) and always with a letter and glyph too, never by colour
-alone. It is changed one analysis at a time, in its text. A staged change of Opinion is read "now → after
-Apply", never as an Opinion of its own.
+A judgement by a person or by the Motif assistant on one analysis, in FieldWorks' words: **Approved**, **Disapproved** or **Unknown**. A person's Opinion is recorded by FieldWorks' default user. An **Assistant Opinion** is recorded by the Motif assistant agent and is shown and counted apart from a person's, as FieldWorks keeps the parser's apart. Opinion alone means a person's. Shown with FieldWorks' colours (cyan, red, brown) and always with a letter and glyph too, never by colour alone. A staged change of Opinion is read "now → after Apply", never as an Opinion of its own.
 _Avoid_: rejected, grade, verdict, no opinion, status
+
+**Assistant Opinion**:
+An evaluation of one analysis by the Motif assistant, a non-human FieldWorks agent kept apart from a person's Opinion as FieldWorks keeps the parser's apart. For a word FieldWorks does not hold, it is kept in the Motif store. It is never protected as approved: losing an assistant-approved reading is an Alert, not a regression, until a person Endorses it.
+_Avoid_: agent approval, AI opinion, draft opinion
+
+**Endorse**:
+A person adopts Assistant Opinions as their own Opinions, one at a time or a signature group at a time. Each becomes a person's Opinion in FieldWorks, and a word FieldWorks does not hold enters its Source's Decisions Text.
+_Avoid_: accept, ratify
 
 **Approve** (an Occurrence):
 FieldWorks' interlinear action, kept for its meaning: choose the analysis one Occurrence has, which also
@@ -743,8 +744,20 @@ Assess of one word agree.
 _Avoid_: query, sample, filter, scope, subset, test set, corpus descriptor
 
 **Affected Set**:
-The words a Proposal could change: every wordform in the project's Texts and Corpora whose analyses could differ between the Baseline and the Proposal's grammar. Motif finds it by screening every wordform twice, with the Baseline grammar and with the Proposal's grammar, each marked with the objects the Proposal changes; a word is affected when either screen says a parse may use a marked object. A Trial measures exactly these words. Extra words are allowed and missed words are not; a change Motif cannot bound gives the whole corpus.
+The words a Proposal could change: every wordform in the project's Texts and Sources whose analyses could differ between the Baseline and the Proposal's grammar. Motif finds it by screening every wordform twice, once with the Baseline grammar and once with the Proposal's grammar, each marked with the objects the Proposal changes. A word is affected when either screen says a parse may use a marked object. A Trial measures exactly these words, plus a small seeded canary sample from outside them; any change in the canary is an Alert. Extra words are allowed and missed words are not; a change Motif cannot bound gives the whole corpus.
 _Avoid_: Regression Selection, working set, sample, touched words, siblings, coverage
+
+**Alert**:
+A reading change a Trial flags for a decision: a lost or changed human approval, an unexpected homograph, doubling above the slop share, a change in the canary, and the other kinds the Trial lists first. An Alert is answered by an Answer.
+_Avoid_: warning, flag, loud alert
+
+**Answer**:
+A recorded decision on an Alert: about one reading change, or a signature group of them, that a Trial found in the Affected Set. It is approve, disapprove or misspelled, with who made it (a person or the Motif assistant) and, where required, a rationale. It is an operation in the Proposal. At Apply it becomes a FieldWorks evaluation or spelling status, or, for a word FieldWorks does not hold, a record in the Motif store. A change with no Answer is undecided.
+_Avoid_: verdict, waiver, manifest row, expectation, disposition (a word type's final state in a Corpus, a different thing)
+
+**Correction**:
+An Answer that overturns a person's decision: disapproving a human-approved analysis, approving a reading a person disapproved, overturning a person's misspelling mark (in FieldWorks or the Motif store), or accepting any other regression. Only a person records one. A Correction the Motif assistant asks for is pending until a person records it, and a pending Correction blocks Apply.
+_Avoid_: fix, override, revision
 
 **Regression Selection**:
 The one Selection per project, of its own kind, that every Trial measures whole; a Trial cannot skip it. It changes
@@ -990,11 +1003,20 @@ distinguishes the version a measurement or Harvest used. It is never a FieldWork
 _Avoid_: text, article, item, record
 
 **Harvester**:
-A named, reusable definition for finding material in Corpora and producing or updating a curated FieldWorks
-Text, with an explanation, regex or filters, source references and a destination Text. People and agents can
-edit it; the definition belongs to the FieldWorks project. It is distinct from a Harvest, which records a use
-([ADR 0024](docs/adr/0024-sources-are-read-in-place-and-scripture-stays-in-paratext.md)).
+A named, reusable question over one or more Sources whose answers a person reads in FieldWorks. The question is a regular expression, a Motif query or a PanGloss screen, capped by frequency rank or a seeded sample, and each matching word comes in its sentence. It is an item in the project's Text Harvesters list, so it travels with Send/Receive, and its answers fill its Exhibit. Running it records a Harvest and stages a Draft; a re-run only adds. A Harvester a Guide section links to is never retired automatically ([ADR 0024](docs/adr/0024-sources-are-read-in-place-and-scripture-stays-in-paratext.md)).
 _Avoid_: Recipe, corpus group, approval rule, run
+
+**Decisions Text**:
+A Source's permanent Motif Text, `Motif · Decisions · <source>` in the Genre "Motif". It holds, in their sentences, the words people decided about that no human Text holds, each with a note pointing back to its place in the Source. A decision adds its word in the same Apply, and only a person removes a paragraph. It splits into a new Text at 2,000 paragraphs, and it also receives the pinned paragraphs of a retired Exhibit or a dissolved Corrections Text.
+_Avoid_: bucket, decisions harvester, archive, hypothesis ledger (a different thing)
+
+**Exhibit**:
+A Harvester's Text, `Motif · Exhibit · <harvester>` in the Genre "Motif": a rebuildable view of the words matching its question, each in its sentence. A re-run only adds paragraphs, and notes those whose word no longer matches. A project keeps at most 30 Exhibits and 20,000 Exhibit words unless it sets other limits.
+_Avoid_: harvest text, result text, view
+
+**Pinned paragraph**:
+A paragraph in an Exhibit or a Corrections Text that a person has worked on. No re-run or retirement removes it; when its Text is retired or dissolved, it moves to its Source's Decisions Text.
+_Avoid_: locked, protected, kept
 
 **Harvest**:
 One recorded run or other derived use of Corpus Documents: what was used, which definition or manual method
@@ -1063,7 +1085,7 @@ _Avoid_: Dictionary pack, umbrella language-resource bundle, Hunspell pack (as a
 
 **Language candidate**:
 A possible language for an Occurrence or a part of a Segmentation alternative, carrying supporting evidence
-and, when applicable, a misspelling flag and correction suggestions. Evidence can come from Dictionary packs
+and, when applicable, a misspelling flag and spelling suggestions. Evidence can come from Dictionary packs
 or Language Packs, including another loaded grammar for a contact language. Several candidates can coexist
 with the vernacular parse. A suggested correction is not valid-word evidence for the original spelling.
 Candidate alone keeps its FieldWorks analysis meaning.

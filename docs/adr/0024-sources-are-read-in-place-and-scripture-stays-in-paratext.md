@@ -7,6 +7,13 @@ Their judgements travel with the language project; computed annotations can be r
 
 **Amended 2026-11-17:** Hand-analysis annotation and its full-fidelity Home boundary.
 
+**Amended 2026-12-03:**
+- every corpus is a Source in the Sources list, with a stats block (D2, D3);
+- Harvesters ask three kinds of question, are capped, and only add (D8);
+- FieldWorks holds human decisions, not corpora (D16);
+- Motif creates three kinds of Text in the Genre "Motif" (D17);
+- pinned paragraphs, budgets and retirement (D18).
+
 ## Context
 
 Running text must preserve order, repetitions, provenance and location. Scripture, editable corpus files
@@ -32,15 +39,28 @@ Latin-only tokenizer. FW Lite plugin scope is [ADR 0025](0025-motif-bible-is-an-
 
 ### D2. Source, Passage, Context, Later and Current have distinct grains
 
-A Source is a kind of Corpus: a whole Paratext project with one versification, a corpus folder or another
-supported source. Its chapters are its Documents, and it is worked with like any other Corpus; features are
+Every Corpus is a Source: a whole Paratext project with one versification, a folder of plain-text or JSONL Documents, a word list, or a list of non-words. Each is registered once in the Sources list (D3). Its chapters are its Documents, and it is worked with like any other Corpus; features are
 written over Corpus Documents where that is cheap, with Paratext Sources first. A Passage is one scripture
 chapter, which is that Source's Document, otherwise one Document. Context is a range string in Machine's grammar
 with standard three-letter book ids for scripture; its expansion can be cached. Later is the complement of
 Context and is not stored. Current is one chapter/Passage per person, local to that machine and never synced.
 Non-scripture Context selection remains Open; Document identity is defined in D1.
 
-### D3. Judgements are one sub-item per Passage and installation, under the Source's item, with one custom field
+### D3. Sources are one FieldWorks list; scripture judgements are one sub-item per Passage and installation
+
+The Sources list holds one item per Source of any kind: `paratext`, `corpus`, `word-list` or `non-word`.
+- An item holds the Source's description in FieldWorks Markdown, its origin, licence and filter, and, for a folder, its path relative to the project's corpora folder (D7). Scripture keeps its Context and versification.
+- A Source's files are read in place (D1) and never enter the FieldWorks project. A folder outside the project is recorded on each machine, as a Paratext folder is.
+- Each item also carries a stats block that Motif rewrites at each Apply:
+  - words and tokens;
+  - how many parse at the Baseline;
+  - how many a person has decided;
+  - how many have an assistant-approved parse that nobody has Endorsed;
+  - its Motif Texts (D17) and their size.
+- People edit the description, origin, licence and filter. Motif owns only the stats. Stats can always be recomputed, so when two installations each write them, the later Apply's are kept, and that is harmless.
+- The project configuration's corpus line is gone. The Affected Set's universe is every wordform of the project's Texts and its Sources ([ADR 0040](0040-a-trial-measures-the-affected-set.md) D7).
+
+The rest of D3, which covers scripture approvals, is unchanged.
 
 For a .fwdata Home, store Sources in a custom list with Context and versification. The Sources list is Sorted: the
 Apply that makes it makes it sorted, and the first Apply that adds an approvals sub-item sorts a list made before
@@ -212,24 +232,34 @@ interrupted file/index publication before old payloads are retired.
 
 ### D8. FieldWorks owns Harvester definitions; Motif records Harvests
 
-A Harvester is a permanent-id item in a native Text Harvesters custom list, with title, FieldWorks Markdown
-explanation, editable regex/filters, external source references and destination Text identity. Output can
-be words, sentences or passages. It is not a Parsimony Recipe or permanent linguistic classification.
-Settle exact fields, deliberate initialization and external-link resolver/Markdown round trip before writes.
-Corpus links are project-scoped external references, not FieldWorks Project paths or native ownership;
-copied projects retain readable citations even when source files are unavailable.
+A Harvester is an item in the native Text Harvesters custom list, with:
+- a title;
+- an explanation in FieldWorks Markdown;
+- one or more Sources;
+- a question, which is a regular expression, a Motif query or a PanGloss screen;
+- a cap, either the top N by frequency rank or a sample of N with a recorded seed;
+- its Exhibit (D17).
 
-People can edit the native list in FieldWorks; Motif/agent edits use semantic Intents in Drafts and atomic
-Apply with expected-current guards. Opening a project creates no schema; there is no direct agent writer.
-Execution prepares a reviewable Draft for Text creation/update and never writes live data itself.
+Each matching word comes in its sentence. A Harvester is not a Parsimony Recipe or a permanent linguistic classification.
 
-A Harvest records source Documents/hashes, definition as used if any, regex/filters/transformations,
-analysis/resource identities, time/outcome and outputs. Manual extraction, manual Text linking, name
-collection and model training share the record without inventing a Harvester/destination when absent.
-Keep provenance durable separately from disposable output. Training provenance neither implements training
-nor grants licence permission. Attach actual Text/Proposal/Receipt identities after confirmed Apply;
-recover a missed link from Receipt without duplicating a Text. Verify deliberate direct imports before
-manual linking. Later source/Text edits do not synchronize one into the other.
+Corpus links are project-scoped external references, not FieldWorks Project paths or native ownership, so copied projects keep readable citations even when the source files are unavailable.
+
+People can edit the list in FieldWorks. Motif and agent edits use semantic Intents in Drafts and atomic Apply with expected-current guards. Opening a project creates no schema, and there is no direct agent writer.
+
+Running a Harvester writes a Harvest record and stages a Draft that adds paragraphs to its Exhibit. It never writes live data itself.
+- A re-run only adds: new matches become new paragraphs, and a paragraph whose word no longer matches gets a "no longer matches" note. Nothing is overwritten or deleted.
+- Adding paragraphs is not a Correction, so an agent in Autonomous mode may Apply a Harvest.
+- A Proposal with pending Corrections comes with a Corrections Text (D17), made by the Proposal and not by a Harvester. A person decides there, and Motif reads those decisions back as the Correction answers. FieldWorks cannot show an after-grammar reading before Apply, so the Text is a context aid: decisions on after-readings are made in the CLI, and decisions in FieldWorks count only for current readings.
+
+A Harvest records:
+- the source Documents and their hashes;
+- the definition as used, if any;
+- the question, cap, seed and filters;
+- the analysis and resource identities;
+- the time and outcome;
+- its output paragraphs.
+
+Manual extraction, manual Text linking, name collection and model training share the record, without inventing a Harvester or destination when there is none. Keep provenance durable, apart from disposable output. Training provenance neither implements training nor grants licence permission. Attach the actual Text, Proposal and Receipt identities after a confirmed Apply, and recover a missed link from the Receipt without duplicating a Text.
 
 ### D9. PanGloss supplies writing-system segmentation and language evidence
 
@@ -360,6 +390,40 @@ or gloss attachment alone, whether or not its guess agrees. It may reuse the exa
 checks internally without adding an obligatory confirmation dialog to the keyboard action. General
 counted elsewhere retains its separate same-Wordform, same-guessed-reading predicate.
 
+### D16. FieldWorks holds human decisions, not corpora
+
+Corpora stay files that Motif reads. FieldWorks stops working well at about a million words, and more when training an n-gram model. Texts are for a person to analyse language deeply; corpora are for AI.
+- The Motif store holds the Baseline readings of every Source word, and the Motif assistant's opinions and marks on words FieldWorks does not hold.
+- A word enters FieldWorks only when a person decides about it or Endorses an Assistant Opinion. It then goes into its Source's Decisions Text (D17) in the same Apply, in its sentence, with a note pointing back to its place in the Source, and the decision is that analysis's human evaluation.
+- Corpora and their stats are visible in FieldWorks through the Sources list (D3). Their words are not.
+- Decisions Texts hold only approve and disapprove decisions, in their sentence, or as the bare word when the Source has none (a word list). A misspelled mark never makes a paragraph: it is the wordform's SpellingStatus in FieldWorks, or a Motif-store non-word mark for a corpus-only word, so D4's "never invent a text of misspellings" holds.
+- A person's decision on a corpus-only word goes to FieldWorks. The assistant's stays in the Motif store.
+
+### D17. Motif creates three kinds of Text, all in the Genre "Motif"
+
+| Kind | Name | What it holds and how long it lasts |
+|---|---|---|
+| Decisions Text | `Motif · Decisions · <source>` | Permanent. Holds, in their sentences, the words people decided about that no human Text holds. Only a person removes a paragraph. Holds a person's decisions and a person's rescued work (pinned paragraphs). Splits into a new Text at 2,000 paragraphs. |
+| Exhibit | `Motif · Exhibit · <harvester>` | A Harvester's rebuildable view of the words matching its question. |
+| Corrections Text | `Motif · Corrections · <proposal>` | Dissolved when its Proposal is applied or discarded. |
+
+A human Text is any Text not in the Genre "Motif". The Genre item is created by the first Apply that needs it.
+
+### D18. Pinned paragraphs, budgets and retirement
+
+**Pinning:**
+- A paragraph of an Exhibit or Corrections Text that a person has worked on is pinned, and no re-run removes it. "Worked on" means a person's evaluation of an analysis used in the paragraph, a note or free translation, or a text edit whose hash differs from the Harvest's recorded hash.
+- Retiring an Exhibit or dissolving a Corrections Text moves its pinned paragraphs into the Decisions Text of each paragraph's Source.
+
+**Budgets:**
+- By default a project keeps at most 30 Exhibits and 20,000 Exhibit words.
+- At the limit, a new Harvester is refused, and the refusal names Exhibits that could be retired.
+
+**Retirement:**
+- An agent may retire an Exhibit with no pinned paragraph and no Grammar Guide link once it has been untouched for 30 days (configurable). Anything else needs a person.
+- A Harvester linked from the Grammar Guide is pinned against retirement.
+- The Sources stats show each Source's Motif Text count and size.
+
 ## Proposed
 
 ### D15. Occurrence approval would be the ground truth
@@ -390,5 +454,4 @@ Evidence is separately proposed in ADR 0020.
 
 Source originals, applied judgements, provenance, summaries and disposable annotations have distinct
 lifetimes. Source edits can make historical replay unavailable without invalidating the recorded old
-measurement. Ordinary corpus files and scripture remain outside the FieldWorks Text model until a person
-deliberately promotes a curated non-scripture subset.
+measurement. Corpus files and scripture stay outside the FieldWorks Text model. A word enters FieldWorks only through a person's decision (the Decisions Text) or as a bounded, rebuildable Exhibit.
