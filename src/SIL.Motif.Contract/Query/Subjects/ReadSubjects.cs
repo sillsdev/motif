@@ -161,6 +161,9 @@ public static class ReadSubjects
         Many("morph", "The entry id of each morph of the Reading, in order."),
         Many("entry", "The distinct entries the Reading names."),
         Many("slot", "The inflectional affix slots the Reading's affixes fill, read from the current Baseline."),
+        Text("change-id", "The change's id: the sha256 of the word in NFD, the bucket and the signature; a sense change's signature is the pair."),
+        Text("group", "The signature group: the sha256 of the bucket and the signature, shared by every word's change of that bucket and signature."),
+        Text("alert", "The Alert the change raises, from the project's approvals and spelling marks as they stand now, or empty when it raises none."),
     ], ["word", "case", "side", "signature", "count", "change", "mechanism"], "word", "motif query readings --project <fwdata> --in trial:<jobId> --at trial:<jobId> --vs baseline");
 
     /// <summary>Affected: one row per word of the corpus a Proposal could change the parse of, by the marked screen of the Baseline and of the grammar after it.</summary>

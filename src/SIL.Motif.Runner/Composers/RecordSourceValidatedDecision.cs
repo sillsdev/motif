@@ -100,8 +100,6 @@ public static class RecordSourceValidatedDecisionComposer
     /// <summary>One identity per project, name and version, so two Drafts agree on which agent decided.</summary>
     public static CanonicalId AgentIdentity(LcmCache cache, string name, string version)
     {
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(
-            $"motif-source-validation\n{cache.LangProject.Guid:D}\n{name}\n{version}"));
-        return CanonicalId.FromGuid(Guid.Parse(Convert.ToHexString(hash.AsSpan(0, 16))));
+        return CanonicalId.FromGuid(SIL.Motif.Contract.Review.MotifAssistantAgent.IdentityOf(cache.LangProject.Guid, name, version));
     }
 }

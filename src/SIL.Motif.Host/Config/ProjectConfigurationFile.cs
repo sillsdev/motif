@@ -39,12 +39,14 @@ public static class ProjectConfigurationFile
     private const string ReviewTable = "review-word-set";
     private const string ParserTable = "parser";
     private const string CorpusTable = "corpus";
+    private const string AlertsTable = "alerts";
 
     private static readonly HashSet<string> RegressionKeys = new(StringComparer.Ordinal) { "gate" };
     private static readonly HashSet<string> ApplyKeys = new(StringComparer.Ordinal) { "purge-on-apply" };
     private static readonly HashSet<string> GainGateKeys = new(StringComparer.Ordinal) { "mode", "min-attested-per-object" };
     private static readonly HashSet<string> ParsimonyKeys = new(StringComparer.Ordinal) { "block-on", "fold" };
     private static readonly HashSet<string> ParserKeys = new(StringComparer.Ordinal) { "work-limit", "second-pass-work-limit" };
+    private static readonly HashSet<string> AlertsKeys = new(StringComparer.Ordinal) { "doubled-slop" };
     private static readonly HashSet<string> RetentionKeys = new(StringComparer.Ordinal) { "standalone-assessments-per-kind" };
 
     private static readonly HashSet<string> ScopeKeys = new(StringComparer.Ordinal)
@@ -70,6 +72,7 @@ public static class ProjectConfigurationFile
         ParserWorkLimit? projectWorkLimit = null;
         ParserWorkLimit? secondPassWorkLimit = null;
         string? corpusSource = null;
+        double? doubledSlop = null;
         var declaredGate = false;
         var scopes = new List<AssessmentScopeConfiguration>();
         var reviewSets = new List<ReviewWordSetConfiguration>();
@@ -106,7 +109,7 @@ public static class ProjectConfigurationFile
                 var name = HeaderName(trimmed, "[", "]", path, lineNumber);
                 if (name == ScopeTable)
                     throw Malformed(path, lineNumber, "'scope' must be declared as '[[scope]]', not '[scope]'");
-                if (name != ParserTable && name != CorpusTable && name != RegressionTable && name != ApplyTable && name != RetentionTable && name != GainGateTable && name != ParsimonyTable && name != GateTable)
+                if (name != ParserTable && name != CorpusTable && name != AlertsTable && name != RegressionTable && name != ApplyTable && name != RetentionTable && name != GainGateTable && name != ParsimonyTable && name != GateTable)
                     throw Malformed(path, lineNumber, $"unknown table '[{name}]'");
                 if (name == GateTable)
                 {
@@ -153,6 +156,10 @@ public static class ProjectConfigurationFile
                 case RetentionTable:
                     if (!RetentionKeys.Contains(key)) throw UnknownKey(path, lineNumber, key, "[retention]");
                     standaloneCount = ParsePositiveInteger(path, lineNumber, key, rawValue);
+                    break;
+                case AlertsTable:
+                    if (!AlertsKeys.Contains(key)) throw UnknownKey(path, lineNumber, key, "[alerts]");
+                    doubledSlop = ParseShare(path, lineNumber, key, rawValue);
                     break;
                 case GateTable:
                     if (key != "word-sets") throw UnknownKey(path, lineNumber, key, "[gate]");
@@ -214,7 +221,8 @@ public static class ProjectConfigurationFile
             standaloneCount ?? ProjectConfiguration.DefaultStandaloneAssessmentCount, reviewSets,
             new GainGatePolicy(gateMode ?? GainGatePolicy.Default.Mode,
                 gateMinimum ?? GainGatePolicy.Default.MinAttestedPerObject),
-            blockOn, fold, gateSets) { ParserWorkLimit = projectWorkLimit, SecondPassWorkLimit = secondPassWorkLimit, CorpusSource = corpusSource };
+            blockOn, fold, gateSets) { ParserWorkLimit = projectWorkLimit, SecondPassWorkLimit = secondPassWorkLimit, CorpusSource = corpusSource,
+            DoubledSlop = doubledSlop ?? ProjectConfiguration.DefaultDoubledSlop };
     }
 
     /// <summary>Renders a resolved configuration back to the same TOML shape <see cref="Parse"/> reads.</summary>
@@ -245,6 +253,13 @@ public static class ProjectConfigurationFile
             sb.AppendLine();
             sb.AppendLine($"[{CorpusTable}]");
             sb.AppendLine($"source = {Quote(corpusSource)}");
+        }
+
+        if (configuration.DoubledSlop != ProjectConfiguration.DefaultDoubledSlop)
+        {
+            sb.AppendLine();
+            sb.AppendLine($"[{AlertsTable}]");
+            sb.AppendLine($"doubled-slop = {configuration.DoubledSlop.ToString("R", CultureInfo.InvariantCulture)}");
         }
 
         if (configuration.GateWordSets is { } gateSets)
@@ -421,6 +436,13 @@ public static class ProjectConfigurationFile
         if (!double.TryParse(rawValue, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ||
             !(value > 0) || double.IsInfinity(value))
             throw Malformed(path, lineNumber, $"'{key}' must be a positive number, found '{rawValue}'");
+        return value;
+    }
+
+    private static double ParseShare(string path, int lineNumber, string key, string rawValue)
+    {
+        if (!double.TryParse(rawValue, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) || !(value >= 0 && value <= 1))
+            throw Malformed(path, lineNumber, $"'{key}' must be a share from 0 to 1, found '{rawValue}'");
         return value;
     }
 

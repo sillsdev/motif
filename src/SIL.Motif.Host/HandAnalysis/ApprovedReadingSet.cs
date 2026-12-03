@@ -116,7 +116,7 @@ public sealed class ApprovedReadingSet
     }
 
     // The default user agent's own opinion decides when it has one.
-    private static ICmAgentEvaluation? HumanApproval(IWfiAnalysis analysis, ICmAgent userAgent)
+    internal static ICmAgentEvaluation? HumanApproval(IWfiAnalysis analysis, ICmAgent userAgent)
     {
         var own = analysis.EvaluationsRC.FirstOrDefault(item => item.Owner == userAgent);
         if (own is not null) return own.Approves ? own : null;

@@ -153,6 +153,12 @@ public sealed record ProjectConfiguration
     /// </summary>
     public string? CorpusSource { get; init; }
 
+    /// <summary>The share of parsed words that may newly gain a second Reading before the Trial raises doubled-word Alerts; 0 raises on any.</summary>
+    public double DoubledSlop { get; init; } = DefaultDoubledSlop;
+
+    /// <summary>The slop a project that declares none gets.</summary>
+    public const double DefaultDoubledSlop = 0.01;
+
     /// <summary>Whether a regression blocks <c>apply</c> (ADR 0020 decision 5). Off by default.</summary>
     public bool GateOnRegression { get; }
 

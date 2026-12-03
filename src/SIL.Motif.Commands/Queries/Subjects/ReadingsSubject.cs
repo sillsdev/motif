@@ -43,7 +43,15 @@ internal static class ReadingsSubject
             {
                 if (needed.Contains("slot") && measure.Causes is { CanNameSlots: false })
                     return SubjectEngine.Refuse<JsonObject>(subject, "Slots are read from the current Baseline's project copy, which could not be opened. Group by entry, or take a new Baseline.", "group", [], next);
-                var result = SubjectEngine.Run(plan.Value, Rows(measure));
+                IReadOnlyDictionary<string, string>? alerts = null;
+                if (needed.Contains("alert"))
+                {
+                    var read = measure.Alerts.Value;
+                    if (read.Result is null)
+                        return SubjectEngine.Refuse<JsonObject>(subject, read.Unavailable!, "alert", [], next);
+                    alerts = read.Result.ByChange;
+                }
+                var result = SubjectEngine.Run(plan.Value, Rows(measure, alerts));
                 if (!result.Succeeded) return CommandOutcome<JsonObject>.Refused(result.Refusal!);
                 var header = new JsonObject
                 {
@@ -102,7 +110,7 @@ internal static class ReadingsSubject
     };
 
     /// <summary>Every row of the Trial's delta: a row per retired Reading, per added Reading and per sense change.</summary>
-    internal static IEnumerable<SubjectRow> Rows(TrialReadingDelta.TrialMeasure measure)
+    internal static IEnumerable<SubjectRow> Rows(TrialReadingDelta.TrialMeasure measure, IReadOnlyDictionary<string, string>? alerts = null)
     {
         foreach (var form in measure.Measured.Forms)
         {
@@ -114,17 +122,18 @@ internal static class ReadingsSubject
                 var ordered = readings.OrderBy(item => ReadingManifestFormat.Key(item.Signature), StringComparer.Ordinal).ToArray();
                 var mechanisms = ReadingMechanisms.ClassifyWithChange([.. ordered.Select(item => item.Signature)], other, retired, form.EntryMerges);
                 for (var i = 0; i < ordered.Length; i++)
-                    yield return Row(form, changes, ordered[i].Signature, ordered[i].Count, retired ? "retired" : "added", mechanisms[i].Mechanism, null, null, ++index, measure);
+                    yield return Row(form, changes, ordered[i].Signature, ordered[i].Count, retired ? "retired" : "added", mechanisms[i].Mechanism, null, null, ++index, measure, alerts);
             }
             foreach (var (before, after, count) in form.SenseChanges ?? [])
-                yield return Row(form, changes, after, count, null, null, before, after, ++index, measure);
+                yield return Row(form, changes, after, count, null, null, before, after, ++index, measure, alerts);
         }
     }
 
     private static SubjectRow Row(ReadingDeltaForm form, JsonArray changes, SIL.Motif.Contract.HandAnalysis.ReadingSignature signature, long count,
         string? side, string? mechanism, SIL.Motif.Contract.HandAnalysis.ReadingSignature? before, SIL.Motif.Contract.HandAnalysis.ReadingSignature? after,
-        int index, TrialReadingDelta.TrialMeasure measure)
+        int index, TrialReadingDelta.TrialMeasure measure, IReadOnlyDictionary<string, string>? alerts)
     {
+        var changeId = before is null ? ReadingChangeIds.Of(form.Word, side!, signature) : ReadingChangeIds.OfSense(form.Word, before, after!);
         static JsonNode? Node(SIL.Motif.Contract.HandAnalysis.ReadingSignature? item) =>
             item is null ? null : JsonNode.Parse(ReadingManifestFormat.ToElement(item).GetRawText());
         var entries = signature.Morphemes.Select(morph => morph.EntryId ?? "").ToArray();
@@ -132,6 +141,9 @@ internal static class ReadingsSubject
         {
             ["word"] = form.Word, ["case"] = form.CaseKey, ["signature"] = Node(signature), ["count"] = count, ["side"] = side, ["bucket"] = side ?? "sense",
             ["change"] = changes.DeepClone(), ["mechanism"] = mechanism, ["sense-before"] = Node(before), ["sense-after"] = Node(after),
+            ["change-id"] = changeId,
+            ["group"] = before is null ? ReadingChangeIds.GroupOf(side!, signature) : ReadingChangeIds.GroupOfSense(before, after!),
+            ["alert"] = alerts?.GetValueOrDefault(changeId),
             ["morph"] = new JsonArray([.. entries.Select(item => (JsonNode)item)]),
             ["entry"] = new JsonArray([.. entries.Distinct(StringComparer.Ordinal).Select(item => (JsonNode)item)]),
         };

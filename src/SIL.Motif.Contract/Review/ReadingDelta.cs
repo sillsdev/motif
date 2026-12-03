@@ -259,6 +259,12 @@ public sealed record ReadingDeltaForm(string Word, string CaseKey, long BeforeCo
     /// <summary>The retired Reading, the added Reading it equals once recorded ids are renamed, and the copies dropped.</summary>
     public IReadOnlyList<(ReadingSignature Retired, ReadingSignature Added, long Count)> EntryMergedPairs { get; init; } = [];
 
+    /// <summary>The distinct Readings the Baseline parsed, before an entry merge renamed any.</summary>
+    public IReadOnlyList<ReadingSignature> BeforeReadings { get; init; } = [];
+
+    /// <summary>The distinct Readings the Trial copy parsed.</summary>
+    public IReadOnlyList<ReadingSignature> AfterReadings { get; init; } = [];
+
     /// <summary>The Reading copies that changed only in sense resolution.</summary>
     public long SenseChanged => SenseChanges?.Sum(item => item.Count) ?? 0;
 }
@@ -285,6 +291,7 @@ public static class ReadingDeltaBuilder
         {
             var before = Tally(form.Before);
             var after = Tally(form.After);
+            var beforeReadings = before.Values.Select(item => item.Signature).ToArray();
             var retired = Minus(before, after);
             var added = Minus(after, before);
             var pairs = merges is null ? [] : RemapRenamed(before, retired, added, merges);
@@ -305,7 +312,11 @@ public static class ReadingDeltaBuilder
             if (beforeCount > 0 && retired.Count == 0 && afterCount > beforeCount) classes.Add(ReadingDeltaClasses.Doubled);
             if (senseChanges.Count > 0) classes.Add(ReadingDeltaClasses.SenseChanged);
             result.Add(new ReadingDeltaForm(form.Word, form.CaseKey, beforeCount, afterCount, Ordered(retired), Ordered(added), classes,
-                senseChanges) { EntryMerges = merges, EntryMerged = remapped, EntryMergedPairs = pairs });
+                senseChanges)
+            {
+                EntryMerges = merges, EntryMerged = remapped, EntryMergedPairs = pairs, BeforeReadings = beforeReadings,
+                AfterReadings = [.. after.Values.Select(item => item.Signature)],
+            });
         }
         return result;
     }

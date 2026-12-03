@@ -84,7 +84,7 @@ public static class ProposalTrialReads
             new TrialReviewCommands(database, parserPath).ProduceAsync(new ReviewProduceRequest(ProjectWorkspaceKey.Compute(project),
                 request.ProposalId, review.JobId, review.ReportId, declared, request.ExpectDeclaredSets)).GetAwaiter().GetResult());
         if (!produced.Succeeded) return Refuse(produced.Refusal!);
-        var summary = SummaryOf(produced.Value!, request.Limit ?? ProposalTrialRequest.DefaultLimit);
+        var summary = SummaryOf(produced.Value!, request.Limit ?? ProposalTrialRequest.DefaultLimit, null, AlertsFor(request.ProjectPath, produced.Value!));
         if (summary.Refusal is not null) return Refuse(summary.Refusal);
         if (request.Out is null) return Answer(summary.Json!);
         var refreshedId = ReportIdOf(produced.Value!);
@@ -97,7 +97,7 @@ public static class ProposalTrialReads
     {
         var read = TrialReviewReads.ReadStoredWhole(request.ProjectPath, review, parserPath);
         if (!read.Succeeded) return Refuse(read.Refusal!);
-        var summary = SummaryOf(read.Value!, limit, DeltaFactsOf(request, read.Value!, limit));
+        var summary = SummaryOf(read.Value!, limit, DeltaFactsOf(request, read.Value!, limit), AlertsFor(request.ProjectPath, read.Value!));
         return summary.Refusal is not null ? Refuse(summary.Refusal) : Answer(summary.Json!);
     }
 
@@ -124,6 +124,22 @@ public static class ProposalTrialReads
         }
         catch (Exception exception) when (exception is InvalidDataException or JsonException) { }
         return new DeltaFacts(delta.Value!.Counts, Rows(ReadingDeltaClasses.Changed), Rows(ReadingDeltaClasses.Gained), complete);
+    }
+
+    // A missing block would read as no Alerts, so every failure becomes an unavailable one.
+    private static AlertRead AlertsFor(string projectPath, TrialReviewResult result)
+    {
+        if (result is not AvailableTrialResult { Report: { } report })
+            return new(null, "The Trial has no report, so no Alerts were raised.");
+        try
+        {
+            var read = TrialReadingDelta.ReadAlerts(projectPath, report.Pins.TrialJobId);
+            return read.Succeeded ? read.Value! : new(null, "The Trial's reading changes could not be read (" + read.Refusal!.Message + "), so the Alerts are not raised.");
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return new(null, "The Trial's reading changes could not be read (" + exception.Message + "), so the Alerts are not raised.");
+        }
     }
 
     private static CommandOutcome<ProposalTrialAnswer> CheckOnly(ProposalTrialRequest request, ReviewReadRequest review, string? parserPath)
@@ -245,7 +261,7 @@ public static class ProposalTrialReads
     private static string Compact(TrialReviewResult result) =>
         JsonNode.Parse(JsonSerializer.Serialize(result, ReviewJson.Options))!.ToJsonString();
 
-    private static (string? Json, Refusal? Refusal) SummaryOf(TrialReviewResult result, int limit, DeltaFacts? facts = null)
+    private static (string? Json, Refusal? Refusal) SummaryOf(TrialReviewResult result, int limit, DeltaFacts? facts = null, AlertRead? alerts = null)
     {
         var whole = JsonNode.Parse(JsonSerializer.Serialize(result, ReviewJson.Options))!.AsObject();
         if (result is not AvailableTrialResult) return (whole.ToJsonString(), null);
@@ -300,6 +316,8 @@ public static class ProposalTrialReads
             counted["newReadings"] = facts.Counts.AddedReadings;
             counted["unmeasured"] = facts.Counts.Unmeasured;
         }
+        JsonArray? alertRows = null;
+        summary = WithAlertsFirst(summary, AlertsOf(alerts ?? new AlertRead(null, "The Alerts are not raised for this answer; read them with proposal trial."), out alertRows));
         var header = summary.ToJsonString();
         var headerBytes = System.Text.Encoding.UTF8.GetByteCount(header);
         if (headerBytes > ProposalTrialRequest.BudgetBytes)
@@ -331,11 +349,51 @@ public static class ProposalTrialReads
                 };
             summary["top"] = top;
             var json = summary.ToJsonString();
-            if (System.Text.Encoding.UTF8.GetByteCount(json) <= ProposalTrialRequest.BudgetBytes) return (json, null);
+            if (System.Text.Encoding.UTF8.GetByteCount(json) <= ProposalTrialRequest.BudgetBytes)
+            {
+                // The Alert rows are never cut and are outside the budget; everything else fits it.
+                if (alertRows is not null) summary["alerts"]!["rows"] = alertRows;
+                return (summary.ToJsonString(), null);
+            }
             var longest = shown.OrderByDescending(pair => pair.Value).First();
             if (longest.Value == 0) return (null, OverBudget("top", System.Text.Encoding.UTF8.GetByteCount(json)));
             shown[longest.Key] = longest.Value / 2;
         }
+    }
+
+    private static JsonObject WithAlertsFirst(JsonObject summary, JsonObject alerts)
+    {
+        var ordered = new JsonObject();
+        var entries = summary.ToList();
+        summary.Clear();
+        foreach (var (key, value) in entries.Take(2)) ordered[key] = value;
+        ordered["alerts"] = alerts;
+        foreach (var (key, value) in entries.Skip(2)) ordered[key] = value;
+        return ordered;
+    }
+
+    // The summary's alerts block with the rows held apart, so the budget need not count them.
+    private static JsonObject AlertsOf(AlertRead read, out JsonArray? rows)
+    {
+        rows = null;
+        if (read.Result is not { } result) return new JsonObject { ["status"] = "unavailable", ["reason"] = read.Unavailable };
+        var summary = result.Alerts.Summary;
+        rows = new JsonArray([.. result.Alerts.Rows.Select(alert => (JsonNode)new JsonObject
+        {
+            ["word"] = alert.Word, ["changeId"] = alert.ChangeId, ["group"] = alert.Group, ["kind"] = alert.Kind,
+        })]);
+        return new JsonObject
+        {
+            ["status"] = "available",
+            ["regressions"] = summary.Regressions,
+            ["total"] = summary.Total,
+            ["kinds"] = new JsonObject([.. summary.Kinds.Select(pair => KeyValuePair.Create(pair.Key, (JsonNode?)JsonValue.Create(pair.Value)))]),
+            ["doubled"] = new JsonObject
+            {
+                ["words"] = summary.DoubledWords, ["parsedBefore"] = summary.ParsedBefore,
+                ["share"] = summary.DoubledShare, ["slop"] = summary.Slop,
+            },
+        };
     }
 
     private static long TotalOf(string list, int listed, DeltaFacts? facts) => list switch

@@ -2,6 +2,8 @@
 
 **Status:** Accepted, 2026-12-03. Supersedes [ADR 0021](0021-a-trial-review-report-has-three-levels-and-no-verdict.md) D6 and the word part of [ADR 0020](0020-a-job-produces-assessments-and-scope-decides-comparability.md) "scope". The Trial keeps measuring today's words until the switch slice (D16).
 
+**Amended 2026-12-03:** Alerts (D12, D15, D21, D27, D32, D33), as built before the switch.
+
 ## Context
 
 A Trial measured words the caller chose: declared gold, negative and control lists, a touched-words walk over stored analyses, a random sibling sample and a Regression Selection. Each was a guess at the words a change could reach, and each could miss one. The Affected Set replaces the guesses with a computed set that is a superset by construction. Issue #1033 holds the epic; the design record is the grilling of 2026-12-02.
@@ -79,3 +81,16 @@ One Affected Set epic. The superseded issues close and #972 folds in.
 ## Consequences
 
 A Trial no longer takes a word list. The rig and the lane scripts lose every selection flag on the day of the switch, with no alias. A change kind PanGloss does not yet follow costs a whole-corpus Trial until it does.
+
+## Amendment 2026-12-03: Alerts on today's Trials
+
+Alerts are classes of a Trial's reading changes, so they work on any set of measured words. A Trial read raises them from the project as it stands, never from the stored report, so an approval made after the Trial changes the next read. Each change has a `changeId`, the sha256 of the word in NFD, its side and its signature, and belongs to a group of changes with one cause.
+
+- **D12, D21.** An approved word that gains another reading raises `unexpected-homograph`. A word whose approved reading is lost raises `approved-lost`; one whose readings change otherwise raises `approved-changed`.
+- **D15.** `approved-lost` and `misspelled-gained` are regressions. A word is misspelled when FieldWorks marks its spelling incorrect or the Motif store marks it a misspelling or non-word.
+- **D27.** An assistant-approved reading that changes raises `assistant-approved-changed`. The assistant is the "Motif assistant" agent, told apart from a person by its evaluation's agent.
+- **D32.** Any other word that keeps its readings and gains one is newly doubled. Newly doubled words raise `newly-doubled` only when their share of the words parsed before the change exceeds the slop, `[alerts] doubled-slop` in the project configuration, 0.01 by default and 0 for none. Until the switch the denominator is the measured words that parsed before; after it, the Affected Set's.
+- **D33.** A word that gains a reading matching a human Disapproved analysis raises `disapproved-gained`; the assistant's raises `assistant-disapproved-gained`.
+- **Unavailable.** If the live approvals cannot be read, the Alerts block says `unavailable` and names the error. A reader that gates on Alerts treats that as blocking.
+
+The Trial read lists the Alerts first and never cuts them to the output budget.

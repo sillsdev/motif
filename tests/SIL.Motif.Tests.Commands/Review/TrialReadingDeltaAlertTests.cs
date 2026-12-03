@@ -1,0 +1,411 @@
+using System.Collections.Immutable;
+using System.Text.Json.Nodes;
+using SIL.LCModel;
+using SIL.LCModel.Infrastructure;
+using SIL.Motif.Commands;
+using SIL.Motif.Commands.Review;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Dispositions;
+using SIL.Motif.Contract.HandAnalysis;
+using SIL.Motif.Contract.Requests;
+using SIL.Motif.Contract.Review;
+using SIL.Motif.Host;
+using SIL.Motif.Host.HandAnalysis;
+using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Runner.Composers;
+using SIL.Motif.Tests.TestFixtures;
+using SIL.Motif.Worker.Store;
+using Xunit;
+
+namespace SIL.Motif.Tests.Commands.Review;
+
+public sealed partial class TrialReadingDeltaTests
+{
+    private static ReadingDeltaInput Input(string word, int[] before, int[] after) =>
+        new(word, "case/" + word, false, [.. before.Select(item => new ReadingCopy(Sig(item).Id, Sig(item)))],
+            [.. after.Select(item => new ReadingCopy(Sig(item).Id, Sig(item)))]);
+
+    private static ReadingAlertTable.Result Alerts(IReadOnlyList<ReadingDeltaInput> inputs, long parsedBefore, double slop = ReadingAlertTable.DefaultSlop,
+        Func<string, WordOpinions>? opinions = null, Func<string, bool>? misspelled = null, IReadOnlyCollection<string>? answers = null) =>
+        ReadingAlertTable.Evaluate(ReadingDeltaBuilder.Compute(inputs), parsedBefore, opinions ?? (_ => WordOpinions.None),
+            misspelled ?? (_ => false), slop, answers);
+
+    private static WordOpinions Opinions(int[]? humanApproved = null, int[]? humanDisapproved = null, int[]? assistantApproved = null,
+        int[]? assistantDisapproved = null, bool spelling = false) =>
+        new([.. (humanApproved ?? []).Select(number => Sig(number))], [.. (humanDisapproved ?? []).Select(number => Sig(number))], [.. (assistantApproved ?? []).Select(number => Sig(number))],
+            [.. (assistantDisapproved ?? []).Select(number => Sig(number))], spelling);
+
+    private static string KindOf(ReadingAlertTable.Result result, string word) =>
+        Assert.Single(result.Alerts.Rows, alert => alert.Word == word).Kind;
+
+    [Fact]
+    public void AChangeIdIsStableAcrossReadsEqualReadingsAndSpellingsOfTheWord()
+    {
+        var first = ReadingAlertTable.Evaluate(ReadingDeltaBuilder.Compute([Input("k\u00e1t\u00e1", [1], [])]), 1, _ => WordOpinions.None, _ => false);
+        var again = ReadingAlertTable.Evaluate(ReadingDeltaBuilder.Compute([Input("k\u00e1t\u00e1", [1], [])]), 1, _ => WordOpinions.None, _ => false);
+        var decomposed = ReadingAlertTable.Evaluate(ReadingDeltaBuilder.Compute([Input("ka\u0301ta\u0301", [1], [])]), 1,
+            _ => WordOpinions.None, _ => false);
+        var id = Assert.Single(first.Alerts.Rows).ChangeId;
+
+        Assert.Equal(id, Assert.Single(again.Alerts.Rows).ChangeId);
+        Assert.Equal(id, Assert.Single(decomposed.Alerts.Rows).ChangeId);
+        Assert.Equal(ReadingChangeIds.Of("k\u00e1t\u00e1".Normalize(System.Text.NormalizationForm.FormD), "retired", Sig(1)), id);
+        Assert.Equal(64, id.Length);
+        Assert.NotEqual(id, ReadingChangeIds.Of("k\u00e1t\u00e1", "added", Sig(1)));
+        Assert.NotEqual(id, ReadingChangeIds.Of("k\u00e1t\u00e1", "retired", Sig(2)));
+    }
+
+    [Fact]
+    public void ChangesOfDifferentWordsWithTheSameSideAndSignatureShareAGroupButNotAnId()
+    {
+        var result = Alerts([Input("a", [1], []), Input("b", [1], []), Input("c", [2], [])], 3);
+
+        var alerts = result.Alerts.Rows.ToDictionary(alert => alert.Word);
+        Assert.Equal(alerts["a"].Group, alerts["b"].Group);
+        Assert.NotEqual(alerts["a"].Group, alerts["c"].Group);
+        Assert.NotEqual(alerts["a"].ChangeId, alerts["b"].ChangeId);
+        Assert.Equal(ReadingChangeIds.GroupOf("retired", Sig(1)), alerts["a"].Group);
+    }
+
+    [Fact]
+    public void ASenseOnlyChangeIsOneChangeWithOneId()
+    {
+        var form = new ReadingDeltaInput("become", "case/become", false, [new(Sig(1).Id, Sig(1))], [new(AmbiguousSig(1).Id, AmbiguousSig(1))]);
+        var opinions = new WordOpinions([Sig(1)], [], [], [], false);
+
+        var result = ReadingAlertTable.Evaluate(ReadingDeltaBuilder.Compute([form]), 1, _ => opinions, _ => false);
+
+        var alert = Assert.Single(result.Alerts.Rows);
+        Assert.Equal(ReadingChangeIds.OfSense("become", Sig(1), AmbiguousSig(1)), alert.ChangeId);
+        Assert.Equal(ReadingChangeIds.GroupOfSense(Sig(1), AmbiguousSig(1)), alert.Group);
+        Assert.Equal(ReadingAlertKinds.ApprovedChanged, alert.Kind);
+        Assert.Equal(alert.Kind, result.ByChange[alert.ChangeId]);
+    }
+
+    [Fact]
+    public void AnEntryMergeRemapPairsIntoNoChangeAndRaisesNoAlert()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        var proposal = PublishMerge(fixture.Project, [Merge(11, 12)], AbsorbAll(),
+            Swap("a", StemAffix(21, 11, 900002, 111, 211, Plural), StemAffix(21, 12, 900002, 112, 212, Plural)));
+        var job = TrialReadingDelta.Read(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal)).Value!.JobId;
+
+        var read = TrialReadingDelta.ReadAlerts(fixture.Project, job);
+
+        Assert.True(read.Succeeded, read.Refusal?.Message);
+        Assert.Equal(0, read.Value!.Result!.Alerts.Summary.Total);
+        Assert.Empty(read.Value.Result.ByChange);
+    }
+
+    [Fact]
+    public void LostAndChangedReadingsOnUnreviewedWordsRaiseAlertsAndAGainedWordRaisesNone()
+    {
+        var result = Alerts([Input("lost", [1], []), Input("changed", [2], [3]), Input("gained", [], [4]), Input("same", [5], [5])], 3);
+
+        Assert.Equal(ReadingAlertKinds.Lost, KindOf(result, "lost"));
+        Assert.Equal([ReadingAlertKinds.Changed, ReadingAlertKinds.Changed], result.Alerts.Rows.Where(alert => alert.Word == "changed").Select(alert => alert.Kind));
+        Assert.DoesNotContain(result.Alerts.Rows, alert => alert.Word is "gained" or "same");
+        Assert.Equal(0, result.Alerts.Summary.Regressions);
+    }
+
+    [Fact]
+    public void ApprovedLostApprovedChangedAndTheUnexpectedHomographAreToldApart()
+    {
+        WordOpinions Approved(string word) => word == "plain" ? WordOpinions.None : Opinions(humanApproved: [1]);
+        var result = Alerts([Input("lostapproval", [1, 2], [2]), Input("changedother", [1, 3], [1]), Input("homograph", [1], [1, 4]),
+            Input("plain", [1], [1, 4])], 4, slop: 1, opinions: Approved);
+
+        Assert.Equal(ReadingAlertKinds.ApprovedLost, KindOf(result, "lostapproval"));
+        Assert.Equal(ReadingAlertKinds.ApprovedChanged, KindOf(result, "changedother"));
+        Assert.Equal(ReadingAlertKinds.UnexpectedHomograph, KindOf(result, "homograph"));
+        Assert.Equal(1, result.Alerts.Summary.Regressions);
+    }
+
+    [Fact]
+    public void AMisspelledWordGainingAReadingIsARegressionWhetherFieldWorksOrTheMotifStoreMarksIt()
+    {
+        var result = Alerts([Input("fw", [], [1]), Input("store", [], [2]), Input("fine", [], [3])], 0,
+            opinions: word => word == "fw" ? Opinions(spelling: true) : WordOpinions.None, misspelled: word => word == "store");
+
+        Assert.Equal(ReadingAlertKinds.MisspelledGained, KindOf(result, "fw"));
+        Assert.Equal(ReadingAlertKinds.MisspelledGained, KindOf(result, "store"));
+        Assert.DoesNotContain(result.Alerts.Rows, alert => alert.Word == "fine");
+        Assert.Equal(2, result.Alerts.Summary.Regressions);
+    }
+
+    [Fact]
+    public void AGainedReadingThatMatchesADisapprovedAnalysisIsARegressionForAPersonAndAnAlertForTheAssistant()
+    {
+        var result = Alerts([Input("person", [], [1]), Input("assistant", [], [2])], 0,
+            opinions: word => word == "person" ? Opinions(humanDisapproved: [1]) : Opinions(assistantDisapproved: [2]));
+
+        Assert.Equal(ReadingAlertKinds.DisapprovedGained, KindOf(result, "person"));
+        Assert.Equal(ReadingAlertKinds.AssistantDisapprovedGained, KindOf(result, "assistant"));
+        Assert.Equal(1, result.Alerts.Summary.Regressions);
+    }
+
+    [Fact]
+    public void ALostAssistantApprovalIsAnAlertAndNotARegression()
+    {
+        var result = Alerts([Input("helped", [1], [])], 1, opinions: _ => Opinions(assistantApproved: [1]));
+
+        Assert.Equal(ReadingAlertKinds.AssistantApprovedChanged, KindOf(result, "helped"));
+        Assert.Equal(0, result.Alerts.Summary.Regressions);
+    }
+
+    [Theory]
+    [InlineData(1, 100, 0.01, false)]
+    [InlineData(2, 100, 0.01, true)]
+    [InlineData(1, 100, 0.0, true)]
+    [InlineData(0, 100, 0.0, false)]
+    public void NewDoublingRaisesAlertsOnlyAboveTheSlopShareOfTheWordsThatParsedBefore(int doubled, int parsedBefore, double slop, bool alerts)
+    {
+        var inputs = Enumerable.Range(0, doubled).Select(item => Input("w" + item, [1], [1, 2])).ToArray();
+
+        var result = Alerts(inputs, parsedBefore, slop);
+
+        Assert.Equal(alerts ? doubled : 0, result.Alerts.Summary.Kinds[ReadingAlertKinds.NewlyDoubled]);
+        Assert.Equal(doubled, result.Alerts.Summary.DoubledWords);
+        Assert.Equal(doubled == 0 ? 0 : (double)doubled / parsedBefore, result.Alerts.Summary.DoubledShare);
+    }
+
+    [Fact]
+    public void AnAnswerThatNamesNoChangeOfTheTrialIsUnused()
+    {
+        var present = Alerts([Input("lost", [1], [])], 1);
+        var named = present.Alerts.Rows.Single();
+
+        var result = Alerts([Input("lost", [1], [])], 1, answers: [named.ChangeId, named.Group, "feed", "beef"]);
+
+        Assert.Equal(2, result.Alerts.Summary.Kinds[ReadingAlertKinds.AnswersUnused]);
+        Assert.Equal(["beef", "feed"], result.Alerts.Rows.Where(alert => alert.Kind == ReadingAlertKinds.AnswersUnused).Select(alert => alert.ChangeId));
+        Assert.False(ReadingAlertKinds.Find(ReadingAlertKinds.AnswersUnused)!.BlocksAutonomousApply);
+    }
+
+    [Fact]
+    public void TheAlertTableNamesEveryKindOnceWithItsRegressionFlag()
+    {
+        Assert.Equal(11, ReadingAlertKinds.All.Count);
+        Assert.Equal(ReadingAlertKinds.All.Count, ReadingAlertKinds.All.Select(kind => kind.Name).Distinct().Count());
+        Assert.Equal(["approved-lost", "disapproved-gained", "misspelled-gained"],
+            ReadingAlertKinds.All.Where(kind => kind.Regression).Select(kind => kind.Name).Order());
+    }
+
+    private static ReadingSignature AddAnalysis(string project, string word, Func<LcmCache, IWfiAnalysis, IWfiWordform, Action>? mark, params int[] formIndexes)
+    {
+        using var cache = new FwDataProjectLoader().LoadCache(project);
+        var forms = cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances()
+            .Where(entry => entry.LexemeFormOA is not null && entry.MorphoSyntaxAnalysesOC.Any())
+            .Select(entry => (Form: entry.LexemeFormOA, Msa: entry.MorphoSyntaxAnalysesOC.First())).ToArray();
+        IWfiAnalysis? made = null;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var wordform = cache.ServiceLocator.GetInstance<IWfiWordformFactory>().Create(
+                SIL.LCModel.Core.Text.TsStringUtils.MakeString(word, cache.DefaultVernWs));
+            made = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
+            wordform.AnalysesOC.Add(made);
+            foreach (var index in formIndexes)
+            {
+                var bundle = cache.ServiceLocator.GetInstance<IWfiMorphBundleFactory>().Create();
+                made.MorphBundlesOS.Add(bundle);
+                bundle.MorphRA = forms[index].Form;
+                bundle.MsaRA = forms[index].Msa;
+            }
+            mark?.Invoke(cache, made, wordform)();
+        });
+        new FwDataProjectLoader().Save(cache);
+        return ReadingSignatureReader.Read(made!)!;
+    }
+
+    private static string PublishAndJob(string project, params ProposalCompareExports.FormSpec[] forms) =>
+        TrialReadingDelta.Read(new ReadTrialDeltaRequest(project, ProposalId: Publish(project, forms))).Value!.JobId;
+
+    private static ProposalCompareExports.FormSpec Change(string word, ReadingSignature[] before, ReadingSignature[] after) =>
+        new(word, [], []) { BeforeSignatures = before, AfterSignatures = after };
+
+    private static string[] Kinds(string project, string job, string word) =>
+        [.. TrialReadingDelta.ReadAlerts(project, job).Value!.Result!.Alerts.Rows.Where(alert => alert.Word == word).Select(alert => alert.Kind)];
+
+    [Fact]
+    public void EachApprovalAndSpellingKindIsReadFromTheProjectOnAFixture()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        var approved = AddAnalysis(fixture.Project, "approved", (_, analysis, _) => () => analysis.Cache.LangProject.DefaultUserAgent.SetEvaluation(analysis, SIL.LCModel.Opinions.approves), 0, 1);
+        var disapproved = AddAnalysis(fixture.Project, "bad", (_, analysis, _) => () => analysis.Cache.LangProject.DefaultUserAgent.SetEvaluation(analysis, Opinions_Disapproves), 1, 0);
+        var typo = AddAnalysis(fixture.Project, "typo", (_, _, wordform) => () => wordform.SpellingStatus = 2, 0, 0);
+        var other = AddAnalysis(fixture.Project, "other", null, 1, 1);
+        var job = PublishAndJob(fixture.Project,
+            Change("approved", [approved, other], [other]), Change("bad", [], [disapproved]), Change("typo", [], [typo]),
+            Change("plainlost", [other], []));
+
+        Assert.Equal(["approved-lost"], Kinds(fixture.Project, job, "approved"));
+        Assert.Equal(["disapproved-gained"], Kinds(fixture.Project, job, "bad"));
+        Assert.Equal(["misspelled-gained"], Kinds(fixture.Project, job, "typo"));
+        Assert.Equal(["lost"], Kinds(fixture.Project, job, "plainlost"));
+    }
+
+    private static readonly SIL.LCModel.Opinions Opinions_Disapproves = SIL.LCModel.Opinions.disapproves;
+
+    [Fact]
+    public void AFieldWorksApprovalMadeAfterTheTrialChangesTheAlertsOnTheNextRead()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        var plain = AddAnalysis(fixture.Project, "plain", null, 0, 1);
+        var job = PublishAndJob(fixture.Project, Change("plain", [plain], []));
+        Assert.Equal(["lost"], Kinds(fixture.Project, job, "plain"));
+
+        using (var cache = new FwDataProjectLoader().LoadCache(fixture.Project))
+        {
+            var analysis = cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances()
+                .Single(item => item.Form.VernacularDefaultWritingSystem.Text == "plain").AnalysesOC.Single();
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor,
+                () => cache.LangProject.DefaultUserAgent.SetEvaluation(analysis, SIL.LCModel.Opinions.approves));
+            new FwDataProjectLoader().Save(cache);
+        }
+
+        Assert.Equal(["approved-lost"], Kinds(fixture.Project, job, "plain"));
+    }
+
+    [Fact]
+    public void AMotifStoreSpellingMarkMakesAGainedReadingARegression()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        var gained = AddAnalysis(fixture.Project, "unrelated", null, 0, 0, 1);
+        var recorded = ProjectStoreCommand.Run<string>(fixture.Project, MotifProductVersion.CurrentText, (database, _) =>
+        {
+            new WordTypeDispositionRepository(database).Record(["stóred"], DispositionCategory.Misspelling, "test", "stored", "tester", false);
+            return CommandOutcome<string>.Success("");
+        });
+        Assert.True(recorded.Succeeded, recorded.Refusal?.Message);
+        var job = PublishAndJob(fixture.Project, Change("stóred", [], [gained]));
+
+        Assert.Equal(["misspelled-gained"], Kinds(fixture.Project, job, "stóred"));
+    }
+
+    [Fact]
+    public void ThePrecomposedAndDecomposedSpellingOfAWordJoinTheTrialAlertsTheProjectAndTheWordsQuery()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        const string composed = "káta";
+        var gained = AddAnalysis(fixture.Project, composed.Normalize(System.Text.NormalizationForm.FormD), (_, _, wordform) => () => wordform.SpellingStatus = 2, 0, 0);
+        var job = PublishAndJob(fixture.Project, Change(composed, [], [gained]));
+
+        var kinds = Kinds(fixture.Project, job, composed);
+        var rows = SIL.Motif.Commands.Queries.Subjects.SubjectQueryCommand.Run(new SIL.Motif.Contract.Requests.SubjectQueryRequest(fixture.Project, "readings",
+            Where: "word is " + composed, Select: "word,change-id,alert", In: "trial:" + job));
+
+        Assert.Equal(["misspelled-gained"], kinds);
+        Assert.True(rows.Succeeded, rows.Refusal?.Message);
+        var row = Assert.Single(rows.Value!["rows"]!.AsArray())!;
+        Assert.Equal("misspelled-gained", row["alert"]!.ToString());
+        Assert.Equal(ReadingChangeIds.Of(composed.Normalize(System.Text.NormalizationForm.FormD), "added", gained), row["changeId"]!.ToString());
+        Assert.Equal(composed, row["word"]!.ToString());
+        Assert.Equal(64, row["changeId"]!.ToString().Length);
+    }
+
+    [Fact]
+    public void TheAssistantsOpinionsAreReadBySeparateAgentIdentityAndNeverCountAsAPersons()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        var helped = AddAnalysis(fixture.Project, "helped", null, 0, 1, 0);
+        var dubious = AddAnalysis(fixture.Project, "dubious", null, 1, 0, 1);
+        using (var cache = new FwDataProjectLoader().LoadCache(fixture.Project))
+        {
+            var id = MotifAssistantAgent.IdentityOf(cache.LangProject.Guid, MotifAssistantAgent.Name, MotifAssistantAgent.Version);
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var agent = cache.ServiceLocator.GetInstance<ICmAgentFactory>().Create(id);
+                cache.LangProject.AnalyzingAgentsOC.Add(agent);
+                agent.Human = false;
+                agent.Name.set_String(cache.DefaultAnalWs, SIL.LCModel.Core.Text.TsStringUtils.MakeString(MotifAssistantAgent.Name, cache.DefaultAnalWs));
+                agent.Version = MotifAssistantAgent.Version;
+                var wordforms = cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances();
+                agent.SetEvaluation(wordforms.Single(item => item.Form.VernacularDefaultWritingSystem.Text == "helped").AnalysesOC.Single(), SIL.LCModel.Opinions.approves);
+                agent.SetEvaluation(wordforms.Single(item => item.Form.VernacularDefaultWritingSystem.Text == "dubious").AnalysesOC.Single(), SIL.LCModel.Opinions.disapproves);
+            });
+            new FwDataProjectLoader().Save(cache);
+        }
+        var job = PublishAndJob(fixture.Project, Change("helped", [helped], []), Change("dubious", [], [dubious]));
+
+        Assert.Equal(["assistant-approved-changed"], Kinds(fixture.Project, job, "helped"));
+        Assert.Equal(["assistant-disapproved-gained"], Kinds(fixture.Project, job, "dubious"));
+    }
+
+    [Fact]
+    public void ThePublishedSummaryListsAlertsFirstAndNeverCutsThemAtTheBudget()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        var forms = Enumerable.Range(0, 300).Select(item => Change("wordnumber" + item, [Sig(item + 1)], [])).ToArray();
+        var published = ProjectStoreCommand.Run<string>(fixture.Project, MotifProductVersion.CurrentText, (database, _) =>
+        {
+            ProposalCompareExports.PublishExport(database, "job/acceptance", fixture.Proposal, forms);
+            return CommandOutcome<string>.Success("");
+        });
+        Assert.True(published.Succeeded, published.Refusal?.Message);
+
+        var answer = ProposalTrialReads.Run(new ProposalTrialRequest(fixture.Project, fixture.Proposal, ReportId: fixture.Report));
+
+        Assert.True(answer.Succeeded, answer.Refusal?.Message);
+        Assert.True(answer.Value!.Json.Length > ProposalTrialRequest.BudgetBytes);
+        var summary = JsonNode.Parse(answer.Value.Json)!.AsObject();
+        Assert.Equal(["schema", "state", "alerts"], summary.Take(3).Select(pair => pair.Key));
+        var alerts = summary["alerts"]!.AsObject();
+        Assert.Equal(300, alerts["rows"]!.AsArray().Count);
+        Assert.Equal(300, (int)alerts["kinds"]!["lost"]!);
+        Assert.Equal(0, (int)alerts["regressions"]!);
+        Assert.Equal(["word", "changeId", "group", "kind"], alerts["rows"]![0]!.AsObject().Select(pair => pair.Key));
+    }
+
+    [Fact]
+    public void TwoSpellingsOfOneWordShareAChangeIdAndRaiseNoException()
+    {
+        var result = Alerts([Input("\u00e9", [1], []), Input("e\u0301", [1], [])], 2);
+
+        Assert.Single(result.ByChange);
+        Assert.Equal(2, result.Alerts.Rows.Count);
+    }
+
+    [Fact]
+    public void UnreadableConfigurationMakesTheAlertsUnavailableInTheSummaryAndTheRead()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        var plain = AddAnalysis(fixture.Project, "plain", null, 0, 1);
+        var job = PublishAndJob(fixture.Project, Change("plain", [plain], []));
+        File.WriteAllText(Path.ChangeExtension(fixture.Project, ".motif.toml"), "[alerts]\ndoubled-slop = 9\n");
+
+        var read = TrialReadingDelta.ReadAlerts(fixture.Project, job);
+        var answer = ProposalTrialReads.Run(new ProposalTrialRequest(fixture.Project, fixture.Proposal, ReportId: fixture.Report));
+
+        Assert.Null(read.Value!.Result);
+        Assert.Contains("doubled-slop", read.Value.Unavailable);
+        Assert.True(answer.Succeeded, answer.Refusal?.Message);
+        var alerts = JsonNode.Parse(answer.Value!.Json)!["alerts"]!;
+        Assert.Equal("unavailable", (string?)alerts["status"]);
+        Assert.False(string.IsNullOrWhiteSpace((string?)alerts["reason"]));
+    }
+
+    [Fact]
+    public void ATrialWhoseReadingChangesCannotBeReadStillCarriesAnUnavailableAlertsBlock()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+
+        var answer = ProposalTrialReads.Run(new ProposalTrialRequest(fixture.Project, fixture.Proposal, ReportId: fixture.Report));
+
+        Assert.True(answer.Succeeded, answer.Refusal?.Message);
+        var alerts = JsonNode.Parse(answer.Value!.Json)!["alerts"];
+        Assert.NotNull(alerts);
+        Assert.Equal("unavailable", (string?)alerts!["status"]);
+    }
+
+    [Fact]
+    public void TheAffectedSetsNfdFormJoinsTheAlertOfTheSameWordSpeltPrecomposed()
+    {
+        var universe = SIL.Motif.Commands.Affected.AffectedSet.Universe(["k\u00e1ta"], []);
+        var result = Alerts([Input("k\u00e1ta", [1], [])], 1);
+
+        var alert = Assert.Single(result.Alerts.Rows);
+        Assert.Equal(universe.Single().Form.Normalize(System.Text.NormalizationForm.FormD), universe.Single().Form);
+        Assert.Equal(ReadingChangeIds.Of(universe.Single().Form, "retired", Sig(1)), alert.ChangeId);
+    }
+}
