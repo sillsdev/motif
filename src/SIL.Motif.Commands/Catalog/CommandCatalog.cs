@@ -304,7 +304,6 @@ public static class CommandCatalog
         new CommandDescriptor("difference produce", typeof(ProposalDifferenceProduceRequest), typeof(ProposalDifferenceResponse), CommandSurface.Released, AgentClass.Evaluate),
         new CommandDescriptor("group", typeof(GroupRequest), typeof(GroupResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("workset build", typeof(WorksetBuildRequest), typeof(WorksetBuildResponse), CommandSurface.Released, AgentClass.Read),
-        new CommandDescriptor("proposal trial delta", typeof(ReadTrialDeltaRequest), typeof(ReadingDelta), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("proposal trial", typeof(ProposalTrialRequest), typeof(ProposalTrialAnswer), CommandSurface.Released, AgentClass.Evaluate),
         new CommandDescriptor("warnings", typeof(WarningsRequest), typeof(WarningsResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("grammar check", typeof(GrammarCheckRequest), typeof(GrammarCheckResponse), CommandSurface.Released, AgentClass.Evaluate),

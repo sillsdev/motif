@@ -105,8 +105,29 @@ public static class ReadSubjects
         Text("owner-label", "The owning entry's headword, or the owning rule's name."),
     ], ["target-kind", "target", "user-kind", "user", "role", "owner"], "target", "motif query uses --project <fwdata> --where 'target-kind is environment'");
 
+    /// <summary>The ways a Trial's Reading changes are classified, as the readings subject's change column spells them.</summary>
+    public static readonly IReadOnlyList<string> ReadingChanges = SIL.Motif.Contract.Review.ReadingDeltaClasses.All;
+
+    /// <summary>Readings: one row per Reading a Trial retired, added or changed in sense resolution.</summary>
+    public static readonly SubjectDescriptor Readings = new("readings", "WfiAnalysis", "One row per Reading of a Trial's measured words that the change retired, added or changed in sense resolution, with its signature of morphs.",
+    [
+        Text("word", "The measured spelling, in NFC."),
+        Text("case", "The Trial case the spelling belongs to."),
+        Text("signature", "The Reading as an ordered list of morph objects, each with entryId, msaId, allomorphId, senseId and features; a group counts its entries in order."),
+        Count("count", "The copies of this Reading on its side; a Reading may occur more than once."),
+        Text("side", "retired for a Reading only the Baseline parses, added for one only the Trial copy parses; a sense change has no side."),
+        Text("bucket", "retired, added or sense: the side of the Reading, or sense for a Reading that changed only in sense resolution."),
+        Many("change", "The classes of the word: " + string.Join(", ", ReadingChanges) + "."),
+        Text("mechanism", "What changed the Reading, by the closest Reading on the other side."),
+        Text("sense-before", "For a sense change, the Reading before, as a list of morph objects."),
+        Text("sense-after", "For a sense change, the Reading after, as a list of morph objects."),
+        Many("morph", "The entry id of each morph of the Reading, in order."),
+        Many("entry", "The distinct entries the Reading names."),
+        Many("slot", "The inflectional affix slots the Reading's affixes fill, read from the current Baseline."),
+    ], ["word", "case", "side", "signature", "count", "change", "mechanism"], "word", "motif query readings --project <fwdata> --in trial:<jobId> --at trial:<jobId> --vs baseline");
+
     /// <summary>Every subject the new reader serves, by name.</summary>
-    public static IReadOnlyList<SubjectDescriptor> All { get; } = [Entries, Msas, Senses, Objects, Uses];
+    public static IReadOnlyList<SubjectDescriptor> All { get; } = [Entries, Msas, Senses, Objects, Uses, Readings];
 
     /// <summary>The subject named <paramref name="name"/>, or null.</summary>
     public static SubjectDescriptor? Find(string name) => All.FirstOrDefault(subject => subject.Name == name);

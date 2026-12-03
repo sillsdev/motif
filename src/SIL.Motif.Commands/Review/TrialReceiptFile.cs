@@ -76,7 +76,7 @@ internal static class TrialReceiptFile
     internal static Refusal? Verify(MotifDatabase database, ProjectLocator project, ProposalRecord record, string path)
     {
         Refusal Invalid(string reason) => new(RefusalCodes.ApplyReceiptInvalid, FailureReason.InvalidArgument,
-            $"The Trial receipt '{path}' cannot authorize Apply: {reason} Run 'proposal trial delta --write-receipt' on a current Trial.",
+            $"The Trial receipt '{path}' cannot authorize Apply: {reason} Run a Trial on the current grammar and read its receipt.",
             new Dictionary<string, string> { ["proposalId"] = record.ProposalId.Value });
         Refusal Stale(string reason) => new(RefusalCodes.ApplyReceiptStale, FailureReason.Refused,
             $"The Trial receipt '{path}' no longer binds this Apply: {reason} Run a new Trial and write a new receipt.",

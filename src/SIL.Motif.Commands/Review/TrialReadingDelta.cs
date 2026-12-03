@@ -105,10 +105,69 @@ public static class TrialReadingDelta
         return null;
     }
 
-    private static CommandOutcome<ReadingDelta> Build(MotifDatabase database, TrialExportReceipt receipt,
-        ReadTrialDeltaRequest request, IReadOnlyList<string> classes, string? manifestDirectory, ManifestOptions options,
-        TrialExpectations? expectations, string? receiptPath, IReadingCauseSource? causes, string? draftDirectory,
-        Func<ReadingDelta, Refusal?>? vet)
+    /// <summary>One Trial's measured forms with what a read needs beside them, open while the store is.</summary>
+    internal sealed record TrialMeasure(TrialExportReceipt Receipt, Measured Measured, IReadOnlyDictionary<string, string>? Aliases,
+        IReadingCauseSource? Causes);
+
+    /// <summary>
+    /// Measures the Trial <paramref name="jobId"/> from its retained evidence and runs <paramref name="use"/> while the store is open.
+    /// With <paramref name="needCauses"/> the Baseline names slots and entries for the read; with <paramref name="beforeIsBaseline"/> the
+    /// Trial's before side must still be the current Baseline.
+    /// </summary>
+    internal static CommandOutcome<T> ReadMeasured<T>(string projectPath, string jobId, ManifestOptions options, bool needCauses,
+        bool beforeIsBaseline, Func<TrialMeasure, CommandOutcome<T>> use) where T : class
+    {
+        var absent = Refused<T>(RefusalCodes.TrialExportUnavailable, FailureReason.Refused, "The project has no Motif store, so no Trial evidence to read.");
+        return ProjectStoreCommand.ReadExisting(projectPath, absent, (database, project) =>
+        {
+            try
+            {
+                var request = new ReadTrialDeltaRequest(projectPath, JobId: jobId);
+                var receipt = Locate(database, project, request);
+                if (receipt is null) return Refused<T>(RefusalCodes.TrialExportUnavailable, FailureReason.Refused, "No retained evidence export matches this Trial.");
+                if (beforeIsBaseline && MovedBaseline(database, receipt) is { } moved) return CommandOutcome<T>.Refused(moved);
+                var measured = Measure(database, receipt, options);
+                var (aliases, aliasRefusal) = Aliases(database, receipt, request, options);
+                if (aliasRefusal is not null) return CommandOutcome<T>.Refused(aliasRefusal.Refusal!);
+                var causes = needCauses ? BaselineCauseSource.Open(database, new JobRepository(database).Get(receipt.JobId)?.ProjectKey ?? "") : null;
+                try { return use(new TrialMeasure(receipt, measured, aliases, causes)); }
+                finally { (causes as IDisposable)?.Dispose(); }
+            }
+            catch (Exception exception) when (exception is IOException or InvalidDataException or
+                UnauthorizedAccessException or JsonException)
+            {
+                return Refused<T>(RefusalCodes.TrialExportUnavailable, FailureReason.Refused, "The retained Trial evidence export could not be read.");
+            }
+        });
+    }
+
+    private static CommandOutcome<T> Refused<T>(string code, FailureReason reason, string message) where T : class =>
+        CommandOutcome<T>.Refused(new Refusal(code, reason, message));
+
+    // The Trial's before side is a Baseline; it is the Baseline only while that one is still current.
+    private static Refusal? MovedBaseline(MotifDatabase database, TrialExportReceipt receipt)
+    {
+        var job = new JobRepository(database).Get(receipt.JobId);
+        var trialBaseline = TrialExportArtifact.ReadBaselineSemantic(database, receipt.JobId);
+        var current = job is null ? null : new SIL.Motif.Worker.Baselines.BaselineRepository(database).GetCurrent(job.ProjectKey)?.Token.SemanticSnapshotDigest;
+        if (trialBaseline is not null && string.Equals(trialBaseline, current, StringComparison.Ordinal)) return null;
+        return new Refusal(RefusalCodes.QueryTrialBaselineMoved, FailureReason.Refused,
+            $"The Trial's before side is Baseline {trialBaseline ?? "(unreadable)"} but the current Baseline is {current ?? "(none)"}, so --vs baseline would name another grammar.",
+            new Dictionary<string, string>(StringComparer.Ordinal)
+                { ["trialBaseline"] = trialBaseline ?? "", ["currentBaseline"] = current ?? "" });
+    }
+
+    /// <summary>What the retained evidence says about every measured form, before any class, grouping or manifest is cut from it.</summary>
+    internal sealed record Measured(HashSet<string> Unmeasured, Dictionary<string, string> Unsegmentable, SortedSet<string> Limitations,
+        HashSet<string> MeasuredWords, IReadOnlyList<ResolvedGateSet> DeclaredSets, string? DeclaredProblem, JobFacts Job,
+        IReadOnlyList<ReadingDeltaForm> Forms, ReadingDeltaCounts Counts)
+    {
+        internal (HashSet<string>, Dictionary<string, string>, SortedSet<string>, HashSet<string>, IReadOnlyList<ResolvedGateSet>, string?, JobFacts,
+            IReadOnlyList<ReadingDeltaForm>, ReadingDeltaCounts) Parts() =>
+            (Unmeasured, Unsegmentable, Limitations, MeasuredWords, DeclaredSets, DeclaredProblem, Job, Forms, Counts);
+    }
+
+    private static Measured Measure(MotifDatabase database, TrialExportReceipt receipt, ManifestOptions options)
     {
         var inputs = new List<ReadingDeltaInput>();
         var unmeasured = new HashSet<string>(StringComparer.Ordinal);
@@ -139,6 +198,16 @@ public static class TrialReadingDelta
             Count(forms, ReadingDeltaClasses.Rejected), forms.Sum(form => form.Retired.Sum(item => item.Count)),
             forms.Sum(form => form.Added.Sum(item => item.Count)), unmeasured.Count, forms.Sum(form => form.SenseChanged))
         { NewCompetingParse = Count(forms, ReadingDeltaClasses.NewCompetingParse), EntryMerged = forms.Sum(form => form.EntryMerged) };
+        return new Measured(unmeasured, unsegmentable, limitations, measuredWords, declaredSets, declaredProblem, job, forms, counts);
+    }
+
+    private static CommandOutcome<ReadingDelta> Build(MotifDatabase database, TrialExportReceipt receipt,
+        ReadTrialDeltaRequest request, IReadOnlyList<string> classes, string? manifestDirectory, ManifestOptions options,
+        TrialExpectations? expectations, string? receiptPath, IReadingCauseSource? causes, string? draftDirectory,
+        Func<ReadingDelta, Refusal?>? vet)
+    {
+        var (unmeasured, unsegmentable, limitations, measuredWords, declaredSets, declaredProblem, job, forms, counts) =
+            Measure(database, receipt, options).Parts();
         var grouped = request.GroupBy is not null;
         // One alias table names the created ids in every row kind, the manifests and the expectations alike.
         var (aliases, aliasRefusal) = manifestDirectory is not null || expectations is not null
@@ -374,7 +443,7 @@ public static class TrialReadingDelta
         }
     }
 
-    private sealed record JobFacts(IReadOnlyList<string> Sources, IReadOnlyList<string> IntendedLosses,
+    internal sealed record JobFacts(IReadOnlyList<string> Sources, IReadOnlyList<string> IntendedLosses,
         IReadOnlyList<string> Siblings, string? Problem,
         IReadOnlyList<string> GoldDoubled, IReadOnlyList<string> GainTargets);
 

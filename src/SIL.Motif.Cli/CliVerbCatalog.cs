@@ -521,8 +521,6 @@ public static class CliVerbCatalog
             new[] { "group <suffix|prefix> --project <fwdata> (--ending <text> | --start <text> | --pattern <regex>) [--parse-state parsed|unparsed|approved|all] [--limit <1-200>] [--cursor <c>] [--min-stem <N>] [--fold <set>] [--as-of baseline|<proposalId>] [--format table|json] [--json]" }),
         new CliVerbDescriptor("Commands", "workset", "workset build",
             new[] { "workset build --project <fwdata> --hypothesis <H-n> [--max <1-5000>] [--sanity <0-1000>] [--seed <n>] [--out <words.tsv>] [--json]" }),
-        new CliVerbDescriptor("Commands", "proposal trial delta", "proposal trial delta",
-            new[] { "proposal trial delta --project <fwdata> (--job <jobId> | --proposal <id>) [--classes lost,gained,changed,doubled,new-competing-parse,sense-changed,stopped-negative] [--group-by entry|slot] [--write-manifests <dir> [--alias-created true|false] [--keep-case]] [--expect-retired <file>] [--expect-added <file>] [--max-doubled <n>] [--max-doubled-frac <0-1>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--write-receipt <file>] [--limit <1-200>] [--cursor <cursor>] [--json]" }),
         new CliVerbDescriptor("Commands", "proposal trial", "proposal trial",
             new[] { "proposal trial --project <fwdata> <proposalId> [--job <id>|--report <id>] [--limit <1-200>] [--json]",
                 "proposal trial --project <fwdata> <proposalId> --latest [--json]",

@@ -1,0 +1,36 @@
+{
+  "jobId": "job/00000000-0000-0000-0000-0000000000a4",
+  "counts": {
+    "measured": 8,
+    "parsedBefore": 7,
+    "lost": 1,
+    "gained": 1,
+    "changed": 1,
+    "doubled": 1,
+    "rejectedNegatives": 0,
+    "retiredReadings": 3,
+    "addedReadings": 3,
+    "unmeasured": 0,
+    "senseChanged": 1,
+    "readingChanges": 7,
+    "newCompetingParse": 0,
+    "entryMerged": 2
+  },
+  "manifests": [
+    {
+      "kind": "retired",
+      "rows": 2,
+      "readings": 3
+    },
+    {
+      "kind": "added",
+      "rows": 3,
+      "readings": 3
+    }
+  ],
+  "remapped": {
+    "rows": 2,
+    "readings": 2,
+    "digest": "sha256:de3a7619f78382818486be08999ece591b051dbae44baa77ceb6bf6d2d5690c0"
+  }
+}

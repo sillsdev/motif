@@ -29,6 +29,8 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.QueryDocumentInvalid, FailureReason.InvalidArgument),
         Spec(RefusalCodes.QueryMixedUnits, FailureReason.InvalidArgument),
         Spec(RefusalCodes.QueryNoTrialRows, FailureReason.NotFound),
+        Spec(RefusalCodes.QueryTrialBaselineMoved, FailureReason.Refused),
+        Spec(RefusalCodes.QueryFormatSubject, FailureReason.InvalidArgument),
         Spec(RefusalCodes.QueryStateUnavailable, FailureReason.Refused),
         Spec(RefusalCodes.QueryStateInvalid, FailureReason.InvalidArgument),
         Spec(RefusalCodes.QueryCorpusUnreadable, FailureReason.InvalidArgument),

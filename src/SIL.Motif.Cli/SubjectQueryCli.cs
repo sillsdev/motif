@@ -14,7 +14,7 @@ internal static class SubjectQueryCli
 {
     private static readonly string[] Names =
     [
-        "project", "at", "where", "select", "group", "having", "examples", "sort", "limit", "cursor", "out", "format", "force", "fold-case", "batch", "schema", "json",
+        "project", "at", "vs", "in", "where", "select", "group", "having", "examples", "sort", "limit", "cursor", "out", "format", "force", "fold-case", "batch", "schema", "json",
     ];
 
     /// <summary>Whether <paramref name="positionals"/> name a subject this reader serves.</summary>
@@ -39,9 +39,10 @@ internal static class SubjectQueryCli
         if (!int.TryParse(flags.GetValueOrDefault("examples", "0"), NumberStyles.None, CultureInfo.InvariantCulture, out var examples)) return null;
         var request = new SubjectQueryRequest(project, subject, at, flags.GetValueOrDefault("where"), flags.GetValueOrDefault("select"),
             flags.GetValueOrDefault("group"), flags.GetValueOrDefault("having"), examples, flags.GetValueOrDefault("sort"), window.Limit,
-            flags.GetValueOrDefault("cursor"), flags.GetValueOrDefault("out"), flags.GetValueOrDefault("format"), flags.ContainsKey("force"), flags.ContainsKey("fold-case"));
+            flags.GetValueOrDefault("cursor"), flags.GetValueOrDefault("out"), flags.GetValueOrDefault("format"), flags.ContainsKey("force"), flags.ContainsKey("fold-case"),
+            flags.GetValueOrDefault("in"), flags.GetValueOrDefault("vs"));
         var outcome = SubjectQueryCommand.Run(request);
-        if (asJson || !outcome.Succeeded) return CommandTextRenderer.Render(outcome, asJson);
+        if (asJson || !outcome.Succeeded || outcome.Value!["manifests"] is not null) return CommandTextRenderer.Render(outcome, asJson);
         return new CommandResult(0, RenderText(outcome.Value!, flags, positionals));
     }
 

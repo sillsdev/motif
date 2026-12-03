@@ -1,0 +1,265 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using SIL.Motif.Commands.Queries.Subjects;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Requests;
+using SIL.Motif.Tests.TestFixtures;
+using Xunit;
+
+namespace SIL.Motif.Tests.Commands.Review;
+
+public sealed class ReadingsSubjectTests
+{
+    private static string Golden(string name)
+    {
+        using var stream = typeof(ReadingsSubjectTests).Assembly.GetManifestResourceStream("ReadingsParity." + name)!;
+        using var reader = new StreamReader(stream, new UTF8Encoding(false));
+        return reader.ReadToEnd();
+    }
+
+    private static SubjectQueryRequest Request(string project, string? where = null, string? group = null, string? @in = null, string? vs = "baseline",
+        string? at = null, string? output = null, string? format = null, string? select = null) =>
+        new(project, "readings", at ?? "trial:" + TrialReadingDeltaTests.ParityJob, where, select, group, Out: output, Format: format,
+            In: @in ?? "trial:" + TrialReadingDeltaTests.ParityJob, Vs: vs);
+
+    [Fact]
+    public void ManifestsAreByteIdenticalToTheOnesTheRetiredDeltaCommandWrote()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        TrialReadingDeltaTests.PublishParityTrial(fixture.Project);
+        using var directory = new TempDirectory();
+
+        var outcome = SubjectQueryCommand.Run(Request(fixture.Project, output: directory.Path, format: "manifests"));
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        foreach (var name in new[] { "expect-retired.jsonl", "expect-added.jsonl", "remapped.jsonl" })
+            Assert.Equal(Golden(name), File.ReadAllText(Path.Combine(directory.Path, name)));
+        var golden = JsonNode.Parse(Golden("receipt-values.json"))!;
+        var receipt = outcome.Value!;
+        Assert.Equal(golden["jobId"]!.ToString(), receipt["jobId"]!.ToString());
+        Assert.Equal(golden["counts"]!.ToJsonString(), receipt["counts"]!.ToJsonString());
+        Assert.Equal(Path.GetFullPath(directory.Path), receipt["dir"]!.ToString());
+        Assert.True(receipt.ContainsKey("reportId") && receipt.ContainsKey("reportDigest"));
+        var manifests = receipt["manifests"]!.AsArray();
+        for (var i = 0; i < 2; i++)
+        {
+            Assert.Equal(golden["manifests"]![i]!["kind"]!.ToString(), manifests[i]!["kind"]!.ToString());
+            Assert.Equal((long)golden["manifests"]![i]!["rows"]!, (long)manifests[i]!["rows"]!);
+            Assert.Equal((long)golden["manifests"]![i]!["readings"]!, (long)manifests[i]!["readings"]!);
+            var bytes = File.ReadAllBytes(manifests[i]!["path"]!.ToString());
+            Assert.Equal("sha256:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes)), manifests[i]!["sha256"]!.ToString());
+        }
+        Assert.Equal(golden["remapped"]!.ToJsonString(), new JsonObject
+        {
+            ["rows"] = receipt["remapped"]!["rows"]!.DeepClone(), ["readings"] = receipt["remapped"]!["readings"]!.DeepClone(),
+            ["digest"] = receipt["remapped"]!["digest"]!.DeepClone(),
+        }.ToJsonString());
+    }
+
+    [Fact]
+    public void SenseChangesFileMatchesTheRigScriptRows()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        TrialReadingDeltaTests.PublishParityTrial(fixture.Project);
+        using var directory = new TempDirectory();
+        var outcome = SubjectQueryCommand.Run(Request(fixture.Project, output: directory.Path, format: "manifests"));
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+
+        // Rig script logic: lower-case then NFC, one row per word, first wins.
+        var rows = SubjectQueryCommand.Run(Request(fixture.Project, where: "bucket is sense")).Value!;
+        var expected = new List<(string Word, JsonNode? Before, JsonNode? After)>();
+        var seen = new HashSet<string>();
+        foreach (var row in rows["rows"]!.AsArray())
+        {
+            var word = row!["word"]!.ToString().ToLowerInvariant().Normalize(NormalizationForm.FormC);
+            if (!seen.Add(word)) continue;
+            expected.Add((word, row["senseBefore"], row["senseAfter"]));
+        }
+        var lines = File.ReadAllLines(Path.Combine(directory.Path, "sense-changes.jsonl"));
+        Assert.Equal(expected.Count, lines.Length);
+        Assert.Equal((long)outcome.Value!["senseChanges"]!["rows"]!, lines.Length);
+        Assert.Equal(1, (long)outcome.Value!["counts"]!["senseChanged"]!);
+        var line = JsonNode.Parse(lines[0])!.AsObject();
+        Assert.Equal(["word", "before", "after", "count", "jobId"], line.Select(pair => pair.Key));
+        Assert.Equal("kata", line["word"]!.ToString());
+        Assert.Equal(1, (long)line["count"]!);
+        Assert.Equal(TrialReadingDeltaTests.ParityJob, line["jobId"]!.ToString());
+        Assert.NotEqual(line["before"]!.ToJsonString(), line["after"]!.ToJsonString());
+        Assert.StartsWith("{\"word\": \"kata\", \"before\": [{", lines[0]);
+    }
+
+    [Fact]
+    public void RowsKeepTheShapesTheTrialDeltaRowsHad()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        TrialReadingDeltaTests.PublishParityTrial(fixture.Project);
+
+        var outcome = SubjectQueryCommand.Run(Request(fixture.Project, where: "side is retired"));
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        var row = outcome.Value!["rows"]!.AsArray().Single(item => item!["word"]!.ToString().Equals("lost", StringComparison.OrdinalIgnoreCase))!.AsObject();
+        Assert.Equal("retired", row["side"]!.ToString());
+        Assert.Equal(1, long.Parse(row["count"]!.ToString()));
+        var morph = row["signature"]!.AsArray().Single()!.AsObject();
+        Assert.NotNull(morph["entryId"]);
+        Assert.Contains("lost", row["change"]!.AsArray().Select(item => item!.ToString()));
+    }
+
+    private static IEnumerable<string[]> GoldenEntries(string name) => Golden(name).Split('\n', StringSplitOptions.RemoveEmptyEntries)
+        .Select(line => JsonNode.Parse(line)!["signature"]!.AsArray().Select(morph => morph!["entryId"]!.ToString()).ToArray());
+
+    [Theory]
+    [InlineData("retired", "expect-retired.jsonl")]
+    [InlineData("added", "expect-added.jsonl")]
+    public void GroupBySignatureAndMorphCountTheRowsTheManifestsHold(string side, string golden)
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        TrialReadingDeltaTests.PublishParityTrial(fixture.Project);
+        var rows = GoldenEntries(golden).ToArray();
+
+        var bySignature = SubjectQueryCommand.Run(Request(fixture.Project, where: $"bucket is {side}", group: "signature")).Value!["groups"]!.AsArray()
+            .ToDictionary(group => group!["signature"]!.ToString(), group => group!["count"]!.GetValue<int>());
+        var byMorph = SubjectQueryCommand.Run(Request(fixture.Project, where: $"bucket is {side}", group: "morph")).Value!["groups"]!.AsArray()
+            .ToDictionary(group => group!["morph"]!.ToString(), group => group!["count"]!.GetValue<int>());
+
+        Assert.Equal(rows.GroupBy(entries => string.Join(" + ", entries)).ToDictionary(group => group.Key, group => group.Count()), bySignature);
+        Assert.Equal(rows.SelectMany(entries => entries.Distinct()).GroupBy(entry => entry).ToDictionary(group => group.Key, group => group.Count()), byMorph);
+    }
+
+    [Fact]
+    public void BucketSenseKeepsTheSenseChangesTheManifestFileHolds()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        TrialReadingDeltaTests.PublishParityTrial(fixture.Project);
+        using var directory = new TempDirectory();
+        Assert.True(SubjectQueryCommand.Run(Request(fixture.Project, output: directory.Path, format: "manifests")).Succeeded);
+        var file = JsonNode.Parse(File.ReadAllLines(Path.Combine(directory.Path, "sense-changes.jsonl")).Single())!;
+
+        var row = SubjectQueryCommand.Run(Request(fixture.Project, where: "bucket is sense", select: "word,count,sense-before,sense-after")).Value!["rows"]!.AsArray().Single()!;
+
+        Assert.Equal(file["word"]!.ToString(), row["word"]!.ToString().ToLowerInvariant());
+        Assert.Equal((long)file["count"]!, long.Parse(row["count"]!.ToString()));
+        AssertSameSensesExceptCreatedAliases(file["before"], row["senseBefore"]);
+        AssertSameSensesExceptCreatedAliases(file["after"], row["senseAfter"]);
+    }
+
+    static void AssertSameSensesExceptCreatedAliases(JsonNode? fromFile, JsonNode? fromRow)
+    {
+        if (fromFile is JsonValue value && value.TryGetValue<string>(out var text) && text.StartsWith("created:", StringComparison.Ordinal)) return;
+        if (fromFile is JsonArray fileArray)
+        {
+            var rowArray = Assert.IsType<JsonArray>(fromRow);
+            Assert.Equal(fileArray.Count, rowArray.Count);
+            for (var index = 0; index < fileArray.Count; index++) AssertSameSensesExceptCreatedAliases(fileArray[index], rowArray[index]);
+        }
+        else if (fromFile is JsonObject fileObject)
+        {
+            var rowObject = Assert.IsType<JsonObject>(fromRow);
+            Assert.Equal(fileObject.Count, rowObject.Count);
+            foreach (var (key, child) in fileObject) AssertSameSensesExceptCreatedAliases(child, rowObject[key]);
+        }
+        else Assert.Equal(fromFile?.ToJsonString(), fromRow?.ToJsonString());
+    }
+
+    [Fact]
+    public void AMovedBaselineRefusesVsBaseline()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        TrialReadingDeltaTests.PublishParityTrial(fixture.Project);
+        TrialReadingDeltaTests.MoveBaseline(fixture.Project);
+
+        var outcome = SubjectQueryCommand.Run(Request(fixture.Project));
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal(RefusalCodes.QueryTrialBaselineMoved, outcome.Refusal!.Code);
+        Assert.True(SubjectQueryCommand.Run(Request(fixture.Project, vs: null)).Succeeded);
+    }
+
+    [Fact]
+    public void WithoutASenseChangeThereIsNoSenseChangesFileAndAStaleOneIsRemoved()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        TrialReadingDeltaTests.PublishNoSenseChangeTrial(fixture.Project);
+        using var directory = new TempDirectory();
+        File.WriteAllText(Path.Combine(directory.Path, "sense-changes.jsonl"), "stale\n");
+
+        var outcome = SubjectQueryCommand.Run(Request(fixture.Project, output: directory.Path, format: "manifests"));
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        var sense = outcome.Value!["senseChanges"]!;
+        Assert.Null(sense["path"]);
+        Assert.Null(sense["digest"]);
+        Assert.Equal(0, (long)sense["rows"]!);
+        Assert.Equal(0, (long)sense["pairs"]!);
+        Assert.False(File.Exists(Path.Combine(directory.Path, "sense-changes.jsonl")));
+        Assert.True(File.Exists(Path.Combine(directory.Path, "expect-retired.jsonl")));
+    }
+
+    [Fact]
+    public void AFailedRenameRestoresTheOldSetWhole()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        TrialReadingDeltaTests.PublishParityTrial(fixture.Project);
+        using var directory = new TempDirectory();
+        File.WriteAllText(Path.Combine(directory.Path, "expect-retired.jsonl"), "old-retired\n");
+        File.WriteAllText(Path.Combine(directory.Path, "expect-added.jsonl"), "old-added\n");
+        Directory.CreateDirectory(Path.Combine(directory.Path, "remapped.jsonl"));
+
+        var outcome = SubjectQueryCommand.Run(Request(fixture.Project, output: directory.Path, format: "manifests"));
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal("old-retired\n", File.ReadAllText(Path.Combine(directory.Path, "expect-retired.jsonl")));
+        Assert.Equal("old-added\n", File.ReadAllText(Path.Combine(directory.Path, "expect-added.jsonl")));
+        Assert.DoesNotContain(Directory.GetFileSystemEntries(directory.Path), path => Path.GetFileName(path).StartsWith(".", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AnotherSubjectRefusesTheManifestsFormat()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        using var directory = new TempDirectory();
+
+        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(fixture.Project, "entries", Out: directory.Path, Format: "manifests"));
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal(RefusalCodes.QueryFormatSubject, outcome.Refusal!.Code);
+    }
+
+    [Fact]
+    public void ManifestsRefuseASlicingFlagAndWriteNothing()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        TrialReadingDeltaTests.PublishParityTrial(fixture.Project);
+        using var directory = new TempDirectory();
+
+        var outcome = SubjectQueryCommand.Run(Request(fixture.Project, where: "word is 'lost'", output: directory.Path, format: "manifests"));
+
+        Assert.False(outcome.Succeeded);
+        Assert.Empty(Directory.GetFileSystemEntries(directory.Path));
+    }
+
+    [Fact]
+    public void AnUnwritableDirectoryLeavesNoPartialFiles()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        TrialReadingDeltaTests.PublishParityTrial(fixture.Project);
+        using var directory = new TempDirectory();
+        var blocked = Path.Combine(directory.Path, "expect-retired.jsonl");
+        Directory.CreateDirectory(blocked);
+
+        var outcome = SubjectQueryCommand.Run(Request(fixture.Project, output: directory.Path, format: "manifests"));
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal(RefusalCodes.TrialDeltaManifestUnwritable, outcome.Refusal!.Code);
+        Assert.DoesNotContain(Directory.GetFileSystemEntries(directory.Path), path => Path.GetFileName(path).StartsWith(".tmp-", StringComparison.Ordinal));
+        Assert.False(File.Exists(Path.Combine(directory.Path, "remapped.jsonl")));
+    }
+
+    private sealed class TempDirectory : IDisposable
+    {
+        public string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "motif-readings-" + Guid.NewGuid().ToString("N"));
+        public TempDirectory() => Directory.CreateDirectory(Path);
+        public void Dispose() { try { Directory.Delete(Path, true); } catch (IOException) { } }
+    }
+}

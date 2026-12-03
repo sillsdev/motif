@@ -6,7 +6,7 @@ using SIL.Motif.Contract.Requests;
 
 namespace SIL.Motif.Mcp;
 
-/// <summary>The subjects of <c>motif_query</c>: entries, msas, senses, objects and uses, read by the one runner the CLI uses.</summary>
+/// <summary>The subjects of <c>motif_query</c>: entries, msas, senses, objects, uses and readings, read by the one runner the CLI uses.</summary>
 internal static class SubjectQueryTool
 {
     /// <summary>Whether <paramref name="from"/> names a subject of this reader.</summary>
@@ -30,9 +30,10 @@ internal static class SubjectQueryTool
         ("limit", Schema.Integer("Subjects: the most rows or groups one page holds. Default 25.", 1, 200), false),
         ("cursor", Schema.String("Subjects: the next_cursor a previous page returned."), false),
         ("out", Schema.String("Subjects: a file to write every matched row to instead of returning them."), false),
-        ("format", Schema.String("Subjects: the format of out.", "tsv", "jsonl"), false),
+        ("format", Schema.String("Subjects: the format of out; readings also writes the four manifest files with manifests or manifests:keep-case.", "tsv", "jsonl", "manifests", "manifests:keep-case"), false),
         ("force", Schema.Boolean("Subjects: let out replace an existing file."), false),
         ("fold_case", Schema.Boolean("Subjects: is, not, in and has ignore case."), false),
+        ("in", Schema.String("readings: the Trial whose Reading changes are read, trial:<jobId>."), false),
         ("batch", Schema.Array("Subjects: many questions answered from one open of the state; give it with from and at only. Each item is an object keyed by subject, where, select, group, having, examples, sort, limit and cursor.", new JsonObject { ["type"] = "object" }), false),
         ("schema", Schema.Boolean("Return the columns, presets and default select of the subject named by from, or the query document schema when from is absent."), false),
     ];
@@ -74,7 +75,7 @@ internal static class SubjectQueryTool
         var examples = args.Copy()["examples"] is { } examplesNode ? examplesNode.GetValue<int>() : 0;
         var request = new SubjectQueryRequest(context.ProjectPath, subject, args.Optional("at"), args.Optional("where"), args.Optional("select"),
             group, args.Optional("having"), examples, args.Optional("sort"), limit, args.Optional("cursor"), args.Optional("out"),
-            args.Optional("format"), args.Flag("force"), args.Flag("fold_case"));
+            args.Optional("format"), args.Flag("force"), args.Flag("fold_case"), args.Optional("in"), args.Optional("vs"));
         return ToolOutcome.From(SubjectQueryCommand.Run(request, cancellation));
     }
 }

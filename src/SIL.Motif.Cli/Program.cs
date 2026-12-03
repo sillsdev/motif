@@ -2239,22 +2239,6 @@ try
                     markContent, markEvidence, !flags.ContainsKey("clear"))));
                 break;
             }
-            if (positionals is ["trial", "delta"])
-            {
-                var delta = TrialDeltaCli.Run(flags, asJson, out var deltaUsage);
-                if (delta is null) return Usage(UsageLineFor("proposal trial delta"), asJson);
-                result = delta;
-                alreadyRendered = true;
-                // A delta that is not green still prints its result on stdout; only its exit code fails the command.
-                if (delta.ExitCode != 0 && delta.Reason is null)
-                {
-                    var projected = Picked(delta with { ExitCode = 0 });
-                    if (pickRefused) return projected.ExitCode;
-                    output.Write(projected.Output);
-                    return delta.ExitCode;
-                }
-                break;
-            }
             if (positionals.Count != 2 || positionals[0] != "trial" || !flags.TryGetValue("project", out var trialReadProject))
                 return Usage(UsageLineFor("proposal trial"), asJson);
             var trialRequest = TrialCli.Request(trialReadProject, positionals[1], flags, out var trialProblem);

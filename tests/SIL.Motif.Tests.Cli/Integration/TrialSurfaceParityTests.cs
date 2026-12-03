@@ -225,8 +225,8 @@ public sealed partial class TrialSurfaceParityTests
         var scratch = Directory.CreateDirectory(Path.Combine(fixture.Root, "green")).FullName;
         var worker = Directory.CreateDirectory(Path.Combine(scratch, "worker")).FullName;
         var manifests = Path.Combine(scratch, "manifests");
-        var written = await CliProcess.RunAsync(worker, null, false, "proposal", "trial", "delta", "--project", fixture.Project,
-            "--job", "job/acceptance", "--write-manifests", manifests, "--json");
+        var written = await CliProcess.RunAsync(worker, null, false, "query", "readings", "--project", fixture.Project,
+            "--in", "trial:job/acceptance", "--at", "trial:job/acceptance", "--vs", "baseline", "--out", manifests, "--format", "manifests", "--json");
         Assert.True(written.ExitCode == 0, written.Error);
         var rows = Path.Combine(scratch, "green-rows.jsonl");
         var receipt = Path.Combine(scratch, "receipt.json");

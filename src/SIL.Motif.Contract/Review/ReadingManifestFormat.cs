@@ -21,6 +21,9 @@ public static class ReadingManifestFormat
     /// <summary>The file name of the added manifest.</summary>
     public const string AddedFile = "expect-added.jsonl";
 
+    /// <summary>The file name of the Readings whose sense resolution alone changed, which are in neither manifest.</summary>
+    public const string SenseChangesFile = "sense-changes.jsonl";
+
     /// <summary>The file name of the Readings an entry merge only renamed, which are in neither manifest.</summary>
     public const string RemappedFile = "remapped.jsonl";
 
@@ -107,6 +110,25 @@ public static class ReadingManifestFormat
         return text.Append(", \"retired\": ").Append(Encode(Lane(retired, aliases), compact: false))
             .Append(", \"added\": ").Append(Encode(Lane(added, aliases), compact: false))
             .Append(", \"count\": ").Append(count.ToString(CultureInfo.InvariantCulture)).Append('}').ToString();
+    }
+
+    /// <summary>One line of the sense-changes file: a Reading before, the Reading it became in sense resolution only, the copies and the Trial.</summary>
+    /// <param name="word">The measured spelling.</param>
+    /// <param name="before">The Reading the Baseline parsed.</param>
+    /// <param name="after">The Reading the Trial copy parses.</param>
+    /// <param name="count">The copies that changed this way.</param>
+    /// <param name="jobId">The Trial job the rows belong to.</param>
+    /// <param name="aliases">Ids to rename one at a time, or null to keep real ids.</param>
+    public static string SenseChangeRow(string word, ReadingSignature before, ReadingSignature after, long count, string jobId,
+        IReadOnlyDictionary<string, string>? aliases = null)
+    {
+        var text = new StringBuilder("{\"word\": ");
+        Quote(text, word);
+        text.Append(", \"before\": ").Append(Encode(Lane(before, aliases), compact: false))
+            .Append(", \"after\": ").Append(Encode(Lane(after, aliases), compact: false))
+            .Append(", \"count\": ").Append(count.ToString(CultureInfo.InvariantCulture)).Append(", \"jobId\": ");
+        Quote(text, jobId);
+        return text.Append('}').ToString();
     }
 
     /// <summary>Reads one manifest line into the word, the Reading's <see cref="Key"/> and its copy count.</summary>

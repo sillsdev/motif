@@ -56,6 +56,8 @@ public static class SubjectRunner
             return CommandOutcome<JsonObject>.Refused(new Refusal(RefusalCodes.QueryInvalid, FailureReason.InvalidArgument,
                 $"{query.Subject} is not a subject of motif query here; the subjects are: {string.Join(", ", Names)}.",
                 new Dictionary<string, string>(StringComparer.Ordinal) { ["allowed"] = RefusalText.JsonArray(Names) }));
+        if (subject.Name == ReadSubjects.Readings.Name)
+            return SubjectEngine.Refuse<JsonObject>(subject, "readings reads one Trial and does not batch: name it with --in trial:<jobId>.", "batch", [], subject.Example);
         var plan = SubjectEngine.Plan(subject, query);
         if (!plan.Succeeded) return CommandOutcome<JsonObject>.Refused(plan.Refusal!);
         var rows = SubjectSources.Rows(cache, subject.Name, plan.Value!.Needed);
@@ -69,7 +71,7 @@ public static class SubjectRunner
         return WriteOut(plan.Value, result.Value!, output, header);
     }
 
-    private static CommandOutcome<JsonObject> WriteOut(SubjectPlan plan, SubjectResult result, SubjectOut output, JsonObject header)
+    internal static CommandOutcome<JsonObject> WriteOut(SubjectPlan plan, SubjectResult result, SubjectOut output, JsonObject header)
     {
         if (plan.Group.Count > 0)
             return SubjectEngine.Refuse<JsonObject>(plan.Subject, "--out writes rows, never groups; drop --group, or read the groups without --out.", "out", [], plan.Subject.Example + " --out rows.tsv");
@@ -110,7 +112,7 @@ public static class SubjectRunner
     {
         null => "",
         JsonArray array => string.Join(';', array.Select(Cell)),
-        JsonObject obj => obj["name"] is { } name ? Cell(name) : Cell(obj["id"]),
+        JsonObject obj => obj["name"] is { } name ? Cell(name) : obj["id"] is { } id ? Cell(id) : obj.ToJsonString(),
         JsonValue value => value.TryGetValue<string>(out var s) ? s : value.ToJsonString(),
         _ => node.ToJsonString(),
     }).Replace('\t', ' ').Replace('\n', ' ').Replace('\r', ' ');

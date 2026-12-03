@@ -22,12 +22,12 @@ Motif skips a form that is shorter than two characters, and a form found in more
 
 ## Read the result
 
-Siblings count like any word in the list. A sibling that stops parsing and is not in your retirement list is a mismatch. The Trial delta also has a `siblings` block that lists the sample, the lost words and the doubled words, with examples of each.
+Siblings count like any word in the list. A sibling that stops parsing and is not in your retirement list is a mismatch. The Trial's `readings` read also has a `siblings` block that lists the sample, the lost words and the doubled words, with examples of each.
 
 Motif refuses the run with `trial.siblings-invalid` if neither the corpus-types file nor `[corpus] source` can be read, the word list is missing, or the options contradict each other. It refuses with `trial.siblings-none` if no touched form is found, or no corpus word that is not already in the list shares one.
 
 ## Related pages
 
 - [Trial a Proposal](cmd:trial) lists every Trial option.
-- [Read a Trial's Reading changes](cmd:proposal%20trial%20delta) explains the delta.
+- [Read grammar and Trial rows](cmd:query%20subject) reads the Trial's Reading changes as `readings`.
 - [Query a corpus](guide:query-a-corpus) shows how to build a word list.

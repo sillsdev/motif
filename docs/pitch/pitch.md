@@ -495,7 +495,7 @@ The command line has grown well past the demonstration it began as:
 
 - **Query**: `query`, `query corpus forms`, `lexicon find` with filters and batches, `explain`
 - **Guide**: `guide show` and `guide edit`; `guide check` in Autonomous mode
-- **Proposals**: Draft, Dry Run, `proposal trial` and `trial delta`, review, Apply
+- **Proposals**: Draft, Dry Run, `proposal trial` and `query readings`, review, Apply
 - **Corpora and words**: `add-corpus-bundle`, `add-corpus`, `add-document`, `corpora`, `wordform dispose`
 - **Project safety**: `store backup`, `store restore`, a verified backup before any store upgrade, `record export` and `import` with a dry-run review
 

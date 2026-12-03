@@ -2740,11 +2740,6 @@
     "description": "Reads the saved report of a Proposal's Trial as a summary of at most 8 KB, writes the whole report and its rows to a file (--out), checks the Trial's Reading changes against expectations (exit 6 unless green), or rebuilds the report from retained evidence (--refresh-report). It reads stored evidence and does not rerun the parser; no list is ever cut.",
     "source": "Authored from the typed command contract."
   },
-  "proposal trial delta": {
-    "title": "Read a Trial's Reading changes",
-    "description": "Lists the words a Trial lost, gained, changed or doubled by Reading signature, or groups the retired and added Readings by entry or slot, from the evidence the Trial already retained, and writes the expected-retired and expected-added manifests. A retired and an added Reading that differ only in sense resolution count as one change (counts.senseChanged, counts.readingChanges) only when every sense of the retired one is still resolved or listed in the added one, and a Reading an entry merge only renamed, by the ids the merge recorded while the Trial ran, is dropped, counted in counts.entryMerged and listed in remapped.jsonl. It measures nothing.",
-    "source": "Authored from the typed command contract."
-  },
   "proposals": {
     "title": "List Proposals",
     "description": "Lists every Proposal with what it changes and the numbers its latest Trial measured beside today's. Proposals are grouped by what to do next; applied and set-aside ones are counted unless asked for. Add --include-set-aside to list closed ones too, or --status to list one status.",
