@@ -1,6 +1,6 @@
 {
-  "tag": "v0.38.0",
-  "source": "PanGloss tag v0.38.0, commit 7f5fd15c408f53bbd9319eed7662eeea4f302b9e, rust/crates/pg-snapshot/src/warning.rs import_warning_codes! and docs/diagnostics/",
+  "tag": "v0.39.1",
+  "source": "PanGloss tag v0.39.1, commit 7b3e86f3b329dd7c40a19912be4405d05e0e989c, rust/crates/pg-snapshot/src/warning.rs import_warning_codes! and docs/diagnostics/",
   "codes": [
     "conversion.source-provenance-unknown",
     "conversion.unsegmentable-form",
@@ -86,7 +86,6 @@
     "snapshot.feature-structure-unresolved",
     "snapshot.reference-out-of-scope",
     "snapshot.rule-feature-unresolved",
-    "substrate.classification-ambiguous",
     "substrate.position-unmapped"
   ],
   "grammarHealthCodes": [
