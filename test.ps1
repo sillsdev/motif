@@ -41,7 +41,7 @@
   Run only the quarantined tests, at every level. A known flake is tagged [Trait("Quarantine", "#NNN")], or [Trait("QuarantineOffLinux", "#NNN")] when it fails only on
   Windows and macOS and Linux keeps gating on it (NNN is its
   issue) and is excluded from every other run, so it cannot fail the merge gate; CI reads it in the non-failing
-  quarantined step of each pull request's build-and-test job. Without -Project, only the test projects that hold a quarantined test run. Remove the
+  quarantined step of each pull request's Windows and macOS build-and-test jobs and its linux-quarantined job. Without -Project, only the test projects that hold a quarantined test run. Remove the
   trait in the PR that fixes the flake.
 
   .PARAMETER System
@@ -106,6 +106,23 @@
   .PARAMETER NoProcessSweep
   Keep the worktree lock and process policy but skip stale-process cleanup.
 
+  .PARAMETER PlanShards
+  Print, and write to -PlanPath, how CI would deal the selected test runs (one process each: a project, or one in-project shard of a
+  project) into at most this many shard jobs, then stop. Every run is assigned to exactly one shard, and the script throws if the
+  assignment covers a run twice or not at all. The count is the recorded seconds over -ShardTargetSeconds, capped at this
+  number and at the number of runs.
+
+  .PARAMETER PlanPath
+  Where -PlanShards writes its JSON plan. Defaults to bin/<Configuration>/test-run-plan.json.
+
+  .PARAMETER ShardTargetSeconds
+  The recorded process seconds one CI shard should hold (a shard runs three processes at a time); -PlanShards uses it to choose fewer shards for a small selection. Default 1000.
+
+  .PARAMETER RunShard
+  Run only shard K of N (written K/N, K from 0) of the selected test runs, dealt by the same rule as -PlanShards. Shard 0 also runs
+  the tooling regressions and the process hygiene regression, which a run without -Project runs once; the other shards skip them.
+  The shard writes run-shard.json beside its results, naming the runs it was dealt.
+
   .PARAMETER ResultsSuffix
   Write to test-results-<suffix> under the configuration directory to keep results from separate runs.
 
@@ -129,6 +146,12 @@ param(
     [string] $MapPath,
     [int] $MaxMapAge = 200,
     [switch] $NoProcessSweep,
+    [ValidateRange(0, 64)]
+    [int] $PlanShards,
+    [string] $PlanPath,
+    [double] $ShardTargetSeconds = 1000,
+    [ValidatePattern('\A[0-9]+/[1-9][0-9]*\z')]
+    [string] $RunShard,
     [ValidatePattern('\A[A-Za-z0-9-]+\z')]
     [string] $ResultsSuffix
 )
@@ -206,6 +229,17 @@ if ($BuildMap -and ($System -or $Project -or $Filter -or $Coverage)) {
     throw '-BuildMap runs the whole suite; do not combine it with -System, -Project, -Filter or -Coverage.'
 }
 if ($Explain -and -not $Changed) { throw '-Explain belongs to -Changed.' }
+if ($RunShard -and $PlanShards) { throw 'Choose either -RunShard or -PlanShards.' }
+if (($RunShard -or $PlanShards) -and ($Changed -or $BuildMap -or $Coverage)) {
+    throw '-RunShard and -PlanShards deal the selected runs among CI jobs; do not combine them with -Changed, -BuildMap or -Coverage.'
+}
+$runShardIndex = $null
+$runShardCount = 0
+if ($RunShard) {
+    $runShardIndex = [int] $RunShard.Split('/')[0]
+    $runShardCount = [int] $RunShard.Split('/')[1]
+    if ($runShardIndex -ge $runShardCount) { throw "-RunShard $RunShard names a shard past the last (shards count from 0)." }
+}
 if ($BuildMap) {
     $All = [switch]::Present
     Import-Module (Join-Path $repoRoot 'tools/MotifChangedTests.psm1') -Force
@@ -315,7 +349,7 @@ if ($buildExitCode -ne 0) {
 
 # A -Project run is an iteration; a full run, which CI and landing use, runs the regressions beside the tests.
 $regressions = @()
-if (-not $Project -and -not $changedClasses) {
+if (-not $Project -and -not $changedClasses -and ($null -eq $runShardIndex -or $runShardIndex -eq 0)) {
     $regressions = @(
         @{ Name = 'offline restore'; Title = 'offline restore regression'; Script = 'OfflineRestore.Tests.ps1' }
         @{ Name = 'queue keeper regression'; Title = 'queue keeper regression'; Script = 'MotifQueueKeeper.Tests.ps1' }
@@ -338,6 +372,7 @@ if (-not $Project -and -not $changedClasses) {
         @{ Name = 'affected projects regression'; Title = 'affected test project selection regression'; Script = 'Select-AffectedTestProjects.Tests.ps1' }
         @{ Name = 'test map download regression'; Title = 'coverage map download regression'; Script = 'Get-TestMap.Tests.ps1' }
         @{ Name = 'grammar-data range regression'; Title = 'grammar-data range resolution regression'; Script = 'Resolve-GrammarDataRange.Tests.ps1' }
+        @{ Name = 'shard plan regression'; Title = 'test shard plan regression'; Script = 'MotifTestShardPlan.Tests.ps1' }
         @{ Name = 'flaky retry regression'; Title = 'failed-test retry regression'; Script = 'MotifFlakyRetry.Tests.ps1' }
     )
     if ($All) {
@@ -419,6 +454,50 @@ $testRuns = @(foreach ($testProject in $startOrder) {
         }
     }
 })
+$runShardLabels = $null
+if ($PlanShards -gt 0 -or $RunShard) {
+    # A run is worth its seconds in tests/test-run-seconds.json, else its project's share.
+    $runsPerProject = @{}
+    foreach ($run in $testRuns) { $runsPerProject[$run.Project] = 1 + [int] $runsPerProject[$run.Project] }
+    # The file holds each run's seconds from a CI shard run.
+    $runSeconds = @{}
+    $runSecondsPath = Join-Path $repoRoot 'tests/test-run-seconds.json'
+    if (Test-Path -LiteralPath $runSecondsPath) {
+        foreach ($property in (Get-Content -LiteralPath $runSecondsPath -Raw | ConvertFrom-Json).PSObject.Properties) { $runSeconds[$property.Name] = [double] $property.Value }
+    }
+    foreach ($run in $testRuns) {
+        $seconds = if ($runSeconds.ContainsKey($run.Label)) { $runSeconds[$run.Label] }
+            elseif ($projectSeconds.ContainsKey($run.Project)) { $projectSeconds[$run.Project] / $runsPerProject[$run.Project] } else { 30.0 }
+        Add-Member -InputObject $run -NotePropertyName Weight -NotePropertyValue ([double] $seconds)
+    }
+    # Shard 0 also carries the tooling regressions, which only run there (about two minutes of one processor).
+    $shardZeroLoad = if ($Project) { 0.0 } else { 120.0 }
+    if ($PlanShards -gt 0) {
+        $planCount = Get-MotifShardCount -Run $testRuns -Maximum $PlanShards -TargetSeconds $ShardTargetSeconds
+        $partition = Get-MotifRunPartition -Run $testRuns -Count $planCount -FirstShardLoad $shardZeroLoad
+        Assert-MotifRunPartition -Label @($testRuns.Label) -Partition $partition
+        $plan = [ordered]@{
+            shards = $planCount
+            runs = @($testRuns | ForEach-Object { [ordered]@{ label = $_.Label; project = $_.Project; weight = [Math]::Round($_.Weight, 1) } })
+            partition = @($partition | ForEach-Object { , @($_) })
+        }
+        if (-not $PlanPath) { $PlanPath = Join-Path $repoRoot "bin/$Configuration/test-run-plan.json" }
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $PlanPath) | Out-Null
+        $plan | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $PlanPath
+        for ($i = 0; $i -lt $planCount; $i++) {
+            $load = ($testRuns | Where-Object { $_.Label -in $partition[$i] } | Measure-Object -Property Weight -Sum).Sum
+            Write-Host ('  shard {0}/{1}: {2,2} runs, about {3,5:N0} s  {4}' -f $i, $planCount, $partition[$i].Count, $load, ($partition[$i] -join ' '))
+        }
+        Write-Host "Test run plan: $($testRuns.Count) runs in $planCount shards, written to $PlanPath"
+        return
+    }
+    $partition = Get-MotifRunPartition -Run $testRuns -Count $runShardCount -FirstShardLoad $shardZeroLoad
+    Assert-MotifRunPartition -Label @($testRuns.Label) -Partition $partition
+    $runShardLabels = @($partition[$runShardIndex])
+    $testRuns = @($testRuns | Where-Object { $_.Label -in $runShardLabels })
+    Write-Host "Shard $RunShard of the selected test runs: $($testRuns.Count) of $($partition | ForEach-Object { $_.Count } | Measure-Object -Sum | ForEach-Object Sum) runs."
+    if ($testRuns.Count -eq 0) { throw "Shard $RunShard holds no test runs; there are more shards than runs." }
+}
 # Sized from the cap, not the run count, so a one-project run still leaves room for other worktrees' suites.
 $testThreads = Get-MotifTestThreadCount -ProjectConcurrency $projectConcurrency -ProcessorCount $availableProcessors
 $projectConcurrency = [Math]::Min($testRuns.Count, $projectConcurrency)
@@ -431,6 +510,10 @@ if (-not $resultsRoot.StartsWith($binRoot, [StringComparison]::OrdinalIgnoreCase
 }
 if (Test-Path $resultsRoot) { Remove-Item $resultsRoot -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $resultsRoot | Out-Null
+if ($runShardLabels) {
+    [ordered]@{ shard = $RunShard; labels = @($runShardLabels) } | ConvertTo-Json -Depth 3 |
+        Set-Content -LiteralPath (Join-Path $resultsRoot 'run-shard.json')
+}
 
 # Held until this script exits, so a machine running many worktrees runs only a few suites at once.
 $phaseClocks['test slot wait'] = [Diagnostics.Stopwatch]::StartNew()
@@ -473,7 +556,7 @@ if ($Coverage) {
 }
 
 # This one sweeps processes and kills the test run's, so it finishes first.
-if (-not $Project -and -not $changedClasses) {
+if (-not $Project -and -not $changedClasses -and ($null -eq $runShardIndex -or $runShardIndex -eq 0)) {
     $phaseClocks['process hygiene regression'] = [Diagnostics.Stopwatch]::StartNew()
     Write-Step 'worktree process hygiene regression'
     & pwsh -NoProfile -File (Join-Path $repoRoot 'tools/Test-MotifProcessHygiene.Tests.ps1')

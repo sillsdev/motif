@@ -16,7 +16,7 @@ first, so one green run means clean comments, a clean compile, and a passing sui
 The default `./test.ps1` run is not a merge gate: it selects Unit and Integration tests for the quick
 developer loop. Pass `-All` to run every level. CI and release validation use `-All`; the workflow runs
 on Windows, Ubuntu 22.04, and macOS.
-On a pull request the Ubuntu leg runs only the test projects the diff reaches through the project reference graph
+In CI the Ubuntu gate builds once (`linux-build`), then deals the suite's test runs among up to six `linux-test` shards (`test.ps1 -RunShard K/N`; `-PlanShards N` prints the deal), and the required check `build-and-test (ubuntu-22.04, linux-x64)` is the aggregate that fails unless every shard passed and together they ran every test run once. On a pull request the Ubuntu gate runs only the test projects the diff reaches through the project reference graph
 (`tools/Select-AffectedTestProjects.ps1`; it falls back to every project for anything it cannot place), and reruns a failed
 test once (`tools/Invoke-TestsWithRetry.ps1`; a pass on retry is reported as flaky). The merge queue runs the full suite.
 

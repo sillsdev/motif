@@ -11,6 +11,9 @@
   .PARAMETER Project
   Test projects to run, passed to test.ps1 -Project. Omit for the whole suite.
 
+  .PARAMETER RunShard
+  Run only shard K of N of the selected test runs (test.ps1 -RunShard K/N). A retry reruns only the failed tests, whatever the shard.
+
   .PARAMETER FileIssues
   File or append to a GitHub issue per flaky test, through `gh` (needs GH_TOKEN and `issues: write`).
 
@@ -21,6 +24,7 @@
 param(
     [string] $Configuration = 'Release',
     [string[]] $Project,
+    [string] $RunShard,
     [switch] $FileIssues,
     [int] $MaxRetry = 25,
     [string] $TestScript = (Join-Path (Split-Path -Parent $PSScriptRoot) 'test.ps1')
@@ -39,6 +43,7 @@ function Add-Summary([string[]] $Line) {
 
 $arguments = @('-NoProfile', '-File', $TestScript, '-Configuration', $Configuration, '-SkipBuild', '-All')
 if ($Project) { $arguments += @('-Project', ($Project -join ',')) }
+if ($RunShard) { $arguments += @('-RunShard', $RunShard) }
 & pwsh @arguments 2>&1 | Tee-Object -FilePath $log
 if ($LASTEXITCODE -eq 0) { exit 0 }
 
