@@ -26,6 +26,18 @@ public sealed class StoreUpgradeReportTests
     }
 
     [Fact]
+    public void ARefusedResultStillReportsTheUpgradeOnStandardErrorAndKeepsItsExitCodeAndOutput()
+    {
+        var error = new StringWriter();
+        var refused = new CommandResult(2, "per-row results\n");
+
+        var result = StoreUpgradeReport.Apply([Notice], refused, asJson: true, error);
+
+        Assert.Equal(refused, result);
+        Assert.StartsWith("Upgraded store schema 62 -> 79", error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void UnderJsonTheResultCarriesAnUpgradeObjectAndStdoutStaysOneDocument()
     {
         var result = StoreUpgradeReport.Apply([Notice], new CommandResult(0, "{\"words\":[]}"), asJson: true, new StringWriter());

@@ -68,10 +68,11 @@ public sealed record DisposeRowRefusal(int Row, string Form, string Code, string
 /// <param name="Key">The word type key.</param>
 /// <param name="Category">The category asked for.</param>
 /// <param name="Intended">The intended form of a misspelling, or null.</param>
-/// <param name="Result"><c>recorded</c>, <c>replaced</c>, <c>already-recorded</c>, <c>evidence-added</c> or <c>refused</c>.</param>
-public sealed record DisposeRowResult(int Row, string Form, string Key, string Category, string? Intended, string Result);
+/// <param name="Result"><c>recorded</c>, <c>unchanged</c>, <c>contradicts</c> (a standing disposition differs) or <c>skipped</c> (the row is invalid).</param>
+/// <param name="Reason">Why, for a result other than a plain <c>recorded</c>; null otherwise.</param>
+public sealed record DisposeRowResult(int Row, string Form, string Key, string Category, string? Intended, string Result, string? Reason = null);
 
-/// <summary>The outcome of one <c>wordform dispose --from-file</c> call: every row is written, or none is unless refused rows were skipped.</summary>
+/// <summary>The outcome of one <c>wordform dispose --from-file</c> call: every row that can be recorded is written; contradicting and invalid rows are reported and do not stop the rest.</summary>
 /// <param name="Format">The format the file was read as: <c>tsv</c>, <c>jsonl</c> or <c>ledger</c>.</param>
 /// <param name="Rows">How many rows the file held that the call considered.</param>
 /// <param name="Added">How many types gained a disposition.</param>

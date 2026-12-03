@@ -3,9 +3,9 @@
   "code": "wordform dispose --from-file",
   "slug": "wordform-dispose-from-file",
   "title": "Dispose word types from a file",
-  "description": "Reads word types and their dispositions from a TSV, a JSONL file or a grammar lane ledger and records them in one transaction. Rows that cannot be recorded are refused with their line numbers and nothing is written unless --skip-refused is given; --dry-run reports what would change.",
+  "description": "Reads word types and their dispositions from a TSV, a JSONL file or a grammar lane ledger and records them in one transaction. Rows that contradict a standing disposition or are invalid are reported with their line numbers and a reason, and the rest are still recorded; it exits 2 when any row is, with the results on stdout. --dry-run reports the same results and writes nothing.",
   "usage": [
-    "Usage: motif wordform dispose --from-file \u003Cpath\u003E --project \u003Cfwdata\u003E [--format tsv|jsonl|ledger|json] [--replace] [--dry-run] [--skip-refused] [--by \u003Cname\u003E] [--json]"
+    "Usage: motif wordform dispose --from-file \u003Cpath\u003E --project \u003Cfwdata\u003E [--format tsv|jsonl|ledger|json] [--replace] [--dry-run] [--by \u003Cname\u003E] [--json]"
   ],
   "surface": "Released",
   "url": "https://motif-docs.pages.dev/reference/commands/wordform-dispose-from-file/"

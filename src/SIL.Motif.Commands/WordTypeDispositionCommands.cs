@@ -66,8 +66,8 @@ public static class WordTypeDispositionCommands
     }
 
     /// <summary>
-    /// Gives the word types in a file a disposition: one transaction, per-row refusals with their line numbers, and
-    /// nothing written when any row is refused unless the refused rows are skipped. A dry run reports the same counts and writes nothing.
+    /// Gives the word types in a file a disposition: one transaction, a result for every row, and the rows that can be
+    /// recorded are written even when others contradict or are invalid. A dry run reports the same results and writes nothing.
     /// </summary>
     public static CommandOutcome<DisposeFromFileResponse> RecordFromFile(DisposeFromFileRequest request)
     {
@@ -98,10 +98,10 @@ public static class WordTypeDispositionCommands
             return ProjectStoreCommand.ReadExisting(request.FwDataPath,
                 Summarise(WordTypeDispositionRepository.PlanOnEmptyStore(entries, by, request.Replace)),
                 (database, _) => Summarise(new WordTypeDispositionRepository(database)
-                    .RecordMany(entries, by, request.Replace, refusals.Count, request.SkipRefused, dryRun: true)));
+                    .RecordMany(entries, by, request.Replace, refusals.Count, skipRefused: true, dryRun: true)));
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, _) => Summarise(
             new WordTypeDispositionRepository(database)
-                .RecordMany(entries, by, request.Replace, refusals.Count, request.SkipRefused, dryRun: false)));
+                .RecordMany(entries, by, request.Replace, refusals.Count, skipRefused: true, dryRun: false)));
     }
 
     private static DisposeFromFileResponse Summary(DisposeFromFileRequest request, ParsedDispositionFile file,
@@ -120,25 +120,32 @@ public static class WordTypeDispositionCommands
                     refusals.Add(new(entry.Row, entry.Form, RefusalCodes.DispositionContradiction,
                         $"{entry.Form} is already {row.Standing!.Category}" +
                         (row.Standing.Intended is null ? "" : $" (intended {row.Standing.Intended})") + "; add --replace to end it."));
-                    results.Add(new(entry.Row, entry.Form, entry.Key, entry.Category, entry.Intended, "refused"));
+                    results.Add(new(entry.Row, entry.Form, entry.Key, entry.Category, entry.Intended, "contradicts", refusals[^1].Message));
                     continue;
                 case WordTypeDispositionRepository.BulkStatus.ConflictsInCall:
                     refusals.Add(new(entry.Row, entry.Form, RefusalCodes.DispositionInvalid,
                         $"{entry.Form} appears again with another category or intended form than an earlier row."));
-                    results.Add(new(entry.Row, entry.Form, entry.Key, entry.Category, entry.Intended, "refused"));
+                    results.Add(new(entry.Row, entry.Form, entry.Key, entry.Category, entry.Intended, "skipped", refusals[^1].Message));
                     continue;
                 case WordTypeDispositionRepository.BulkStatus.Recorded: added++; break;
                 case WordTypeDispositionRepository.BulkStatus.Replaced: replaced++; break;
                 case WordTypeDispositionRepository.BulkStatus.EvidenceAdded: unchanged++; extended++; break;
                 default: unchanged++; break;
             }
-            results.Add(new(entry.Row, entry.Form, entry.Key, entry.Category, entry.Intended, row.Status));
+            var (result, reason) = row.Status switch
+            {
+                WordTypeDispositionRepository.BulkStatus.Recorded => ("recorded", null),
+                WordTypeDispositionRepository.BulkStatus.Replaced => ("recorded", $"replaced {row.Standing!.Category}"),
+                WordTypeDispositionRepository.BulkStatus.EvidenceAdded => ("unchanged", "already recorded; evidence added"),
+                _ => ("unchanged", "already recorded"),
+            };
+            results.Add(new(entry.Row, entry.Form, entry.Key, entry.Category, entry.Intended, result, reason));
         }
         refusals.Sort((a, b) => a.Row.CompareTo(b.Row));
         if (request.AllRows)
         {
             foreach (var parsed in parseRefusals)
-                results.Add(new(parsed.Row, parsed.Form, WordTypeKey.Of(parsed.Form), "", null, "refused"));
+                results.Add(new(parsed.Row, parsed.Form, WordTypeKey.Of(parsed.Form), "", null, "skipped", parsed.Message));
             results.Sort((a, b) => a.Row.CompareTo(b.Row));
         }
         var truncated = file.Rows.Count(row => row.Truncated);
