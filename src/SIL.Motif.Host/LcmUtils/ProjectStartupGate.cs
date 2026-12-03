@@ -10,8 +10,8 @@ internal sealed class ProjectStartupGate : IDisposable
     private static readonly TimeSpan WaitBudget = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan CancellationInterval = TimeSpan.FromMilliseconds(50);
     private static readonly NamedWaitHandleOptions Scope = new() { CurrentSessionOnly = false };
-    private const string OpenMarker = ".Open";
-    private const string IndexMarker = ".SourceIndex";
+    private const string OpenMarker = ".O";
+    private const string IndexMarker = ".I";
 
     private readonly Mutex _mutex;
     private readonly Mutex _holderMarker;

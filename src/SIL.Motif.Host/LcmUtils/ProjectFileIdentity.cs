@@ -1,7 +1,5 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
-using System.Security.Cryptography;
-using System.Text;
 using Microsoft.Win32.SafeHandles;
 
 namespace SIL.Motif.Host.LcmUtils;
@@ -13,8 +11,8 @@ internal readonly partial record struct ProjectFileIdentity(ulong Volume, ulong 
     string? CanonicalPath = null)
 {
     internal string MutexName => CanonicalPath is null
-        ? $"Motif.ProjectStartup.{Volume:X16}.{Low:X16}.{High:X16}"
-        : "Motif.ProjectStartup.Path." + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(CanonicalPath)));
+        ? NamedHandleName.Create("Motif.PS.", $"{Volume:X16}.{Low:X16}.{High:X16}")
+        : NamedHandleName.Create("Motif.PP.", CanonicalPath);
 
     internal static ProjectFileIdentity? Read(string path)
     {
