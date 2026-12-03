@@ -225,7 +225,17 @@ public sealed class StoredRecordShapeCorpusTests
 
     private static IEnumerable<(string Key, string Name)> Samples() =>
         Test.GetManifestResourceNames().Where(n => n.StartsWith("StoredShapes/", StringComparison.Ordinal))
-            .Select(n => n.Split('/')).Select(parts => (parts[1], string.Join('/', parts)));
+            .Select(n => (SampleKey(n), n));
+
+    // A Windows build names the resource with a backslash after the folder.
+    internal static string SampleKey(string resourceName) => resourceName.Split('/', '\\')[1];
+
+    [Theory]
+    [InlineData("StoredShapes/Reports.ReportJson/b38d5dc03ae6.json", "Reports.ReportJson")]
+    [InlineData("StoredShapes/Reports.ReportJson\\b38d5dc03ae6.json", "Reports.ReportJson")]
+    [InlineData("StoredShapes\\Jobs.ResultJson\\source-index.json", "Jobs.ResultJson")]
+    public void ASampleKeyIsTheTableAndColumnWhicheverSeparatorTheBuildUsed(string resourceName, string key) =>
+        Assert.Equal(key, SampleKey(resourceName));
 
     public static IEnumerable<object[]> SampleCases() => Samples().OrderBy(s => s.Name, StringComparer.Ordinal)
         .Select(s => new object[] { s.Key, s.Name });
