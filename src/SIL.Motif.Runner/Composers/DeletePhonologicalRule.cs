@@ -38,7 +38,7 @@ public static class DeletePhonologicalRuleComposer
         ArgumentNullException.ThrowIfNull(intent);
         var rule = LexicalFormAuthoring.Resolve<IPhSegmentRule>(cache, intent.Target, ConstructName);
         var name = rule.Name.BestAnalysisAlternative.Text;
-        if (!string.Equals(name, intent.ExpectedName, StringComparison.Ordinal))
+        if (!string.Equals(name?.Normalize(System.Text.NormalizationForm.FormC), intent.ExpectedName.Normalize(System.Text.NormalizationForm.FormC), StringComparison.Ordinal))
             throw new InvalidOperationException(
                 $"'{ConstructName}': '{intent.Target.Value}' is named '{name}', not '{intent.ExpectedName}'.");
         var users = rule.ReferringObjects.Where(user => !ReferenceEquals(user, rule) && !Owns(rule, user)).ToArray();
