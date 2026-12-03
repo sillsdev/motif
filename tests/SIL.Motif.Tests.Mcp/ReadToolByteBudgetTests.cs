@@ -49,7 +49,6 @@ public sealed class ReadToolByteBudgetTests(ITestOutputHelper output)
         ["motif_phonology_examples_results"] = "the request needs a typed argument the generic fixture value cannot supply",
         ["motif_phonology_examples_show"] = "needs a stored revision id",
         ["motif_progress"] = "needs a Text scope and mode",
-        ["motif_proposal_trial_delta"] = "needs a Trial job or Proposal",
         ["motif_query"] = "the request needs a typed argument the generic fixture value cannot supply",
         ["motif_query_corpus_forms"] = "needs a corpus and a query",
         ["motif_query_pairs"] = "needs a corpus and a query",

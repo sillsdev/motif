@@ -749,7 +749,6 @@
   "SIL.Motif.Tests.Cli.TimingCostPresentationTests": 0.3,
   "SIL.Motif.Tests.Cli.TraceArgvTests": 5.5,
   "SIL.Motif.Tests.Cli.TraceFailureProjectTests": 1.8,
-  "SIL.Motif.Tests.Cli.TrialDeltaArgvTests": 28.1,
   "SIL.Motif.Tests.Cli.TrialExportArgvTests": 8.4,
   "SIL.Motif.Tests.Cli.TrialReviewArgvTests": 53.8,
   "SIL.Motif.Tests.Cli.TrialReviewRenderingTests": 0.1,

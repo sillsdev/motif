@@ -101,12 +101,6 @@ public sealed class TrialGateParityRecorder
             yield return ("export-page", Head("proposal", "trial", "export", job, "--project", project, "--limit", "200", "--json"));
             yield return ("loss-page", Head("proposal", "trial", "--project", project, proposal, "--report", report, "--detail", "full", "--section", "wordforms",
                 "--flag", "new-word-failures", "--limit", "200", "--json"));
-            yield return ("check-job", Head("proposal", "trial", "delta", "--project", project, "--job", job, "--limit", "1", "--alias-created", "false", "--json", "--expect-retired", empty,
-                "--max-doubled", "5", "--max-doubled-frac", "0.5", "--expect-gold-doubled", gold, "--write-receipt", Path.Combine(scratch, "receipt-job.json")));
-            yield return ("check-proposal", Head("proposal", "trial", "delta", "--project", project, "--job", job, "--limit", "1", "--alias-created", "false", "--json", "--expect-retired", empty,
-                "--expect-added", empty, "--keep-case", "--write-receipt", Path.Combine(scratch, "receipt-proposal.json")));
-            yield return ("delta-plain", Head("proposal", "trial", "delta", "--project", project, "--job", job, "--classes", "sense-changed", "--limit", "200", "--json"));
-            yield return ("manifests", Head("proposal", "trial", "delta", "--project", project, "--job", job, "--write-manifests", Path.Combine(scratch, "manifests"), "--limit", "1", "--alias-created", "false", "--json"));
         }
         else
         {

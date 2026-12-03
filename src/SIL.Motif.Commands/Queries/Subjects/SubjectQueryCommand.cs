@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Requests;
+using SIL.Motif.Contract.Responses;
 
 namespace SIL.Motif.Commands.Queries.Subjects;
 
@@ -18,6 +19,18 @@ public static class SubjectQueryCommand
         var output = request.Out is null ? null : new SubjectOut(request.Out, request.Format ?? "tsv", request.Force);
         if (request.Out is null && (request.Format is not null || request.Force))
             return Refuse(request.Subject, "--format and --force go with --out.", "out");
+        var isReadings = request.Subject == ReadSubjects.Readings.Name;
+        if (!isReadings && ReadingsSubject.IsManifests(request.Format))
+            return CommandOutcome<JsonObject>.Refused(new Refusal(RefusalCodes.QueryFormatSubject, FailureReason.InvalidArgument,
+                $"--format manifests is written by the readings subject only, not by {request.Subject}.",
+                new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["allowed"] = RefusalText.JsonArray(["tsv", "jsonl"]),
+                    ["next"] = "motif query readings --project <fwdata> --in trial:<jobId> --out <dir> --format manifests",
+                }));
+        if (!isReadings && (request.In is not null || request.Vs is not null))
+            return Refuse(request.Subject, $"--in and --vs are read by readings only, not by {request.Subject}.", request.In is not null ? "in" : "vs");
+        if (isReadings) return ReadingsSubject.Run(request, ToQuery(request), output);
         return SubjectRunner.Run(request.ProjectPath, request.At, ToQuery(request), output, cancellationToken);
     }
 

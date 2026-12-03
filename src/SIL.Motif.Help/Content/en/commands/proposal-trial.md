@@ -24,7 +24,7 @@ The file is written to a temporary name and renamed into place, so a failure lea
 
 ## Check against what you expected
 
-Any of `--expect-retired <file>`, `--expect-added <file>`, `--max-doubled <n>`, `--max-doubled-frac <0 to 1>` or `--expect-gold-doubled <file>` judges the Trial's Reading changes against them, from the evidence the Trial retained. `--keep-case` keeps words as measured, and `--write-receipt <file>` writes the Apply receipt when the state is `green`. The manifests are the `expect-retired.jsonl` and `expect-added.jsonl` that [Read a Trial's Reading changes](cmd:proposal%20trial%20delta) writes.
+Any of `--expect-retired <file>`, `--expect-added <file>`, `--max-doubled <n>`, `--max-doubled-frac <0 to 1>` or `--expect-gold-doubled <file>` judges the Trial's Reading changes against them, from the evidence the Trial retained. `--keep-case` keeps words as measured, and `--write-receipt <file>` writes the Apply receipt when the state is `green`. The manifests are the `expect-retired.jsonl` and `expect-added.jsonl` that [Read grammar and Trial rows](cmd:query%20subject) writes with `--format manifests`.
 
 - With `--out` the check is the last line, `{"kind":"check","row":...}`, and the receipt carries a `check` object. Without it the answer is the check object, whole lists included, and a result over 8 KB is refused as `trial.summary-over-budget`.
 - `--max-doubled-frac` counts only doubled words nobody declared; `--max-doubled` counts every doubled word. The answer gives `doubledDeclared` and `doubledUndeclared`.

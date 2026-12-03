@@ -11,7 +11,7 @@
 4. Read the report with `motif proposal trial --project <p>.fwdata <proposalId>` (an 8 KB summary: red flags,
    Incomplete evidence, limitations, named losses). No red flags means only not bad, never good. An incomplete
    search is not a rejection. `--out <file.jsonl>` writes every list and word to a file; `--limit` sizes the summary lists.
-5. Page failures and retained cases, unchanged ones included: `motif proposal trial delta` for Reading changes;
+5. Page failures and retained cases, unchanged ones included: `motif query readings --project <p>.fwdata --in trial:<jobId> --at trial:<jobId> --vs baseline` for Reading changes (`--out <dir> --format manifests` writes the four manifest files);
    `motif difference produce --project <p>.fwdata --proposal <id> --text <guid>` against FieldWorks decisions.
    MCP `motif_proposal_trial` (default). Trace a case with `motif trace --proposal <id>` only when it would help, and
    keep that diagnostic apart from batch evidence.

@@ -1,6 +1,6 @@
 {
   "name": "motif_query",
-  "description": "Query forms. Filters and groups forms, stems, uses or objects from available Trial evidence with and, or, not and typed field predicates, reads forms at the Baseline or a Proposal with parse state and analyses (--at, --vs baseline), or runs a motif.query.v2 JSON document (--query-json) or prints its schema (--schema).\nCommand: query forms. Agent class: Read.\n\nRead the grammar by subject. Reads one subject of the project\u0027s grammar state, one row per LibLCM object: entries, msas, senses, objects or uses. Filter with --where, count with --group and --having, choose columns with --select and presets, page with --cursor, write every row with --out, or answer many questions from one open with --batch.\nCommand: query subject. Agent class: Read.\nfrom: entries, msas, senses, objects or uses.\nat: The grammar state: baseline, a Proposal id or file:\u003Cfwdata\u003E.\nwhere: A where expression over the subject\u0027s columns.\nselect: Columns and presets: a,b replaces the default, \u002Bname adds one.\ngroup: Comma-separated scalar or multi-valued columns to count rows by.\nhaving: An expression over count and the group columns.\nexamples: How many rows each group lists.\nsort: A column, with :desc for descending.\nlimit: The most rows or groups one page holds, 1 to 200.\ncursor: The nextCursor of the page before.\nout: A file to write every matched row to instead of returning them.\nformat: The format of : tsv or jsonl.\nforce: Whether may replace an existing file.\nfold_case: Whether is, not, in and has ignore case.",
+  "description": "Query forms. Filters and groups forms, stems, uses or objects from available Trial evidence with and, or, not and typed field predicates, reads forms at the Baseline or a Proposal with parse state and analyses (--at, --vs baseline), or runs a motif.query.v2 JSON document (--query-json) or prints its schema (--schema).\nCommand: query forms. Agent class: Read.\n\nRead the grammar by subject. Reads one subject of the project\u0027s grammar state, one row per LibLCM object: entries, msas, senses, objects or uses. Filter with --where, count with --group and --having, choose columns with --select and presets, page with --cursor, write every row with --out, or answer many questions from one open with --batch.\nCommand: query subject. Agent class: Read.\nfrom: entries, msas, senses, objects, uses or readings.\nat: The grammar state: baseline, a Proposal id or file:\u003Cfwdata\u003E.\nwhere: A where expression over the subject\u0027s columns.\nselect: Columns and presets: a,b replaces the default, \u002Bname adds one.\ngroup: Comma-separated scalar or multi-valued columns to count rows by.\nhaving: An expression over count and the group columns.\nexamples: How many rows each group lists.\nsort: A column, with :desc for descending.\nlimit: The most rows or groups one page holds, 1 to 200.\ncursor: The nextCursor of the page before.\nout: A file to write every matched row to instead of returning them.\nformat: The format of : tsv or jsonl.\nforce: Whether may replace an existing file.\nfold_case: Whether is, not, in and has ignore case.\nin: The word source: trial:\u003CjobId\u003E for readings.\nvs: The grammar state read as the before side: baseline for readings.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -18,7 +18,8 @@
           "msas",
           "senses",
           "objects",
-          "uses"
+          "uses",
+          "readings"
         ]
       },
       "where": {
@@ -144,10 +145,12 @@
       },
       "format": {
         "type": "string",
-        "description": "Subjects: the format of out.",
+        "description": "Subjects: the format of out; readings also writes the four manifest files with manifests or manifests:keep-case.",
         "enum": [
           "tsv",
-          "jsonl"
+          "jsonl",
+          "manifests",
+          "manifests:keep-case"
         ]
       },
       "force": {
@@ -157,6 +160,10 @@
       "fold_case": {
         "type": "boolean",
         "description": "Subjects: is, not, in and has ignore case."
+      },
+      "in": {
+        "type": "string",
+        "description": "readings: the Trial whose Reading changes are read, trial:\u003CjobId\u003E."
       },
       "batch": {
         "type": "array",

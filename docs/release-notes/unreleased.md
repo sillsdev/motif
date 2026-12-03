@@ -62,7 +62,7 @@ There is no Advanced AI mode and no AI Handoff. They are removed with no aliases
 
 ## Trials
 
-- `trial --siblings --corpus-types <file>` adds corpus words that share a form the Proposal touches, so a short word list cannot pass a Proposal that breaks other forms of the same root. The Trial delta carries a `siblings` block with the lost and doubled words, and `--no-siblings` turns it off.
+- `trial --siblings --corpus-types <file>` adds corpus words that share a form the Proposal touches, so a short word list cannot pass a Proposal that breaks other forms of the same root. The Trial report carries a `siblings` block with the lost and doubled words, and `--no-siblings` turns it off.
 
 ## Stores
 

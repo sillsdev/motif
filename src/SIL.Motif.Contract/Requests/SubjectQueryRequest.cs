@@ -2,7 +2,7 @@ namespace SIL.Motif.Contract.Requests;
 
 /// <summary>A read of one LibLCM-shaped subject of the project: entries, msas, senses, objects or uses.</summary>
 /// <param name="ProjectPath">The FieldWorks project to read; not needed when <paramref name="At"/> is <c>file:&lt;fwdata&gt;</c>.</param>
-/// <param name="Subject">entries, msas, senses, objects or uses.</param>
+/// <param name="Subject">entries, msas, senses, objects, uses or readings.</param>
 /// <param name="At">The grammar state: <c>baseline</c>, a Proposal id or <c>file:&lt;fwdata&gt;</c>.</param>
 /// <param name="Where">A where expression over the subject's columns.</param>
 /// <param name="Select">Columns and presets: <c>a,b</c> replaces the default, <c>+name</c> adds one.</param>
@@ -16,6 +16,8 @@ namespace SIL.Motif.Contract.Requests;
 /// <param name="Format">The format of <paramref name="Out"/>: tsv or jsonl.</param>
 /// <param name="Force">Whether <paramref name="Out"/> may replace an existing file.</param>
 /// <param name="FoldCase">Whether <c>is</c>, <c>not</c>, <c>in</c> and <c>has</c> ignore case.</param>
+/// <param name="In">The word source: <c>trial:&lt;jobId&gt;</c> for <c>readings</c>.</param>
+/// <param name="Vs">The grammar state read as the before side: <c>baseline</c> for <c>readings</c>.</param>
 public sealed record SubjectQueryRequest(
     string? ProjectPath,
     string Subject,
@@ -31,4 +33,6 @@ public sealed record SubjectQueryRequest(
     string? Out = null,
     string? Format = null,
     bool Force = false,
-    bool FoldCase = false);
+    bool FoldCase = false,
+    string? In = null,
+    string? Vs = null);

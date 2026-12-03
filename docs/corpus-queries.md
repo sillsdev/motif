@@ -111,4 +111,4 @@ expect: >=1
 
 ## Check a Proposal against corpus siblings: `trial --siblings`
 
-A short word list can pass a Proposal that breaks other forms of the same root. `trial --siblings --corpus-types <file>` adds the corpus words that share a form the Proposal touches, then reports how they fared. It needs `--words`. `--siblings-max <n>` caps the sample, `--siblings-pattern <regex>` names the forms yourself, and `--no-siblings` turns it off. The Trial delta carries a `siblings` block with the lost and doubled words. The format of the corpus-types file is described in `motif help trial --full`.
+A short word list can pass a Proposal that breaks other forms of the same root. `trial --siblings --corpus-types <file>` adds the corpus words that share a form the Proposal touches, then reports how they fared. It needs `--words`. `--siblings-max <n>` caps the sample, `--siblings-pattern <regex>` names the forms yourself, and `--no-siblings` turns it off. The Trial report carries a `siblings` block with the lost and doubled words. The format of the corpus-types file is described in `motif help trial --full`.
