@@ -52,6 +52,8 @@ For subsequent calls in the same Draft, or for saved features, use `lookup:phono
 
 Labels must match `[A-Za-z][A-Za-z0-9_-]{0,20}` (1–21 ASCII characters). They are case-sensitive and unique within the file. Motif resolves them to canonical IDs before composing and declaring dependencies. They are not saved as intent data. Only a whole value that starts with `@` and names a declared label is replaced, so the plain text `ph` is never touched; the text `@home`, naming no declared label, is left as written; names, citations, and IDs in other fields keep their normal meaning.
 
+To replay a historic Proposal, write its intents as this file with [`show`](cmd:show)` --select intents --out <file>` and compose the file on a backup of the project.
+
 Intents run in file order, and each one sees the changes of the intents before it, so the Draft ends as it would after the same commands run one at a time.
 
 ## Every refusal at once, and `--validate`

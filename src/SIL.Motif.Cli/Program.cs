@@ -942,6 +942,16 @@ try
         case "show":
             if (!flags.TryGetValue("project", out var showProject) || positionals.Count != 1)
                 return Usage("Usage: motif " + UsageLineFor("show"), asJson);
+            if (flags.ContainsKey("select") && (flags.ContainsKey("limit") || flags.ContainsKey("cursor")) ||
+                flags.TryGetValue("out", out var showOutText) && showOutText is "true" or "")
+            {
+                result = RenderProposal(CommandOutcome<ProposalDetailProjection>.Refused(new Refusal(
+                    RefusalCodes.ProposalSelectInvalid, FailureReason.InvalidArgument,
+                    flags.ContainsKey("select") && (flags.ContainsKey("limit") || flags.ContainsKey("cursor"))
+                        ? "--select cannot be combined with --limit or --cursor."
+                        : "--out needs a file path.", new Dictionary<string, string>())));
+                break;
+            }
             var (showWindow, showPagingRefusal) = PagingFlags.Read(flags, ResultPaging.HeavyRowLimit);
             if (showPagingRefusal is not null)
             {
@@ -952,8 +962,10 @@ try
                 ProposalCommands.Show(new ShowProposalRequest(showProject, CliProductVersion(), positionals[0],
                     flags.ContainsKey("current"),
                     flags.ContainsKey("records") || flags.ContainsKey("sort") || flags.ContainsKey("refused")
-                        ? new ShowRecordGrouping(flags.GetValueOrDefault("sort", "path"), flags.ContainsKey("refused")) : null))
-                .Map(detail => asJson && !flags.ContainsKey("cursor") && !flags.ContainsKey("limit")
+                        ? new ShowRecordGrouping(flags.GetValueOrDefault("sort", "path"), flags.ContainsKey("refused")) : null,
+                    flags.GetValueOrDefault("select"), flags.GetValueOrDefault("out"), flags.ContainsKey("force")))
+                .Map(detail => detail.Out is not null || detail.Intents is not null ? detail
+                    : asJson && !flags.ContainsKey("cursor") && !flags.ContainsKey("limit")
                     ? detail.WithTotal() : detail.Window(showWindow.Offset, showWindow.Limit).WithNextStep(
                         next => PagingFlags.NextCommand("show", positionals, flags, next, showWindow.Limit))));
             break;

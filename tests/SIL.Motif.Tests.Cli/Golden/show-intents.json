@@ -1,0 +1,4 @@
+{"intents": [
+  {"verb":"compose-author-phoneme","as":"ph","intent":{"name":"zz","representations":["zq"]}},
+  {"verb":"compose-author-natural-class","intent":{"name":"back","abbreviation":"B","members":["@ph:phonemes"]}}
+]}

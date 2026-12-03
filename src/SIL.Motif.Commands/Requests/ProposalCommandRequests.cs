@@ -513,8 +513,11 @@ public sealed record ListProposalsRequest(string FwDataPath, string ProductVersi
 /// <param name="ProposalId">A Draft name or the exact canonical identity of a Draft or finalized Proposal.</param>
 /// <param name="WithCurrent">Also reads, from the saved project, the value each change's field holds now, with no Trial.</param>
 /// <param name="Records">Lists a record import's files, one row each, instead of its operations.</param>
+/// <param name="Select">Projects the Proposal instead of showing it; <c>intents</c> is its intents as <c>compose-batch</c> input.</param>
+/// <param name="OutPath">With <c>intents</c>, the file the intents are written to; the answer is a receipt.</param>
+/// <param name="Force">Replaces an existing <paramref name="OutPath"/>.</param>
 public sealed record ShowProposalRequest(string FwDataPath, string ProductVersion, string ProposalId, bool WithCurrent = false,
-    ShowRecordGrouping? Records = null);
+    ShowRecordGrouping? Records = null, string? Select = null, string? OutPath = null, bool Force = false);
 
 /// <summary>Asks <c>show</c> to list the record files of a record import instead of the operations.</summary>
 /// <param name="Sort"><c>path</c> (the manifest order), <c>kind</c> or <c>batch-edges</c>.</param>

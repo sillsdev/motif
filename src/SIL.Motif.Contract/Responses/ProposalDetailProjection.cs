@@ -183,6 +183,25 @@ public sealed record ProposalDetailProjection(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? RecordTotal { get; init; }
 
+    /// <summary>
+    /// With <c>--select intents</c> and no file, the Proposal's intents as the document <c>compose-batch --file</c> reads;
+    /// null otherwise. The header carries no operations then.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public System.Text.Json.JsonElement? Intents { get; init; }
+
+    /// <summary>With <c>--select intents</c>: <c>exact</c> when composing the intents in one batch makes the same created ids, else <c>ids-may-differ</c>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Replay { get; init; }
+
+    /// <summary>Why <see cref="Replay"/> is <c>ids-may-differ</c>; null when it is exact.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ReplayReason { get; init; }
+
+    /// <summary>With <c>--select intents --out</c>, the file written; null otherwise.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IntentsOutReceipt? Out { get; init; }
+
     /// <summary>Every operation the Proposal holds, when <see cref="Operations"/> is one page of them; null when it is all of them.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? OperationTotal { get; init; }
@@ -232,3 +251,10 @@ public sealed record ProposalDetailProjection(
         };
     }
 }
+
+/// <summary>The file <c>show --select intents --out</c> wrote.</summary>
+/// <param name="Path">The full path written.</param>
+/// <param name="Format">The file's format, <c>json</c>.</param>
+/// <param name="Rows">How many intents the file holds.</param>
+/// <param name="Sha256"><c>sha256:</c> and the hex of the file's bytes.</param>
+public sealed record IntentsOutReceipt(string Path, string Format, int Rows, string Sha256);

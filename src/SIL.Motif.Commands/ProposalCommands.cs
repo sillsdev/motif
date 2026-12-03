@@ -1646,15 +1646,17 @@ public static partial class ProposalCommands
     }
 
     public static CommandOutcome<ProposalDetailProjection> Show(ShowProposalRequest request) =>
+        ShowSelectRefusal(request) is { } selectRefusal ? CommandOutcome<ProposalDetailProjection>.Refused(selectRefusal) :
         ProjectStoreCommand.ReadExisting(request.FwDataPath,
             CommandOutcome<ProposalDetailProjection>.Refused(ProposalLoadRefusal(new KeyNotFoundException($"Proposal '{request.ProposalId}' was not found."))),
             (database, project) =>
         {
             SIL.Motif.Contract.Model.Proposal? content = null;
             var result = BuildProposalDetail(new ProposalRepository(database), request.ProposalId, database,
-                request.WithCurrent ? seen => content = seen : null);
+                request.WithCurrent || request.Select is not null ? seen => content = seen : null);
             if (!result.Succeeded) return result;
             var detail = result.Value!;
+            if (request.Select is not null && content is not null) return ShowIntents(request, detail, content);
             detail = detail with { RegressionWords = ProposalRegressionCommands.Read(database, detail.ProposalId) };
             if (string.Equals(detail.Status, ProposalLifecycle.ToWire(ProposalStatus.Applied), StringComparison.Ordinal))
                 detail = detail with { AppliedRecord = ProposalAppliedRecord.Read(database, detail.ProposalId) };

@@ -1086,16 +1086,16 @@ internal static class AgentTools
                 ("records", Schema.Boolean("With proposal: list a record import's files, one row each (path, record, kind, create or update, operations, batch edges), instead of its operations."), false),
                 ("sort", Schema.String("With records: order the rows by path (the default), kind or batch-edges."), false),
                 ("refused", Schema.Boolean("With records: list only the files the import refused."), false),
+                ("select", Schema.String("With proposal: intents returns the Proposal's intents as the document motif_compose_batch reads, to replay it on a backup.", "intents"), false),
+                ("out", Schema.String("With select: the file to write the intents to; the answer is a receipt (path, format, rows, sha256). Under the project's folder or the working directory."), false),
+                ("force", Schema.Boolean("With out: replace an existing file."), false),
                 ..Schema.Paging(), ..Schema.Verbosity()]),
             true,
             true,
             true,
             true,
             (c, a, ct) => Task.FromResult(a.Optional("proposal") is { } id
-                ? ToolOutcome.From(ProposalCommands.Show(new ShowProposalRequest(c.ProjectPath, c.ProductVersion, id, a.Flag("current"),
-                    a.Flag("records") || a.Optional("sort") is not null || a.Flag("refused")
-                        ? new ShowRecordGrouping(a.Optional("sort") ?? "path", a.Flag("refused")) : null))
-                    .Map(detail => a.HasPaging ? a.Page(detail.Window) : detail.WithTotal()))
+                ? ShowProposal(c, a, id)
                 : ToolOutcome.From(ProposalStandingsCommand.Read(
                     new ProposalStandingsRequest(c.ProjectPath, a.Flag("include_set_aside"), a.Optional("status"),
                         a.Flag("applied"), a.Optional("composer")), c.JobParserPath)
@@ -1564,6 +1564,26 @@ internal static class AgentTools
         contexts["items"]!.AsObject()["properties"]!.AsObject()["naturalClass"] =
             Schema.String("Natural class id, exact name or abbreviation; names must resolve uniquely using NFD and ordinal case-insensitive equality, without trimming. The class must have a unique abbreviation.");
         return contexts;
+    }
+
+    private static ToolOutcome ShowProposal(ServerContext context, ToolArgs args, string id)
+    {
+        var outPath = args.Optional("out");
+        if (args.Optional("select") is not null && args.HasPaging)
+            return ToolOutcome.Refused(new Refusal(RefusalCodes.ProposalSelectInvalid, FailureReason.InvalidArgument,
+                "select cannot be combined with cursor or limit.", new Dictionary<string, string>()));
+        if (outPath is not null &&
+            RecordImportCommand.RefuseOutsideAgentRoots(context.ProjectPath, outPath, Directory.GetCurrentDirectory(), forWrite: true) is not null)
+            return ToolOutcome.Refused(new Refusal(RefusalCodes.ProposalIntentsOutUnwritable, FailureReason.InvalidArgument,
+                "An agent may write intents only to a file under the project's folder or the working directory; give out a path there.",
+                new Dictionary<string, string> { ["out"] = Path.GetFileName(outPath) }));
+        return ToolOutcome.From(ProposalCommands.Show(new ShowProposalRequest(context.ProjectPath, context.ProductVersion, id,
+                args.Flag("current"),
+                args.Flag("records") || args.Optional("sort") is not null || args.Flag("refused")
+                    ? new ShowRecordGrouping(args.Optional("sort") ?? "path", args.Flag("refused")) : null,
+                args.Optional("select"), outPath, args.Flag("force")))
+            .Map(detail => detail.Out is not null || detail.Intents is not null ? detail
+                : args.HasPaging ? args.Page(detail.Window) : detail.WithTotal()));
     }
 
     private static ToolOutcome ExportRecord(ServerContext context, ToolArgs args)
