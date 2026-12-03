@@ -20,9 +20,6 @@ internal static class WorksetPlanner
     private const int EndingLength = 2;
     private const int EndingsUsed = 3;
     private const int PagesPerEnding = 5;
-    private const int ControlLetters = 5;
-
-    private static readonly string[] LetterGroups = ["pbf", "td", "kgqc", "szxj", "mn", "lr", "wy", "h"];
 
     /// <summary>The seed a hypothesis gets when the caller names none: FNV-1a over its id, so one hypothesis gives one set.</summary>
     internal static long DefaultSeed(string hypothesisId)
@@ -60,18 +57,15 @@ internal static class WorksetPlanner
         var negatives = new List<string>();
         var swapped = 0;
         var swappedAttested = 0;
-        var letters = ControlLettersFor(change, corpus, fold, out var gained);
+        var made = LetterSwaps.Make(change, cluster, corpus, fold, key => attested.ContainsKey(key), null, seed);
+        var letters = made.Letters;
+        var gained = made.Gained;
         if (gained.Length > 0 && letters.Count > 0)
-            for (var index = 0; index < cluster.Count; index++)
+            foreach (var swap in made.Swaps)
             {
-                var form = cluster[index];
-                var at = fold(form).LastIndexOf(gained, StringComparison.Ordinal);
-                if (at < 0) continue;
                 swapped++;
-                var folded = fold(form);
-                var swap = folded[..at] + letters[index % letters.Count] + folded[(at + gained.Length)..];
-                if (attested.ContainsKey(swap)) { swappedAttested++; continue; }
-                Take(swap, negatives);
+                if (swap.Attested) { swappedAttested++; continue; }
+                Take(swap.Form, negatives);
             }
         else notes.Add($"The change '{change}' names no gained letters or no control letter was found, so there are no controls.");
         if (swappedAttested > 0)
@@ -117,29 +111,6 @@ internal static class WorksetPlanner
             new("sanity", sanitySample.Count, $"seeded sample of word types whose parse state is parsed (seed {seed.ToString(CultureInfo.InvariantCulture)})", sanityTrimmed),
         ];
         return new WorksetBuildResponse(hypothesisId, parts, all.Count, shortfall > 0 || over > 0, shortfall, seed, notes, all);
-    }
-
-    private static List<string> ControlLettersFor(string change, IReadOnlyList<CorpusWord> corpus, Func<string, string> fold, out string gained)
-    {
-        gained = "";
-        var arrow = change.IndexOf('>', StringComparison.Ordinal);
-        if (arrow < 0) return [];
-        var dropped = fold(change[..arrow].Trim());
-        var target = fold(change[(arrow + 1)..].Split('@', 2)[0].Trim());
-        gained = target;
-        if (target.Length == 0) return [];
-        var frequency = new Dictionary<char, int>();
-        foreach (var word in corpus)
-            foreach (var letter in fold(word.Form))
-                if (char.IsLetter(letter)) frequency[letter] = frequency.GetValueOrDefault(letter) + 1;
-        var vowel = target.Length == 1 && "aeiou".Contains(target[0], StringComparison.Ordinal);
-        var group = LetterGroups.FirstOrDefault(g => g.Contains(target, StringComparison.Ordinal)) ?? "";
-        return [.. frequency.Keys
-            .Where(c => !(dropped.Length == 1 && dropped[0] == c) && !(target.Length == 1 && target[0] == c) &&
-                "aeiou".Contains(c, StringComparison.Ordinal) == vowel)
-            .OrderBy(c => group.Length > 0 && group.Contains(c, StringComparison.Ordinal) ? 0 : 1)
-            .ThenByDescending(c => frequency[c]).ThenBy(c => c)
-            .Take(ControlLetters).Select(c => c.ToString())];
     }
 
     private static List<string> SanityPool(Dictionary<string, CorpusWord> attested, HashSet<string> used, HashSet<string> offered, long seed)

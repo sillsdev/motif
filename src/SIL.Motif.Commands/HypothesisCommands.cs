@@ -65,6 +65,13 @@ public static class HypothesisCommands
             var ledger = new HypothesisRepository(database);
             if (ledger.Get(request.HypothesisId) is not { } hypothesis) return NotFound<HypothesisResponse>(request.HypothesisId);
             var result = request.Result;
+            HypothesisNonWords? nonWords = null;
+            if (request.NonWords is not null)
+            {
+                var measured = HypothesisNonWordsMeasure.Run(request, hypothesis);
+                if (!measured.Succeeded) return CommandOutcome<HypothesisResponse>.Refused(measured.Refusal!);
+                (result, nonWords) = (measured.Value!.Result, measured.Value.NonWords);
+            }
             FormsQueryResponse? scored = null;
             if (result.Query is not null || result.Saved is not null)
             {
@@ -100,7 +107,7 @@ public static class HypothesisCommands
                     $"{result.TrialAttestedLosses}.");
             ledger.AddTest(hypothesis.HypothesisId, verdict, result.Predicted, result.RuleHits, controls, margin,
                 result.TrialAttestedLosses, result.TrialNewReadings, result.TrialWorkSteps, Clean(result.Command));
-            return Done(ledger, hypothesis.HypothesisId, scored, recorded: scored is null ? null : true);
+            return Done(ledger, hypothesis.HypothesisId, scored, recorded: scored is null ? null : true, nonWords: nonWords);
         });
     }
 
@@ -460,14 +467,14 @@ public static class HypothesisCommands
     }
 
     private static CommandOutcome<HypothesisResponse> Done(HypothesisRepository ledger, string id, FormsQueryResponse? scored = null,
-        bool? recorded = null)
+        bool? recorded = null, HypothesisNonWords? nonWords = null)
     {
         var h = ledger.Get(id)!;
         var neighbours = ledger.Neighbours(h.ChangeText, h.Environment, h.HostClass, h.Slot)
             .Where(o => !string.Equals(o.HypothesisId, h.HypothesisId, StringComparison.OrdinalIgnoreCase))
             .Select(o => Brief(ledger, o)).ToList();
         return CommandOutcome<HypothesisResponse>.Success(new HypothesisResponse(Item(ledger, h), neighbours,
-            scored?.Result, scored?.NotMeasured, recorded));
+            scored?.Result, scored?.NotMeasured, recorded, nonWords));
     }
 
     private static HypothesisNeighbour Brief(HypothesisRepository ledger, HypothesisRecord h) =>

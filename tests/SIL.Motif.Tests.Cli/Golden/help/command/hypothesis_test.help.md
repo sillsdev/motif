@@ -13,6 +13,16 @@ motif hypothesis test H-12 --project <fwdata> --file control.json --command "que
 
 Count the rule's hits as the held-out matches that discovery lacks, then repeat with each control letter in place of the changed one. The file is a JSON object (`predicted`, `rule_hits`, `controls` as letter to hits, `margin`, `verdict`), with `trial_attested_losses` (required for a PASS, 0 when nothing attested was lost), and optionally `trial_new_readings`, `trial_work_steps` and `command`. A PASS is refused with fewer than 20 predicted forms, an attested Trial loss, no Trial losses recorded, no controls, fewer than 20 hits, or under twice the best control; record those as UNDECIDED or FAIL.
 
+## Non-words from the hypothesis itself
+
+`--non-words letter-swap[:N]` fills the counts for you. Motif takes the hypothesis's predicted forms, swaps the letters its change gains for other letters of the same class (the same swaps `workset build` makes), and counts, over the words of the saved project, how many predicted forms are attested and how many of the N non-words are attested anyway. N defaults to 100 and runs to 1,000; when more forms qualify than N, a seed fixed by the hypothesis id picks them, so one hypothesis gives one set. The test is recorded with `predicted`, `rule_hits`, the `letter-swap` control and the verdict, and the response carries `nonWords` with both rates. A high non-word rate flags overgeneration: the corpus cannot tell the rule's forms from noise.
+
+```text
+motif hypothesis test H-12 --project <fwdata> --non-words letter-swap:200
+```
+
+The counts would pass only with a Trial behind them, so give `--file` a document with `trial_attested_losses` (and optionally `trial_new_readings`, `trial_work_steps`, `command`); without it a passing count is recorded as UNDECIDED. With `--non-words` the file may not carry the verdict, counts, controls, `query` or `saved`.
+
 ## A document that runs the scorers
 
 Scoring a hypothesised change on stems is a member of this document, not a flag of `query`. Give `query` a `motif.query.v2` document that may also carry `change`, `score`, `exceptions`, `context`, `unit`, `members` and `evidence`, or give `saved` the id of a saved Measure query (`P-msa-no-category`, `P-statement-unused`, `P-env-duplicate`, `P-feature-few-carriers`, `P-lexeme-near-duplicate`) in place of its `from`, `where` and `group`:

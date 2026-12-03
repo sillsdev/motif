@@ -13,6 +13,12 @@ internal static class HypothesisRenderer
         text.AppendLine($"  {h.Statement}");
         if (h.Tests.Count > 0)
             text.AppendLine($"  Latest test {h.Tests[^1].TestNumber}: {h.Tests[^1].Verdict}, margin {h.Tests[^1].Margin}");
+        if (response.NonWords is { } nonWords)
+        {
+            text.AppendLine($"  Real words: {nonWords.RealHits} of {nonWords.Forms} predicted forms attested ({nonWords.RealRate:P1}).");
+            text.AppendLine($"  Non-words ({nonWords.Kind}, letters {string.Join(", ", nonWords.Letters)}): {nonWords.NonWordHits} of {nonWords.Forms} attested anyway ({nonWords.NonWordRate:P1}).");
+            foreach (var note in nonWords.Notes) text.AppendLine($"  {note}");
+        }
         if (response.Neighbours.Count > 0)
         {
             text.AppendLine("  Neighbours on this shape:");

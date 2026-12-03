@@ -23,6 +23,15 @@ public static partial class FormQuery
     private const int ControlMinimumHits = 20;
     private const double ControlRatio = 2.0;
 
+    /// <summary>The verdict of a rule's hits against its controls' hits: PASS needs 20 hits and twice the best control.</summary>
+    public static string ControlVerdict(long ruleHits, IReadOnlyList<long> controlHits)
+    {
+        var best = controlHits.Count == 0 ? 0 : controlHits.Max();
+        if (ruleHits <= best) return best >= ControlMinimumHits ? "FAIL" : "UNDECIDED";
+        if (ruleHits < ControlMinimumHits) return "UNDECIDED";
+        return ruleHits >= ControlRatio * Math.Max(best, 1) ? "PASS" : "UNDECIDED";
+    }
+
     private static void RejectHypothesisFields(QueryRecord query, string where)
     {
         var analysis = QueryAnalysis.Wants(query);
@@ -367,16 +376,8 @@ public static partial class FormQuery
             var best = controls.Values.DefaultIfEmpty(0).Max();
             return new QueryScore("control", ControlVersion, "stem",
                 new Dictionary<string, long> { ["predicted"] = count, ["rule_hits"] = rule, ["margin"] = rule - best, ["stems"] = stems.Count },
-                new Dictionary<string, double?>(), Verdict(rule, controls.Values.ToList()),
+                new Dictionary<string, double?>(), ControlVerdict(rule, controls.Values.ToList()),
                 ["Held-out results are counts only; no word or form from the held-out set is returned."]) { Controls = controls };
-        }
-
-        private static string Verdict(long ruleHits, List<long> controlHits)
-        {
-            var best = controlHits.Count == 0 ? 0 : controlHits.Max();
-            if (ruleHits <= best) return best >= ControlMinimumHits ? "FAIL" : "UNDECIDED";
-            if (ruleHits < ControlMinimumHits) return "UNDECIDED";
-            return ruleHits >= ControlRatio * Math.Max(best, 1) ? "PASS" : "UNDECIDED";
         }
 
         private static readonly string[] Groups = ["pbf", "td", "kgqc", "szxj", "mn", "lr", "wy", "h"];
