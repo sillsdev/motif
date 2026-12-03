@@ -107,7 +107,7 @@ public sealed partial record WindowRefusal
         [C.ProposalRationaleEmpty] = () => MotifAppStrings.RefusalProposalRationaleEmpty,
         [C.ProposalRationaleFindings] = () => MotifAppStrings.RefusalProposalRationaleFindings,
         [C.ProposalRationaleStale] = () => MotifAppStrings.RefusalProposalRationaleStale,
-        [C.QueryAsOfUnavailable] = () => MotifAppStrings.RefusalQueryAsOfUnavailable,
+        [C.QueryStateUnavailable] = () => MotifAppStrings.RefusalQueryAsOfUnavailable,
         [C.QueryInvalid] = () => MotifAppStrings.RefusalQueryInvalid,
         [C.QueryNoTrialRows] = () => MotifAppStrings.RefusalQueryNoTrialRows,
         [C.GuideQueryRunInvalid] = () => MotifAppStrings.RefusalGuideQueryRunInvalid,

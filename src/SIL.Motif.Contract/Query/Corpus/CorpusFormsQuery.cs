@@ -17,7 +17,9 @@ namespace SIL.Motif.Contract.Query.Corpus;
 /// <param name="ProjectPath">A FieldWorks project whose lexicon and stored analyses <c>realizes</c> reads, and whose entries name the morphs of a reading; with <paramref name="GrammarPath"/> both sources are used.</param>
 /// <param name="Thorough">Whether <c>realizes</c> at the <c>generated</c> tier takes three probe roots per rule environment instead of two.</param>
 /// <param name="GroupBy"><c>cause</c> (the words with more than one reading, by why), or one or two comma-separated columns (<c>parse.state</c>, <c>readings</c>, <c>shape</c>, <c>syllables</c>, <c>fold</c>, <c>initial:n</c>, <c>final:n</c>, <c>tokens</c>, <c>form</c>): types and tokens per distinct value.</param>
-/// <param name="WhatIfRetire">Entry, analysis (<c>msa:</c>) or form (<c>form:</c>) ids to retire; the answer lists the words that would lose or lose some readings. An estimate.</param>
+/// <param name="At">The grammar state the corpus is parsed at: <c>baseline</c>, a Proposal id, <c>draft:&lt;name&gt;</c>, <c>trial:&lt;jobId&gt;</c>, <c>file:&lt;fwdata&gt;</c> or <c>retire:&lt;ids&gt;</c>. A Draft or retire state answers what would change, an estimate; a Proposal with no current Trial copy is read from a scratch build.</param>
+/// <param name="Vs">The grammar state to compare with, so the <c>base.</c> columns and <c>change</c> exist: <c>baseline</c>, a Proposal id, <c>trial:&lt;jobId&gt;</c> or <c>file:&lt;fwdata&gt;</c>.</param>
+/// <param name="WhatIfRetire">Resolved from an <c>at</c> of <c>retire:</c>; never sent by a person.</param>
 /// <param name="Sum"><c>tokens</c>: give <c>totals</c> (types and tokens of every match) even without a grouping; a grouping always carries tokens.</param>
 /// <param name="Sample">Keep only this many of the matching words, chosen by <paramref name="Seed"/> and not by frequency; groups and totals still cover every match.</param>
 /// <param name="Seed">The seed of the sample; default 0. The same seed over the same matches gives the same words.</param>
@@ -27,19 +29,20 @@ namespace SIL.Motif.Contract.Query.Corpus;
 /// <param name="CountBy"><c>morph-seq</c>: count the distinct morph sequences of the matching readings.</param>
 /// <param name="Adjacent">Every <c>seq(...)</c> needs its morphs next to each other, as if each said <c>adjacent=true</c>.</param>
 /// <param name="ByMorph">Group the rows of a <c>realizes</c> query per morpheme.</param>
-/// <param name="BaselineGrammarPath">A second grammar whose parse of the corpus is the baseline: the columns <c>base.parse.state</c>, <c>base.readings</c> and <c>change</c> compare <paramref name="GrammarPath"/> with it, word by word.</param>
+/// <param name="BaselineGrammarPath">Resolved from <c>vs</c>: the second grammar whose parse of the corpus is the baseline; the columns <c>vs.parse.state</c>, <c>vs.readings</c>, <c>vs.signature</c> and <c>change</c> compare <paramref name="GrammarPath"/> with it, word by word. Never sent by a person.</param>
 /// <param name="Twin">Templates that rewrite each match of the where's <c>form ~</c> regex from its groups; the twin columns describe the results.</param>
 /// <param name="Approved">A JSONL file of approved readings in the linguist-oracle format, one <c>{"type": "&lt;word&gt;", "readings": [{"gloss": "...", "class": "correct"}, ...]}</c> line per word, where a reading is approved when its <c>class</c> is <c>correct</c> and its <c>gloss</c> is the rendered morph sequence (<c>text/gloss</c> per morph joined by <c> + </c>); the answer then carries an <c>approved</c> comparison with what the grammar produces. Needs <paramref name="GrammarPath"/>.</param>
 /// <param name="NoWait">Refuse at once, naming the holder, when another query is building the parse index this one needs, instead of waiting for it.</param>
-/// <param name="WhatIfDraft">A Draft name or Proposal id of the project (<paramref name="ProjectPath"/>): the answer reports, over the whole corpus parse and with no Trial, the words whose route runs through the objects its operations change; exact for retirements, candidates (needs parse) for the rest.</param>
-/// <param name="Out">With <paramref name="WhatIfDraft"/>, a file to write every affected word to, one <c>outcome&lt;TAB&gt;word&lt;TAB&gt;tokens&lt;TAB&gt;operations</c> line each; <paramref name="Force"/> overwrites it. Resolved like <paramref name="WriteWords"/>.</param>
+/// <param name="WhatIfDraft">Resolved from an <c>at</c> of <c>draft:</c>: the Draft of the project (<paramref name="ProjectPath"/>) whose answer reports, over the whole corpus parse and with no Trial, the words whose route runs through the objects its operations change; exact for retirements, candidates (needs parse) for the rest. Never sent by a person.</param>
+/// <param name="Out">With an <c>at</c> of <c>draft:</c>, a file to write every affected word to, one <c>outcome&lt;TAB&gt;word&lt;TAB&gt;tokens&lt;TAB&gt;operations</c> line each; <paramref name="Force"/> overwrites it. Resolved like <paramref name="WriteWords"/>.</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record CorpusFormsRequest(string? CorpusPath, string? Where = null, string? QueryJson = null, string? GrammarPath = null,
+public sealed record CorpusFormsRequest(string? CorpusPath, string? Where = null, string? QueryJson = null,
+    [property: JsonIgnore] string? GrammarPath = null,
     string? SegmentsPath = null, bool FoldCase = false, bool SplitHyphens = false, int? Limit = null, string? SegmentTest = null,
-    string? ProjectPath = null, string? GroupBy = null, IReadOnlyList<string>? WhatIfRetire = null, bool Thorough = false, string? Sum = null, int? Sample = null,
+    string? ProjectPath = null, string? GroupBy = null, [property: JsonIgnore] IReadOnlyList<string>? WhatIfRetire = null, bool Thorough = false, string? Sum = null, int? Sample = null,
     long? Seed = null, string? WriteWords = null, bool WithCounts = false, bool Force = false, string? CountBy = null, bool Adjacent = false, bool ByMorph = false,
-    IReadOnlyList<string>? Twin = null, string? BaselineGrammarPath = null, string? Approved = null, bool NoWait = false,
-    string? WhatIfDraft = null, string? Out = null)
+    IReadOnlyList<string>? Twin = null, [property: JsonIgnore] string? BaselineGrammarPath = null, string? Approved = null, bool NoWait = false,
+    [property: JsonIgnore] string? WhatIfDraft = null, string? Out = null, string? At = null, string? Vs = null)
 {
     /// <summary>
     /// The approved analyses the project already holds, for a caller that has opened it: each word with one key per approved analysis (see <c>ApprovedAnalysisKey</c>),
@@ -57,12 +60,14 @@ public sealed record CorpusFormsRequest(string? CorpusPath, string? Where = null
 /// <param name="Realizes">For each <c>realizes</c> predicate the word satisfies, the forms of its variant set the word carries; null when the query has none.</param>
 /// <param name="Readings">How many readings the grammar gives the word; null when the query does not read the corpus parse.</param>
 /// <param name="Twins">The word rewritten by each <c>--twin</c> template; null when not asked or the regex does not match the word.</param>
-/// <param name="Baseline">The word's parse under <c>--baseline-grammar</c> and what changed since; null when not asked.</param>
+/// <param name="Signature">The <c>--at</c> side's reading signatures, sorted and joined by <c> | </c>; given with <c>--vs</c>, whose own side is <c>vs.signature</c>; null otherwise.</param>
+/// <param name="Vs">The word's parse under <c>--vs</c> (parseState, readings, signature) and the change from it to the <c>--at</c> parse; null when not asked.</param>
 public sealed record CorpusFormRow(string Form, long Tokens, string? ParseState = null, IReadOnlyList<QueryMatch>? Matches = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<RealizesHit>? Realizes = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Readings = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<TwinCell>? Twins = null,
-    [property: JsonPropertyName("baseline"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BaselineCell? Baseline = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Signature = null,
+    [property: JsonPropertyName("vs"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BaselineCell? Vs = null);
 
 /// <summary>What the corpus parse behind a readings query covers, and whether its counts can be trusted.</summary>
 /// <param name="Complete">False when a word's parse was capped, timed out or got no answer, or a morph is unknown to the project, so its readings may be fewer than the grammar's.</param>
@@ -83,7 +88,7 @@ public sealed record ReadingsReport(bool Complete, int Types, int Capped, int Ti
 /// <param name="Groups">One group per cause, in priority order.</param>
 public sealed record CauseReport(bool Complete, int Words, long Tokens, IReadOnlyList<CauseGroup> Groups);
 
-/// <summary>One word's loss under <c>--what-if-retire</c>.</summary>
+/// <summary>One word's loss under <c>--at retire:</c>.</summary>
 /// <param name="Word">The word.</param>
 /// <param name="Tokens">Its tokens.</param>
 /// <param name="Readings">How many readings it has now.</param>
@@ -173,16 +178,17 @@ public sealed record WordsWritten(string Path, int Words, bool WithCounts);
 /// <param name="Realizes">The variant set each <c>realizes</c> predicate searched for, with its completeness and compiled pattern; null when the query has none.</param>
 /// <param name="ReadingsInfo">The corpus parse a readings query read and whether it is complete; null when the query reads no readings.</param>
 /// <param name="Causes">The <c>--group-by cause</c> groups; null when not asked.</param>
-/// <param name="WhatIf">The <c>--what-if-retire</c> estimate; null when not asked.</param>
+/// <param name="WhatIf">The <c>--at retire:</c> estimate; null when not asked.</param>
 /// <param name="Groups">The <c>--group-by &lt;column&gt;</c> groups over every match; null when not asked.</param>
 /// <param name="Totals">Types and tokens of every match; present with <c>--group-by &lt;column&gt;</c> or <c>--sum tokens</c>.</param>
 /// <param name="Sample">The <c>--sample</c> that was drawn; null when not asked.</param>
 /// <param name="Written">The <c>--write-words</c> file; null when not asked.</param>
 /// <param name="MorphSeqs">The <c>--count-by morph-seq</c> report; null when not asked.</param>
 /// <param name="ByMorph">The <c>--by-morph</c> groups of a <c>realizes</c> query, by tokens; null when not asked.</param>
-/// <param name="BaselineInfo">The corpus parse under <c>--baseline-grammar</c> and whether it is complete; null when not asked. When it is not complete <c>readingsInfo.complete</c> is false too.</param>
+/// <param name="BaselineInfo">The corpus parse under <c>--vs</c> and whether it is complete; null when not asked. When it is not complete <c>readingsInfo.complete</c> is false too.</param>
 /// <param name="Approved">The <c>--approved</c> comparison of an approved-readings file with the grammar's readings; null when not asked.</param>
-/// <param name="WhatIfDraft">The <c>--what-if-draft</c> answer; null when not asked.</param>
+/// <param name="WhatIfDraft">The answer for an <c>--at draft:</c> state; null when not asked.</param>
+/// <param name="States">How each of <c>--at</c> and <c>--vs</c> was read: exact, a Trial copy or a scratch build, and what that costs; null when neither was given.</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record CorpusFormsResponse(string Schema, CorpusSummary Corpus, string? Where, int Matched,
     IReadOnlyList<CorpusFormRow> Rows, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PhonReport? Phon,
@@ -198,11 +204,19 @@ public sealed record CorpusFormsResponse(string Schema, CorpusSummary Corpus, st
     [property: JsonPropertyName("byMorph"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<MorphemeGroup>? ByMorph = null,
     [property: JsonPropertyName("baselineInfo"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ReadingsReport? BaselineInfo = null,
     [property: JsonPropertyName("approved"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ApprovedReport? Approved = null,
-    [property: JsonPropertyName("whatIfDraft"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] StructuralWhatIfReport? WhatIfDraft = null)
+    [property: JsonPropertyName("whatIfDraft"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] StructuralWhatIfReport? WhatIfDraft = null,
+    [property: JsonPropertyName("states"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<CorpusStateNote>? States = null)
 {
     /// <summary>The schema name of the JSON form.</summary>
     public const string SchemaName = "motif.query.corpus-forms.v1";
 }
+
+/// <summary>How one grammar state of a corpus read was obtained.</summary>
+/// <param name="Flag"><c>at</c> or <c>vs</c>.</param>
+/// <param name="State">The state as given.</param>
+/// <param name="Label"><c>exact</c>, <c>trial-copy</c>, <c>scratch</c> or <c>estimate</c>.</param>
+/// <param name="Note">What the label means and costs, such as the time its parse index took; null when exact.</param>
+public sealed record CorpusStateNote(string Flag, string State, string Label, string? Note);
 
 /// <summary>Evaluates a query expression over the word types of a corpus.</summary>
 public static class CorpusFormsQuery
@@ -211,12 +225,12 @@ public static class CorpusFormsQuery
     public const string ParseStateColumn = "parse.state";
 
     private static readonly QuerySpec Spec = new(
-        column => column is "form" or "tokens" or ParseStateColumn or "readings" || TwinSet.IsColumn(column) || BaselineSet.IsColumn(column) || OnlyViaLowering.IsColumn(column) || MorphSeqLowering.IsColumn(column) || QuerySources.IsTextColumn(column),
+        column => column is "form" or "tokens" or ParseStateColumn or "readings" or "signature" || TwinSet.IsColumn(column) || BaselineSet.IsColumn(column) || OnlyViaLowering.IsColumn(column) || MorphSeqLowering.IsColumn(column) || QuerySources.IsTextColumn(column),
         _ => false, column => column is "tokens" or "syllables" or "readings" || TwinSet.IsNumeric(column) || BaselineSet.IsNumeric(column));
 
     /// <summary>Whether a name is a column a corpus word has, so it can be grouped by.</summary>
     public static bool IsGroupColumn(string column) =>
-        column is "form" or "tokens" or ParseStateColumn or "readings" || TwinSet.IsColumn(column) || BaselineSet.IsColumn(column) || QuerySources.IsTextColumn(column);
+        column is "form" or "tokens" or ParseStateColumn or "readings" or "signature" || TwinSet.IsColumn(column) || BaselineSet.IsColumn(column) || QuerySources.IsTextColumn(column);
 
     /// <summary>The value a group key shows for a word with no value in the column.</summary>
     public const string NoValue = "(none)";
@@ -258,6 +272,7 @@ public static class CorpusFormsQuery
         if (readings is null) return row.Get(column);
         var word = readings.Get(row.Word.Form);
         if (column == "readings") return word is null ? [] : [word.Readings.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)];
+        if (column == "signature") return word is null ? [] : [BaselineSet.SignatureText(word)];
         // A word with no parse entry is counted failed by the readings report, so it groups there.
         if (column == ParseStateColumn) return [word?.State ?? ReadingStates.Failed];
         return row.Get(column);
@@ -274,7 +289,8 @@ public static class CorpusFormsQuery
         return [.. outcome.Selected.Cast<CorpusView>().Select(view => view.Row.Word)
             .OrderByDescending(word => word.Tokens).ThenBy(word => word.Form, StringComparer.Ordinal)
             .Select(word => new CorpusFormRow(word.Form, word.Tokens, readings?.Get(word.Form)?.State ?? word.ParseState,
-                phon is { Ran: true } ? phon.MatchesFor(word.Form) : null, Readings: readings?.Get(word.Form)?.Readings.Count, Twins: twins?.Cells(word.Form), Baseline: baseline?.Cell(word.Form)))];
+                phon is { Ran: true } ? phon.MatchesFor(word.Form) : null, Readings: readings?.Get(word.Form)?.Readings.Count, Twins: twins?.Cells(word.Form),
+                Signature: baseline is not null && readings?.Get(word.Form) is { } at ? BaselineSet.SignatureText(at) : null, Vs: baseline?.Cell(word.Form)))];
     }
 
     private sealed class CorpusView(CorpusRow row, IReadingSource? readings, ReadingTests? tests, TwinSet? twins, BaselineCells? baseline) : IQueryRowView
@@ -290,6 +306,7 @@ public static class CorpusFormsQuery
             if (readings is null) return Row.Get(column);
             var word = readings.Get(Row.Word.Form);
             if (column == "readings") return word is null ? [] : [word.Readings.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)];
+            if (column == "signature") return word is null ? [] : [BaselineSet.SignatureText(word)];
             if (column == ParseStateColumn) return word is null ? Row.Get(column) : [word.State];
             if (OnlyViaLowering.TryTarget(column, out var target))
                 return word is not null && ViaCount.Of(word, [target]).OnlyVia ? ["only"] : [];

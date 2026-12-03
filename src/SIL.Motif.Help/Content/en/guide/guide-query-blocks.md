@@ -10,7 +10,7 @@ A block is a fenced `motif-query` block. Its `run:` line is one `motif query` li
 ```motif-query
 id: ing-forms
 title: Words in -ing
-run: motif query --corpus words.tsv --grammar Testlang.fwdata forms --group-by parse.state
+run: motif query corpus forms --corpus words.tsv --at file:Testlang.fwdata forms --group-by parse.state
 columns: parse.state, types, tokens
 expect: >=1
 ```

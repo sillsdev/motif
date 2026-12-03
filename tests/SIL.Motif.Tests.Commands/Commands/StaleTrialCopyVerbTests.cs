@@ -8,6 +8,8 @@ using SIL.Motif.Contract.Canonicalization;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
+using SIL.Motif.Contract.Query;
+using SIL.Motif.Contract.Query.Readings;
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Jobs;
@@ -118,6 +120,46 @@ public sealed class StaleTrialCopyVerbTests(PristineProjectFixture pristine) : I
     private static void AssertScratchBuild(string described)
     {
         Assert.Contains("a scratch build of the Proposal", described, StringComparison.Ordinal);
+    }
+
+    // Parses every word as one morph spelling the whole word and records the grammar it was asked to read.
+    private sealed class RecordingParse : IRealizesIndexBuilder
+    {
+        public string Identity => "recording-parse-01";
+
+        public List<string> Grammars { get; } = [];
+
+        public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken)
+        {
+            Grammars.Add(grammarPath);
+            var path = Path.Combine(Directory.CreateTempSubdirectory("recording-parse").FullName, "analyses.jsonl");
+            File.WriteAllLines(path, words.Select((word, index) =>
+                "{\"schema\":\"pangloss.parse-analysis\",\"schemaVersion\":1,\"index\":" + index + ",\"word\":\"" + word + "\",\"elapsedMs\":0,\"capped\":false,\"timedOut\":false,\"invalidShape\":false," +
+                "\"analyses\":[{\"morphs\":[{\"form\":\"573d0f58-2271-409c-ba66-dac1d356373a\",\"msa\":\"568c4482-a8ab-46c5-8434-beadf5fcd625\",\"inflType\":null,\"guessedString\":null}]," +
+                "\"morphSpans\":{\"morphemes\":[{\"item\":0,\"reason\":null,\"rule\":null,\"spans\":[{\"offsets\":[0," + word.Length + "],\"segments\":[0," + word.Length + "],\"text\":\"" + word + "\"}]}]," +
+                "\"segmentCount\":" + word.Length + ",\"surface\":\"" + word + "\",\"unattributed\":[]}}],\"unavailable\":[]}"));
+            return path;
+        }
+    }
+
+    [Fact]
+    public void QueryFormsAtAProposalWithAStaleCopyReadsAScratchBuildOfTheProposalAndSaysSo()
+    {
+        var (path, proposalId, scratch, decoy) = ProjectWithAStaleTrialCopy();
+        using var _ = scratch;
+        var builder = new RecordingParse();
+        var query = new QueryRecord(QuerySources.Forms, [], [], At: proposalId);
+        var outcome = FormsQueryCommand.RunBuilt(new FormsQueryRequest(path, "test", query), null, null, builder,
+            Path.Combine(_root, "parse-cache"));
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        var state = Assert.Single(outcome.Value!.Sides!.States);
+        Assert.Equal(QuerySideNames.LabelScratch, state.Label);
+        Assert.Contains("scratch build", state.Note, StringComparison.Ordinal);
+        var resolved = CorpusStates.Resolve(path, proposalId, null, "next", CancellationToken.None);
+        Assert.True(resolved.Succeeded, resolved.Refusal?.Message);
+        using var states = resolved.Value!;
+        Assert.NotEqual(decoy, states.At!.Path);
+        Assert.Contains(Marker, File.ReadAllText(states.At.Path), StringComparison.Ordinal);
     }
 
     [Fact]

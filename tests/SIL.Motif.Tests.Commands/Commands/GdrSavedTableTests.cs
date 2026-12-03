@@ -154,7 +154,7 @@ public sealed class GdrSavedTableTests(PristineProjectFixture pristine)
             [["w03", "3"], ["w02", "2"], ["w01", "1"]]);
         Assert.Empty(GdrSavedTableAdvice.Findings([source], digest, Live(path)));
         Assert.Empty(GdrSavedTableAdvice.Findings([source with { Caption = source.Caption with { BaselineId = "000000000000" } }], digest, Live(path)));
-        var cold = source with { Query = source.Query with { Run = "motif query corpus forms --corpus words.tsv --grammar grammar.json forms where 'readings > 0'" } };
+        var cold = source with { Query = source.Query with { Run = "motif query corpus forms --corpus words.tsv --at file:grammar.json forms where 'readings > 0'" } };
         File.WriteAllText(Path.Combine(Path.GetDirectoryName(path)!, "grammar.json"), "grammar");
         Assert.Empty(GdrSavedTableAdvice.Findings([cold], digest, Live(path)));
         Assert.Contains("not the current one", Assert.Single(Assert.Single(GdrSavedTableAdvice.Findings(

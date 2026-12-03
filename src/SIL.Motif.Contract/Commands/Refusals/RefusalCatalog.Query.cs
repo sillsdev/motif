@@ -29,7 +29,8 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.QueryDocumentInvalid, FailureReason.InvalidArgument),
         Spec(RefusalCodes.QueryMixedUnits, FailureReason.InvalidArgument),
         Spec(RefusalCodes.QueryNoTrialRows, FailureReason.NotFound),
-        Spec(RefusalCodes.QueryAsOfUnavailable, FailureReason.Refused),
+        Spec(RefusalCodes.QueryStateUnavailable, FailureReason.Refused),
+        Spec(RefusalCodes.QueryStateInvalid, FailureReason.InvalidArgument),
         Spec(RefusalCodes.QueryCorpusUnreadable, FailureReason.InvalidArgument),
         Spec(RefusalCodes.QueryCorpusInvalid, FailureReason.InvalidArgument),
         Spec(RefusalCodes.QueryParseIndexCold, FailureReason.Refused),
@@ -50,7 +51,8 @@ public static partial class RefusalCatalog
 
     private static IEnumerable<string> WindowCodesQuery() =>
     [
-        RefusalCodes.QueryAsOfUnavailable,
+        RefusalCodes.QueryStateUnavailable,
+        RefusalCodes.QueryStateInvalid,
         RefusalCodes.QueryInvalid,
         RefusalCodes.QueryNoTrialRows,
     ];

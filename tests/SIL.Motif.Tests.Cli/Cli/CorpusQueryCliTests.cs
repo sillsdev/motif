@@ -33,7 +33,7 @@ public sealed class CorpusQueryCliTests : IDisposable
     public void ApprovedIsAFlagOfCorpusFormsAndAMalformedFileIsRefusedWithItsLine()
     {
         var approved = Write("approved.jsonl", "{\"type\": \"kaon\", \"readings\": [{\"gloss\": \"k/a\", \"class\": \"correct\"}]}\nnot json\n");
-        var (code, output, error) = Run("query", "--corpus", Words(), "forms", "--approved", approved, "--grammar", Write("grammar.fwdata", "x"), "--json");
+        var (code, output, error) = Run("query", "--corpus", Words(), "forms", "--approved", approved, "--at", "file:" + Write("grammar.fwdata", "x"), "--json");
         Assert.NotEqual(0, code);
         Assert.Equal("", output);
         Assert.Contains("query.approved-invalid", error);
@@ -155,36 +155,35 @@ public sealed class CorpusQueryCliTests : IDisposable
     }
 
     [Fact]
-    public void GroupByCauseAndWhatIfRetireNeedAGrammarAndSayWhichFlag()
+    public void GroupByCauseAndRetireNeedAGrammarAndSayWhichFlag()
     {
         var (code, _, error) = Run("query", "--corpus", Words(), "forms", "--group-by", "cause", "--json");
         Assert.NotEqual(0, code);
         Assert.Contains("query.readings-needs-grammar", error);
-        var (retireCode, retireOutput, retireError) = Run("query", "--corpus", Words(), "forms", "--what-if-retire", "msa:00000000-0000-0000-0000-000000000001,form:00000000-0000-0000-0000-000000000002", "--json");
+        var (retireCode, retireOutput, retireError) = Run("query", "--corpus", Words(), "forms", "--at", "retire:msa:00000000-0000-0000-0000-000000000001,form:00000000-0000-0000-0000-000000000002", "--json");
         Assert.NotEqual(0, retireCode);
-        Assert.Contains("--grammar", retireOutput + retireError);
+        Assert.Contains("--at", retireOutput + retireError);
     }
 
     [Fact]
-    public void WhatIfDraftNeedsAGrammarAndAProjectAndOutGoesWithIt()
+    public void DraftStateNeedsAGrammarAndAProjectAndOutGoesWithIt()
     {
-        var (code, output, error) = Run("query", "--corpus", Words(), "forms", "--what-if-draft", "merge", "--json");
+        var (code, output, error) = Run("query", "--corpus", Words(), "forms", "--at", "draft:merge", "--json");
         Assert.NotEqual(0, code);
         Assert.Contains("--project", output + error);
-        var (noGrammarCode, noGrammarOutput, noGrammarError) = Run("query", "--corpus", Words(), "forms", "--what-if-draft", "merge", "--project", Write("p.fwdata", "x"), "--json");
+        var (noGrammarCode, noGrammarOutput, noGrammarError) = Run("query", "--corpus", Words(), "forms", "--at", "draft:merge", "--project", Write("p.fwdata", "x"), "--json");
         Assert.NotEqual(0, noGrammarCode);
-        Assert.Contains("query.readings-needs-grammar", noGrammarOutput + noGrammarError);
-        Assert.Contains("--what-if-draft", noGrammarOutput + noGrammarError);
+        Assert.Contains("query.state-unavailable", noGrammarOutput + noGrammarError);
         var (outCode, outOutput, outError) = Run("query", "--corpus", Words(), "forms", "--group-by", "parse.state", "--out", "x.tsv", "--json");
         Assert.NotEqual(0, outCode);
-        Assert.Contains("what-if-draft", outOutput + outError);
+        Assert.Contains("--at draft:", outOutput + outError);
     }
 
     [Fact]
     public void AReadingsQueryWithNeitherWhereNorFlagIsStillUsageAndAnUnknownGroupIsRefused()
     {
         Assert.Equal(1, Run("query", "--corpus", Words(), "forms").Code);
-        var (code, output, error) = Run("query", "--corpus", Words(), "forms", "--group-by", "word", "--grammar", Write("g.json", "g"), "--json");
+        var (code, output, error) = Run("query", "--corpus", Words(), "forms", "--group-by", "word", "--at", "file:" + Write("g.json", "g"), "--json");
         Assert.NotEqual(0, code);
         Assert.Contains("cause", output + error);
     }
@@ -235,7 +234,7 @@ public sealed class CorpusQueryCliTests : IDisposable
     {
         var seq = Run("query", "--corpus", Words(), "forms", "where", "seq(a, b)", "--adjacent");
         Assert.NotEqual(0, seq.Code);
-        Assert.Contains("Pass --grammar", seq.Output + seq.Error);
+        Assert.Contains("Pass --at", seq.Output + seq.Error);
         var count = Run("query", "--corpus", Words(), "forms", "--count-by", "morph-seq", "--json");
         Assert.Contains("query.readings-needs-grammar", count.Output + count.Error);
         var byMorph = Run("query", "--corpus", Words(), "forms", "where", "form ~ a", "--by-morph", "--json");
@@ -277,5 +276,28 @@ public sealed class CorpusQueryCliTests : IDisposable
         var twice = Run("corpus-open", "--project", Path.Combine(_folder, "p.fwdata"), "--corpus", "a", "--corpus", "b", "--doc", "d", "--json");
         Assert.Equal(once.Code, twice.Code);
         Assert.Equal(once.Output + once.Error, twice.Output + twice.Error);
+    }
+
+    [Theory]
+    [InlineData("--grammar", "g.fwdata", "--at file:")]
+    [InlineData("--baseline-grammar", "g.fwdata", "--vs")]
+    [InlineData("--what-if-draft", "merge", "--at draft:")]
+    [InlineData("--what-if-retire", "msa:00000000-0000-0000-0000-000000000001", "--at retire:")]
+    public void ARemovedStateFlagIsRefusedNamingWhatItBecame(string flag, string value, string now)
+    {
+        var (code, output, error) = Run("query", "--corpus", Words(), "forms", flag, value, "--json");
+        Assert.NotEqual(0, code);
+        Assert.Contains("query.state-invalid", output + error);
+        Assert.Contains(now, output + error);
+    }
+
+    [Theory]
+    [InlineData("2")]
+    [InlineData("final")]
+    public void AtAMorphPositionIsRefusedAsAGrammarState(string position)
+    {
+        var (code, output, error) = Run("query", "--corpus", Words(), "forms", "--at", position, "--group-by", "parse.state", "--json");
+        Assert.NotEqual(0, code);
+        Assert.Contains("query.state-invalid", output + error);
     }
 }

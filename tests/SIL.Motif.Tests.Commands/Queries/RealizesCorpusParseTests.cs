@@ -64,6 +64,42 @@ public sealed class RealizesCorpusParseTests : IDisposable
             builder ?? index ?? new RecordedIndex(), Path.Combine(_folder, "cache"), (notices ?? []).Add);
     }
 
+    private sealed class ByGrammar(string baseRecording, string nowRecording) : IRealizesIndexBuilder
+    {
+        public string Identity { get; } = "realizes-by-grammar".PadRight(19, '0')[..16];
+
+        public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken)
+        {
+            var path = Path.Combine(Directory.CreateTempSubdirectory("recorded-index").FullName, "analyses.jsonl");
+            File.WriteAllText(path, File.ReadAllText(grammarPath) == "base" ? baseRecording : nowRecording);
+            return path;
+        }
+    }
+
+    [Fact]
+    public void AVsRealizesAsksTheVsGrammarsOwnIndexAndNotTheAtGrammars()
+    {
+        var before = Path.Combine(_folder, "before.fwdata");
+        var now = Path.Combine(_folder, "now.fwdata");
+        File.WriteAllText(before, "base");
+        File.WriteAllText(now, "now");
+        // The --at grammar's batch gives no word any analysis, so no piece is read from it.
+        var emptied = string.Join("\n", RecordedParse.BatchAnalyses.Split('\n').Where(line => line.Length > 0)
+            .Select(line => { var row = JsonNode.Parse(line)!.AsObject(); row["analyses"] = new JsonArray(); return row.ToJsonString(); }));
+        var builder = new ByGrammar(RecordedParse.BatchAnalyses, emptied);
+        var path = Path.Combine(_folder, "words-vs.tsv");
+        File.WriteAllText(path, "tikas\t10\ntika\t9\nitkas\t8\n");
+        CommandOutcome<CorpusFormsResponse> Forms(string where, string? vs) => CorpusQueryCommand.Forms(
+            new CorpusFormsRequest(path, Where: where, GrammarPath: now, BaselineGrammarPath: vs), null, default, builder, Path.Combine(_folder, "cache-vs"));
+        var term = $"realizes({Suffix}, attested)";
+        var atOnly = Forms(term, null);
+        Assert.Equal("query.realizes-no-parses", atOnly.Refusal!.Code);
+        var asked = Forms("vs." + term, before);
+        Assert.True(asked.Succeeded, asked.Refusal?.Message);
+        Assert.Equal(["tikas", "itkas"], asked.Value!.Rows.Select(row => row.Form));
+        Assert.Equal("query.realizes-no-parses", Forms(term, before).Refusal!.Code);
+    }
+
     [Fact]
     public void TheMorphemesPieceIsReadFromTheIndexSpansAndTheSearchRunsOverTheWholeCorpus()
     {

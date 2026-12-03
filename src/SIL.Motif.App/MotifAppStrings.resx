@@ -7493,7 +7493,7 @@ Never included unless you tick it in the preview: local details, which may conta
   <data name="MotifApp.GuideQueryNextPage" xml:space="preserve"><value>Next Page</value></data>
   <data name="MotifApp.GuideQueryOpenWordFormat" xml:space="preserve"><value>Open {0} and its analysis</value></data>
   <data name="MotifApp.GuideQueryGroupLine" xml:space="preserve"><value>A motif group line is not shown as a table here yet. Use a motif query forms line.</value></data>
-  <data name="MotifApp.GuideQueryOwnAsOf" xml:space="preserve"><value>Leave --as-of out of the run line: this page reads the Baseline, or the Proposal and the Baseline, for you.</value></data>
+  <data name="MotifApp.GuideQueryOwnAsOf" xml:space="preserve"><value>Leave --at out of the run line: this page reads the Baseline, or the Proposal and the Baseline, for you.</value></data>
   <data name="MotifApp.GuideQuerySaveUnavailable" xml:space="preserve"><value>This section's text cannot be saved from here.</value></data>
   <data name="MotifApp.GuideQueryNothingToSave" xml:space="preserve"><value>Nothing to save: the text is as stored.</value></data>
   <data name="MotifApp.GuideQueryOneQuery" xml:space="preserve"><value>The text must be exactly one query: id, title and run, one to a line.</value></data>

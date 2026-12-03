@@ -21,20 +21,20 @@ internal static class WordformsQuery
     public static CommandOutcome<FormsQueryResponse> Run(FormsQueryRequest request)
     {
         var query = request.Query;
-        if (query.AsOf is not null && query.AsOf.Trim() != QuerySideNames.Baseline)
-            return Refuse(RefusalCodes.QueryAsOfUnavailable, FailureReason.Refused,
-                "The wordforms source reads the Baseline; use --as-of baseline or leave --as-of out.");
-        if (query.Sides is not null || query.Sort is not null || query.Change is not null || query.Evidence ||
+        if (query.At is not null && query.At.Trim() != QuerySideNames.Baseline)
+            return Refuse(RefusalCodes.QueryStateUnavailable, FailureReason.Refused,
+                "The wordforms source reads the Baseline; use --at baseline or leave --at out.");
+        if (query.Vs is not null || query.Sort is not null || query.Change is not null || query.Evidence ||
             query.Score is { Count: > 0 } || query.Members is { Count: > 0 } || query.Unit is not null)
             return Refuse(RefusalCodes.QueryInvalid, FailureReason.InvalidArgument,
                 "The wordforms source takes selectors, --group, --limit and --examples only.");
         return ProjectStoreCommand.ReadExisting(request.FwDataPath,
-            Refuse(RefusalCodes.QueryAsOfUnavailable, FailureReason.Refused, "The project has no Motif store, so there is no Baseline to read."),
+            Refuse(RefusalCodes.QueryStateUnavailable, FailureReason.Refused, "The project has no Motif store, so there is no Baseline to read."),
             (database, project) =>
         {
             var baseline = new BaselineRepository(database).GetCurrentPublished(ProjectWorkspaceKey.Compute(project));
             if (baseline is null)
-                return Refuse(RefusalCodes.QueryAsOfUnavailable, FailureReason.Refused,
+                return Refuse(RefusalCodes.QueryStateUnavailable, FailureReason.Refused,
                     BaselineAdvice.Missing("The project has no current Baseline.", project.FullFwDataPath));
             try
             {

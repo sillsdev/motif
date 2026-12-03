@@ -39,8 +39,8 @@ public static class RealizesRefusals
     public static QueryRefusalException NeedsProject() => new(new Refusal(
         RefusalCodes.QueryRealizesNeedsProject, FailureReason.InvalidArgument,
         "realizes finds a morpheme in a corpus by parsing it with a grammar or by reading a project's stored analyses, and this query names neither. " +
-        "Pass --grammar <path> to parse the corpus, --project <fwdata> to read stored analyses, or both.",
-        new Dictionary<string, string>(StringComparer.Ordinal) { ["flag"] = "--grammar" }));
+        "Pass --at file:<path> (or --at baseline) to parse the corpus, --project <fwdata> to read stored analyses, or both.",
+        new Dictionary<string, string>(StringComparer.Ordinal) { ["flag"] = "--at" }));
 
     /// <summary>A morpheme named by its form can only be found in a project's lexicon.</summary>
     public static QueryRefusalException NeedsLexicon(string morpheme) => new(new Refusal(
@@ -67,8 +67,8 @@ public static class RealizesLowering
     /// <summary>The reason code of a stems-file morpheme that no parsed word carries.</summary>
     public const string AbsentReason = "no-parses";
 
-    /// <summary>The longest alternation one lowered predicate carries; the field engine's own limit on a regular expression.</summary>
-    public const int ChunkLimit = FormQuery.MaximumRegexLength - 16;
+    /// <summary>The longest alternation one lowered predicate carries; kept short so a lowered alternation stays small.</summary>
+    public const int ChunkLimit = 240;
 
     /// <summary>Every <c>realizes</c> predicate of the expression, with whether a <c>not</c> encloses it an odd number of times.</summary>
     public static List<(QueryRealizes Node, bool Negated)> Find(QueryExpr? expr)

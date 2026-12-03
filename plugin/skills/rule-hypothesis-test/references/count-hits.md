@@ -10,7 +10,7 @@ motif query --corpus disc.tsv forms where 'form ~ "<P>"' --write-words disc-hits
 comm -23 <(sort held-hits.txt) <(sort disc-hits.txt) | wc -l     # rule hits
 ```
 
-Repeat with each control regex `P_x`; the counts are `controls`. Add `--grammar <p>.fwdata --project <p>.fwdata`
+Repeat with each control regex `P_x`; the counts are `controls`. Add `--at file:<p>.fwdata --project <p>.fwdata`
 and `--group-by parse.state` to see which hits the grammar parses today.
 
 ```json

@@ -141,8 +141,7 @@ internal static class CatalogTools
             { ["CorpusPath"] = "corpus", ["SegmentsPath"] = "segments", ["MaxXLength"] = "max_x", ["MaxResults"] = "limit" },
         [typeof(CorpusFormsRequest)] = new Dictionary<string, string?>
         {
-            ["CorpusPath"] = "corpus", ["SegmentsPath"] = "segments", ["GrammarPath"] = "grammar",
-            ["BaselineGrammarPath"] = "baseline_grammar",
+            ["CorpusPath"] = "corpus", ["SegmentsPath"] = "segments",
         },
         [typeof(HandAnalysisCheckRequest)] = new Dictionary<string, string?> { ["InputJson"] = "input" },
         [typeof(GenerateBatchRequest)] = new Dictionary<string, string?> { ["BatchPath"] = "batch", ["OutPath"] = "out" },
@@ -311,6 +310,7 @@ internal static class CatalogTools
         }
         if (type == typeof(TimeSpan) || type == typeof(DateTimeOffset) || type == typeof(DateTime) || type == typeof(Guid))
             return Schema.String("Text in the request field format.");
+        if (typeof(System.Text.Json.Nodes.JsonNode).IsAssignableFrom(type)) return new JsonObject { ["type"] = "object" };
         if (type == typeof(string)) return Schema.String("Value for the request field.");
         if (type == typeof(bool)) return Schema.Boolean("Value for the request field.");
         if (type.IsPrimitive) return new JsonObject { ["type"] = type == typeof(double) || type == typeof(float) ? "number" : "integer" };

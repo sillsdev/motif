@@ -88,6 +88,17 @@ public sealed class HypothesisCommandsTests(ITestOutputHelper output) : IDisposa
     }
 
     [Fact]
+    public void ATestDocumentTakesQueryOrSavedAndRefusesBothAndAnUnknownSavedId()
+    {
+        var id = Add(Draft()).HypothesisId;
+        var query = System.Text.Json.Nodes.JsonNode.Parse("{\"version\":\"motif.query.v2\",\"from\":\"stems\"}")!.AsObject();
+        var both = HypothesisCommands.RecordTest(new RecordHypothesisTestRequest(Project, "1.0", id, new HypothesisTestResult(Query: query, Saved: "P-msa-no-category")));
+        Assert.Equal(SIL.Motif.Contract.Commands.RefusalCodes.QueryDocumentInvalid, both.Refusal!.Code);
+        var unknown = HypothesisCommands.RecordTest(new RecordHypothesisTestRequest(Project, "1.0", id, new HypothesisTestResult(Saved: "P-nope")));
+        Assert.Equal(SIL.Motif.Contract.Commands.RefusalCodes.GuideQueryRunInvalid, unknown.Refusal!.Code);
+    }
+
+    [Fact]
     public void AHypothesisGetsAPermanentIdAndTheNeighboursAlreadyOnItsShape()
     {
         var first = Add(Draft());

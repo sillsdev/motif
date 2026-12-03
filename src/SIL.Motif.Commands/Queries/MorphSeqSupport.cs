@@ -102,7 +102,7 @@ internal static class MorphSeqRefusals
 {
     public static QueryRefusalException NeedsProject(MorphItem item, string? failure) => new(new Refusal(RefusalCodes.QueryReadingsNeedsProject, FailureReason.InvalidArgument,
         $"'{item.Text}' needs the project: PanGloss's batch gives each morph its form and analysis ids, and only the project's lexicon names its entry, gloss and class. " +
-        "Pass --project <fwdata> (or a .fwdata as --grammar), or name the morph as msa:<id>, form:<id> or text:<surface>." + (failure is null ? "" : " " + failure),
+        "Pass --project <fwdata> (or a .fwdata as --at file:<path>), or name the morph as msa:<id>, form:<id> or text:<surface>." + (failure is null ? "" : " " + failure),
         new Dictionary<string, string>(StringComparer.Ordinal) { ["flag"] = "--project", ["item"] = item.Text }));
 
     public static QueryRefusalException ItemUnknown(MorphItem item, bool hasProject) => new(new Refusal(RefusalCodes.QuerySeqItemUnknown, FailureReason.InvalidArgument,

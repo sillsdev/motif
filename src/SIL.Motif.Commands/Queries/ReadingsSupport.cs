@@ -292,13 +292,13 @@ internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? cat
 internal static class ReadingsRefusals
 {
     public static QueryRefusalException NeedsGrammar(string what) => new(new Refusal(RefusalCodes.QueryReadingsNeedsGrammar, FailureReason.InvalidArgument,
-        $"{what} reads the readings of each word, which come from parsing the corpus. Pass --grammar <path> (a grammar or the .fwdata).",
-        new Dictionary<string, string>(StringComparer.Ordinal) { ["flag"] = "--grammar" }));
+        $"{what} reads the readings of each word, which come from parsing the corpus. Pass --at file:<path> (a grammar or the .fwdata), or --at baseline with --project <fwdata>.",
+        new Dictionary<string, string>(StringComparer.Ordinal) { ["flag"] = "--at" }));
 
     public static QueryRefusalException NeedsProject(ReadingTarget target, string? failure) => new(new Refusal(RefusalCodes.QueryReadingsNeedsProject,
         FailureReason.InvalidArgument,
         $"{target} names an entry, and PanGloss's batch gives each morph its form and analysis ids but not its entry. An analysis belongs to exactly one entry, so " +
-        "pass --project <fwdata> (or a .fwdata as --grammar) to map them, or name the morpheme as msa:<id> or form:<id>." + (failure is null ? "" : " " + failure),
+        "pass --project <fwdata> (or a .fwdata as --at file:<path>) to map them, or name the morpheme as msa:<id> or form:<id>." + (failure is null ? "" : " " + failure),
         new Dictionary<string, string>(StringComparer.Ordinal) { ["flag"] = "--project", ["morpheme"] = target.ToString() }));
 }
 
@@ -332,7 +332,7 @@ internal static class ReadingsIdRefusals
 {
     public static QueryRefusalException CausesNeedProject(string? failure) => new(new Refusal(RefusalCodes.QueryReadingsNeedsProject, FailureReason.InvalidArgument,
         "--group-by cause tells a harmless homophone from a different root only with each morph's class, which PanGloss's batch does not give and the project's lexicon does. " +
-        "Pass --project <fwdata> (or a .fwdata as --grammar)." + (failure is null ? "" : " " + failure),
+        "Pass --project <fwdata> (or a .fwdata as --at file:<path>)." + (failure is null ? "" : " " + failure),
         new Dictionary<string, string>(StringComparer.Ordinal) { ["flag"] = "--project" }));
 
     public static QueryRefusalException Unknown(ReadingTarget target, bool hasProject) => new(new Refusal(RefusalCodes.QueryRetireIdUnknown, FailureReason.InvalidArgument,

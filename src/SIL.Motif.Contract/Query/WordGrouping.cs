@@ -56,7 +56,7 @@ public static class WordGrouping
     public const int DefaultMinStem = 2;
 
     /// <summary>The longest pattern accepted.</summary>
-    public const int MaxPatternLength = FormQuery.MaximumRegexLength;
+    public const int MaxPatternLength = 256;
 
     private static readonly TimeSpan PatternTimeout = TimeSpan.FromSeconds(2);
 

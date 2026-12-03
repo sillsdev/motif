@@ -11,7 +11,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>
-/// <c>readings</c>, <c>--group-by cause</c>, <c>only-via</c> and <c>--what-if-retire</c> over a corpus parse. The batch lines are built here in the
+/// <c>readings</c>, <c>--group-by cause</c>, <c>only-via</c> and <c>--at retire:</c> over a corpus parse. The batch lines are built here in the
 /// <c>pangloss.parse-analysis</c> shape with spans that tile each word (the pinned PanGloss's own recording has one reading per word).
 /// </summary>
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]

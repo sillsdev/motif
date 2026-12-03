@@ -19,10 +19,10 @@ namespace SIL.Motif.Contract.Query;
 /// one-screen composite over the grouping <c>Where</c> or <c>Members</c> names, compared with the whole source.
 /// </remarks>
 /// <remarks>
-/// <c>AsOf</c> (<c>baseline</c> or a Proposal id) reads the forms source from the Baseline or from that Proposal's Trial copy and
-/// returns each row with its word's parse state and morph-cut analyses; <c>Sides</c> <c>both</c> returns the Baseline and the
-/// Proposal side by side, and <c>Sort</c> orders those rows by a named column, optionally prefixed <c>baseline.</c> or
-/// <c>proposal.</c> and suffixed <c>:desc</c>.
+/// <c>At</c> names the grammar state the forms source is read at: <c>baseline</c>, a Proposal id (its Trial copy, else a scratch
+/// build) or <c>trial:&lt;jobId&gt;</c>, which reads that Trial's stored evidence; the first two return each row with its word's
+/// parse state and morph-cut analyses. <c>Vs</c> <c>baseline</c> with a Proposal <c>At</c> returns both sides side by side, and
+/// <c>Sort</c> orders those rows by a named column, optionally prefixed <c>vs.</c> to read the <c>--vs</c> state and suffixed <c>:desc</c>.
 /// </remarks>
 /// <remarks>
 /// <c>SegmentTest</c> (<c>engine</c>, the default, or <c>identity</c>) is how <c>phon</c> and <c>env</c> predicates test a segment; see <see cref="Phon.PhonSegmentTest"/>.
@@ -32,10 +32,10 @@ namespace SIL.Motif.Contract.Query;
 /// <c>Where</c> selector; <c>Limit</c> keeps at most that many rows, groups or ids in the answer.
 /// </remarks>
 public sealed record QueryRecord(string From, IReadOnlyList<QueryCondition> Where, IReadOnlyList<string> Group,
-    int MinCount = 1, int Examples = 5, bool Ids = false, bool RawLetters = false, string? TrialId = null,
+    int MinCount = 1, int Examples = 5, bool Ids = false, bool RawLetters = false,
     string? Fold = null, string? Distinct = null, QueryHypothesis? Change = null, IReadOnlyList<string>? Score = null,
     IReadOnlyList<QueryCondition>? Exceptions = null, string? Unit = null, IReadOnlyList<string>? Members = null,
-    IReadOnlyList<QueryCondition>? Context = null, bool Evidence = false, string? AsOf = null, string? Sides = null,
+    IReadOnlyList<QueryCondition>? Context = null, bool Evidence = false, string? At = null, string? Vs = null,
     string? Sort = null, [property: System.Text.Json.Serialization.JsonIgnore] QueryExpr? Filter = null, int? Limit = null,
     string? SegmentTest = null);
 

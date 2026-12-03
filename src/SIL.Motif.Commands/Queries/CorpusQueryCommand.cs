@@ -64,6 +64,29 @@ public static class CorpusQueryCommand
         IDictionary<string, double>? phases = null, CatalogRead? read = null, StructuralInputs? structural = null)
     {
         ArgumentNullException.ThrowIfNull(request);
+        var states = CorpusStates.Resolve(request, cancellationToken);
+        if (!states.Succeeded) return CommandOutcome<CorpusFormsResponse>.Refused(states.Refusal!);
+        using var resolved = states.Value!;
+        if (resolved.Notes.Count == 0)
+            return FormsAt(request, parserPath, cancellationToken, indexBuilder, cacheRoot, notice, catalog, realizesGrammar, entryOfForm,
+                allowIndexBuild, phases, read, structural);
+        var timed = phases ?? new Dictionary<string, double>(StringComparer.Ordinal);
+        var outcome = FormsAt(resolved.Request, parserPath, cancellationToken, indexBuilder, cacheRoot, notice, catalog, realizesGrammar,
+            entryOfForm, allowIndexBuild, timed, read, structural);
+        if (!outcome.Succeeded) return outcome;
+        var spent = (timed.TryGetValue("index-build", out var buildMs) ? buildMs : 0);
+        var notes = resolved.Notes.Select(note => note.Label == "scratch"
+            ? note with { Note = note.Note + (spent > 0 ? $"; building it took {spent / 1000:N1} s" : "; its parse index was already cached") }
+            : note).ToList();
+        return CommandOutcome<CorpusFormsResponse>.Success(outcome.Value! with { States = notes });
+    }
+
+    private static CommandOutcome<CorpusFormsResponse> FormsAt(CorpusFormsRequest request, string? parserPath,
+        CancellationToken cancellationToken,
+        IRealizesIndexBuilder? indexBuilder, string? cacheRoot, Action<string>? notice, MorphCatalog? catalog,
+        IRealizesGrammar? realizesGrammar, Func<MorphItem, string?>? entryOfForm, bool allowIndexBuild,
+        IDictionary<string, double>? phases, CatalogRead? read, StructuralInputs? structural)
+    {
         if (!allowIndexBuild)
         {
             var inner = indexBuilder;
@@ -101,14 +124,14 @@ public static class CorpusQueryCommand
         {
             if (ReadingTarget.TryParse(text, out var target)) retire.Add(target);
             else if (FormsMorphemeResolver.TryGuid(text, out var guid)) retire.Add(new ReadingTarget("id", guid));
-            else return Invalid($"what-if-retire takes entry:<id>, msa:<id> or form:<id>, or a bare id, not '{text}'.");
+            else return Invalid($"--at retire: takes entry:<id>, msa:<id> or form:<id>, or a bare id, not '{text}'.");
         }
         var wantsDraft = request.WhatIfDraft is not null;
-        if (wantsDraft && (string.IsNullOrWhiteSpace(request.WhatIfDraft) || request.WhatIfRetire is not null)) return Invalid("what-if-draft names a Draft or Proposal and is not combined with what-if-retire.");
-        if (request.Out is not null && (!wantsDraft || string.IsNullOrWhiteSpace(request.Out))) return Invalid("out names a file and goes with what-if-draft.");
-        if (wantsDraft && structural?.Steps is null && string.IsNullOrWhiteSpace(request.ProjectPath)) return Invalid("what-if-draft reads the Draft from the project: give --project <fwdata>.");
+        if (wantsDraft && (string.IsNullOrWhiteSpace(request.WhatIfDraft) || request.WhatIfRetire is not null)) return Invalid("--at draft: names a Draft or Proposal and is not combined with retire:.");
+        if (request.Out is not null && (!wantsDraft || string.IsNullOrWhiteSpace(request.Out))) return Invalid("--out names a file and goes with --at draft:.");
+        if (wantsDraft && structural?.Steps is null && string.IsNullOrWhiteSpace(request.ProjectPath)) return Invalid("--at draft: reads the Draft from the project: give --project <fwdata>.");
         var readingsOnly = wantsCauses || wantsMorphSeqs || wantsDraft || request.WhatIfRetire is { Count: > 0 };
-        if (request.WhatIfRetire is { Count: 0 }) return Invalid("what-if-retire needs at least one id.");
+        if (request.WhatIfRetire is { Count: 0 }) return Invalid("--at retire: needs at least one id.");
         if ((request.Where is null) == (request.QueryJson is null) && !((readingsOnly || groupsColumns is not null || request.BaselineGrammarPath is not null || request.Approved is not null || request.ApprovedAnalyses is not null || request.Sum is not null || request.Sample is not null || request.WriteWords is not null) && request.Where is null && request.QueryJson is null))
             return Invalid("Give the query as --where <expression> or as --query-json, one of the two.");
         if (limit < 1) return Invalid("limit is a positive whole number.");
@@ -148,6 +171,27 @@ public static class CorpusQueryCommand
                 segmentTest = PhonSegmentTest.Normalize(request.SegmentTest, "segment-test");
             }
             printed = where;
+            var vsTerms = new List<QueryVs>();
+            where = VsTerms.Extract(where, vsTerms);
+            if (vsTerms.Count > 0)
+            {
+                if (request.BaselineGrammarPath is null)
+                    return Invalid($"vs.{QueryExprText.Print(vsTerms[0].Item)} is a term of --vs; give the state to compare with, such as --vs baseline.");
+                var sets = new List<IReadOnlyList<string>>();
+                foreach (var term in vsTerms)
+                {
+                    var sub = request with
+                    {
+                        Where = QueryExprText.Print(term.Item), QueryJson = null, GrammarPath = request.BaselineGrammarPath, BaselineGrammarPath = null, At = null, Vs = null,
+                        WhatIfDraft = null, WhatIfRetire = null, Limit = int.MaxValue, GroupBy = null, Sample = null, Seed = null, Out = null, WriteWords = null,
+                        WithCounts = false, Twin = null, Approved = null, Sum = null, CountBy = null, ByMorph = false, ApprovedAnalyses = null,
+                    };
+                    var inner = FormsAt(sub, parserPath, cancellationToken, indexBuilder, cacheRoot, notice, catalog, null, entryOfForm, allowIndexBuild, null, read, structural);
+                    if (!inner.Succeeded) return inner;
+                    sets.Add([.. inner.Value!.Rows.Select(row => row.Form)]);
+                }
+                where = VsTerms.Substitute(where, sets);
+            }
             if (RealizesFiles.Has(where)) where = RealizesFiles.Expand(where, listed);
             if (request.Twin is { Count: 0 }) return Invalid("twin takes a template such as '$1ில்'.");
             if (request.Twin is { Count: > 0 } templates)
@@ -164,14 +208,14 @@ public static class CorpusQueryCommand
             var baselineColumns = QueryExprTools.Leaves(where).Select(leaf => leaf.Field).Concat(groupsColumns ?? []).Where(BaselineSet.IsColumn).ToList();
             if (request.BaselineGrammarPath is { } baselinePath)
             {
-                if (string.IsNullOrWhiteSpace(baselinePath)) return Invalid("baseline-grammar names a grammar.");
-                if (string.IsNullOrWhiteSpace(request.GrammarPath)) return CommandOutcome<CorpusFormsResponse>.Refused(ReadingsRefusals.NeedsGrammar("--baseline-grammar").Refusal);
+                if (string.IsNullOrWhiteSpace(baselinePath)) return Invalid("--vs names a grammar.");
+                if (string.IsNullOrWhiteSpace(request.GrammarPath)) return CommandOutcome<CorpusFormsResponse>.Refused(ReadingsRefusals.NeedsGrammar("--vs").Refusal);
                 if (SameFile(baselinePath, request.GrammarPath))
                     return CommandOutcome<CorpusFormsResponse>.Refused(new Refusal(RefusalCodes.QueryBaselineSameGrammar, FailureReason.InvalidArgument,
-                        $"--baseline-grammar and --grammar are the same file ('{request.GrammarPath}'), so every word would be unchanged. Compare two different grammars, such as the original and a copy you changed."));
+                        $"--vs and --at are the same file ('{request.GrammarPath}'), so every word would be unchanged. Compare two different grammars, such as the original and a copy you changed."));
             }
             else if (baselineColumns.Count > 0)
-                return Invalid($"{baselineColumns[0]} is a column of --baseline-grammar; give the grammar to compare with, such as --baseline-grammar before.fwdata.");
+                return Invalid($"{baselineColumns[0]} is a column of --vs; give the grammar to compare with, such as --vs file:before.fwdata.");
             if (request.ByMorph && !RealizesLowering.Has(where)) return Invalid("by-morph groups the rows of a realizes(...) query; the query has none.");
             if (QueryExprTools.HasPatterns(where) && string.IsNullOrWhiteSpace(request.GrammarPath))
                 return CommandOutcome<CorpusFormsResponse>.Refused(QueryRefusalException.PhonNeedsGrammar().Refusal);
@@ -181,7 +225,7 @@ public static class CorpusQueryCommand
                 return CommandOutcome<CorpusFormsResponse>.Refused(ReadingsRefusals.NeedsGrammar("--group-by readings").Refusal);
             if ((readingsOnly || OnlyViaLowering.UsesReadings(where) || MorphSeqLowering.Has(where)) && string.IsNullOrWhiteSpace(request.GrammarPath))
                 return CommandOutcome<CorpusFormsResponse>.Refused(ReadingsRefusals.NeedsGrammar(
-                    wantsCauses ? "--group-by cause" : wantsMorphSeqs ? "--count-by morph-seq" : wantsDraft ? "--what-if-draft" : readingsOnly ? "--what-if-retire" : MorphSeqLowering.Has(where) ? "morph and seq" : "readings and only-via").Refusal);
+                    wantsCauses ? "--group-by cause" : wantsMorphSeqs ? "--count-by morph-seq" : wantsDraft ? "--at draft:" : readingsOnly ? "--at retire:" : MorphSeqLowering.Has(where) ? "morph and seq" : "readings and only-via").Refusal);
         }
         catch (QueryRefusalException refused)
         {
@@ -270,7 +314,7 @@ public static class CorpusQueryCommand
                 var catalogUsed = loaded;
                 draftCatalog = loaded;
                 if (wantsDraft && catalogUsed is null) throw new QueryRefusalException(new Refusal(RefusalCodes.QueryReadingsNeedsProject, FailureReason.InvalidArgument,
-                    "--what-if-draft follows the Draft's objects through the project's lexicon, which could not be read. Pass --project <fwdata>." + (catalogFailure is null ? "" : " " + catalogFailure)));
+                    "--at draft: follows the Draft's objects through the project's lexicon, which could not be read. Pass --project <fwdata>." + (catalogFailure is null ? "" : " " + catalogFailure)));
                 if (wantsDraft)
                 {
                     string? structureFailure = null;
@@ -519,7 +563,7 @@ public static class CorpusQueryCommand
         finally { if (File.Exists(temp)) File.Delete(temp); }
     }
 
-    /// <summary>The estimator behind <c>--what-if-retire</c>; PanGloss's exact retire pass replaces it.</summary>
+    /// <summary>The estimator behind <c>--at retire:</c>; PanGloss's exact retire pass replaces it.</summary>
     private static readonly IRetireEstimator Retirement = new ReadingSetRetire();
 
     private static CommandOutcome<CorpusFormsResponse> Invalid(string message) =>

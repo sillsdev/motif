@@ -2451,7 +2451,7 @@
   },
   "hypothesis test": {
     "title": "Record a hypothesis result",
-    "description": "Records a rule-hypothesis result for a hypothesis from a control.json you fill from `query corpus forms` counts, with optional Trial numbers. A PASS needs 20 predicted forms and no attested loss.",
+    "description": "Records a rule-hypothesis result for a hypothesis from a control.json you fill from `query corpus forms` counts, or from a scorer query that Motif runs, with optional Trial numbers. A PASS needs 20 predicted forms and no attested loss.",
     "source": "Hand-written from command behavior."
   },
   "id convert": {
@@ -2787,7 +2787,7 @@
   },
   "query corpus forms": {
     "title": "Query forms of a word list",
-    "description": "Reads a plain word list with no project and returns the words that satisfy a query expression, including phon(...) and env(...) patterns, which PanGloss evaluates against the grammar given by --grammar; unsegmentable words are counted and sampled, never dropped.",
+    "description": "Reads a plain word list with no project and returns the words that satisfy a query expression, including phon(...) and env(...) patterns, which PanGloss evaluates against the grammar state given by --at; unsegmentable words are counted and sampled, never dropped.",
     "source": "Hand-written from the corpus query contract."
   },
   "query corpus screen": {
@@ -2797,7 +2797,7 @@
   },
   "query forms": {
     "title": "Query forms",
-    "description": "Filters and groups forms, stems, uses or objects from available Trial evidence with and, or, not and typed field predicates, reads forms from the Baseline or a Proposal's Trial copy with parse state and analyses (--as-of, --sides both), runs a motif.query.v2 JSON document (--query-json) or prints its schema (--schema), or runs the saved query of a Parsimony Measure.",
+    "description": "Filters and groups forms, stems, uses or objects from available Trial evidence with and, or, not and typed field predicates, reads forms at the Baseline or a Proposal with parse state and analyses (--at, --vs baseline), or runs a motif.query.v2 JSON document (--query-json) or prints its schema (--schema).",
     "source": "Hand-written from the query contract."
   },
   "query pairs": {

@@ -186,7 +186,7 @@ public static class GrammarProgressCommand
         "Or choose Texts for a default Selection, then assess." + (configurationProblem is null ? "" : " " + configurationProblem);
 
     // The index is keyed on the words as listed, so the command passes no --fold-case.
-    private const string StoreParseCommand = "motif query corpus forms --project <fwdata> --grammar <fwdata> --group-by readings --sum tokens";
+    private const string StoreParseCommand = "motif query corpus forms --project <fwdata> --at baseline --group-by readings --sum tokens";
 
     private const string StoreParseFold = " Pass no --fold-case or --split-hyphens: the stored parse index is keyed on the words as listed, and progress reads them as listed.";
 

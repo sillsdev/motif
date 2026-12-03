@@ -262,7 +262,7 @@ public sealed class PhonQueryTests : IDisposable
         var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(Path.Combine(_folder, "any.tsv"), where));
         Assert.False(outcome.Succeeded);
         Assert.Equal(RefusalCodes.QueryPhonNeedsGrammar, outcome.Refusal!.Code);
-        Assert.Contains("--grammar", outcome.Refusal.Message);
+        Assert.Contains("--at", outcome.Refusal.Message);
     }
 
     [Fact]

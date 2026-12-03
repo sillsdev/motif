@@ -180,7 +180,7 @@ public sealed class ProposalQueryTablesTests
     }
 
     [Theory]
-    [InlineData(RefusalCodes.QueryAsOfUnavailable)]
+    [InlineData(RefusalCodes.QueryStateUnavailable)]
     [InlineData(RefusalCodes.QueryNoTrialRows)]
     public async Task AStateRefusalSaysWhyInTheWindowsWordsNotTheCommands(string code)
     {

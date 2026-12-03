@@ -29,16 +29,15 @@
       "$ref": "#/$defs/expr",
       "description": "The row filter; omit to select every row."
     },
-    "side": {
-      "type": "string",
-      "description": "Read the forms source as of the Baseline (baseline) or a Proposal's Trial copy (a Proposal id) instead of the latest Trial."
-    },
-    "sides": {
+    "at": {
       "type": "string",
       "enum": [
-        "both"
-      ],
-      "description": "both returns the Baseline and the Proposal named by side, side by side."
+        "final",
+        "initial"
+      ]
+    },
+    "vs": {
+      "type": "string"
     },
     "sort": {
       "type": "array",
@@ -51,7 +50,7 @@
         "properties": {
           "field": {
             "type": "string",
-            "description": "A column, optionally prefixed baseline. or proposal."
+            "description": "A column, optionally prefixed vs. to read the vs state."
           },
           "dir": {
             "enum": [
@@ -94,10 +93,6 @@
     "rawLetters": {
       "type": "boolean",
       "description": "Use characters instead of the project's graphemes."
-    },
-    "trial": {
-      "type": "string",
-      "description": "The Trial id the rows must come from; only the latest Trial has query rows."
     },
     "fold": {
       "type": "string",
@@ -301,7 +296,7 @@
           ],
           "properties": {
             "realizes": {
-              "description": "A morpheme in any of its surface forms. The tier says where the forms come from: attested reads the stored analyses; possible and generated are named and refused until they are built. The forms compile to a search over surface text, may over-match, and a negation over a set that is not complete is refused. Runs over a corpus with --grammar.",
+              "description": "A morpheme in any of its surface forms. The tier says where the forms come from: attested reads the stored analyses; possible and generated are named and refused until they are built. The forms compile to a search over surface text, may over-match, and a negation over a set that is not complete is refused. Runs over a corpus with --at.",
               "type": "object",
               "additionalProperties": false,
               "required": [
@@ -334,7 +329,7 @@
           ],
           "properties": {
             "only-via": {
-              "description": "Words whose every reading uses the morpheme: exactly one of entry, msa or form, a guid. entry needs --project (an analysis belongs to one entry); msa and form read the batch ids. Runs over a corpus with --grammar; an estimate to confirm with a Trial.",
+              "description": "Words whose every reading uses the morpheme: exactly one of entry, msa or form, a guid. entry needs --project (an analysis belongs to one entry); msa and form read the batch ids. Runs over a corpus with --at; an estimate to confirm with a Trial.",
               "type": "object",
               "minProperties": 1,
               "maxProperties": 1,
@@ -360,7 +355,7 @@
           ],
           "properties": {
             "morph": {
-              "description": "Words with a reading that has the morph: an item is entry:ID, msa:ID or form:ID (a guid; a bare guid is an analysis or form id), root:FORM, pfx:FORM or sfx:FORM (a form in the project's lexicon, named as realizes names it; needs --project), text:SURFACE (the morph's own surface text), root.class:CATEGORY (a stem whose analysis's part of speech, or a category above it, has that name or abbreviation, ignoring case; a stem with no category matches none; needs --project), or a class token such as CAUS or RECP, which matches a morph whose entry gloss, class (stem, derivational, inflectional, affix) or inflection type equals it, ignoring case (needs --project). Runs over a corpus with --grammar.",
+              "description": "Words with a reading that has the morph: an item is entry:ID, msa:ID or form:ID (a guid; a bare guid is an analysis or form id), root:FORM, pfx:FORM or sfx:FORM (a form in the project's lexicon, named as realizes names it; needs --project), text:SURFACE (the morph's own surface text), root.class:CATEGORY (a stem whose analysis's part of speech, or a category above it, has that name or abbreviation, ignoring case; a stem with no category matches none; needs --project), or a class token such as CAUS or RECP, which matches a morph whose entry gloss, class (stem, derivational, inflectional, affix) or inflection type equals it, ignoring case (needs --project). Runs over a corpus with --at.",
               "type": "string",
               "minLength": 1
             }
@@ -374,7 +369,7 @@
           ],
           "properties": {
             "seq": {
-              "description": "Words with a reading whose morphs match the items in order, each morph used once; gaps are allowed unless adjacent is true. Each item is as for morph. an item is entry:ID, msa:ID or form:ID (a guid; a bare guid is an analysis or form id), root:FORM, pfx:FORM or sfx:FORM (a form in the project's lexicon, named as realizes names it; needs --project), text:SURFACE (the morph's own surface text), root.class:CATEGORY (a stem whose analysis's part of speech, or a category above it, has that name or abbreviation, ignoring case; a stem with no category matches none; needs --project), or a class token such as CAUS or RECP, which matches a morph whose entry gloss, class (stem, derivational, inflectional, affix) or inflection type equals it, ignoring case (needs --project). Runs over a corpus with --grammar.",
+              "description": "Words with a reading whose morphs match the items in order, each morph used once; gaps are allowed unless adjacent is true. Each item is as for morph. an item is entry:ID, msa:ID or form:ID (a guid; a bare guid is an analysis or form id), root:FORM, pfx:FORM or sfx:FORM (a form in the project's lexicon, named as realizes names it; needs --project), text:SURFACE (the morph's own surface text), root.class:CATEGORY (a stem whose analysis's part of speech, or a category above it, has that name or abbreviation, ignoring case; a stem with no category matches none; needs --project), or a class token such as CAUS or RECP, which matches a morph whose entry gloss, class (stem, derivational, inflectional, affix) or inflection type equals it, ignoring case (needs --project). Runs over a corpus with --at.",
               "type": "object",
               "additionalProperties": false,
               "required": [
@@ -425,7 +420,7 @@
             "contains",
             "exists"
           ],
-          "description": "regex is anchored at both ends; contains searches anywhere; both are NonBacktracking and at most 256 characters."
+          "description": "regex is anchored at both ends; contains searches anywhere; both are NonBacktracking and at most 4096 characters."
         },
         "value": {
           "description": "A string, an integer (lt, gt), a list of strings (in, nin, has) or a boolean (exists, default true)."

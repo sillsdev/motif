@@ -19,7 +19,7 @@ To keep a corpus with its licence and provenance in the project's record store, 
 
 ## Build the parse index
 
-Queries about readings (`morph`, `seq`, `readings`, `--group-by cause`, `--what-if-retire`, `--twin` parse columns and `--baseline-grammar`) need each word parsed. Pass `--grammar <path>`. The first such query parses every word type of the corpus with PanGloss and keeps the result as a parse index in Motif's cache folder. It writes "building parse index" to standard error and can take minutes on a large grammar. Later queries on the same grammar and corpus load the index in seconds.
+Queries about readings (`morph`, `seq`, `readings`, `--group-by cause`, `--at retire:<ids>`, `--twin` parse columns and `--vs`) need each word parsed. Pass `--at file:<path>`. The first such query parses every word type of the corpus with PanGloss and keeps the result as a parse index in Motif's cache folder. It writes "building parse index" to standard error and can take minutes on a large grammar. Later queries on the same grammar and corpus load the index in seconds.
 
 The index is keyed by the grammar file, the corpus's word types and the PanGloss build, so a grammar change builds a new one. Motif keeps the eight newest. `guide check --build` builds the indexes your Guide's query blocks need (see below).
 
@@ -28,7 +28,7 @@ The index is keyed by the grammar file, the corpus's word types and the PanGloss
 `morph(<item>)` keeps the words that have a reading with that morph. `seq(<item>, <item>, ...)` keeps the words whose reading has those morphs in that order, with gaps allowed. `seq(a, b, adjacent=true)` needs them side by side. An item can be `root:<form>`, `pfx:<form>` or `sfx:<form>` for a lexicon form, `text:<surface>`, `root.class:<category>` (a stem whose part of speech is that category or a subcategory of it; a reading matches when any stem of it has the category; a stem with no category matches none; a value that names one category and abbreviates another is refused as `query.root-class-ambiguous`; a name with a space goes in quotes, `morph("root.class:Transitive Verb")`), an id such as `entry:<guid>`, or a class token such as `CAUS`. Forms, root classes and class tokens need `--project`; a category the project lacks is refused as `query.root-class-unknown`.
 
 ```text
-motif query corpus forms --corpus words.tsv forms where 'seq(root:kib, CAUS, RECP)' --grammar Testlang.fwdata --project Testlang.fwdata
+motif query corpus forms --corpus words.tsv forms where 'seq(root:kib, CAUS, RECP)' --at file:Testlang.fwdata --project Testlang.fwdata
   seq(root:kib, CAUS, RECP): 2 word types, 17 tokens
   kibakeshana   12
   kibakeshanie   5
@@ -41,7 +41,7 @@ An item that matches no morph of any reading is refused (`query.seq-item-unknown
 `--count-by morph-seq` lists the distinct morph chains the matching readings give, with types, tokens and example words.
 
 ```text
-motif query corpus forms --corpus words.tsv forms where 'seq(root:kib, CAUS)' --count-by morph-seq --grammar Testlang.fwdata --project Testlang.fwdata
+motif query corpus forms --corpus words.tsv forms where 'seq(root:kib, CAUS)' --count-by morph-seq --at file:Testlang.fwdata --project Testlang.fwdata
   kib/cut + ak/CAUS + ek/PASS     9 tokens
   kib/cut + ak/CAUS + esh/RECP   12 tokens
 ```
@@ -51,7 +51,7 @@ motif query corpus forms --corpus words.tsv forms where 'seq(root:kib, CAUS)' --
 `--group-by` counts types and tokens per value of a column: `parse.state`, `readings`, `shape`, `syllables`, `initial:n`, `final:n` and others. Add `--sum tokens` for the totals. `--group-by cause` groups the words with more than one reading by why they are ambiguous.
 
 ```text
-motif query corpus forms --corpus words.tsv forms where 'form ~ ".*ing$"' --group-by parse.state --sum tokens --grammar Testlang.fwdata
+motif query corpus forms --corpus words.tsv forms where 'form ~ ".*ing$"' --group-by parse.state --sum tokens --at file:Testlang.fwdata
   parse.state   types   tokens
   parsed          212     4,310
   none             38       402
@@ -62,23 +62,23 @@ motif query corpus forms --corpus words.tsv forms where 'form ~ ".*ing$"' --grou
 `--sample <n> --seed <s>` keeps n matching words, chosen by a hash of the seed and the form, so the same seed gives the same words. `--write-words <file>` writes every match (or the sample), one per line, and `--with-counts` adds the count. An existing file is not overwritten unless you pass `--force`. Use a word file as the `--words` list of a Trial.
 
 ```text
-motif query corpus forms --corpus words.tsv forms where 'parse.state = none and form ~ ".*ing$"' --grammar Testlang.fwdata --sample 50 --seed 7 --write-words work.tsv --with-counts
+motif query corpus forms --corpus words.tsv forms where 'parse.state = none and form ~ ".*ing$"' --at file:Testlang.fwdata --sample 50 --seed 7 --write-words work.tsv --with-counts
 ```
 
-## What would retiring a morph lose: `--what-if-retire`
+## What would retiring a morph lose: `--at retire:`
 
-`--what-if-retire <id>[,<id>...]` takes ids as `entry:`, `msa:` or `form:`. For the matching words it reports how many lose every reading and how many keep some, with type and token totals. It is an estimate read from the cached parse and is labelled as one. Confirm it with a Trial. An unknown id is refused, never answered with zero.
+`--at retire:<id>[,<id>...]` takes ids as `entry:`, `msa:` or `form:`. For the matching words it reports how many lose every reading and how many keep some, with type and token totals. It is an estimate read from the cached parse and is labelled as one. Confirm it with a Trial. An unknown id is refused, never answered with zero.
 
-## What a Draft's structural change would lose: `--what-if-draft`
+## What a Draft's structural change would lose: `--at draft:`
 
-`--what-if-draft <draftName|proposalId> --project <fwdata>` reads a Draft's operations from the project's store and maps each to the objects it changes, then reads the cached corpus parse of every word. Retiring an entry, analysis or allomorph is exact: a word is lost when every reading uses a changed object and reduced when some do not. A class reparent (`moveToOwner`), an analysis retarget (part of speech, stem class) and a slot removal are costed from the project's categories, class tree, default classes and slots against the whole Draft: they list every word whose reading touches what moves, as `may-lose` or candidates, never `lost`, because only a parse decides; the list is a superset and over-reports. Derivational affix retargets are refused as `query.what-if-draft-operation-needs-trial`. Every other operation kind is refused in its own row as `query.what-if-draft-operation-needs-trial`, never answered with zero. The answer has one row per operation, totals and a capped word list; `--out <file>` writes every affected word. The full description is in the `query-corpus-forms` Help page.
+`--at draft:<draftName|proposalId> --project <fwdata>` reads a Draft's operations from the project's store and maps each to the objects it changes, then reads the cached corpus parse of every word. Retiring an entry, analysis or allomorph is exact: a word is lost when every reading uses a changed object and reduced when some do not. A class reparent (`moveToOwner`), an analysis retarget (part of speech, stem class) and a slot removal are costed from the project's categories, class tree, default classes and slots against the whole Draft: they list every word whose reading touches what moves, as `may-lose` or candidates, never `lost`, because only a parse decides; the list is a superset and over-reports. Derivational affix retargets are refused as `query.what-if-draft-operation-needs-trial`. Every other operation kind is refused in its own row as `query.what-if-draft-operation-needs-trial`, never answered with zero. The answer has one row per operation, totals and a capped word list; `--out <file>` writes every affected word. The full description is in the `query-corpus-forms` Help page.
 
-## Compare two grammars: `--baseline-grammar`
+## Compare two grammars: `--vs`
 
-`--baseline-grammar <path>` parses the corpus with a second grammar, usually the original of a scratch copy, and compares it word by word with `--grammar`. The `change` column takes the values `gained`, `lost`, `more-readings`, `fewer-readings`, `readings-changed`, `same` and `unknown`.
+`--vs <state>` parses the corpus with a second grammar, usually the original of a scratch copy, and compares it word by word with `--at`. The `change` column takes the values `gained`, `lost`, `more-readings`, `fewer-readings`, `readings-changed`, `same` and `unknown`.
 
 ```text
-motif query corpus forms --corpus words.tsv forms --grammar variant/Testlang.fwdata --baseline-grammar base/Testlang.fwdata --group-by change --sum tokens
+motif query corpus forms --corpus words.tsv forms --at file:variant/Testlang.fwdata --vs file:base/Testlang.fwdata --group-by change --sum tokens
   change    types   tokens
   same        190     3,900
   gained       12       260
@@ -90,7 +90,7 @@ motif query corpus forms --corpus words.tsv forms --grammar variant/Testlang.fwd
 `--twin <template>` rewrites each word that a `form ~ "regex"` predicate matches, from the regex's capture groups, and describes the rewritten form, its twin. The columns are `twin.form`, `twin.tokens`, `twin.inCorpus`, `twin.parse.state` and `twin.readings`. Use it to ask which words have a counterpart in the corpus and which counterparts parse.
 
 ```text
-motif query corpus forms --corpus words.tsv forms where 'form ~ "(.*)ake$"' --twin '$1ike' --group-by parse.state,twin.inCorpus --grammar Testlang.fwdata
+motif query corpus forms --corpus words.tsv forms where 'form ~ "(.*)ake$"' --twin '$1ike' --group-by parse.state,twin.inCorpus --at file:Testlang.fwdata
 ```
 
 ## Query blocks in the Grammar Guide
@@ -101,7 +101,7 @@ A Guide section can carry a live corpus query. The block is a fenced `motif-quer
 ```motif-query
 id: ing-forms
 title: Words in -ing
-run: motif query corpus forms --corpus words.tsv --grammar Testlang.fwdata forms --group-by parse.state
+run: motif query corpus forms --corpus words.tsv --at file:Testlang.fwdata forms --group-by parse.state
 columns: parse.state, types, tokens
 expect: >=1
 ```

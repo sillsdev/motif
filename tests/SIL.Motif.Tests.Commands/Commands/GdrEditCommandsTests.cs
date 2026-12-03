@@ -350,7 +350,7 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
     public void AClaimBlockIsStoredLikeAQueryBlockAndTheBlockParserReadsItBack()
     {
         var path = ProjectWithGdrs(HeadingStyles);
-        var blocks = "### Evidence\n\n```motif-query\nid: forms\ntitle: Forms\nrun: motif query corpus forms --corpus w.tsv --grammar g.fwdata forms where 'form ~ \"a\"'\n```\n\n" +
+        var blocks = "### Evidence\n\n```motif-query\nid: forms\ntitle: Forms\nrun: motif query corpus forms --corpus w.tsv --at file:g.fwdata forms where 'form ~ \"a\"'\n```\n\n" +
             "```motif-claim\nid: a-words\nsays: Words with a take it.\nwords: forms\nexpect: morph(text:a)\n```";
 
         var staged = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", blocks));

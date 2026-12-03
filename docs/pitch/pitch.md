@@ -402,7 +402,7 @@ Licences are recorded per document: reading text to measure coverage is allowed 
 
 - **Find affixes and patterns**: words that carry a morpheme in any surface form (`realizes`), `morph()` and `seq()` conditions, sound-pattern conditions, and pairs of words that differ only by an affix
 - **Count and sample**: group by any column with token totals, count by morpheme sequence, draw a seeded sample, write the matching words to a file
-- **Weigh a change before drafting it**: readings per word, and an estimate of what retiring an entry would lose, labelled as an estimate (`--what-if-retire`); a `--twin` template that rewrites forms from regex groups; `--baseline-grammar` to compare two grammars word by word
+- **Weigh a change before drafting it**: readings per word, and an estimate of what retiring an entry would lose, labelled as an estimate (`--at retire:<ids>`); a `--twin` template that rewrites forms from regex groups; `--vs` to compare two grammars word by word
 
 The Guide runs the same queries. A block's run line can be a read-only corpus query, shown as a table with an "at least N" count when the parse is incomplete. In Autonomous mode, `guide check` reruns the blocks, `guide check --build` builds the parse index, and an `expect:` bound flags a count that has moved.
 
@@ -413,7 +413,7 @@ The Guide runs the same queries. A block's run line can be a read-only corpus qu
 ```
 motif query --corpus words.txt forms \
   where 'form ~ ".*ana"' \
-  --group-by parse.state --grammar swh.fwdata
+  --group-by parse.state --at file:swh.fwdata
 ```
 
 | parse.state | word types |
@@ -765,7 +765,7 @@ In Phase 1, the AI explains and drafts one change at a time. In Motif 2.0 it wor
 
 ### Statistical harvesting of the lexicon
 
-Parts of this already ship. `query corpus forms` finds, counts and samples the words a grammar cannot parse, and `--what-if-retire` estimates what retiring an entry would lose. Words the grammar cannot yet parse are the work queue. Statistical tools cluster them, suggest likely roots and affixes, and rank them by how often they occur, so authors spend their time where it matters most. This automated proposal stays in Phase 2.
+Parts of this already ship. `query corpus forms` finds, counts and samples the words a grammar cannot parse, and `--at retire:<ids>` estimates what retiring an entry would lose. Words the grammar cannot yet parse are the work queue. Statistical tools cluster them, suggest likely roots and affixes, and rank them by how often they occur, so authors spend their time where it matters most. This automated proposal stays in Phase 2.
 
 <div class="break"></div>
 

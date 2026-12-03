@@ -31,7 +31,7 @@ public sealed record FormsQueryResponse(string TrialId, string GrammarHash, stri
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? Source { get; init; }
 
-    /// <summary>The sides of a query run with <c>--as-of</c>, with each row's parse state and analyses; null for a run on the latest Trial.</summary>
+    /// <summary>The sides of a query run with <c>--at</c>, with each row's parse state and analyses; null for a run on the latest Trial.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public QuerySidesResult? Sides { get; init; }
 }
@@ -41,9 +41,13 @@ public static class FormsQueryCommand
 {
     /// <summary>Reads the current Trial and evaluates a closed query record.</summary>
     public static CommandOutcome<FormsQueryResponse> Run(FormsQueryRequest request, FormsQuerySnapshotCache? cache = null,
-        string? parserPath = null)
+        string? parserPath = null) => RunBuilt(request, cache, parserPath, null, null);
+
+    // A test passes the builder that replays recorded parses and a cache folder of its own.
+    internal static CommandOutcome<FormsQueryResponse> RunBuilt(FormsQueryRequest request, FormsQuerySnapshotCache? cache,
+        string? parserPath, IRealizesIndexBuilder? indexBuilder, string? cacheRoot)
     {
-        var outcome = RunUnlimited(request, cache, parserPath);
+        var outcome = RunUnlimited(request, cache, parserPath, indexBuilder, cacheRoot);
         return request.Query.Limit is { } limit && outcome.Succeeded
             ? CommandOutcome<FormsQueryResponse>.Success(Limited(outcome.Value!, limit)) : outcome;
     }
@@ -64,23 +68,26 @@ public static class FormsQueryCommand
         };
     }
 
+    // Any --at state reads sides; --vs and --sort name a state to read too.
+    private static bool ReadsSides(QueryRecord query) => query.At is not null || query.Vs is not null || query.Sort is not null;
+
     private static CommandOutcome<FormsQueryResponse> RunUnlimited(FormsQueryRequest request, FormsQuerySnapshotCache? cache,
-        string? parserPath) =>
+        string? parserPath, IRealizesIndexBuilder? indexBuilder, string? cacheRoot) =>
         request.Query.From == QuerySources.Wordforms ? WordformsQuery.Run(request) :
-        request.Query.AsOf is not null || request.Query.Sides is not null || request.Query.Sort is not null
-            ? FormsQuerySides.RunAsOf(request, parserPath)
+        ReadsSides(request.Query)
+            ? FormsQuerySides.RunAt(request, parserPath, indexBuilder, cacheRoot)
             : ProjectStoreCommand.ReadExisting(request.FwDataPath,
-            CommandOutcome<FormsQueryResponse>.Refused(new Refusal(RefusalCodes.QueryNoTrialRows, FailureReason.NotFound, "Query rows are built by the Parsimony evidence job; run a Trial and wait for evidence, or read the forms of the Baseline with --as-of baseline.")),
+            CommandOutcome<FormsQueryResponse>.Refused(new Refusal(RefusalCodes.QueryNoTrialRows, FailureReason.NotFound, "Query rows are built by the Parsimony evidence job; run a Trial and wait for evidence, or read the forms of the Baseline with --at baseline.")),
             (database, project) =>
         {
             using var connection = database.OpenConnection();
             using var transaction = connection.BeginTransaction(deferred: true);
             var identity = QuerySnapshotStore.ReadIdentity(connection, transaction);
-            if (identity is null || (request.Query.TrialId is { } requested && requested != identity.Value.TrialId))
+            if (identity is null)
             {
-                if (identity is null) cache?.Clear();
+                cache?.Clear();
                 return CommandOutcome<FormsQueryResponse>.Refused(new Refusal(RefusalCodes.QueryNoTrialRows, FailureReason.NotFound,
-                    "Query rows are built by the Parsimony evidence job; run a Trial and wait for evidence, or read the forms of the Baseline with --as-of baseline."));
+                    "Query rows are built by the Parsimony evidence job; run a Trial and wait for evidence, or read the forms of the Baseline with --at baseline."));
             }
             var formEntries = request.Query.Change is null ? null
                 : (IReadOnlyCollection<(string Form, string Entry)>?)QuerySnapshotStore.ReadFormEntries(connection, transaction);

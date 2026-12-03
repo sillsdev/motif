@@ -17,7 +17,7 @@ public static partial class RefusalCodes
     public const string QueryRealizesNegationIncomplete = "query.realizes-negation-incomplete";
     /// <summary><c>realizes(M, attested)</c> found no stored analysis that uses the morpheme to read its forms from.</summary>
     public const string QueryRealizesNoParses = "query.realizes-no-parses";
-    /// <summary><c>--baseline-grammar</c> names the same file as <c>--grammar</c>, so nothing could change.</summary>
+    /// <summary><c>--vs</c> names the same grammar file as <c>--at</c>, so nothing could change.</summary>
     public const string QueryBaselineSameGrammar = "query.baseline-same-grammar";
     /// <summary><c>--twin</c> was given with no <c>form ~</c> or <c>form matches</c> regex to rewrite the matches of.</summary>
     public const string QueryTwinNeedsRegex = "query.twin-needs-regex";
@@ -31,17 +31,17 @@ public static partial class RefusalCodes
     public const string QueryRealizesIdUnknown = "query.realizes-id-unknown";
     /// <summary><c>realizes(M, attested)</c> could not build the parse index of the corpus: <c>pangloss batch</c> failed or its analyses file is malformed.</summary>
     public const string QueryRealizesIndexFailed = "query.realizes-index-failed";
-    /// <summary><c>realizes</c> ran with no project to resolve the morpheme in; corpus mode names one with <c>--grammar</c>.</summary>
+    /// <summary><c>realizes</c> ran with no project to resolve the morpheme in; corpus mode names one with <c>--project</c>.</summary>
     public const string QueryRealizesNeedsProject = "query.realizes-needs-project";
-    /// <summary>A readings query (<c>readings</c>, <c>only-via</c>, <c>--group-by cause</c>, <c>--what-if-retire</c>) ran with no grammar to parse the corpus with.</summary>
+    /// <summary>A readings query (<c>readings</c>, <c>only-via</c>, <c>--group-by cause</c>, <c>--at retire:</c>) ran with no grammar to parse the corpus with.</summary>
     public const string QueryReadingsNeedsGrammar = "query.readings-needs-grammar";
     /// <summary>A readings query named an entry, and only a project's lexicon says which entry owns a morph's analysis.</summary>
     public const string QueryReadingsNeedsProject = "query.readings-needs-project";
-    /// <summary><c>only-via</c> or <c>--what-if-retire</c> named an id that no morph of the corpus parse and no entry, analysis or allomorph of the project carries, so it would silently match nothing.</summary>
+    /// <summary><c>only-via</c> or <c>--at retire:</c> named an id that no morph of the corpus parse and no entry, analysis or allomorph of the project carries, so it would silently match nothing.</summary>
     public const string QueryRetireIdUnknown = "query.retire-id-unknown";
-    /// <summary><c>--what-if-draft</c> named a Draft or Proposal the project's store does not hold, or the store could not be read.</summary>
+    /// <summary><c>--at draft:</c> named a Draft or Proposal the project's store does not hold, or the store could not be read.</summary>
     public const string QueryDraftUnreadable = "query.what-if-draft-unreadable";
-    /// <summary><c>--what-if-draft</c> met an operation (a derivational affix's category or class retarget, or a reparent, category or class retarget whose project structure it cannot read) that the stored corpus parse cannot cost soundly. The operation is refused in its row and a Trial parse answers it.</summary>
+    /// <summary><c>--at draft:</c> met an operation (a derivational affix's category or class retarget, or a reparent, category or class retarget whose project structure it cannot read) that the stored corpus parse cannot cost soundly. The operation is refused in its row and a Trial parse answers it.</summary>
     public const string QueryDraftOperationNeedsTrial = "query.what-if-draft-operation-needs-trial";
     /// <summary><c>realizes(M, possible)</c> or <c>generated</c> needs PanGloss to answer the effects or generate call and it could not.</summary>
     public const string QueryRealizesGrammarUnavailable = "query.realizes-grammar-unavailable";
@@ -50,8 +50,10 @@ public static partial class RefusalCodes
     /// <summary>A motif.query.v2 document or text expression is malformed or names an unsupported version.</summary>
     public const string QueryDocumentInvalid = "query.document-invalid";
     public const string QueryNoTrialRows = "query.no-trial-rows";
-    /// <summary>The Baseline or Proposal Trial copy a query was asked to read as of is not available.</summary>
-    public const string QueryAsOfUnavailable = "query.as-of-unavailable";
+    /// <summary>The Baseline or the Proposal's grammar a query was asked to read at is not available.</summary>
+    public const string QueryStateUnavailable = "query.state-unavailable";
+    /// <summary>An <c>--at</c> or <c>--vs</c> value is not a grammar state this read takes, such as a morph position.</summary>
+    public const string QueryStateInvalid = "query.state-invalid";
     /// <summary>A corpus word list or segment file named by a corpus query cannot be read or is malformed.</summary>
     public const string QueryCorpusUnreadable = "query.corpus-unreadable";
     /// <summary>A Guide block asked for a parse index that is not built; a render never builds one, so the block says which command does.</summary>
@@ -70,7 +72,7 @@ public static partial class RefusalCodes
     public const string QueryRootClassUnknown = "query.root-class-unknown";
     /// <summary><c>root.class:</c> names one category and abbreviates another, so it does not say which is meant; the refusal names both.</summary>
     public const string QueryRootClassAmbiguous = "query.root-class-ambiguous";
-    /// <summary>A <c>phon</c> or <c>env</c> predicate ran with no grammar to segment words and name natural classes; corpus mode needs <c>--grammar</c>.</summary>
+    /// <summary>A <c>phon</c> or <c>env</c> predicate ran with no grammar to segment words and name natural classes; corpus mode needs <c>--at</c>.</summary>
     public const string QueryPhonNeedsGrammar = "query.phon-needs-grammar";
     /// <summary>The installed PanGloss does not declare the <c>match</c> serve op, so <c>phon</c> and <c>env</c> cannot run.</summary>
     public const string QueryPhonUnavailable = "query.phon-unavailable";

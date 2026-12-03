@@ -4,6 +4,7 @@ using SIL.Motif.Commands.Review;
 using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
@@ -22,9 +23,13 @@ namespace SIL.Motif.Commands.Queries;
 /// <summary>Which word to compare, and the Proposal whose after grammar it is compared on.</summary>
 /// <param name="ProjectPath">The recorded project path.</param>
 /// <param name="Word">The exact word form to parse on both sides.</param>
-/// <param name="ProposalId">The Proposal whose after grammar is read.</param>
+/// <param name="At">The Proposal whose after grammar is read: its Trial copy when current, else a scratch build.</param>
 /// <param name="MaxPaths">The most terminal paths to read per side, 1 through 64; omitted reads 64.</param>
-public sealed record WhyLostRequest(string ProjectPath, string Word, string ProposalId, int? MaxPaths = null);
+public sealed record WhyLostRequest(string ProjectPath, string Word, string At, int? MaxPaths = null)
+{
+    /// <summary>The Proposal compared.</summary>
+    internal string ProposalId => At;
+}
 
 /// <summary>
 /// Compares one word's parse at the Baseline with its parse on the grammar after a Proposal under one parse lease, lists the
@@ -128,9 +133,13 @@ public static class WhyLostQuery
 
     private static CommandOutcome<WhyLostResponse>? Check(WhyLostRequest request)
     {
-        if (string.IsNullOrWhiteSpace(request.ProposalId) || request.ProposalId == "baseline" ||
-            !CanonicalId.TryParse(request.ProposalId, out _))
-            return Refuse("Give the Proposal's id with --proposal; 'baseline' has no Trial copy to compare.");
+        if (string.IsNullOrWhiteSpace(request.ProposalId) || request.ProposalId == "baseline")
+            return Refuse("Give the Proposal's id with --at; 'baseline' has no Trial copy to compare.");
+        if (QueryState.TryParse("at", request.At, [QueryStateKind.Proposal], "motif proposal why-lost <word> --at <proposalId> --project <fwdata>",
+                out _, out var atRefusal) is false)
+            return CommandOutcome<WhyLostResponse>.Refused(atRefusal);
+        if (!CanonicalId.TryParse(request.ProposalId, out _))
+            return Refuse("Give the Proposal's id with --at; 'baseline' has no Trial copy to compare.");
         var word = RejectionTraceQuery.Check(request.Word, request.ProposalId, request.MaxPaths);
         return word is null ? null : Refuse(word.Refusal!.Message);
     }

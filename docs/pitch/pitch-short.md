@@ -77,7 +77,7 @@ The Guide shows three things:
 ```
 motif query --corpus words.txt forms \
   where 'form ~ ".*ana"' \
-  --group-by parse.state --grammar swh.fwdata
+  --group-by parse.state --at file:swh.fwdata
 ```
 
 | parse.state | word types |

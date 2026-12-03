@@ -134,9 +134,9 @@ public sealed class FormsQueryCommandTests
             });
             Assert.True(binding.Succeeded, binding.Refusal?.Message);
             Assert.Equal("retained", FormsQueryCommand.Run(request, cache).Value!.BundleId);
-            var older = FormsQueryCommand.Run(request with { Query = request.Query with { TrialId = "older" } }, cache);
+            var older = FormsQueryCommand.Run(request with { Query = request.Query with { At = "trial:older" } }, cache);
             Assert.False(older.Succeeded);
-            Assert.Equal("query.no-trial-rows", older.Refusal!.Code);
+            Assert.Equal("query.state-unavailable", older.Refusal!.Code);
             Publish("second", File.GetLastWriteTimeUtc(path).AddSeconds(-1).Ticks);
             var second = FormsQueryCommand.Run(request, cache);
             Assert.True(second.Succeeded, second.Refusal?.Message);

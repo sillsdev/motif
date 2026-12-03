@@ -15,7 +15,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
-/// <summary><c>--what-if-draft</c> over a recorded corpus parse: exact kinds, placement, refused operations and the whole corpus.</summary>
+/// <summary><c>--at draft:</c> over a recorded corpus parse: exact kinds, placement, refused operations and the whole corpus.</summary>
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class StructuralWhatIfTests(PristineProjectFixture pristine) : IDisposable
 {

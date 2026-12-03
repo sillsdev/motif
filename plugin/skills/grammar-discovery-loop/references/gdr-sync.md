@@ -34,7 +34,7 @@ points at it. Its **How it works** states four things:
 - *Dialect and register forms*: variant entries of type Dialectal or Free Variant, with the dialect or usage label.
 
 The lists are computed, never pasted. **Grouping commands** holds two `motif-query` blocks. A Guide run line takes no
-`--project` and no `--as-of`: the Guide reads the Baseline itself.
+`--project` and no `--at`: the Guide reads the Baseline itself.
 
 ```motif-query
 id: variants
@@ -75,7 +75,7 @@ without `--project`, optional `columns` and `sort`) and ` ```motif-show ` direct
 table|counts|list`, `limit` and `columns`). Write a query with an existing read-only verb such as `motif query
 forms`; `motif group suffix --ending <text>` and `motif group prefix --start <text>` also work as a `run:` line. Never paste a result into the section: results are computed at render
 and are never stored. A directive must name a defined `id`. The Proposal's before and after rerun each query with
-`--as-of <base revision>` and `--as-of <result revision>` (a project revision, distinct from `query stems --at`). The exact syntax is in ADR 0005 D2.
+`--as-of <base revision>` and `--as-of <result revision>` (a project revision, not a grammar state). The exact syntax is in ADR 0005 D2.
 
 The CLI verbs are `guide list`, `guide show` and `guide check`; there are no `gdr` aliases. `guide list` and `guide check`
 are Autonomous commands (set `MOTIF_AUTONOMOUS=1` or pass `--autonomous`); `guide show` is a Released command.

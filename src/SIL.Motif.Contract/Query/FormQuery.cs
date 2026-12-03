@@ -11,7 +11,7 @@ public sealed class QueryTooManyGroupsException(string columns) : ArgumentExcept
 public static partial class FormQuery
 {
     /// <summary>The maximum accepted regular expression length.</summary>
-    public const int MaximumRegexLength = 256;
+    public const int MaximumRegexLength = 4096;
     private static readonly HashSet<string> Columns = new(StringComparer.Ordinal)
     {
         "id", "form", "base", "kind", "entry", "morph-type", "variant-type", "environments", "category",

@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace SIL.Motif.Contract.Query.Corpus;
 
-/// <summary>How exactly <c>--what-if-draft</c> can answer for one operation of a Draft.</summary>
+/// <summary>How exactly <c>--at draft:</c> can answer for one operation of a Draft.</summary>
 public static class StructuralPrecision
 {
     /// <summary>The stored corpus parse decides it: a word loses every reading or keeps some.</summary>

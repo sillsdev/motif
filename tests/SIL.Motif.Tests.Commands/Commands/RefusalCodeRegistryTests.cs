@@ -30,7 +30,7 @@ public sealed class RefusalCodeRegistryTests
 
     // Dotted literals that are no refusal code: findings, cgroups, SQL tables, trace spans, query item kinds.
     private static readonly Regex NotRefusalCodes = new(
-        "^(?:pangloss\\.[a-z-]+$|change\\.(?:abstract|at|dropped|gained|left|right)$|letters\\.(?:dropped|gained)$|assess\\.unavailable$|review\\.detail-unavailable$|motif\\.(?:review-word-set|proposal-review-report)$|motif\\.(?:list|block)\\.|proposal\\.(?:rationale|read)$|delta\\.|cgroup\\.|cpu\\.|memory\\.|facts\\.|sil\\.lcmodel$|parse\\.(?:allomorph\\.|state$)|base\\.(?:parse\\.state|readings)$|" +
+        "^(?:pangloss\\.[a-z-]+$|(?:vs\\.(?:parse\\.state|readings|signature)|parse\\.tokens)$|change\\.(?:abstract|at|dropped|gained|left|right)$|letters\\.(?:dropped|gained)$|assess\\.unavailable$|review\\.detail-unavailable$|motif\\.(?:review-word-set|proposal-review-report)$|motif\\.(?:list|block)\\.|proposal\\.(?:rationale|read)$|delta\\.|cgroup\\.|cpu\\.|memory\\.|facts\\.|sil\\.lcmodel$|parse\\.(?:allomorph\\.|state$)|base\\.(?:parse\\.state|readings)$|" +
         "lexicon\\.(?:stem-typed-as-content-word|duplicate-entry|affix-hyphen-on-wrong-side)$|" +
         "job\\.claim-lost$|grammar\\.(?:allomorph\\.shadowed$|compile\\.failed$|empty-lexicon|orphan-environment|required-slot-empty|negated-feature-value|derived-stem-keeps-from-class|template-has-no-slots|phoneme-spelling-ambiguous|phoneme-case-alias-missing|phoneme-never-used$|allomorph-environment-ignored-by-parser|allomorph-repeats-environment-material|restricted-solid-blocks-hyphen|stored-analysis\\.)|" +
         "compose\\.(?:repeated-condition|whole-word-environment|one-stem-inflection-class|compound-nonhead-stem-name|compound-feature-no-stem|shadowed-alternate)$|" +
@@ -112,7 +112,7 @@ public sealed class RefusalCodeRegistryTests
         var window = windowAreas.SelectMany(method => (IEnumerable<string>)method.Invoke(null, null)!).ToList();
         Assert.All(window, code => Assert.Contains(code, RefusalCatalog.Specs.Keys));
         Assert.Equal(window.Count, window.Distinct(StringComparer.Ordinal).Count());
-        Assert.Equal(202, window.Count);
+        Assert.Equal(203, window.Count);
         Assert.Equal(window.Order(StringComparer.Ordinal), RefusalCatalog.Specs.Values.Where(spec => spec.ShownInWindow).Select(spec => spec.Code).Order(StringComparer.Ordinal));
     }
 

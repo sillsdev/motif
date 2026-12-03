@@ -11,7 +11,7 @@ namespace SIL.Motif.Tests.Contract.Query;
 /// <summary>A v2 <c>motif query corpus forms</c> line as a Guide block's run: read-only only, with columns resolved against the v2 fields.</summary>
 public sealed class CorpusRunLineTests
 {
-    private const string Base = "motif query corpus forms --corpus words.tsv --grammar g.fwdata ";
+    private const string Base = "motif query corpus forms --corpus words.tsv --at file:g.fwdata ";
 
     private static CorpusFormsRequest Parse(string run)
     {
@@ -25,17 +25,17 @@ public sealed class CorpusRunLineTests
     [InlineData("forms --group-by cause --project p.fwdata")]
     [InlineData("forms where 'parse.state = none' --group-by initial:2,parse.state --sum tokens")]
     [InlineData("forms where 'form ~ \"(.*)ிலிருந்து$\"' --twin '$1ில்' --group-by parse.state,twin.parse.state")]
-    [InlineData("forms --baseline-grammar before.fwdata --group-by change")]
+    [InlineData("forms --vs file:before.fwdata --group-by change")]
     [InlineData("forms where 'parse.state = none' --sample 50 --seed 1 --limit 20 --json")]
     public void ReadOnlyV2LinesAreAccepted(string tail) => Assert.NotNull(Parse(Base + tail));
 
     [Fact]
     public void TheRequestCarriesTheFlagsAndRepeatedTwinsAndCorpora()
     {
-        var request = Parse("motif query corpus forms --corpus a.tsv --corpus b.tsv --grammar g forms where 'form ~ \"x(.)\"' --twin '$1a' --twin '$1b' --group-by change --baseline-grammar old --limit 5");
+        var request = Parse("motif query corpus forms --corpus a.tsv --corpus b.tsv --at file:g forms where 'form ~ \"x(.)\"' --twin '$1a' --twin '$1b' --group-by change --vs file:old --limit 5");
         Assert.Equal("a.tsv\nb.tsv", request.CorpusPath);
         Assert.Equal(["$1a", "$1b"], request.Twin);
-        Assert.Equal(("change", "old", 5, "g"), (request.GroupBy, request.BaselineGrammarPath, request.Limit, request.GrammarPath));
+        Assert.Equal(("change", "file:old", 5, "file:g"), (request.GroupBy, request.Vs, request.Limit, request.At));
         Assert.Equal("form ~ \"x(.)\"", request.Where);
     }
 
@@ -52,8 +52,8 @@ public sealed class CorpusRunLineTests
     }
 
     [Theory]
-    [InlineData("forms where 'readings > 1' --what-if-retire entry:1")]
-    [InlineData("forms --what-if-draft merge-classes --project p.fwdata")]
+    [InlineData("forms where 'readings > 1' --at retire:entry:1")]
+    [InlineData("forms --at draft:merge-classes --project p.fwdata")]
     [InlineData("forms --query-json -")]
     [InlineData("forms where 'readings > 1' --frobnicate x")]
     [InlineData("forms where 'readings > 1' --limit many")]
@@ -78,17 +78,17 @@ public sealed class CorpusRunLineTests
     {
         var root = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "proj"));
         var absolute = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "abs.tsv"));
-        var request = CorpusRunLine.Resolve(Parse($"motif query corpus forms --corpus words.tsv,{absolute} --grammar g/g.fwdata --baseline-grammar ../old.fwdata forms"), root);
+        var request = CorpusRunLine.Resolve(Parse($"motif query corpus forms --corpus words.tsv,{absolute} --at file:g/g.fwdata --vs file:../old.fwdata forms"), root);
         Assert.Equal(Path.Combine(root, "words.tsv") + "\n" + absolute, request.CorpusPath);
-        Assert.Equal(Path.Combine(root, "g", "g.fwdata"), request.GrammarPath);
-        Assert.Equal(Path.GetFullPath(Path.Combine(root, "..", "old.fwdata")), request.BaselineGrammarPath);
+        Assert.Equal("file:" + Path.Combine(root, "g", "g.fwdata"), request.At);
+        Assert.Equal("file:" + Path.GetFullPath(Path.Combine(root, "..", "old.fwdata")), request.Vs);
     }
 
     [Fact]
     public void ColumnsResolveAgainstTheV2FieldsOfTheQuery()
     {
-        var rows = Parse(Base + "forms where 'readings > 1' --baseline-grammar old --twin '$1x'");
-        Assert.Equal(["form", "tokens", "parse.state", "readings", "base.parse.state", "base.readings", "change",
+        var rows = Parse(Base + "forms where 'readings > 1' --vs file:old --twin '$1x'");
+        Assert.Equal(["form", "tokens", "parse.state", "readings", "signature", "vs.parse.state", "vs.readings", "vs.signature", "change",
             "twin.form", "twin.tokens", "twin.inCorpus", "twin.parse.state", "twin.readings"], GuideEvidenceTable.ColumnsFor(rows));
         Assert.Equal(["cause", "types", "tokens", "benign", "example"], GuideEvidenceTable.ColumnsFor(Parse(Base + "forms --group-by cause")));
         Assert.Equal(["parse.state", "initial:2", "types", "tokens"], GuideEvidenceTable.ColumnsFor(Parse(Base + "forms --group-by parse.state,initial:2")));
@@ -172,13 +172,13 @@ public sealed class CorpusRunLineTests
     public void SingleQuotesStillHoldADollarAnchor() => Assert.NotNull(Parse(Base + "forms where 'form ~ \"x$\"'"));
 
     [Theory]
-    [InlineData("--corpus /etc/passwd --grammar g", "corpus")]
-    [InlineData("--corpus a.tsv --grammar ../g", "grammar")]
+    [InlineData("--corpus /etc/passwd --at file:g", "corpus")]
+    [InlineData("--corpus a.tsv --at file:../g", "at")]
     [InlineData("--corpus a.tsv --project /p/q.fwdata", "project")]
-    [InlineData("--corpus a.tsv --baseline-grammar x/../../b", "baseline-grammar")]
+    [InlineData("--corpus a.tsv --vs file:x/../../b", "vs")]
     [InlineData(@"--corpus C:\data\a.tsv", "corpus")]
     [InlineData(@"--corpus \\server\share\a.tsv", "corpus")]
-    [InlineData(@"--corpus a.tsv --grammar ..\g", "grammar")]
+    [InlineData(@"--corpus a.tsv --at file:..\g", "at")]
     public void PathsThatLeaveTheProjectFolderAreRefused(string flags, string flag)
     {
         var request = Parse("motif query corpus forms " + flags + " forms");

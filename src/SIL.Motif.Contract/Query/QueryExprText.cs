@@ -90,6 +90,8 @@ public static class QueryExprText
                 return "realizes(" + Quote(realizes.Morpheme, forList: true) + ", " + realizes.Tier + ")";
             case QueryOnlyVia via:
                 return "only-via(" + via.Kind + ":" + via.Id + ")";
+            case QueryVs vs:
+                return "vs." + Print(vs.Item, 3);
             case QueryMorphIs morph:
                 return "morph(" + Quote(morph.Item, forList: true) + ")";
             case QueryMorphSeq seq:
@@ -188,6 +190,17 @@ public static class QueryExprText
             var field = text[start.._at];
             if (field.Length == 0) throw Error("Expected a column name.");
             if (field is "and" or "or" or "not") throw Error($"'{field}' is a keyword, not a column name.");
+            if (field.StartsWith("vs.", StringComparison.Ordinal) && _at < text.Length && text[_at] == '(' && field[3..] is "morph" or "seq" or "realizes" or "only-via")
+            {
+                var inner = field[3..];
+                return new QueryVs(inner switch
+                {
+                    "realizes" => ParseRealizes(),
+                    "only-via" => ParseOnlyVia(),
+                    "morph" => ParseMorph(),
+                    _ => ParseSeq(),
+                });
+            }
             if (_at < text.Length && text[_at] == '(' && field is "phon" or "env") return ParsePattern(field);
             if (_at < text.Length && text[_at] == '(' && field == "realizes") return ParseRealizes();
             if (_at < text.Length && text[_at] == '(' && field == "only-via") return ParseOnlyVia();

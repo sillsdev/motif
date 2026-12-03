@@ -3,6 +3,8 @@ using SIL.LCModel;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query;
+using SIL.Motif.Contract.Query.Corpus;
+using SIL.Motif.Contract.Query.Readings;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Tests.TestFixtures;
@@ -10,23 +12,47 @@ using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Projects;
 using Xunit;
 using SIL.Motif.Contract.Assess;
+using SIL.Motif.Host.PanGloss;
 
 namespace SIL.Motif.Tests.Commands;
 
-/// <summary>Pins <c>query forms --as-of</c> and <c>--sides both</c> over a Baseline and a Proposal's Trial copy.</summary>
+/// <summary>Pins <c>query forms --at</c> and <c>--vs</c> over every state kind, each read through the same resolver and parse index corpus forms uses.</summary>
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class FormsQuerySidesTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.FormsQuerySidesTests", Guid.NewGuid().ToString("N"));
 
     private static QueryRecord Forms(string? asOf, string? sides = null, string? sort = null, params QueryCondition[] where) =>
-        new(QuerySources.Forms, where, [], AsOf: asOf, Sides: sides, Sort: sort);
+        new(QuerySources.Forms, where, [], At: asOf, Vs: sides, Sort: sort);
 
-    private FormsQueryResponse Run(TrialsTests.ProjectFixture fixture, QueryRecord query)
+    private FormsQueryResponse Run(TrialsTests.ProjectFixture fixture, QueryRecord query, IRealizesIndexBuilder? builder = null)
     {
-        var outcome = FormsQueryCommand.Run(new FormsQueryRequest(fixture.Project.FullFwDataPath, "test", query));
+        var outcome = FormsQueryCommand.RunBuilt(new FormsQueryRequest(fixture.Project.FullFwDataPath, "test", query), null, null,
+            builder ?? new NewParse(), Path.Combine(_root, "parse-cache-" + Guid.NewGuid().ToString("N")));
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         return outcome.Value!;
+    }
+
+    // Parses each word as one morph; words in capped or timedOut stop at the limit or timeout.
+    private sealed class NewParse(string[]? capped = null, string[]? timedOut = null) : IRealizesIndexBuilder
+    {
+        public string Identity => "new-parse-0000001";
+
+        public List<string> Grammars { get; } = [];
+
+        public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken)
+        {
+            Grammars.Add(grammarPath);
+            var path = Path.Combine(Directory.CreateTempSubdirectory("new-parse").FullName, "analyses.jsonl");
+            File.WriteAllLines(path, words.Select((word, index) =>
+                "{\"schema\":\"pangloss.parse-analysis\",\"schemaVersion\":1,\"index\":" + index + ",\"word\":\"" + word + "\",\"elapsedMs\":0,\"capped\":" + Flag(capped, word) + ",\"timedOut\":" + Flag(timedOut, word) + ",\"invalidShape\":false," +
+                "\"analyses\":[{\"morphs\":[{\"form\":\"573d0f58-2271-409c-ba66-dac1d356373a\",\"msa\":\"568c4482-a8ab-46c5-8434-beadf5fcd625\",\"inflType\":null,\"guessedString\":null}]," +
+                "\"morphSpans\":{\"morphemes\":[{\"item\":0,\"reason\":null,\"rule\":null,\"spans\":[{\"offsets\":[0," + word.Length + "],\"segments\":[0," + word.Length + "],\"text\":\"" + word + "\"}]}]," +
+                "\"segmentCount\":" + word.Length + ",\"surface\":\"" + word + "\",\"unattributed\":[]}}],\"unavailable\":[]}"));
+            return path;
+        }
+
+        private static string Flag(string[]? words, string word) => words?.Contains(word) == true ? "true" : "false";
     }
 
     private void InstallBaseline(TrialsTests.ProjectFixture fixture)
@@ -50,52 +76,64 @@ public sealed class FormsQuerySidesTests(PristineProjectFixture pristine) : IDis
         return jobId;
     }
 
+    // Pinned to a parser digest, so a Trial copy's freshness is decidable wherever a parser is installed.
+    private static void RecordTrialRoot(TrialsTests.ProjectFixture fixture, TrialsTests.SavedProposal proposal) =>
+        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.ParseTime, invocation: new BatchInvocationEvidence(
+            "invocation-trial-root", "source", "source-hash", "sha256:parser", "words", "words-hash", "tsv", "tsv-hash",
+            "stderr", "stderr-hash", null, ParserWorkLimit.Default, 1, false));
+
     private static QueryCondition Only(string forms) => new("form", "in", forms);
 
     private static QueryPairedRow Row(FormsQueryResponse response, string form) =>
-        response.Sides!.Rows.Single(row => (row.Baseline ?? row.Proposal)!.Form.Form == form);
+        response.Sides!.Rows.Single(row => (row.At ?? row.Vs)!.Form.Form == form);
 
     [Fact]
-    public void TheBaselineReadsWithoutAnyTrialAndCarriesParseStateAndMorphs()
+    public void TheBaselineReadsWithoutAnyTrialAndCarriesTheIndexParseOfEachWord()
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         InstallBaseline(fixture);
         var response = Run(fixture, Forms("baseline"));
         var state = Assert.Single(response.Sides!.States);
-        Assert.Equal((QuerySideNames.Baseline, QuerySideNames.Ready), (state.Side, state.Status));
-        Assert.Equal(QuerySideNames.Baseline, response.Sides.Mode);
-        var alternate = Row(response, "kaonan").Baseline!;
-        Assert.Equal(("alternate", "kaon", "approved", 3), (alternate.Form.Kind, alternate.Form.Base, alternate.Parse.State, alternate.Parse.Tokens));
+        Assert.Equal((QuerySideNames.At, QuerySideNames.Ready, "baseline"), (state.Side, state.Status, state.Source));
+        Assert.Equal(QuerySideNames.At, response.Sides.Mode);
+        var alternate = Row(response, "kaonan").At!;
+        Assert.Equal(("alternate", "kaon", ReadingStates.Parsed, 3), (alternate.Form.Kind, alternate.Form.Base, alternate.Parse.State, alternate.Parse.Tokens));
         Assert.Equal(3, alternate.Form.Tokens);
-        var morph = Assert.Single(Assert.Single(alternate.Parse.Analyses).Morphs);
-        Assert.Equal(("kaon", "eat"), (morph.Form, morph.Gloss));
-        Assert.NotEmpty(morph.Entry);
-        Assert.True(alternate.Parse.Analyses[0].Approved);
-        Assert.Null(Row(response, "kaonan").Proposal);
-        var lexeme = Row(response, "kaon").Baseline!;
+        var morph = Assert.Single(Assert.Single(alternate.Parse.Readings).Morphs);
+        Assert.Equal("kaonan", morph.Form);
+        Assert.NotEmpty(alternate.Parse.Signature);
+        Assert.Equal(alternate.Parse.Readings[0].Signature, alternate.Parse.Signature);
+        Assert.Null(Row(response, "kaonan").Vs);
+        var lexeme = Row(response, "kaon").At!;
         Assert.Equal(("lexeme", QuerySideNames.Absent, 0), (lexeme.Form.Kind, lexeme.Parse.State, lexeme.Parse.Tokens));
-        Assert.Empty(lexeme.Parse.Analyses);
+        Assert.Empty(lexeme.Parse.Readings);
+        Assert.Equal("", lexeme.Parse.Signature);
         Assert.Equal(response.Sides.Rows.Count, response.Result.Rows.Count);
     }
 
-    [Theory]
-    [InlineData("baseline", "both", false)]
-    [InlineData("proposal", "both", true)]
-    public void ASidesBothRefusalNamesTheCombinationsThatWork(string asOf, string sides, bool withGroup)
+    [Fact]
+    public void ACappedOrTimedOutWordKeepsItsOwnParseStateAsCorpusFormsReportsIt()
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
-        var proposal = fixture.SaveProposal();
-        var query = Forms(asOf == "baseline" ? asOf : proposal.Id.Value, sides) with { Group = withGroup ? ["kind"] : [] };
-
-        var refusal = FormsQueryCommand.Run(new FormsQueryRequest(fixture.Project.FullFwDataPath, "test", query)).Refusal!;
-
-        Assert.Equal(RefusalCodes.QueryInvalid, refusal.Code);
-        Assert.Contains("as_of=<proposalId>,sides=both", System.Text.Json.JsonSerializer.Deserialize<string[]>(refusal.Facts["allowedSides"])!);
-        Assert.Equal("as_of=<proposalId>", refusal.Facts["sidesBothNeeds"]);
+        InstallBaseline(fixture);
+        var capped = Run(fixture, Forms("baseline", null, null, Only("kaonan")), new NewParse(capped: ["kaonan"]));
+        Assert.Equal(ReadingStates.Capped, Row(capped, "kaonan").At!.Parse.State);
+        var slow = Run(fixture, Forms("baseline", null, null, Only("kaonan")), new NewParse(timedOut: ["kaonan"]));
+        Assert.Equal(ReadingStates.TimedOut, Row(slow, "kaonan").At!.Parse.State);
     }
 
     [Fact]
-    public void WithoutAsOfTheQueryStillNeedsATrial()
+    public void AVsWithoutAtAndAGroupedVsAreRefusedWithTheirOwnCodes()
+    {
+        using var fixture = new TrialsTests.ProjectFixture(_root);
+        var proposal = fixture.SaveProposal();
+        string Code(QueryRecord query) => FormsQueryCommand.Run(new FormsQueryRequest(fixture.Project.FullFwDataPath, "test", query)).Refusal!.Code;
+        Assert.Equal(RefusalCodes.QueryInvalid, Code(Forms(null, "baseline")));
+        Assert.Equal(RefusalCodes.QueryInvalid, Code(Forms(proposal.Id.Value, "baseline") with { Group = ["kind"] }));
+    }
+
+    [Fact]
+    public void WithoutAtTheQueryStillNeedsATrial()
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var outcome = FormsQueryCommand.Run(new FormsQueryRequest(fixture.Project.FullFwDataPath, "test", Forms(null)));
@@ -103,16 +141,14 @@ public sealed class FormsQuerySidesTests(PristineProjectFixture pristine) : IDis
     }
 
     [Fact]
-    public void AProposalWithNoTrialIsPendingNotRefused()
+    public void AProposalWithNoTrialTriesAScratchBuildAndNamesWhyItDidNotUseATrialCopy()
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
+        InstallBaseline(fixture);
         var proposal = fixture.SaveProposal();
-        var response = Run(fixture, Forms(proposal.Id.Value));
-        var state = Assert.Single(response.Sides!.States);
-        Assert.Equal((QuerySideNames.Proposal, QuerySideNames.Pending, proposal.Id.Value), (state.Side, state.Status, state.Source));
-        Assert.Null(state.TrialId);
-        Assert.NotEmpty(state.Reason!);
-        Assert.Empty(response.Sides.Rows);
+        var outcome = FormsQueryCommand.Run(new FormsQueryRequest(fixture.Project.FullFwDataPath, "test", Forms(proposal.Id.Value)));
+        Assert.False(outcome.Succeeded);
+        Assert.Contains("No Trial copy was used because no Trial is recorded for it", outcome.Refusal!.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -121,73 +157,175 @@ public sealed class FormsQuerySidesTests(PristineProjectFixture pristine) : IDis
         using var fixture = new TrialsTests.ProjectFixture(_root);
         InstallBaseline(fixture);
         var proposal = fixture.SaveProposal();
-        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.ParseTime);
+        RecordTrialRoot(fixture, proposal);
         var job = InstallTrial(fixture, proposal.Json, proposal.Id.Value, out var scratch);
         try
         {
             var response = Run(fixture, Forms(proposal.Id.Value));
             var state = Assert.Single(response.Sides!.States);
             Assert.Equal((QuerySideNames.Ready, job), (state.Status, state.TrialId));
-            var baha = Row(response, "baha").Proposal!;
+            var baha = Row(response, "baha").At!;
             Assert.Equal(("lexeme", "parsed"), (baha.Form.Kind, baha.Parse.State));
-            Assert.Single(baha.Parse.Analyses);
-            Assert.Null(Row(response, "baha").Baseline);
+            Assert.Single(baha.Parse.Readings);
+            Assert.Equal("baha", Assert.Single(Assert.Single(baha.Parse.Readings).Morphs).Form);
+            Assert.Contains("this grammar's own parse", state.Note);
+            Assert.Null(Row(response, "baha").Vs);
         }
         finally { if (Directory.Exists(scratch)) Directory.Delete(scratch, true); }
     }
 
     [Fact]
-    public void BothSidesComeSideBySideAndAPendingProposalIsMarkedPending()
+    public void BothSidesComeSideBySideAndALabelNamesWhereEachCameFrom()
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         InstallBaseline(fixture);
         var proposal = fixture.SaveProposal();
-        var pending = Run(fixture, Forms(proposal.Id.Value, QuerySideNames.Both));
-        Assert.Equal(QuerySideNames.Both, pending.Sides!.Mode);
-        Assert.Equal([QuerySideNames.Ready, QuerySideNames.Pending], pending.Sides.States.Select(state => state.Status));
-        Assert.All(pending.Sides.Rows, row => { Assert.NotNull(row.Baseline); Assert.Null(row.Proposal); });
-
-        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.ParseTime);
+        RecordTrialRoot(fixture, proposal);
         InstallTrial(fixture, proposal.Json, proposal.Id.Value, out var scratch);
         try
         {
-            var both = Run(fixture, Forms(proposal.Id.Value, QuerySideNames.Both, "proposal.form"));
-            Assert.Equal([QuerySideNames.Ready, QuerySideNames.Ready], both.Sides!.States.Select(state => state.Status));
+            var both = Run(fixture, Forms(proposal.Id.Value, "baseline", "form"));
+            Assert.Equal([QuerySideNames.At, QuerySideNames.Vs], both.Sides!.States.Select(state => state.Side));
+            Assert.Equal([QuerySideNames.LabelTrialCopy, QuerySideNames.LabelExact], both.Sides.States.Select(state => state.Label));
             var kaonan = Row(both, "kaonan");
-            Assert.Equal(kaonan.Baseline!.Form.Id, kaonan.Proposal!.Form.Id);
-            Assert.Equal("approved", kaonan.Baseline.Parse.State);
+            Assert.Equal(kaonan.At!.Form.Id, kaonan.Vs!.Form.Id);
+            Assert.Equal(("parsed", "kaonan"), (kaonan.Vs.Parse.State, kaonan.Vs.Parse.Readings[0].Morphs[0].Form));
+            Assert.Equal(("parsed", "kaonan"), (kaonan.At.Parse.State, kaonan.At.Parse.Readings[0].Morphs[0].Form));
             var baha = Row(both, "baha");
-            Assert.Null(baha.Baseline);
-            Assert.Equal("parsed", baha.Proposal!.Parse.State);
-            var proposalForms = both.Sides.Rows.Select(row => row.Proposal?.Form.Form).Where(form => form is not null).ToList();
-            Assert.Equal(proposalForms.Order(StringComparer.Ordinal), proposalForms);
+            Assert.Null(baha.Vs);
+            Assert.Equal("parsed", baha.At!.Parse.State);
+            var atForms = both.Sides.Rows.Select(row => row.At?.Form.Form).Where(form => form is not null).ToList();
+            Assert.Equal(atForms.Order(StringComparer.Ordinal), atForms);
             AssertShape(both);
         }
         finally { if (Directory.Exists(scratch)) Directory.Delete(scratch, true); }
     }
 
     [Fact]
-    public void SortingAndFilteringWorkOnANamedSide()
+    public void AVsRowCarriesTheExactKeysTheLanesPortAgainst()
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         InstallBaseline(fixture);
         var proposal = fixture.SaveProposal();
-        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.ParseTime);
+        RecordTrialRoot(fixture, proposal);
+        InstallTrial(fixture, proposal.Json, proposal.Id.Value, out var scratch);
+        try
+        {
+            var both = Run(fixture, Forms(proposal.Id.Value, "baseline", null, Only("kaonan")));
+            using var document = JsonDocument.Parse(ProjectionJson.Serialize(both));
+            var row = document.RootElement.GetProperty("sides").GetProperty("rows")[0];
+            Assert.Equal(["id", "at", "vs"], row.EnumerateObject().Select(property => property.Name));
+            foreach (var side in new[] { "at", "vs" })
+            {
+                Assert.Equal(["form", "parse"], row.GetProperty(side).EnumerateObject().Select(property => property.Name));
+                Assert.Equal(["state", "tokens", "signature", "readings"], row.GetProperty(side).GetProperty("parse").EnumerateObject().Select(property => property.Name));
+            }
+        }
+        finally { if (Directory.Exists(scratch)) Directory.Delete(scratch, true); }
+    }
+
+    [Fact]
+    public void AtTrialReadsTheTrialCopyWithOrWithoutASort()
+    {
+        using var fixture = new TrialsTests.ProjectFixture(_root);
+        InstallBaseline(fixture);
+        var proposal = fixture.SaveProposal();
+        RecordTrialRoot(fixture, proposal);
+        var job = InstallTrial(fixture, proposal.Json, proposal.Id.Value, out var scratch);
+        try
+        {
+            Assert.StartsWith("trial/", job);
+            var plain = Run(fixture, Forms("trial:" + job));
+            var sorted = Run(fixture, Forms("trial:" + job, null, "form:desc"));
+            Assert.Equal([QuerySideNames.LabelTrialCopy], plain.Sides!.States.Select(state => state.Label));
+            Assert.Equal(job, plain.Sides.States[0].TrialId);
+            Assert.Equal(plain.Sides.Rows.Select(row => row.Id).Order(StringComparer.Ordinal), sorted.Sides!.Rows.Select(row => row.Id).Order(StringComparer.Ordinal));
+            Assert.Equal("parsed", Row(plain, "baha").At!.Parse.State);
+            Assert.Equal("parsed", Row(sorted, "baha").At!.Parse.State);
+            var versus = Run(fixture, Forms(QuerySideNames.Baseline, "trial:" + job));
+            Assert.Equal([QuerySideNames.LabelExact, QuerySideNames.LabelTrialCopy], versus.Sides!.States.Select(state => state.Label));
+            Assert.Equal(job, versus.Sides.States[1].TrialId);
+        }
+        finally { if (Directory.Exists(scratch)) Directory.Delete(scratch, true); }
+    }
+
+    // Only a grammar the test names gives its words a reading, so each state's own parse shows in the rows.
+    private sealed class ParseOnly(string folder) : IRealizesIndexBuilder
+    {
+        public string Identity => "parse-only-0000001";
+
+        public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken) =>
+            new NewParse(capped: grammarPath.StartsWith(folder, StringComparison.Ordinal) ? null : words.ToArray()).Build(grammarPath, words, progress, cancellationToken);
+    }
+
+    [Fact]
+    public void CorpusFormsAtATrialAndAtAProposalReadThatGrammarsOwnParseAgainstTheBaseline()
+    {
+        using var fixture = new TrialsTests.ProjectFixture(_root);
+        InstallBaseline(fixture);
+        var proposal = fixture.SaveProposal();
+        RecordTrialRoot(fixture, proposal);
+        var job = InstallTrial(fixture, proposal.Json, proposal.Id.Value, out var scratch);
+        try
+        {
+            var corpus = Path.Combine(_root, "words.tsv");
+            File.WriteAllText(corpus, "kaonan\t3\nbaha\t2\n");
+            foreach (var state in new[] { "trial:" + job, proposal.Id.Value })
+            {
+                var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(corpus, ProjectPath: fixture.Project.FullFwDataPath, At: state, Vs: "baseline"),
+                    null, default, new ParseOnly(scratch), Path.Combine(_root, "corpus-cache-" + Guid.NewGuid().ToString("N")));
+                Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+                Assert.Equal([QuerySideNames.LabelTrialCopy, QuerySideNames.LabelExact], outcome.Value!.States!.Select(note => note.Label));
+                var kaonan = outcome.Value.Rows.Single(row => row.Form == "kaonan");
+                Assert.Equal((ReadingStates.Parsed, 1), (kaonan.ParseState, kaonan.Readings));
+                Assert.NotEmpty(kaonan.Signature!);
+                Assert.Equal((ReadingStates.Capped, "unknown"), (kaonan.Vs!.ParseState, kaonan.Vs.Change));
+            }
+        }
+        finally { if (Directory.Exists(scratch)) Directory.Delete(scratch, true); }
+    }
+
+    [Fact]
+    public void FileAndRetireStatesReadThroughTheSameResolverAndIndex()
+    {
+        using var fixture = new TrialsTests.ProjectFixture(_root);
+        InstallBaseline(fixture);
+        var baseline = new BaselineRepository(fixture.Database).GetCurrent(ProjectWorkspaceKey.Compute(fixture.Project))!;
+        var file = Run(fixture, Forms("file:" + baseline.FwDataPath));
+        Assert.Equal((QuerySideNames.LabelExact, "file:" + baseline.FwDataPath), (file.Sides!.States[0].Label, file.Sides.States[0].Source));
+        Assert.Equal("parsed", Row(file, "kaonan").At!.Parse.State);
+        var retired = Run(fixture, Forms("retire:form:573d0f58-2271-409c-ba66-dac1d356373a"));
+        Assert.Equal(QuerySideNames.LabelEstimate, retired.Sides!.States[0].Label);
+        var kaonan = Row(retired, "kaonan").At!;
+        Assert.Equal((ReadingStates.None, ""), (kaonan.Parse.State, kaonan.Parse.Signature));
+        Assert.Empty(kaonan.Parse.Readings);
+        var draft = FormsQueryCommand.Run(new FormsQueryRequest(fixture.Project.FullFwDataPath, "test", Forms("draft:anything"))).Refusal!;
+        Assert.Equal(RefusalCodes.QueryStateInvalid, draft.Code);
+    }
+
+    [Fact]
+    public void SortingAndFilteringReadAtUnprefixedAndVsWithThePrefix()
+    {
+        using var fixture = new TrialsTests.ProjectFixture(_root);
+        InstallBaseline(fixture);
+        var proposal = fixture.SaveProposal();
+        RecordTrialRoot(fixture, proposal);
         InstallTrial(fixture, proposal.Json, proposal.Id.Value, out var scratch);
         try
         {
             var three = Only("kaon,kaonan,baha");
-            var descending = Run(fixture, Forms(proposal.Id.Value, QuerySideNames.Both, "proposal.form:desc", three));
-            Assert.Equal(["kaonan", "kaon", "baha"], descending.Sides!.Rows.Select(row => (row.Proposal ?? row.Baseline)!.Form.Form));
-            var parsedOnProposal = Run(fixture, Forms(proposal.Id.Value, QuerySideNames.Both, "proposal.form",
-                three, new QueryCondition("proposal.parse-state", "is", "parsed")));
-            Assert.Equal("baha", Assert.Single(parsedOnProposal.Sides!.Rows).Proposal!.Form.Form);
-            var approvedOnBaseline = Run(fixture, Forms(proposal.Id.Value, QuerySideNames.Both, "baseline.form",
-                three, new QueryCondition("baseline.parse-state", "is", "approved")));
-            Assert.Equal("kaonan", Assert.Single(approvedOnBaseline.Sides!.Rows).Baseline!.Form.Form);
-            var alternates = Run(fixture, Forms(proposal.Id.Value, QuerySideNames.Both, "baseline.form",
-                three, new QueryCondition("kind", "is", "alternate")));
-            Assert.Equal("kaonan", Assert.Single(alternates.Sides!.Rows).Baseline!.Form.Form);
+            var descending = Run(fixture, Forms(proposal.Id.Value, "baseline", "form:desc", three));
+            Assert.Equal(["kaonan", "kaon", "baha"], descending.Sides!.Rows.Select(row => (row.At ?? row.Vs)!.Form.Form));
+            var vsOrder = Run(fixture, Forms(proposal.Id.Value, "baseline", "vs.form:desc", three));
+            Assert.Equal(["kaonan", "kaon"], vsOrder.Sides!.Rows.Where(row => row.Vs is not null).Select(row => row.Vs!.Form.Form));
+            var parsedOnAt = Run(fixture, Forms(proposal.Id.Value, "baseline", "form", three, new QueryCondition("parse.state", "is", "parsed")));
+            Assert.Equal(["baha", "kaonan"], parsedOnAt.Sides!.Rows.Select(row => row.At!.Form.Form));
+            var absentOnVs = Run(fixture, Forms(proposal.Id.Value, "baseline", "form", three, new QueryCondition("vs.parse.state", "is", QuerySideNames.Absent)));
+            Assert.Equal("kaon", Assert.Single(absentOnVs.Sides!.Rows).Vs!.Form.Form);
+            var alternatesOnVs = Run(fixture, Forms(proposal.Id.Value, "baseline", "form", three, new QueryCondition("vs.kind", "is", "alternate")));
+            Assert.Equal("kaonan", Assert.Single(alternatesOnVs.Sides!.Rows).Vs!.Form.Form);
+            var bySignature = Run(fixture, Forms(proposal.Id.Value, "baseline", "form", three, new QueryCondition("readings", ">", "0")));
+            Assert.Equal(["baha", "kaonan"], bySignature.Sides!.Rows.Select(row => row.At!.Form.Form));
         }
         finally { if (Directory.Exists(scratch)) Directory.Delete(scratch, true); }
     }
@@ -197,7 +335,7 @@ public sealed class FormsQuerySidesTests(PristineProjectFixture pristine) : IDis
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         InstallBaseline(fixture);
-        var response = Run(fixture, new QueryRecord(QuerySources.Forms, [], ["kind"], AsOf: "baseline"));
+        var response = Run(fixture, new QueryRecord(QuerySources.Forms, [], ["kind"], At: "baseline"));
         Assert.Empty(response.Sides!.Rows);
         Assert.Equal(["alternate", "lexeme"], response.Result.Groups.Select(group => group.Key[0]).Order(StringComparer.Ordinal));
     }
@@ -209,15 +347,14 @@ public sealed class FormsQuerySidesTests(PristineProjectFixture pristine) : IDis
         var proposal = fixture.SaveProposal().Id.Value;
         string Code(QueryRecord query) =>
             FormsQueryCommand.Run(new FormsQueryRequest(fixture.Project.FullFwDataPath, "test", query)).Refusal!.Code;
-        Assert.Equal(RefusalCodes.QueryAsOfUnavailable, Code(Forms("baseline")));
-        Assert.Equal(RefusalCodes.QueryAsOfUnavailable, Code(Forms("sha256:abc")));
-        Assert.Equal(RefusalCodes.QueryInvalid, Code(Forms("baseline", QuerySideNames.Both)));
-        Assert.Equal(RefusalCodes.QueryInvalid, Code(Forms(null, QuerySideNames.Both)));
-        Assert.Equal(RefusalCodes.QueryInvalid, Code(Forms(proposal, "left")));
-        Assert.Equal(RefusalCodes.QueryInvalid, Code(Forms(proposal, QuerySideNames.Both, "form")));
+        Assert.Equal(RefusalCodes.QueryStateUnavailable, Code(Forms("baseline")));
+        Assert.Equal(RefusalCodes.QueryStateUnavailable, Code(Forms("sha256:abc")));
+        Assert.Equal(RefusalCodes.QueryInvalid, Code(Forms(null, "baseline")));
+        Assert.Equal(RefusalCodes.QueryStateInvalid, Code(Forms(proposal, "draft:x")));
         Assert.Equal(RefusalCodes.QueryInvalid, Code(Forms(proposal, null, "baseline.form")));
-        Assert.Equal(RefusalCodes.QueryInvalid, Code(new QueryRecord(QuerySources.Stems, [], [], AsOf: proposal)));
-        Assert.Equal(RefusalCodes.QueryInvalid, Code(Forms(proposal, null, null, new QueryCondition("baseline.kind", "is", "lexeme"))));
+        Assert.Equal(RefusalCodes.QueryInvalid, Code(Forms(proposal, null, "vs.form")));
+        Assert.Equal(RefusalCodes.QueryInvalid, Code(new QueryRecord(QuerySources.Stems, [], [], At: proposal)));
+        Assert.Equal(RefusalCodes.QueryInvalid, Code(Forms(proposal, null, null, new QueryCondition("vs.kind", "is", "lexeme"))));
     }
 
     [Fact]
@@ -230,9 +367,9 @@ public sealed class FormsQuerySidesTests(PristineProjectFixture pristine) : IDis
         GroupCorpusFixture.AddTwoComponentVariant(baseline.FwDataPath);
         var result = Run(fixture, Forms(QuerySideNames.Baseline, null, null, new QueryCondition("form", "in", "kaonvar")));
         var rows = result.Sides!.Rows;
-        Assert.Equal(["baha", "kaon"], rows.Select(row => row.Baseline!.Form.Base).Order(StringComparer.Ordinal));
+        Assert.Equal(["baha", "kaon"], rows.Select(row => row.At!.Form.Base).Order(StringComparer.Ordinal));
         Assert.Equal(2, rows.Select(row => row.Id).Distinct(StringComparer.Ordinal).Count());
-        Assert.All(rows, row => Assert.Equal(row.Id, row.Baseline!.Form.Id));
+        Assert.All(rows, row => Assert.Equal(row.Id, row.At!.Form.Id));
         Assert.Equal(2, result.Result.Rows.Count);
     }
 
@@ -250,7 +387,7 @@ public sealed class FormsQuerySidesTests(PristineProjectFixture pristine) : IDis
             ("kaonz", [LexEntryTypeTags.kguidLexTypSpellingVar, LexEntryTypeTags.kguidLexTypDialectalVar]),
             ("kaony", []),
         ]);
-        Assert.True(QueryRunLine.TryParse("motif query forms --as-of baseline --where kind=variant --group variant-type --examples 10",
+        Assert.True(QueryRunLine.TryParse("motif query forms --at baseline --where kind=variant --group variant-type --examples 10",
             out var record, out var refusal), refusal?.Message);
 
         var result = Run(fixture, record!);
@@ -270,15 +407,22 @@ public sealed class FormsQuerySidesTests(PristineProjectFixture pristine) : IDis
         using var fixture = new TrialsTests.ProjectFixture(_root);
         InstallBaseline(fixture);
         var proposal = fixture.SaveProposal();
-        var both = Run(fixture, Forms(proposal.Id.Value, QuerySideNames.Both));
-        Assert.Equal(QuerySidesResult.CurrentVersion, both.Sides!.Version);
-        Assert.All(both.Sides.States, state =>
+        RecordTrialRoot(fixture, proposal);
+        InstallTrial(fixture, proposal.Json, proposal.Id.Value, out var scratch);
+        try
         {
-            Assert.Contains(state.Status, QuerySideNames.Statuses);
-            Assert.True(state.Reason is null || QuerySideNames.Reasons.Contains(state.Reason));
-        });
-        Assert.Equal(QuerySideNames.ReasonNoTrial, both.Sides.States[1].Reason);
-        Assert.All(both.Sides.Rows, row => Assert.Contains(row.Baseline!.Parse.State, QuerySideNames.ParseStates));
+            var both = Run(fixture, Forms(proposal.Id.Value, "baseline"));
+            Assert.Equal(QuerySidesResult.CurrentVersion, both.Sides!.Version);
+            Assert.All(both.Sides.States, state =>
+            {
+                Assert.Contains(state.Status, QuerySideNames.Statuses);
+                Assert.Contains(state.Label, QuerySideNames.Labels);
+            });
+            Assert.Equal(QuerySideNames.LabelTrialCopy, both.Sides.States[0].Label);
+            string[] states = [.. ReadingStates.All, QuerySideNames.Absent];
+            Assert.All(both.Sides.Rows.Where(row => row.At is not null), row => Assert.Contains(row.At!.Parse.State, states));
+        }
+        finally { if (Directory.Exists(scratch)) Directory.Delete(scratch, true); }
     }
 
     private static void AssertShape(FormsQueryResponse response)

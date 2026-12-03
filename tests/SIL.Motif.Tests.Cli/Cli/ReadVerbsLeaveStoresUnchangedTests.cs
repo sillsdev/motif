@@ -50,7 +50,7 @@ public sealed class ReadVerbsLeaveStoresUnchangedTests : IDisposable
         "grammar read" => ["--kind", "phoneme"],
         "guide list" or "guide check" => ["--autonomous"],
         "disposition show" => [SeededProject.FirstForm],
-        "query forms" => ["--as-of", "baseline"],
+        "query forms" => ["--at", "baseline"],
         _ => [],
     };
 

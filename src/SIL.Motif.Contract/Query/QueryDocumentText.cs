@@ -11,11 +11,11 @@ public static class QueryDocumentText
     /// <summary>Writes the canonical run line of a document; <see cref="TryParse"/> reads it back to the same document.</summary>
     public static string Print(QueryDocument document)
     {
-        if (document.Members is not null)
-            throw QueryRefusalException.DocumentInvalid("members is a file of ids in text; a document with members has no text form.", "members");
+        if (document.Members is not null || document.Score is not null || document.Unit is not null || document.Evidence ||
+            document.Exceptions is not null || document.Context is not null || document.Change is not null)
+            throw QueryRefusalException.DocumentInvalid("A document with scorer fields belongs to hypothesis test --file and has no query text form.", "change");
         QueryDocumentJson.RejectReserved(document.Where);
         var parts = new List<string> { "motif", "query" };
-        if (document.Evidence) parts.Add("evidence");
         parts.Add(document.From);
         void Flag(string name, string? value)
         {
@@ -29,38 +29,17 @@ public static class QueryDocumentText
         Flag("examples", document.Examples?.ToString(CultureInfo.InvariantCulture));
         if (document.Ids) parts.Add("--ids");
         if (document.RawLetters) parts.Add("--raw-letters");
-        Flag("trial", document.Trial);
         Flag("fold", document.Fold);
         Flag("distinct", document.Distinct);
-        Flag("as-of", document.Side);
-        Flag("sides", document.Sides);
+        Flag("at", document.At);
+        Flag("vs", document.Vs);
         if (document.Sort is { Count: > 0 } sort)
         {
             if (sort.Count > 1) throw QueryRefusalException.DocumentInvalid("The text form sorts by one key.", "sort");
             Flag("sort", sort[0].Field + (sort[0].Descending ? ":desc" : ""));
         }
         Flag("limit", document.Limit?.ToString(CultureInfo.InvariantCulture));
-        if (document.Score is not null) Flag("score", string.Join(",", document.Score));
-        Flag("unit", document.Unit);
         Flag("segment-test", document.SegmentTest);
-        foreach (var (name, fields) in new[] { ("exception", document.Exceptions), ("context", document.Context) })
-            foreach (var field in fields ?? [])
-            {
-                var condition = QueryExprTools.ToCondition(field) ?? throw QueryRefusalException.DocumentInvalid(
-                    "This list takes only eq, ne, in, has, lt, gt and contains predicates.", name);
-                Flag(name, condition.Col + " " + condition.Op + " " + condition.Value);
-            }
-        if (document.Change is { } change)
-        {
-            Flag("change", change.Dropped + ">" + change.Gained);
-            Flag("at", change.At);
-            Flag("affixes", string.Join(",", change.Affixes));
-            Flag("wordset", string.Join(",", change.WordSets));
-            if (change.Discovery is not null) Flag("discovery", string.Join(",", change.Discovery));
-            if (change.HeldOut is not null) Flag("heldout", string.Join(",", change.HeldOut));
-            Flag("controls", change.Controls.ToString(CultureInfo.InvariantCulture));
-            if (change.ControlLetters is not null) Flag("control-letters", string.Join(",", change.ControlLetters));
-        }
         return string.Join(" ", parts);
     }
 
@@ -119,9 +98,8 @@ public static class QueryDocumentText
         }
         words.RemoveAt(0);
         if (!QueryRunLine.TryReadFlags(words, out var flags, out var positionals, out refusal)) return false;
-        var evidence = positionals is ["evidence", ..];
-        var from = evidence ? positionals.ElementAtOrDefault(1) : positionals.FirstOrDefault();
-        if (positionals.Count != (evidence ? 2 : 1) || from is null || !QuerySources.All.Contains(from))
+        var from = positionals.FirstOrDefault();
+        if (positionals.Count != 1 || from is null || !QuerySources.All.Contains(from))
         {
             refusal = Fail("A query line names one source: forms, stems, uses or objects.");
             return false;
@@ -135,28 +113,12 @@ public static class QueryDocumentText
                 filters.Add(condition is null ? expression! : FromCondition(condition) ??
                     throw QueryRefusalException.DocumentInvalid("A selector's value does not fit its operator.", "where"));
             }
-            QueryChangeDocument? change = null;
-            if (flags.TryGetValue("change", out var changeText))
-            {
-                var arrow = changeText.IndexOf('>');
-                if (arrow < 1) throw QueryRefusalException.DocumentInvalid("--change is <from>><to>.", "change");
-                change = new QueryChangeDocument(changeText[..arrow], changeText[(arrow + 1)..], flags.GetValueOrDefault("at", "final"),
-                    QueryRunLine.List(flags, "affixes"), QueryRunLine.List(flags, "wordset"),
-                    flags.ContainsKey("discovery") ? QueryRunLine.List(flags, "discovery") : null,
-                    flags.ContainsKey("heldout") ? QueryRunLine.List(flags, "heldout") : null,
-                    Count(flags, "controls") ?? 5, flags.ContainsKey("control-letters") ? QueryRunLine.List(flags, "control-letters") : null);
-            }
-            List<QueryField> Fields(string name) => [.. Repeated(words, name).Select(text =>
-                QueryRunLine.TryParseSelector(text, out var condition, out _, out _) && condition is not null && FromCondition(condition) is { } field
-                    ? field : throw QueryRefusalException.DocumentInvalid("This takes one column, operator and value.", name))];
-            var exceptions = Fields("exception");
-            var context = Fields("context");
             document = new QueryDocument
             {
                 From = from,
                 Where = QueryExprTools.AllOf(filters),
-                Side = flags.GetValueOrDefault("as-of"),
-                Sides = flags.GetValueOrDefault("sides"),
+                At = flags.GetValueOrDefault("at"),
+                Vs = flags.GetValueOrDefault("vs"),
                 Sort = flags.TryGetValue("sort", out var sort)
                     ? [new QuerySortKey(sort.EndsWith(":desc", StringComparison.Ordinal) ? sort[..^5] : sort, sort.EndsWith(":desc", StringComparison.Ordinal))]
                     : null,
@@ -166,16 +128,9 @@ public static class QueryDocumentText
                 Examples = Count(flags, "examples"),
                 Ids = flags.ContainsKey("ids"),
                 RawLetters = flags.ContainsKey("raw-letters"),
-                Trial = flags.GetValueOrDefault("trial"),
                 Fold = flags.GetValueOrDefault("fold"),
                 Distinct = flags.GetValueOrDefault("distinct"),
-                Score = flags.ContainsKey("score") ? QueryRunLine.List(flags, "score") : null,
-                Unit = flags.GetValueOrDefault("unit"),
                 SegmentTest = SegmentTestOf(flags),
-                Evidence = evidence,
-                Exceptions = exceptions.Count == 0 ? null : exceptions,
-                Context = context.Count == 0 ? null : context,
-                Change = change,
             };
             return true;
         }

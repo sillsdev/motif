@@ -79,7 +79,7 @@ public interface IReadingSource
     WordReadings? Get(string word);
 }
 
-/// <summary>A morpheme named for <c>only-via</c> and <c>--what-if-retire</c>: an entry, an analysis or a form id.</summary>
+/// <summary>A morpheme named for <c>only-via</c> and <c>--at retire:</c>: an entry, an analysis or a form id.</summary>
 /// <param name="Kind"><c>entry</c>, <c>msa</c> or <c>form</c>; <c>id</c> is a bare guid taken as an analysis or a form id (the command line only).</param>
 /// <param name="Id">The id, a guid.</param>
 public sealed record ReadingTarget(string Kind, string Id)
@@ -114,7 +114,7 @@ public sealed record ReadingTarget(string Kind, string Id)
     }
 }
 
-/// <summary>The counts <c>only-via</c> and <c>--what-if-retire</c> read from a word's reading set.</summary>
+/// <summary>The counts <c>only-via</c> and <c>--at retire:</c> read from a word's reading set.</summary>
 /// <param name="Readings">How many readings the word has.</param>
 /// <param name="Via">How many use the target.</param>
 public readonly record struct ViaCount(int Readings, int Via)

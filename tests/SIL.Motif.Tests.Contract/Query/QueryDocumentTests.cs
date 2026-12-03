@@ -44,6 +44,31 @@ public sealed class QueryDocumentTests
     public void EveryFieldOpFiltersRows(string field, string op, string value, string expected) =>
         Assert.Equal(expected.Length == 0 ? [] : expected.Split(','), Ids(Field(field, op, value)));
 
+    private static string Alternation(int length, string last)
+    {
+        var parts = new List<string>();
+        for (var i = 0; string.Join("|", parts.Append(last)).Length < length - 8; i++) parts.Add("zq" + i.ToString("D4"));
+        parts.Add(last);
+        return string.Join("|", parts);
+    }
+
+    [Fact]
+    public void ALongAlternationUpToTheCapIsAcceptedAndMatches()
+    {
+        var pattern = Alternation(4000, "sang");
+        Assert.InRange(pattern.Length, 3900, 4096);
+        Assert.Equal(["c"], Ids(Field("form", "regex", "\"" + pattern + "\"")));
+    }
+
+    [Fact]
+    public void ARegexOverTheCapIsRefusedWithTheCapInItsFacts()
+    {
+        var pattern = Alternation(5000, "sang");
+        var refused = Assert.Throws<QueryRefusalException>(() => Ids(Field("form", "regex", "\"" + pattern + "\"")));
+        Assert.Equal("4096", refused.Refusal.Facts["maximum"]);
+        Assert.Equal(pattern.Length.ToString(System.Globalization.CultureInfo.InvariantCulture), refused.Refusal.Facts["length"]);
+    }
+
     [Fact]
     public void RegexIsAnchoredAndContainsIsNot()
     {
@@ -203,11 +228,11 @@ public sealed class QueryDocumentTests
     [Fact]
     public void LimitSortAndOptionsLowerToTheRecord()
     {
-        var document = Parse("{\"version\":\"motif.query.v2\",\"from\":\"forms\",\"side\":\"baseline\",\"sides\":null,\"limit\":7," +
+        var document = Parse("{\"version\":\"motif.query.v2\",\"from\":\"forms\",\"at\":\"baseline\",\"vs\":null,\"limit\":7," +
                              "\"sort\":[{\"field\":\"tokens\",\"dir\":\"desc\"}],\"group\":[\"kind\"],\"minCount\":2,\"examples\":3," +
                              "\"rawLetters\":true,\"where\":" + Field("kind", "eq", "\"variant\"") + "}");
         var record = document.ToRecord();
-        Assert.Equal("baseline", record.AsOf);
+        Assert.Equal("baseline", record.At);
         Assert.Equal("tokens:desc", record.Sort);
         Assert.Equal(7, record.Limit);
         Assert.Equal((2, 3, true), (record.MinCount, record.Examples, record.RawLetters));
@@ -224,13 +249,13 @@ public sealed class QueryDocumentTests
     }
 
     [Fact]
-    public void AnAsOfKeyIsRefusedNamingSideAsTheOnePlace()
+    public void AnAsOfKeyIsRefusedNamingAtAsTheOnePlace()
     {
         Assert.False(QueryDocument.TryParse("{\"version\":\"motif.query.v2\",\"from\":\"forms\",\"as_of\":\"baseline\"}", out _, out var refusal));
 
-        Assert.Equal("side", refusal!.Facts["use"]);
-        Assert.Equal(["baseline", "<proposalId>"], System.Text.Json.JsonSerializer.Deserialize<string[]>(refusal.Facts["sideValues"])!);
-        Assert.Contains("side", System.Text.Json.JsonSerializer.Deserialize<string[]>(refusal.Facts["allowedKeys"])!);
+        Assert.Equal("at", refusal!.Facts["use"]);
+        Assert.Equal(["baseline", "<proposalId>", "trial:<jobId>"], System.Text.Json.JsonSerializer.Deserialize<string[]>(refusal.Facts["atValues"])!);
+        Assert.Contains("at", System.Text.Json.JsonSerializer.Deserialize<string[]>(refusal.Facts["allowedKeys"])!);
     }
 
     [Theory]
@@ -249,5 +274,25 @@ public sealed class QueryDocumentTests
         Assert.Contains("form", allowed);
         Assert.Contains("kind", allowed);
         Assert.DoesNotContain("parse-state", allowed);
+    }
+
+    [Theory]
+    [InlineData("side")]
+    [InlineData("sides")]
+    [InlineData("trial")]
+    public void ARetiredStateKeyIsRefused(string key)
+    {
+        Assert.False(QueryDocument.TryParse("{\"version\":\"motif.query.v2\",\"from\":\"forms\",\"" + key + "\":\"baseline\"}", out _, out var refusal));
+        Assert.Equal("at", refusal!.Facts["use"]);
+    }
+
+    [Fact]
+    public void AScorerKeyIsRefusedInAQueryAndReadInAHypothesisTestDocument()
+    {
+        var json = "{\"version\":\"motif.query.v2\",\"from\":\"stems\",\"score\":[\"tolerance\"]}";
+        Assert.False(QueryDocument.TryParse(json, out _, out var refusal));
+        Assert.Equal("hypothesis test --file", refusal!.Facts["use"]);
+        Assert.True(QueryDocument.TryParse((System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(json)!, true, out var scored, out var scoredRefusal), scoredRefusal?.Message);
+        Assert.True(scored!.ToRecord().Score!.SequenceEqual(["tolerance"]));
     }
 }

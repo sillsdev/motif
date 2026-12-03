@@ -9,12 +9,8 @@ namespace SIL.Motif.Contract.Query;
 /// <summary>What a <c>motif query</c> command line asks for, beyond the <see cref="QueryRecord"/> that selects the rows.</summary>
 /// <param name="Record">The query.</param>
 /// <param name="Project">The <c>--project</c> value, null when the line has none.</param>
-/// <param name="AsOf">The <c>--as-of</c> revision, null when the line has none.</param>
 /// <param name="Json">Whether <c>--json</c> was given.</param>
-/// <param name="TestResult">Whether <c>--test-result</c> was given.</param>
-/// <param name="MembersFile">The <c>--members</c> path; the caller reads it, the parser does not touch files.</param>
-public sealed record QueryArguments(QueryRecord Record, string? Project, string? AsOf, bool Json, bool TestResult,
-    string? MembersFile);
+public sealed record QueryArguments(QueryRecord Record, string? Project, bool Json);
 
 /// <summary>The flags of one <c>motif group suffix|prefix</c> command line.</summary>
 public sealed record GroupRunArguments(string Kind, string? Ending, string? Start, string? Pattern, string? ParseState,
@@ -23,8 +19,8 @@ public sealed record GroupRunArguments(string Kind, string? Ending, string? Star
 /// <summary>One parsed run line: exactly one of <see cref="Query"/>, <see cref="Group"/> and <see cref="Corpus"/> is set.</summary>
 public sealed record RunLine(string Verb, QueryArguments? Query, GroupRunArguments? Group, SIL.Motif.Contract.Query.Corpus.CorpusFormsRequest? Corpus = null)
 {
-    /// <summary>The revision the line reads as of, whichever verb it is.</summary>
-    public string? AsOf => Query?.AsOf ?? Group?.AsOf;
+    /// <summary>The grammar state the line reads at, whichever verb it is.</summary>
+    public string? At => Query?.Record.At ?? Group?.AsOf;
 }
 
 /// <summary>Turns one <c>motif query</c> or <c>motif group</c> line into typed arguments; any other verb is a refusal.</summary>
@@ -35,17 +31,33 @@ public static class QueryRunLine
 
     private static readonly string[] QueryFlags =
     [
-        "project", "where", "group", "min-count", "examples", "ids", "raw-letters", "json", "trial", "fold", "distinct",
-        "change", "at", "affixes", "wordset", "discovery", "heldout", "score", "exception", "unit", "controls",
-        "control-letters", "test-result", "members", "context", "sides", "sort", "limit", "segment-test",
+        "project", "where", "group", "min-count", "examples", "ids", "raw-letters", "json", "fold", "distinct",
+        "at", "vs", "sort", "limit", "segment-test",
     ];
 
-    private static readonly string[] SavedFlags = ["project", "examples", "json", "trial"];
+    private static readonly Dictionary<string, string> Moved = BuildMoved();
+
+    private static Dictionary<string, string> BuildMoved()
+    {
+        const string scorer = "is no longer a flag of query: the scorer is a member of the document hypothesis test --file reads.";
+        var moved = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["as-of"] = "is now --at: the grammar state to read (baseline, a Proposal id, trial:<jobId>).",
+            ["sides"] = "is now --vs baseline, with a Proposal as --at.",
+            ["trial"] = "is now --at trial:<jobId>.",
+            ["test-result"] = scorer,
+            ["members"] = scorer,
+        };
+        foreach (var name in new[] { "change", "affixes", "wordset", "discovery", "heldout", "score", "exception", "unit", "controls",
+                     "control-letters", "context" })
+            moved[name] = scorer;
+        return moved;
+    }
 
     private static readonly string[] GroupFlags =
         ["ending", "start", "pattern", "parse-state", "limit", "cursor", "fold", "as-of", "min-stem"];
 
-    private static readonly HashSet<string> Switches = new(StringComparer.Ordinal) { "ids", "raw-letters", "json", "test-result" };
+    private static readonly HashSet<string> Switches = new(StringComparer.Ordinal) { "ids", "raw-letters", "json" };
 
     /// <summary>Parses a run line that is a <c>motif query</c>; a <c>motif group</c> line is refused here, see <see cref="TryParseRun"/>.</summary>
     public static bool TryParse(string run, [NotNullWhen(true)] out QueryRecord? record, [NotNullWhen(false)] out Refusal? refusal)
@@ -80,11 +92,11 @@ public static class QueryRunLine
                 line = new RunLine(verb, null, null, corpus);
                 return true;
             case QueryVerb:
-                if (!TryParseQueryArguments(args, true, out var query, out refusal)) return false;
-                if (query.Project is not null || query.MembersFile is not null)
+                if (!TryParseQueryArguments(args, out var query, out refusal)) return false;
+                if (query.Project is not null)
                 {
-                    refusal = Invalid("A run line leaves out --project and --members; the renderer supplies the project.",
-                        ("flag", query.Project is not null ? "project" : "members"));
+                    refusal = Invalid("A run line leaves out --project; the renderer supplies the project.",
+                        ("flag", "project"));
                     return false;
                 }
                 line = new RunLine(verb, query, null);
@@ -102,129 +114,90 @@ public static class QueryRunLine
 
     /// <summary>Parses the tokens after <c>motif query</c>; the CLI and a run line share this, so they accept the same lines.</summary>
     /// <param name="tokens">The arguments after <c>query</c>.</param>
-    /// <param name="allowAsOf">Whether <c>--as-of</c> is a flag of this line.</param>
     /// <param name="parsed">The arguments when the line parses.</param>
     /// <param name="refusal">Why it does not, otherwise.</param>
-    public static bool TryParseQueryArguments(IReadOnlyList<string> tokens, bool allowAsOf, [NotNullWhen(true)] out QueryArguments? parsed,
+    public static bool TryParseQueryArguments(IReadOnlyList<string> tokens, [NotNullWhen(true)] out QueryArguments? parsed,
         [NotNullWhen(false)] out Refusal? refusal)
     {
         parsed = null;
         if (!TryReadFlags(tokens, out var flags, out var positionals, out refusal)) return false;
-        return TryBuildQuery(flags, positionals, tokens, allowAsOf, out parsed, out refusal);
+        return TryBuildQuery(flags, positionals, tokens, out parsed, out refusal);
     }
 
     /// <summary>Builds the query from flags and positionals a caller already split, so the CLI keeps its own argument grammar.</summary>
     /// <param name="flags">Each flag's last value; a switch holds any text.</param>
     /// <param name="positionals">The words that are not flags, after <c>query</c>.</param>
-    /// <param name="tokens">The raw words, scanned for the repeatable <c>--where</c>, <c>--exception</c> and <c>--context</c>.</param>
-    /// <param name="allowAsOf">Whether <c>--as-of</c> is a flag of this line.</param>
+    /// <param name="tokens">The raw words, scanned for the repeatable <c>--where</c>.</param>
     /// <param name="parsed">The arguments when the line parses.</param>
     /// <param name="refusal">Why it does not, otherwise.</param>
     public static bool TryBuildQuery(IReadOnlyDictionary<string, string> flags, IReadOnlyList<string> positionals,
-        IReadOnlyList<string> tokens, bool allowAsOf, [NotNullWhen(true)] out QueryArguments? parsed, [NotNullWhen(false)] out Refusal? refusal)
+        IReadOnlyList<string> tokens, [NotNullWhen(true)] out QueryArguments? parsed, [NotNullWhen(false)] out Refusal? refusal)
     {
         parsed = null;
-        if (!TryRepeated(tokens, "where", out var wheres, out refusal) || !TryRepeated(tokens, "exception", out var exceptions, out refusal) ||
-            !TryRepeated(tokens, "context", out var contexts, out refusal))
-            return false;
-        var saved = positionals.Count == 2 && positionals[0] == "saved";
-        var evidence = positionals.Count == 2 && positionals[0] == "evidence" && positionals[1] is "stems" or "forms";
-        var source = evidence ? positionals[1] : positionals.FirstOrDefault();
-        if (!(saved || evidence || positionals.Count == 1 && QuerySources.All.Contains(positionals[0])))
+        if (!TryRepeated(tokens, "where", out var wheres, out refusal)) return false;
+        var source = positionals.FirstOrDefault();
+        if (positionals.FirstOrDefault() is "saved" or "evidence")
         {
-            refusal = Invalid("A query names a source (forms, stems, uses, objects), saved <id> or evidence <stems|forms>.",
+            refusal = Retired($"query {positionals[0]} is no longer a form of query: it is a member of the document hypothesis test --file reads.",
+                DocumentNext, ("positionals", string.Join(" ", positionals)));
+            return false;
+        }
+        if (!(positionals.Count == 1 && QuerySources.All.Contains(positionals[0])))
+        {
+            refusal = Invalid("A query names a source: forms, stems, uses or objects.",
                 ("positionals", string.Join(" ", positionals)));
             return false;
         }
-        var allowed = saved ? SavedFlags : QueryFlags;
         foreach (var name in flags.Keys)
-            if (!allowed.Contains(name) && !(allowAsOf && name == "as-of"))
+            if (!QueryFlags.Contains(name))
             {
-                refusal = Invalid("This query does not take that flag.", ("flag", name));
+                refusal = Moved.TryGetValue(name, out var moved)
+                    ? Retired($"--{name} {moved}", name is "as-of" or "sides" or "trial" ? "motif query forms --at <state> [--vs baseline]" : DocumentNext, ("flag", name))
+                    : Invalid("This query does not take that flag.", ("flag", name));
                 return false;
             }
         if (!TryCount(flags, "min-count", "1", 1, int.MaxValue, out var minCount, out refusal) ||
             !TryCount(flags, "examples", "5", 0, 1000, out var examples, out refusal))
             return false;
-        QueryRecord record;
-        if (saved)
+        var selectors = new List<QueryCondition>();
+        var filters = new List<QueryExpr>();
+        foreach (var text in wheres)
         {
-            if (!SavedQueries.TryGet(positionals[1], out var shipped))
+            if (!TryParseSelector(text, out var condition, out var expression, out var selectorRefusal))
             {
-                refusal = new Refusal(RefusalCodes.GuideQueryRunInvalid, FailureReason.InvalidArgument,
-                    "No saved query has that id.", Facts(("id", positionals[1])));
+                refusal = selectorRefusal.Code == RefusalCodes.QueryNotYetAvailable ? selectorRefusal
+                    : Invalid("A selector needs a column, operator and value.", ("flag", "where"), ("value", text));
                 return false;
             }
-            record = shipped with { Examples = examples, TrialId = flags.GetValueOrDefault("trial") };
+            if (condition is not null) selectors.Add(condition);
+            else filters.Add(expression!);
         }
-        else
+        if (!TryOptionalCount(flags, "limit", out var limit, out refusal)) return false;
+        var filter = QueryExprTools.AllOf(filters);
+        if ((flags.ContainsKey("at") || flags.ContainsKey("vs") || flags.ContainsKey("sort")) &&
+            QueryExprTools.TryLower(filter, out var lowered))
         {
-            var selectors = new List<QueryCondition>();
-            var exceptionList = new List<QueryCondition>();
-            var contextList = new List<QueryCondition>();
-            var filters = new List<QueryExpr>();
-            foreach (var (values, target, name) in new[] { (wheres, selectors, "where"), (exceptions, exceptionList, "exception"), (contexts, contextList, "context") })
-                foreach (var text in values)
-                {
-                    if (!TryParseSelector(text, out var condition, out var expression, out var selectorRefusal))
-                    {
-                        refusal = selectorRefusal.Code == RefusalCodes.QueryNotYetAvailable ? selectorRefusal
-                            : Invalid("A selector needs a column, operator and value.", ("flag", name), ("value", text));
-                        return false;
-                    }
-                    if (condition is not null) target.Add(condition);
-                    else if (name == "where") filters.Add(expression!);
-                    else
-                    {
-                        refusal = Invalid("--exception and --context take one column, operator and value each.", ("flag", name), ("value", text));
-                        return false;
-                    }
-                }
-            if (!TryOptionalCount(flags, "limit", out var limit, out refusal)) return false;
-            var filter = QueryExprTools.AllOf(filters);
-            if ((flags.ContainsKey("as-of") || flags.ContainsKey("sides") || flags.ContainsKey("sort")) &&
-                QueryExprTools.TryLower(filter, out var lowered))
+            selectors.AddRange(lowered);
+            filter = null;
+        }
+        string? segmentTest = null;
+        if (flags.TryGetValue("segment-test", out var segmentTestText))
+        {
+            if (!SIL.Motif.Contract.Query.Phon.PhonSegmentTest.All.Contains(segmentTestText))
             {
-                selectors.AddRange(lowered);
-                filter = null;
-            }
-            QueryHypothesis? hypothesis = null;
-            if (flags.TryGetValue("change", out var changeText))
-            {
-                var arrow = changeText.IndexOf('>');
-                if (arrow < 1 || !int.TryParse(flags.GetValueOrDefault("controls", "5"), out var controls))
-                {
-                    refusal = Invalid("--change is <from>><to> and --controls is a number.", ("value", changeText));
-                    return false;
-                }
-                hypothesis = new QueryHypothesis(changeText[..arrow], changeText[(arrow + 1)..], flags.GetValueOrDefault("at", "final"),
-                    List(flags, "affixes"), List(flags, "wordset"), List(flags, "discovery"), List(flags, "heldout"), controls,
-                    flags.ContainsKey("control-letters") ? List(flags, "control-letters") : null);
-            }
-            else if (new[] { "at", "affixes", "wordset", "discovery", "heldout", "controls", "control-letters" }.Any(flags.ContainsKey))
-            {
-                refusal = Invalid("--at, --affixes, --wordset, --discovery, --heldout, --controls and --control-letters need --change.");
+                refusal = Invalid("--segment-test is engine or identity.", ("flag", "segment-test"), ("value", segmentTestText));
                 return false;
             }
-            string? segmentTest = null;
-            if (flags.TryGetValue("segment-test", out var segmentTestText))
-            {
-                if (!SIL.Motif.Contract.Query.Phon.PhonSegmentTest.All.Contains(segmentTestText))
-                {
-                    refusal = Invalid("--segment-test is engine or identity.", ("flag", "segment-test"), ("value", segmentTestText));
-                    return false;
-                }
-                segmentTest = segmentTestText;
-            }
-            record = new QueryRecord(source!, selectors, List(flags, "group"), minCount, examples, flags.ContainsKey("ids"),
-                flags.ContainsKey("raw-letters"), flags.GetValueOrDefault("trial"), flags.GetValueOrDefault("fold"),
-                flags.GetValueOrDefault("distinct"), hypothesis, flags.ContainsKey("score") ? List(flags, "score") : null,
-                exceptionList.Count == 0 ? null : exceptionList, flags.GetValueOrDefault("unit"), null,
-                contextList.Count == 0 ? null : contextList, evidence, flags.GetValueOrDefault("as-of"),
-                flags.GetValueOrDefault("sides"), flags.GetValueOrDefault("sort"), filter, limit, segmentTest);
+            segmentTest = segmentTestText;
         }
-        parsed = new QueryArguments(record, flags.GetValueOrDefault("project"), flags.GetValueOrDefault("as-of"),
-            flags.ContainsKey("json"), flags.ContainsKey("test-result"), flags.GetValueOrDefault("members"));
+        if (!TryState(flags, "at", [QueryStateKind.Baseline, QueryStateKind.Proposal, QueryStateKind.Trial], out refusal) ||
+            !TryState(flags, "vs", [QueryStateKind.Baseline], out refusal))
+            return false;
+        var record = new QueryRecord(source!, selectors, List(flags, "group"), minCount, examples, flags.ContainsKey("ids"),
+            flags.ContainsKey("raw-letters"), flags.GetValueOrDefault("fold"), flags.GetValueOrDefault("distinct"), null, null, null, null,
+            null, null, false, flags.GetValueOrDefault("at"), flags.GetValueOrDefault("vs"), flags.GetValueOrDefault("sort"), filter, limit,
+            segmentTest);
+        parsed = new QueryArguments(record, flags.GetValueOrDefault("project"), flags.ContainsKey("json"));
         return true;
     }
 
@@ -437,6 +410,19 @@ public static class QueryRunLine
 
     internal static string[] List(IReadOnlyDictionary<string, string> flags, string name) => flags.TryGetValue(name, out var list)
         ? list.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) : [];
+
+    private static bool TryState(IReadOnlyDictionary<string, string> flags, string name, QueryStateKind[] allowed,
+        [NotNullWhen(false)] out Refusal? refusal)
+    {
+        refusal = null;
+        return !flags.TryGetValue(name, out var text) ||
+               QueryState.TryParse(name, text, allowed, "motif query forms --at baseline", out _, out refusal);
+    }
+
+    private const string DocumentNext = "motif hypothesis test <id> --file <document.json>";
+
+    private static Refusal Retired(string message, string next, params (string Key, string Value)[] facts) =>
+        new(RefusalCodes.QueryInvalid, FailureReason.InvalidArgument, message, Facts([.. facts, ("next", next)]));
 
     private static Refusal Invalid(string message, params (string Key, string Value)[] facts) =>
         new(RefusalCodes.GuideQueryRunInvalid, FailureReason.InvalidArgument, message, Facts(facts));

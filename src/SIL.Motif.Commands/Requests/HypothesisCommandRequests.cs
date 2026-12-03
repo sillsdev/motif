@@ -29,8 +29,11 @@ public sealed record HypothesisDraft(
     string? Falsifier = null, string? Exceptions = null, int? ObjectsAdded = null, int? AttestedTypesGained = null,
     IReadOnlyList<HypothesisQuestionDraft>? Questions = null);
 
-/// <summary>A test result as <c>hypothesis test --file</c> reads it: a control.json of hit counts, plus optional Trial numbers.</summary>
-/// <param name="Verdict"><c>PASS</c>, <c>FAIL</c> or <c>UNDECIDED</c>.</param>
+/// <summary>
+/// The document <c>hypothesis test --file</c> reads: a control.json of hit counts, plus optional Trial numbers, or a scorer
+/// <c>query</c> or a <c>saved</c> measure that Motif runs to get the counts itself.
+/// </summary>
+/// <param name="Verdict"><c>PASS</c>, <c>FAIL</c> or <c>UNDECIDED</c>; left out when <c>query</c> or <c>saved</c> supplies it.</param>
 /// <param name="Predicted">How many forms the rule predicted.</param>
 /// <param name="RuleHits">Rule hits.</param>
 /// <param name="Controls">Hits for each control, by name.</param>
@@ -39,9 +42,12 @@ public sealed record HypothesisDraft(
 /// <param name="TrialNewReadings">New readings on words that already parsed.</param>
 /// <param name="TrialWorkSteps">The Trial's change in work steps.</param>
 /// <param name="Command">The command that produced the numbers.</param>
+/// <param name="Query">A <c>motif.query.v2</c> document with the scorer members <c>change</c>, <c>score</c>, <c>exceptions</c>, <c>context</c>, <c>unit</c>, <c>members</c> and <c>evidence</c>; a control score gives the counts and verdict recorded.</param>
+/// <param name="Saved">The id of a saved measure to run in place of <paramref name="Query"/>'s from, where and group.</param>
 public sealed record HypothesisTestResult(
-    string Verdict, int Predicted, int RuleHits, IReadOnlyDictionary<string, int>? Controls = null, int? Margin = null,
-    int? TrialAttestedLosses = null, int? TrialNewReadings = null, int? TrialWorkSteps = null, string? Command = null);
+    string? Verdict = null, int Predicted = 0, int RuleHits = 0, IReadOnlyDictionary<string, int>? Controls = null, int? Margin = null,
+    int? TrialAttestedLosses = null, int? TrialNewReadings = null, int? TrialWorkSteps = null, string? Command = null,
+    System.Text.Json.Nodes.JsonObject? Query = null, string? Saved = null);
 
 /// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
 /// <param name="ProductVersion">The Motif product version used to open its paired store.</param>

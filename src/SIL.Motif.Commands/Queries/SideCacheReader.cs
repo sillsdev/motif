@@ -10,19 +10,21 @@ namespace SIL.Motif.Commands.Queries;
 /// <summary>Reads the forms, graphemes and word parses a query side shows from one project copy, and never writes.</summary>
 internal static class SideCacheReader
 {
-    /// <summary>The forms of the lexicon with each one's word parse, and the project's graphemes.</summary>
-    public sealed record Side(IReadOnlyList<QuerySideRow> Rows, IReadOnlyList<string> Graphemes);
+    /// <summary>One lexicon form, whether its spelling is a word of the project, and how often that word occurs in its Texts.</summary>
+    public sealed record SideForm(QueryForm Form, bool IsWord, int Tokens);
+
+    /// <summary>The forms of the lexicon, and the project's graphemes.</summary>
+    public sealed record Side(IReadOnlyList<SideForm> Rows, IReadOnlyList<string> Graphemes);
 
     public static Side Read(LcmCache cache)
     {
         var words = ReadWords(cache);
         var graphemes = ReadGraphemes(cache);
-        var rows = new List<QuerySideRow>();
+        var rows = new List<SideForm>();
         foreach (var form in ReadForms(cache))
         {
-            var parse = words.TryGetValue(form.Form.Normalize(NormalizationForm.FormC), out var found)
-                ? found : new QueryWordParse(QuerySideNames.Absent, 0, []);
-            rows.Add(new QuerySideRow(form with { Tokens = parse.Tokens > 0 ? parse.Tokens : null }, parse));
+            var found = words.TryGetValue(form.Form.Normalize(NormalizationForm.FormC), out var tokens);
+            rows.Add(new SideForm(form with { Tokens = tokens > 0 ? tokens : null }, found, tokens));
         }
         return new Side(rows, graphemes);
     }
@@ -127,7 +129,7 @@ internal static class SideCacheReader
         return graphemes;
     }
 
-    private static Dictionary<string, QueryWordParse> ReadWords(LcmCache cache)
+    private static Dictionary<string, int> ReadWords(LcmCache cache)
     {
         var tokens = new Dictionary<Guid, int>();
         foreach (var text in cache.ServiceLocator.GetInstance<ITextRepository>().AllInstances())
@@ -143,32 +145,13 @@ internal static class SideCacheReader
                     };
                     if (wordform is not null) tokens[wordform.Guid] = tokens.GetValueOrDefault(wordform.Guid) + 1;
                 }
-        var parses = new Dictionary<string, QueryWordParse>(StringComparer.Ordinal);
+        var words = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var wordform in cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances().OrderBy(word => word.Guid))
         {
             var form = WritingSystemTextReader.First(cache, wordform.Form).Text.Normalize(NormalizationForm.FormC);
             if (form.Length == 0) continue;
-            var approved = wordform.HumanApprovedAnalyses.ToHashSet();
-            var disapproved = wordform.HumanDisapprovedParses.ToHashSet();
-            var analyses = wordform.AnalysesOC.ToList();
-            var state = approved.Count > 0 ? QuerySideNames.Approved
-                : analyses.Count == 0 ? QuerySideNames.Unparsed
-                : analyses.All(disapproved.Contains) ? QuerySideNames.Failed : QuerySideNames.Parsed;
-            var readings = analyses.OrderBy(analysis => analysis.Guid).Select(analysis => new QueryReading(
-                Abbreviation(cache, analysis.CategoryRA), approved.Contains(analysis),
-                [.. analysis.MorphBundlesOS.Select(bundle => new QueryMorph(
-                    bundle.Form is { } bundleForm ? Vernacular(cache, bundleForm) : "",
-                    bundle.SenseRA is { } sense ? WritingSystemTextReader.BestAnalysis(cache, sense.Gloss).Text : "",
-                    bundle.MsaRA is { } msa ? string.Join(",", Categories(msa).OfType<IPartOfSpeech>().Select(c => Abbreviation(cache, c))) : "",
-                    bundle.MorphRA?.OwnerOfClass<ILexEntry>() is { } entry ? CanonicalId.FromGuid(entry.Guid).Value : ""))])).ToList();
-            var parse = new QueryWordParse(state, tokens.GetValueOrDefault(wordform.Guid), readings);
-            if (!parses.TryGetValue(form, out var existing) || Rank(parse.State) > Rank(existing.State)) parses[form] = parse;
+            words[form] = Math.Max(words.GetValueOrDefault(form), tokens.GetValueOrDefault(wordform.Guid));
         }
-        return parses;
+        return words;
     }
-
-    private static int Rank(string state) => state switch
-    {
-        QuerySideNames.Approved => 3, QuerySideNames.Parsed => 2, QuerySideNames.Failed => 1, _ => 0,
-    };
 }

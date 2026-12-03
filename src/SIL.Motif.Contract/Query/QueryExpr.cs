@@ -53,6 +53,10 @@ public sealed record QueryOr(IReadOnlyList<QueryExpr> Items) : QueryExpr;
 /// <summary>The inner expression does not hold.</summary>
 public sealed record QueryNot(QueryExpr Item) : QueryExpr;
 
+/// <summary>A morph, seq, realizes or only-via predicate asked of the <c>--vs</c> side's parse in place of the <c>--at</c> side's (<c>vs.morph(...)</c>).</summary>
+/// <param name="Item">The predicate.</param>
+public sealed record QueryVs(QueryExpr Item) : QueryExpr;
+
 /// <summary>A predicate on one column.</summary>
 /// <param name="Field">The column name.</param>
 /// <param name="Op">One of <see cref="QueryOps.All"/>.</param>
@@ -73,7 +77,7 @@ public sealed record QueryPhon(string Pattern) : QueryExpr;
 public sealed record QueryEnv(string Environment) : QueryExpr;
 
 /// <summary>
-/// <c>morph(item)</c>: some reading of the word has a morph that matches the item. Running it reads the cached corpus parse, so it needs --grammar.
+/// <c>morph(item)</c>: some reading of the word has a morph that matches the item. Running it reads the cached corpus parse, so it needs --at.
 /// An item is <c>entry:ID</c>, <c>msa:ID</c>, <c>form:ID</c>, a bare id, <c>root:FORM</c>, <c>pfx:FORM</c>, <c>sfx:FORM</c>, <c>text:SURFACE</c>, <c>root.class:CATEGORY</c> or a class token.
 /// </summary>
 /// <param name="Item">The item, as written.</param>
