@@ -70,8 +70,7 @@ internal static class CatalogTools
         return tool with { InputSchema = schema };
     }
 
-    internal static string Name(CommandDescriptor command) => "motif_" +
-        Regex.Replace(command.Name.Replace("--", ""), "[^a-zA-Z0-9]+", "_").Trim('_');
+    internal static string Name(CommandDescriptor command) => command.AgentToolName;
 
     private static string ReadDescription(string name)
     {

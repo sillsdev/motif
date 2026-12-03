@@ -3306,7 +3306,7 @@ try
         case "activity":
             if (!flags.TryGetValue("log", out var activityLog))
                 return Usage(UsageLineFor("activity"), asJson);
-            result = RenderCommand(ActivityQuery.Read(new ActivityRequest(activityLog)));
+            result = RenderCommand(ActivityQuery.Read(new ActivityRequest(activityLog), SIL.Motif.Mcp.ToolProfile.Builtin.Tools.Select(selection => selection.Tool)));
             break;
 
         case "uses":

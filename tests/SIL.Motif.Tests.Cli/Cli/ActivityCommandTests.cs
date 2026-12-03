@@ -58,6 +58,31 @@ public sealed class ActivityCommandTests : IDisposable
     }
 
     [Fact]
+    public void JsonAndTextReportSpanRepeatsAndNeverCalledVerbsAndDefaultTools()
+    {
+        var path = Path.Combine(_root, "repeats.jsonl");
+        File.WriteAllLines(path,
+        [
+            "{\"ts\":\"2026-12-01T02:10:00Z\",\"lane\":\"swh\",\"surface\":\"cli\",\"tool\":\"proposal trial export\",\"argHash\":\"a\",\"argKeys\":[\"cursor\"],\"outcome\":\"ok\"}",
+            "{\"ts\":\"2026-12-01T02:20:00Z\",\"lane\":\"swh\",\"surface\":\"cli\",\"tool\":\"proposal trial export\",\"argHash\":\"a\",\"argKeys\":[\"cursor\"],\"outcome\":\"ok\"}",
+            "{\"ts\":\"2026-12-03T04:00:00Z\",\"surface\":\"mcp\",\"tool\":\"motif_overview\",\"outcome\":\"ok\"}",
+        ]);
+
+        using var json = JsonDocument.Parse(Run($"activity --log \"{path}\" --json").Output);
+        var root = json.RootElement;
+        Assert.Equal(1, root.GetProperty("repeatedCalls").GetInt32());
+        Assert.Equal(1, root.GetProperty("repeatsByLaneHour").GetProperty("swh 2026-12-01T02").GetInt32());
+        Assert.Equal(2, root.GetProperty("bySurface").GetProperty("cli").GetInt32());
+        Assert.Contains("warnings", root.GetProperty("neverCalledVerbs").EnumerateArray().Select(item => item.GetString()));
+        Assert.DoesNotContain("overview", root.GetProperty("neverCalledVerbs").EnumerateArray().Select(item => item.GetString()));
+        Assert.NotEmpty(root.GetProperty("neverCalledDefaultTools").EnumerateArray());
+        var text = Run($"activity --log \"{path}\"").Output;
+        Assert.Contains("Span: 2026-12-01 02:10Z to 2026-12-03 04:00Z", text);
+        Assert.Contains("swh proposal trial export: 1 repeats of 2 calls", text);
+        Assert.Contains("Never called:", text);
+    }
+
+    [Fact]
     public void TextNamesEachMeasure()
     {
         var result = Run($"activity --log \"{WriteLog()}\"");

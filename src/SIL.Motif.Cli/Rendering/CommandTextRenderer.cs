@@ -887,13 +887,31 @@ public static class CommandTextRenderer
         text.AppendLine("Refusals by code:");
         foreach (var (code, count) in summary.RefusalsByCode) text.AppendLine($"  {code}: {count}");
         if (summary.RefusalsByCode.Count == 0) text.AppendLine("  none");
-        text.AppendLine($"Calls with no lane: {summary.NoLane} of {summary.Total}");
+        if (summary.First is { } first && summary.Last is { } last)
+            text.AppendLine($"Span: {first.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)}Z to {last.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)}Z ({(last - first).TotalHours.ToString("0.#", CultureInfo.InvariantCulture)} hours)");
+        text.AppendLine($"Calls with no lane: {summary.NoLane} of {summary.Total}" +
+            (summary.Total == 0 ? string.Empty : $" ({100.0 * summary.NoLane / summary.Total:0.#}%)"));
+        text.AppendLine("Calls by surface:");
+        foreach (var (surface, count) in summary.BySurface) text.AppendLine($"  {surface}: {count}");
         text.AppendLine("Calls by lane:");
         foreach (var (lane, count) in summary.ByLane) text.AppendLine($"  {lane}: {count}");
         text.AppendLine("Calls by profile:");
         foreach (var (profile, count) in summary.ByProfile) text.AppendLine($"  {profile}: {count}");
         text.AppendLine($"Calls by session ({summary.BySession.Count} sessions):");
         foreach (var (session, count) in summary.BySession) text.AppendLine($"  {session}: {count}");
+        text.AppendLine("Top tools per lane:");
+        foreach (var (lane, tools) in summary.ByLaneTool)
+            text.AppendLine($"  {lane}: " + string.Join(", ", tools.OrderByDescending(tool => tool.Value).ThenBy(tool => tool.Key, StringComparer.Ordinal)
+                .Take(5).Select(tool => $"{tool.Key} {tool.Value}")));
+        text.AppendLine($"Repeated calls (same lane, tool and arguments): {summary.RepeatedCalls}");
+        foreach (var repeat in summary.Repeats.Take(10))
+            text.AppendLine($"  {repeat.Lane} {repeat.Tool}: {repeat.Repeated} repeats of {repeat.Calls} calls, {repeat.DistinctArguments} distinct, {repeat.Paged} paged");
+        if (summary.RepeatsByLaneHour.Count > 0)
+            text.AppendLine("Busiest repeat hours: " + string.Join(", ", summary.RepeatsByLaneHour
+                .OrderByDescending(hour => hour.Value).ThenBy(hour => hour.Key, StringComparer.Ordinal).Take(5).Select(hour => $"{hour.Key} {hour.Value}")));
+        text.AppendLine($"Never called: {summary.NeverCalledVerbs.Count} catalog verbs, {summary.NeverCalledDefaultTools.Count} default-profile tools");
+        if (summary.NeverCalledVerbs.Count > 0) text.AppendLine("  verbs: " + string.Join(", ", summary.NeverCalledVerbs));
+        if (summary.NeverCalledDefaultTools.Count > 0) text.AppendLine("  default tools: " + string.Join(", ", summary.NeverCalledDefaultTools));
         return text.ToString();
     }
 

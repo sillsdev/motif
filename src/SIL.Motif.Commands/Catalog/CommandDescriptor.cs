@@ -63,6 +63,11 @@ public sealed record CommandDescriptor(
     [JsonIgnore]
     public bool ExposeAsAgentTool { get; init; } = true;
 
+    /// <summary>The MCP tool name this command is served under: <c>motif_</c> and the name with runs of other characters as underscores.</summary>
+    [JsonIgnore]
+    public string AgentToolName => "motif_" +
+        System.Text.RegularExpressions.Regex.Replace(Name.Replace("--", ""), "[^a-zA-Z0-9]+", "_").Trim('_');
+
     /// <summary>Whether this command may be exposed as an MCP tool.</summary>
     public bool IsAgentTool => ExposeAsAgentTool && CommandSurfacePolicy.IsAgentEligible(Surface, Agent);
 }

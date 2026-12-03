@@ -1061,7 +1061,7 @@ internal static class AgentTools
             false,
             false,
             (c, a, ct) => Task.FromResult(a.Optional("log") is { } log
-                ? ToolOutcome.From(ActivityQuery.Read(new ActivityRequest(log)))
+                ? ToolOutcome.From(ActivityQuery.Read(new ActivityRequest(log), ToolProfile.Builtin.Tools.Select(selection => selection.Tool)))
                 : Activity(c)))
             { Requests = [typeof(ActivityRequest)], FieldNames = new Dictionary<string, string?> { ["LogPath"] = "log" } },
         new("motif_open", string.Empty, AgentClass.Read,

@@ -113,4 +113,67 @@ public sealed class ActivityQueryTests : IDisposable
         Assert.Equal("activity.log-unreadable", outcome.Refusal!.Code);
         Assert.Equal(FailureReason.NotFound, outcome.Refusal.Reason);
     }
+
+    private string LaneSample()
+    {
+        var path = Path.Combine(_root, "calls-2026-12-02-sample.jsonl");
+        using var stream = typeof(ActivityQueryTests).Assembly.GetManifestResourceStream("CallLog.calls-lane-sample.jsonl")!;
+        using var file = File.Create(path);
+        stream.CopyTo(file);
+        return path;
+    }
+
+    [Fact]
+    public void ReadOfARealLaneLogSplitsByLaneSurfaceAndSpanAndCountsRepeatsPerLaneAndTool()
+    {
+        var summary = ActivityQuery.Read(new ActivityRequest(LaneSample())).Value!;
+
+        Assert.Equal(17, summary.Total);
+        Assert.Equal(16, summary.ByLane["swh"]);
+        Assert.Equal(1, summary.ByLane["sme"]);
+        Assert.Equal(0, summary.NoLane);
+        Assert.Equal(17, summary.BySurface["cli"]);
+        Assert.Equal(8, summary.ByLaneTool["swh"]["proposal trial export"]);
+        Assert.True(summary.First < summary.Last);
+        var export = Assert.Single(summary.Repeats, repeat => repeat.Tool == "proposal trial export");
+        Assert.Equal(("swh", 8, 4, 4), (export.Lane, export.Calls, export.DistinctArguments, export.Repeated));
+        Assert.Equal(summary.Repeats.Sum(repeat => repeat.Repeated), summary.RepeatedCalls);
+        Assert.Equal(summary.RepeatedCalls, summary.RepeatsByLaneHour.Values.Sum());
+        Assert.StartsWith("swh 2026-", summary.RepeatsByLaneHour.Keys.First());
+    }
+
+    [Fact]
+    public void ReadListsReleasedVerbsAndDefaultToolsNoCallNamedUnderEitherNameAndLeavesCalledOnesOut()
+    {
+        var path = Path.Combine(_root, "calls-2026-01-01.jsonl");
+        File.WriteAllLines(path,
+        [
+            "{\"tool\":\"proposal trial export\",\"outcome\":\"ok\"}",
+            "{\"tool\":\"motif_overview\",\"outcome\":\"ok\"}",
+        ]);
+
+        var summary = ActivityQuery.Read(new ActivityRequest(path), ["motif_overview", "motif_proposals"]).Value!;
+
+        Assert.DoesNotContain("proposal trial export", summary.NeverCalledVerbs);
+        Assert.DoesNotContain("overview", summary.NeverCalledVerbs);
+        Assert.Contains("warnings", summary.NeverCalledVerbs);
+        Assert.Equal(["motif_proposals"], summary.NeverCalledDefaultTools);
+    }
+
+    [Fact]
+    public void SummarizeFlagsPagedCallsAndTreatsALineWithNoArgumentHashAsNotRepeating()
+    {
+        var at = DateTimeOffset.Parse("2026-12-01T02:00:00Z");
+        var summary = ActivityQuery.Summarize(
+        [
+            new("t", false, null, null, "swh", ArgHash: "a", At: at, Paged: true),
+            new("t", false, null, null, "swh", ArgHash: "a", At: at.AddMinutes(1), Paged: true),
+            new("t", false, null, null, "swh", At: at.AddMinutes(2)),
+            new("t", false, null, null, "swh", At: at.AddMinutes(3)),
+        ]);
+
+        var repeat = Assert.Single(summary.Repeats);
+        Assert.Equal((2, 1, 1, 2), (repeat.Calls, repeat.DistinctArguments, repeat.Repeated, repeat.Paged));
+        Assert.Equal(1, summary.RepeatsByLaneHour["swh 2026-12-01T02"]);
+    }
 }
