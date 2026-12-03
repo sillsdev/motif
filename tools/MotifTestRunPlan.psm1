@@ -92,4 +92,81 @@ function Get-MotifTestThreadCount {
     return [Math]::Max(2, $byCores)
 }
 
-Export-ModuleMember -Function Get-MotifTestArtifactRequirements, Get-MotifTestProcessConcurrency, Get-MotifTestThreadCount
+<#
+  .SYNOPSIS
+  How many CI shards a set of test runs is worth: the recorded seconds over a target, within 1 and the cap.
+
+  .DESCRIPTION
+  A shard job pays a fixed setup cost, so a small selection runs in fewer shards. Never more shards than runs,
+  since an empty shard would report zero results.
+#>
+function Get-MotifShardCount {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][AllowEmptyCollection()][object[]] $Run,
+        [Parameter(Mandatory)][int] $Maximum,
+        [double] $TargetSeconds = 1000
+    )
+
+    if ($Maximum -lt 1) { throw 'The shard cap must be at least 1.' }
+    if ($Run.Count -eq 0) { return 0 }
+    $total = ($Run | Measure-Object -Property Weight -Sum).Sum
+    $wanted = [int][Math]::Ceiling($total / [Math]::Max(1.0, $TargetSeconds))
+    return [Math]::Min([Math]::Min($Maximum, $Run.Count), [Math]::Max(1, $wanted))
+}
+
+<#
+  .SYNOPSIS
+  Deals test runs (one process each, with a Label and a Weight in seconds) into Count shards, longest first.
+
+  .DESCRIPTION
+  Deterministic: runs sort by weight descending then label, and each goes to the shard with the least load so far
+  (lowest index on a tie). FirstShardLoad is seconds of other work already waiting in shard 0 (the tooling regressions).
+  Returns an array of Count string arrays of labels. A label that is not unique is an error: every run must be
+  selectable by name.
+#>
+function Get-MotifRunPartition {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][object[]] $Run,
+        [Parameter(Mandatory)][int] $Count,
+        [double] $FirstShardLoad = 0
+    )
+
+    if ($Count -lt 1) { throw 'A partition needs at least one shard.' }
+    $duplicate = @($Run | Group-Object Label | Where-Object Count -gt 1)
+    if ($duplicate.Count -gt 0) { throw "Run labels must be unique: $($duplicate.Name -join ', ')" }
+    $load = [double[]]::new($Count)
+    $load[0] = $FirstShardLoad
+    $bins = @(for ($i = 0; $i -lt $Count; $i++) { , [System.Collections.Generic.List[string]]::new() })
+    foreach ($item in ($Run | Sort-Object @{ Expression = { [double] $_.Weight }; Descending = $true }, @{ Expression = { [string] $_.Label } })) {
+        $target = 0
+        for ($i = 1; $i -lt $Count; $i++) { if ($load[$i] -lt $load[$target]) { $target = $i } }
+        $bins[$target].Add([string] $item.Label)
+        $load[$target] += [double] $item.Weight
+    }
+    return , @($bins | ForEach-Object { , @($_ | Sort-Object) })
+}
+
+<#
+  .SYNOPSIS
+  Throws unless every run label appears in exactly one shard of the partition and no shard holds a label that is not a run.
+#>
+function Assert-MotifRunPartition {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string[]] $Label,
+        [Parameter(Mandatory)][AllowEmptyCollection()][object[]] $Partition
+    )
+
+    $assigned = @($Partition | ForEach-Object { $_ })
+    $twice = @($assigned | Group-Object | Where-Object Count -gt 1 | ForEach-Object Name)
+    $missing = @($Label | Where-Object { $_ -cnotin $assigned })
+    $unknown = @($assigned | Where-Object { $_ -cnotin $Label })
+    if ($twice.Count -gt 0 -or $missing.Count -gt 0 -or $unknown.Count -gt 0) {
+        throw ("The shards do not cover the test runs exactly once. In two shards: [$($twice -join ', ')]. " +
+            "In none: [$($missing -join ', ')]. Not a run: [$($unknown -join ', ')].")
+    }
+}
+
+Export-ModuleMember -Function Get-MotifTestArtifactRequirements, Get-MotifTestProcessConcurrency, Get-MotifTestThreadCount, Get-MotifShardCount, Get-MotifRunPartition, Assert-MotifRunPartition

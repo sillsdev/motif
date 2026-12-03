@@ -112,39 +112,437 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
         run: |
-          # The queue gates on Linux alone (ruleset main-protect requires only "build-and-test (ubuntu-22.04, linux-x64)"),
-          # so a merge group runs just that leg. Windows and macOS run on pull requests, where a red leg shows beside the
-          # change but does not block merging. Intel macOS (the slowest job) runs only when someone dispatches by hand.
-          linux='{"os":"ubuntu-22.04","icu_rid":"linux-x64"}'
+          # Linux is not in this matrix: its own jobs (linux-build, linux-test, then the required aggregate below) run on every
+          # event. A merge group therefore has no other leg. Windows and macOS run on pull requests, where a red leg shows
+          # beside the change but does not block merging. Intel macOS (the slowest job) runs only on a manual dispatch.
           windows='{"os":"windows-latest","icu_rid":"win-x64"}'
           macos='{"os":"macos-15","icu_rid":"osx-arm64"}'
           intel='{"os":"macos-15-intel","icu_rid":"osx-x64"}'
           case "$EVENT" in
-            merge_group) m="$linux" ;;
-            workflow_dispatch) m="$windows,$linux,$macos,$intel" ;;
-            *) m="$windows,$linux,$macos" ;;
+            merge_group) m="" ;;
+            workflow_dispatch) m="$windows,$macos,$intel" ;;
+            *) m="$windows,$macos" ;;
           esac
           echo "matrix=[$m]" >> "$GITHUB_OUTPUT"
 
-  # Windows and macOS are not required checks (owner, 2026-11-30): they run on pull requests so their failures show where
-  # people look, and the queue runs only what gates. On a docs-only change every leg runs on ubuntu-latest, skips its build
-  # and test steps and reports success; the Linux leg runs documentation hygiene instead.
-  build-and-test:
-    needs: [plan, changes]
-    # Runs even if plan or changes failed, so the required Linux check still reports: an empty plan matrix falls back to the
-    # Linux leg alone, and an empty `changes` output means code (CODE is tested against 'false', never against 'true').
-    if: ${{ !cancelled() }}
+  # The Linux gate. It is three jobs, and the aggregate at the end carries the one required check name:
+  #   linux-build        compiles once (under a read-only home), plans the shards, uploads the build and the plan;
+  #   linux-test         one job per shard, each downloads the build and runs its share of the test runs (test.ps1 -RunShard);
+  #   build-and-test (ubuntu-22.04, linux-x64)   the aggregate: green only if the build and every shard are, and the shards
+  #                      between them ran every planned test run exactly once (tools/Assert-ShardResults.ps1).
+  # No other job on any event may carry the aggregate's name: the Windows and macOS matrix jobs are named
+  # `build-and-test (<os>, <rid>)` with other values, and the Linux leg is not in that matrix.
+  linux-build:
+    name: linux-build
+    needs: [changes]
+    # Runs even if changes failed (empty output means code); skipped on a docs-only change, where the aggregate runs the docs hygiene.
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+      all: ${{ steps.affected.outputs.all || 'true' }}
+      projects: ${{ steps.affected.outputs.projects }}
+    env:
+      MSBUILDDISABLENODEREUSE: '1'
+      UseSharedCompilation: 'false'
+      AVALONIA_TELEMETRY_OPTOUT: '1'
+      ICU_RID: linux-x64
+      # The most shards a full run is dealt into; a smaller selection uses fewer (test.ps1 -PlanShards).
+      TEST_SHARDS_MAX: '6'
+    steps:
+      # Full history: the grammar-data range check walks every commit between the base and the head.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-linux-x64-${{ hashFiles('**/*.csproj', '**/Directory.Build.props', 'SilVersions.props', 'nuget.config') }}
+          restore-keys: |
+            nuget-${{ runner.os }}-linux-x64-
+
+      - name: Restore pinned PanGloss release
+        id: pangloss-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .tmp/pangloss
+          key: pangloss-linux-x64-${{ hashFiles('pangloss-release.json') }}
+
+      - name: Restore SIL ICU packages
+        id: icu-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/sil-icu/linux-x64/debs
+          key: sil-icu-debs-linux-x64-${{ hashFiles('tools/icu-payload.json', 'tools/stage-sil-icu.sh') }}
+
+      - name: Restore synthetic sample inputs
+        id: samples-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: bin/.cache/synthetic-samples
+          key: synthetic-samples-${{ hashFiles('evals/synthetic-samples.lock.json') }}
+
+      - name: Provision approved synthetic sample inputs
+        shell: pwsh
+        run: |
+          $path = ./evals/Get-SyntheticSamples.ps1 -Download
+          "MOTIF_SYNTHETIC_SAMPLES=$path" >> $env:GITHUB_ENV
+
+      - name: Save synthetic sample inputs
+        if: steps.samples-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: bin/.cache/synthetic-samples
+          key: synthetic-samples-${{ hashFiles('evals/synthetic-samples.lock.json') }}
+
+      - name: Fetch SIL ICU runtime
+        shell: bash
+        run: |
+          root=$(bash tools/stage-sil-icu.sh "$RUNNER_TEMP/sil-icu/linux-x64" | tail -1)
+          printf 'MOTIF_SIL_ICU_STAGE=%s\n' "$root" >> "$GITHUB_ENV"
+
+      - name: Save SIL ICU packages
+        if: steps.icu-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/sil-icu/linux-x64/debs
+          key: sil-icu-debs-linux-x64-${{ hashFiles('tools/icu-payload.json', 'tools/stage-sil-icu.sh') }}
+
+      # A pull request runs only the test projects its diff can reach through the project reference graph; the merge queue and
+      # every other event run the whole suite (this step is skipped, so its outputs are empty). The step falls back to the
+      # whole suite on any file it cannot place or any failure to map.
+      - name: Select affected test projects (pull request)
+        id: affected
+        if: github.event_name == 'pull_request'
+        shell: pwsh
+        run: ./tools/Select-AffectedTestProjects.ps1 -Base '${{ github.event.pull_request.base.sha }}' -Head HEAD -GitHubOutput
+
+      # The Release build is the hermetic check: it compiles once, with a read-only HOME, so no second Debug compile is needed.
+      # Its Contract-project test run uses the same Release outputs (the shards run the Contract project again).
+      - name: Build under a read-only home, then test one project
+        shell: pwsh
+        run: ./tools/Test-HermeticBuild.ps1 -Configuration Release
+
+      # build.ps1 downloaded the pinned PanGloss into .tmp/pangloss; save it before a later failure can lose it.
+      - name: Save pinned PanGloss release
+        if: steps.pangloss-cache.outputs.cache-hit != 'true' && hashFiles('.tmp/pangloss/**') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .tmp/pangloss
+          key: pangloss-linux-x64-${{ hashFiles('pangloss-release.json') }}
+
+      # Deals the test runs among the shards and proves the deal covers every run once (test.ps1 throws if not). A pull request
+      # that reaches no test project needs no shard: shards is 0 and the aggregate accepts that only then.
+      - name: Plan the test shards
+        id: plan
+        shell: pwsh
+        env:
+          AFFECTED_ALL: ${{ steps.affected.outputs.all }}
+          AFFECTED_PROJECTS: ${{ steps.affected.outputs.projects }}
+        run: |
+          $projects = @($env:AFFECTED_PROJECTS -split ',' | Where-Object { $_ })
+          $planPath = Join-Path $env:RUNNER_TEMP 'test-run-plan.json'
+          if ($env:AFFECTED_ALL -eq 'false' -and $projects.Count -eq 0) {
+            Write-Host 'The diff reaches no test project; no shard runs.'
+            '{"shards":0,"runs":[],"partition":[]}' | Set-Content -LiteralPath $planPath
+          }
+          else {
+            $arguments = @{ Configuration = 'Release'; SkipBuild = $true; All = $true; PlanShards = [int] $env:TEST_SHARDS_MAX; PlanPath = $planPath }
+            if ($projects.Count -gt 0) { $arguments.Project = $projects -join ',' }
+            ./test.ps1 @arguments
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          $shards = [int] (Get-Content -LiteralPath $planPath -Raw | ConvertFrom-Json).shards
+          "shards=$shards" >> $env:GITHUB_OUTPUT
+          "matrix=[$((0..($shards - 1) | Where-Object { $shards -gt 0 }) -join ',')]" >> $env:GITHUB_OUTPUT
+
+      - name: Pack the build
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/bundle"
+          # The Contract run above left results here; the shards write their own.
+          tar -c --exclude='bin/Release/test-results*' bin/Release | zstd -T0 -3 -o "$RUNNER_TEMP/bundle/linux-build.tar.zst"
+          ls -l "$RUNNER_TEMP/bundle"
+
+      - name: Upload the build
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-build
+          path: ${{ runner.temp }}/bundle/linux-build.tar.zst
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: error
+
+      - name: Upload the test run plan
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-run-plan
+          path: ${{ runner.temp }}/test-run-plan.json
+          retention-days: 14
+          if-no-files-found: error
+
+  # The checks that need no build, beside linux-build so they are off the critical path; the aggregate requires them.
+  linux-checks:
+    name: linux-checks
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      # Full history: the grammar-data range check walks every commit between the base and the head.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-linux-x64-checks-${{ hashFiles('**/*.csproj', '**/Directory.Build.props', 'SilVersions.props', 'nuget.config') }}
+          restore-keys: |
+            nuget-${{ runner.os }}-linux-x64-checks-
+
+      - name: Check grammar-data range, checkout tip and worktree
+        shell: pwsh
+        run: |
+          # A dispatch walks from the merge-base with origin/main, not a fixed base (tools/Resolve-GrammarDataRange.ps1).
+          $range = ./tools/Resolve-GrammarDataRange.ps1 -EventName $env:GITHUB_EVENT_NAME -EventPath $env:GITHUB_EVENT_PATH -Sha $env:GITHUB_SHA -RepositoryRoot (Get-Location).Path
+          $base = $range.Base
+          $head = $range.Head
+          "base=$base" >> $env:GITHUB_OUTPUT
+          "head=$head" >> $env:GITHUB_OUTPUT
+          if ($range.EmptyRange) { Write-Host 'Empty range (dispatch on main): tip and worktree only.' }
+          if (-not $range.EmptyRange) {
+            ./tools/Check-GrammarData.ps1 -Mode Range -RepositoryRoot (Get-Location).Path -Base $base -Head $head
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          ./tools/Check-GrammarData.ps1 -Mode Tip -RepositoryRoot (Get-Location).Path -Head $env:GITHUB_SHA
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./tools/Check-GrammarData.ps1 -Mode Worktree -RepositoryRoot (Get-Location).Path
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify PanGloss pin mode handling
+        shell: pwsh
+        run: ./tools/Test-PanGlossRelease.ps1 -RepositoryRoot (Get-Location).Path -ProbeRoot (Join-Path $env:RUNNER_TEMP 'motif-pangloss-pin-probe')
+
+  linux-test:
+    name: linux-test (shard ${{ matrix.shard }})
+    needs: [changes, linux-build]
+    if: ${{ !cancelled() && needs.linux-build.result == 'success' && needs.linux-build.outputs.shards != '0' }}
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.plan.outputs.matrix || '[{"os":"ubuntu-22.04","icu_rid":"linux-x64"}]') }}
-    runs-on: ${{ needs.changes.outputs.code == 'false' && 'ubuntu-latest' || matrix.os }}
-    timeout-minutes: 90
-    # issues: write is for the flaky-test issues the Linux leg files on merge_group runs and manual runs on main only;
-    # no other job has it.
+        shard: ${{ fromJSON(needs.linux-build.outputs.matrix) }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    # issues: write is for the flaky-test issues a shard files on merge_group runs and on main; no other job has it.
     permissions:
       contents: read
       issues: write
+    env:
+      MSBUILDDISABLENODEREUSE: '1'
+      UseSharedCompilation: 'false'
+      AVALONIA_TELEMETRY_OPTOUT: '1'
+      ICU_RID: linux-x64
+      RUN_SHARD: ${{ matrix.shard }}/${{ needs.linux-build.outputs.shards }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: ./.github/actions/linux-test-host
+
+      # A test that fails is rerun once by itself; one that then passes is reported as flaky (and filed as a flaky-test issue on
+      # merge_group and main), one that fails again fails the shard. A pull request's affected projects come from linux-build's plan.
+      - name: Test (shard, failed tests retried once)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FILE_ISSUES: ${{ github.event_name == 'merge_group' || github.ref == 'refs/heads/main' }}
+          AFFECTED_PROJECTS: ${{ needs.linux-build.outputs.projects }}
+        run: |
+          $projects = @($env:AFFECTED_PROJECTS -split ',' | Where-Object { $_ })
+          ./tools/Invoke-TestsWithRetry.ps1 -Configuration Release -Project $projects -RunShard $env:RUN_SHARD -FileIssues:($env:FILE_ISSUES -eq 'true')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Check the grammar-data worktree
+        shell: pwsh
+        run: |
+          ./tools/Check-GrammarData.ps1 -Mode Worktree -RepositoryRoot (Get-Location).Path
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # What the aggregate reads: which runs this shard ran, and their TRX results.
+      - name: Upload shard results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: shard-results-${{ matrix.shard }}
+          path: |
+            bin/Release/test-results/run-shard.json
+            bin/Release/test-results/**/*.trx
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # A console summary names failing tests but not why; the per-project logs do.
+      - name: Upload test logs
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-logs-shard-${{ matrix.shard }}
+          path: |
+            bin/Release/test-results/
+            bin/Release/test-results-retry-*/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # Known flakes (tagged [Trait("Quarantine", "#NNN")]) run here, never gate and never block the aggregate: continue-on-error
+  # keeps the run green and the warning step puts a failure on the run page. The queue does not run them; a pull request that
+  # runs the whole suite does.
+  linux-quarantined:
+    name: linux-quarantined (does not gate)
+    needs: [linux-build]
+    if: ${{ !cancelled() && needs.linux-build.result == 'success' && github.event_name != 'merge_group' && needs.linux-build.outputs.all == 'true' }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    continue-on-error: true
+    permissions:
+      contents: read
+    env:
+      MSBUILDDISABLENODEREUSE: '1'
+      UseSharedCompilation: 'false'
+      AVALONIA_TELEMETRY_OPTOUT: '1'
+      ICU_RID: linux-x64
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: ./.github/actions/linux-test-host
+
+      - name: Test (quarantined tests only)
+        id: quarantined
+        continue-on-error: true
+        shell: pwsh
+        run: ./test.ps1 -Configuration Release -SkipBuild -All -Quarantined -ResultsSuffix quarantined
+
+      - name: Report quarantined test failures
+        if: steps.quarantined.outcome == 'failure'
+        shell: bash
+        run: |
+          echo "::warning title=Quarantined tests failed (ubuntu-22.04)::A quarantined test failed. This does not fail the job; read the test-results-quarantined artifact and the step log."
+          echo "Quarantined tests failed on ubuntu-22.04. The job still passes; they are read, never required." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload test results
+        if: steps.quarantined.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-quarantined-ubuntu-22.04
+          path: bin/Release/test-results-quarantined/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The required check. Its name is the one the main-protect ruleset requires, and no other job carries it. It always runs
+  # (unless the run is cancelled), so a failed or skipped upstream job shows here as a red check rather than a missing one.
+  linux-required:
+    name: build-and-test (ubuntu-22.04, linux-x64)
+    needs: [changes, linux-checks, linux-build, linux-test]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      CODE: ${{ needs.changes.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # A docs-only change: the documentation hygiene that build.ps1 would have run (ADR references, links, headings across every .md file).
+      - name: Documentation hygiene (docs-only change)
+        if: env.CODE == 'false'
+        shell: pwsh
+        run: |
+          ./tools/DocsHygiene/Check-Docs.ps1 -Root (Get-Location).Path
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # Green needs the build green and, unless the plan has no shard (shards 0), the shard job green: a skipped shard job is a pass
+      # only when there was nothing to run. Anything else, including an unreadable plan, fails.
+      - name: Require the build and every shard
+        if: env.CODE != 'false'
+        shell: bash
+        env:
+          CHECKS_RESULT: ${{ needs.linux-checks.result }}
+          BUILD_RESULT: ${{ needs.linux-build.result }}
+          TEST_RESULT: ${{ needs.linux-test.result }}
+          SHARDS: ${{ needs.linux-build.outputs.shards }}
+        run: |
+          echo "linux-build: $BUILD_RESULT; linux-test: $TEST_RESULT; shards: '$SHARDS'"
+          [[ "$CHECKS_RESULT" == success ]] || { echo "::error::linux-checks did not succeed ($CHECKS_RESULT)"; exit 1; }
+          [[ "$BUILD_RESULT" == success ]] || { echo "::error::linux-build did not succeed ($BUILD_RESULT)"; exit 1; }
+          [[ "$SHARDS" =~ ^[0-9]+$ ]] || { echo "::error::linux-build reported no shard count"; exit 1; }
+          if [[ "$SHARDS" == 0 ]]; then
+            [[ "$TEST_RESULT" == skipped ]] || { echo "::error::no shard was planned but linux-test is $TEST_RESULT"; exit 1; }
+          else
+            [[ "$TEST_RESULT" == success ]] || { echo "::error::linux-test did not succeed ($TEST_RESULT)"; exit 1; }
+          fi
+
+      - name: Download the test run plan
+        if: env.CODE != 'false' && needs.linux-build.outputs.shards != '0'
+        uses: actions/download-artifact@v4
+        with:
+          name: test-run-plan
+          path: ${{ runner.temp }}/plan
+
+      - name: Download the shard results
+        if: env.CODE != 'false' && needs.linux-build.outputs.shards != '0'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: shard-results-*
+          path: ${{ runner.temp }}/shards
+
+      # Every planned run was dealt to exactly one shard, ran there, and left results; prints the test totals.
+      - name: Check the shards ran every planned test run once
+        if: env.CODE != 'false' && needs.linux-build.outputs.shards != '0'
+        shell: pwsh
+        run: ./tools/Assert-ShardResults.ps1 -PlanPath (Join-Path $env:RUNNER_TEMP 'plan/test-run-plan.json') -ResultsDirectory (Join-Path $env:RUNNER_TEMP 'shards')
+
+      # Needs the whole suite's results: its critical tests live in several projects.
+      - name: Require released PanGloss integration results
+        if: env.CODE != 'false' && needs.linux-build.outputs.all != 'false'
+        shell: pwsh
+        run: ./tools/Assert-RequiredPanGloss.ps1 -ResultsDirectory (Join-Path $env:RUNNER_TEMP 'shards')
+
+  # Windows and macOS are not required checks (owner, 2026-11-30): they run on pull requests so their failures show where
+  # people look, and the queue runs only what gates. On a docs-only change each leg runs on ubuntu-latest, skips its build
+  # and test steps and reports success. The Linux gate is the linux-* jobs below.
+  build-and-test:
+    needs: [plan, changes]
+    # Runs even if changes failed: an empty `changes` output means code (CODE is tested against 'false', never against
+    # 'true'). Nothing runs when the plan holds no leg (a merge group) or the plan job itself failed.
+    if: ${{ !cancelled() && needs.plan.outputs.matrix != '' && needs.plan.outputs.matrix != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: ${{ needs.changes.outputs.code == 'false' && 'ubuntu-latest' || matrix.os }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
     env:
       CODE: ${{ needs.changes.outputs.code }}
       MSBUILDDISABLENODEREUSE: '1'
@@ -160,18 +558,6 @@ jobs:
         with:
           fetch-depth: 0
 
-      # A docs-only change: only the Linux leg does any work, a shallow checkout and the documentation hygiene that
-      # build.ps1 would have run (ADR references, links, headings across every .md file).
-      - uses: actions/checkout@v4
-        if: env.CODE == 'false' && matrix.os == 'ubuntu-22.04'
-
-      - name: Documentation hygiene (docs-only change)
-        if: env.CODE == 'false' && matrix.os == 'ubuntu-22.04'
-        shell: pwsh
-        run: |
-          ./tools/DocsHygiene/Check-Docs.ps1 -Root (Get-Location).Path
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
       - uses: actions/setup-dotnet@v4
         if: env.CODE != 'false'
         with:
@@ -185,6 +571,19 @@ jobs:
           key: nuget-${{ runner.os }}-${{ matrix.icu_rid }}-${{ hashFiles('**/*.csproj', '**/Directory.Build.props', 'SilVersions.props', 'nuget.config') }}
           restore-keys: |
             nuget-${{ runner.os }}-${{ matrix.icu_rid }}-
+
+      # Content-verified inputs only: Get-PinnedPanGlossArtifact and stage-sil-icu.sh check every file against the sha256 in
+      # the pin on each run, so a restored copy cannot be stale or wrong; a miss downloads and saves at once. The keys hash
+      # the pin files, so a new pin is a new key. Compiled output (obj/) is deliberately not cached: MSBuild decides what is
+      # out of date by file times, and a fresh checkout stamps every source newer than a restored obj/, so a restored obj/
+      # would either rebuild everything anyway or, with the times forged, risk a stale build.
+      - name: Restore pinned PanGloss release
+        id: pangloss-cache
+        if: env.CODE != 'false'
+        uses: actions/cache/restore@v4
+        with:
+          path: .tmp/pangloss
+          key: pangloss-${{ matrix.icu_rid }}-${{ hashFiles('pangloss-release.json') }}
 
       - name: Check grammar-data range, checkout tip and worktree
         id: grammar-data
@@ -240,13 +639,6 @@ jobs:
           commit=$(jq -r --arg rid "$ICU_RID" '.rids[$rid].source.commit' tools/icu-payload.json)
           printf 'commit=%s\n' "$commit" >> "$GITHUB_OUTPUT"
 
-      - name: Fetch SIL ICU runtime (Ubuntu)
-        if: env.CODE != 'false' && (runner.os == 'Linux')
-        shell: bash
-        run: |
-          root=$(bash tools/stage-sil-icu.sh "$RUNNER_TEMP/sil-icu/linux-x64" | tail -1)
-          printf 'MOTIF_SIL_ICU_STAGE=%s\n' "$root" >> "$GITHUB_ENV"
-
       - name: Cache SIL ICU source build (macOS)
         if: env.CODE != 'false' && (runner.os == 'macOS')
         uses: actions/cache@v4
@@ -300,27 +692,18 @@ jobs:
           fi
           printf 'MOTIF_SIL_ICU_STAGE=%s\n' "$prefix/lib" >> "$GITHUB_ENV"
 
-      # A pull request on Linux runs only the test projects its diff can reach through the project reference graph; the
-      # merge queue and every other event run the whole suite (this step is skipped, so its outputs are empty). The
-      # step falls back to the whole suite on any file it cannot place or any failure to map. Windows and macOS always
-      # run the whole suite.
-      - name: Select affected test projects (pull request, Linux)
-        id: affected
-        if: env.CODE != 'false' && runner.os == 'Linux' && github.event_name == 'pull_request'
-        shell: pwsh
-        run: ./tools/Select-AffectedTestProjects.ps1 -Base '${{ github.event.pull_request.base.sha }}' -Head HEAD -GitHubOutput
-
       - name: Build (comment hygiene, then compile)
-        if: env.CODE != 'false' && (runner.os != 'Linux')
+        if: env.CODE != 'false'
         shell: pwsh
         run: ./build.ps1 -Configuration Release
 
-      # On Ubuntu the Release build is the hermetic check: it compiles once, with a read-only HOME, so no
-      # second Debug compile is needed. Its Contract-project test run uses the same Release outputs.
-      - name: Build under a read-only home, then test one project (Ubuntu)
-        if: env.CODE != 'false' && (runner.os == 'Linux')
-        shell: pwsh
-        run: ./tools/Test-HermeticBuild.ps1 -Configuration Release
+      # build.ps1 downloaded the pinned PanGloss into .tmp/pangloss; save it before a later failure can lose it.
+      - name: Save pinned PanGloss release
+        if: env.CODE != 'false' && steps.pangloss-cache.outputs.cache-hit != 'true' && hashFiles('.tmp/pangloss/**') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .tmp/pangloss
+          key: pangloss-${{ matrix.icu_rid }}-${{ hashFiles('pangloss-release.json') }}
 
       - name: Fetch pinned test grammars
         if: env.CODE != 'false'
@@ -347,7 +730,7 @@ jobs:
             return
           }
           $artifact = Get-PinnedPanGlossArtifact -RepositoryRoot (Get-Location).Path `
-            -CacheDirectory (Join-Path $env:RUNNER_TEMP "motif-pangloss/$env:ICU_RID")
+            -CacheDirectory (Join-Path (Get-Location).Path '.tmp/pangloss')
           "MOTIF_PANGLOSS_EXE=$($artifact.Path)" >> $env:GITHUB_ENV
 
       - name: Prefetch self-contained runtime packs (the portable-package restore is offline)
@@ -359,28 +742,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Test (full suite)
-        if: env.CODE != 'false' && runner.os != 'Linux'
+        if: env.CODE != 'false'
         shell: pwsh
         run: ./test.ps1 -Configuration Release -SkipBuild -All
 
-      # Linux: the whole suite, or the affected projects on a pull request. A test that fails is rerun once by itself; one
-      # that then passes is reported as flaky (and filed as a flaky-test issue on merge_group and main), one that fails
-      # again fails the job. Nothing to run when the diff reaches no test project.
-      - name: Test (Linux, failed tests retried once)
-        if: env.CODE != 'false' && runner.os == 'Linux' && (steps.affected.outputs.all != 'false' || steps.affected.outputs.projects != '')
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-          AFFECTED_PROJECTS: ${{ steps.affected.outputs.projects }}
-          FILE_ISSUES: ${{ github.event_name == 'merge_group' || github.ref == 'refs/heads/main' }}
-        run: |
-          $projects = @($env:AFFECTED_PROJECTS -split ',' | Where-Object { $_ })
-          ./tools/Invoke-TestsWithRetry.ps1 -Configuration Release -Project $projects -FileIssues:($env:FILE_ISSUES -eq 'true')
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
       # Needs the whole suite's results: its critical tests live in several projects.
       - name: Require released PanGloss integration results
-        if: env.CODE != 'false' && steps.affected.outputs.all != 'false'
+        if: env.CODE != 'false'
         shell: pwsh
         run: ./tools/Assert-RequiredPanGloss.ps1 -ResultsDirectory (Join-Path (Get-Location).Path 'bin/Release/test-results')
 
@@ -406,13 +774,13 @@ jobs:
         run: ./tools/Test-PanGlossRelease.ps1 -RepositoryRoot (Get-Location).Path -ProbeRoot (Join-Path $env:RUNNER_TEMP 'motif-pangloss-pin-probe')
 
       # Known flakes, tagged [Trait("Quarantine", "#NNN")], are excluded from the full suite above so they cannot evict a
-      # merge-queue group. They run here, on the build the suite just used (they used to rebuild everything in two extra
-      # jobs), and never gate: continue-on-error keeps the job green, and the warning step below puts a failure on the run
-      # page. The queue does not run them; a pull request does. [Trait("QuarantineOffLinux", "#NNN")] tests are excluded on Windows and macOS only: the Linux gate runs them, and this step skips them there.
-      # The fix PR for the issue removes the trait. A pull request that runs only affected test projects skips this step.
+      # merge-queue group. They run here, on the build the suite just used, and never gate: continue-on-error keeps the job
+      # green, and the warning step below puts a failure on the run page. The queue does not run them; a pull request does.
+      # [Trait("QuarantineOffLinux", "#NNN")] tests are excluded on Windows and macOS only: the Linux gate runs them, and
+      # the Linux quarantined job skips them. The fix PR for the issue removes the trait.
       - name: Test (quarantined tests only)
         id: quarantined
-        if: env.CODE != 'false' && github.event_name != 'merge_group' && steps.affected.outputs.all != 'false'
+        if: env.CODE != 'false' && github.event_name != 'merge_group'
         continue-on-error: true
         timeout-minutes: 20
         shell: pwsh

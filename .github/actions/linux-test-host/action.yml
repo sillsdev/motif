@@ -1,0 +1,86 @@
+name: Linux test host
+description: >-
+  Prepares a fresh Ubuntu runner to run test.ps1 -SkipBuild against the build that the linux-build job uploaded: the SDK, the
+  packages, the build output, and the pinned test inputs. The caller has already checked out the same commit.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: '10.0.x'
+
+    # Restore only: linux-build saves it. The portable-package publish in the Cli tests restores offline from here.
+    - uses: actions/cache/restore@v4
+      with:
+        path: ~/.nuget/packages
+        key: nuget-${{ runner.os }}-linux-x64-${{ hashFiles('**/*.csproj', '**/Directory.Build.props', 'SilVersions.props', 'nuget.config') }}
+        restore-keys: |
+          nuget-${{ runner.os }}-linux-x64-
+
+    - uses: actions/download-artifact@v4
+      with:
+        name: linux-build
+        path: ${{ runner.temp }}/linux-build
+
+    # upload-artifact keeps no file modes, so the build travels as one archive that does.
+    - name: Unpack the build
+      shell: bash
+      run: zstd -d -c "$RUNNER_TEMP/linux-build/linux-build.tar.zst" | tar -x -C "$GITHUB_WORKSPACE"
+
+    - name: Restore synthetic sample inputs
+      uses: actions/cache/restore@v4
+      with:
+        path: bin/.cache/synthetic-samples
+        key: synthetic-samples-${{ hashFiles('evals/synthetic-samples.lock.json') }}
+
+    - name: Provision approved synthetic sample inputs
+      shell: pwsh
+      run: |
+        $path = ./evals/Get-SyntheticSamples.ps1 -Download
+        "MOTIF_SYNTHETIC_SAMPLES=$path" >> $env:GITHUB_ENV
+
+    - name: Restore SIL ICU packages
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ runner.temp }}/sil-icu/linux-x64/debs
+        key: sil-icu-debs-linux-x64-${{ hashFiles('tools/icu-payload.json', 'tools/stage-sil-icu.sh') }}
+
+    - name: Fetch SIL ICU runtime
+      shell: bash
+      run: |
+        root=$(bash tools/stage-sil-icu.sh "$RUNNER_TEMP/sil-icu/linux-x64" | tail -1)
+        printf 'MOTIF_SIL_ICU_STAGE=%s\n' "$root" >> "$GITHUB_ENV"
+
+    - name: Restore pinned PanGloss release
+      uses: actions/cache/restore@v4
+      with:
+        path: .tmp/pangloss
+        key: pangloss-linux-x64-${{ hashFiles('pangloss-release.json') }}
+
+    - name: Fetch pinned test grammars
+      shell: pwsh
+      run: |
+        $path = ./evals/Get-TestGrammars.ps1
+        "MOTIF_TEST_GRAMMARS=$path" >> $env:GITHUB_ENV
+
+    - name: Fetch pinned conformance fixture
+      shell: pwsh
+      run: |
+        $path = ./evals/Get-ConformanceFixture.ps1
+        "MOTIF_TEST_CONFORMANCE=$path" >> $env:GITHUB_ENV
+
+    - name: Stage pinned PanGloss release
+      shell: pwsh
+      run: |
+        Import-Module ./tools/PanGlossRelease.psm1
+        $artifact = Get-PinnedPanGlossArtifact -RepositoryRoot (Get-Location).Path `
+          -CacheDirectory (Join-Path (Get-Location).Path '.tmp/pangloss')
+        "MOTIF_PANGLOSS_EXE=$($artifact.Path)" >> $env:GITHUB_ENV
+
+    - name: Prefetch self-contained runtime packs (the portable-package restore is offline)
+      shell: pwsh
+      run: |
+        $env:MOTIF_PACKAGE_INTERMEDIATE_ROOT = Join-Path $env:RUNNER_TEMP 'runtime-pack-prefetch/obj'
+        dotnet restore src/SIL.Motif.Cli/SIL.Motif.Cli.csproj --runtime linux-x64 -p:SelfContained=true -p:MotifPortablePackage=true "-p:MotifBinRoot=$(Join-Path $env:RUNNER_TEMP 'runtime-pack-prefetch/bin/')" --nologo -v q
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

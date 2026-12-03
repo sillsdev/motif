@@ -156,7 +156,7 @@ Standing orders from the owner (2026-11-26). The landing lead acts on these with
   never force-push another team's branch, tell its owner instead.
 - **A Windows-only or macOS-only failure does not stop merging.** The Windows and macOS jobs run on every pull request
   (as skipped placeholders that report success when the change is docs-only) but not in the queue, and they are not required checks: only the Linux job, `build-and-test (ubuntu-22.04, linux-x64)`,
-  is (owner, 2026-11-30; before that macOS was required too). A red Windows or macOS job is
+  is (owner, 2026-11-30; before that macOS was required too). That name is an aggregate job: `linux-build` compiles once, `linux-test` runs the test runs in up to six shards, and the aggregate is green only if both are and the shards between them ran every planned test run exactly once (`tools/Assert-ShardResults.ps1`). A red Windows or macOS job is
   still read. Fix it separately, in its own issue and pull request, but don't hold the queue for it. A known flake
   on any platform, in a test outside the diff, is requeued and fixed the same way.
 - **A failure in a file the pull request touches is that pull request's to fix.** Don't requeue it.
@@ -204,4 +204,4 @@ constraints. The source root instructions are context, not binding on Motif. The
 SHA are provenance, not a live dependency.
 
 - **Windows and macOS run on pull requests, the merge queue runs Linux only** (owner, 2026-11-30). A red macOS or Windows job on a pull request is read but does not block the queue. `ci` has no run on the push to main: the queue's run tested that exact commit. A change that touches only prose reports every check without building. `package` runs its release checks on a pull request only when a packaging-relevant path changed.
-- **Quarantine a flake when it's filed** (owner, 2026-11-26): tag it `[Trait("Quarantine", "#NNN")]`; it runs in the non-failing `Test (quarantined tests only)` step of each pull request's `build-and-test` jobs (not in the queue) until its fix PR removes the trait. Never quarantine a test the PR's own diff touches.
+- **Quarantine a flake when it's filed** (owner, 2026-11-26): tag it `[Trait("Quarantine", "#NNN")]`; it runs in the non-failing quarantined step of each pull request's Windows and macOS `build-and-test` jobs and in the `linux-quarantined` job (not in the queue) until its fix PR removes the trait. Never quarantine a test the PR's own diff touches.
