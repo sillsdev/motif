@@ -7,9 +7,6 @@
       "tool": "motif_overview"
     },
     {
-      "tool": "motif_entry"
-    },
-    {
       "tool": "motif_word"
     },
     {
@@ -80,12 +77,6 @@
     },
     {
       "tool": "motif_proposal_trial"
-    },
-    {
-      "tool": "motif_grammar_read"
-    },
-    {
-      "tool": "motif_lexicon_find"
     },
     {
       "tool": "motif_list_requests"

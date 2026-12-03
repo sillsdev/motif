@@ -15,7 +15,7 @@ For example: “I can’t determine this pattern from the project. Could you sha
 
 ## Build the question from evidence
 
-Read forms with `motif_lexicon_find`, `motif_word` or `motif_texts`. Use the actual spellings and contexts returned for this project. Do not present guessed forms as attested; when requested forms are absent, ask for attested forms instead of predicting spellings.
+Read forms with `motif_query`, `motif_word` or `motif_texts`. Use the actual spellings and contexts returned for this project. Do not present guessed forms as attested; when requested forms are absent, ask for attested forms instead of predicting spellings.
 
 Use this frame and replace every bracketed item with project evidence:
 

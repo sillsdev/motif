@@ -14,7 +14,8 @@ internal interface IQueryRowView
 }
 
 /// <summary>What a source accepts: its columns, its set-valued columns and its numeric columns.</summary>
-internal sealed record QuerySpec(Func<string, bool> IsColumn, Func<string, bool> IsSet, Func<string, bool> IsNumeric, string? Source = null);
+internal sealed record QuerySpec(Func<string, bool> IsColumn, Func<string, bool> IsSet, Func<string, bool> IsNumeric, string? Source = null,
+    Func<string, string>? Normalize = null);
 
 /// <summary>The groups and rows a pass selected, before a source projects them.</summary>
 internal sealed record QueryOutcome(List<IQueryRowView> Selected, List<string> Ids, List<QueryOutcome.Group> Groups)

@@ -239,32 +239,6 @@ public sealed class CommandTextRendererReviewFindingsTests
         Assert.Contains("judgment-digest/one", viewText, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void GrammarReadTextShowsAbbreviationsFormMetadataAndBaselineIdentity()
-    {
-        var response = new GrammarReadResponse(GrammarReadKind.lexical_entry, 3, 25,
-            [
-                new GrammarNaturalClassRead("class/one", "class-name", "class-abbr", "segment", [], []),
-                new GrammarPartOfSpeechRead("category/one", "category-name", "category-abbr", null),
-                new GrammarInflectionFeatureRead("feature/one", "feature-name", "feature-abbr", "closed", []),
-                new GrammarLexicalEntryRead("entry/one", "headword", "stem", "stem-id",
-                    new GrammarFormRead("form/one", "stored-form", "qaa-x-private", "lexeme", "stem", "stem-id", [], [], null), [], []),
-            ])
-        {
-            Baseline = Baseline(),
-        };
-
-        var text = CommandTextRenderer.Render(CommandOutcome<GrammarReadResponse>.Success(response), asJson: false).Output;
-
-        Assert.Contains("class-abbr", text, StringComparison.Ordinal);
-        Assert.Contains("category-abbr", text, StringComparison.Ordinal);
-        Assert.Contains("feature-abbr", text, StringComparison.Ordinal);
-        Assert.Contains("qaa-x-private", text, StringComparison.Ordinal);
-        Assert.Contains("lexeme", text, StringComparison.Ordinal);
-        Assert.Contains("project/one", text, StringComparison.Ordinal);
-        Assert.Contains("sha256:", text, StringComparison.Ordinal);
-    }
-
     private static ParsimonyFinding CandidateFinding(string description, string digest, long count) =>
         new("finding/one", "measure/one", ParsimonyAxis.Parsimony, ParsimonyTier.Static,
             new ParsimonyFindingAttachment(ParsimonyAttachmentKind.AuthoredObject, "object-guid/one",

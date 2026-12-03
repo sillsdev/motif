@@ -111,12 +111,6 @@
           "summary": "Reads one row per progress measure (coverage, per-band coverage, gold and negatives, doubled shar...",
           "gate": "Released",
           "helpTopic": "motif help grammar progress"
-        },
-        {
-          "name": "grammar read",
-          "summary": "Reads phonemes, natural classes, environments, parts of speech, inflection features, lexical entr...",
-          "gate": "Released",
-          "helpTopic": "motif help grammar read"
         }
       ]
     },
@@ -292,17 +286,6 @@
           "summary": "Waits for a job to reach a terminal state and reports its result.",
           "gate": "Released",
           "helpTopic": "motif help jobs wait"
-        }
-      ]
-    },
-    {
-      "group": "lexicon",
-      "verbs": [
-        {
-          "name": "lexicon find",
-          "summary": "Lists lexical entries from the current Baseline by form regular expression, form suffix, inflecti...",
-          "gate": "Released",
-          "helpTopic": "motif help lexicon find"
         }
       ]
     },
@@ -545,16 +528,16 @@
           "helpTopic": "motif help query pairs"
         },
         {
+          "name": "query subject",
+          "summary": "Reads one subject of the project\u0027s grammar state, one row per LibLCM object: entries, msas, sense...",
+          "gate": "Released",
+          "helpTopic": "motif help query subject"
+        },
+        {
           "name": "query timing",
           "summary": "Reads timing evidence for an Assessment, optionally narrowed to words or grouped by kind or rule.",
           "gate": "Released",
           "helpTopic": "motif help query timing"
-        },
-        {
-          "name": "query values",
-          "summary": "Lists the natural-class and phonological-feature names of a project\u0027s Baseline (--project) or of...",
-          "gate": "Released",
-          "helpTopic": "motif help query values"
         }
       ]
     },

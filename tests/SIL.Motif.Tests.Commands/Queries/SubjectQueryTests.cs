@@ -1,0 +1,128 @@
+using System.Text.Json.Nodes;
+using SIL.Motif.Commands.Queries.Subjects;
+using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Requests;
+using SIL.Motif.Tests.TestFixtures;
+using Xunit;
+
+namespace SIL.Motif.Tests.Commands.Queries;
+
+/// <summary>The subjects read the seeded project at a grammar file and answer the pinned row shapes.</summary>
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
+public sealed class SubjectQueryTests(PristineProjectFixture pristine) : IDisposable
+{
+    private readonly string _file = pristine.CopyProjectFile();
+
+    public void Dispose() { }
+
+    private JsonObject Read(string subject, string? where = null, string? select = null, string? group = null, string? having = null, int limit = 25)
+    {
+        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, subject, "file:" + _file, where, select, group, having, Limit: limit));
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        return outcome.Value!;
+    }
+
+    [Fact]
+    public void EntriesCarryTheDefaultKeysAndTheFirstGloss()
+    {
+        var answer = Read("entries");
+        var first = answer["rows"]!.AsArray().Select(row => row!.AsObject())
+            .Single(row => row["id"]!.GetValue<string>() == CanonicalId.FromGuid(pristine.Seed.FirstEntryId).Value);
+        Assert.Equal(["id", "headword", "morphType", "category", "class", "gloss", "hasGloss", "usedBy"], first.Select(pair => pair.Key));
+        Assert.Equal(SeededProject.FirstGloss, first["gloss"]!.GetValue<string>());
+        Assert.True(first["hasGloss"]!.GetValue<bool>());
+        Assert.Equal(0, first["usedBy"]!.GetValue<int>());
+        Assert.Equal("file:" + _file, answer["at"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void EntriesWithSensesFormsAndMsasEmbedTheirRowsWithoutTheEntry()
+    {
+        var answer = Read("entries", where: "headword is " + SeededProject.FirstForm, select: "id,+senses,+forms,+msas,+guid");
+        var row = answer["rows"]![0]!.AsObject();
+        Assert.Equal(["id", "senses", "forms", "msas", "guid"], row.Select(pair => pair.Key));
+        Assert.Equal(["id", "msa", "gloss", "outline", "guid"], row["senses"]![0]!.AsObject().Select(pair => pair.Key));
+        Assert.Equal(["id", "form", "kind", "morphType", "environments", "classes", "stemName", "guid"], row["forms"]![0]!.AsObject().Select(pair => pair.Key));
+        Assert.Equal("lexeme", row["forms"]![0]!["kind"]!.GetValue<string>());
+        Assert.Equal(["id", "kind", "category", "class", "slots", "features", "exceptionFeatures", "guid"], row["msas"]![0]!.AsObject().Select(pair => pair.Key));
+        Assert.Equal("stem", row["msas"]![0]!["kind"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void MsasAndSensesNameTheirEntry()
+    {
+        var entryId = CanonicalId.FromGuid(pristine.Seed.FirstEntryId).Value;
+        var msa = Read("msas", where: "entry is " + entryId)["rows"]![0]!.AsObject();
+        Assert.Equal(["id", "entry", "kind", "category", "class", "slots", "features", "exceptionFeatures"], msa.Select(pair => pair.Key));
+        var sense = Read("senses", where: "entry is " + entryId)["rows"]![0]!.AsObject();
+        Assert.Equal(["id", "entry", "msa", "gloss", "outline"], sense.Select(pair => pair.Key));
+        Assert.Equal(msa["id"]!.GetValue<string>(), sense["msa"]!.GetValue<string>());
+        Assert.Equal(SeededProject.FirstGloss, sense["gloss"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void AGroupCountsRowsAndHavingKeepsTheLargeGroups()
+    {
+        var groups = Read("senses", group: "entry", having: "count > 0")["groups"]!.AsArray();
+        Assert.True(groups.Count >= 2);
+        Assert.All(groups, group => Assert.True(group!["count"]!.GetValue<int>() >= 1));
+        Assert.Empty(Read("senses", group: "entry", having: "count > 1000")["groups"]!.AsArray());
+    }
+
+    [Fact]
+    public void ObjectsListGrammarObjectsByClassAndUsesNameTheirReferrers()
+    {
+        var categories = Read("objects", where: "class is part_of_speech")["rows"]!.AsArray();
+        Assert.Contains(categories, row => row!["id"]!.GetValue<string>() == CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value);
+        Assert.Equal(["id", "class", "label", "abbreviation", "uses"], categories[0]!.AsObject().Select(pair => pair.Key));
+        var uses = Read("uses", where: "target is " + CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value)["rows"]!.AsArray();
+        Assert.NotEmpty(uses);
+        Assert.All(uses, row => Assert.Equal("part_of_speech", row!["targetKind"]!.GetValue<string>()));
+        Assert.Contains(uses, row => row!["userKind"]!.GetValue<string>() == "MoStemMsa");
+    }
+
+    [Fact]
+    public void OutWritesRowsWithAReceiptAndRefusesToOverwrite()
+    {
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".tsv");
+        try
+        {
+            var request = new SubjectQueryRequest(null, "senses", "file:" + _file, Select: "id,gloss", Out: path);
+            var receipt = SubjectQueryCommand.Run(request).Value!["out"]!.AsObject();
+            var lines = File.ReadAllText(path).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            Assert.Equal("id\tgloss", lines[0]);
+            Assert.Equal(lines.Length - 1, receipt["rows"]!.GetValue<int>());
+            Assert.Equal("sha256:" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path))).ToLowerInvariant(),
+                receipt["sha256"]!.GetValue<string>());
+            Assert.False(SubjectQueryCommand.Run(request).Succeeded);
+            Assert.True(SubjectQueryCommand.Run(request with { Force = true }).Succeeded);
+            Assert.False(SubjectQueryCommand.Run(request with { Group = "entry", Force = true }).Succeeded);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void ABatchAnswersEachLineAndRefusesABadOneInPlace()
+    {
+        var slots = new[]
+        {
+            SubjectQueryCommand.ParseBatchLine(1, "{\"where\":\"headword is " + SeededProject.FirstForm + "\"}", "entries"),
+            SubjectQueryCommand.ParseBatchLine(2, "{\"nope\":1}", "entries"),
+            SubjectQueryCommand.ParseBatchLine(3, "{\"subject\":\"senses\",\"limit\":1}", "entries"),
+        };
+        var lines = SubjectQueryCommand.RunBatch(null, "file:" + _file, slots).Value!;
+        Assert.Single(lines[0]["result"]!["rows"]!.AsArray());
+        Assert.Equal("query.invalid", lines[1]["refusal"]!["code"]!.GetValue<string>());
+        Assert.Equal("senses", lines[2]["result"]!["subject"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData("entries", "nope is x")]
+    [InlineData("senses", "gloss ~ (")]
+    public void ABadWhereIsRefusedWithATypedCode(string subject, string where)
+    {
+        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, subject, "file:" + _file, where));
+        Assert.False(outcome.Succeeded);
+        Assert.StartsWith("query.", outcome.Refusal!.Code);
+    }
+}

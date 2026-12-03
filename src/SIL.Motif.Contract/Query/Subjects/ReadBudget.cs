@@ -1,0 +1,30 @@
+using System.Text;
+using System.Text.Json.Nodes;
+
+namespace SIL.Motif.Contract.Query.Subjects;
+
+/// <summary>The size a read answers in: a response stops at 8 KB, with its header and totals whole and rows filling the rest.</summary>
+public static class ReadBudget
+{
+    /// <summary>The most bytes of JSON one answer holds.</summary>
+    public const int Bytes = 8 * 1024;
+
+    /// <summary>
+    /// How many of <paramref name="items"/> fit beside <paramref name="header"/>. The header is never cut, and the first item is
+    /// kept whatever its size so a page always moves.
+    /// </summary>
+    /// <param name="header">The answer without its items.</param>
+    /// <param name="items">The items in order, as the answer will carry them.</param>
+    public static int Fit(JsonObject header, IReadOnlyList<JsonNode?> items)
+    {
+        var used = Encoding.UTF8.GetByteCount(header.ToJsonString()) + 64;
+        var fitted = 0;
+        foreach (var item in items)
+        {
+            used += Encoding.UTF8.GetByteCount(item?.ToJsonString() ?? "null") + 1;
+            if (used > Bytes && fitted > 0) break;
+            fitted++;
+        }
+        return fitted;
+    }
+}

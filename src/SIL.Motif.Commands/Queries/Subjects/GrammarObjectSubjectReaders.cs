@@ -1,0 +1,181 @@
+using System.Text.Json.Nodes;
+using SIL.LCModel;
+using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Query.Subjects;
+using SIL.Motif.Contract.Requests;
+using SIL.Motif.Contract.Responses;
+using SIL.Motif.Projection.Grammar;
+using SIL.Motif.Runner.Operations;
+
+namespace SIL.Motif.Commands.Queries.Subjects;
+
+/// <summary>Reads the grammar objects of an open project copy, and what refers to them, as subject rows; it never writes.</summary>
+public sealed class GrammarObjectSubjectReaders(LcmCache cache)
+{
+    private sealed record Found(string Class, ICmObject Object, string? Label, string? Abbreviation, string? Parent);
+
+    /// <summary>One row per grammar object carrying the columns in <paramref name="needed"/>.</summary>
+    public IEnumerable<SubjectRow> Objects(IReadOnlySet<string> needed)
+    {
+        var details = needed.Contains("detail") ? Details() : null;
+        foreach (var found in Enumerate())
+        {
+            var id = Id(found.Object);
+            var values = new Dictionary<string, JsonNode?>(StringComparer.Ordinal) { ["id"] = id };
+            if (needed.Contains("class")) values["class"] = found.Class;
+            if (needed.Contains("liblcm-class")) values["liblcm-class"] = found.Object.ClassName;
+            if (needed.Contains("label")) values["label"] = found.Label;
+            if (needed.Contains("abbreviation")) values["abbreviation"] = found.Abbreviation;
+            if (needed.Contains("parent")) values["parent"] = found.Parent;
+            if (needed.Contains("notation") || needed.Contains("whole-word"))
+            {
+                var notation = (found.Object as IPhEnvironment)?.StringRepresentation?.Text;
+                values["notation"] = notation;
+                if (found.Object is IPhEnvironment) values["whole-word"] = WholeWord(notation);
+            }
+            if (needed.Contains("members"))
+                values["members"] = found.Object is IPhNCSegments segments ? segments.SegmentsRC.Count : null;
+            if (needed.Contains("uses")) values["uses"] = Users(found.Object, found.Class).Count;
+            if (needed.Contains("guid")) values["guid"] = found.Object.Guid.ToString();
+            if (needed.Contains("detail")) values["detail"] = details!.TryGetValue(id, out var detail) ? detail.DeepClone() : null;
+            yield return new SubjectRow(id, values);
+        }
+    }
+
+    /// <summary>One row per object that refers to a grammar object.</summary>
+    public IEnumerable<SubjectRow> Uses(IReadOnlySet<string> needed)
+    {
+        foreach (var found in Enumerate())
+            foreach (var user in Users(found.Object, found.Class))
+            {
+                var targetId = Id(found.Object);
+                var userId = Id(user);
+                var values = new Dictionary<string, JsonNode?>(StringComparer.Ordinal);
+                if (needed.Contains("target-kind")) values["target-kind"] = found.Class;
+                if (needed.Contains("target")) values["target"] = targetId;
+                if (needed.Contains("target-label")) values["target-label"] = found.Label;
+                if (needed.Contains("user-kind")) values["user-kind"] = user.ClassName;
+                if (needed.Contains("user")) values["user"] = userId;
+                if (needed.Contains("role")) values["role"] = Role(found.Class, found.Object, user);
+                if (needed.Contains("owner") || needed.Contains("owner-label"))
+                {
+                    var owner = Owner(user);
+                    values["owner"] = owner is null ? null : Id(owner);
+                    values["owner-label"] = owner switch
+                    {
+                        ILexEntry entry => entry.HeadWord?.Text,
+                        IPhSegmentRule rule => LexiconReader.Text(cache, rule.Name),
+                        _ => null,
+                    };
+                }
+                yield return new SubjectRow(targetId + ">" + userId, values);
+            }
+    }
+
+    private static string Role(string targetClass, ICmObject target, ICmObject user)
+    {
+        if (user is IMoDerivAffMsa derivation && target is IPartOfSpeech)
+        {
+            var from = derivation.FromPartOfSpeechRA?.Guid == target.Guid;
+            var to = derivation.ToPartOfSpeechRA?.Guid == target.Guid;
+            return from && to ? "from-and-to-" + targetClass : from ? "from-" + targetClass : to ? "to-" + targetClass : targetClass;
+        }
+        if (user is IMoDerivAffMsa classes && target is IMoInflClass)
+        {
+            var from = classes.FromInflectionClassRA?.Guid == target.Guid;
+            var to = classes.ToInflectionClassRA?.Guid == target.Guid;
+            return from && to ? "from-and-to-" + targetClass : from ? "from-" + targetClass : to ? "to-" + targetClass : targetClass;
+        }
+        return targetClass;
+    }
+
+    private static ICmObject? Owner(ICmObject user)
+    {
+        for (var current = user; current is not null; current = current.Owner)
+            if (current is ILexEntry or IPhSegmentRule or IPhEnvironment or IMoCompoundRule) return current;
+        return null;
+    }
+
+    private static bool WholeWord(string? notation)
+    {
+        if (notation is not { Length: > 0 }) return false;
+        var target = notation.IndexOf('_', StringComparison.Ordinal);
+        return target > 0 && notation[..target].Contains('#') && notation[(target + 1)..].Contains('#');
+    }
+
+    // A natural class is also used by an environment whose string names it, as the delete refusal counts it.
+    private List<ICmObject> Users(ICmObject target, string kind)
+    {
+        var users = UnusedObjects.Referrers(target).ToList();
+        if (target is IPhNaturalClass naturalClass && cache.LangProject.PhonologicalDataOA is { } data)
+        {
+            var labels = new[] { naturalClass.Name, naturalClass.Abbreviation }.SelectMany(field => field.AvailableWritingSystemIds
+                .Select(ws => field.get_String(ws)?.Text?.Trim())).OfType<string>().Where(text => text.Length > 0).ToHashSet(StringComparer.Ordinal);
+            foreach (var environment in data.EnvironmentsOS)
+                if (!users.Contains(environment) && UnusedObjects.BracketedNames(environment.StringRepresentation?.Text).Any(labels.Contains))
+                    users.Add(environment);
+        }
+        return users;
+    }
+
+    private IEnumerable<Found> Enumerate()
+    {
+        var language = cache.LangProject;
+        string? Name(IMultiAccessorBase? accessor) => LexiconReader.Text(cache, accessor);
+        var phonology = language.PhonologicalDataOA;
+        foreach (var phoneme in phonology.PhonemeSetsOS.SelectMany(set => set.PhonemesOC))
+            yield return new("phoneme", phoneme, Name(phoneme.Name), null, null);
+        foreach (var naturalClass in phonology.NaturalClassesOS)
+            yield return new("natural_class", naturalClass, Name(naturalClass.Name), Name(naturalClass.Abbreviation), null);
+        foreach (var environment in phonology.EnvironmentsOS)
+            yield return new("environment", environment, Name(environment.Name), null, null);
+        var categories = Flatten(language.PartsOfSpeechOA.PossibilitiesOS).OfType<IPartOfSpeech>().ToList();
+        foreach (var category in categories)
+            yield return new("part_of_speech", category, Name(category.Name), Name(category.Abbreviation), category.Owner is IPartOfSpeech parent ? Name(parent.Name) : null);
+        foreach (var feature in language.MsFeatureSystemOA.FeaturesOC)
+            yield return new("inflection_feature", feature, Name(feature.Name), Name(feature.Abbreviation), null);
+        foreach (var rule in phonology.PhonRulesOS)
+            yield return new("phonological_rule", rule, Name(rule.Name), null, null);
+        foreach (var template in cache.ServiceLocator.GetInstance<IMoInflAffixTemplateRepository>().AllInstances().OrderBy(item => item.Guid))
+            yield return new("affix_template", template, Name(template.Name), null, template.Owner is IPartOfSpeech owner ? Name(owner.Name) : null);
+        foreach (var slot in cache.ServiceLocator.GetInstance<IMoInflAffixSlotRepository>().AllInstances().OrderBy(item => item.Guid))
+            yield return new("affix_slot", slot, Name(slot.Name), null, slot.Owner is IPartOfSpeech owner ? Name(owner.Name) : null);
+        foreach (var category in categories)
+            foreach (var inflectionClass in category.InflectionClassesOC.SelectMany(ClassTree))
+                yield return new("inflection_class", inflectionClass, Name(inflectionClass.Name), Name(inflectionClass.Abbreviation),
+                    inflectionClass.Owner is IMoInflClass parentClass ? Name(parentClass.Name) : Name(category.Name));
+        foreach (var feature in language.PhFeatureSystemOA.FeaturesOC)
+            yield return new("phonological_feature", feature, Name(feature.Name), Name(feature.Abbreviation), null);
+        foreach (var stratum in language.MorphologicalDataOA.StrataOS)
+            yield return new("stratum", stratum, Name(stratum.Name), Name(stratum.Abbreviation), null);
+        foreach (var type in language.LexDbOA.MorphTypesOA.PossibilitiesOS)
+            yield return new("morph_type", type, Name(type.Name), Name(type.Abbreviation), null);
+        if (language.MorphologicalDataOA.ProdRestrictOA is { } exceptions)
+            foreach (var feature in Flatten(exceptions.PossibilitiesOS))
+                yield return new("exception_feature", feature, Name(feature.Name), Name(feature.Abbreviation), feature.Owner is ICmPossibility parent ? Name(parent.Name) : null);
+        foreach (var category in categories)
+            foreach (var stemName in category.StemNamesOC.OrderBy(item => item.Guid))
+                yield return new("stem_name", stemName, Name(stemName.Name), null, Name(category.Name));
+    }
+
+    private static IEnumerable<ICmPossibility> Flatten(IEnumerable<ICmPossibility> items) =>
+        items.SelectMany(item => new[] { item }.Concat(Flatten(item.SubPossibilitiesOS)));
+
+    private static IEnumerable<IMoInflClass> ClassTree(IMoInflClass root) =>
+        new[] { root }.Concat(root.SubclassesOC.SelectMany(ClassTree));
+
+    // Each kind of grammar object is read once and keyed by id, so +detail costs one pass per kind.
+    private Dictionary<string, JsonNode> Details()
+    {
+        var details = new Dictionary<string, JsonNode>(StringComparer.Ordinal);
+        foreach (var kind in Enum.GetValues<GrammarReadKind>().Where(kind => kind != GrammarReadKind.lexical_entry))
+        {
+            var page = GrammarReadProjectionBuilder.Build(cache, new GrammarReadRequest("", kind, Limit: int.MaxValue));
+            foreach (var item in page.Items)
+                if (ProjectionJson.ToNode(item) is { } node && node["id"] is { } id) details[id.GetValue<string>()] = node;
+        }
+        return details;
+    }
+
+    private static string Id(ICmObject target) => CanonicalId.FromGuid(target.Guid).Value;
+}

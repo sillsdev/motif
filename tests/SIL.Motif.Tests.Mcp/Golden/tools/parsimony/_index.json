@@ -6,5 +6,5 @@
   "motif_dry_run",
   "motif_finalize_proposal",
   "motif_proposals",
-  "motif_grammar_read"
+  "motif_query"
 ]

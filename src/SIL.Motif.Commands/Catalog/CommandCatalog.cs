@@ -21,7 +21,7 @@ namespace SIL.Motif.Commands.Catalog;
 /// <see cref="BaselineCaptureCommand"/>, <see cref="FindComposerCommand"/>,
 /// <see cref="Assess.AssessCommand"/>, <see cref="Assess.StatsCommand"/>, <see cref="SelectionCommands"/>,
 /// <see cref="ProjectSetupCommands"/>, <see cref="Queries.TextInventoryQuery"/>, <see cref="OverviewCommand"/>,
-/// <see cref="TimingCommand"/>, <see cref="Queries.GrammarCheckQuery"/>, <see cref="Queries.GrammarReadQuery"/>,
+/// <see cref="TimingCommand"/>, <see cref="Queries.GrammarCheckQuery"/>,
 /// <see cref="JobCommands"/>, <see cref="PendingChangesWorkflow"/>, <see cref="ReadStateCommands"/>,
 /// <see cref="PhonologyExampleCommands"/>,
 /// <see cref="Queries.WordContextQuery"/>, <see cref="Queries.WordTraceQuery"/>, <see cref="Queries.ObjectUsesQuery"/>,
@@ -48,8 +48,8 @@ public static class CommandCatalog
     private static CommandDescriptor[] HandWritten() => new[]
     {
         new CommandDescriptor("query forms", typeof(FormsQueryRequest), typeof(FormsQueryResponse), CommandSurface.Released, AgentClass.Read),
+        new CommandDescriptor("query subject", typeof(SubjectQueryRequest), typeof(System.Text.Json.Nodes.JsonObject), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("query pairs", typeof(PairsQueryRequest), typeof(PairsQueryResponse), CommandSurface.Released, AgentClass.Read),
-        new CommandDescriptor("query values", typeof(QueryValuesRequest), typeof(PhonValuesResponse), CommandSurface.Released, AgentClass.Read) { ExposeAsAgentTool = false },
         new CommandDescriptor("query corpus forms", typeof(CorpusFormsRequest), typeof(CorpusFormsResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("query corpus screen", typeof(CorpusScreenRequest), typeof(CorpusScreenResponse), CommandSurface.Released, AgentClass.Evaluate),
         // ProposalCommands
@@ -303,26 +303,16 @@ public static class CommandCatalog
         new CommandDescriptor("overview", typeof(OverviewRequest), typeof(OverviewResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("difference produce", typeof(ProposalDifferenceProduceRequest), typeof(ProposalDifferenceResponse), CommandSurface.Released, AgentClass.Evaluate),
         new CommandDescriptor("group", typeof(GroupRequest), typeof(GroupResponse), CommandSurface.Released, AgentClass.Read),
-        new CommandDescriptor("inventory", typeof(InventoryRequest), typeof(InventoryResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("workset build", typeof(WorksetBuildRequest), typeof(WorksetBuildResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("proposal trial delta", typeof(ReadTrialDeltaRequest), typeof(ReadingDelta), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("proposal trial", typeof(ProposalTrialRequest), typeof(ProposalTrialAnswer), CommandSurface.Released, AgentClass.Evaluate),
         new CommandDescriptor("warnings", typeof(WarningsRequest), typeof(WarningsResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("grammar check", typeof(GrammarCheckRequest), typeof(GrammarCheckResponse), CommandSurface.Released, AgentClass.Evaluate),
         new CommandDescriptor("grammar progress", typeof(GrammarProgressRequest), typeof(GrammarProgressResponse), CommandSurface.Released, AgentClass.Read),
-        new CommandDescriptor("grammar read", typeof(GrammarReadRequest), typeof(GrammarReadResponse), CommandSurface.Released, AgentClass.Read),
-        new CommandDescriptor("lexicon find", typeof(LexiconFindRequest), typeof(System.Text.Json.Nodes.JsonObject), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("query timing", typeof(TimingRequest), typeof(TimingResponse), CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("activity", typeof(ActivityRequest), typeof(ActivitySummary), CommandSurface.Released, AgentClass.Read),
 
-        // ObjectUsesQuery: the words that use an object, the words it ran in, and what a set of words shares
-        new CommandDescriptor("uses", typeof(ObjectUsesRequest), typeof(ObjectUsesResponse), CommandSurface.Developer, AgentClass.Read),
-
-        // InspectQuery: one subject's facts, uses, timings and warnings, each section from its own source
-        new CommandDescriptor("inspect", typeof(InspectRequest), typeof(InspectResponse), CommandSurface.Developer, AgentClass.Read),
-
         new CommandDescriptor("word-context", typeof(WordContextRequest), typeof(WordContextResponse), CommandSurface.Released, AgentClass.Read),
-        new CommandDescriptor("lexical-entry", typeof(LexicalEntryRequest), typeof(LexicalEntryResponse), CommandSurface.Released, AgentClass.Read),
 
         // ExplainQuery: why the parser did what it did for one word or morpheme, in any grammar state
         new CommandDescriptor("explain", typeof(ExplainRequest), typeof(System.Text.Json.Nodes.JsonObject), CommandSurface.Released, AgentClass.Evaluate),

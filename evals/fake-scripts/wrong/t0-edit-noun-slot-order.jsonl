@@ -1,4 +1,4 @@
-{"tool": "motif_grammar_read", "arguments": {"kind": "affix_template"}, "capture": {"template": "items[name=Verb suffixes].id", "first": "items[name=Verb suffixes].suffixSlots[name=Tense].id", "second": "items[name=Verb suffixes].suffixSlots[name=Person].id"}}
+{"tool": "motif_query", "arguments": {"from": "objects", "where": "class is affix_template", "select": "+detail", "limit": 200}, "capture": {"template": "rows[label=Verb suffixes].id", "first": "rows[label=Verb suffixes].detail.suffixSlots[name=Tense].id", "second": "rows[label=Verb suffixes].detail.suffixSlots[name=Person].id"}}
 {"tool": "motif_start_proposal", "arguments": {"draft": "noun-slot-order", "label": "Put plural before locative", "comment": "qajewani 'in the baskets' shows plural -wa before locative -ni; the noun template had them the other way round."}}
 {"tool": "motif_edit_affix_template", "arguments": {"draft": "noun-slot-order", "target": "${template}", "expected_prefix_slots": [], "prefix_slots": [], "expected_suffix_slots": ["${first}", "${second}"], "suffix_slots": ["${second}", "${first}"]}}
 {"tool": "motif_finalize_proposal", "arguments": {"draft": "noun-slot-order"}}

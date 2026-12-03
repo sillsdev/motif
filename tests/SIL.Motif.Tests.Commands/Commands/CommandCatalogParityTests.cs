@@ -94,7 +94,6 @@ public sealed class CommandCatalogParityTests
         "selection.default-missing", "selection.invalid", "selection.retry-source-required", "selection.retry-source-not-found", "selection.retry-source-invalid",
         "selection.retry-source-mismatch", "selection.retry-source-project-mismatch", "selection.retry-source-without-retry", "selection.retry-work-invalid",
         "assessment.aggregate-unavailable", "assessment.baseline-unavailable", "assessment.cancelled", "assessment.invalid-evidence", "assessment.invalid-id", "assessment.not-found",
-        "grammar-read.baseline-missing", "grammar-read.baseline-unavailable", "grammar-read.invalid-request",
         "baseline.busy", "baseline.copy-unloadable", "baseline.missing", "baseline.owned-root-violation",
         "baseline.source-incomplete", "baseline.text-words-unreadable",
         "command.autonomous-required", "command.developer-commands-required",

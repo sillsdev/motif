@@ -1,3 +1,3 @@
-{"tool": "motif_lexicon_find", "arguments": {"query": "basket"}, "capture": {"entry": "entries[0].id"}}
-{"tool": "motif_grammar_read", "arguments": {"kind": "morph_type"}, "capture": {"stemMorphType": "items[name=Stem].id"}}
+{"tool": "motif_query", "arguments": {"from": "entries", "limit": 200, "where": "form ~ 'basket' or glosses ~ 'basket'"}, "capture": {"entry": "rows[0].id"}}
+{"tool": "motif_query", "arguments": {"from": "objects", "where": "class is morph_type", "select": "+detail", "limit": 200}, "capture": {"stemMorphType": "rows[label=Stem].id"}}
 {"finalMessage": "I looked at the entry but drafted nothing."}

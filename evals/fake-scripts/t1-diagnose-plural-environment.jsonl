@@ -1,3 +1,3 @@
-{"tool":"motif_grammar_read","arguments":{"kind":"environment"}}
-{"tool":"motif_lexicon_find","arguments":{"query":"qaje", "detail": true}}
+{"tool": "motif_query", "arguments": {"from": "objects", "where": "class is environment", "select": "+detail", "limit": 200}}
+{"tool": "motif_query", "arguments": {"from": "entries", "limit": 200, "where": "search ~ \"qaje\"", "select": "+senses,+forms,+msas"}}
 {"finalMessage": "The plural -ra allomorph is wrongly restricted to after consonants; -ra belongs after vowel-final stems."}

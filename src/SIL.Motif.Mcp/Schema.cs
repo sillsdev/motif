@@ -55,7 +55,7 @@ internal static class Schema
         ["type"] = "array", ["items"] = items, ["description"] = description,
     };
 
-    internal static JsonObject FeatureValues() => Array("Closed phonological feature/value pairs; copy ids from motif_grammar_read.",
+    internal static JsonObject FeatureValues() => Array("Closed phonological feature/value pairs; copy ids from motif_query with from objects.",
         Object(("feature", String("Closed feature id in the phonological feature system."), true),
             ("value", String("Symbolic value belonging to that feature."), true)));
 

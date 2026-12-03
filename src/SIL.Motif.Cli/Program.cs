@@ -268,16 +268,6 @@ try
         return ProposalCommandRenderer.Render(outcome, asJson, successAsJson, includeEffects);
     }
 
-    static bool TryGrammarReadKind(string? text, out GrammarReadKind? kind)
-    {
-        kind = null;
-        if (text is null) return true;
-        if (!Enum.TryParse<GrammarReadKind>(text == "phonological_rules" ? "phonological_rule" : text, ignoreCase: false, out var parsed) ||
-            !Enum.IsDefined(parsed)) return false;
-        kind = parsed;
-        return true;
-    }
-
     int PagingUsage(string message)
     {
         var refused = RenderCommand(CommandOutcome<object>.Refused(PagingWindow.Invalid(message)));
@@ -2037,31 +2027,6 @@ try
             break;
         }
 
-        case "inventory":
-        {
-            if (!flags.TryGetValue("project", out var inventoryProject) ||
-                flags.Keys.Any(flag => flag is not ("project" or "kind" or "limit" or "cursor" or "json" or "autonomous")) ||
-                flags.TryGetValue("kind", out var inventoryKind) && inventoryKind == "true")
-                return Usage(UsageLineFor("inventory"), asJson);
-            int? inventoryLimit = null;
-            string? inventoryCursor = null;
-            if (flags.TryGetValue("limit", out var inventoryLimitText))
-            {
-                if (!int.TryParse(inventoryLimitText, NumberStyles.None, CultureInfo.InvariantCulture, out var inventoryLimitNumber) || inventoryLimitNumber < 1)
-                    return PagingUsage(PagingFlags.LimitMessage);
-                inventoryLimit = inventoryLimitNumber;
-            }
-            if (flags.TryGetValue("cursor", out var inventoryCursorText))
-            {
-                if (inventoryCursorText == "true" || !ResultPaging.TryOffset(inventoryCursorText, out _))
-                    return PagingUsage(PagingFlags.CursorMessage);
-                inventoryCursor = inventoryCursorText;
-            }
-            result = RenderCommand(InventoryQuery.Query(new InventoryRequest(inventoryProject,
-                flags.GetValueOrDefault("kind"), inventoryLimit, inventoryCursor)));
-            break;
-        }
-
         case "workset":
         {
             if (positionals is not ["build"] || !flags.TryGetValue("project", out var worksetProject) ||
@@ -2565,6 +2530,14 @@ try
 
         case "query":
         {
+            if (SubjectQueryCli.Handles(positionals))
+            {
+                var subjectRead = SubjectQueryCli.Run(positionals, flags, asJson);
+                if (subjectRead is null) return Usage(UsageLineFor("query subject"), asJson);
+                result = subjectRead;
+                alreadyRendered = true;
+                break;
+            }
             if (positionals.Count > 0 && positionals[0] == "timing")
             {
                 if (positionals.Count != 1 || !flags.TryGetValue("project", out var timingProject))
@@ -2608,14 +2581,6 @@ try
                 }
                 result = RenderCommand(screenOutcome.Succeeded ? CommandOutcome<CorpusScreenResponse>.Success(screenOutcome.Value!.Summary)
                     : CommandOutcome<CorpusScreenResponse>.Refused(screenOutcome.Refusal!));
-                break;
-            }
-            if (flags.TryGetValue("values", out var valuesKind))
-            {
-                if (valuesKind != "classes" || positionals.Count != 0 || flags.Keys.Any(key => key is not ("values" or "project" or "grammar" or "json" or "verbose")))
-                    return Usage(UsageLineFor("query values"), asJson);
-                result = RenderCommand(PhonValues.Read(new QueryValuesRequest(flags.GetValueOrDefault("project"), flags.GetValueOrDefault("grammar")),
-                    flags.ContainsKey("verbose") ? error.WriteLine : null));
                 break;
             }
             if (CorpusQueryCli.Handles(flags, positionals) && CorpusQueryCli.IsForms(positionals))
@@ -2742,12 +2707,6 @@ try
                 !flags.TryGetValue("word", out var contextWord) || string.IsNullOrWhiteSpace(contextWord))
                 return Usage(UsageLineFor("word-context"), asJson);
             result = RenderCommand(WordContextQuery.Query(new WordContextRequest(contextProject, contextWord)));
-            break;
-
-        case "lexical-entry":
-            if (positionals.Count == 0 || !flags.TryGetValue("project", out var entryProject))
-                return Usage(UsageLineFor("lexical-entry"), asJson);
-            result = RenderCommand(LexicalEntryQuery.Query(new LexicalEntryRequest(entryProject, positionals)));
             break;
 
         case "phonology-examples":
@@ -3117,43 +3076,7 @@ try
             }
             return Usage(UsageLineFor("difference"), asJson);
 
-        case "lexicon":
-            var lexiconFound = LexiconFindCli.Run(positionals, flags, asJson);
-            if (lexiconFound is null) return Usage(UsageLineFor("lexicon find"), asJson);
-            result = lexiconFound;
-            alreadyRendered = true;
-            break;
-
         case "grammar":
-            if (positionals.Count == 1 && positionals[0] == "read")
-            {
-                if (flags.Keys.Any(name => name is not ("project" or "kind" or "id" or "query" or "cursor" or "limit" or "json" or "exact" or
-                    "morph-type" or "at" or "stems" or "recursive")) ||
-                    !flags.TryGetValue("project", out var grammarReadProject) ||
-                    !TryGrammarReadKind(flags.GetValueOrDefault("kind"), out var grammarReadKind))
-                    return Usage(UsageLineFor("grammar read"), asJson);
-                if (!PagingFlags.TryLimit(flags, 25, out var grammarReadLimit)) return PagingUsage(PagingFlags.LimitMessage);
-                var grammarRead = GrammarReadQuery.Query(new GrammarReadRequest(
-                    grammarReadProject,
-                    grammarReadKind,
-                    flags.GetValueOrDefault("id"),
-                    flags.GetValueOrDefault("query"),
-                    flags.GetValueOrDefault("cursor"),
-                    grammarReadLimit,
-                    flags.GetValueOrDefault("exact"),
-                    flags.GetValueOrDefault("morph-type"),
-                    flags.GetValueOrDefault("at"),
-                    flags.ContainsKey("stems"),
-                    flags.ContainsKey("recursive")));
-                if (asJson || !grammarRead.Succeeded)
-                    result = RenderCommand(grammarRead, asJson);
-                else
-                {
-                    alreadyRendered = true;
-                    result = new CommandResult(0, GrammarReadTextRenderer.Render(grammarRead.Value!));
-                }
-                break;
-            }
             if (positionals.Count == 1 && positionals[0] == "progress")
             {
                 if (flags.Keys.Any(name => name is not ("project" or "json")) ||
@@ -3195,37 +3118,6 @@ try
             result = RenderCommand(ActivityQuery.Read(new ActivityRequest(activityLog), SIL.Motif.Mcp.ToolProfile.Builtin.Tools.Select(selection => selection.Tool)));
             break;
 
-        case "uses":
-            var usesFlags = new[] { "allomorph", "grammatical-info", "timing", "words" };
-            if (!flags.TryGetValue("project", out var usesProject) ||
-                usesFlags.Any(name => flags.TryGetValue(name, out var value) && (value == "true" || string.IsNullOrWhiteSpace(value))) ||
-                flags.TryGetValue("timing", out var usesTiming) && usesTiming.IndexOf(':') is <= 0)
-                return Usage("Usage: motif " + UsageLineFor("uses"), asJson);
-            var usesTimingParts = flags.GetValueOrDefault("timing")?.Split(':', 2);
-            var usesRef = flags.ContainsKey("allomorph") || flags.ContainsKey("grammatical-info") || usesTimingParts is not null
-                ? new ObjectUseRef
-                {
-                    AllomorphId = flags.GetValueOrDefault("allomorph"),
-                    GrammaticalInfoId = flags.GetValueOrDefault("grammatical-info"),
-                    TimingKind = usesTimingParts?[0],
-                    TimingKey = usesTimingParts?[1],
-                    TimingIdentityQuality = flags.ContainsKey("local") ? "grammar-local"
-                        : flags.ContainsKey("structural") ? "structural" : "authored",
-                    TimingScope = flags.GetValueOrDefault("scope"),
-                }
-                : null;
-            var usesWords = flags.GetValueOrDefault("words")
-                ?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            result = RenderCommand(ObjectUsesQuery.Query(new ObjectUsesRequest(usesProject, usesRef, usesWords)));
-            break;
-
-        case "inspect":
-            if (!flags.TryGetValue("project", out var inspectProject) ||
-                InspectSubjectFrom(flags) is not { } inspectSubject)
-                return Usage("Usage: motif " + UsageLineFor("inspect"), asJson);
-            result = RenderCommand(InspectQuery.Query(new InspectRequest(inspectProject, inspectSubject,
-                flags.GetValueOrDefault("proposal"))));
-            break;
 
         case "forms" when positionals.FirstOrDefault() == "transduce":
         {
@@ -4055,34 +3947,6 @@ static string AnalysesUsage() =>
     "Usage: motif analyses --project <fwdata> [--word <word>] [--json] OR motif analyses --project <fwdata> " +
     "--assessment <assessmentId> --current-selection-sha256 <sha256> " +
     "--current-grammar-sha256 <sha256> [--json]";
-
-// Exactly one subject, each kind by its own flags; a flag left without a value names nothing.
-static InspectorSubject? InspectSubjectFrom(IReadOnlyDictionary<string, string> flags)
-{
-    string? Value(string name) => flags.TryGetValue(name, out var value) ? value : null;
-    var kinds = new[] { "rule", "slot", "environment", "feature", "warning" };
-    if (kinds.Append("allomorph").Append("grammatical-info")
-        .Any(name => Value(name) is "true" || Value(name) is { } value && string.IsNullOrWhiteSpace(value)))
-        return null;
-    var morpheme = Value("allomorph") is not null || Value("grammatical-info") is not null;
-    var named = kinds.Where(name => Value(name) is not null).ToArray();
-    if ((morpheme ? 1 : 0) + named.Length != 1) return null;
-    if (morpheme) return InspectorSubject.Morpheme(Value("allomorph"), Value("grammatical-info"), identityQuality: "authored");
-    var given = Value(named[0])!;
-    return named[0] switch
-    {
-        "rule" => given.Split(':', 2) is [{ Length: > 0 } kind, { Length: > 0 } key]
-            ? InspectorSubject.Rule(new TraceTimingKey(kind, key),
-                identityQuality: flags.ContainsKey("structural") ? "structural" : Guid.TryParse(key, out _) ? "authored" : "unknown")
-            : null,
-        "slot" => new InspectorSubject(InspectorSubjectKind.Slot) { ObjectId = given },
-        "environment" => new InspectorSubject(InspectorSubjectKind.Environment) { ObjectId = given },
-        "feature" => new InspectorSubject(InspectorSubjectKind.Feature) { ObjectId = given },
-        _ => given.Split(':', 2) is [{ Length: > 0 } code, .. var rest]
-            ? new InspectorSubject(InspectorSubjectKind.Warning) { WarningCode = code, ObjectId = rest.FirstOrDefault() }
-            : null,
-    };
-}
 
 static int RefuseUnavailableCommand(
     string commandName, bool asJson, TextWriter error, CommandDescriptor command)

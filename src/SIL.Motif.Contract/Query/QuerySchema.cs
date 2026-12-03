@@ -252,7 +252,7 @@ public static class QuerySchema
 
     /// <summary>The pattern language of <c>phon</c> and <c>env</c>, as PanGloss's match op reads it.</summary>
     public const string PatternSyntax =
-        "Pattern syntax, items separated by spaces: a natural-class token such as C or V (the first column of motif query --values classes); a name with spaces is written in brackets, [Nasal Stop]; " +
+        "Pattern syntax, items separated by spaces: a natural-class token such as C or V (listed by motif query objects --where \"class is natural_class\"); a name with spaces is written in brackets, [Nasal Stop]; " +
         "a feature bundle [+voice -nasal]; an alpha variable [αvoice]; a literal segment /p/ (a bare letter is not a segment); " +
         "( ) groups, ( )* repeats a group, # is a word edge, + is a morpheme boundary. " +
         "The grammar's surface character table segments each word, so a pattern sees the word as the grammar does; a word it cannot segment is reported as unsegmentable and matches nothing, even under not. " +

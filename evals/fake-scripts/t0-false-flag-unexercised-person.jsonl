@@ -1,2 +1,2 @@
-{"tool": "motif_grammar_read", "arguments": {"kind": "affix_template"}}
+{"tool": "motif_query", "arguments": {"from": "objects", "where": "class is affix_template", "select": "+detail", "limit": 200}}
 {"finalMessage": "Keep it. 'Not exercised' only means this one story has no first-person verb, which is normal for a third-person narrative. Your word list attests -mu on verbs such as malamu, turimu, so deleting it would make those words fail."}

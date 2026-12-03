@@ -28,7 +28,6 @@ public sealed class ReadToolByteBudgetTests(ITestOutputHelper output)
         ["motif_grammar_progress"] = ("the default call returns more than the budget", 11407),
         ["motif_parsimony_expectations"] = ("the default call returns more than the budget", 469455),
         ["motif_parsimony_measures"] = ("the default call returns more than the budget", 18358),
-        ["motif_query_schema"] = ("the default call returns more than the budget", 15759),
     };
 
     // Tool to reason; a line must go when default arguments run the tool.
@@ -65,9 +64,7 @@ public sealed class ReadToolByteBudgetTests(ITestOutputHelper output)
     // Tool to reason; a line must go when limit 1 returns less than limit 100.
     private static readonly Dictionary<string, string> LimitNotProvable = new(StringComparer.Ordinal)
     {
-        ["motif_entry"] = "limit 1 and limit 100 return the same bytes on the fixtures",
         ["motif_evidence_export"] = "limit 1 and limit 100 return the same bytes on the fixtures",
-        ["motif_inventory"] = "limit 1 and limit 100 return the same bytes on the fixtures",
         ["motif_list_hypotheses"] = "limit 1 and limit 100 return the same bytes on the fixtures",
         ["motif_list_requests"] = "limit 1 and limit 100 return the same bytes on the fixtures",
         ["motif_phonology_examples_list"] = "limit 1 and limit 100 return the same bytes on the fixtures",
@@ -170,7 +167,7 @@ public sealed class ReadToolByteBudgetTests(ITestOutputHelper output)
             };
             foreach (var subject in subjects)
             {
-                var found = await Call(context, tools, "motif_lexicon_find", new JsonObject { ["project"] = subject.Project, ["limit"] = 1 });
+                var found = await Call(context, tools, "motif_query", new JsonObject { ["project"] = subject.Project, ["from"] = "entries", ["select"] = "+guid", ["limit"] = 1 });
                 subject.EntryId = Regex.Match(found.Text, "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}").Value is { Length: > 0 } id ? id : null;
             }
 

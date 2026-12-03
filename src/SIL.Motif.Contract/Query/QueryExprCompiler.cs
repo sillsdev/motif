@@ -115,17 +115,17 @@ internal static class QueryExprCompiler
         switch (field.Op)
         {
             case QueryOps.Eq:
-                var eq = Composed(Scalar(field), numeric);
-                return row => row.Get(column).Any(item => string.Equals(Composed(item, numeric), eq, StringComparison.Ordinal));
+                var eq = Composed(Scalar(field), numeric, spec);
+                return row => row.Get(column).Any(item => string.Equals(Composed(item, numeric, spec), eq, StringComparison.Ordinal));
             case QueryOps.Ne:
-                var ne = Composed(Scalar(field), numeric);
-                return row => !row.Get(column).Any(item => string.Equals(Composed(item, numeric), ne, StringComparison.Ordinal));
+                var ne = Composed(Scalar(field), numeric, spec);
+                return row => !row.Get(column).Any(item => string.Equals(Composed(item, numeric, spec), ne, StringComparison.Ordinal));
             case QueryOps.In or QueryOps.Has:
-                var wanted = List(field).Select(x => Composed(x, numeric)).ToHashSet(StringComparer.Ordinal);
-                return row => row.Get(column).Any(item => wanted.Contains(Composed(item, numeric)));
+                var wanted = List(field).Select(x => Composed(x, numeric, spec)).ToHashSet(StringComparer.Ordinal);
+                return row => row.Get(column).Any(item => wanted.Contains(Composed(item, numeric, spec)));
             case QueryOps.Nin:
-                var unwanted = List(field).Select(x => Composed(x, numeric)).ToHashSet(StringComparer.Ordinal);
-                return row => !row.Get(column).Any(item => unwanted.Contains(Composed(item, numeric)));
+                var unwanted = List(field).Select(x => Composed(x, numeric, spec)).ToHashSet(StringComparer.Ordinal);
+                return row => !row.Get(column).Any(item => unwanted.Contains(Composed(item, numeric, spec)));
             case QueryOps.Lt or QueryOps.Gt:
                 if (!long.TryParse(Scalar(field), NumberStyles.Integer, CultureInfo.InvariantCulture, out var limit))
                     throw new ArgumentException("Expected an integer.");
@@ -155,8 +155,9 @@ internal static class QueryExprCompiler
         }
     }
 
-    // Text is matched in NFC, as a pattern is.
-    private static string Composed(string text, bool numeric) => numeric ? text : PatternNormalization.Value(text);
+    // Text is matched in NFC, as a pattern is, unless the source normalises its own values.
+    private static string Composed(string text, bool numeric, QuerySpec spec) =>
+        numeric ? text : (spec.Normalize ?? PatternNormalization.Value)(text);
 
     private static string Scalar(QueryField field) => field.Value switch
     {

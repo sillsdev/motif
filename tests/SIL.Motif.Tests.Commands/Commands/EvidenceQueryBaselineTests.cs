@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using SIL.Motif.Host.Assess;
 using System.IO;
 using System.Text.Json;
@@ -433,23 +434,14 @@ public sealed class EvidenceQueryBaselineTests : IDisposable
         var numeric = SIL.Motif.Commands.Catalog.TimingCommand.Timing(new TimingRequest(project.Path));
         var overview = SIL.Motif.Commands.Catalog.OverviewCommand.Overview(new OverviewRequest(project.Path));
         var child = await CliProcess.RunAsync(Path.Combine(_root, "worker"), null, true,
-            "uses", "--project", project.Path, "--allomorph", _pristine.Seed.FirstLexemeFormId.ToString("D"), "--json");
-        var inspected = await CliProcess.RunAsync(Path.Combine(_root, "worker"), null, true,
-            "inspect", "--project", project.Path, "--allomorph",
-            _pristine.Seed.FirstLexemeFormId.ToString("D"), "--json");
+            "query", "entries", "--project", project.Path, "--select", "+senses", "--limit", "5", "--json");
         var context = await reading;
         Assert.True(numeric.Succeeded, numeric.Refusal?.Message);
         Assert.True(overview.Succeeded, overview.Refusal?.Message);
         Assert.True(context.Succeeded, context.Refusal?.Message);
         Assert.True(context.Value!.IsInFieldWorks);
         Assert.True(child.ExitCode == 0, child.Error + child.Output);
-        var uses = ProjectionJson.Deserialize<ObjectUsesResponse>(child.Output)!;
-        Assert.Equal(SeededProject.AnalysedWordForm, Assert.Single(uses.Uses!.Words).Row.Word);
-        Assert.NotNull(uses.Facts);
-        Assert.True(inspected.ExitCode == 0, inspected.Error + inspected.Output);
-        var inspection = ProjectionJson.Deserialize<InspectResponse>(inspected.Output)!;
-        Assert.Equal(InspectorSectionStatus.Available, inspection.Facts.Status);
-        Assert.Equal(SeededProject.AnalysedWordForm, Assert.Single(inspection.Uses.Value!.Words).Row.Word);
+        Assert.True(JsonNode.Parse(child.Output)!["total"]!.GetValue<int>() > 0);
         Assert.Equal(1, numeric.Value!.WordCount);
         Assert.Equal("assessment", Assert.Single(numeric.Value.Words).Origin!.AssessmentId);
         Assert.Single(overview.Value!.WordOrigins);

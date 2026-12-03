@@ -1,3 +1,4 @@
+using SIL.Motif.Commands.Queries.Subjects;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using SIL.Motif.Commands;
@@ -244,23 +245,19 @@ public sealed class StaleTrialCopyVerbTests(PristineProjectFixture pristine) : I
         var (path, proposalId, scratch, _) = ProjectWithAStaleTrialCopy();
         using var _ = scratch;
 
-        var grammar = GrammarReadQuery.Query(new GrammarReadRequest(path, GrammarReadKind.lexical_entry, At: proposalId));
-        var lexicon = LexiconFindCommand.Find(new LexiconFindRequest(path, At: proposalId));
+        var grammar = SubjectQueryCommand.Run(new SubjectQueryRequest(path, "entries", At: proposalId));
+        var lexicon = SubjectQueryCommand.Run(new SubjectQueryRequest(path, "msas", At: proposalId));
         var group = GroupQueryCommand.Run(new GroupRequest(path, "suffix", Ending: "d", AsOf: proposalId));
-        var at = GrammarReadQuery.ReadAtProposal(path, proposalId, _ => CommandOutcome<JsonObject>.Success(new JsonObject()));
 
         Assert.True(grammar.Succeeded, grammar.Refusal?.Message);
         Assert.True(lexicon.Succeeded, lexicon.Refusal?.Message);
         Assert.True(group.Succeeded, group.Refusal?.Message);
-        Assert.True(at.Succeeded, at.Refusal?.Message);
-        Assert.Equal("after Proposal " + proposalId, grammar.Value!.At);
-        AssertScratchBuild(grammar.Value.AtLabel!);
+        Assert.Equal("after Proposal " + proposalId, grammar.Value!["at"]!.GetValue<string>());
+        AssertScratchBuild(grammar.Value["atLabel"]!.GetValue<string>());
         Assert.Equal("after Proposal " + proposalId, lexicon.Value!["at"]!.GetValue<string>());
         AssertScratchBuild(lexicon.Value["atLabel"]!.GetValue<string>());
         Assert.StartsWith("after Proposal ", group.Value!.ReadAt, StringComparison.Ordinal);
         AssertScratchBuild(group.Value.ReadAt);
-        Assert.Equal("after Proposal " + proposalId, at.Value!["at"]!.GetValue<string>());
-        AssertScratchBuild(at.Value["atLabel"]!.GetValue<string>());
     }
 
     [Fact]
@@ -396,11 +393,11 @@ public sealed class StaleTrialCopyVerbTests(PristineProjectFixture pristine) : I
         var invoker = Recording();
 
         RejectionTraceQuery.Parse(new ParseTraceRequest(path, Word, proposalId), invoker, CancellationToken.None);
-        var grammar = GrammarReadQuery.Query(new GrammarReadRequest(path, GrammarReadKind.lexical_entry, At: proposalId));
+        var grammar = SubjectQueryCommand.Run(new SubjectQueryRequest(path, "entries", At: proposalId));
 
         Assert.Equal(copy, GrammarOf(Assert.Single(invoker.Requests).Request));
         Assert.True(grammar.Succeeded, grammar.Refusal?.Message);
-        Assert.Contains("the Trial copy of Trial " + jobId + ", which is current for this Proposal", grammar.Value!.AtLabel,
+        Assert.Contains("the Trial copy of Trial " + jobId + ", which is current for this Proposal", grammar.Value!["atLabel"]!.GetValue<string>(),
             StringComparison.Ordinal);
     }
 
@@ -431,7 +428,7 @@ public sealed class StaleTrialCopyVerbTests(PristineProjectFixture pristine) : I
         using var _ = scratch;
 
         var outcome = ResolveWith(path, proposalId, FakeParser.ExecutablePath);
-        var viaVerbs = GrammarReadQuery.Query(new GrammarReadRequest(path, GrammarReadKind.lexical_entry, At: proposalId));
+        var viaVerbs = SubjectQueryCommand.Run(new SubjectQueryRequest(path, "entries", At: proposalId));
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.Contains("parser-changed", outcome.Value!.Reasons);
@@ -441,8 +438,8 @@ public sealed class StaleTrialCopyVerbTests(PristineProjectFixture pristine) : I
         AssertScratchBuild(outcome.Value.BuiltFrom);
         Assert.Contains("prerequisite-changed", outcome.Value.BuiltFrom, StringComparison.Ordinal);
         Assert.True(viaVerbs.Succeeded, viaVerbs.Refusal?.Message);
-        AssertScratchBuild(viaVerbs.Value!.AtLabel!);
-        Assert.DoesNotContain(jobId + ", which is current", viaVerbs.Value.AtLabel, StringComparison.Ordinal);
+        AssertScratchBuild(viaVerbs.Value!["atLabel"]!.GetValue<string>());
+        Assert.DoesNotContain(jobId + ", which is current", viaVerbs.Value["atLabel"]!.GetValue<string>(), StringComparison.Ordinal);
     }
 
     [Fact]

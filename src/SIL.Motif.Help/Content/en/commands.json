@@ -2329,11 +2329,6 @@
     "description": "Reads one row per progress measure (coverage, per-band coverage, gold and negatives, doubled share, parse cost and structure debt) from the stored parse of the corpus the project declares as `[corpus] source` or of its default Selection, the review word sets of `[gate] word-sets`, the Receipts of applied Proposals, the Trial records and the lexicon. Each row gives its definition, source and as-of; a missing source is unavailable and names the key to set, never a number. Use only when you want where the grammar stands as measures; otherwise read one thing with `query corpus forms`, `trial` or `overview`.",
     "source": "Authored from the typed grammar progress contract."
   },
-  "grammar read": {
-    "title": "Read grammar objects",
-    "description": "Reads phonemes, natural classes, environments, parts of speech, inflection features, lexical entries (with their analyses), phonological rules or affix templates with their slots and affixes from the current Baseline, or with --at <proposalId> from the grammar after that Proposal (its Trial copy when current, otherwise a scratch build, rebuilt on each page). Use an exact canonical id, an exact form or a name query, and page through larger lists. A bare exact form such as zi also matches the affix headword zi-, and the result says so; write the marker to match only the marked form.",
-    "source": "Authored from the typed grammar read contract."
-  },
   "group": {
     "title": "Group words by stem",
     "description": "Lists the word types of the project's Texts that end or start in a string, or match a pattern, grouped by candidate stem, and marks each stem known, fitting or not fitting. It reads and never writes.",
@@ -2463,11 +2458,6 @@
     ],
     "redirect": "Export the record again, redo the edits, and import that file."
   },
-  "inventory": {
-    "title": "Count the grammar",
-    "description": "Counts what the last captured Baseline's grammar holds (not a Draft), and names that Baseline, read from FieldWorks' own objects: templates and slots, inflection classes and one-member classes, natural classes, phonological rules, features, ad hoc prohibitions and how many a Guide section links, entries per gloss, listed stem alternates per environment, and environments that spell a whole word. The summary is counts only and stays under 2 KB; --page lists the rows behind one count. It reads and never writes.",
-    "source": "Authored from the typed command contract."
-  },
   "jobs assessments": {
     "title": "Read job Assessments",
     "description": "Lists the Assessments produced by one completed job. Use it after jobs show reports completion and you need the evidence ids.",
@@ -2507,16 +2497,6 @@
     "title": "Label a Draft",
     "description": "Sets or replaces the short label that identifies a Draft in lists and review. The label does not change its operations, and only a person can Apply the Proposal.",
     "source": "Hand-written from command behavior."
-  },
-  "lexical-entry": {
-    "title": "Read a lexical entry",
-    "description": "Reads an entry from the current Baseline by entry id or sense id: the headword and every sense with its glosses. A Proposal change names a sense by id; this says which entry and sense that is, with no Trial.",
-    "source": "Authored from the typed command contract."
-  },
-  "lexicon find": {
-    "title": "Find lexical entries",
-    "description": "Lists lexical entries from the current Baseline by form regular expression, form suffix, inflection class, category, morph type, gloss or text, with canonical or guid ids, paging past 100 and a batch mode that opens the Baseline once for many questions. It reads the saved copy and never opens or changes the live FieldWorks project.",
-    "source": "Authored from the lexicon find contract."
   },
   "lexicon-import": {
     "title": "Lexicon import and attribution",
@@ -2790,15 +2770,15 @@
     "description": "Reads a plain word list (a TSV of form and count, or a folder of text files) with no project and finds pairs of words that differ only by a suffix or prefix, with the bases, tokens and examples of each differing part and the parts each base takes. Optional regular expression on the differing part, bases having all of several parts, bounded and deterministic.",
     "source": "Hand-written from the corpus query contract."
   },
+  "query subject": {
+    "title": "Read the grammar by subject",
+    "description": "Reads one subject of the project's grammar state, one row per LibLCM object: entries, msas, senses, objects or uses. Filter with --where, count with --group and --having, choose columns with --select and presets, page with --cursor, write every row with --out, or answer many questions from one open with --batch.",
+    "source": "Authored from the subject read contract."
+  },
   "query timing": {
     "title": "Inspect parse timing",
     "description": "Reads timing evidence for an Assessment, optionally narrowed to words or grouped by kind or rule. Use it to locate expensive parsing work after an Assessment. The result says whether parser work by object is available (parserWorkByObjectAvailable) and, when it is not, why (parserWorkByObjectAbsentReason): retried-words, word-without-work, object-without-work-or-identity, no-unattributed-row, sums-do-not-match, not-whole-run, or statistics-unavailable.",
     "source": "Hand-written from docs/cli-api.md and command behavior."
-  },
-  "query values": {
-    "title": "List pattern class names",
-    "description": "Lists the natural-class and phonological-feature names of a project's Baseline (--project) or of a grammar file (--grammar), for writing phon and env patterns; read from the grammar, because PanGloss does not list them.",
-    "source": "Hand-written from the query contract."
   },
   "record export": {
     "title": "Export a record file",

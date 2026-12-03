@@ -1,6 +1,6 @@
 # Retire or replace a form
 
-Use this command to stage one ordinary prefix or suffix retirement in a Draft. Read the entry with detailed `motif_lexicon_find` output to copy its form identities and semantic digests. The closed intent names each retired form, its exact surviving form, and every bundle or ad hoc reference that must move.
+Use this command to stage one ordinary prefix or suffix retirement in a Draft. Read the entry with detailed `motif_query` output to copy its form identities and semantic digests. The closed intent names each retired form, its exact surviving form, and every bundle or ad hoc reference that must move.
 
 ```sh
 motif retire-allomorph --project language.fwdata --draft remove-duplicate --intent '{"format":"motif-retire-allomorph","version":1,"retirement":{...}}'

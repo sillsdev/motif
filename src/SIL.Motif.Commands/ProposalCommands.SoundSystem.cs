@@ -372,7 +372,7 @@ public static partial class ProposalCommands
             .Select(environment => $"{EnvironmentDisplayName(environment)} [{CanonicalId.FromGuid(environment.Guid).Value}]"));
         if (candidateText.Length == 0) candidateText = "none";
         var status = matches.Length == 0 ? "was not found" : "is ambiguous";
-        var guidance = fallback ? $" Total: {candidates.Length}. Use motif_grammar_read(kind=environment) for the full list." : "";
+        var guidance = fallback ? $" Total: {candidates.Length}. Use motif_query(from=objects, where=class is environment) for the full list." : "";
         throw new InvalidOperationException(
             $"Environment reference '{reference}' {status}. Candidates: {candidateText}.{guidance}");
     }

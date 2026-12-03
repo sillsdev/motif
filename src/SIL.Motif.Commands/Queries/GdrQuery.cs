@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.Ids;
 using System.Diagnostics;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Model;
@@ -18,6 +19,16 @@ namespace SIL.Motif.Commands.Queries;
 public static class GdrQuery
 {
     private static readonly GdrStyleCatalogCache StyleCatalogs = new();
+
+    private static Refusal? ValidateAt(string? at, out string? proposalId)
+    {
+        proposalId = string.IsNullOrWhiteSpace(at) || at == "baseline" ? null : at;
+        if (at is not null && string.IsNullOrWhiteSpace(at))
+            return new Refusal(RefusalCodes.GrammarReadInvalidRequest, FailureReason.InvalidArgument, "--at cannot be empty; give 'baseline' or a Proposal id.");
+        if (proposalId is not null && !CanonicalId.TryParse(proposalId, out _))
+            return new Refusal(RefusalCodes.GrammarReadInvalidRequest, FailureReason.InvalidArgument, $"'{at}' is neither 'baseline' nor a Proposal id.");
+        return null;
+    }
 
     /// <summary>Lists the records; with no Baseline the list is empty and says so.</summary>
     public static CommandOutcome<GdrListResponse> List(GdrListRequest request)
@@ -75,8 +86,8 @@ public static class GdrQuery
         if (request.At is not null)
         {
             if (!request.Claims)
-                return CommandOutcome<GdrCheckResponse>.Refused(new Refusal("grammar-read.invalid-request", FailureReason.InvalidArgument, "--at goes with --claims."));
-            if (GrammarReadQuery.ValidateAt(request.At, out proposalId) is { } badAt) return CommandOutcome<GdrCheckResponse>.Refused(badAt);
+                return CommandOutcome<GdrCheckResponse>.Refused(new Refusal(RefusalCodes.GrammarReadInvalidRequest, FailureReason.InvalidArgument, "--at goes with --claims."));
+            if (ValidateAt(request.At, out proposalId) is { } badAt) return CommandOutcome<GdrCheckResponse>.Refused(badAt);
         }
         var read = ProjectStoreCommand.ReadExisting(request.ProjectPath,
             request.ExpectedBaseline is not null ? BaselineChanged<GdrCheckResponse>() : CommandOutcome<GdrCheckResponse>.Success(new(false, true, [], [], new GdrSyncCounts(0, 0, 0, 0, 0, []))),

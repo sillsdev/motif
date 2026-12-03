@@ -1,6 +1,6 @@
 # Query forms
 
-`query forms`, `query stems`, `query uses` and `query objects` read the sources below. `query forms` reads forms and their bases from the latest available Parsimony evidence for a Trial. It does not change the FieldWorks project. Run a Trial and wait for its evidence job. If the project changes or a newer Trial completes, the result marks the older evidence as stale.
+`query forms` reads the source below; the grammar and lexicon objects (entries, msas, senses, objects and uses) are read by [`query <subject>`](cmd:query%20subject). `query forms` reads forms and their bases from the latest available Parsimony evidence for a Trial. It does not change the FieldWorks project. Run a Trial and wait for its evidence job. If the project changes or a newer Trial completes, the result marks the older evidence as stale.
 
 Use repeated `--where` selectors to combine conditions. The operators are `=`, `in`, `not`, `has`, `~`, `<` and `>`; regular expressions use the non-backtracking engine. For example:
 
@@ -19,7 +19,7 @@ motif query forms --project "project.fwdata" --where "kind is variant or (kind i
 
 ## The JSON form: `--query-json` and `--schema`
 
-`motif query --project "project.fwdata" --query-json <file|->` runs one `motif.query.v2` document, from a file or from standard input with `-`, and takes no other query flag. `motif query --schema` prints its JSON Schema, which is generated from the same records the engine reads; it lists every op, source and column with its type, and the reserved kinds. The MCP tool `motif_query` takes the same document as its `query` argument, and `motif_query_schema` returns the schema. Every response carries `schemaVersion`.
+`motif query --project "project.fwdata" --query-json <file|->` runs one `motif.query.v2` document, from a file or from standard input with `-`, and takes no other query flag. `motif query --schema` prints its JSON Schema, which is generated from the same records the engine reads; it lists every op, source and column with its type, and the reserved kinds. The MCP tool `motif_query` takes the same document as its `query` argument, and `motif_query` returns the schema. Every response carries `schemaVersion`.
 
 ```json
 { "version": "motif.query.v2", "from": "forms",
@@ -88,21 +88,11 @@ motif query forms --project "project.fwdata" --at baseline --where kind=variant 
 motif query wordforms --project "project.fwdata" --where spelling-status=incorrect --json
 ```
 
-## Other sources
+`forms` also has `shape` (the consonant and vowel skeleton), `syllables`, `initial:n` and `final:n` (the first or last n segments) and `fold`. `<` and `>` compare `tokens` and `syllables`. `fold` uses `--fold`, comma-separated from `nfc`, `case`, `iy~y`, `o~u`, `e~i`, `c~k`, a raw `from>to` and `project` (the project's `[parsimony] fold` rules); the default is `nfc,case`. `--distinct <column>` keeps only groups that hold two different values of that column.
 
-| Source | One row per | Columns |
-|---|---|---|
-| `stems` | stem MSA | `form`, `entry`, `category` (set, `none` when the MSA has no part-of-speech row), `features` (set), `gloss` (`none` when blank), `msa-count`, `alternates` |
-| `uses` | reference to an environment, natural class, exception feature, category, slot or inflection class | `target-kind`, `target`, `user-kind`, `user`, `role`, `effect` |
-| `objects` | environment, natural class, exception feature, category, slot or inflection class | `class`, `label`, `uses`, `applied`, `carriers`, `users`, `key` |
-
-`stems` and `forms` also have `shape` (the consonant and vowel skeleton), `syllables`, `initial:n` and `final:n` (the first or last n segments) and `fold`. `<` and `>` compare `tokens`, `syllables`, `msa-count`, `alternates`, `uses`, `applied`, `carriers` and `users`. `fold` uses `--fold`, comma-separated from `nfc`, `case`, `iy~y`, `o~u`, `e~i`, `c~k`, a raw `from>to` and `project` (the project's `[parsimony] fold` rules); the default is `nfc,case`. `--distinct <column>` keeps only groups that hold two different values of that column.
-
-A Trial built on light facts has no `uses` rows for exception features, categories, slots or inflection classes, and no measured `uses` or `applied` for objects of those classes (their columns are empty, not 0). A `uses` query that selects such a target kind, or an `objects` query that compares `uses` or `applied` for such a class, is refused with `query.not-measured`; otherwise the result lists what was not measured under `NotMeasured`. The same applies to target kinds left out by the 250,000-row `uses` cap.
 
 ```powershell
-motif query stems --project "project.fwdata" --where 'final:2~[aiu]d' --group shape
-motif query objects --project "project.fwdata" --where class=environment --where applied=0
+motif query forms --project "project.fwdata" --where 'final:2~[aiu]d' --group shape
 ```
 
 ## Scorers
@@ -111,7 +101,7 @@ Testing a hypothesised change, splitting a pattern, weighing its size, the one-s
 
 ## Phonological patterns: `phon` and `env`
 
-`{"phon": "Stop V Stop V"}` keeps the forms the pattern matches somewhere; `{"env": "[Voiced] / # _ V"}` keeps the forms in which the target occurs between the left and right patterns. In text they are `phon(Stop V Stop V)` and `env(Voiced / # _ V)`, usable in `--where` and anywhere a predicate goes, with `and`, `or` and `not`. A pattern is items separated by spaces: a natural class by its token (`C`, `V`; the first column of `motif query --values classes`, written in brackets when it has spaces, `[Nasal Stop]`) or by its full FieldWorks name (`[Vowels]` for `V`; the second column; case does not matter, and Motif resolves it to the token before it sends the pattern, refusing a name two classes share), a feature bundle `[+voice -nasal]`, an alpha variable `[αvoice]`, a literal segment `/p/` (a bare letter is not a segment), `( )` and `( )*`, `#` for the word edge and `+` for a morpheme boundary.
+`{"phon": "Stop V Stop V"}` keeps the forms the pattern matches somewhere; `{"env": "[Voiced] / # _ V"}` keeps the forms in which the target occurs between the left and right patterns. In text they are `phon(Stop V Stop V)` and `env(Voiced / # _ V)`, usable in `--where` and anywhere a predicate goes, with `and`, `or` and `not`. A pattern is items separated by spaces: a natural class by its token (`C`, `V`; listed by `motif query objects --where "class is natural_class"`, written in brackets when it has spaces, `[Nasal Stop]`) or by its full FieldWorks name (`[Vowels]` for `V`; the second column; case does not matter, and Motif resolves it to the token before it sends the pattern, refusing a name two classes share), a feature bundle `[+voice -nasal]`, an alpha variable `[αvoice]`, a literal segment `/p/` (a bare letter is not a segment), `( )` and `( )*`, `#` for the word edge and `+` for a morpheme boundary.
 
 PanGloss does the matching. It segments each word with the grammar's surface character table, the one `parse` uses, so a pattern sees the word the way the parser does. Motif sends the forms left after the cheaper predicates have run, in batches, to the resident `pangloss serve` of the project's Baseline; it never starts a process per word. Each result row then carries `matches`, the spans (segment and byte offsets, and the matched text) of each predicate. A word the grammar cannot segment is `unsegmentable`: it matches no pattern and is not matched by `not` of one. The result header counts such words and lists a sample (`phon.unsegmentable`, `phon.unsegmentableSample` in JSON); a word PanGloss stopped on at a work, deadline or match cap is counted as `incomplete` the same way; if it kept matches before the stop, they are returned flagged `partial`, and a `not` over that word still excludes it. With `--ids` the counts go to standard error so the ids stay pipeable. Nothing is dropped silently.
 
@@ -126,4 +116,4 @@ PanGloss's `match` op needs a release that declares `interfaces.serveOps.match` 
 
 Every `phon` and `env` result states the mode it ran under: `segmentTest` in the JSON `phon` object and a `SEGMENT TEST:` line in the text header.
 
-`motif query --values classes --project "project.fwdata"` (over MCP, `motif_grammar_read` with `kind` `natural_class` or `phonological_feature`) lists the natural classes and phonological features of the Baseline: for each class the token to type, its full name (`fullName` in JSON; the label when the class has none) and its kind. The names are read from PanGloss's `inventory` op.
+`motif query objects --project "project.fwdata" --where "class is natural_class"` (and `class is phonological_feature`) lists the natural classes and phonological features of the Baseline: for each class the token to type, its full name (`fullName` in JSON; the label when the class has none) and its kind. The names are read from PanGloss's `inventory` op.

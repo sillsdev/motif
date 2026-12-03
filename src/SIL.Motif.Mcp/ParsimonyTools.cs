@@ -8,6 +8,7 @@ using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Parsimony;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Parsimony;
 
@@ -19,26 +20,23 @@ internal static class ParsimonyTools
 
     internal static IReadOnlyList<AgentTool> All { get; } =
     [
-        new("motif_query", "Reads and groups forms, stems, uses or objects from available Trial evidence, or reads forms at the Baseline or a Proposal.", AgentClass.Read,
-            Schema.Object(
+        new("motif_query", "Reads and groups forms, stems, uses or objects from available Trial evidence, reads forms at the Baseline or a Proposal, or reads the entries, msas, senses, objects and uses of a grammar state one LibLCM object per row.", AgentClass.Read,
+            SubjectQueryTool.Extend(Schema.Object(
                 ("query", new JsonObject
                 {
                     ["type"] = "object",
                     ["description"] = "A motif.query.v2 document: version \"motif.query.v2\", from, where (and/or/not over {field, op, value} " +
                         "predicates; ops eq ne in nin lt gt has regex contains exists; regex is anchored, contains is not), at, vs, " +
                         "sort, limit, group and the options below. Replaces every other query argument. The full JSON Schema is " +
-                        "returned by motif_query_schema and printed by motif query --schema. phon {\"phon\":\"Stop V Stop V\"} and env {\"env\":\"[Stop] / # _ V\"} match phonological patterns through PanGloss (syntax in motif_query_schema; class names from motif_grammar_read kind natural_class); morph, seq and realizes are reserved and refused as not yet available. "+
+                        "returned by motif_query with schema true and printed by motif query --schema. phon {\"phon\":\"Stop V Stop V\"} and env {\"env\":\"[Stop] / # _ V\"} match phonological patterns through PanGloss (syntax in the schema; class names from motif_query with from objects); morph, seq and realizes are reserved and refused as not yet available. "+
                         "Examples, one per source (all with \"version\":\"motif.query.v2\"): forms {\"from\":\"forms\",\"where\":{\"field\":\"kind\",\"op\":\"eq\",\"value\":\"suffix\"},\"group\":[\"morph-type\"]}; "+
-                        "stems {\"from\":\"stems\",\"where\":{\"field\":\"category\",\"op\":\"has\",\"value\":\"Noun\"},\"limit\":20}; "+
-                        "uses {\"from\":\"uses\",\"where\":{\"field\":\"role\",\"op\":\"eq\",\"value\":\"environment\"},\"group\":[\"target-kind\"]}; "+
-                        "objects {\"from\":\"objects\",\"where\":{\"field\":\"class\",\"op\":\"eq\",\"value\":\"PhNCSegments\"}}. "+
                         "The grammar state goes in at (baseline, a Proposal id or trial:<jobId>) and vs is baseline only with a Proposal at and no group; group takes the columns of the from source.",
                 }, false),
-                ("from", Schema.String("Query source; required unless query is given.", QuerySources.All.ToArray()), false),
-                ("where", Schema.Array("ANDed selectors.", Schema.Object(
+                ("from", Schema.String("Query source or subject (entries, msas, senses, objects, uses); required unless query is given.", [QuerySources.Forms, QuerySources.Wordforms, .. SubjectQueryTool.Names]), false),
+                ("where", SubjectQueryTool.WhereSchema(Schema.Array("ANDed selectors.", Schema.Object(
                     ("col", Schema.String("Column name."), true),
                     ("op", Schema.String("Selector operator.", "is", "in", "not", "~", "has", "<", ">"), true),
-                    ("value", Schema.String("Selector value."), true))), false),
+                    ("value", Schema.String("Selector value."), true)))), false),
                 ("group", Schema.StringArray("Columns to group by; required unless query is given."), false),
                 ("distinct", Schema.String("A column of which a group needs two different values."), false),
                 ("fold", Schema.String("Fold set of the fold column: comma-separated nfc, case, iy~y, o~u, e~i, c~k, from>to or project; default nfc,case."), false),
@@ -49,12 +47,13 @@ internal static class ParsimonyTools
                 ("segment_test", Schema.String("How phon and env test a segment: engine (the default) is rule application's test, a literal matches every segment with its feature bundle and a [class] the union of its members' features, and the spans are a superset of what a rule rewrites; identity is exact members only. Every phon and env result reports the mode it used.", "engine", "identity"), false),
                 ("at", Schema.String("The grammar state to read: baseline, a Proposal id (its Trial copy when current, else a scratch build, labelled in the answer), trial:<jobId>, file:<fwdata> or retire:<ids>; rows carry the state's own parse. Leave out for the latest Trial's evidence."), false),
                 ("vs", Schema.String("The state to compare with at (baseline, a Proposal id, trial:<jobId> or file:<fwdata>); a vs.<column> selector or sort reads this state."), false),
-                ("sort", Schema.String("Order of an at run's rows: [vs.]column[:desc], with column form, base, kind, entry, id, morph-type, variant-type, environments, category, tokens, parse.state, parse.tokens, readings or signature; vs. reads the vs state."), false)),
-            true, true, false, true,
+                ("sort", Schema.String("Order of an at run's rows: [vs.]column[:desc], with column form, base, kind, entry, id, morph-type, variant-type, environments, category, tokens, parse.state, parse.tokens, readings or signature; vs. reads the vs state."), false))
+            ), true, true, false, true,
             (c, a, ct) =>
             {
                 try
                 {
+                    if (SubjectQueryTool.Handles(a.Optional("from"))) return Task.FromResult(SubjectQueryTool.Run(c, a, ct));
                     var input = a.Copy();
                     input.Remove("project");
                     if (input["query"] is { } queryNode)
@@ -86,17 +85,7 @@ internal static class ParsimonyTools
                 {
                     throw new ToolArgumentException("tool.invalid-argument", error.Message);
                 }
-            }) { Requests = [typeof(FormsQueryRequest)], FieldNames = new Dictionary<string, string?> { ["Query"] = null } },
-        new("motif_query_schema",
-            "Returns the JSON Schema of a motif.query.v2 document: every op, source and column with its type, the phon and env pattern syntax, and the reserved kinds. " +
-            "The natural-class and feature names a phon or env pattern can use come from motif_grammar_read with kind natural_class or phonological_feature.",
-            AgentClass.Read,
-            Schema.Object(),
-            true,
-            true,
-            false,
-            false,
-            (c, a, ct) => Task.FromResult(ToolOutcome.Ok(JsonNode.Parse(QuerySchema.Generate())!))),
+            }) { Requests = [typeof(FormsQueryRequest), typeof(SubjectQueryRequest)], FieldNames = new Dictionary<string, string?> { ["Query"] = null, ["Subject"] = "from", ["At"] = "at", ["Where"] = "where", ["Select"] = "select", ["Group"] = "group", ["Having"] = "having", ["Examples"] = "examples", ["Sort"] = "sort", ["Limit"] = "limit", ["Cursor"] = "cursor", ["Out"] = "out", ["Format"] = "format", ["Force"] = "force", ["FoldCase"] = "fold_case" } },
         new("motif_parsimony_measures",
             string.Empty,
             AgentClass.Read,

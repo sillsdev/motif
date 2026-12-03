@@ -105,7 +105,7 @@ internal static class AgentTools
             true,
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(OverviewCommand.Overview(new OverviewRequest(c.ProjectPath)),
-                _ => "Read the grammar behind a failing word with motif_grammar_read, or look at one word with motif_word."))) { Requests = [typeof(OverviewRequest)] },
+                _ => "Read the grammar behind a failing word with motif_query objects, or look at one word with motif_word."))) { Requests = [typeof(OverviewRequest)] },
 
         new("motif_capture_baseline",
             string.Empty,
@@ -126,7 +126,7 @@ internal static class AgentTools
                     c.StartRunner();
                 }
                 return Task.FromResult(ToolOutcome.From(captured,
-                    _ => "Now read with motif_grammar_read, motif_lexicon_find or motif_overview."));
+                    _ => "Now read with motif_query or motif_overview."));
             }) { Requests = [typeof(BaselineCaptureRequest)],
                 FieldNames = new Dictionary<string, string?> { ["NoBackground"] = "no_background" } },
 
@@ -156,18 +156,6 @@ internal static class AgentTools
                 .Map(check => a.Page(check.Window))))) { Requests = [typeof(GrammarCheckRequest)] },
 
         // Read
-        new("motif_entry",
-            string.Empty,
-            AgentClass.Read,
-            Schema.Object([("ids", Schema.StringArray("Ids of lexical entries or senses, such as a change's target. A sense id reads its entry."), true),
-                ..Schema.Verbosity()]),
-            true,
-            true,
-            true,
-            true,
-            (c, a, ct) => Task.FromResult(ToolOutcome.From(LexicalEntryQuery.Query(
-                new LexicalEntryRequest(c.ProjectPath, a.RequiredList("ids")))))) { Requests = [typeof(LexicalEntryRequest)] },
-
         new("motif_word",
             string.Empty,
             AgentClass.Read,
@@ -366,7 +354,7 @@ internal static class AgentTools
                 ("draft", Schema.String("Draft name from motif_start_proposal."), true),
                 ("target", Schema.String("Canonical id, exact natural class name or abbreviation; names use NFD and ordinal case-insensitive equality, without trimming."), true),
                 ("expected_members", Schema.StringArray("Exact current phoneme ids in the class; copy all members[].id " +
-                    "from a detailed motif_grammar_read natural_classes listing."), true),
+                    "from motif_query with from objects."), true),
                 ("members", Schema.StringArray("Requested distinct phoneme ids; the class must remain nonempty."), true)),
             false,
             false,

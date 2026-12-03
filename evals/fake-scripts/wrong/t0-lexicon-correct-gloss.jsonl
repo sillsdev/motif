@@ -1,4 +1,4 @@
-{"tool": "motif_lexicon_find", "arguments": {"query": "qaje"}, "capture": {"sense": "entries[0].senses[0].id", "glossWs": "entries[0].senses[0].glossWs"}}
+{"tool": "motif_query", "arguments": {"from": "entries", "limit": 200, "where": "form ~ 'qaje' or glosses ~ 'qaje'", "select": "+senses"}, "capture": {"sense": "rows[0].senses[0].id", "glossWs": "glossWs"}}
 {"tool": "motif_start_proposal", "arguments": {"draft": "correct-basket-gloss", "label": "Correct the basket gloss", "comment": "The entry is glossed pebble, but the task evidence identifies it as basket."}, "capture": {"proposal": "proposalId"}}
 {"tool": "motif_set_gloss", "arguments": {"draft": "correct-basket-gloss", "sense": "${sense}", "ws": "${glossWs}", "text": "baskets"}}
 {"tool": "motif_finalize_proposal", "arguments": {"draft": "correct-basket-gloss"}}

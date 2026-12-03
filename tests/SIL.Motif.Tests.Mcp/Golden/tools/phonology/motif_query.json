@@ -1,0 +1,185 @@
+{
+  "name": "motif_query",
+  "description": "Query forms. Filters and groups forms, stems, uses or objects from available Trial evidence with and, or, not and typed field predicates, reads forms at the Baseline or a Proposal with parse state and analyses (--at, --vs baseline), or runs a motif.query.v2 JSON document (--query-json) or prints its schema (--schema).\nCommand: query forms. Agent class: Read.\n\nRead the grammar by subject. Reads one subject of the project\u0027s grammar state, one row per LibLCM object: entries, msas, senses, objects or uses. Filter with --where, count with --group and --having, choose columns with --select and presets, page with --cursor, write every row with --out, or answer many questions from one open with --batch.\nCommand: query subject. Agent class: Read.\nfrom: entries, msas, senses, objects or uses.\nat: The grammar state: baseline, a Proposal id or file:\u003Cfwdata\u003E.\nwhere: A where expression over the subject\u0027s columns.\nselect: Columns and presets: a,b replaces the default, \u002Bname adds one.\ngroup: Comma-separated scalar or multi-valued columns to count rows by.\nhaving: An expression over count and the group columns.\nexamples: How many rows each group lists.\nsort: A column, with :desc for descending.\nlimit: The most rows or groups one page holds, 1 to 200.\ncursor: The nextCursor of the page before.\nout: A file to write every matched row to instead of returning them.\nformat: The format of : tsv or jsonl.\nforce: Whether may replace an existing file.\nfold_case: Whether is, not, in and has ignore case.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "query": {
+        "type": "object",
+        "description": "A motif.query.v2 document: version \u0022motif.query.v2\u0022, from, where (and/or/not over {field, op, value} predicates; ops eq ne in nin lt gt has regex contains exists; regex is anchored, contains is not), at, vs, sort, limit, group and the options below. Replaces every other query argument. The full JSON Schema is returned by motif_query with schema true and printed by motif query --schema. phon {\u0022phon\u0022:\u0022Stop V Stop V\u0022} and env {\u0022env\u0022:\u0022[Stop] / # _ V\u0022} match phonological patterns through PanGloss (syntax in the schema; class names from motif_query with from objects); morph, seq and realizes are reserved and refused as not yet available. Examples, one per source (all with \u0022version\u0022:\u0022motif.query.v2\u0022): forms {\u0022from\u0022:\u0022forms\u0022,\u0022where\u0022:{\u0022field\u0022:\u0022kind\u0022,\u0022op\u0022:\u0022eq\u0022,\u0022value\u0022:\u0022suffix\u0022},\u0022group\u0022:[\u0022morph-type\u0022]}; The grammar state goes in at (baseline, a Proposal id or trial:\u003CjobId\u003E) and vs is baseline only with a Proposal at and no group; group takes the columns of the from source."
+      },
+      "from": {
+        "type": "string",
+        "description": "Query source or subject (entries, msas, senses, objects, uses); required unless query is given.",
+        "enum": [
+          "forms",
+          "wordforms",
+          "entries",
+          "msas",
+          "senses",
+          "objects",
+          "uses"
+        ]
+      },
+      "where": {
+        "description": "A where expression over the subject\u0027s columns (entries, msas, senses, objects, uses), such as \u0022morph-type is suffix and class has Class1\u0022; for forms, wordforms, a list of ANDed selectors.",
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "col": {
+                  "type": "string",
+                  "description": "Column name."
+                },
+                "op": {
+                  "type": "string",
+                  "description": "Selector operator.",
+                  "enum": [
+                    "is",
+                    "in",
+                    "not",
+                    "~",
+                    "has",
+                    "\u003C",
+                    "\u003E"
+                  ]
+                },
+                "value": {
+                  "type": "string",
+                  "description": "Selector value."
+                }
+              },
+              "required": [
+                "col",
+                "op",
+                "value"
+              ],
+              "additionalProperties": false
+            },
+            "description": "ANDed selectors."
+          }
+        ]
+      },
+      "group": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Columns to group by; required unless query is given."
+      },
+      "distinct": {
+        "type": "string",
+        "description": "A column of which a group needs two different values."
+      },
+      "fold": {
+        "type": "string",
+        "description": "Fold set of the fold column: comma-separated nfc, case, iy~y, o~u, e~i, c~k, from\u003Eto or project; default nfc,case."
+      },
+      "min_count": {
+        "type": "integer",
+        "description": "Minimum group count.",
+        "minimum": 1,
+        "maximum": 2147483647
+      },
+      "examples": {
+        "type": "integer",
+        "description": "Maximum examples per group.",
+        "minimum": 0,
+        "maximum": 1000
+      },
+      "ids": {
+        "type": "boolean",
+        "description": "Include canonical ids."
+      },
+      "raw_letters": {
+        "type": "boolean",
+        "description": "Use characters instead of graphemes."
+      },
+      "segment_test": {
+        "type": "string",
+        "description": "How phon and env test a segment: engine (the default) is rule application\u0027s test, a literal matches every segment with its feature bundle and a [class] the union of its members\u0027 features, and the spans are a superset of what a rule rewrites; identity is exact members only. Every phon and env result reports the mode it used.",
+        "enum": [
+          "engine",
+          "identity"
+        ]
+      },
+      "at": {
+        "type": "string",
+        "description": "The grammar state to read: baseline, a Proposal id (its Trial copy when current, else a scratch build, labelled in the answer), trial:\u003CjobId\u003E, file:\u003Cfwdata\u003E or retire:\u003Cids\u003E; rows carry the state\u0027s own parse. Leave out for the latest Trial\u0027s evidence."
+      },
+      "vs": {
+        "type": "string",
+        "description": "The state to compare with at (baseline, a Proposal id, trial:\u003CjobId\u003E or file:\u003Cfwdata\u003E); a vs.\u003Ccolumn\u003E selector or sort reads this state."
+      },
+      "sort": {
+        "type": "string",
+        "description": "Order of an at run\u0027s rows: [vs.]column[:desc], with column form, base, kind, entry, id, morph-type, variant-type, environments, category, tokens, parse.state, parse.tokens, readings or signature; vs. reads the vs state."
+      },
+      "select": {
+        "type": "string",
+        "description": "Subjects: columns and presets; \u0022a,b\u0022 replaces the default columns and \u0022\u002Bsenses\u0022 adds a preset."
+      },
+      "having": {
+        "type": "string",
+        "description": "Subjects: an expression over count and the group columns that keeps groups."
+      },
+      "limit": {
+        "type": "integer",
+        "description": "Subjects: the most rows or groups one page holds. Default 25.",
+        "minimum": 1,
+        "maximum": 200
+      },
+      "cursor": {
+        "type": "string",
+        "description": "Subjects: the next_cursor a previous page returned."
+      },
+      "out": {
+        "type": "string",
+        "description": "Subjects: a file to write every matched row to instead of returning them."
+      },
+      "format": {
+        "type": "string",
+        "description": "Subjects: the format of out.",
+        "enum": [
+          "tsv",
+          "jsonl"
+        ]
+      },
+      "force": {
+        "type": "boolean",
+        "description": "Subjects: let out replace an existing file."
+      },
+      "fold_case": {
+        "type": "boolean",
+        "description": "Subjects: is, not, in and has ignore case."
+      },
+      "batch": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        },
+        "description": "Subjects: many questions answered from one open of the state; give it with from and at only. Each item is an object keyed by subject, where, select, group, having, examples, sort, limit and cursor."
+      },
+      "schema": {
+        "type": "boolean",
+        "description": "Return the columns, presets and default select of the subject named by from, or the query document schema when from is absent."
+      },
+      "project": {
+        "type": "string",
+        "description": "Known project name or recorded .fwdata path."
+      }
+    },
+    "additionalProperties": false,
+    "required": [
+      "project"
+    ]
+  },
+  "readOnlyHint": true,
+  "destructiveHint": false,
+  "idempotentHint": true
+}

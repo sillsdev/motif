@@ -1,0 +1,80 @@
+using System.Text.Json.Nodes;
+using SIL.Motif.Commands.Queries.Subjects;
+using SIL.Motif.Contract.Query;
+using SIL.Motif.Contract.Query.Subjects;
+using SIL.Motif.Contract.Requests;
+
+namespace SIL.Motif.Mcp;
+
+/// <summary>The subjects of <c>motif_query</c>: entries, msas, senses, objects and uses, read by the one runner the CLI uses.</summary>
+internal static class SubjectQueryTool
+{
+    /// <summary>Whether <paramref name="from"/> names a subject of this reader.</summary>
+    internal static bool Handles(string? from) => from is not null && ReadSubjects.Find(from) is not null;
+
+    /// <summary>The names of every subject, for the <c>from</c> enum.</summary>
+    internal static string[] Names => [.. ReadSubjects.All.Select(subject => subject.Name)];
+
+    /// <summary>The <c>where</c> argument: an expression for a subject, or the selector list of the older sources.</summary>
+    internal static JsonObject WhereSchema(JsonObject selectors) => new()
+    {
+        ["description"] = "A where expression over the subject's columns (entries, msas, senses, objects, uses), such as \"morph-type is suffix and class has Class1\"; for forms, wordforms, a list of ANDed selectors.",
+        ["oneOf"] = new JsonArray(new JsonObject { ["type"] = "string" }, selectors),
+    };
+
+    /// <summary>The arguments only subjects read, appended to the schema of <c>motif_query</c>.</summary>
+    internal static (string, JsonObject, bool)[] Arguments() =>
+    [
+        ("select", Schema.String("Subjects: columns and presets; \"a,b\" replaces the default columns and \"+senses\" adds a preset."), false),
+        ("having", Schema.String("Subjects: an expression over count and the group columns that keeps groups."), false),
+        ("limit", Schema.Integer("Subjects: the most rows or groups one page holds. Default 25.", 1, 200), false),
+        ("cursor", Schema.String("Subjects: the next_cursor a previous page returned."), false),
+        ("out", Schema.String("Subjects: a file to write every matched row to instead of returning them."), false),
+        ("format", Schema.String("Subjects: the format of out.", "tsv", "jsonl"), false),
+        ("force", Schema.Boolean("Subjects: let out replace an existing file."), false),
+        ("fold_case", Schema.Boolean("Subjects: is, not, in and has ignore case."), false),
+        ("batch", Schema.Array("Subjects: many questions answered from one open of the state; give it with from and at only. Each item is an object keyed by subject, where, select, group, having, examples, sort, limit and cursor.", new JsonObject { ["type"] = "object" }), false),
+        ("schema", Schema.Boolean("Return the columns, presets and default select of the subject named by from, or the query document schema when from is absent."), false),
+    ];
+
+    /// <summary>The schema of <c>motif_query</c> with the subject-only arguments added.</summary>
+    internal static JsonObject Extend(JsonObject schema)
+    {
+        var properties = schema["properties"]!.AsObject();
+        foreach (var (name, argument, _) in Arguments()) properties[name] = argument;
+        return schema;
+    }
+
+    internal static ToolOutcome Run(ServerContext context, ToolArgs args, CancellationToken cancellation)
+    {
+        var subject = args.Required("from");
+        if (args.Flag("schema")) return ToolOutcome.Ok(SubjectSchema.Describe(ReadSubjects.Find(subject)!));
+        if (args.Has("batch"))
+        {
+            var input = args.Copy();
+            if (input.Select(pair => pair.Key).Except(["from", "at", "batch"]).FirstOrDefault() is { } other)
+                throw new ToolArgumentException("tool.invalid-argument", $"batch goes with from and at only; '{Schema.Snake(other)}' belongs inside each item.");
+            if (input["batch"] is not JsonArray items)
+                throw new ToolArgumentException("tool.invalid-argument", "Argument 'batch' must be an array of objects.");
+            var slots = items.Select((item, index) => item is JsonObject line
+                ? SubjectQueryCommand.ParseBatchLine(index + 1, line.ToJsonString(), subject)
+                : SubjectQueryCommand.ParseBatchLine(index + 1, "[]", subject)).ToList();
+            var batch = SubjectQueryCommand.RunBatch(context.ProjectPath, args.Optional("at"), slots, cancellation);
+            return batch.Succeeded
+                ? ToolOutcome.Ok(new JsonArray([.. batch.Value!.Select(line => (JsonNode)line)]))
+                : ToolOutcome.Refused(batch.Refusal!);
+        }
+        var group = args.Copy()["group"] switch
+        {
+            JsonArray array => string.Join(',', array.Select(item => item!.GetValue<string>())),
+            JsonValue value when value.TryGetValue<string>(out var text) => text,
+            _ => null,
+        };
+        var limit = args.Copy()["limit"] is { } limitNode ? limitNode.GetValue<int>() : SIL.Motif.Contract.Responses.ResultPaging.DefaultLimit;
+        var examples = args.Copy()["examples"] is { } examplesNode ? examplesNode.GetValue<int>() : 0;
+        var request = new SubjectQueryRequest(context.ProjectPath, subject, args.Optional("at"), args.Optional("where"), args.Optional("select"),
+            group, args.Optional("having"), examples, args.Optional("sort"), limit, args.Optional("cursor"), args.Optional("out"),
+            args.Optional("format"), args.Flag("force"), args.Flag("fold_case"));
+        return ToolOutcome.From(SubjectQueryCommand.Run(request, cancellation));
+    }
+}

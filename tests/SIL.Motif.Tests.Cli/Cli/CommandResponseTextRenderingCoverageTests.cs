@@ -31,7 +31,8 @@ public sealed class CommandResponseTextRenderingCoverageTests
         Assert.NotEmpty(verbs);
         Assert.NotEmpty(commands);
 
-        var responseTypes = verbs
+        // A subject read and an explain print their own text, so their JSON object answer has no registered renderer.
+        var responseTypes = verbs.Where(verb => verb.CommandName is not ("query subject" or "explain"))
             .Select(verb => commands.Single(command => command.Name == verb.CommandName).ResponseType)
             .SelectMany(ConcreteResponseTypes)
             .Distinct()

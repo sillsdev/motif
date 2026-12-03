@@ -1,0 +1,111 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json.Nodes;
+using SIL.Motif.Cli.Rendering;
+using SIL.Motif.Commands.Queries.Subjects;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Query.Subjects;
+using SIL.Motif.Contract.Requests;
+
+namespace SIL.Motif.Cli;
+
+/// <summary>The CLI side of <c>motif query &lt;subject&gt;</c>: reads the flags, runs the shared read and renders it.</summary>
+internal static class SubjectQueryCli
+{
+    private static readonly string[] Names =
+    [
+        "project", "at", "where", "select", "group", "having", "examples", "sort", "limit", "cursor", "out", "format", "force", "fold-case", "batch", "schema", "json",
+    ];
+
+    /// <summary>Whether <paramref name="positionals"/> name a subject this reader serves.</summary>
+    internal static bool Handles(IReadOnlyList<string> positionals) =>
+        positionals.Count > 0 && ReadSubjects.Find(positionals[0]) is not null;
+
+    /// <summary>The result of the invocation, or null when its words and flags are not a well-formed subject read.</summary>
+    internal static CommandResult? Run(IReadOnlyList<string> positionals, IReadOnlyDictionary<string, string> flags, bool asJson)
+    {
+        if (positionals.Count != 1 || flags.Keys.Any(name => !Names.Contains(name)) ||
+            flags.Any(pair => pair.Value == "true" && pair.Key is not ("force" or "fold-case" or "json" or "schema"))) return null;
+        var subject = positionals[0];
+        if (flags.ContainsKey("schema"))
+            return flags.Keys.All(name => name is "schema" or "json") ? new CommandResult(0, SubjectSchema.Describe(ReadSubjects.Find(subject)!).ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }) + "\n") : null;
+        var at = flags.GetValueOrDefault("at");
+        var project = flags.GetValueOrDefault("project");
+        if (project is null && !(at?.StartsWith("file:", StringComparison.Ordinal) ?? false)) return null;
+        if (flags.TryGetValue("batch", out var batch))
+            return flags.Keys.All(name => name is "project" or "batch" or "at" or "json") ? RunBatch(project, subject, batch, at, asJson) : null;
+        var (window, refusal) = PagingFlags.Read(flags, SIL.Motif.Contract.Responses.ResultPaging.DefaultLimit);
+        if (refusal is not null) return CommandTextRenderer.Render(CommandOutcome<JsonObject>.Refused(refusal), asJson);
+        if (!int.TryParse(flags.GetValueOrDefault("examples", "0"), NumberStyles.None, CultureInfo.InvariantCulture, out var examples)) return null;
+        var request = new SubjectQueryRequest(project, subject, at, flags.GetValueOrDefault("where"), flags.GetValueOrDefault("select"),
+            flags.GetValueOrDefault("group"), flags.GetValueOrDefault("having"), examples, flags.GetValueOrDefault("sort"), window.Limit,
+            flags.GetValueOrDefault("cursor"), flags.GetValueOrDefault("out"), flags.GetValueOrDefault("format"), flags.ContainsKey("force"), flags.ContainsKey("fold-case"));
+        var outcome = SubjectQueryCommand.Run(request);
+        if (asJson || !outcome.Succeeded) return CommandTextRenderer.Render(outcome, asJson);
+        return new CommandResult(0, RenderText(outcome.Value!, flags, positionals));
+    }
+
+    // One JSON object per input line, one JSON line out, all answered from a single open of the state.
+    private static CommandResult RunBatch(string? project, string subject, string source, string? at, bool asJson)
+    {
+        string text;
+        try { text = source == "-" ? new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false)).ReadToEnd() : File.ReadAllText(source); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return CommandTextRenderer.Render(SubjectEngine.Refuse<JsonObject>(ReadSubjects.Find(subject)!, $"--batch could not read '{source}': {exception.Message}", "batch", [], "motif query entries --batch queries.jsonl"), asJson);
+        }
+        var slots = text.Split('\n').Select(line => line.Trim()).Where(line => line.Length > 0)
+            .Select((line, index) => SubjectQueryCommand.ParseBatchLine(index + 1, line, subject)).ToList();
+        var outcome = SubjectQueryCommand.RunBatch(project, at, slots);
+        if (!outcome.Succeeded) return CommandTextRenderer.Render(outcome, asJson);
+        return new CommandResult(0, string.Concat(outcome.Value!.Select(line => line.ToJsonString() + "\n")));
+    }
+
+    // A header comment, then one tab-separated line per row or group; an out receipt replaces the rows.
+    internal static string RenderText(JsonObject answer, IReadOnlyDictionary<string, string> flags, IReadOnlyList<string> positionals)
+    {
+        var text = new StringBuilder();
+        text.Append(CultureInfo.InvariantCulture, $"# {answer["subject"]} at {answer["at"]}: {answer["total"]} matched\n");
+        if (answer["out"] is JsonObject receipt)
+            text.Append(CultureInfo.InvariantCulture, $"# wrote {receipt["rows"]} rows to {receipt["path"]} ({receipt["format"]}) {receipt["sha256"]}\n");
+        var items = (answer["rows"] ?? answer["groups"]) as JsonArray;
+        if (items is { Count: > 0 })
+        {
+            text.Append("# ").Append(string.Join('\t', items[0]!.AsObject().Select(pair => pair.Key))).Append('\n');
+            foreach (var item in items) foreach (var line in RowLines(item!.AsObject())) text.Append(line).Append('\n');
+        }
+        if (answer["truncated"] is JsonObject truncated)
+            text.Append(CultureInfo.InvariantCulture, $"# {truncated["rows"]} more rows did not fit in the size budget\n");
+        if (answer["nextCursor"] is { } cursor)
+            text.Append("# Next: ").Append(PagingFlags.NextCommand("query", positionals, flags, cursor.GetValue<string>(),
+                int.TryParse(flags.GetValueOrDefault("limit"), out var limit) ? limit : SIL.Motif.Contract.Responses.ResultPaging.DefaultLimit)).Append('\n');
+        return text.ToString();
+    }
+
+    private static string Cell(JsonNode? node) => Clean(node switch
+    {
+        null => "",
+        JsonArray array => string.Join('|', array.Select(Cell)),
+        JsonObject obj => string.Join(';', obj.Select(pair => pair.Key + "=" + Cell(pair.Value))),
+        JsonValue value => value.TryGetValue<string>(out var s) ? s : value.ToJsonString(),
+        _ => node.ToJsonString(),
+    });
+
+    private static string Clean(string text) => text.Replace('\t', ' ').Replace('\n', ' ');
+
+    // A nested item or list of items prints its count in the row and one indented line per item with every column.
+    private static IEnumerable<string> RowLines(JsonObject item)
+    {
+        static IEnumerable<JsonObject> Items(JsonNode? node) => node switch
+        {
+            JsonObject obj => [obj],
+            JsonArray { Count: > 0 } list when list[0] is JsonObject => list.Select(child => child!.AsObject()),
+            _ => [],
+        };
+        var nested = item.Where(pair => Items(pair.Value).Any()).ToArray();
+        yield return string.Join('\t', item.Select(pair => nested.Contains(pair) ? Items(pair.Value).Count().ToString(CultureInfo.InvariantCulture) : Cell(pair.Value)));
+        foreach (var pair in nested)
+            foreach (var child in Items(pair.Value))
+                yield return "  " + pair.Key + "\t" + string.Join('\t', child.Select(c => c.Key + "=" + Cell(c.Value)));
+    }
+}
