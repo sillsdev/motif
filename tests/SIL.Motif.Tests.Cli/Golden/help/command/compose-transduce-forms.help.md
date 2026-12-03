@@ -23,7 +23,7 @@ This takes two Drafts, because `forms transduce` plans against the project as it
    motif proposal rationale <proposalId> --project language.fwdata --text "Adds ta-Latn so the grammar can be written in a phonemic script"
    motif finalize --project language.fwdata --draft add-latin
    motif dry-run --project language.fwdata <proposalId> --wait
-   # a person runs: motif apply <proposalId> --project language.fwdata
+   # a person runs: motif apply --proposal <proposalId> --project language.fwdata
    ```
 2. Draft 2 fills and switches, and a person applies it after the Trial.
    ```sh

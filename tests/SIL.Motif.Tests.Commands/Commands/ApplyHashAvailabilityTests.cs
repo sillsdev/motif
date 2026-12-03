@@ -7,7 +7,6 @@ namespace SIL.Motif.Tests.Commands;
 public sealed class ApplyHashAvailabilityTests
 {
     [Theory]
-    [InlineData("apply")]
     [InlineData("apply --proposal")]
     [InlineData("apply --all-pending")]
     public void ApplyHelpExplainsThatSaveVerificationDoesNotSupplyProjectHashes(string command)

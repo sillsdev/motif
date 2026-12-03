@@ -579,7 +579,6 @@ public sealed class HelpCommandTests
     }
 
     [Theory]
-    [InlineData("apply")]
     [InlineData("assess")]
     [InlineData("dry-run")]
     [InlineData("trial")]

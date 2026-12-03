@@ -79,7 +79,7 @@ public sealed class PostApplyBaselineRefreshTests(PristineProjectFixture pristin
         Assert.True(measured.ExitCode == 0, measured.Error);
         await AssertWarningsNotRun();
         var before = SHA256.HashData(File.ReadAllBytes(path));
-        var applied = await Run("apply", first, "--project", path, "--force", "--json");
+        var applied = await Run("apply", "--proposal", first, "--project", path, "--force", "--json");
         Assert.True(applied.ExitCode == 0, applied.Error);
         using (var response = JsonDocument.Parse(applied.Output))
             Assert.True(response.RootElement.GetProperty("applied").GetBoolean());

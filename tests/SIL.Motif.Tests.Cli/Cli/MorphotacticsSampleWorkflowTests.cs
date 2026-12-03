@@ -133,7 +133,7 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
                     output.WriteLine($"{change.Word}: -[{string.Join("; ", change.Before)}] +[{string.Join("; ", change.After)}]");
             }
 
-            var applied = await RunAsync(runner, "apply", proposalId, "--project", projectPath,
+            var applied = await RunAsync(runner, "apply", "--proposal", proposalId, "--project", projectPath,
                 "--force", "--json");
             Assert.True(applied.ExitCode == 0, applied.Error + Environment.NewLine + applied.Output);
             using var reopened = new FwDataProjectLoader().LoadCache(projectPath);
@@ -269,7 +269,7 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
                     output.WriteLine($"{change.Word}: -[{string.Join("; ", change.Before)}] +[{string.Join("; ", change.After)}]");
             }
 
-            var applied = await RunAsync(runner, "apply", proposalId,
+            var applied = await RunAsync(runner, "apply", "--proposal", proposalId,
                 "--project", projectPath, "--force", "--json");
             Assert.True(applied.ExitCode == 0, applied.Error + Environment.NewLine + applied.Output);
             using var reopened = new FwDataProjectLoader().LoadCache(projectPath);
@@ -419,7 +419,7 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
                     output.WriteLine($"{change.Word}: -[{string.Join("; ", change.Before)}] +[{string.Join("; ", change.After)}]");
             }
 
-            var applied = await RunAsync(runner, "apply", proposalId,
+            var applied = await RunAsync(runner, "apply", "--proposal", proposalId,
                 "--project", projectPath, "--force", "--json");
             Assert.True(applied.ExitCode == 0, applied.Error + Environment.NewLine + applied.Output);
             using var reopened = new FwDataProjectLoader().LoadCache(projectPath);

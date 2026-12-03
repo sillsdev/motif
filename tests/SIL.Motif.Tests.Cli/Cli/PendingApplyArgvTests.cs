@@ -32,8 +32,6 @@ namespace SIL.Motif.Tests.Cli;
 public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
 {
     [Theory]
-    [InlineData("apply", true)]
-    [InlineData("apply", false)]
     [InlineData("dry-run", true)]
     [InlineData("dry-run", false)]
     public async Task EffectsSwitchKeepsTheProposalPositionalBeforeOrAfterIt(string verb, bool before)
@@ -115,7 +113,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         Assert.True(DryRunJobRunner.Run(path, "1.0", finalized.Value!.ProposalId).Succeeded);
         Assert.True(ProposalCommands.New(new NewDraftRequest(path, "1.0", PendingChanges.DraftName, "Pending")).Succeeded);
-        var start = CliProcess.Start(IsolatedRunner.Options(root), "apply", finalized.Value.ProposalId,
+        var start = CliProcess.Start(IsolatedRunner.Options(root), "apply", "--proposal", finalized.Value.ProposalId,
             "--project", path, "--force", "--json");
         var outcome = await CliProcess.RunAsync(start);
         Assert.True(outcome.ExitCode == 0, outcome.Error);
@@ -142,7 +140,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
 
         var marker = Path.Combine(root, "source-index-reading");
         var timeout = TimeSpan.FromMinutes(2);
-        var apply = CliProcess.Start(IsolatedRunner.Options(root), "apply", finalized.Value.ProposalId,
+        var apply = CliProcess.Start(IsolatedRunner.Options(root), "apply", "--proposal", finalized.Value.ProposalId,
             "--project", path, "--force", "--json");
         apply.Environment.Remove(ProcessRunnerLauncher.SuppressVariable);
         apply.Environment["MOTIF_TEST_SOURCE_INDEX_READ_MARKER"] = marker;

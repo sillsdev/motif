@@ -52,7 +52,7 @@ public sealed class ApplyMessageValidationTests(PristineProjectFixture pristine)
         var projectDirectory = Path.GetDirectoryName(projectPath)!;
         var filesBefore = Directory.GetFiles(projectDirectory).Order(StringComparer.Ordinal).ToArray();
         var projectHashBefore = SHA256.HashData(File.ReadAllBytes(projectPath));
-        var result = await CliProcess.RunAsync(_root, null, true, "apply", "proposal/not-read",
+        var result = await CliProcess.RunAsync(_root, null, true, "apply", "--proposal", "proposal/not-read",
             "--project", projectPath, "--message", new string('x', 129), "--json");
 
         Assert.NotEqual(0, result.ExitCode);

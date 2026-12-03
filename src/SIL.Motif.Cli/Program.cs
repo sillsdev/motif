@@ -1370,7 +1370,7 @@ try
             if (flags.TryGetValue("raise-limit", out var applyRaiseText))
             {
                 if (!int.TryParse(applyRaiseText, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var parsedApplyRaise))
-                    return Usage("--raise-limit takes a whole number above the current word limit. " + UsageLineFor("apply"), asJson);
+                    return Usage("--raise-limit takes a whole number above the current word limit. " + UsageLineFor("apply --proposal"), asJson);
                 applyRaise = parsedApplyRaise;
             }
             var applySetAside = flags.GetValueOrDefault("set-aside")?.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
@@ -1380,7 +1380,7 @@ try
                 break;
             }
             if (flags.ContainsKey("receipt") && (flags["receipt"] is "true" or "" || flags.ContainsKey("all-pending")))
-                return Usage("--receipt <file> names a Trial receipt and applies to 'apply <proposalId>' and 'apply --proposal' only.", asJson);
+                return Usage("--receipt <file> names a Trial receipt and applies to 'apply --proposal' only.", asJson);
             if (flags.TryGetValue("receipt", out var receiptFlag)) applyAttribution = applyAttribution with { ReceiptPath = receiptFlag };
             if (flags.ContainsKey("all-pending"))
             {
@@ -1403,34 +1403,23 @@ try
             }
             if (flags.ContainsKey("proposal"))
             {
+                if (flags.ContainsKey("no-trial") && flags.ContainsKey("force"))
+                    return Usage("--no-trial applies the bound Dry Run with Readiness checked, and --force skips Readiness as well, so give one. " +
+                        UsageLineFor("apply --proposal"), asJson);
                 if (positionals.Count != 0 || flags.ContainsKey("user") ||
                     !flags.TryGetValue("project", out var proposalApplyProject) ||
                     string.IsNullOrWhiteSpace(flags["proposal"]))
                     return Usage(UsageLineFor("apply --proposal"), asJson);
                 var proposalRequest = new ApplyProposalRequest(proposalApplyProject, flags["proposal"],
-                    flags.GetValueOrDefault("revision"), applyAttribution, applyNoBackground, applyRaise, applySetAside);
+                    flags.GetValueOrDefault("revision"), applyAttribution, applyNoBackground, applyRaise, applySetAside,
+                    Force: flags.ContainsKey("force"), NoTrial: flags.ContainsKey("no-trial"));
                 result = RunWithConsoleCancellation(cancellationToken => RenderProposal(
                     WriteApplyEffectsArtifact(PendingChangesWorkflow.Apply(proposalRequest, cancellationToken),
                         proposalApplyProject), includeEffects: flags.ContainsKey("effects")));
                 if (result.ExitCode == 0 && !applyNoBackground) startRunner(proposalApplyProject, error.WriteLine);
                 break;
             }
-            if (positionals.Count != 1 ||
-                flags.ContainsKey("user") ||
-                !flags.TryGetValue("project", out var applyProject))
-            {
-                return Usage(
-                    "Usage: motif apply <proposalId> --project <fwdata> " +
-                    "[--force] [--autonomous] [--message <text>] [--note] [--no-background] [--effects] [--json]", asJson);
-            }
-            var applyForce = flags.ContainsKey("force");
-            result = RenderProposal(WriteApplyEffectsArtifact(
-                    PendingChangesWorkflow.Apply(
-                        new ApplyRequest(applyProject, CliProductVersion(), positionals[0], applyForce,
-                            applyAttribution, applyNoBackground, applyRaise, applySetAside)), applyProject),
-                includeEffects: flags.ContainsKey("effects"));
-            if (result.ExitCode == 0 && !applyNoBackground) startRunner(applyProject, error.WriteLine);
-            break;
+            return Usage(UsageLineFor("apply --proposal"), asJson);
 
         case "log":
             if (!flags.TryGetValue("project", out var logProject))

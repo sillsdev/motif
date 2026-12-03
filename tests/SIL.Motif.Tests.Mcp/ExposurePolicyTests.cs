@@ -220,8 +220,8 @@ public sealed class ExposurePolicyTests
     {
         var policy = PolicyFor(ToolProfile.Load("full"));
 
-        Assert.False(policy.Exposes("apply"));
-        Assert.Equal(new CommandExposure.PersonStep("apply"), policy.Resolve("apply"));
+        Assert.False(policy.Exposes("apply --proposal"));
+        Assert.Equal(new CommandExposure.PersonStep("apply --proposal"), policy.Resolve("apply --proposal"));
     }
 
     [Fact]

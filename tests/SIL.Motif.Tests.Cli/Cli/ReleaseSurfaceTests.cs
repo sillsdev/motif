@@ -47,10 +47,7 @@ public sealed class ReleaseSurfaceTests : IDisposable
     [Fact]
     public void ApplyEntryPointsAreHumanOnlyAndOnlyReleasedRoutesArePublic()
     {
-        var apply = Assert.Single(CommandCatalog.All, command => command.Name == "apply");
-        Assert.Equal(CommandSurface.Released, apply.Surface);
-        Assert.Equal(AgentClass.HumanOnly, apply.Agent);
-        Assert.False(apply.IsAgentTool);
+        Assert.DoesNotContain(CommandCatalog.All, command => command.Name == "apply");
         foreach (var name in new[] { "apply --proposal", "apply --all-pending" })
         {
             var releasedApply = Assert.Single(CommandCatalog.All, command => command.Name == name);
@@ -66,17 +63,29 @@ public sealed class ReleaseSurfaceTests : IDisposable
         var result = Run("apply", developerCommands: false);
 
         Assert.Equal(FailureEnvelope.ExitCodeFor(FailureReason.InvalidArgument), result.ExitCode);
-        Assert.Contains("Usage: motif apply <proposalId>", result.Error, StringComparison.Ordinal);
+        Assert.Contains("apply --proposal <id> --project <fwdata>", result.Error, StringComparison.Ordinal);
         Assert.DoesNotContain("MOTIF_DEVELOPER_COMMANDS=1", result.Error, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void PlainApplyForceDispatchesWithoutDeveloperOptIn()
+    public void ApplyForceOnProposalDispatchesWithoutDeveloperOptIn()
     {
-        var result = Run("apply proposal --project p --force --json", developerCommands: false);
+        var result = Run("apply --proposal P --project p --force --json", developerCommands: false);
 
         Assert.DoesNotContain("command.developer-commands-required", result.Error, StringComparison.Ordinal);
         Assert.DoesNotContain("MOTIF_DEVELOPER_COMMANDS=1", result.Error, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("apply P --project p")]
+    [InlineData("apply P --project p --force")]
+    public void ABareApplyIdIsRefusedAndNamesTheProposalForm(string line)
+    {
+        var result = Run(line, developerCommands: false);
+
+        Assert.Equal(FailureEnvelope.ExitCodeFor(FailureReason.InvalidArgument), result.ExitCode);
+        Assert.Contains("takes no positional argument, but got 'P'", result.Error, StringComparison.Ordinal);
+        Assert.Contains("Did you mean apply --proposal P?", result.Error, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -159,7 +168,6 @@ public sealed class ReleaseSurfaceTests : IDisposable
             // `reject` also has a Released `--proposal` form, so its Developer line is matched whole.
             var usagePrefix = name switch
             {
-                "apply" => "  apply <proposalId> ",
                 "reject" => "  " + name + " --project ",
                 _ => "  " + name + " ",
             };

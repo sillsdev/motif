@@ -111,12 +111,12 @@ and explicit judgement attribution have their separate bounded purposes.
 
 ### D9. All front doors use one Apply orchestration
 
-`apply --proposal <id>`, `apply --all-pending` and Developer `apply <id>` read the Proposal, refuse cheaply
+`apply --proposal <id>` and `apply --all-pending` read the Proposal, refuse cheaply
 while FieldWorks holds the project, Finalize a Draft, check each change once, bind a Dry Run and Apply in
 one LibLCM unit of work. If anything refuses, a Draft Finalized by Apply reopens under the same id.
-The first route requires the Proposal's current Trial Dry Run. At FieldWorks' save boundary,
+The first route requires the Proposal's current Trial Dry Run; with `--force` it takes the Dry Run already bound by `dryrun` and skips Readiness. At FieldWorks' save boundary,
 `--all-pending` queues a fresh Dry Run and needs no prior Trial; its JSON, exit codes and reconciliation
-signal retain their shared contract. Developer `apply <id>` uses the already bound `dryrun`.
+signal retain their shared contract. 
 
 Pending changes are identified by a stored role, never their Draft name; `trial --pending` uses the same
 Trial as `trial <id>`. Every Draft edit, including composition, compares and swaps against the revision
@@ -181,7 +181,7 @@ supporting evidence silently current just because changed-object footprints did 
 
 Proposal listing, review, Apply, decline, reopen and delete have Released Help; state-changing human review
 commands are HumanOnly. Trial and Trial-with-wait remain assistant-eligible for an assistant's own work, as does
-withdrawal of its own Proposal. `proposal looked-at` and Developer `apply <id>` remain Developer. No MCP
+withdrawal of its own Proposal. `proposal looked-at` remains Developer. No MCP
 route Applies, discards or deletes a store. The seven-tool rendering follows ADR 0009.
 
 ## Consequences

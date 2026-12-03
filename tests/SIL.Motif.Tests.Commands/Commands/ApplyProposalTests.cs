@@ -269,8 +269,8 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine, Xunit.Ab
     }
 
     [Fact]
-    public void TheDeveloperApplyAndTheTwoReleasedOnesShareOneResponseShape() =>
-        Assert.All(new[] { "apply", "apply --proposal", "apply --all-pending" }, name =>
+    public void TheTwoReleasedApplyRoutesShareOneResponseShape() =>
+        Assert.All(new[] { "apply --proposal", "apply --all-pending" }, name =>
             Assert.Equal(typeof(ApplyPendingResult), SIL.Motif.Commands.Catalog.CommandCatalog.All
                 .Single(command => command.Name == name).ResponseType));
 

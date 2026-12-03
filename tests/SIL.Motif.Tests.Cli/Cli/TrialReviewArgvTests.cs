@@ -1811,7 +1811,7 @@ public sealed class TrialReviewArgvTests
         using var output = new StringWriter();
         using var error = new StringWriter();
         var exitCode = SIL.Motif.Cli.Program.Run(
-            ["apply", "proposal", "--project", "absent.fwdata", flag, "expected.txt", "--autonomous", "--message", "x"], output, error,
+            ["apply", "--proposal", "proposal", "--project", "absent.fwdata", flag, "expected.txt", "--autonomous", "--message", "x"], output, error,
             new Dictionary<string, string?>(StringComparer.Ordinal), static (_, _) => { });
 
         var text = error.ToString() + output.ToString();

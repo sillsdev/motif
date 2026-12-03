@@ -72,7 +72,8 @@ public static class PendingChangesWorkflow
     /// <param name="parserPath">The caller's parser, or null for the configured executable.</param>
     /// <remarks>
     /// The Proposal, the pending changes included, takes the Dry Run of its current Trial and is refused when it
-    /// has none; only <c>apply --all-pending</c>, at FieldWorks' save boundary, queues a fresh one.
+    /// has none; only <c>apply --all-pending</c>, at FieldWorks' save boundary, queues a fresh one. With
+    /// <see cref="ApplyProposalRequest.Force"/> it takes the Dry Run already bound by <c>dryrun</c> and overrides Readiness.
     /// </remarks>
     public static CommandOutcome<ApplyPendingResult> Apply(
         ApplyProposalRequest request, CancellationToken cancellationToken = default, string? parserPath = null)
@@ -83,12 +84,13 @@ public static class PendingChangesWorkflow
             [PanGlossExecutable.PathVariable] = parserPath,
         });
         return ApplyOne(new ApplyTarget(request.ProjectPath, request.ProposalId, request.ExpectedRevision,
-            Force: false, DryRunSource.Trial, request.Attribution, request.NoBackground, request.RaiseLimit, request.SetAside),
+            request.Force, request.Force || request.NoTrial ? DryRunSource.Bound : DryRunSource.Trial, request.Attribution, request.NoBackground,
+            request.RaiseLimit, request.SetAside),
             cancellationToken, null, null);
     }
 
     /// <summary>
-    /// The developer <c>apply &lt;id&gt;</c>: the same path, taking the Dry Run already bound by <c>dryrun</c>
+    /// The library form for callers that hold a bound Dry Run: the same path, taking the Dry Run already bound by <c>dryrun</c>
     /// and, with <see cref="ApplyRequest.Force"/>, overriding Readiness.
     /// </summary>
     /// <param name="request">The project, the Proposal, and whether Readiness is overridden.</param>
@@ -287,7 +289,9 @@ public static class PendingChangesWorkflow
         if (draft.Operations.Count == 0)
             return CommandOutcome<ApplyIdentity>.Success(new ApplyIdentity(id, record.DraftName, revision, null,
                 true, isPending, record.ProposalJson));
-        if (target.DryRun == DryRunSource.Trial && CheckTrial(database, project, record.ProposalId, parserPath) is { } refusal)
+        if (target.DryRun == DryRunSource.Trial && CheckTrial(database, project, record.ProposalId, parserPath) is { } refusal &&
+            !TrialExempt(() => AutonomousTrialGate.ExemptOperations(project,
+                ProposalJsonParser.Parse(ProposalCommands.BuildProposalJson(draft)).Operations)))
             return CommandOutcome<ApplyIdentity>.Refused(refusal);
         var changes = PendingChanges.ReadChanges(draft);
         var summary = changes.Length > 0 || isPending ? SummaryOf(changes)
@@ -316,6 +320,9 @@ public static class PendingChangesWorkflow
         {
             var canonical = CanonicalId.Parse(proposalId);
             var refusal = CheckTrial(database, project, canonical, parserPath);
+            // A Guide-only or Notes-only Proposal needs no Trial; it applies the Dry Run already bound by dryrun.
+            if (refusal is not null && TrialExempt(() => AutonomousTrialGate.ExemptProposal(project, new ProposalRepository(database).Get(canonical))))
+                return CommandOutcome<string>.Success("exempt");
             if (refusal is not null) return CommandOutcome<string>.Refused(refusal);
             var trial = Trials.GateTrialFor(database, project, proposalId, parserPath)!;
             var job = new JobRepository(database).Get(trial.JobId);
@@ -327,6 +334,13 @@ public static class PendingChangesWorkflow
             new ProposalRepository(database).SetAnchor(canonical, JsonSerializer.Serialize(dryRun.Anchor));
             return CommandOutcome<string>.Success("bound");
         }).Refusal;
+
+    // An exemption that cannot be read leaves the Trial's own refusal standing.
+    private static bool TrialExempt(Func<bool> exempt)
+    {
+        try { return exempt(); }
+        catch (Exception exception) when (exception is not OperationCanceledException) { return false; }
+    }
 
     internal static Refusal? CheckTrial(MotifDatabase database, ProjectLocator project, CanonicalId canonical, string? parserPath)
     {

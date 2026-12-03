@@ -10,7 +10,6 @@ public sealed class HumanOnlyListTests
     private static readonly string[] OwnersList =
     [
         "accept-new-set",
-        "apply",
         "apply --all-pending",
         "apply --proposal",
         "delete --proposal",
