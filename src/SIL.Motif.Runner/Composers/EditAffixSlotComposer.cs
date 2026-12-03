@@ -47,7 +47,7 @@ public static class EditAffixSlotComposer
                 $"'{ConstructName}': writing system tag '{rename.WritingSystem}' is not known to this project.");
         SoundSystemAuthoring.RequireName(rename.Name);
         var current = slot.Name.get_String(ws)?.Text ?? string.Empty;
-        if (!string.Equals(current, rename.ExpectedName, StringComparison.Ordinal))
+        if (!string.Equals(current.Normalize(NormalizationForm.FormC), rename.ExpectedName.Normalize(NormalizationForm.FormC), StringComparison.Ordinal))
             throw new InvalidOperationException(
                 $"'{ConstructName}': target '{target.Value}' is named '{current}' in '{rename.WritingSystem}'; " +
                 $"the intent expected '{rename.ExpectedName}'.");

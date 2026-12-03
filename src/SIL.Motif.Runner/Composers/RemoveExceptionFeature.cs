@@ -80,7 +80,8 @@ public static class RemoveExceptionFeatureComposer
         var feature = ReferenceFieldLowering.Resolve<ICmPossibility>(cache, id, Construct);
         var names = feature.Name.AvailableWritingSystemIds.Select(ws => feature.Name.get_String(ws).Text)
             .Where(text => !string.IsNullOrEmpty(text)).ToArray();
-        if (!names.Contains(intent.ExpectedName, StringComparer.Ordinal))
+        var wanted = intent.ExpectedName.Normalize(System.Text.NormalizationForm.FormC);
+        if (!names.Any(n => string.Equals(n!.Normalize(System.Text.NormalizationForm.FormC), wanted, StringComparison.Ordinal)))
             throw new InvalidOperationException($"'{Construct}': '{id.Value}' has the name " +
                 $"{(names.Length == 0 ? "(empty)" : string.Join(" / ", names.Select(n => $"'{n}'")))}, not '{intent.ExpectedName}'.");
 

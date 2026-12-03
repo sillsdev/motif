@@ -90,6 +90,22 @@ public sealed class DeleteUnusedObjectsTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void AnEnvironmentNameIsMatchedInEitherNormalizationFormAndTheRefusalTextRoundTrips()
+    {
+        using var cache = pristine.NewScratch();
+        const string nfc = "SME-7 complete word before \u010D\u0161\u00E1";
+        var id = AddEnvironment(cache, nfc);
+
+        Assert.Single(DeleteUnusedObjectsComposer.BuildEnvironment(cache, new(id, nfc)));
+        Assert.Single(DeleteUnusedObjectsComposer.BuildEnvironment(cache, new(id, nfc.Normalize(System.Text.NormalizationForm.FormD))));
+
+        var message = Refusal(() => DeleteUnusedObjectsComposer.BuildEnvironment(cache, new(id, "SME-7 other")));
+        var printed = message.Split("the name or string ")[1].Split('\'')[1];
+        Assert.Equal(nfc, printed.Normalize(System.Text.NormalizationForm.FormC));
+        Assert.Single(DeleteUnusedObjectsComposer.BuildEnvironment(cache, new(id, printed)));
+    }
+
+    [Fact]
     public void ANaturalClassNamedInAnEnvironmentStringIsRefusedAndAFreeOneIsDeleted()
     {
         using var cache = pristine.NewScratch();

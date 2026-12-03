@@ -102,7 +102,8 @@ public static class DeleteUnusedObjectsComposer
     private static void RequireMatch(string construct, CanonicalId id, string expected, IEnumerable<string?> actual, string what)
     {
         var values = actual.Where(text => !string.IsNullOrEmpty(text)).Select(text => text!).ToArray();
-        if (values.Contains(expected, StringComparer.Ordinal)) return;
+        var wanted = expected.Normalize(System.Text.NormalizationForm.FormC);
+        if (values.Any(value => string.Equals(value.Normalize(System.Text.NormalizationForm.FormC), wanted, StringComparison.Ordinal))) return;
         throw new InvalidOperationException(
             $"'{construct}': '{id.Value}' has {what} {(values.Length == 0 ? "(empty)" : string.Join(" / ", values.Select(v => $"'{v}'")))}, not '{expected}'.");
     }
