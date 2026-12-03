@@ -95,6 +95,12 @@ public abstract record AssessmentScope
         public Parser.LowercasePass? Casing { get; init; }
 
         /// <summary>
+        /// The limits words the first pass left unfinished are measured again under, or null for no second pass. A
+        /// second pass replaces the time-limit retry, so a word stopped by either limit gets exactly one more try.
+        /// </summary>
+        public TrialLimits? SecondPass { get; init; }
+
+        /// <summary>
         /// <see cref="WordForms"/> plus the lowercase wordforms the second pass appends: every row the parser will
         /// answer, and so the count a progress total starts from.
         /// </summary>

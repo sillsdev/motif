@@ -316,12 +316,14 @@ internal static class Program
         string? analysesPath = null;
         string? statsManifestPath = null;
         var wordTimeoutMs = 0;
+        var workCap = "20000000";
         var workColumns = args.Contains("--work-columns");
         for (var i = 3; i < args.Length; i++)
         {
             if (args[i] == "--out" && i + 1 < args.Length) outPath = args[++i];
             else if (args[i] == "--word-timeout-ms" && i + 1 < args.Length)
                 int.TryParse(args[++i], NumberStyles.Integer, CultureInfo.InvariantCulture, out wordTimeoutMs);
+            else if (args[i] == "--work-cap" && i + 1 < args.Length) workCap = args[++i];
             else if (args[i] == "--cache" && i + 1 < args.Length) cachePath = args[++i];
             else if (args[i] == "--analyses" && i + 1 < args.Length) analysesPath = args[++i];
             else if (args[i] == "--stats-manifest" && i + 1 < args.Length) statsManifestPath = args[++i];
@@ -342,6 +344,13 @@ internal static class Program
                     Passes = word.RecoveredPasses ?? word.Passes,
                     ParserWork = word.RecoveredParserWork ?? word.ParserWork,
                 } : word).ToArray(),
+        };
+        // A capped word with recoversAtWorkCap completes once the work cap is that high, or removed.
+        behaviour = behaviour with
+        {
+            Words = behaviour.Words.Select(word => word.Outcome == "capped" && word.RecoversAtWorkCap is { } at &&
+                (workCap == "unbounded" || long.TryParse(workCap, NumberStyles.Integer, CultureInfo.InvariantCulture, out var cap) && cap >= at)
+                ? word with { Outcome = word.RecoveredOutcome ?? "complete" } : word).ToArray(),
         };
         var words = File.Exists(wordsPath) ? File.ReadAllLines(wordsPath) : Array.Empty<string>();
         if (behaviour.StartedPath is { } startedPath) File.WriteAllText(startedPath, string.Empty);
@@ -1118,7 +1127,7 @@ internal static class Program
         IReadOnlyList<JsonElement>? Analyses = null, int? Attempts = null, int? Passes = null, double ElapsedMs = 3,
         int? RecoversAtTimeoutMs = null, long? ParserWork = null,
         int? RecoveredAttempts = null, int? RecoveredPasses = null, long? RecoveredParserWork = null,
-        string? RecoveredOutcome = null);
+        string? RecoveredOutcome = null, long? RecoversAtWorkCap = null);
 
     private sealed record Behaviour
     {

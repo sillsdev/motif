@@ -414,7 +414,10 @@ public static class JobCommands
         var policy = ReadTrialLimitPolicy(database, project, scopeName);
         if (policy is null) return null;
         var baseline = new BaselineRepository(database).GetCurrentPublished(ProjectWorkspaceKey.Compute(project));
-        return ParseRunLimits.ForRun(database, baseline?.Token, policy, parserPath);
+        var adopted = ParseRunLimits.ForRun(database, baseline?.Token, policy, parserPath);
+        var secondPass = ParseRunLimits.SecondPass(database, new ProjectConfigurationReader().Read(project).SecondPassWorkLimit,
+            adopted.Limits.PerWordParserWorkLimit, adopted.Limits.PerWordLimit);
+        return adopted with { Limits = adopted.Limits with { SecondPass = secondPass } };
     }
 
     /// <summary>

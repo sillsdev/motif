@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Canonicalization;
 using SIL.Motif.Contract.Jobs;
@@ -181,6 +182,34 @@ public sealed class TrialExportCapture
                 if (Complete(_after.Read(item.WritingSystemId, form))) afterFinished++;
             }
         }
+        var passForms = new List<TrialExportSecondPassForm>();
+        foreach (var item in cases)
+            foreach (var form in Forms(item))
+            {
+                var beforePass = _before.WasSecondPass(item.WritingSystemId, form);
+                var afterPass = _after.WasSecondPass(item.WritingSystemId, form);
+                if (!beforePass && !afterPass && !_before.PassFailed(item.WritingSystemId, form) &&
+                    !_after.PassFailed(item.WritingSystemId, form)) continue;
+                var beforeRow = _before.Read(item.WritingSystemId, form);
+                var afterRow = _after.Read(item.WritingSystemId, form);
+                var unfinished = Complete(beforeRow) && Complete(afterRow) ? null :
+                    string.Join("; ", new[]
+                    {
+                        Complete(beforeRow) ? null : "before: " + ProjectSide(_before, item.WritingSystemId, form).ReasonCode,
+                        Complete(afterRow) ? null : "after: " + ProjectSide(_after, item.WritingSystemId, form).ReasonCode,
+                    }.OfType<string>());
+                passForms.Add(new(form, beforePass, beforePass ? beforeRow?.ParserWork : null,
+                    afterPass, afterPass ? afterRow?.ParserWork : null, unfinished is null, unfinished));
+            }
+        var passSettled = passForms.Count(form => form.Settled);
+        var passFailures = string.Join("; ", _before.PassFailures.Select(reason => "before: " + reason)
+            .Concat(_after.PassFailures.Select(reason => "after: " + reason)));
+        var passLimit = _after.SecondPassLimit ?? _before.SecondPassLimit;
+        var secondPass = passForms.Count == 0 || passLimit is null
+            ? _input.Limits is { SecondPass: null } ? TrialExportSecondPass.NotRun("explicit-limits") : null
+            : new TrialExportSecondPass(passForms.Count, passSettled, passForms.Count - passSettled, passLimit,
+                Math.Round(_before.SecondPassSeconds + _after.SecondPassSeconds, 3), passForms)
+                { Failed = passFailures.Length == 0 ? null : passFailures };
         var provenance = new TrialExportProvenance(MotifProductVersion.BuildSourceSha, _input.Inputs.ProposalId,
             _revision, new(IntentDigest.Algorithm, _intentDigest), baseline, _input.BaselineFileDigest,
             CanonicalSidecarDigest(_input.BaselineSidecarDigest), new(_before.Version, _after.Version),
@@ -190,7 +219,7 @@ public sealed class TrialExportCapture
             .Concat(_after.Causes.Select(cause => new TrialExportInterruption("after", cause))).ToArray();
         TrialExportArtifact.Publish(database, jobId,
             new(cases.Count, expanded, afterFinished, new(beforeDispatched, beforeFinished), new(afterDispatched, afterFinished)),
-            provenance, interruption, cases.Select(Project), token);
+            provenance, interruption, cases.Select(Project), token, secondPass);
         _published = true;
     }
 
@@ -323,11 +352,22 @@ public sealed class TrialExportCapture
         private readonly HashSet<string> _versions = new(StringComparer.Ordinal);
         private readonly HashSet<string> _executableDigests = new(StringComparer.Ordinal);
         private bool _unidentifiedInvocation;
+        private readonly HashSet<(string? WritingSystem, string Form)> _secondPassForms = new();
+        private readonly HashSet<string> _secondPassInvocations = new(StringComparer.Ordinal);
+        private readonly HashSet<(string? WritingSystem, string Form)> _secondPassFailedForms = new();
+        private readonly List<string> _secondPassFailures = [];
+        private ParserWorkLimit? _secondPassLimit;
+        private double _secondPassSeconds;
         private readonly List<TrialExportCause> _causes = [];
 
         internal string? Version => _versions.Count == 1 ? _versions.Single() : null;
         internal string? ExecutableSha256 => !_unidentifiedInvocation && _executableDigests.Count == 1 ? _executableDigests.Single() : null;
         internal IReadOnlyList<TrialExportCause> Causes => _causes;
+        internal ParserWorkLimit? SecondPassLimit => _secondPassLimit;
+        internal double SecondPassSeconds => _secondPassSeconds;
+        internal IReadOnlyList<string> PassFailures => _secondPassFailures;
+        internal bool PassFailed(string? writingSystem, string form) => _secondPassFailedForms.Contains((writingSystem, form));
+        internal bool WasSecondPass(string? writingSystem, string form) => _secondPassForms.Contains((writingSystem, form));
 
         internal void Interrupt(string code, string? detail)
         {
@@ -365,6 +405,19 @@ public sealed class TrialExportCapture
         {
             foreach (var invocation in invocations)
             {
+                // Time counts only for parsing this Trial did; a served row still names its form as measured twice.
+                if (invocation?.StoppedWordRetry is { SecondPassWorkLimit: { } passLimit } retry)
+                {
+                    _secondPassLimit ??= passLimit;
+                    if (retry.Failure is null)
+                        foreach (var form in retry.ReplacedWords()) _secondPassForms.Add((writingSystem, form));
+                    else
+                    {
+                        foreach (var form in retry.FailedWords()) _secondPassFailedForms.Add((writingSystem, form));
+                        if (!_secondPassFailures.Contains(retry.Failure)) _secondPassFailures.Add(retry.Failure);
+                    }
+                    if (fresh && _secondPassInvocations.Add(invocation.InvocationId)) _secondPassSeconds += retry.SecondPassSeconds ?? 0;
+                }
                 if (!string.IsNullOrWhiteSpace(invocation?.ExecutableVersion)) _versions.Add(invocation.ExecutableVersion);
                 if (Sha256Value.IsCanonical(invocation?.ExecutableBytesSha256)) _executableDigests.Add(invocation!.ExecutableBytesSha256);
                 else _unidentifiedInvocation = true;

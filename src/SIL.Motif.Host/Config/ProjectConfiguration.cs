@@ -142,6 +142,12 @@ public sealed record ProjectConfiguration
     public ParserWorkLimit? ParserWorkLimit { get; init; }
 
     /// <summary>
+    /// The parser work limit a Trial measures the words its first pass left unfinished under, from
+    /// <c>[parser] second-pass-work-limit</c>; null when the project declares none, which means 10 times the first pass's limit.
+    /// </summary>
+    public ParserWorkLimit? SecondPassWorkLimit { get; init; }
+
+    /// <summary>
     /// The corpus the project declares under <c>[corpus] source</c>: a word list file or folder, as <c>query corpus forms --corpus</c>
     /// takes it, relative to the configuration file. Null when it declares none. <c>grammar progress</c> reads it.
     /// </summary>

@@ -814,7 +814,7 @@ internal sealed class TrialJobHandler
                 var scope = new AssessmentScope.Words(words, ParseCollect(scopeConfiguration.Collect),
                     limits is { } selectedLimits ? selectedLimits.PerWordLimit : scopeConfiguration.PerWordLimit,
                     limits?.PerWordParserWorkLimit ?? scopeConfiguration.PerWordParserWorkLimit)
-                    { Casing = cache is null ? null : LowercasePass.ForCache(cache) };
+                    { Casing = cache is null ? null : LowercasePass.ForCache(cache), SecondPass = limits?.SecondPass };
                 var partitions = reviewPartitions is null || reviewPartitions.Count == 0
                     ? [new CandidatePartition(null, [], scope, Selection.Create(scopeConfiguration.Name, words))]
                     : reviewPartitions.Select(partition =>
@@ -823,6 +823,7 @@ internal sealed class TrialJobHandler
                             scope.PerWordLimit, scope.PerWordParserWorkLimit)
                         {
                             Casing = cache is null ? null : LowercasePass.ForCache(cache, partition.WritingSystemId),
+                            SecondPass = scope.SecondPass,
                         };
                         return new CandidatePartition(partition.WritingSystemId, partition.CaseKeys,
                             partitionScope, Selection.Create(scopeConfiguration.Name, partition.Words));

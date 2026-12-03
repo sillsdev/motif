@@ -45,7 +45,7 @@ public static class TrialExportArtifact
         if (!binding.Matches(at) && at != reportDigest) return null;
         var receipt = new TrialExportReceipt(Version, jobId, path, binding.Bytes, binding.Sha256, reportId, reportDigest,
             binding.Denominators, binding.ProposalRevision, binding.BaselineBundle, binding.PublishMilliseconds,
-            binding.ComparisonComplete, PathIsStoreSuffix: false);
+            binding.ComparisonComplete, PathIsStoreSuffix: false) { SecondPass = binding.SecondPass };
         receipt = WithinBound(receipt, suffix);
 
         return offset is { } start ? receipt with { Page = ReadPage(stream, binding, start, limit) } : receipt;
@@ -198,7 +198,7 @@ public static class TrialExportArtifact
 
     internal static void Publish(MotifDatabase database, string jobId, TrialExportDenominators denominators,
         TrialExportProvenance provenance, IReadOnlyList<TrialExportInterruption> interruptions,
-        IEnumerable<TrialExportWord> words, string? claimToken = null)
+        IEnumerable<TrialExportWord> words, string? claimToken = null, TrialExportSecondPass? secondPass = null)
     {
         var elapsed = Stopwatch.StartNew();
         var projectKey = ProjectWorkspaceKey.Compute(database.Project);
@@ -226,7 +226,7 @@ public static class TrialExportArtifact
                 provenance.ProposalRevision, provenance.Baseline.BundleDigest, provenance.Baseline.SemanticSnapshotDigest,
                 denominators, bytes, digest, elapsed.ElapsedMilliseconds, offsets.ToArray(),
                 interruptions.Count == 0 && denominators.Before.Finished == denominators.Expanded &&
-                denominators.After.Finished == denominators.Expanded);
+                denominators.After.Finished == denominators.Expanded) { SecondPass = secondPass };
             var report = new ReportRecord(BindingId(key), null, null, JsonSerializer.Serialize(binding, Json),
                 null, BindingKind);
             void Retain(SqliteConnection connection, SqliteTransaction transaction)
@@ -298,6 +298,8 @@ public static class TrialExportArtifact
         string BaselineBundle, string BaselineSemantic, TrialExportDenominators Denominators, long Bytes,
         string Sha256, long PublishMilliseconds, long[] PageOffsets, bool ComparisonComplete)
     {
+        public TrialExportSecondPass? SecondPass { get; init; }
+
         internal bool Matches(string? at) => at is null || at == ProposalRevision || at == BaselineBundle || at == BaselineSemantic;
     }
 }

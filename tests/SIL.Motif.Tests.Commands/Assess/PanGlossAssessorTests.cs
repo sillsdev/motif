@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.Assess;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
@@ -294,6 +295,80 @@ public sealed class PanGlossAssessorTests : IDisposable
         Assert.Null(invocation.StoppedWordRetry!.Failure);
         Assert.Equal(invocation.TsvSha256, BatchInvocationEvidence.DigestFile(invocation.TsvPath));
         Assert.Equal(invocation.AnalysesSha256, BatchInvocationEvidence.DigestFile(invocation.AnalysesPath!));
+    }
+
+    private static readonly TrialLimits RaisedLimits = new(null, ParserWorkLimit.Unbounded);
+
+    [Fact]
+    public async Task ASecondPassMeasuresEveryUnfinishedWordAgainUnderTheRaisedLimitAndRecordsIt()
+    {
+        var parser = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "second-pass-parser"));
+        FakeParser.BehaveBesideExecutable(parser, new
+        {
+            words = new object[]
+            {
+                new { word = "compound", outcome = "capped", recoversAtWorkCap = 50_000_000 },
+                new { word = "slow", outcome = "timed-out", recoversAtTimeoutMs = 99_999_999 },
+                new { word = "runaway", outcome = "capped" },
+                new { word = "quick", outcome = "complete" },
+            },
+        });
+        using var invoker = RealFakeInvoker(parser);
+        var assessor = new PanGlossAssessor(_paths, invoker);
+
+        var produced = await assessor.ProduceAsync(
+            new AssessmentScope.Words(["compound", "slow", "runaway", "quick"], [AssessmentKind.ParseTime],
+                TimeSpan.FromMilliseconds(700), 20_000_000) { SecondPass = RaisedLimits },
+            _candidate, CancellationToken.None);
+
+        var evidence = Assert.IsType<BatchInvocationEvidence>(produced.Single().Invocation);
+        var analysis = Assert.IsType<AssessmentRaw.Batch>(produced.Single().Raw).Analysis;
+        Assert.Equal(WordOutcome.Analysed, analysis.Words.Single(word => word.Word == "compound").Outcome);
+        Assert.Equal(WordOutcome.Capped, analysis.Words.Single(word => word.Word == "runaway").Outcome);
+        Assert.Equal(WordOutcome.TimedOut, analysis.Words.Single(word => word.Word == "slow").Outcome);
+        var retry = Assert.IsType<StoppedWordRetry>(evidence.StoppedWordRetry);
+        Assert.True(retry.SecondPassWorkLimit!.IsUnbounded);
+        Assert.NotNull(retry.SecondPassSeconds);
+        Assert.Equal((3, 3, 1, 2), (retry.Stopped, retry.Retried, retry.Recovered, retry.StillStopped));
+        Assert.Contains("compound", retry.ReplacedWords());
+        Assert.Equal(20_000_000, evidence.PerWordParserWorkLimit.Work);
+        Assert.Equal(["batch", "batch"], FakeParser.Invocations(parser).Where(command => command == "batch"));
+    }
+
+    [Fact]
+    public async Task ASecondPassDoesNotRunWhenNoWordIsUnfinished()
+    {
+        var parser = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "second-pass-none-parser"));
+        FakeParser.BehaveBesideExecutable(parser, new { words = new object[] { new { word = "quick", outcome = "complete" } } });
+        using var invoker = RealFakeInvoker(parser);
+        var assessor = new PanGlossAssessor(_paths, invoker);
+
+        var produced = await assessor.ProduceAsync(
+            new AssessmentScope.Words(["quick"], [AssessmentKind.ParseTime], TimeSpan.FromMilliseconds(700), 20_000_000)
+                { SecondPass = RaisedLimits },
+            _candidate, CancellationToken.None);
+
+        Assert.Null(Assert.IsType<BatchInvocationEvidence>(produced.Single().Invocation).StoppedWordRetry);
+        Assert.Equal(["batch"], FakeParser.Invocations(parser).Where(command => command == "batch"));
+    }
+
+    [Fact]
+    public async Task WithoutASecondPassAWorkCappedWordIsNotMeasuredAgain()
+    {
+        var parser = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "second-pass-off-parser"));
+        FakeParser.BehaveBesideExecutable(parser, new
+        {
+            words = new object[] { new { word = "compound", outcome = "capped", recoversAtWorkCap = 50_000_000 } },
+        });
+        using var invoker = RealFakeInvoker(parser);
+        var assessor = new PanGlossAssessor(_paths, invoker);
+
+        var produced = await assessor.ProduceAsync(
+            new AssessmentScope.Words(["compound"], [AssessmentKind.ParseTime], TimeSpan.FromMilliseconds(700), 20_000_000),
+            _candidate, CancellationToken.None);
+
+        Assert.Null(Assert.IsType<BatchInvocationEvidence>(produced.Single().Invocation).StoppedWordRetry);
+        Assert.True(Assert.IsType<AssessmentRaw.Batch>(produced.Single().Raw).Analysis.IsIncomplete);
     }
 
     [Fact]

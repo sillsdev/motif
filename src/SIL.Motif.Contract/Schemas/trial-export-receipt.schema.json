@@ -15,6 +15,45 @@
     "publishMilliseconds": {"type": "integer", "minimum": 0},
     "comparisonComplete": {"type": "boolean"},
     "pathIsStoreSuffix": {"type": "boolean"},
+    "secondPass": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["words", "settled", "stillUnmeasured", "workLimit", "seconds", "forms"],
+      "properties": {
+        "words": {"type": "integer", "minimum": 0},
+        "settled": {"type": "integer", "minimum": 0},
+        "stillUnmeasured": {"type": "integer", "minimum": 0},
+        "workLimit": {"anyOf": [{
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["work", "isUnbounded"],
+          "properties": {
+            "work": {"anyOf": [{"type": "integer", "minimum": 1}, {"type": "null"}]},
+            "isUnbounded": {"type": "boolean"}
+          }
+        }, {"type": "null"}]},
+        "failed": {"type": "string", "minLength": 1},
+        "skipped": {"type": "string", "minLength": 1},
+        "seconds": {"type": "number", "minimum": 0},
+        "forms": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["form", "beforeReparsed", "beforeWork", "afterReparsed", "afterWork", "settled", "unfinished"],
+            "properties": {
+              "form": {"type": "string"},
+              "beforeReparsed": {"type": "boolean"},
+              "beforeWork": {"anyOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]},
+              "afterReparsed": {"type": "boolean"},
+              "afterWork": {"anyOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]},
+              "settled": {"type": "boolean"},
+              "unfinished": {"anyOf": [{"type": "string", "minLength": 1}, {"type": "null"}]}
+            }
+          }
+        }
+      }
+    },
     "page": {
       "type": "object",
       "additionalProperties": false,

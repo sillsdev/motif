@@ -49,6 +49,7 @@ public static class ConfigCommands
             ParsimonyBlockOn = configuration.ParsimonyBlockOn,
             ParsimonyFold = configuration.ParsimonyFold,
             ParserWorkLimit = configuration.ParserWorkLimit,
+            SecondPassWorkLimit = configuration.SecondPassWorkLimit,
             CorpusSource = configuration.CorpusSource,
             CorpusSourceProblem = configuration.CorpusSource is { } source ? ProjectCorpusSource.Problem(project, source) : null,
         };

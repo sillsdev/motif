@@ -1239,6 +1239,149 @@ public sealed class TrialJobHandlerTests : IDisposable
         Assert.Equal(3, export.Denominators.Before.Finished);
     }
 
+    private static SIL.Motif.Host.PanGloss.BatchInvocationEvidence SecondPassInvocation(string id, string words, double seconds, string? failure = null) =>
+        new(id, "source.fwdata", "sha256:" + new string('1', 64), "sha256:" + new string('2', 64), "words.txt",
+            "sha256:" + new string('3', 64), "out.tsv", "sha256:" + new string('4', 64), "stderr.txt",
+            "sha256:" + new string('5', 64), 700, SIL.Motif.Contract.Assess.ParserWorkLimit.Default, 1, false)
+        {
+            StoppedWordRetry = new SIL.Motif.Host.PanGloss.StoppedWordRetry(0, 2, 2, 1, 1, "retry", "", "", "", "", words)
+            {
+                SecondPassWorkLimit = SIL.Motif.Contract.Assess.ParserWorkLimit.Unbounded,
+                SecondPassSeconds = seconds,
+                Failure = failure,
+            },
+        };
+
+    private TrialExportReceipt PublishSecondPassExport(bool neverSettles, bool servedBefore, string? failure = null, TrialLimits? limits = null,
+        bool passRan = true)
+    {
+        var proposalId = CanonicalId.Mint("proposal/");
+        string[] forms = ["long", "never"];
+        var cases = forms.Select(form => new ReviewPlannedCase("case-" + form, "word-" + form, form, null, null, [], [])).ToArray();
+        var inputs = new FrozenReviewInputs("project", proposalId.Value, "scope", "evidence", null, [], [], cases);
+        var reference = ReviewInputArtifacts.Store(_database, new(inputs, new Dictionary<string, byte[]>()) { Baseline = _token, Limits = limits });
+        var capture = new TrialExportCapture(_database, ReviewInputArtifacts.Read(_database, reference),
+            new TrialJobInput(BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "second pass"), null, ReviewInputs: reference));
+        AssessedWord Row(string form, bool capped) => new(form, capped ? "capped" : "no-analysis", [])
+            { ParserWork = form == "long" ? 33_300_000 : 200_000_000,
+              Morphology = new ParseWordEvidence("pangloss.parse-analysis", 0, form, 1, capped, false, false, [], []) };
+        var lines = failure is null
+            ? "0\tlong\t1\t1\trecovered\n1\tnever\t1\t1\t" + (neverSettles ? "recovered" : "still-stopped")
+            : "0\tlong\t1\t-\tretry-failed\n1\tnever\t1\t-\tretry-failed";
+        AssessedWord[] rows = [Row("long", false), Row("never", !neverSettles)];
+        capture.Before(null, rows, passRan ? [SecondPassInvocation("before", lines, 3, failure)] : [], retained: true, fresh: !servedBefore);
+        capture.After(null, rows, passRan ? [SecondPassInvocation("after", lines, 4.5, failure)] : []);
+        var jobId = Guid.NewGuid().ToString("N");
+        capture.Publish(_database, jobId);
+        return Assert.IsType<TrialExportReceipt>(TrialExportArtifact.Read(_database, jobId));
+    }
+
+    [Fact]
+    public void TheReceiptReportsASecondPassThatSettledEveryWordAndTheTrialIsComplete()
+    {
+        var export = PublishSecondPassExport(neverSettles: true, servedBefore: false);
+
+        Assert.True(export.ComparisonComplete);
+        var pass = Assert.IsType<TrialExportSecondPass>(export.SecondPass);
+        Assert.Equal((2, 2, 0), (pass.Words, pass.Settled, pass.StillUnmeasured));
+        Assert.True(pass.WorkLimit!.IsUnbounded);
+        Assert.Equal(7.5, pass.Seconds);
+        Assert.Equal([new("long", true, 33_300_000, true, 33_300_000, true, null), new("never", true, 200_000_000, true, 200_000_000, true, null)], pass.Forms);
+    }
+
+    [Fact]
+    public void AWordStillUnfinishedAfterTheSecondPassStaysUnmeasuredWithItsReason()
+    {
+        var export = PublishSecondPassExport(neverSettles: false, servedBefore: false);
+
+        Assert.False(export.ComparisonComplete);
+        var pass = Assert.IsType<TrialExportSecondPass>(export.SecondPass);
+        Assert.Equal((2, 1, 1), (pass.Words, pass.Settled, pass.StillUnmeasured));
+        Assert.Equal(new TrialExportSecondPassForm("never", true, 200_000_000, true, 200_000_000, false, "before: work-limit; after: work-limit"),
+            pass.Forms.Single(form => !form.Settled));
+        var never = TrialExportArtifact.Read(_database, export.JobId, offset: 0)!.Page!.Words
+            .Single(word => word.GetProperty("submittedForm").GetString() == "never");
+        Assert.Equal("work-limit", never.GetProperty("expandedForms")[0].GetProperty("reasonCode").GetString());
+    }
+
+    [Fact]
+    public void AFailedSecondPassIsRecordedInTheReceiptAndItsWordsStayUnmeasured()
+    {
+        var export = PublishSecondPassExport(neverSettles: false, servedBefore: false, failure: "the retry run did not complete");
+
+        Assert.False(export.ComparisonComplete);
+        var pass = Assert.IsType<TrialExportSecondPass>(export.SecondPass);
+        Assert.Equal("before: the retry run did not complete; after: the retry run did not complete", pass.Failed);
+        Assert.All(pass.Forms, form => Assert.False(form.BeforeReparsed || form.AfterReparsed));
+    }
+
+    [Fact]
+    public void ACallerWhoSuppliedExplicitLimitsGetsASkippedNoteInPlaceOfASecondPass()
+    {
+        var export = PublishSecondPassExport(neverSettles: true, servedBefore: false, limits: new TrialLimits(null, ParserWorkLimit.Default), passRan: false);
+
+        Assert.Equal("explicit-limits", export.SecondPass!.Skipped);
+        Assert.Empty(export.SecondPass.Forms);
+    }
+
+    [Fact]
+    public async Task AWordCappedOnBothSidesAndSettledInTheSecondPassMakesTheComparisonComplete()
+    {
+        var parser = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "second-pass-e2e-parser"));
+        FakeParser.BehaveBesideExecutable(parser, new
+        {
+            words = new object[] { new { word = "zzcompound", outcome = "capped", recoversAtWorkCap = 33_300_000 } },
+        });
+        var candidate = Path.Combine(_root, "second-pass-e2e-candidate");
+        Directory.CreateDirectory(candidate);
+        File.WriteAllText(Path.Combine(candidate, "project.fwdata"), "fake grammar bytes");
+        using var invoker = new PanGlossInvoker(parser,
+            new MachinePanGlossQueue(["Local\\MotifSecondPassE2e-" + Guid.NewGuid().ToString("N")]));
+        var assessor = new PanGlossAssessor(
+            new StatsCacheStore(WorkspaceOwnership.Bootstrap(Path.Combine(_root, "second-pass-e2e-worker"))), invoker);
+        var scope = new AssessmentScope.Words(["zzcompound"], [AssessmentKind.ParseTime], TimeSpan.FromMilliseconds(700), 20_000_000)
+            { SecondPass = new TrialLimits(TimeSpan.FromMilliseconds(7000), new ParserWorkLimit(200_000_000)) };
+        var before = (await assessor.ProduceAsync(scope, candidate, CancellationToken.None)).First();
+        var after = (await assessor.ProduceAsync(scope, candidate, CancellationToken.None)).First();
+        var proposalId = CanonicalId.Mint("proposal/");
+        var cases = new[] { new ReviewPlannedCase("case-compound", "word-compound", "zzcompound", null, null, [], []) };
+        var inputs = new FrozenReviewInputs("project", proposalId.Value, "scope", "evidence", null, [], [], cases);
+        var reference = ReviewInputArtifacts.Store(_database, new(inputs, new Dictionary<string, byte[]>()) { Baseline = _token });
+        var capture = new TrialExportCapture(_database, ReviewInputArtifacts.Read(_database, reference),
+            new TrialJobInput(BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "second pass e2e"), null, ReviewInputs: reference));
+        // The fake candidate has no grammar, so its "unavailable" notes are dropped.
+        static IEnumerable<AssessedWord> Rows(ProducedAssessment produced) => AssessmentMaterial.From(produced.Raw).Words
+            .Select(word => word with { Morphology = word.Morphology! with { Unavailable = [] } });
+        capture.Before(null, Rows(before), [before.Invocation], retained: false, fresh: true);
+        capture.After(null, Rows(after), [after.Invocation]);
+        var jobId = Guid.NewGuid().ToString("N");
+
+        capture.Publish(_database, jobId);
+
+        var export = Assert.IsType<TrialExportReceipt>(TrialExportArtifact.Read(_database, jobId));
+        Assert.True(export.ComparisonComplete);
+        var form = Assert.Single(export.SecondPass!.Forms);
+        Assert.Equal(("zzcompound", true, true, true, null), (form.Form, form.BeforeReparsed, form.AfterReparsed, form.Settled, form.Unfinished));
+    }
+
+    [Fact]
+    public void SecondPassTimeCountsOnlyTheParsingThisTrialDid()
+    {
+        var export = PublishSecondPassExport(neverSettles: true, servedBefore: true);
+
+        Assert.Equal(4.5, export.SecondPass!.Seconds);
+    }
+
+    [Fact]
+    public void NoSecondPassIsReportedWhenNothingWasMeasuredTwice()
+    {
+        var export = PublishBeforeExport((capture, measured) =>
+            capture.Before(null, [measured("fresh", false), measured("reused", false), measured("missing", false)], [], retained: true, fresh: true));
+
+        Assert.True(export.ComparisonComplete);
+        Assert.Null(export.SecondPass);
+    }
+
     private TrialExportCapture BareCapture()
     {
         var proposalId = CanonicalId.Mint("proposal/");
