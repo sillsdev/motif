@@ -478,7 +478,8 @@ $testRuns = @(foreach ($testProject in $startOrder) {
     elseif (-not $All -and -not $idleClass) { $runShards = [Math]::Max(1, [int][Math]::Ceiling($runShards / 2.0)) }
     # With one project selected, shards past the process cap would only run as a short second wave.
     if ($Coverage -and -not $BuildMap) { $runShards = 1 }
-    if ($testProjects.Count -eq 1) { $runShards = [Math]::Min($runShards, $projectConcurrency) }
+    # A CI deal caps at four so every runner derives the same labels.
+    if ($testProjects.Count -eq 1) { $runShards = [Math]::Min($runShards, $(if ($PlanShards -gt 0 -or $RunShard) { 4 } else { $projectConcurrency })) }
     for ($index = 0; $index -lt $runShards; $index++) {
         $label = if ($runShards -eq 1) { $testProject.Name } else { "$($testProject.Name).shard$index" }
         [pscustomobject]@{

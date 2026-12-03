@@ -69,8 +69,8 @@ try {
             Set-Content (Join-Path $folder "$label/$label.trx") '<TestRun><Results><UnitTestResult testName="t1" outcome="Passed" /><UnitTestResult testName="t2" outcome="Passed" /></Results></TestRun>'
         }
     }
-    function Invoke-Check([string] $Case) {
-        & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'Assert-ShardResults.ps1') -PlanPath $planPath -ResultsDirectory (Join-Path $root $Case) *> $null
+    function Invoke-Check([string] $Case, [int] $Floor = 0) {
+        & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'Assert-ShardResults.ps1') -PlanPath $planPath -ResultsDirectory (Join-Path $root $Case) -MinimumTotal $Floor *> $null
         return $LASTEXITCODE
     }
     $okRoot = 'ok'
@@ -84,6 +84,13 @@ try {
     New-ShardFolder 'empty/s0' '0/2' $smallPartition[0] $smallPartition[0]
     New-ShardFolder 'empty/s1' '1/2' $smallPartition[1] @($smallPartition[1] | Select-Object -Skip 1)
     Assert-True ((Invoke-Check 'empty') -ne 0) 'A run with no results was accepted.'
+    foreach ($i in 0..1) { New-ShardFolder "zero/s$i" "$i/2" $smallPartition[$i] $smallPartition[$i] }
+    $zeroTrx = Get-ChildItem -LiteralPath (Join-Path $root 'zero/s0') -Filter '*.trx' -Recurse | Select-Object -First 1
+    Set-Content -LiteralPath $zeroTrx.FullName '<TestRun><Results></Results></TestRun>'
+    Assert-True ((Invoke-Check 'zero') -ne 0) 'A run whose TRX holds no results was accepted.'
+    $total = 2 * $small.Count
+    Assert-True ((Invoke-Check 'ok' $total) -eq 0) 'A total at the floor was refused.'
+    Assert-True ((Invoke-Check 'ok' ($total + 1)) -ne 0) 'A total below the floor was accepted.'
 }
 finally { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue }
 
