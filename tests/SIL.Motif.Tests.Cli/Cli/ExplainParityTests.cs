@@ -72,6 +72,7 @@ public sealed class ExplainParityTests : IDisposable
     private static string Normalize(string text)
     {
         text = Regex.Replace(text, "\"(parserVersion|parserBuild|panglossVersion)\":\\s*\"[^\"]*\"", "\"$1\": \"<parser>\"");
+        text = Regex.Replace(text, "\"[0-9a-f]{40}:(snapshot-semantic-sha256-v1:)", "\"<parser-commit>:$1");
         return Regex.Replace(text, "\"out\":\\s*\"[^\"]*\"", "\"out\": \"<out>\"");
     }
 

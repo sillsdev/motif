@@ -38,7 +38,6 @@ fwdata.no-usable-allomorphs
 grammar.msa.no-allomorphs
 grammar.msa.no-rule-form-allomorphs
 grammar.circumfix.missing-half
-grammar.environment.unresolved
 grammar.msa.exception-feature-unresolved
 grammar.msa.inflection-class-unresolved
 grammar.msa.lex-entry-infl-type-unresolved

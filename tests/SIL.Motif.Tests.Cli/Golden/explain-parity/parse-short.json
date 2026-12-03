@@ -230,7 +230,7 @@
         "reason": "lookup_no_seed",
         "subject": {
           "kind": "stratum",
-          "key": "48e97578227cf802e2ad178cacc338f995eafec2:snapshot-semantic-sha256-v1:55ea39983153013f2e68939b6c49591de081d7fd4530145a6842e322cd9d5ec3:stratum:2",
+          "key": "<parser-commit>:snapshot-semantic-sha256-v1:55ea39983153013f2e68939b6c49591de081d7fd4530145a6842e322cd9d5ec3:stratum:2",
           "quality": "synthetic",
           "bindingStatus": "structural",
           "resolved": false,
@@ -261,7 +261,7 @@
         "reason": "lookup_no_seed",
         "subject": {
           "kind": "stratum",
-          "key": "48e97578227cf802e2ad178cacc338f995eafec2:snapshot-semantic-sha256-v1:55ea39983153013f2e68939b6c49591de081d7fd4530145a6842e322cd9d5ec3:stratum:1",
+          "key": "<parser-commit>:snapshot-semantic-sha256-v1:55ea39983153013f2e68939b6c49591de081d7fd4530145a6842e322cd9d5ec3:stratum:1",
           "quality": "synthetic",
           "bindingStatus": "structural",
           "resolved": false,

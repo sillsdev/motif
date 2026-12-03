@@ -822,13 +822,35 @@
       "sentence": "Motif cannot name where this path stopped; PanGloss did not record a stop for this path, which was still unresolved when the capture ended."
     },
     {
-      "pathId": 7,
-      "parentPathId": 18,
-      "depth": 10,
-      "outcome": "unresolved",
-      "attribution": "unknown",
-      "unknown": "unknown: PanGloss did not record a stop for this path, which was still unresolved when the capture ended",
-      "sentence": "Motif cannot name where this path stopped; PanGloss did not record a stop for this path, which was still unresolved when the capture ended."
+      "pathId": 8355,
+      "parentPathId": 8216,
+      "depth": 26,
+      "outcome": "rejected",
+      "attribution": "rejected",
+      "earliestRejection": {
+        "eventId": 4177,
+        "direction": "synthesis",
+        "stage": "completion",
+        "reason": "remaining_analyzed_rules",
+        "subject": {
+          "kind": "stratum",
+          "key": "<parser-commit>:snapshot-semantic-sha256-v1:55ea39983153013f2e68939b6c49591de081d7fd4530145a6842e322cd9d5ec3:stratum:0",
+          "quality": "synthetic",
+          "bindingStatus": "structural",
+          "resolved": false,
+          "ids": [],
+          "unknown": "unknown: a compiled object with no authored counterpart"
+        },
+        "related": [],
+        "operands": {
+          "actual": "1",
+          "kind": "count",
+          "required": "0",
+          "status": "captured"
+        },
+        "sentence": "Morphology did not complete the rules the analysis still required."
+      },
+      "sentence": "Morphology did not complete the rules the analysis still required."
     }
   ],
   "bound": {
@@ -842,6 +864,7 @@
   },
   "notes": [
     "Each stop is the first terminal decision PanGloss recorded on that path; optional skips and failed alternatives on a surviving path are observations, not causes.",
+    "The word has outputs; the rejected paths are other candidates for the same spelling.",
     "Traced: used 0.17% of the work limit.",
     "Traced under 20,000,000 work units (the project\u0027s current limit)."
   ]

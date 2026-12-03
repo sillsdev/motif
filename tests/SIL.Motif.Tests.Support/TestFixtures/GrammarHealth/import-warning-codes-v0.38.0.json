@@ -1,6 +1,6 @@
 {
-  "tag": "v0.37.2",
-  "source": "PanGloss tag v0.37.2, commit 48e97578227cf802e2ad178cacc338f995eafec2, rust/crates/pg-snapshot/src/warning.rs import_warning_codes! and docs/diagnostics/",
+  "tag": "v0.38.0",
+  "source": "PanGloss tag v0.38.0, commit 7f5fd15c408f53bbd9319eed7662eeea4f302b9e, rust/crates/pg-snapshot/src/warning.rs import_warning_codes! and docs/diagnostics/",
   "codes": [
     "conversion.source-provenance-unknown",
     "conversion.unsegmentable-form",
@@ -39,7 +39,6 @@
     "grammar.cooccurrence.target-unreachable",
     "grammar.environment.invalid",
     "grammar.environment.missing-natural-class",
-    "grammar.environment.unresolved",
     "grammar.feature.negated-value-unsupported",
     "grammar.feature.phon-complex-unsupported",
     "grammar.limit.feature-values",
