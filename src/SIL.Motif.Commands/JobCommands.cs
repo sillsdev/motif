@@ -522,7 +522,13 @@ public static class JobCommands
             .GetAwaiter().GetResult();
         if (!waited.Succeeded) return CommandOutcome<DryRunProjection>.Refused(waited.Refusal!);
 
-        return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, _) =>
+        // The runner may still hold the store's write lock when the job ends, so reading the result waits that out.
+        return JobWait.RunStoreWithinAsync(() => ReadDryRunResult(request), request.JobId, request.Timeout)
+            .GetAwaiter().GetResult();
+    }
+
+    private static CommandOutcome<DryRunProjection> ReadDryRunResult(WaitForDryRunRequest request) =>
+        ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, _) =>
         {
             var job = new JobRepository(database).Get(request.JobId);
             if (job is null) return CommandOutcome<DryRunProjection>.Refused(JobNotFound(request.JobId));
@@ -571,7 +577,6 @@ public static class JobCommands
                 return CommandOutcome<DryRunProjection>.Refused(ProposalCommands.ProposalLoadRefusal(exception));
             }
         });
-    }
 
     /// <summary>
     /// Polls one job until it reaches a terminal state and returns its status. A budget stop is a refusal
@@ -602,7 +607,19 @@ public static class JobCommands
             wakeImmediately: request.WaitForTerminal);
 
     /// <summary>Reports what the durable store currently says about one job.</summary>
-    public static CommandOutcome<JobStatusResponse> Show(ShowJobRequest request) =>
+    public static CommandOutcome<JobStatusResponse> Show(ShowJobRequest request)
+    {
+        var shown = ReadShow(request);
+        foreach (var pause in BusyRetry.BackoffMilliseconds)
+        {
+            if (shown.Succeeded || shown.Refusal?.Reason != FailureReason.Busy) break;
+            Thread.Sleep(pause);
+            shown = ReadShow(request);
+        }
+        return shown;
+    }
+
+    private static CommandOutcome<JobStatusResponse> ReadShow(ShowJobRequest request) =>
         ReadStatus(request, validateOwner: false, expectedKind: null, expectedProposal: null, trackExecution: false);
 
     internal static CommandOutcome<JobStatusResponse> ShowForWait(ShowJobRequest request, string? expectedKind,
@@ -1063,11 +1080,15 @@ public static class JobCommands
     /// <summary>Every active job across every Known project, in the order <see cref="JobClaims.Claim"/> takes it.</summary>
     public static CommandOutcome<JobQueueListResponse> ListAll(ListActiveJobsRequest request)
     {
-        var entries = ReadGlobalActiveQueue(request.ProductVersion);
+        var (entries, unreadable, storesRead) = ReadGlobalActiveQueueWithSkipped();
+        if (storesRead == 0 && unreadable.Any(project => project.Unreadable == StoreBusyReason))
+            return CommandOutcome<JobQueueListResponse>.Refused(new Refusal(RefusalCodes.ProjectBusy,
+                FailureReason.Busy, "Every project store was busy, so no queue could be read. Try again in a moment.",
+                Fact(("projects", string.Join(", ", unreadable.Select(project => project.Project))))));
         return CommandOutcome<JobQueueListResponse>.Success(new JobQueueListResponse(entries.Select(entry =>
             new JobQueueEntryResponse(entry.Job.JobId, entry.Job.ProjectKey, entry.Project.FullFwDataPath,
                 entry.Job.Kind, entry.Job.Status, entry.Job.Attempt, entry.Job.UpdatedUtc, entry.QueueOrder))
-            .ToArray()));
+            .ToArray(), unreadable));
     }
 
     /// <summary>
@@ -1152,9 +1173,17 @@ public static class JobCommands
     }
 
     /// Every active job in every reachable Known project, in global QueueOrder-then-JobId order.
-    private static IReadOnlyList<GlobalQueueEntry> ReadGlobalActiveQueue(string productVersion)
+    private static IReadOnlyList<GlobalQueueEntry> ReadGlobalActiveQueue(string productVersion) =>
+        ReadGlobalActiveQueueWithSkipped().Entries;
+
+    private const string StoreBusyReason = "store-busy";
+
+    private static (IReadOnlyList<GlobalQueueEntry> Entries, IReadOnlyList<UnreadableProject> Unreadable, int StoresRead)
+        ReadGlobalActiveQueueWithSkipped()
     {
         var entries = new List<GlobalQueueEntry>();
+        var unreadable = new List<UnreadableProject>();
+        var read = 0;
         foreach (var known in KnownProjectRegistry.ListExisting(RunnerOptions.ResolveRoot()))
         {
             if (!File.Exists(known.FullFwDataPath)) continue;
@@ -1163,17 +1192,26 @@ public static class JobCommands
             {
                 var path = ProjectDatabaseCatalog.DatabasePathFor(locator);
                 if (!File.Exists(path)) continue;
-                using var database = MotifDatabase.OpenExistingReadOnly(path, locator);
-                foreach (var entry in new JobRepository(database).ListActiveByQueueOrder(known.WorkspaceKey))
-                    entries.Add(new GlobalQueueEntry(known, entry.Job, entry.QueueOrder));
+                var found = new List<GlobalQueueEntry>();
+                BusyRetry.Run(() =>
+                {
+                    found.Clear();
+                    using var database = MotifDatabase.OpenExistingReadOnly(path, locator);
+                    foreach (var entry in new JobRepository(database).ListActiveByQueueOrder(known.WorkspaceKey))
+                        found.Add(new GlobalQueueEntry(known, entry.Job, entry.QueueOrder));
+                });
+                entries.AddRange(found);
+                read++;
             }
             catch (Exception exception) when (exception is IOException or InvalidDataException or NotSupportedException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException)
             {
-                // Skipped, not thrown: one unreadable project must not hide every other project's queue.
+                // One unreadable project must not hide every other project's queue, but it is named, not dropped.
+                unreadable.Add(new UnreadableProject(known.FullFwDataPath,
+                    SqliteConnections.IsBusyInChain(exception) ? StoreBusyReason : "store-unreadable"));
             }
         }
-        return entries.OrderBy(entry => entry.QueueOrder).ThenBy(entry => entry.Job.JobId, StringComparer.Ordinal)
-            .ToArray();
+        return (entries.OrderBy(entry => entry.QueueOrder).ThenBy(entry => entry.Job.JobId, StringComparer.Ordinal)
+            .ToArray(), unreadable, read);
     }
 
     private static Version ParseProductVersion(string productVersion) =>

@@ -80,13 +80,29 @@ public static class JobWait
         var stallAfter = stallNoticeAfter ?? DefaultStallNoticeAfter;
         var waitStarted = DateTimeOffset.UtcNow;
         var stallReported = false;
+        JobStatusResponse? lastObserved = null;
         var elapsed = Stopwatch.StartNew();
         while (true)
         {
-            var status = await Task.Run(Read).ConfigureAwait(false);
-            if (!status.Succeeded) return status;
+            var status = await RunStoreAsync(Read, CancellationToken.None).ConfigureAwait(false);
+            if (!status.Succeeded && status.Refusal?.Reason != FailureReason.Busy) return status;
+            if (!status.Succeeded)
+            {
+                // A busy store says nothing about the job: wait on until the lock clears or the wait limit.
+                if (cancellationToken.IsCancellationRequested)
+                    return await CancelAndRefuseAsync(projectPath, jobId, version, progress).ConfigureAwait(false);
+                if (timeout is { } busyLimit && elapsed.Elapsed >= busyLimit)
+                    return lastObserved is { } seen
+                        ? await WaitTimeoutAsync(projectPath, jobId, version, seen, busyLimit, cancelOnTimeout, progress)
+                            .ConfigureAwait(false)
+                        : StoreBusyTimeout(jobId, busyLimit);
+                try { await Task.Delay(PollInterval, cancellationToken).ConfigureAwait(false); }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+                continue;
+            }
 
             var value = status.Value!;
+            lastObserved = value;
             progress?.Report(value);
             if (value.Status is { } state && JobStateMachine.IsTerminal(state)) return status;
             if (cancellationToken.IsCancellationRequested)
@@ -294,12 +310,34 @@ public static class JobWait
         Func<CommandOutcome<T>> operation, CancellationToken deadline) where T : class?
     {
         try { return await Task.Run(operation, deadline).WaitAsync(deadline).ConfigureAwait(false); }
-        catch (Exception exception) when (SqliteConnections.IsBusy(exception))
+        catch (Exception exception) when (SqliteConnections.IsBusyInChain(exception))
         {
             return CommandOutcome<T>.Refused(new Refusal(
                 RefusalCodes.ProjectBusy, FailureReason.Busy, "The project store is busy."));
         }
     }
+
+    /// <summary>Runs one store access of a wait, retrying while the store is busy until <paramref name="timeout"/>, then refusing with a wait timeout.</summary>
+    internal static async Task<CommandOutcome<T>> RunStoreWithinAsync<T>(
+        Func<CommandOutcome<T>> operation, string jobId, TimeSpan? timeout) where T : class?
+    {
+        var elapsed = Stopwatch.StartNew();
+        while (true)
+        {
+            var outcome = await RunStoreAsync(operation, CancellationToken.None).ConfigureAwait(false);
+            if (outcome.Succeeded || outcome.Refusal?.Reason != FailureReason.Busy) return outcome;
+            if (timeout is { } limit && elapsed.Elapsed >= limit)
+                return CommandOutcome<T>.Refused(StoreBusyTimeout(jobId, limit).Refusal!);
+            await Task.Delay(PollInterval).ConfigureAwait(false);
+        }
+    }
+
+    private static CommandOutcome<JobStatusResponse> StoreBusyTimeout(string jobId, TimeSpan timeout) =>
+        CommandOutcome<JobStatusResponse>.Refused(new Refusal(RefusalCodes.JobWaitTimeout, FailureReason.Busy,
+            "Timed out after " + timeout + " waiting for job '" + jobId + "': the project store stayed busy. " +
+            "This is a wait timeout, not a failed job: it keeps running. Resume the wait with " +
+            "'jobs wait " + jobId + " --project <fwdata> --wait-timeout-ms <ms>'.",
+            new Dictionary<string, string>(StringComparer.Ordinal) { ["jobId"] = jobId, ["storeBusy"] = "true" }));
 
     private static CommandOutcome<JobStatusResponse> CancelJob(string projectPath, string jobId, string productVersion,
         CancellationToken deadline = default, long? terminalCleanupDeadline = null) =>
@@ -317,7 +355,8 @@ public static class JobWait
     }
 
     private static Task<CommandOutcome<JobStatusResponse>> CancelJobAsync(string projectPath, string jobId,
-        string productVersion) => Task.Run(() => CancelJob(projectPath, jobId, productVersion));
+        string productVersion) =>
+        RunStoreAsync(() => CancelJob(projectPath, jobId, productVersion), CancellationToken.None);
 
     private static async Task<CommandOutcome<JobStatusResponse>> CancelAndRefuseAsync(
         string projectPath, string jobId, string productVersion, IProgress<JobStatusResponse>? progress)
@@ -378,8 +417,8 @@ public static class JobWait
         {
             // A runner may claim the job between the last poll and now, so the verdict reads the store again.
             var latest = status.Status == JobStatus.Queued
-                ? await Task.Run(() => JobCommands.Show(new ShowJobRequest(projectPath, jobId, productVersion)))
-                    .ConfigureAwait(false)
+                ? await RunStoreAsync(() => JobCommands.Show(new ShowJobRequest(projectPath, jobId, productVersion)),
+                    CancellationToken.None).ConfigureAwait(false)
                 : null;
             if (latest is { Succeeded: true, Value.Status: { } fresh })
             {

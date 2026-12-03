@@ -318,6 +318,68 @@ public sealed class JobQueueVerbArgvTests : IDisposable
         return queuedId;
     }
 
+    /// Holds the store exclusively, as a runner mid-write does, so another connection's read is refused as busy.
+    private static SqliteConnection HoldStoreExclusively(string databasePath)
+    {
+        SqliteConnection.ClearAllPools();
+        var connection = new SqliteConnection("Data Source=" + databasePath + ";Pooling=False");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "PRAGMA locking_mode=EXCLUSIVE; BEGIN IMMEDIATE; UPDATE Jobs SET QueueOrder = QueueOrder;";
+        command.ExecuteNonQuery();
+        Environment.SetEnvironmentVariable("MOTIF_TEST_SQLITE_SHORT_TIMEOUT_FOR", databasePath);
+        return connection;
+    }
+
+    [Fact]
+    public void ListAllNamesAStoreItCouldNotReadAndStillListsTheOthers()
+    {
+        Enqueue(ProjectA);
+        var jobB = Enqueue(ProjectB);
+        using var held = HoldStoreExclusively(DatabasePath("p1", "a"));
+        try
+        {
+            var result = Run("jobs list --all --json");
+
+            Assert.Equal(0, result.ExitCode);
+            var listed = ProjectionJson.Deserialize<JobQueueListResponse>(result.Output)!;
+            Assert.Equal(new[] { jobB }, listed.Jobs.Select(job => job.JobId).ToArray());
+            Assert.Equal((ProjectA, "store-busy"), (listed.Unreadable!.Single().Project, listed.Unreadable!.Single().Unreadable));
+        }
+        finally { Environment.SetEnvironmentVariable("MOTIF_TEST_SQLITE_SHORT_TIMEOUT_FOR", null); }
+    }
+
+    [Fact]
+    public void ListAllExitsNonZeroWhenEveryStoreIsBusy()
+    {
+        Enqueue(ProjectA);
+        using var held = HoldStoreExclusively(DatabasePath("p1", "a"));
+        try
+        {
+            var result = Run("jobs list --all --json");
+
+            Assert.Equal(3, result.ExitCode);
+            Assert.Equal("project.busy", Envelope(result.Error).Code);
+        }
+        finally { Environment.SetEnvironmentVariable("MOTIF_TEST_SQLITE_SHORT_TIMEOUT_FOR", null); }
+    }
+
+    [Fact]
+    public void ShowOnABusyStoreIsABusyRefusalNeverNotFound()
+    {
+        var job = Enqueue(ProjectA);
+        using var held = HoldStoreExclusively(DatabasePath("p1", "a"));
+        try
+        {
+            var result = Run($"jobs show {job} --project \"{ProjectA}\" --json");
+
+            Assert.NotEqual(0, result.ExitCode);
+            Assert.NotEqual("job.not-found", Envelope(result.Error).Code);
+            Assert.Equal(3, result.ExitCode);
+        }
+        finally { Environment.SetEnvironmentVariable("MOTIF_TEST_SQLITE_SHORT_TIMEOUT_FOR", null); }
+    }
+
     private string[] ListAllJobIds()
     {
         var result = Run("jobs list --all --json");

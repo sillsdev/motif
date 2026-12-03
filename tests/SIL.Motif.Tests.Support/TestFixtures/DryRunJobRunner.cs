@@ -27,8 +27,9 @@ namespace SIL.Motif.Tests.TestFixtures;
 /// </summary>
 internal static class DryRunJobRunner
 {
-    /// <summary>With <paramref name="rebaseline"/>, a Baseline older than the project file is replaced by one that matches it, for a test that edits and applies repeatedly.</summary>
-    public static CommandOutcome<DryRunProjection> Run(string fwDataPath, string productVersion, string proposalId, bool rebaseline = false)
+    /// <summary>With <paramref name="rebaseline"/>, a Baseline older than the project file is replaced by one that matches it, for a test that edits and applies repeatedly. <paramref name="beforeWait"/> runs after the job is drained and before its result is read.</summary>
+    public static CommandOutcome<DryRunProjection> Run(string fwDataPath, string productVersion, string proposalId, bool rebaseline = false,
+        Action? beforeWait = null)
     {
         if (rebaseline)
             Rebaseline(fwDataPath);
@@ -75,6 +76,7 @@ internal static class DryRunJobRunner
             loop.RunUntilIdleAsync(CancellationToken.None).GetAwaiter().GetResult();
         }
 
+        beforeWait?.Invoke();
         return JobCommands.WaitForDryRun(new WaitForDryRunRequest(
             fwDataPath, productVersion, proposalId, jobId, TimeSpan.FromSeconds(5)));
     }

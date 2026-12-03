@@ -1481,17 +1481,15 @@ public static class CommandTextRenderer
     private static string RenderJobQueueList(JobQueueListResponse response)
     {
         var text = new StringBuilder();
-        if (response.Jobs.Count == 0)
-        {
-            text.AppendLine("No active jobs.");
-            return text.ToString();
-        }
+        if (response.Jobs.Count == 0) text.AppendLine("No active jobs.");
         for (var index = 0; index < response.Jobs.Count; index++)
         {
             var job = response.Jobs[index];
             text.AppendLine((index + 1) + ". " + job.JobId + "  " + job.Kind + "  " +
                 JobStatusJson.ToWire(job.Status) + "  " + job.ProjectPath);
         }
+        foreach (var skipped in response.Unreadable ?? [])
+            text.AppendLine("Could not read " + skipped.Project + " (" + skipped.Unreadable + "); its jobs are not listed.");
         return text.ToString();
     }
 
