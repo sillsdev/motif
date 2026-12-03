@@ -37,12 +37,11 @@ public sealed class ProjectCreateArgvTests : IDisposable
         Assert.Equal("command.autonomous-required", refusal.RootElement.GetProperty("code").GetString());
         var message = refusal.RootElement.GetProperty("message").GetString()!;
         Assert.Contains("Autonomous", message);
-        Assert.Contains("human-only", message);
         Assert.Contains("MOTIF_AUTONOMOUS=1", message);
         var facts = refusal.RootElement.GetProperty("detail");
         Assert.Equal("project create", facts.GetProperty("command").GetString());
         Assert.Equal("Autonomous", facts.GetProperty("surface").GetString());
-        Assert.Equal("HumanOnly", facts.GetProperty("agentClass").GetString());
+        Assert.Equal("Draft", facts.GetProperty("agentClass").GetString());
         Assert.Equal("MOTIF_AUTONOMOUS", facts.GetProperty("setting").GetString());
         Assert.Contains("MOTIF_AUTONOMOUS=1", facts.GetProperty("remedy").GetString());
         Assert.Empty(Directory.GetFileSystemEntries(Projects));

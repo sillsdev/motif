@@ -2234,6 +2234,14 @@
     "description": "Forgets the Current chapter of a Source on this machine.",
     "source": "Hand-written from the SourceLocalCommand behavior."
   },
+  "defer": {
+    "title": "Defer a Proposal",
+    "description": "Marks one of your own Waiting Proposals as Deferred. Another caller's Proposal is refused and the refusal names its creator.",
+    "source": "Authored from the typed command contract.",
+    "fields": {
+      "proposal_id": "The exact canonical identity of the Proposal to defer."
+    }
+  },
   "delete --proposal": {
     "title": "Delete a closed Proposal",
     "description": "Deletes a declined, superseded or withdrawn Proposal that never applied, with its Trials. An applied Proposal is never deleted.",
@@ -2251,7 +2259,7 @@
   },
   "discard-draft": {
     "title": "Discard a Draft",
-    "description": "Deletes a Draft that was never finalized, with its Trial jobs and the evidence they recorded, and frees its name. A Draft that was reopened is reverted and its Proposal stays at its committed revision. The pending-changes Draft is refused; a running Trial, pinned or cited evidence and a changed --revision keep the Draft. An Autonomous-mode command: set MOTIF_AUTONOMOUS=1 or pass --autonomous. CLI only; never an MCP tool.",
+    "description": "Deletes a Draft that was never finalized, with its Trial jobs and their evidence, and frees its name; a reopened Draft is reverted instead. The pending-changes Draft, a running Trial, pinned or cited evidence and a changed --revision keep the Draft. Over MCP a caller may discard only a Draft it created, and a refusal names the creator.",
     "source": "Authored from the typed command contract.",
     "fields": {
       "draft": "The name of the Draft to discard.",
@@ -2260,7 +2268,7 @@
   },
   "discard-empty-drafts": {
     "title": "Discard empty drafts",
-    "description": "Removes every Draft that was never finalized and holds no changes, such as the ones a failed compose leaves after a new. A Draft with changes, the pending changes and any Draft that was finalized or reopened are left alone. A Draft with a Rationale or Comments, or one that cannot be discarded, is kept and listed with the reason.",
+    "description": "Removes every Draft that was never finalized and holds no changes, such as the ones a failed compose leaves after a new. A Draft with changes, a Rationale or Comments, a Finalized or reopened Draft, or one that cannot be discarded is kept and listed with the reason. Over MCP only the caller's own Drafts are discarded.",
     "source": "Authored from the typed command contract.",
     "fields": {
       "prefix": "Optional text; only Drafts whose name starts with it are considered."
@@ -2428,7 +2436,7 @@
   },
   "hypothesis decide": {
     "title": "Decide a hypothesis",
-    "description": "Marks a hypothesis passed, failed or superseded with its decision. A pass needs a PASS test, a Guide link and no passed neighbour with another mechanism.",
+    "description": "Marks a hypothesis passed, failed or superseded with its decision. A pass needs a PASS result, a Guide link and no passed neighbour with another mechanism.",
     "source": "Hand-written from command behavior."
   },
   "hypothesis grade": {
@@ -2452,8 +2460,8 @@
     "source": "Hand-written from command behavior."
   },
   "hypothesis test": {
-    "title": "Record a hypothesis test",
-    "description": "Records a rule-hypothesis-test result for a hypothesis from a control.json you fill from `query corpus forms` counts, with optional Trial numbers. A PASS needs 20 predicted forms and no attested loss.",
+    "title": "Record a hypothesis result",
+    "description": "Records a rule-hypothesis result for a hypothesis from a control.json you fill from `query corpus forms` counts, with optional Trial numbers. A PASS needs 20 predicted forms and no attested loss.",
     "source": "Hand-written from command behavior."
   },
   "id convert": {
@@ -3081,6 +3089,15 @@
     "description": "Puts a Motif backup back beside the project after checking every file against its receipt. It refuses while the store is open or busy, when the backup is of a newer schema or a different project (unless --force is given), and when a file does not match its sha256. It never deletes: the old store, its -wal and -shm, and any owned file the backup lacks move into a pre-restore folder before the restored files are renamed in.",
     "source": "Hand-written from the store backup behavior."
   },
+  "supersede": {
+    "title": "Supersede a Proposal",
+    "description": "Closes one of your own Proposals as replaced by another. Another caller's Proposal is refused and the refusal names its creator.",
+    "source": "Authored from the typed command contract.",
+    "fields": {
+      "proposal_id": "The exact canonical identity of the Proposal to close.",
+      "superseded_by_proposal_id": "The Proposal that replaces it."
+    }
+  },
   "texts list": {
     "title": "List project Texts",
     "description": "Lists Text records from the project's current Baseline with their identity and interlinearization data. Use it to find Text ids for a Default Selection or Assessment.",
@@ -3105,6 +3122,14 @@
     "title": "Read Trial progress",
     "description": "Waits for a Trial job and reads its state. Read the stored review report after the Trial completes.",
     "source": "Authored from ADR 0009 and the typed command contract."
+  },
+  "undefer": {
+    "title": "Undefer a Proposal",
+    "description": "Returns one of your own Deferred Proposals to Waiting. Another caller's Proposal is refused and the refusal names its creator.",
+    "source": "Authored from the typed command contract.",
+    "fields": {
+      "proposal_id": "The Deferred Proposal to bring back to Waiting."
+    }
   },
   "warnings": {
     "title": "Read grammar warnings",

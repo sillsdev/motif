@@ -142,6 +142,10 @@
     "why": "No Proposal has that id, so it cannot be used. List the Proposals that exist, then use one of those ids.",
     "source": "Hand-written from the Motif MCP refusal advice."
   },
+  "proposal.not-yours": {
+    "why": "That Draft or Proposal was created by another caller, so you cannot discard, defer or supersede it. Ask the person or lane that created it, named in the refusal, or leave it alone.",
+    "source": "Hand-written from the creator check."
+  },
   "proposal.invalid-id": {
     "why": "That is not a well-formed Proposal id, so it cannot be looked up. Use a proposalId a tool returned, or one from the Proposal list; do not type one.",
     "source": "Hand-written from the Motif MCP refusal advice."

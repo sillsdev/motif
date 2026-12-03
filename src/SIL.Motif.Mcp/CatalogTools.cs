@@ -321,7 +321,7 @@ internal static class CatalogTools
             var element = type.IsArray ? type.GetElementType()! : type.GetGenericArguments()[0];
             return Schema.Array("Declared items.", FieldSchema(element));
         }
-        return Schema.Object(type.GetProperties().Where(p => p.CanRead && p.GetIndexParameters().Length == 0)
+        return Schema.Object(type.GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(p => p.CanRead && p.GetIndexParameters().Length == 0)
             .Select(p => (JsonNamingPolicy.CamelCase.ConvertName(p.Name), FieldSchema(p.PropertyType), false)).ToArray());
     }
 

@@ -243,7 +243,7 @@
         },
         {
           "name": "hypothesis test",
-          "summary": "Records a rule-hypothesis-test result for a hypothesis from a control.json you fill from \u0060query c...",
+          "summary": "Records a rule-hypothesis result for a hypothesis from a control.json you fill from \u0060query corpus...",
           "gate": "Released",
           "helpTopic": "motif help hypothesis test"
         }

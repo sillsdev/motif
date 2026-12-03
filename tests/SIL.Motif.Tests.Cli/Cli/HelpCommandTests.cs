@@ -233,7 +233,7 @@ public sealed class HelpCommandTests
         if (projectCreate is not null)
         {
             Assert.Equal(CommandSurface.Autonomous, projectCreate.Surface);
-            Assert.Equal(AgentClass.HumanOnly, projectCreate.Agent);
+            Assert.Equal(AgentClass.Draft, projectCreate.Agent);
             Assert.False(projectCreate.IsAgentTool);
             Assert.DoesNotContain("project create", developerNames, StringComparer.Ordinal);
             var help = Run("help", "project", "create");

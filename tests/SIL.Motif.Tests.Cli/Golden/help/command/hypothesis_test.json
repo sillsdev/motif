@@ -2,8 +2,8 @@
   "kind": "command",
   "code": "hypothesis test",
   "slug": "hypothesis-test",
-  "title": "Record a hypothesis test",
-  "description": "Records a rule-hypothesis-test result for a hypothesis from a control.json you fill from \u0060query corpus forms\u0060 counts, with optional Trial numbers. A PASS needs 20 predicted forms and no attested loss.",
+  "title": "Record a hypothesis result",
+  "description": "Records a rule-hypothesis result for a hypothesis from a control.json you fill from \u0060query corpus forms\u0060 counts, with optional Trial numbers. A PASS needs 20 predicted forms and no attested loss.",
   "usage": [
     "Usage: motif hypothesis test \u003CH-n\u003E --project \u003Cfwdata\u003E --file \u003Ccontrol.json\u003E [--command \u003Ctext\u003E] [--json]"
   ],

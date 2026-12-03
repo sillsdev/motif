@@ -212,6 +212,9 @@ public static class ProposalLifecycleCommand
         if (record.IsPendingChanges)
             return Refuse<ProposalStatusChangedResponse>("proposal.pending-changes", id,
                 "These are your own changes. Undo them on Review changes instead.");
+        if (status is ManifestStatus.Rejected or ManifestStatus.Withdrawn &&
+            ProposalCommands.RefusalIfNotYours(projectPath, version, record.ProposalId, id) is { } notYours)
+            return CommandOutcome<ProposalStatusChangedResponse>.Refused(notYours);
         if (record.DraftName is { } draftName)
         {
             if (status == ManifestStatus.Withdrawn && IsNeverFinalizedEmptyDraft(record))

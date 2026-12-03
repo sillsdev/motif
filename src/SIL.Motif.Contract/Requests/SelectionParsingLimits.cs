@@ -41,6 +41,12 @@ public sealed record SelectionParsingLimits(
 }
 
 /// <summary>Saves new chosen inputs and limits as the project's Default Selection.</summary>
+/// <param name="ProjectPath">The saved project path.</param>
+/// <param name="Name">The name the Default Selection is saved under.</param>
+/// <param name="TextIds">The texts chosen as inputs.</param>
+/// <param name="AddedWords">Extra words added to the Selection.</param>
+/// <param name="Limits">The parsing limits saved with the Selection.</param>
+/// <param name="ExpectedRevision">The revision the caller last saw; the save is refused if the Selection has changed since.</param>
 [method: JsonConstructor]
 public sealed record SetDefaultSelectionRequest(
     string ProjectPath,
@@ -85,6 +91,10 @@ public sealed record SetDefaultSelectionRequest(
 }
 
 /// <summary>Changes only the saved parsing limits on the current Default Selection.</summary>
+/// <param name="ProjectPath">The saved project path.</param>
+/// <param name="SelectionName">The Selection whose limits change.</param>
+/// <param name="ExpectedRevision">The revision the caller last saw; the change is refused if the Selection has changed since.</param>
+/// <param name="Limits">The new parsing limits.</param>
 public sealed record SetSelectionLimitsRequest(
     string ProjectPath,
     string SelectionName,

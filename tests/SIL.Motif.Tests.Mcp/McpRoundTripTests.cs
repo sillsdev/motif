@@ -1355,7 +1355,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
 
         var listed = await client.ListToolsAsync();
         Assert.Contains(listed, tool => tool.Name == "motif_grammar_read");
-        Assert.DoesNotContain(listed, tool => tool.Name.Contains("apply") || tool.Name.Contains("discard"));
+        Assert.DoesNotContain(listed, tool => tool.Name.Contains("apply"));
 
         var morphTypes = await session.CallAsync("motif_grammar_read", ("kind", "morph_type"));
         Assert.True(morphTypes.GetProperty("result").GetProperty("total").GetInt32() > 0);

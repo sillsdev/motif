@@ -15,9 +15,9 @@ public sealed class AutonomousAudienceArgvTests : IDisposable
     public AutonomousAudienceArgvTests() => Directory.CreateDirectory(_root);
 
     [Fact]
-    public void WithNeitherSwitchDiscardDraftIsRefusedNamingTheAutonomousSwitch()
+    public void WithNeitherSwitchDuplicateIsRefusedNamingTheAutonomousSwitch()
     {
-        var result = Run("discard-draft --json", developer: false, autonomousEnvironment: null);
+        var result = Run("duplicate --json", developer: false, autonomousEnvironment: null);
 
         Assert.Equal(FailureEnvelope.ExitCodeFor(FailureReason.Refused), result.ExitCode);
         Assert.Contains("command.autonomous-required", result.Error, StringComparison.Ordinal);
@@ -29,7 +29,7 @@ public sealed class AutonomousAudienceArgvTests : IDisposable
     [Fact]
     public void TheDeveloperSwitchAloneStillRefusesAndNamesTheAutonomousSwitch()
     {
-        var result = Run("discard-empty-drafts --json", developer: true, autonomousEnvironment: null);
+        var result = Run("split --json", developer: true, autonomousEnvironment: null);
 
         Assert.Equal(FailureEnvelope.ExitCodeFor(FailureReason.Refused), result.ExitCode);
         Assert.Contains("command.autonomous-required", result.Error, StringComparison.Ordinal);
@@ -52,10 +52,10 @@ public sealed class AutonomousAudienceArgvTests : IDisposable
     [InlineData("true")]
     public void TheEnvironmentVariableDispatchesDiscardDraft(string value)
     {
-        var result = Run("discard-draft", developer: false, autonomousEnvironment: value);
+        var result = Run("duplicate", developer: false, autonomousEnvironment: value);
 
         Assert.Equal(1, result.ExitCode);
-        Assert.Contains("Usage: motif discard-draft", result.Error, StringComparison.Ordinal);
+        Assert.Contains("Usage: motif duplicate", result.Error, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -82,10 +82,10 @@ public sealed class AutonomousAudienceArgvTests : IDisposable
     [Fact]
     public void TheGlobalFlagDispatchesDiscardDraft()
     {
-        var result = Run("discard-draft --autonomous", developer: false, autonomousEnvironment: null);
+        var result = Run("duplicate --autonomous", developer: false, autonomousEnvironment: null);
 
         Assert.Equal(1, result.ExitCode);
-        Assert.Contains("Usage: motif discard-draft", result.Error, StringComparison.Ordinal);
+        Assert.Contains("Usage: motif duplicate", result.Error, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -116,8 +116,8 @@ public sealed class AutonomousAudienceArgvTests : IDisposable
 
         Assert.Contains("Autonomous commands (set MOTIF_AUTONOMOUS=1 or pass --autonomous", off, StringComparison.Ordinal);
         Assert.Contains("Autonomous commands (enabled):", on, StringComparison.Ordinal);
-        Assert.Contains("discard-draft", on, StringComparison.Ordinal);
-        Assert.DoesNotContain("discard-draft", off.Split("Autonomous commands")[0], StringComparison.Ordinal);
+        Assert.Contains("duplicate", on, StringComparison.Ordinal);
+        Assert.DoesNotContain("duplicate", off.Split("Autonomous commands")[0], StringComparison.Ordinal);
     }
 
     [Fact]
@@ -128,8 +128,8 @@ public sealed class AutonomousAudienceArgvTests : IDisposable
         Assert.Equal(0, result.ExitCode);
         Assert.Contains("MOTIF_AUTONOMOUS=1", result.Output, StringComparison.Ordinal);
         Assert.Contains("never MCP tools", result.Output, StringComparison.Ordinal);
-        Assert.Contains("discard-draft", result.Output, StringComparison.Ordinal);
-        Assert.Contains("discard-empty-drafts", result.Output, StringComparison.Ordinal);
+        Assert.Contains("duplicate", result.Output, StringComparison.Ordinal);
+        Assert.Contains("split", result.Output, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -160,11 +160,11 @@ public sealed class AutonomousAudienceArgvTests : IDisposable
     [Fact]
     public void TheDiscardCommandsHaveHelpPages()
     {
-        var result = Run("help discard-draft --full --autonomous", developer: false, autonomousEnvironment: null);
+        var result = Run("help discard-draft --full", developer: false, autonomousEnvironment: null);
 
         Assert.Equal(0, result.ExitCode);
         Assert.Contains("pending-changes Draft", result.Output, StringComparison.Ordinal);
-        Assert.Contains("never an MCP tool", result.Output, StringComparison.Ordinal);
+        Assert.Contains("proposal.not-yours", result.Output, StringComparison.Ordinal);
     }
 
     private (int ExitCode, string Output, string Error) Run(string commandLine, bool developer, string? autonomousEnvironment)

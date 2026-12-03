@@ -251,7 +251,7 @@ public sealed class ProposalTextsTests(PristineProjectFixture pristine)
     }
 
     [Fact]
-    public void AgentsMayAddCommentsButEditAndDeleteAreHumanOnlyAndNoNoteCommandRemains()
+    public void AgentsMayAddEditAndDeleteCommentsAndNoNoteCommandRemains()
     {
         var add = CommandCatalog.All.Single(command => command.Name == "proposal comment add");
         var edit = CommandCatalog.All.Single(command => command.Name == "proposal comment edit");
@@ -259,8 +259,8 @@ public sealed class ProposalTextsTests(PristineProjectFixture pristine)
         var rationale = CommandCatalog.All.Single(command => command.Name == "proposal rationale");
 
         Assert.Equal(AgentClass.Draft, add.Agent);
-        Assert.Equal(AgentClass.HumanOnly, edit.Agent);
-        Assert.Equal(AgentClass.HumanOnly, delete.Agent);
+        Assert.Equal(AgentClass.Draft, edit.Agent);
+        Assert.Equal(AgentClass.Draft, delete.Agent);
         Assert.All(new[] { add, edit, delete, rationale }, command => Assert.Equal(CommandSurface.Released, command.Surface));
         Assert.Equal(AgentClass.Draft, rationale.Agent);
         Assert.DoesNotContain(CommandCatalog.All, command => command.Name is "proposal note" or "comment");

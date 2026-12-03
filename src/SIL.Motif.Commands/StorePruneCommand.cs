@@ -16,6 +16,8 @@ namespace SIL.Motif.Commands;
 /// The project whose older unreferenced Assessment evidence should be removed, and optionally a store size other than
 /// <see cref="StorePruneCommand.StoreBudgetBytes"/> to prune down to.
 /// </summary>
+/// <param name="ProjectPath">The saved project path whose store is pruned.</param>
+/// <param name="ByteBudget">Optional store size in bytes to prune down to, instead of the default budget.</param>
 public sealed record StorePruneRequest(string ProjectPath, long? ByteBudget = null);
 
 /// <summary>

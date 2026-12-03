@@ -160,7 +160,8 @@ public static class MotifMcpServer
         }
         else
         {
-            outcome = await RunAsync(context, tool, args, cancellation);
+            using (SIL.Motif.Host.CallerIdentity.Enter(context.Activity.Caller))
+                outcome = await RunAsync(context, tool, args, cancellation);
             result = outcome.Refusal is { } refusal ? RefusalMapper.ToResult(refusal, tools, args) : Success(tool, outcome, args);
         }
         var told = new List<SIL.Motif.Host.Store.StoreUpgradeNotice>();

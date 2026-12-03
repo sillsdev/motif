@@ -3,7 +3,7 @@
   "code": "hypothesis decide",
   "slug": "hypothesis-decide",
   "title": "Decide a hypothesis",
-  "description": "Marks a hypothesis passed, failed or superseded with its decision. A pass needs a PASS test, a Guide link and no passed neighbour with another mechanism.",
+  "description": "Marks a hypothesis passed, failed or superseded with its decision. A pass needs a PASS result, a Guide link and no passed neighbour with another mechanism.",
   "usage": [
     "Usage: motif hypothesis decide \u003CH-n\u003E --project \u003Cfwdata\u003E --status passed|failed|superseded --decision \u003Ctext\u003E [--superseded-by \u003CH-n\u003E] [--supersedes \u003CH-n,...\u003E] [--json]"
   ],

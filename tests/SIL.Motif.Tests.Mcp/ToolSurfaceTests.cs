@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -126,13 +127,10 @@ public sealed class ToolSurfaceTests
         Assert.Equal(PinnedNotOnMcp, notOnMcp);
     }
 
-    // Today's human-or-CLI list; #980 will cut it.
+    // Verbs that are not MCP tools: the HumanOnly list plus Developer-surface verbs and opted-out ones.
     private static readonly string[] PinnedNotOnMcp = [
         "accept-new-set",
-        "add-corpus",
-        "add-corpus-bundle",
         "add-delete-lexeme-form",
-        "add-document",
         "apply",
         "apply --all-pending",
         "apply --proposal",
@@ -170,37 +168,21 @@ public sealed class ToolSurfaceTests
         "corpus-reindex",
         "current set",
         "current set --clear",
-        "defer",
         "delete --proposal",
-        "discard-draft",
-        "discard-empty-drafts",
         "duplicate",
         "guide check",
         "guide decide",
         "guide list",
-        "hypothesis add",
-        "hypothesis answer",
-        "hypothesis decide",
-        "hypothesis grade",
-        "hypothesis link",
-        "hypothesis test",
         "inspect",
-        "jobs cancel",
-        "jobs move",
-        "jobs requeue",
         "log",
         "parsimony negative confirm",
         "parsimony negative retract",
         "pending-changes",
         "preflight",
         "project create",
-        "project initialize",
         "project tag",
-        "project tag --set",
         "project word-forming",
         "promote-gloss",
-        "proposal comment delete",
-        "proposal comment edit",
         "proposal looked-at",
         "proposal picture add",
         "proposal picture remove",
@@ -209,18 +191,10 @@ public sealed class ToolSurfaceTests
         "query values",
         "recheck-pending-changes",
         "reconfirm-pending-change",
-        "reject --proposal",
         "remove-analysis",
         "remove-pending-change",
         "reopen --proposal",
-        "request ask-again",
-        "request create",
-        "request withdraw",
         "review-numbers",
-        "selection set-default",
-        "selection set-limits",
-        "selection set-parsimony",
-        "setup skip",
         "source add",
         "source approve",
         "source clear",
@@ -233,20 +207,14 @@ public sealed class ToolSurfaceTests
         "source set-versification",
         "split",
         "store artifacts",
-        "store backup",
-        "store prune",
-        "store relocate",
         "store restore",
-        "supersede",
         "trial --pending",
-        "undefer",
         "uses",
         "word read-state",
-        "worker stop",
     ];
 
     [Fact]
-    public void OnlyTheStagersTheStoreMaintenanceAndTheWorkerStopOptOutOfToolExposure()
+    public void OnlyTheStagersTheRestoreAndTheProjectTagReadOptOutOfToolExposure()
     {
         var optedOut = CommandCatalog.All.Where(command => !command.ExposeAsAgentTool)
             .Select(command => command.Name)
@@ -284,18 +252,13 @@ public sealed class ToolSurfaceTests
             "compose-tag-stems-by-query",
             "project tag",
             "query values",
-            "store artifacts",
-            "store backup",
-            "store prune",
-            "store relocate",
             "store restore",
-            "worker stop",
         }, optedOut);
 
         var artifactInventory = Assert.Single(CommandCatalog.All,
             command => command.Name == "store artifacts");
         Assert.Equal(CommandSurface.Developer, artifactInventory.Surface);
-        Assert.Equal(AgentClass.HumanOnly, artifactInventory.Agent);
+        Assert.NotEqual(AgentClass.HumanOnly, artifactInventory.Agent);
         Assert.False(artifactInventory.IsAgentTool);
         Assert.DoesNotContain(AgentTools.All,
             tool => tool.Requests.Contains(artifactInventory.RequestType));
@@ -370,14 +333,14 @@ public sealed class ToolSurfaceTests
     [InlineData("phonology")]
     [InlineData("parsimony")]
     [InlineData("parsimony-experimental")]
-    public void NoToolEditsOrDeletesAProposalCommentAndLexicalNotesRemainDistinct(string profile)
+    public void ProposalCommentEditsAreOnlyInTheFullProfileAndLexicalNotesRemainDistinct(string profile)
     {
         var tools = MotifMcpServer.Expose(ToolProfile.Load(profile));
 
         Assert.DoesNotContain(tools, tool => tool.Name.Contains("note", StringComparison.OrdinalIgnoreCase) &&
             tool.Name != "motif_edit_lexical_note");
-        Assert.DoesNotContain(tools, tool => tool.Tool.Requests.Contains(typeof(SIL.Motif.Commands.Requests.EditCommentRequest)));
-        Assert.DoesNotContain(tools, tool => tool.Tool.Requests.Contains(typeof(SIL.Motif.Commands.Requests.DeleteCommentRequest)));
+        Assert.Equal(profile == "full", tools.Any(tool => tool.Tool.Requests.Contains(typeof(SIL.Motif.Commands.Requests.EditCommentRequest))));
+        Assert.Equal(profile == "full", tools.Any(tool => tool.Tool.Requests.Contains(typeof(SIL.Motif.Commands.Requests.DeleteCommentRequest))));
         if (profile == "full")
         {
             Assert.Contains(tools, tool => tool.Name == "motif_set_rationale");
@@ -546,7 +509,8 @@ public sealed class ToolSurfaceTests
             foreach (var command in commands)
                 foreach (var field in command.RequestType.GetProperties().Where(field =>
                              field.Name is not ("ProjectPath" or "FwDataPath" or "ProductVersion") &&
-                             field.PropertyType.Name != "FinalizeMove"))
+                             field.PropertyType.Name != "FinalizeMove" &&
+                             field.GetCustomAttribute<System.Text.Json.Serialization.JsonIgnoreAttribute>() is not { Condition: System.Text.Json.Serialization.JsonIgnoreCondition.Always }))
                 {
                     var shown = tool.FieldNames is null ? field.Name
                         : tool.FieldNames.TryGetValue(field.Name, out var named) ? named : field.Name;
@@ -563,7 +527,7 @@ public sealed class ToolSurfaceTests
     {
         foreach (var tool in AgentTools.All)
             Assert.DoesNotMatch(new Regex(@"\b(finish|submit|commit|publish|pr|change set|change group|patch|branch|preview|plan|simulation|attempt|experiment|evaluation|test)\b",
-                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant), tool.Description);
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant), Regex.Replace(tool.Description, @"Command: [^.\n]*\.", string.Empty));
     }
 
     [Theory]
@@ -577,7 +541,7 @@ public sealed class ToolSurfaceTests
     {
         foreach (var tool in MotifMcpServer.Expose(ToolProfile.Load(profile)))
             Assert.DoesNotMatch(new Regex(@"\b(finish|submit|commit|publish|pr|change set|change group|patch|branch|preview|plan|simulation|attempt|experiment|evaluation|test)\b",
-                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant), tool.Description);
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant), Regex.Replace(tool.Description, @"Command: [^.\n]*\.", string.Empty));
     }
 
     [Fact]

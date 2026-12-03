@@ -33,6 +33,8 @@ public static partial class RefusalCodes
     public const string DraftRetainedByExampleSet = "draft.retained-by-example-set";
     /// <summary>The pending-changes Draft belongs to the person's window and is not discarded by name from the CLI.</summary>
     public const string DraftDiscardPendingChanges = "draft.discard-pending-changes";
+    /// <summary>Another caller created this Draft or Proposal, so an MCP caller may not discard, reject, defer or supersede it; the CLI may.</summary>
+    public const string ProposalNotYours = "proposal.not-yours";
     /// <summary>The Draft is being tried; wait for the try to finish before discarding it.</summary>
     public const string DraftTrialRunning = "draft.trial-running";
 }

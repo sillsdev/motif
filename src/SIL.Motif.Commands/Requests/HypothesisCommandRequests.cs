@@ -51,7 +51,7 @@ public sealed record AddHypothesisRequest(string FwDataPath, string ProductVersi
 /// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
 /// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
 /// <param name="HypothesisId">The hypothesis tested.</param>
-/// <param name="Result">The test result.</param>
+/// <param name="Result">The recorded result.</param>
 public sealed record RecordHypothesisTestRequest(
     string FwDataPath, string ProductVersion, string HypothesisId, HypothesisTestResult Result);
 

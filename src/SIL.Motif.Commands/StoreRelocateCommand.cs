@@ -13,6 +13,9 @@ namespace SIL.Motif.Commands;
 /// <see cref="StoreRelocateCommand.ConfirmationPhrase"/>. <c>MatchByName</c> states that the project is the same one
 /// although Motif cannot prove it from a LibLCM project GUID.
 /// </summary>
+/// <param name="ProjectPath">The saved project path the store should now serve.</param>
+/// <param name="Confirmation">The confirmation phrase the command names when it is run without one.</param>
+/// <param name="MatchByName">States that the project is the same one although its identity cannot be proved from a project GUID.</param>
 public sealed record StoreRelocateRequest(string ProjectPath, string? Confirmation = null, bool MatchByName = false);
 
 /// <summary>

@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "supersede",
+  "slug": "supersede",
+  "title": "Supersede a Proposal",
+  "description": "Closes one of your own Proposals as replaced by another. Another caller\u0027s Proposal is refused and the refusal names its creator.",
+  "usage": [
+    "Usage: motif supersede --project \u003Cfwdata\u003E \u003CproposalId\u003E \u003CsupersededByProposalId\u003E [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/supersede/"
+}
