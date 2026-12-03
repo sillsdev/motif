@@ -142,7 +142,7 @@ internal static class AgentTools
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(WarningsCommand.Warnings(
                 new WarningsRequest(c.ProjectPath, a.Optional("kind"), a.Flag("left_out")))
-                .Map(warnings => a.Page(warnings.Window))))) { Requests = [typeof(WarningsRequest)] },
+                .Map(warnings => a.FitPage(warnings.Window))))) { Requests = [typeof(WarningsRequest)] },
 
         new("motif_check_grammar",
             string.Empty,
@@ -153,7 +153,7 @@ internal static class AgentTools
             true,
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(GrammarCheckQuery.Query(new GrammarCheckRequest(c.ProjectPath), ct)
-                .Map(check => a.Page(check.Window))))) { Requests = [typeof(GrammarCheckRequest)] },
+                .Map(check => a.FitPage(check.Window))))) { Requests = [typeof(GrammarCheckRequest)] },
 
         // Read
         new("motif_word",
@@ -1039,7 +1039,7 @@ internal static class AgentTools
                 : ToolOutcome.From(ProposalStandingsCommand.Read(
                     new ProposalStandingsRequest(c.ProjectPath, a.Flag("include_set_aside"), a.Optional("status"),
                         a.Flag("applied"), a.Optional("composer")), c.JobParserPath)
-                    .Map(standings => a.Page(standings.Window, SIL.Motif.Contract.Responses.ResultPaging.DefaultLimit))))) { Requests = [typeof(ProposalStandingsRequest), typeof(ShowProposalRequest)] },
+                    .Map(standings => a.FitPage(standings.Window, SIL.Motif.Contract.Responses.ResultPaging.DefaultLimit))))) { Requests = [typeof(ProposalStandingsRequest), typeof(ShowProposalRequest)] },
 
         new("motif_activity",
             string.Empty,
@@ -1497,7 +1497,7 @@ internal static class AgentTools
                     ? new ShowRecordGrouping(args.Optional("sort") ?? "path", args.Flag("refused")) : null,
                 args.Optional("select"), outPath, args.Flag("force")))
             .Map(detail => detail.Out is not null || detail.Intents is not null ? detail
-                : args.HasPaging ? args.Page(detail.Window) : detail.WithTotal()));
+                : args.FitPage(detail.Window)));
     }
 
     private static ToolOutcome ExportRecord(ServerContext context, ToolArgs args)

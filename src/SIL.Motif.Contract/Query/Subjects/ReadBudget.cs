@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json.Nodes;
+using SIL.Motif.Contract.Responses;
 
 namespace SIL.Motif.Contract.Query.Subjects;
 
@@ -26,5 +27,28 @@ public static class ReadBudget
             fitted++;
         }
         return fitted;
+    }
+
+    /// <summary>Room kept in a typed page for the command that reads the next one.</summary>
+    private const int NextStepReserve = 192;
+
+    /// <summary>The page of the most rows, up to <paramref name="limit"/>, whose JSON fits the budget; never fewer than one row so a page always moves.</summary>
+    public static T Fit<T>(int limit, Func<int, T> page) where T : class
+    {
+        var low = 1;
+        var high = limit;
+        var best = page(1);
+        while (low < high)
+        {
+            var middle = (low + high + 1) / 2;
+            var candidate = page(middle);
+            if (Encoding.UTF8.GetByteCount(ProjectionJson.Serialize(candidate)) <= Bytes - NextStepReserve)
+            {
+                best = candidate;
+                low = middle;
+            }
+            else high = middle - 1;
+        }
+        return best;
     }
 }

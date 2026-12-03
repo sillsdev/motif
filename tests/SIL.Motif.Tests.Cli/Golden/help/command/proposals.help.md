@@ -29,6 +29,10 @@ A Proposal also lists its change kinds, such as two rules, one allomorph and one
 
 In the window, **Try again** on a card measures the Proposal on a copy of the project. The copy is thrown away and your FieldWorks project is not changed. A card whose Trial is still running says **Trying…** and offers no second button.
 
+## Output size
+
+`proposals` returns the Proposals that fit the 8 KB read budget, at least one, in text and in JSON; `total`, `nextCursor` and `nextStep` say which page this is, and text ends with "N more Proposals" and the command that reads them. A script that reads every Proposal must follow `nextCursor` until it is absent. `--limit <1-200>` sets the page size exactly and `--cursor <nextCursor>` picks the page. `--out <file>` writes every Proposal to that file as JSON (`--force` replaces one) and adds an `out` receipt with `path`, `format`, `rows` and `sha256`. A cursor this command did not return, or a limit outside that range, is refused with `paging.invalid`.
+
 ## Related commands
 
 - [Read the project Overview](cmd:overview) reads one Proposal's Trial with `--proposal`.

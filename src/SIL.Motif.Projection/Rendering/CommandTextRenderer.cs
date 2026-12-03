@@ -96,7 +96,7 @@ public static class CommandTextRenderer
                 sb.AppendLine($"    {row.Path}  {row.Change}  {row.Kind}  {row.Record}  operations {row.Operations?.ToString() ?? "?"}  batchEdges {row.BatchEdges}" +
                     (row.Code is null ? "" : "  " + row.Code));
             if (projection.NextCursor is { } nextRecord)
-                sb.AppendLine("  more records: " + (projection.NextStep ?? $"--cursor {nextRecord} --limit {records.Count}") + ", or --json for every record");
+                sb.AppendLine("  more records: " + (projection.NextStep ?? $"--cursor {nextRecord} --limit {records.Count}") + ", or --limit 200 for bigger pages");
         }
         else
         {
@@ -123,7 +123,7 @@ public static class CommandTextRenderer
         }
         if (projection.NextCursor is { } nextOperation)
             sb.AppendLine("  more operations: " + (projection.NextStep ?? $"--cursor {nextOperation} --limit {projection.Operations.Count}") +
-                ", or --json for every operation");
+                ", or --limit 200 for bigger pages");
         }
         if (projection.CurrentUnavailable is not null)
             sb.AppendLine($"  currentUnavailable:  {projection.CurrentUnavailable}");

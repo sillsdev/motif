@@ -117,7 +117,7 @@ public sealed class OutputBoundsCliTests : IDisposable
         Assert.Null(report["nextStep"]);
         Assert.Equal(added, report["operationCount"]!.GetValue<int>());
 
-        var whole = JsonNode.Parse(Run("show", "d", "--project", _project, "--json").Output)!;
+        var whole = JsonNode.Parse(Run("show", "d", "--project", _project, "--limit", "200", "--json").Output)!;
         Assert.Equal(added, whole["operations"]!.AsArray().Count);
         Assert.Equal(added, whole["operationTotal"]!.GetValue<int>());
         Assert.Null(whole["operationsTruncated"]);
@@ -137,15 +137,15 @@ public sealed class OutputBoundsCliTests : IDisposable
             cursor = page["nextCursor"]?.GetValue<string>();
         }
 
-        var every = JsonNode.Parse(Run("show", "d", "--project", _project, "--json").Output)!;
+        var every = JsonNode.Parse(Run("show", "d", "--project", _project, "--limit", "200", "--json").Output)!;
         Assert.Equal(added, every["operationTotal"]!.GetValue<int>());
         Assert.Null(every["nextCursor"]);
         Assert.Equal(every["operations"]!.AsArray().Select(op => op!["operationId"]!.GetValue<string>()), seen);
         Assert.Equal(whole["operations"]!.AsArray().Select(op => op!["operationId"]!.GetValue<string>()), seen);
 
-        var text = Run("show", "d", "--project", _project);
+        var text = Run("show", "d", "--project", _project, "--limit", "10");
         Assert.Contains($"operations (showing 1-10 of {added})", text.Output, StringComparison.Ordinal);
-        Assert.Contains("more operations: motif show d --project " + _project + " --cursor " + SIL.Motif.Contract.Responses.ResultPaging.Cursor(10) + " --limit 10, or --json for every operation",
+        Assert.Contains("more operations: motif show d --project " + _project + " --cursor " + SIL.Motif.Contract.Responses.ResultPaging.Cursor(10) + " --limit 10, or --limit 200 for bigger pages",
             text.Output, StringComparison.Ordinal);
     }
 

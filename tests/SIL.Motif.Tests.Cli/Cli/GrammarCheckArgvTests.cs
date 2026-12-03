@@ -29,7 +29,7 @@ public sealed class GrammarCheckArgvTests(PristineProjectFixture pristine) : IDi
         var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project), _managedRoot);
         Assert.True(captured.Succeeded, captured.Refusal?.Message);
 
-        var checkedGrammar = Run("grammar", "check", "--project", project, "--json");
+        var checkedGrammar = Run("grammar", "check", "--project", project, "--limit", "200", "--json");
 
         Assert.True(checkedGrammar.ExitCode == 0, checkedGrammar.Error);
         var check = ProjectionJson.Deserialize<GrammarCheckResponse>(checkedGrammar.Output)!;
@@ -46,7 +46,7 @@ public sealed class GrammarCheckArgvTests(PristineProjectFixture pristine) : IDi
         Assert.Contains("Checked 2 lexemes and 0 rules", human.Output, StringComparison.Ordinal);
         Assert.Empty(human.Error);
 
-        var warnings = Run("warnings", "--project", project, "--json");
+        var warnings = Run("warnings", "--project", project, "--limit", "200", "--json");
 
         Assert.Equal(0, warnings.ExitCode);
         var response = ProjectionJson.Deserialize<WarningsResponse>(warnings.Output)!;
@@ -62,14 +62,14 @@ public sealed class GrammarCheckArgvTests(PristineProjectFixture pristine) : IDi
         var project = pristine.CopyProjectFile();
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project), _managedRoot).Succeeded);
         var before = ProjectionJson.Deserialize<GrammarCheckResponse>(
-            Run("grammar", "check", "--project", project, "--json").Output)!;
+            Run("grammar", "check", "--project", project, "--limit", "200", "--json").Output)!;
         var assessed = Run("selection", "set-default", "--project", project, "--name", "Default",
             "--add-words", SeededProject.FirstForm, "--json");
         Assert.True(assessed.ExitCode == 0, assessed.Error);
         var assess = Run("assess", project, "--json");
         Assert.True(assess.ExitCode == 0, assess.Error);
 
-        var json = Run("grammar", "check", "--project", project, "--json");
+        var json = Run("grammar", "check", "--project", project, "--limit", "200", "--json");
         var human = Run("grammar", "check", "--project", project);
 
         Assert.Null(before.MultiReadingTypes);
@@ -100,8 +100,8 @@ public sealed class GrammarCheckArgvTests(PristineProjectFixture pristine) : IDi
         foreach (var project in new[] { clean, orphaned })
             Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project), _managedRoot).Succeeded);
 
-        var plain = Run("grammar", "check", "--project", clean, "--json");
-        var advised = Run("grammar", "check", "--project", orphaned, "--json");
+        var plain = Run("grammar", "check", "--project", clean, "--limit", "200", "--json");
+        var advised = Run("grammar", "check", "--project", orphaned, "--limit", "200", "--json");
 
         Assert.Equal(0, plain.ExitCode);
         Assert.Equal(plain.ExitCode, advised.ExitCode);
@@ -121,7 +121,7 @@ public sealed class GrammarCheckArgvTests(PristineProjectFixture pristine) : IDi
         Directory.CreateDirectory(_managedRoot);
         var project = pristine.CopyProjectFile();
 
-        var json = Run("grammar", "check", "--project", project, "--json");
+        var json = Run("grammar", "check", "--project", project, "--limit", "200", "--json");
         var text = Run("grammar", "check", "--project", project);
 
         Assert.Equal(2, json.ExitCode);
@@ -158,7 +158,7 @@ public sealed class GrammarCheckArgvTests(PristineProjectFixture pristine) : IDi
             "off" => StoredAnalysisComparison.Off,
             _ => StoredAnalysisComparison.Budget,
         });
-        var arguments = new List<string> { "grammar", "check", "--project", project, "--json" };
+        var arguments = new List<string> { "grammar", "check", "--project", project, "--limit", "200", "--json" };
         if (flag is not null) arguments.AddRange(["--stored-analyses", flag]);
 
         var result = RunWith(parser, preference, arguments.ToArray());

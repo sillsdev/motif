@@ -157,6 +157,18 @@ internal sealed class ToolArgs
         return window(offset, limit);
     }
 
+    /// <summary>
+    /// Like <see cref="Page{T}"/>, but with no <c>limit</c> argument the page holds as many rows, up to
+    /// <paramref name="defaultLimit"/>, as fit the default byte budget.
+    /// </summary>
+    public T FitPage<T>(Func<int, int, T> window, int defaultLimit = SIL.Motif.Contract.Responses.ResultPaging.HeavyRowLimit)
+        where T : class
+    {
+        if (_arguments.ContainsKey("limit")) return Page(window, defaultLimit);
+        var offset = Offset();
+        return SIL.Motif.Contract.Query.Subjects.ReadBudget.Fit(defaultLimit, rows => window(offset, rows));
+    }
+
     /// <summary>An integer argument, or <see langword="null"/> when it was not given.</summary>
     public int? OptionalInt(string name)
     {
