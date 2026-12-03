@@ -19,6 +19,8 @@ public enum QueryStateKind
     File,
     /// <summary>The Baseline minus some objects, estimated from the parse index.</summary>
     Retire,
+    /// <summary>A file of approved readings in the linguist-oracle format, compared with the parse; only <c>--vs</c> takes it.</summary>
+    Approved,
 }
 
 /// <summary>One grammar state a read is asked at: <c>baseline</c>, a Proposal id, <c>draft:</c>, <c>trial:</c>, <c>file:</c> or <c>retire:</c>.</summary>
@@ -37,6 +39,7 @@ public sealed record QueryState(QueryStateKind Kind, string Value)
         QueryStateKind.Draft => "draft:" + Value,
         QueryStateKind.Trial => "trial:" + Value,
         QueryStateKind.File => "file:" + Value,
+        QueryStateKind.Approved => "approved:" + Value,
         _ => "retire:" + Value,
     };
 
@@ -50,6 +53,7 @@ public sealed record QueryState(QueryStateKind Kind, string Value)
             QueryStateKind.Draft => "draft:<name>",
             QueryStateKind.Trial => "trial:<jobId>",
             QueryStateKind.File => "file:<fwdata>",
+            QueryStateKind.Approved => "approved:<file.jsonl>",
             _ => "retire:<ids>",
         }),
     ];
@@ -72,6 +76,7 @@ public sealed record QueryState(QueryStateKind Kind, string Value)
         else if (Prefixed(value, "trial:", QueryStateKind.Trial) is { } trial) parsed = trial;
         else if (Prefixed(value, "file:", QueryStateKind.File) is { } file) parsed = file;
         else if (Prefixed(value, "retire:", QueryStateKind.Retire) is { } retire) parsed = retire;
+        else if (Prefixed(value, "approved:", QueryStateKind.Approved) is { } approved) parsed = approved;
         else if (value.Length > 0 && !IsPosition(value)) parsed = new QueryState(QueryStateKind.Proposal, value);
         if (parsed is not null && allowed.Contains(parsed.Kind))
         {

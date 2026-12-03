@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using System.Text.Json.Nodes;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Commands;
@@ -13,12 +14,14 @@ namespace SIL.Motif.Tests.Commands;
 /// </summary>
 internal sealed class CorpusParityFixture : IDisposable
 {
-    public CorpusParityFixture() => Folder = Directory.CreateTempSubdirectory("corpus-parity").FullName;
+    private readonly TestTempDirectory _temp = TestTempDirectory.Create("corpus-parity");
+
+    public CorpusParityFixture() => Folder = _temp.FullName;
 
     /// <summary>The folder every file of the fixture lives in.</summary>
     public string Folder { get; }
 
-    public void Dispose() => Directory.Delete(Folder, true);
+    public void Dispose() => _temp.Dispose();
 
     private static string G(int n) => Guid.Parse($"00000000-0000-0000-0000-{n:x12}").ToString("D");
 

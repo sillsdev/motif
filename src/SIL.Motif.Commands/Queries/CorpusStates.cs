@@ -14,8 +14,10 @@ namespace SIL.Motif.Commands.Queries;
 /// <summary>Turns the <c>at</c> and <c>vs</c> states of a corpus forms request into the grammar files and what-if inputs the query reads.</summary>
 internal sealed class CorpusStates : IDisposable
 {
-    private static readonly QueryStateKind[] AtKinds = Enum.GetValues<QueryStateKind>();
+    private static readonly QueryStateKind[] AtKinds =
+        [QueryStateKind.Baseline, QueryStateKind.Proposal, QueryStateKind.Draft, QueryStateKind.Trial, QueryStateKind.File, QueryStateKind.Retire];
     private static readonly QueryStateKind[] VsKinds = [QueryStateKind.Baseline, QueryStateKind.Proposal, QueryStateKind.Trial, QueryStateKind.File];
+    private static readonly QueryStateKind[] VsKindsWithApproved = [.. VsKinds, QueryStateKind.Approved];
     private const string CorpusNext = "motif query corpus forms --at <proposalId> --vs baseline --project <fwdata> --corpus <words> forms where '<expression>'";
 
     /// <summary>One resolved state: the grammar file to parse with, and the what-if inputs of a <c>draft:</c> or <c>retire:</c> state.</summary>
@@ -47,6 +49,9 @@ internal sealed class CorpusStates : IDisposable
     /// <summary>The <c>--vs</c> state, resolved; null when not given.</summary>
     internal StateSide? Vs { get; private set; }
 
+    /// <summary>The approved-readings file an <c>approved:</c> <c>--vs</c> names; null otherwise.</summary>
+    internal string? ApprovedPath { get; private set; }
+
     /// <summary>How each given state was read; empty when neither was given.</summary>
     internal List<CorpusStateNote> Notes { get; } = [];
 
@@ -62,30 +67,33 @@ internal sealed class CorpusStates : IDisposable
         if (request.GrammarPath is not null || request.BaselineGrammarPath is not null || request.WhatIfDraft is not null ||
             request.WhatIfRetire is not null)
             return Invalid(CorpusNext, "--at and --vs name the grammar states; the request already carries a grammar of its own.");
-        var resolved = Resolve(request.ProjectPath, request.At, request.Vs, CorpusNext, cancellationToken, request);
+        var resolved = Resolve(request.ProjectPath, request.At, request.Vs, CorpusNext, cancellationToken, request, allowApproved: request.ApprovedVs);
         if (!resolved.Succeeded) return resolved;
         var states = resolved.Value!;
         states.Request = request with
         {
             GrammarPath = states.At?.Path, BaselineGrammarPath = states.Vs?.Path, WhatIfDraft = states.At?.Draft, WhatIfRetire = states.At?.Retire,
+            Approved = states.ApprovedPath ?? request.Approved,
         };
         return resolved;
     }
 
     /// <summary>Resolves <c>--at</c> and <c>--vs</c> for any query over the project's grammars; <c>query forms</c> and <c>corpus forms</c> both read their states here.</summary>
     internal static CommandOutcome<CorpusStates> Resolve(string? projectPath, string? atText, string? vsText, string next,
-        CancellationToken cancellationToken, CorpusFormsRequest? request = null)
+        CancellationToken cancellationToken, CorpusFormsRequest? request = null, bool allowApproved = false)
     {
         var states = new CorpusStates(request!, projectPath, next);
         QueryState? at = null;
         QueryState? vs = null;
         Refusal? refusal = null;
         if (atText is not null && !QueryState.TryParse("at", atText, AtKinds, next, out at, out refusal) ||
-            vsText is not null && !QueryState.TryParse("vs", vsText, VsKinds, next, out vs, out refusal))
+            vsText is not null && !QueryState.TryParse("vs", vsText, allowApproved ? VsKindsWithApproved : VsKinds, next, out vs, out refusal))
             return CommandOutcome<CorpusStates>.Refused(refusal!);
         if (vs is not null && at is null) return Invalid(next, "--vs compares with --at; give --at too.");
         if (vs is not null && at!.Kind is QueryStateKind.Draft or QueryStateKind.Retire)
             return Invalid(next, "A draft: or retire: state is an estimate over one grammar and has nothing to compare with --vs.");
+        if (vs is { Kind: QueryStateKind.Approved } && at!.Kind is not (QueryStateKind.Baseline or QueryStateKind.Proposal or QueryStateKind.Trial or QueryStateKind.File))
+            return Invalid(next, "--vs approved: compares the parse at --at with approved readings; --at names a grammar state.");
         try
         {
             var outcome = states.Read(at, vs, cancellationToken);
@@ -114,7 +122,8 @@ internal sealed class CorpusStates : IDisposable
             (atGrammar, draft, retire) = (read.Value!.Path, read.Value.Draft, read.Value.Retire);
             At = new StateSide(at, atGrammar, draft, retire);
         }
-        if (vs is not null)
+        if (vs is { Kind: QueryStateKind.Approved }) ApprovedPath = vs.Value;
+        else if (vs is not null)
         {
             var read = Grammar("vs", vs, cancellationToken);
             if (!read.Succeeded) return CommandOutcome<CorpusStates>.Refused(read.Refusal!);

@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 using SIL.LCModel;
@@ -15,7 +14,7 @@ namespace SIL.Motif.Commands.Queries.Subjects;
 
 /// <summary>Where a subject read writes its rows: a file in one format, never a group.</summary>
 /// <param name="Path">The file to write.</param>
-/// <param name="Format">tsv or jsonl.</param>
+/// <param name="Format">tsv, jsonl or words.</param>
 /// <param name="Force">Whether an existing file is replaced.</param>
 public sealed record SubjectOut(string Path, string Format, bool Force);
 
@@ -60,6 +59,8 @@ public static class SubjectRunner
             return SubjectEngine.Refuse<JsonObject>(subject, "readings reads one Trial and does not batch: name it with --in trial:<jobId>.", "batch", [], subject.Example);
         if (subject.Name == ReadSubjects.Affected.Name)
             return SubjectEngine.Refuse<JsonObject>(subject, "affected reads one Proposal and does not batch: name it with --at <proposalId>.", "batch", [], subject.Example);
+        if (subject.Name == ReadSubjects.Words.Name)
+            return SubjectEngine.Refuse<JsonObject>(subject, "words reads one source and does not batch: give --in and --where.", "batch", [], subject.Example);
         var plan = SubjectEngine.Plan(subject, query);
         if (!plan.Succeeded) return CommandOutcome<JsonObject>.Refused(plan.Refusal!);
         var rows = SubjectSources.Rows(cache, subject.Name, plan.Value!.Needed);
@@ -77,8 +78,8 @@ public static class SubjectRunner
     {
         if (plan.Group.Count > 0)
             return SubjectEngine.Refuse<JsonObject>(plan.Subject, "--out writes rows, never groups; drop --group, or read the groups without --out.", "out", [], plan.Subject.Example + " --out rows.tsv");
-        if (output.Format is not ("tsv" or "jsonl"))
-            return SubjectEngine.Refuse<JsonObject>(plan.Subject, $"--format is tsv or jsonl, not {output.Format}.", "format", ["tsv", "jsonl"], plan.Subject.Example + " --out rows.tsv --format tsv");
+        if (output.Format is not ("tsv" or "jsonl" or "words"))
+            return SubjectEngine.Refuse<JsonObject>(plan.Subject, $"--format is tsv, jsonl or words, not {output.Format}.", "format", ["tsv", "jsonl", "words"], plan.Subject.Example + " --out rows.tsv --format tsv");
         if (File.Exists(output.Path) && !output.Force)
             return SubjectEngine.Refuse<JsonObject>(plan.Subject, $"{output.Path} exists; add --force to replace it.", "out", [], plan.Subject.Example + $" --out {output.Path} --force");
         var text = new StringBuilder();
@@ -87,33 +88,22 @@ public static class SubjectRunner
         {
             var json = SubjectEngine.RowJson(plan, row);
             if (output.Format == "jsonl") text.Append(json.ToJsonString()).Append('\n');
-            else text.Append(string.Join('\t', plan.Select.Select(column => Cell(json[column.Key])))).Append('\n');
+            else text.Append(string.Join('\t', plan.Select.Select(column => Cell(json[column.Key], output.Format == "words" ? ',' : ';')))).Append('\n');
         }
         var bytes = new UTF8Encoding(false).GetBytes(text.ToString());
-        try
-        {
-            if (Path.GetDirectoryName(Path.GetFullPath(output.Path)) is { Length: > 0 } directory) Directory.CreateDirectory(directory);
-            File.WriteAllBytes(output.Path, bytes);
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
-            return SubjectEngine.Refuse<JsonObject>(plan.Subject, $"{output.Path} cannot be written: {error.Message}", "out", [], plan.Subject.Example);
-        }
+        if (!SubjectFiles.TryWrite(output.Path, bytes, out var error))
+            return SubjectEngine.Refuse<JsonObject>(plan.Subject, error, "out", [], plan.Subject.Example);
         header["subject"] = plan.Subject.Name;
         header["total"] = result.Total;
-        header["out"] = new JsonObject
-        {
-            ["path"] = output.Path, ["format"] = output.Format, ["rows"] = result.Rows.Count,
-            ["sha256"] = "sha256:" + Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(),
-        };
+        header["out"] = SubjectFiles.Receipt(output.Path, output.Format, result.Rows.Count, bytes);
         return CommandOutcome<JsonObject>.Success(header);
     }
 
     // A cell is the value as text; a list joins with ';' and an object by its name, so a row stays one line.
-    private static string Cell(JsonNode? node) => (node switch
+    internal static string Cell(JsonNode? node, char list = ';') => (node switch
     {
         null => "",
-        JsonArray array => string.Join(';', array.Select(Cell)),
+        JsonArray array => string.Join(list, array.Select(item => Cell(item, list))),
         JsonObject obj => obj["name"] is { } name ? Cell(name) : obj["id"] is { } id ? Cell(id) : obj.ToJsonString(),
         JsonValue value => value.TryGetValue<string>(out var s) ? s : value.ToJsonString(),
         _ => node.ToJsonString(),

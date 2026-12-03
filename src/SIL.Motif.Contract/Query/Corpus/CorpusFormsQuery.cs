@@ -50,6 +50,10 @@ public sealed record CorpusFormsRequest(string? CorpusPath, string? Where = null
     /// </summary>
     [JsonIgnore]
     public IReadOnlyDictionary<string, IReadOnlyList<string>>? ApprovedAnalyses { get; init; }
+
+    /// <summary>Whether <see cref="Vs"/> may be <c>approved:&lt;file&gt;</c>; only the words subject sets it, and it is not in a request's JSON.</summary>
+    [JsonIgnore]
+    public bool ApprovedVs { get; init; }
 }
 
 /// <summary>One word of a corpus that satisfied the query.</summary>

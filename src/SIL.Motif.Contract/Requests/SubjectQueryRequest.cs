@@ -1,6 +1,6 @@
 namespace SIL.Motif.Contract.Requests;
 
-/// <summary>A read of one LibLCM-shaped subject of the project: entries, msas, senses, objects, uses or readings.</summary>
+/// <summary>A read of one LibLCM-shaped subject of the project: entries, msas, senses, objects, uses, readings or words.</summary>
 /// <param name="ProjectPath">The FieldWorks project to read; not needed when <paramref name="At"/> is <c>file:&lt;fwdata&gt;</c>.</param>
 /// <param name="Subject">entries, msas, senses, objects, uses or readings.</param>
 /// <param name="At">The grammar state: <c>baseline</c>, a Proposal id or <c>file:&lt;fwdata&gt;</c>.</param>
@@ -17,7 +17,10 @@ namespace SIL.Motif.Contract.Requests;
 /// <param name="Force">Whether <paramref name="Out"/> may replace an existing file.</param>
 /// <param name="FoldCase">Whether <c>is</c>, <c>not</c>, <c>in</c> and <c>has</c> ignore case.</param>
 /// <param name="In">The word source: <c>trial:&lt;jobId&gt;</c> for <c>readings</c>.</param>
-/// <param name="Vs">The grammar state read as the before side: <c>baseline</c> for <c>readings</c>.</param>
+/// <param name="Vs">The grammar state read as the before side: <c>baseline</c> for <c>readings</c>; <c>approved:&lt;file.jsonl&gt;</c> for <c>words</c>.</param>
+/// <param name="Twin">For <c>words</c>: templates that rewrite each match of the where's <c>form ~</c> regex; the twin columns describe the results.</param>
+/// <param name="NoWait">For <c>words</c>: refuse at once, naming the holder, when another query is building the parse index this one needs.</param>
+/// <param name="Sample">For <c>words</c>: <c>n</c> or <c>n:seed</c>, keep that many of the matching words, chosen by the seed and not by frequency.</param>
 public sealed record SubjectQueryRequest(
     string? ProjectPath,
     string Subject,
@@ -35,4 +38,7 @@ public sealed record SubjectQueryRequest(
     bool Force = false,
     bool FoldCase = false,
     string? In = null,
-    string? Vs = null);
+    string? Vs = null,
+    IReadOnlyList<string>? Twin = null,
+    bool NoWait = false,
+    string? Sample = null);
