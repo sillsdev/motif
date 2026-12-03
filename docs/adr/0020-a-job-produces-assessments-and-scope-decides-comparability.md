@@ -3,7 +3,7 @@
 Measurements say what was tried, which tool ran and whether the work finished. Motif presents comparable
 evidence without deciding whether a linguistic analysis is good.
 
-**Status:** Accepted, 2026-11-14. The design in Proposed remains unaccepted.
+**Status:** Accepted, 2026-11-14. The design in Proposed remains unaccepted. The word part of "scope" is superseded by [ADR 0040](0040-a-trial-measures-the-affected-set.md) (a Trial measures the Affected Set); it stays in force until the switch.
 
 ## Context
 

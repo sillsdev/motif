@@ -1,0 +1,364 @@
+using System.Text;
+using SIL.LCModel;
+using SIL.LCModel.Core.KernelInterfaces;
+using SIL.Motif.Host.Corpus;
+
+namespace SIL.Motif.Commands.Affected;
+
+/// <summary>The Baseline copy and the after-grammar an operation is marked against.</summary>
+internal sealed class MarkContext(LcmCache before, LcmCache after)
+{
+    public LcmCache Before { get; } = before;
+
+    public LcmCache After { get; } = after;
+
+    public IEnumerable<LcmCache> Sides => [Before, After];
+}
+
+/// <summary>How the walk reached an object.</summary>
+internal enum WalkMode
+{
+    /// <summary>The operation changes the object: follow everything that depends on it, and refuse a class not followed.</summary>
+    Target,
+
+    /// <summary>The operation only names the object: mark it alone, and ignore a class that is not a mark kind.</summary>
+    Reference,
+
+    /// <summary>The walk came from an object it follows; an unknown class is ignored.</summary>
+    Referrer,
+}
+
+/// <summary>What the walk of one side found.</summary>
+internal sealed class Collector
+{
+    private readonly Dictionary<(MarkKind Kind, Guid? Id), bool> _marks = [];
+
+    public IReadOnlyDictionary<(MarkKind Kind, Guid? Id), bool> Marks => _marks;
+
+    public List<string> Unmarkable { get; } = [];
+
+    public List<string> Inert { get; } = [];
+
+    public HashSet<string> Words { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>How many objects of the operation this side's grammar holds.</summary>
+    public int Resolved { get; set; }
+
+    /// <summary>Adds a mark; it is firm unless every adder said the object may be skipped.</summary>
+    public void Add(MarkKind kind, Guid? id, bool mayBeAbsent = false)
+    {
+        var key = (kind, id);
+        _marks[key] = !mayBeAbsent || (_marks.TryGetValue(key, out var firm) && firm);
+    }
+}
+
+/// <summary>
+/// Follows an object of one grammar to the marks it stands for. The follow rules are those of the touched-words walk
+/// (a referenced inflection class and its subclasses are MPR features on the stem MSA, on allomorphs and on a
+/// derivational MSA's from and to sides; a slot is an inflectional MSA's slot; a feature is a feature structure an MSA
+/// owns; an allomorph belongs to its entry), as FieldWorks' HCLoader reads them (ADR 0037). The marks name entries,
+/// MSAs and rules by GUID and never an allomorph, because the screen keys an allomorph on its compile order.
+/// </summary>
+internal static class ObjectMarks
+{
+    public static void Walk(LcmCache cache, ICmObject obj, Collector found, WalkMode mode, HashSet<Guid>? seen = null)
+    {
+        seen ??= [];
+        if (!seen.Add(obj.Guid)) return;
+        var shallow = mode == WalkMode.Reference;
+        switch (obj)
+        {
+            case ILexEntry entry:
+                Entry(entry, found, new HashSet<Guid>());
+                return;
+            case ILexEntryRef reference:
+                EntryRef(reference, found);
+                return;
+            case ILexSense sense:
+                if (sense.MorphoSyntaxAnalysisRA is { } senseMsa) Msa(senseMsa, found);
+                else found.Inert.Add("a sense with no grammatical info is read by no parse");
+                return;
+            case IMoForm form:
+                if (form.Owner is ILexEntry owner) Entry(owner, found, new HashSet<Guid>());
+                else Climb(cache, obj, found, mode, seen);
+                return;
+            case IMoMorphSynAnalysis msa:
+                Msa(msa, found);
+                return;
+            case ILexEntryInflType inflType:
+                found.Add(MarkKind.Affix, inflType.Guid);
+                foreach (var slot in inflType.SlotsRC) Slot(slot, found, shallow: true);
+                return;
+            case IMoMorphAdhocProhib morphProhibition:
+                if (morphProhibition.FirstMorphemeRA is { } first) Msa(first, found);
+                foreach (var morph in morphProhibition.RestOfMorphsRS) Msa(morph, found);
+                return;
+            case IMoAlloAdhocProhib alloProhibition:
+                if (alloProhibition.FirstAllomorphRA is { } firstAllo) Walk(cache, firstAllo, found, WalkMode.Referrer, seen);
+                foreach (var allo in alloProhibition.RestOfAllosRS) Walk(cache, allo, found, WalkMode.Referrer, seen);
+                return;
+            case IMoCompoundRule compound:
+                found.Add(MarkKind.CompoundRule, compound.Guid);
+                return;
+            case IMoInflClass inflClass:
+                if (!shallow) InflClass(cache, inflClass, found);
+                return;
+            case IMoInflAffixSlot slot:
+                Slot(slot, found, shallow);
+                return;
+            case IMoInflAffixTemplate template:
+                Template(template, found, shallow);
+                return;
+            case IMoStemName stemName:
+                if (!shallow) StemName(stemName, found);
+                return;
+            case IPartOfSpeech pos:
+                if (shallow) return;
+                if (pos.ReferringObjects.OfType<IMoMorphSynAnalysis>().Any()) found.Add(MarkKind.Category, pos.Guid);
+                else found.Inert.Add("a part of speech no grammatical info uses is read by no parse");
+                return;
+            case IPhEnvironment environment:
+                Environment(environment, found, shallow);
+                return;
+            case IPhNaturalClass naturalClass:
+                NaturalClass(cache, naturalClass, found, shallow);
+                return;
+            case IPhSegmentRule rule:
+                found.Add(MarkKind.PhonRule, rule.Guid);
+                return;
+            case IFsFeatDefn or IFsSymFeatVal:
+                Feature(cache, obj, found, shallow);
+                return;
+            case IPhPhoneme or IPhTerminalUnit or IPhPhonemeSet:
+                if (mode == WalkMode.Target) found.Unmarkable.Add("alphabet: a change to the sound inventory changes how every word segments");
+                return;
+            case IMoStratum:
+                if (mode == WalkMode.Target) found.Unmarkable.Add("stratum: a stratum's order and rules bound no referrer");
+                return;
+            case ICmPossibility possibility:
+                Possibility(possibility, found, mode);
+                return;
+            case IWfiWordform wordform:
+                Words(cache, wordform, found);
+                return;
+            case IWfiAnalysis or IWfiMorphBundle:
+                Climb(cache, obj, found, mode, seen);
+                return;
+            case IStText text:
+                Words(cache, text, found);
+                return;
+            case IStTxtPara or ISegment:
+                Climb(cache, obj, found, mode, seen);
+                return;
+            case IMoMorphData:
+                if (mode == WalkMode.Target) found.Unmarkable.Add("MoMorphData: a grammar-wide setting no referrer bounds");
+                return;
+            case IPhPhonData or ILexDb or IFsFeatureSystem or ICmPossibilityList:
+                if (mode == WalkMode.Target) found.Unmarkable.Add(obj.ClassName + ": a container whose change names no object");
+                return;
+            case ILangProject:
+                if (mode == WalkMode.Target) found.Unmarkable.Add("alphabet: a project-wide writing system change changes how every word segments");
+                return;
+            default:
+                Climb(cache, obj, found, mode, seen);
+                return;
+        }
+    }
+
+    // An object with no rule of its own stands for its owner.
+    private static void Climb(LcmCache cache, ICmObject obj, Collector found, WalkMode mode, HashSet<Guid> seen)
+    {
+        if (obj.Owner is { } owner && owner is not ILangProject) Walk(cache, owner, found, mode, seen);
+        else if (mode == WalkMode.Target) found.Unmarkable.Add(obj.ClassName + ": not followed to a parse");
+    }
+
+    // A whole entry, and the main entries of a variant.
+    private static void Entry(ILexEntry entry, Collector found, HashSet<Guid> seen)
+    {
+        if (!seen.Add(entry.Guid)) return;
+        var skipped = entry.DoNotUseForParsing;
+        foreach (var msa in entry.MorphoSyntaxAnalysesOC) Msa(msa, found, skipped);
+        foreach (var reference in entry.EntryRefsOS.Where(reference => reference.RefType == LexEntryRefTags.krtVariant))
+            foreach (var component in reference.ComponentLexemesRS)
+                if ((component as ILexEntry ?? (component as ILexSense)?.Entry) is { } main) Entry(main, found, seen);
+    }
+
+    private static void EntryRef(ILexEntryRef reference, Collector found)
+    {
+        if (reference.RefType != LexEntryRefTags.krtVariant)
+        {
+            found.Inert.Add("a complex form link is read by no parse");
+            return;
+        }
+        if (reference.Owner is ILexEntry owner) Entry(owner, found, []);
+        foreach (var component in reference.ComponentLexemesRS)
+            if ((component as ILexEntry ?? (component as ILexSense)?.Entry) is { } main) Entry(main, found, []);
+    }
+
+    private static void Msa(IMoMorphSynAnalysis msa, Collector found, bool? skipped = null)
+    {
+        var owner = msa.Owner as ILexEntry;
+        var absent = skipped ?? owner?.DoNotUseForParsing ?? false;
+        switch (msa)
+        {
+            case IMoStemMsa when owner is not null:
+                found.Add(MarkKind.Root, owner.Guid, absent);
+                return;
+            case IMoInflAffMsa or IMoDerivAffMsa or IMoUnclassifiedAffixMsa:
+                found.Add(MarkKind.Affix, msa.Guid, absent);
+                return;
+            case IMoStemMsa:
+                // A stem analysis a compound rule owns is covered by the rule.
+                if (msa.Owner is IMoCompoundRule compound) found.Add(MarkKind.CompoundRule, compound.Guid);
+                else found.Unmarkable.Add("MoStemMsa: owned by neither an entry nor a compound rule");
+                return;
+            default:
+                found.Unmarkable.Add(msa.ClassName + ": not followed to a parse");
+                return;
+        }
+    }
+
+    // A stem name is read by the stem allomorphs that carry it and the derivational affixes that require it.
+    private static void StemName(IMoStemName stemName, Collector found)
+    {
+        var before = found.Marks.Count;
+        foreach (var referrer in stemName.ReferringObjects)
+        {
+            if (referrer is IMoStemAllomorph { Owner: ILexEntry entry }) Entry(entry, found, []);
+            else if (referrer is IMoDerivAffMsa affix) Msa(affix, found);
+            else found.Unmarkable.Add(referrer.ClassName + ": a stem name referrer that is not followed to a parse");
+        }
+        if (found.Marks.Count == before && found.Unmarkable.Count == 0)
+            found.Inert.Add("a stem name nothing refers to is read by no parse");
+    }
+
+    // A referenced class stands for its subclasses too (HCLoader.LoadAllInflClasses), so ancestors count.
+    private static void InflClass(LcmCache cache, IMoInflClass edited, Collector found)
+    {
+        var classes = new HashSet<IMoInflClass>();
+        void Down(IMoInflClass inflClass)
+        {
+            if (!classes.Add(inflClass)) return;
+            foreach (var subclass in inflClass.SubclassesOC) Down(subclass);
+        }
+        Down(edited);
+        for (var parent = edited.Owner as IMoInflClass; parent is not null; parent = parent.Owner as IMoInflClass) classes.Add(parent);
+        var before = found.Marks.Count;
+        foreach (var inflClass in classes)
+            foreach (var referrer in inflClass.ReferringObjects)
+            {
+                if (referrer is IMoMorphSynAnalysis analysis) Msa(analysis, found);
+                else if (referrer is IMoForm { Owner: ILexEntry owner }) Entry(owner, found, []);
+            }
+        foreach (var stem in cache.ServiceLocator.GetInstance<IMoStemMsaRepository>().AllInstances().Where(stem => stem.InflectionClassRA is null))
+        {
+            var pos = stem.PartOfSpeechRA;
+            while (pos is not null && pos.DefaultInflectionClassRA is null) pos = pos.Owner as IPartOfSpeech;
+            if (pos?.DefaultInflectionClassRA is { } fallback && classes.Contains(fallback)) Msa(stem, found);
+        }
+        if (found.Marks.Count == before) found.Inert.Add("an inflection class nothing refers to is read by no parse");
+    }
+
+    private static void Slot(IMoInflAffixSlot slot, Collector found, bool shallow)
+    {
+        found.Add(MarkKind.Slot, slot.Guid);
+        if (shallow) return;
+        foreach (var affix in slot.ReferringObjects.OfType<IMoInflAffMsa>()) Msa(affix, found);
+        foreach (var template in slot.ReferringObjects.OfType<IMoInflAffixTemplate>()) found.Add(MarkKind.Template, template.Guid);
+    }
+
+    private static void Template(IMoInflAffixTemplate template, Collector found, bool shallow)
+    {
+        found.Add(MarkKind.Template, template.Guid);
+        if (shallow) return;
+        foreach (var slot in template.PrefixSlotsRS.Concat(template.SuffixSlotsRS).Concat(template.SlotsRS))
+        {
+            found.Add(MarkKind.Slot, slot.Guid);
+            foreach (var affix in slot.ReferringObjects.OfType<IMoInflAffMsa>()) Msa(affix, found);
+        }
+    }
+
+    private static void Environment(IPhEnvironment environment, Collector found, bool shallow)
+    {
+        found.Add(MarkKind.Environment, environment.Guid);
+        if (shallow) return;
+        foreach (var form in environment.ReferringObjects.OfType<IMoForm>())
+            if (form.Owner is ILexEntry owner) Entry(owner, found, []);
+    }
+
+    private static void NaturalClass(LcmCache cache, IPhNaturalClass naturalClass, Collector found, bool shallow)
+    {
+        found.Add(MarkKind.NaturalClass, naturalClass.Guid);
+        if (shallow) return;
+        foreach (var referrer in naturalClass.ReferringObjects)
+        {
+            var followed = false;
+            for (var step = referrer as ICmObject; step is not null && !followed; step = step.Owner)
+            {
+                switch (step)
+                {
+                    case IPhSegmentRule rule: found.Add(MarkKind.PhonRule, rule.Guid); followed = true; break;
+                    case IPhEnvironment environment: Environment(environment, found, shallow: false); followed = true; break;
+                    case IMoForm { Owner: ILexEntry owner }: Entry(owner, found, []); followed = true; break;
+                }
+            }
+            if (!followed) found.Unmarkable.Add(referrer.ClassName + ": a natural class referrer that is not followed to a parse");
+        }
+    }
+
+    // Only a feature structure an MSA owns reaches a reading; a phoneme's features belong to the alphabet.
+    private static void Feature(LcmCache cache, ICmObject feature, Collector found, bool shallow)
+    {
+        if (shallow)
+        {
+            found.Add(MarkKind.Feature, feature.Guid);
+            return;
+        }
+        var before = found.Marks.Count;
+        foreach (var referrer in feature.ReferringObjects)
+        {
+            if (referrer.OwnerOfClass<IMoMorphSynAnalysis>() is { } owner) Msa(owner, found);
+            else if (referrer.OwnerOfClass<IMoForm>() is { Owner: ILexEntry entry }) Entry(entry, found, []);
+            else if (referrer.OwnerOfClass<IPhSegmentRule>() is { } rule) found.Add(MarkKind.PhonRule, rule.Guid);
+            else if (referrer.OwnerOfClass<IPhNaturalClass>() is { } naturalClass) NaturalClass(cache, naturalClass, found, shallow: false);
+            else if (referrer.OwnerOfClass<IMoStemName>() is { } stemName) StemName(stemName, found);
+            else if (referrer.OwnerOfClass<ILexEntryInflType>() is { } inflType) found.Add(MarkKind.Affix, inflType.Guid);
+            else found.Unmarkable.Add(referrer.ClassName + ": a feature referrer that is not followed to a parse");
+        }
+        if (found.Marks.Count == before && found.Unmarkable.Count == 0) found.Inert.Add("a feature nothing refers to is read by no parse");
+        else found.Add(MarkKind.Feature, feature.Guid);
+    }
+
+    // An exception (MPR) feature reaches the analyses and the rules that require or exclude it.
+    private static void Possibility(ICmPossibility possibility, Collector found, WalkMode mode)
+    {
+        if (mode == WalkMode.Reference) return;
+        var before = found.Marks.Count;
+        foreach (var referrer in possibility.ReferringObjects)
+        {
+            if (referrer is IMoMorphSynAnalysis analysis) Msa(analysis, found);
+            else if (referrer is IMoForm { Owner: ILexEntry entry }) Entry(entry, found, []);
+            else if (referrer.OwnerOfClass<IPhSegmentRule>() is { } rule) found.Add(MarkKind.PhonRule, rule.Guid);
+            else if (referrer is IMoCompoundRule compound) found.Add(MarkKind.CompoundRule, compound.Guid);
+        }
+        if (found.Marks.Count == before) found.Inert.Add("a list item no analysis or rule refers to is read by no parse");
+    }
+
+    private static void Words(LcmCache cache, IWfiWordform wordform, Collector found)
+    {
+        var text = wordform.Form.get_String(cache.DefaultVernWs)?.Text;
+        if (string.IsNullOrEmpty(text))
+            for (var index = 0; index < wordform.Form.StringCount && string.IsNullOrEmpty(text); index++)
+                text = wordform.Form.GetStringFromIndex(index, out _)?.Text;
+        if (!string.IsNullOrEmpty(text)) found.Words.Add(text.Normalize(NormalizationForm.FormD));
+    }
+
+    private static void Words(LcmCache cache, IStText text, Collector found)
+    {
+        // The same word breaker the corpus universe uses: the writing system's word-forming characters.
+        var tokeniser = new WritingSystemWordTokeniser(cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem);
+        foreach (var paragraph in text.ParagraphsOS.OfType<IStTxtPara>())
+            foreach (var word in tokeniser.Tokenise(paragraph.Contents?.Text ?? ""))
+                found.Words.Add(word.Normalize(NormalizationForm.FormD));
+    }
+}

@@ -3,7 +3,7 @@
 A person can start with a short account of a grammar change and inspect the words behind it. Motif shows
 observed concerns and limitations without recommending acceptance or assigning a quality score.
 
-**Status:** Accepted, 2026-11-14.
+**Status:** Accepted, 2026-11-14. D6 is superseded by [ADR 0040](0040-a-trial-measures-the-affected-set.md) (D4: declared word lists go); it stays in force until the switch.
 
 ## Context
 

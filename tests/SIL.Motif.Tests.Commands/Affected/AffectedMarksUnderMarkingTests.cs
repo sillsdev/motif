@@ -1,0 +1,280 @@
+using System.Text.Json;
+using SIL.LCModel;
+using SIL.LCModel.Core.Text;
+using SIL.LCModel.Infrastructure;
+using SIL.Motif.Commands.Affected;
+using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Model;
+using SIL.Motif.Tests.TestFixtures;
+using Xunit;
+
+namespace SIL.Motif.Tests.Commands.Affected;
+
+/// <summary>Cases where an operation changes words through an object it does not name, so a mark that is too small loses a word.</summary>
+[Collection(LcmCacheParallelCollections.Group2)]
+public sealed class AffectedMarksUnderMarkingTests(PristineProjectFixture pristine)
+{
+    private static string Id(Guid guid) => CanonicalId.FromGuid(guid).Value;
+
+    private static OperationEnvelope Op(string kind, Guid? target = null, Guid? entity = null, object? after = null) => new(
+        CanonicalId.Mint("op/"), kind, entityId: entity is { } created ? CanonicalId.FromGuid(created) : null,
+        target: target is { } existing ? CanonicalId.FromGuid(existing) : null,
+        after: after is null ? null : JsonSerializer.SerializeToElement(after));
+
+    private static void Edit(LcmCache cache, Action change) => NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, change);
+
+    private static OperationMarks Single(AffectedMarks marks) => Assert.Single(marks.Operations);
+
+    private static IEnumerable<(string Kind, string? Id, bool Absent)> Flat(IReadOnlyList<MarkedObject> objects) =>
+        objects.Select(item => (item.Kind, item.Id, item.MayBeAbsent));
+
+    // The documented order of a query's objects: wire kind, then id text, both ordinal.
+    private static IEnumerable<(string Kind, string? Id, bool Absent)> Sorted(params (string Kind, string? Id, bool Absent)[] expected) =>
+        expected.OrderBy(item => item.Kind, StringComparer.Ordinal).ThenBy(item => item.Id, StringComparer.Ordinal);
+
+    [Fact]
+    public void MovingASenseToAnotherEntryMarksTheOldEntryTheNewEntryAndTheSensesAnalysis()
+    {
+        using var cache = pristine.NewScratch();
+        var (first, second) = (pristine.Seed.FirstEntryId, pristine.Seed.SecondEntryId);
+
+        var marks = Single(AffectedMarks.Compute([Op("lexical/lexSense/moveToEntry", pristine.Seed.FirstSenseId,
+            after: new { entry = Id(second), fromEntry = Id(first), deleteMsa = (string?)null })], cache, cache));
+
+        Assert.Equal(OperationDisposition.Marked, marks.Disposition);
+        Assert.Equal(Sorted(("root", first.ToString("D"), false), ("root", second.ToString("D"), false)),
+            Flat(marks.Query!.Before));
+        Assert.Equal(Flat(marks.Query.Before), Flat(marks.Query.After));
+    }
+
+    [Fact]
+    public void ASenseEditOnlyAGlossOrNoteTouchesIsInertAndAnyOtherFieldMarksItsOwner()
+    {
+        using var cache = pristine.NewScratch();
+        var marks = AffectedMarks.Compute([
+            Op("lexical/lexSense/setGloss", pristine.Seed.FirstSenseId, after: new { ws = "x", text = "y" }),
+            Op("lexical/lexSense/setMorphoSyntaxAnalysis", pristine.Seed.FirstSenseId, after: new { value = Id(Guid.NewGuid()) }),
+        ], cache, cache);
+
+        Assert.Equal(OperationDisposition.Inert, marks.Operations[0].Disposition);
+        Assert.Equal(OperationDisposition.Marked, marks.Operations[1].Disposition);
+    }
+
+    [Fact]
+    public void CreatingTheFirstCompoundRuleMarksTheDefaultCompoundingRulesItRemovesOnBothSides()
+    {
+        using var before = pristine.NewScratch();
+        using var after = pristine.NewScratch();
+        IMoEndoCompound rule = null!;
+        Edit(after, () =>
+        {
+            rule = after.ServiceLocator.GetInstance<IMoEndoCompoundFactory>().Create();
+            after.LangProject.MorphologicalDataOA.CompoundRulesOS.Add(rule);
+        });
+
+        var marks = Single(AffectedMarks.Compute([Op("grammar/moMorphData/createCompoundRule",
+            after.LangProject.MorphologicalDataOA.Guid, rule.Guid)], before, after));
+
+        Assert.Equal(OperationDisposition.Marked, marks.Disposition);
+        Assert.Equal(Sorted(("compound-default", (string?)null, false), ("compound-rule", rule.Guid.ToString("D"), true)),
+            Flat(marks.Query!.Before));
+        Assert.Equal(Sorted(("compound-default", (string?)null, false), ("compound-rule", rule.Guid.ToString("D"), false)),
+            Flat(marks.Query.After));
+    }
+
+    [Fact]
+    public void DeletingTheLastCompoundRuleMarksTheDefaultCompoundingRulesItRestores()
+    {
+        using var before = pristine.NewScratch();
+        using var after = pristine.NewScratch();
+        IMoEndoCompound rule = null!;
+        Edit(before, () =>
+        {
+            rule = before.ServiceLocator.GetInstance<IMoEndoCompoundFactory>().Create();
+            before.LangProject.MorphologicalDataOA.CompoundRulesOS.Add(rule);
+        });
+
+        var marks = Single(AffectedMarks.Compute([Op("grammar/moCompoundRule/delete", rule.Guid)], before, after));
+
+        Assert.Contains(("compound-default", (string?)null, false), Flat(marks.Query!.Before));
+        Assert.Contains(("compound-default", (string?)null, false), Flat(marks.Query.After));
+    }
+
+    private (IMoStemName Name, IMoDerivAffMsa Affix) StemNameRequiredByASuffix(LcmCache cache, bool withRegion)
+    {
+        IMoStemName name = null!;
+        IMoDerivAffMsa affix = null!;
+        Edit(cache, () =>
+        {
+            name = cache.ServiceLocator.GetInstance<IMoStemNameFactory>().Create();
+            cache.ServiceLocator.GetInstance<IPartOfSpeechRepository>().GetObject(pristine.Seed.PartOfSpeechId).StemNamesOC.Add(name);
+            affix = cache.ServiceLocator.GetInstance<IMoDerivAffMsaFactory>().Create();
+            cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.SecondEntryId).MorphoSyntaxAnalysesOC.Add(affix);
+            affix.FromStemNameRA = name;
+            if (withRegion) name.RegionsOC.Add(cache.ServiceLocator.GetInstance<IFsFeatStrucFactory>().Create());
+        });
+        return (name, affix);
+    }
+
+    [Fact]
+    public void GivingAStemNameItsFirstRegionMarksTheAffixThatRequiresItEvenWhenNoAllomorphUsesIt()
+    {
+        using var cache = pristine.NewScratch();
+        var (name, affix) = StemNameRequiredByASuffix(cache, withRegion: true);
+        var region = name.RegionsOC.First();
+
+        var marks = Single(AffectedMarks.Compute([Op("grammar/moStemName/createRegions", name.Guid, region.Guid)], cache, cache));
+
+        Assert.Equal(OperationDisposition.Marked, marks.Disposition);
+        Assert.Contains(("affix", affix.Guid.ToString("D"), false), Flat(marks.Query!.Before));
+        Assert.Contains(("affix", affix.Guid.ToString("D"), false), Flat(marks.Query.After));
+    }
+
+    [Fact]
+    public void EmptyingTheLastRegionOfAStemNameMarksTheAffixThatRequiresIt()
+    {
+        using var cache = pristine.NewScratch();
+        var (name, affix) = StemNameRequiredByASuffix(cache, withRegion: true);
+        var region = name.RegionsOC.First();
+
+        var marks = Single(AffectedMarks.Compute([Op("grammar/fsFeatStruc/deleteFeatureSpecs", region.Guid)], cache, cache));
+
+        Assert.Equal(OperationDisposition.Marked, marks.Disposition);
+        Assert.Contains(("affix", affix.Guid.ToString("D"), false), Flat(marks.Query!.Before));
+    }
+
+    [Fact]
+    public void AStemNameNothingReferencesIsInertWithAReason()
+    {
+        using var cache = pristine.NewScratch();
+        IMoStemName name = null!;
+        Edit(cache, () =>
+        {
+            name = cache.ServiceLocator.GetInstance<IMoStemNameFactory>().Create();
+            cache.ServiceLocator.GetInstance<IPartOfSpeechRepository>().GetObject(pristine.Seed.PartOfSpeechId).StemNamesOC.Add(name);
+        });
+
+        var marks = Single(AffectedMarks.Compute([Op("grammar/moStemName/createRegions", name.Guid, Guid.NewGuid())], cache, cache));
+
+        Assert.Equal(OperationDisposition.Inert, marks.Disposition);
+        Assert.Contains("stem name", marks.Reason);
+    }
+
+    [Fact]
+    public void ChangingAPartOfSpeechsDefaultInflectionClassMarksTheStemsOfTheOldClassBeforeAndTheNewClassAfter()
+    {
+        using var before = pristine.NewScratch();
+        using var after = pristine.NewScratch();
+        IMoInflClass oldDefault = null!, newDefault = null!;
+        IPartOfSpeech pos = null!;
+        Edit(before, () =>
+        {
+            pos = before.ServiceLocator.GetInstance<IPartOfSpeechRepository>().GetObject(pristine.Seed.PartOfSpeechId);
+            oldDefault = before.ServiceLocator.GetInstance<IMoInflClassFactory>().Create();
+            pos.InflectionClassesOC.Add(oldDefault);
+            pos.DefaultInflectionClassRA = oldDefault;
+        });
+        Edit(after, () =>
+        {
+            var afterPos = after.ServiceLocator.GetInstance<IPartOfSpeechRepository>().GetObject(pristine.Seed.PartOfSpeechId);
+            newDefault = after.ServiceLocator.GetInstance<IMoInflClassFactory>().Create();
+            afterPos.InflectionClassesOC.Add(newDefault);
+            afterPos.DefaultInflectionClassRA = newDefault;
+        });
+
+        var marks = Single(AffectedMarks.Compute([Op("grammar/partOfSpeech/setDefaultInflectionClass", pristine.Seed.PartOfSpeechId,
+            after: new { value = Id(newDefault.Guid) })], before, after));
+
+        // The stems with no class of their own fall back to the default, so both sides mark them.
+        var (first, second) = (pristine.Seed.FirstEntryId.ToString("D"), pristine.Seed.SecondEntryId.ToString("D"));
+        Assert.Contains(("root", first, false), Flat(marks.Query!.Before));
+        Assert.Contains(("root", second, false), Flat(marks.Query.Before));
+        Assert.Contains(("root", first, false), Flat(marks.Query.After));
+        Assert.Contains(("root", second, false), Flat(marks.Query.After));
+    }
+
+    [Fact]
+    public void MovingAPhonologicalRuleMarksItAndEveryRuleItPasses()
+    {
+        using var before = pristine.NewScratch();
+        using var after = pristine.NewScratch();
+        var (one, two, three) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        void Seed(LcmCache cache, params Guid[] order) => Edit(cache, () =>
+        {
+            var factory = cache.ServiceLocator.GetInstance<IPhRegularRuleFactory>();
+            foreach (var guid in order) cache.LangProject.PhonologicalDataOA.PhonRulesOS.Add(factory.Create(guid));
+        });
+        Seed(before, one, two, three);
+        Seed(after, two, three, one);
+
+        var marks = Single(AffectedMarks.Compute([Op("grammar/phPhonData/movePhonRules", before.LangProject.PhonologicalDataOA.Guid,
+            after: new { member = Id(one) })], before, after));
+
+        Assert.Equal(OperationDisposition.Marked, marks.Disposition);
+        Assert.Equal(new[] { one, two, three }.Select(guid => ("phon-rule", (string?)guid.ToString("D"), false)).OrderBy(item => item.Item2, StringComparer.Ordinal),
+            Flat(marks.Query!.Before));
+    }
+
+    [Fact]
+    public void ANaturalClassAnAffixProcessUsesMarksTheEntryThatOwnsTheProcess()
+    {
+        using var cache = pristine.NewScratch();
+        IPhNaturalClass naturalClass = null!;
+        Edit(cache, () =>
+        {
+            naturalClass = cache.ServiceLocator.GetInstance<IPhNCSegmentsFactory>().Create();
+            cache.LangProject.PhonologicalDataOA.NaturalClassesOS.Add(naturalClass);
+            var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.SecondEntryId);
+            var allomorph = cache.ServiceLocator.GetInstance<IMoAffixProcessFactory>().Create();
+            entry.AlternateFormsOS.Add(allomorph);
+            var insert = cache.ServiceLocator.GetInstance<IMoInsertNCFactory>().Create();
+            allomorph.OutputOS.Add(insert);
+            insert.ContentRA = naturalClass;
+        });
+
+        var marks = Single(AffectedMarks.Compute([Op("grammar/phNaturalClass/createSegments", naturalClass.Guid, Guid.NewGuid())], cache, cache));
+
+        Assert.Equal(OperationDisposition.Marked, marks.Disposition);
+        Assert.Contains(("root", pristine.Seed.SecondEntryId.ToString("D"), false), Flat(marks.Query!.Before));
+    }
+
+    [Fact]
+    public void ATextEditNamesItsWordsWithTheWritingSystemsWordBreaker()
+    {
+        using var cache = pristine.NewScratch();
+        IStText text = null!;
+        Edit(cache, () =>
+        {
+            text = cache.ServiceLocator.GetInstance<IStTextFactory>().Create();
+            cache.ServiceLocator.GetInstance<ITextFactory>().Create().ContentsOA = text;
+            var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
+            text.ParagraphsOS.Add(paragraph);
+            paragraph.Contents = TsStringUtils.MakeString("sita, mbwa.", cache.DefaultVernWs);
+        });
+
+        var marks = Single(AffectedMarks.Compute([Op("system/stText/setParagraphs", text.Guid)], cache, cache));
+
+        Assert.Equal(OperationDisposition.DirectWords, marks.Disposition);
+        Assert.Equal(["mbwa", "sita"], marks.Words);
+    }
+
+    [Fact]
+    public void AFeatureAnUnfollowedObjectReferencesIsUnmarkableAndNeverInert()
+    {
+        using var cache = pristine.NewScratch();
+        IFsClosedFeature feature = null!;
+        Edit(cache, () =>
+        {
+            feature = cache.ServiceLocator.GetInstance<IFsClosedFeatureFactory>().Create();
+            cache.LangProject.MsFeatureSystemOA.FeaturesOC.Add(feature);
+            var type = cache.ServiceLocator.GetInstance<IFsFeatStrucTypeFactory>().Create();
+            cache.LangProject.MsFeatureSystemOA.TypesOC.Add(type);
+            type.FeaturesRS.Add(feature);
+        });
+
+        var marks = Single(AffectedMarks.Compute([Op("grammar/fsFeatDefn/setAbbreviation", feature.Guid, after: new { ws = "x", text = "y" })], cache, cache));
+
+        Assert.Equal(OperationDisposition.Unmarkable, marks.Disposition);
+        Assert.NotEmpty(marks.Reason!);
+    }
+}
