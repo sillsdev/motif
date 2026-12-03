@@ -1,0 +1,72 @@
+schema	"motif.query.corpus-forms.v1"
+corpus.source	"\u003Cdir\u003E/words.tsv"
+corpus.types	12
+corpus.tokens	193
+corpus.segmentation	"approximate"
+corpus.foldCase	false
+matched	12
+rows	[]
+readingsInfo.complete	false
+readingsInfo.types	12
+readingsInfo.capped	1
+readingsInfo.timedOut	0
+readingsInfo.failed	1
+readingsInfo.unsegmentable	0
+readingsInfo.unknownMsa	0
+readingsInfo.morphClasses	"project"
+readingsInfo.note	"1 words stopped at the parser\u0027s work limit, 0 at its word timeout and 1 got no answer, so their reading counts, cause groups and retire estimates may be low or missing."
+approved.complete	false
+approved.totals.approvedWords	4
+approved.totals.approvedWordsInCorpus	3
+approved.totals.approvedWordsNotInCorpus	1
+approved.totals.wordsWithoutApprovedReading	0
+approved.totals.approvedReadings	6
+approved.totals.kept	4
+approved.totals.missing	2
+approved.totals.extra	1
+approved.totals.incompleteWords	0
+approved.totals.incompleteTokens	0
+approved.totals.tokens	95
+approved.totals.tokensAllKept	65
+approved.totals.tokensAllKeptNoExtras	65
+approved.totals.approvedShareTokens	0.6842105263157895
+approved.totals.approvedShareTokensIgnoringExtras	0.6842105263157895
+approved.totals.approvedWordsWithExtras	0
+approved.totals.approvedTokensWithExtras	0
+approved.words[0].word	"tofauti"
+approved.words[0].tokens	50
+approved.words[0].inCorpus	true
+approved.words[0].parseState	"parsed"
+approved.words[0].kept[0]	"tofauti/fused"
+approved.words[0].kept[1]	"tofaut/root \u002B i/der"
+approved.words[0].missing	[]
+approved.words[0].extra	[]
+approved.words[0].allApprovedKept	true
+approved.words[0].noExtras	true
+approved.words[1].word	"pendwa"
+approved.words[1].tokens	30
+approved.words[1].inCorpus	true
+approved.words[1].parseState	"parsed"
+approved.words[1].kept[0]	"pend/root \u002B wa/SM"
+approved.words[1].missing[0]	"pend/root \u002B wa/ZZ"
+approved.words[1].extra[0]	"pend/root \u002B wa/OM"
+approved.words[1].allApprovedKept	false
+approved.words[1].noExtras	false
+approved.words[2].word	"solo"
+approved.words[2].tokens	15
+approved.words[2].inCorpus	true
+approved.words[2].parseState	"parsed"
+approved.words[2].kept[0]	"so/root \u002B lo/SM"
+approved.words[2].missing	[]
+approved.words[2].extra	[]
+approved.words[2].allApprovedKept	true
+approved.words[2].noExtras	true
+approved.words[3].word	"absentword"
+approved.words[3].tokens	0
+approved.words[3].inCorpus	false
+approved.words[3].parseState	"absent"
+approved.words[3].kept	[]
+approved.words[3].missing[0]	"a/root"
+approved.words[3].extra	[]
+approved.words[3].allApprovedKept	false
+approved.words[3].noExtras	true
