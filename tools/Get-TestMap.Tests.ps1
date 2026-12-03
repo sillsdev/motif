@@ -22,14 +22,14 @@ try {
     # A fake gh that records the artifact it was asked for and writes a map.
     $bin = Join-Path $root '.fakebin'
     New-Item -ItemType Directory -Path $bin | Out-Null
-    $gh = Join-Path $bin 'gh'
-    Set-Content -LiteralPath $gh -Value @'
-#!/bin/sh
-echo "$@" > "$FAKE_GH_LOG"
-[ -n "$FAKE_GH_FAIL_SHA" ] && case "$5" in *"$FAKE_GH_FAIL_SHA"*) exit 1;; esac
-mkdir -p "$7" && echo "{}" > "$7/coverage-map.json"
+    # A .ps1 is the one fake PowerShell resolves ahead of the real gh on every OS, with no shell or exec bit.
+    Set-Content -LiteralPath (Join-Path $bin 'gh.ps1') -Value @'
+Set-Content -LiteralPath $env:FAKE_GH_LOG -Value ($args -join ' ')
+if ($env:FAKE_GH_FAIL_SHA -and ([string] $args[4]).Contains($env:FAKE_GH_FAIL_SHA)) { exit 1 }
+New-Item -ItemType Directory -Force -Path $args[6] | Out-Null
+Set-Content -LiteralPath (Join-Path $args[6] 'coverage-map.json') -Value '{}'
+exit 0
 '@
-    & chmod +x $gh
     $env:FAKE_GH_LOG = Join-Path $root 'gh.log'
     $env:PATH = "$bin$([IO.Path]::PathSeparator)$env:PATH"
 

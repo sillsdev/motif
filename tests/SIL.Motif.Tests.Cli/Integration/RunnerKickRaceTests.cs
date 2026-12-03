@@ -50,7 +50,9 @@ public sealed class RunnerKickRaceTests : IDisposable
     {
         var options = new JobRunnerLaunchOptions(_root, null)
         {
-            OwnerNamespace = _ownerNamespace, IdleTimeout = TimeSpan.FromSeconds(3), WorkerExecutable = BuildOutput.Worker,
+            // The owner must still be running when a slow second launch asks, and the test kills both itself.
+            OwnerNamespace = _ownerNamespace, IdleTimeout = Wait.Scaled(TimeSpan.FromMinutes(5)),
+            WorkerExecutable = BuildOutput.Worker,
         };
         var wake = Path.Combine(_root, "absent.fwdata");
         var runners = Enumerable.Range(0, 2).Select(_ => StartRunner(options, wake)).ToArray();

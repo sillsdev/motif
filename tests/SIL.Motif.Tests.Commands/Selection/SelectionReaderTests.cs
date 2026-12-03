@@ -1372,6 +1372,8 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
         using var resumeOldSnapshot = new ManualResetEventSlim();
         var validationPauseUsed = 0;
         var snapshotPauseUsed = 0;
+        // A paused read holds on while the test thread does several reads and writes; only a failure pays this.
+        var pauseBound = Wait.Scaled(TimeSpan.FromMinutes(3));
         var opened = await SelectionReader.OpenAsync(database, new SelectionReadRequest(
             ProjectWorkspaceKey.Compute(project), [text.TextId], [])
         {
@@ -1382,14 +1384,14 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
                     Interlocked.CompareExchange(ref validationPauseUsed, 1, 0) == 0)
                 {
                     firstValidationReached.Set();
-                    if (!resumeFirstValidation.Wait(TimeSpan.FromSeconds(10)))
+                    if (!resumeFirstValidation.Wait(pauseBound))
                         throw new TimeoutException("The first presentation read was not resumed.");
                 }
                 if (point == SelectionReaderPausePoint.AfterPresentationStateLoad &&
                     Interlocked.CompareExchange(ref snapshotPauseUsed, 1, 0) == 0)
                 {
                     oldSnapshotReached.Set();
-                    if (!resumeOldSnapshot.Wait(TimeSpan.FromSeconds(10)))
+                    if (!resumeOldSnapshot.Wait(pauseBound))
                         throw new TimeoutException("The old presentation snapshot was not resumed.");
                 }
             },
@@ -1398,11 +1400,13 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
         using var reader = opened.Value!;
 
         var first = reader.ReadPresentationAsync();
-        Assert.True(await Task.Run(() => firstValidationReached.Wait(TimeSpan.FromSeconds(10))),
-            "The first read did not pause before loading mutable state.");
+        await Wait.UntilAsync(() => firstValidationReached.IsSet || first.IsCompleted,
+            "The first read neither paused before loading mutable state nor finished", TimeSpan.FromMinutes(1));
+        Assert.True(firstValidationReached.IsSet, "The first read finished without pausing.");
         var oldSnapshot = reader.ReadPresentationAsync();
-        Assert.True(await Task.Run(() => oldSnapshotReached.Wait(TimeSpan.FromSeconds(10))),
-            "The second read did not load the old mutable state.");
+        await Wait.UntilAsync(() => oldSnapshotReached.IsSet || oldSnapshot.IsCompleted,
+            "The second read neither loaded the old mutable state nor finished", TimeSpan.FromMinutes(1));
+        Assert.True(oldSnapshotReached.IsSet, "The second read finished without pausing.");
 
         var pending = PendingChanges.Load(new PendingChangesRequest(projectPath, "1.0"));
         Assert.True(pending.Succeeded, pending.Refusal?.Message);
