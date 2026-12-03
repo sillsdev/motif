@@ -268,6 +268,7 @@ try
     CommandResult result;
     // RenderProposal below already fully renders text or JSON; the bottom printer must not wrap it again.
     var alreadyRendered = false;
+    var resultsOnStdout = false;
 
     CommandResult RenderProposal<T>(CommandOutcome<T> outcome, bool successAsJson = true,
         bool includeEffects = false) where T : class
@@ -2951,7 +2952,7 @@ try
             {
                 if (!flags.TryGetValue("project", out var bulkProject) || positionals.Count != 1 ||
                     flags.Keys.Any(flag => flag is not ("project" or "json" or "autonomous" or "from-file" or "format" or "input-format" or
-                        "replace" or "dry-run" or "skip-refused" or "by")) ||
+                        "replace" or "dry-run" or "by")) ||
                     flags["from-file"] == "true" || flags.TryGetValue("dry-run", out var dryRunValue) && dryRunValue != "true")
                     return Usage(UsageLineFor("wordform dispose --from-file"), asJson);
                 var inputFormat = flags.GetValueOrDefault("input-format");
@@ -2964,12 +2965,16 @@ try
                 }
                 var bulk = WordTypeDispositionCommands.RecordFromFile(new DisposeFromFileRequest(bulkProject, CliProductVersion(),
                     flags["from-file"], inputFormat, flags.ContainsKey("replace"), flags.ContainsKey("dry-run"),
-                    flags.ContainsKey("skip-refused"), outputLines, flags.GetValueOrDefault("by")));
+                    outputLines, flags.GetValueOrDefault("by")));
                 result = RenderCommand(bulk, successAsJson: !outputLines);
                 if (outputLines && bulk.Succeeded)
                     result = result with { Output = DispositionRenderer.RenderFromFileLines(bulk.Value!) };
-                if (bulk.Value is { Refused: > 0, Written: false } && !flags.ContainsKey("skip-refused"))
+                // The per-row results are the answer, so the tail prints them to stdout although some row was refused.
+                if (bulk.Value is { Refused: > 0 })
+                {
+                    resultsOnStdout = true;
                     result = result with { ExitCode = FailureEnvelope.ExitCodeFor(FailureReason.Refused), Reason = FailureReason.Refused };
+                }
                 break;
             }
             if (wordformCommand is not ("dispose" or "undispose") || positionals.Count < 2 ||
@@ -3646,10 +3651,10 @@ try
 
     result = StoreUpgradeReport.Apply(storeUpgrades.Notices, result, asJson, error);
     result = Picked(result);
-    if (result.ExitCode == 0)
+    if (result.ExitCode == 0 || resultsOnStdout)
     {
         output.Write(result.Output);
-        return guideCountMismatch ? FailureEnvelope.GuideCountMismatchExitCode : jobWaitExit ?? result.ExitCode;
+        return result.ExitCode != 0 ? result.ExitCode : guideCountMismatch ? FailureEnvelope.GuideCountMismatchExitCode : jobWaitExit ?? result.ExitCode;
     }
     if (pickRefused) return result.ExitCode;
     // A caller that asked for JSON gets JSON when it goes wrong too; a Proposal verb already did this itself.
@@ -4085,7 +4090,7 @@ static (Dictionary<string, string> Flags, List<string> Positionals, IReadOnlyLis
         if (token.StartsWith("--", StringComparison.Ordinal))
         {
             var name = token[2..];
-            if (name is "latest" or "wait-terminal" or "word-results" or "refresh-report" or "trace" or "apply" or "bulk" or "effects" or "no-background" or "no-base-sample" or "touched" or "no-touched" or "siblings" or "no-siblings" or "verbose" or "replace" or "skip-refused" or "current" or "tokens" or "strict" or "fold-case" or "split-hyphens" or "thorough" or "no-wait" or "with-counts" or "no-run" or "build" or "validate" or "claims")
+            if (name is "latest" or "wait-terminal" or "word-results" or "refresh-report" or "trace" or "apply" or "bulk" or "effects" or "no-background" or "no-base-sample" or "touched" or "no-touched" or "siblings" or "no-siblings" or "verbose" or "replace" or "json" or "current" or "tokens" or "strict" or "fold-case" or "split-hyphens" or "thorough" or "no-wait" or "with-counts" or "no-run" or "build" or "validate" or "claims")
             {
                 flags[name] = "true";
                 continue;

@@ -43,9 +43,8 @@ public sealed record ListDispositionsRequest(
 /// <param name="InputFormat">tsv, jsonl or ledger; left out, the format is detected from the first line.</param>
 /// <param name="Replace">Use only when a row's form already stands with a different disposition that the row should end and replace; otherwise leave it off and such a row is refused.</param>
 /// <param name="DryRun">Report what would change and write nothing.</param>
-/// <param name="SkipRefused">Use only when the accepted rows should be written even though others are refused; otherwise leave it off and any refused row means nothing is written.</param>
 /// <param name="AllRows">Use only when a result for every row is needed, which is large for a big file; otherwise leave it off and the response has the counts and refusals.</param>
 /// <param name="RecordedBy">The person or agent recording them; defaults to the signed-in user.</param>
 public sealed record DisposeFromFileRequest(
     string FwDataPath, string ProductVersion, string FilePath, string? InputFormat = null, bool Replace = false,
-    bool DryRun = false, bool SkipRefused = false, bool AllRows = false, string? RecordedBy = null);
+    bool DryRun = false, bool AllRows = false, string? RecordedBy = null);

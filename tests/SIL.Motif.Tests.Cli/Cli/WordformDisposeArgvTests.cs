@@ -64,6 +64,8 @@ public sealed class WordformDisposeArgvTests : IDisposable
 
         var cleared = Json(Run("wordform", "undispose", "Mombasa", "Absent", "--project", _project, "--reason", "wrong", "--json"));
         Assert.Equal((1, 1), (cleared.GetProperty("cleared").GetInt32(), cleared.GetProperty("notRecorded").GetInt32()));
+        var jsonFirst = Json(Run("disposition", "show", "--json", "--project", _project, "Nairobi"));
+        Assert.Equal("loan", jsonFirst.GetProperty("current").GetProperty("category").GetString());
         var gone = Json(Run("disposition", "show", "Mombasa", "--project", _project, "--json"));
         Assert.True(!gone.TryGetProperty("current", out var standing) || standing.ValueKind == JsonValueKind.Null);
 
@@ -92,31 +94,31 @@ public sealed class WordformDisposeArgvTests : IDisposable
     }
 
     [Fact]
-    public void FromFileDryRunRefusalsSkipRefusedAndJsonLinesRunThroughTheReleasedExecutable()
+    public void FromFileDryRunPerRowResultsAndTheExitCodeRunThroughTheReleasedExecutable()
     {
         var file = Path.Combine(_root, "d.tsv");
         File.WriteAllLines(file, new[] { "form\tcategory\tevidence", "Nairobi\tname\ta town" }.Append("Bad\tplace\tx")
             .Append("Kisumu\tloan\tborrowed"));
 
-        var dry = Run("wordform", "dispose", "--from-file", file, "--project", _project, "--dry-run", "--skip-refused", "--json");
-        var plan = Json(dry);
+        var dry = Run("wordform", "dispose", "--from-file", file, "--project", _project, "--dry-run", "--json");
+        Assert.Equal(FailureEnvelope.ExitCodeFor(FailureReason.Refused), dry.ExitCode);
+        var plan = JsonDocument.Parse(dry.Output).RootElement;
         Assert.Equal((2, 1, false, true), (plan.GetProperty("added").GetInt32(), plan.GetProperty("refused").GetInt32(),
             plan.GetProperty("written").GetBoolean(), plan.GetProperty("dryRun").GetBoolean()));
 
         var refused = Run("wordform", "dispose", "--from-file", file, "--project", _project);
         Assert.Equal(FailureEnvelope.ExitCodeFor(FailureReason.Refused), refused.ExitCode);
-        Assert.Contains("row 3  Bad  disposition.invalid", refused.Error, StringComparison.Ordinal);
-        Assert.Contains("Nothing was written", refused.Error, StringComparison.Ordinal);
-        Assert.Equal(0, Json(Run("disposition", "list", "--project", _project, "--json")).GetProperty("total").GetInt32());
+        Assert.Contains("row 3  Bad  disposition.invalid", refused.Output, StringComparison.Ordinal);
+        Assert.Equal(2, Json(Run("disposition", "list", "--project", _project, "--json")).GetProperty("total").GetInt32());
 
-        var lines = Run("wordform", "dispose", "--from-file", file, "--project", _project, "--skip-refused", "--format", "json");
-        Assert.True(lines.ExitCode == 0, lines.Error + lines.Output);
+        var lines = Run("wordform", "dispose", "--from-file", file, "--project", _project, "--format", "json");
+        Assert.Equal(FailureEnvelope.ExitCodeFor(FailureReason.Refused), lines.ExitCode);
         var rows = lines.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => JsonDocument.Parse(line).RootElement).ToArray();
         Assert.Equal(4, rows.Length);
-        Assert.Equal("refused", rows[1].GetProperty("result").GetString());
+        Assert.Equal("skipped", rows[1].GetProperty("result").GetString());
+        Assert.Equal("unchanged", rows[0].GetProperty("result").GetString());
         Assert.Equal("disposition.invalid", rows[1].GetProperty("code").GetString());
         Assert.True(rows[3].GetProperty("summary").GetProperty("written").GetBoolean());
-        Assert.Equal(2, Json(Run("disposition", "list", "--project", _project, "--json")).GetProperty("total").GetInt32());
 
         Assert.Equal(1, Run("wordform", "dispose", "--from-file", file, "--project", _project, "--format", "yaml").ExitCode);
         Assert.Equal(1, Run("wordform", "dispose", "--from-file", file, "--project", _project, "extra").ExitCode);

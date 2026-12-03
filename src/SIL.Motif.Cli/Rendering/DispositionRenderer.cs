@@ -27,8 +27,8 @@ internal static class DispositionRenderer
             (response.EvidenceTruncated > 0 ? $" {response.EvidenceTruncated:N0} rows had evidence cut to fit." : ""));
         text.AppendLine(response.DryRun ? "Dry run: nothing was written."
             : response.Written ? "Written."
-            : response.Refused > 0 ? "Nothing was written because rows were refused; fix them, or add --skip-refused to write the rest."
             : "Nothing was written.");
+        if (response.Refused > 0) text.AppendLine($"{response.Refused:N0} rows contradict or are invalid, so the exit code is non-zero; the others were recorded.");
         foreach (var refusal in response.Refusals.Take(RefusalsShown))
             text.AppendLine($"  row {refusal.Row}  {refusal.Form}  {refusal.Code}: {refusal.Message}");
         if (response.Refusals.Count > RefusalsShown)
@@ -48,7 +48,7 @@ internal static class DispositionRenderer
             text.AppendLine(System.Text.Json.JsonSerializer.Serialize(new
             {
                 row = row.Row, form = row.Form, key = row.Key, category = row.Category, intended = row.Intended,
-                result = row.Result, code = refusal?.Code, message = refusal?.Message,
+                result = row.Result, reason = row.Reason, code = refusal?.Code,
             }, options));
         }
         text.AppendLine(System.Text.Json.JsonSerializer.Serialize(new

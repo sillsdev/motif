@@ -40,14 +40,14 @@ public sealed class WordTypeDispositionFileTests : IDisposable
     }
 
     private CommandOutcome<DisposeFromFileResponse> TryFile(string path, string? format = null, bool replace = false,
-        bool dryRun = false, bool skipRefused = false, bool detail = false) =>
+        bool dryRun = false, bool detail = false) =>
         WordTypeDispositionCommands.RecordFromFile(new DisposeFromFileRequest(_project, "1.0", path, format, replace, dryRun,
-            skipRefused, detail, "lane"));
+            detail, "lane"));
 
     private DisposeFromFileResponse Disposed(string path, string? format = null, bool replace = false, bool dryRun = false,
-        bool skipRefused = false, bool detail = false)
+        bool detail = false)
     {
-        var outcome = TryFile(path, format, replace, dryRun, skipRefused, detail);
+        var outcome = TryFile(path, format, replace, dryRun, detail);
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         return outcome.Value!;
     }
@@ -127,7 +127,7 @@ public sealed class WordTypeDispositionFileTests : IDisposable
             "a1\t3\tDisposition\t\tartifact\tOCR fragment\tp\tabc\n" +
             "ya\t30\tDisposition\t\tmixed\tseveral uses\tp\tabc\n");
 
-        var response = Disposed(path, skipRefused: true, detail: true);
+        var response = Disposed(path, detail: true);
 
         Assert.Equal(("ledger", 5, 3, 2, 2), (response.Format, response.Rows, response.Added, response.Refused, response.Skipped));
         Assert.Equal([4, 8], response.Refusals.Select(r => r.Row));
@@ -156,7 +156,7 @@ public sealed class WordTypeDispositionFileTests : IDisposable
     {
         const string header = "form\tcategory\tintended\tevidence";
         var spaced = Disposed(Write("a.tsv", Lines(header, "newyork\tmisspelling\tNew York\trun together")));
-        var listed = Disposed(Write("b.tsv", Lines(header, "ofthe\tmisspelling\tof; the\tcandidates")), skipRefused: true, detail: true);
+        var listed = Disposed(Write("b.tsv", Lines(header, "ofthe\tmisspelling\tof; the\tcandidates")), detail: true);
 
         Assert.Equal((1, 1), (spaced.Added, listed.Refused));
         Assert.Contains("pick one", listed.Refusals[0].Message, StringComparison.Ordinal);
@@ -211,7 +211,7 @@ public sealed class WordTypeDispositionFileTests : IDisposable
     }
 
     [Fact]
-    public void RefusalsAreCollectedWithTheirLineNumbersAndNothingIsWritten()
+    public void RefusalsAreCollectedWithTheirLineNumbersAndTheAcceptedRowIsStillWritten()
     {
         TryFile(Write("seed.tsv", "form\tcategory\tevidence\nNairobi\tname\ta town\n"));
         var rows = Rows();
@@ -227,22 +227,88 @@ public sealed class WordTypeDispositionFileTests : IDisposable
 
         var response = Disposed(path, detail: true);
 
-        Assert.False(response.Written);
+        Assert.True(response.Written);
         Assert.Equal(7, response.Refused);
         Assert.Equal([3, 4, 5, 6, 7, 8, 9], response.Refusals.Select(r => r.Row));
         Assert.Equal(RefusalCodes.DispositionContradiction, response.Refusals.Single(r => r.Row == 6).Code);
         Assert.Equal(RefusalCodes.DispositionInvalid, response.Refusals.Single(r => r.Row == 3).Code);
         Assert.Contains("one of", response.Refusals.Single(r => r.Row == 3).Message, StringComparison.Ordinal);
-        Assert.Equal(rows, Rows());
-        Assert.Null(Standing("Good"));
+        Assert.Equal(rows + 1, Rows());
+        Assert.NotNull(Standing("Good"));
+        Assert.Equal("name", Standing("Nairobi")!.Category);
+        Assert.Equal(["skipped", "skipped", "skipped", "contradicts", "skipped", "skipped", "skipped"],
+            response.Results.Where(r => r.Result != "recorded").Select(r => r.Result));
+        Assert.Contains("already name", response.Results.Single(r => r.Row == 6).Reason, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void SkipRefusedWritesTheAcceptedRowsAndReportsTheRest()
+    public void AContradictionMidFileDoesNotStopTheRowsAfterItAndEveryRowHasAResult()
+    {
+        TryFile(Write("seed.tsv", "form\tcategory\tevidence\nNairobi\tname\ta town\n"));
+        var path = Write("d.tsv", Lines("form\tcategory\tevidence", "First\tname\tone", "Nairobi\tloan\tborrowed",
+            "Last\tloan\tthree", "First\tname\tone"));
+
+        var response = Disposed(path, detail: true);
+
+        Assert.Equal((true, 2, 1, 1), (response.Written, response.Added, response.Unchanged, response.Refused));
+        Assert.Equal(["recorded", "contradicts", "recorded", "unchanged"], response.Results.Select(r => r.Result));
+        Assert.NotNull(Standing("Last"));
+        Assert.Equal("name", Standing("Nairobi")!.Category);
+    }
+
+    [Fact]
+    public void EachRowOfAFileNamesItsOwnIntendedForm()
+    {
+        var path = Write("d.tsv", Lines("form\tcategory\tintended\tevidence", "recieve\tmisspelling\treceive\ttypo", "teh\tmisspelling\tthe\ttypo",
+            "Nairobi\tname\t\ta town"));
+
+        var response = Disposed(path);
+
+        Assert.Equal((true, 3, 0), (response.Written, response.Added, response.Refused));
+        Assert.Equal("receive", Standing("recieve")!.Intended);
+        Assert.Equal("the", Standing("teh")!.Intended);
+        Assert.Null(Standing("Nairobi")!.Intended);
+    }
+
+    [Fact]
+    public void ADryRunGivesTheSameResultsAsTheRealRunAndWritesNothing()
+    {
+        TryFile(Write("seed.tsv", "form\tcategory\tevidence\nNairobi\tname\ta town\n"));
+        var path = Write("d.tsv", Lines("form\tcategory\tevidence", "Nairobi\tloan\tx", "Fresh\tname\ty", "Bad\tplace\tz"));
+        var rows = Rows();
+
+        var dry = Disposed(path, dryRun: true, detail: true);
+        Assert.Equal(rows, Rows());
+        Assert.Null(Standing("Fresh"));
+
+        var real = Disposed(path, detail: true);
+        Assert.Equal(dry.Results.Select(r => (r.Row, r.Result, r.Reason)), real.Results.Select(r => (r.Row, r.Result, r.Reason)));
+        Assert.Equal((dry.Added, dry.Refused), (real.Added, real.Refused));
+        Assert.Equal(rows + 1, Rows());
+    }
+
+    [Fact]
+    public void ALaneSizedBatchOfTwoAndAHalfThousandRowsWithContradictionsFinishesQuickly()
+    {
+        Disposed(Write("seed.tsv", "form\tcategory\tevidence\n" + string.Join("", Enumerable.Range(0, 100).Select(i => $"Name{i * 25}\tloan\tseeded\n"))));
+        var text = new StringBuilder("form\tcategory\tintended\tevidence\n");
+        for (var i = 0; i < 2_500; i++)
+            text.Append(i % 10 == 0 ? $"misspelt{i}\tmisspelling\tword{i}\ttypo {i}\n" : $"Name{i}\tname\t\tseen in the corpus {i}\n");
+        var clock = Stopwatch.StartNew();
+
+        var response = Disposed(Write("lane.tsv", text.ToString()), detail: true);
+
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), $"took {clock.Elapsed}");
+        Assert.Equal((2_500, 2_500 - 50, 50, true), (response.Rows, response.Results.Count(r => r.Result == "recorded"), response.Refused, response.Written));
+        Assert.Equal("word10", Standing("misspelt10")!.Intended);
+    }
+
+    [Fact]
+    public void AnInvalidRowIsSkippedAndTheAcceptedRowsAreRecorded()
     {
         var path = Write("d.tsv", Lines("form\tcategory\tevidence", "Good\tname\tfine", "Bad\tplace\tx", "Also\tloan\tborrowed"));
 
-        var response = Disposed(path, skipRefused: true);
+        var response = Disposed(path);
 
         Assert.Equal((true, 2, 1), (response.Written, response.Added, response.Refused));
         Assert.Equal(2, Rows());
@@ -256,11 +322,12 @@ public sealed class WordTypeDispositionFileTests : IDisposable
         var path = Write("d.tsv", Lines("form\tcategory\tevidence", "Nairobi\tloan\tborrowed", "Kisumu\tname\ta town"));
 
         var refused = Disposed(path);
-        Assert.Equal((false, 1), (refused.Written, refused.Refused));
-        Assert.Null(Standing("Kisumu"));
+        Assert.Equal((true, 1), (refused.Written, refused.Refused));
+        Assert.NotNull(Standing("Kisumu"));
+        Assert.Equal("name", Standing("Nairobi")!.Category);
 
         var replaced = Disposed(path, replace: true);
-        Assert.Equal((true, 1, 1, 0), (replaced.Written, replaced.Added, replaced.Replaced, replaced.Refused));
+        Assert.Equal((true, 0, 1, 0), (replaced.Written, replaced.Added, replaced.Replaced, replaced.Refused));
         Assert.Equal("loan", Standing("Nairobi")!.Category);
     }
 
@@ -272,7 +339,7 @@ public sealed class WordTypeDispositionFileTests : IDisposable
         var response = Disposed(path);
 
         Assert.Equal(4, response.Rows);
-        Assert.Equal((false, 1), (response.Written, response.Refused));
+        Assert.Equal((true, 1), (response.Written, response.Refused));
         Assert.Equal(5, Assert.Single(response.Refusals).Row);
     }
 
@@ -290,7 +357,7 @@ public sealed class WordTypeDispositionFileTests : IDisposable
         var again = Disposed(Write("e.tsv", Lines("form\tcategory\tevidence", "Nairobi\tname\ta town", "Kisumu\tloan\tx", "Fresh\tname\ty")),
             dryRun: true, replace: true, detail: true);
         Assert.Equal((1, 1, 1, false), (again.Added, again.Replaced, again.Unchanged, again.Written));
-        Assert.Equal(["already-recorded", "replaced", "recorded"], again.Results.Select(r => r.Result));
+        Assert.Equal(["unchanged", "recorded", "recorded"], again.Results.Select(r => r.Result));
         Assert.Equal(rows, Rows());
         Assert.Null(Standing("Fresh"));
         Assert.Equal("name", Standing("Kisumu")!.Category);
