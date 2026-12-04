@@ -15,7 +15,7 @@
     "outputCensus": "complete",
     "outputCount": 1,
     "stopReasons": [],
-    "workLimitUsedPercent": 0.17,
+    "workLimitUsedPercent": 0.16,
     "workCap": {
       "state": "bounded",
       "value": 20000000
@@ -865,7 +865,7 @@
   "notes": [
     "Each stop is the first terminal decision PanGloss recorded on that path; optional skips and failed alternatives on a surviving path are observations, not causes.",
     "The word has outputs; the rejected paths are other candidates for the same spelling.",
-    "Traced: used 0.17% of the work limit.",
+    "Traced: used 0.16% of the work limit.",
     "Traced under 20,000,000 work units (the project\u0027s current limit)."
   ]
 }
