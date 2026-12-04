@@ -60,7 +60,11 @@ public sealed class CorpusFamilyParityCapture
         Assert.True(outcome.Succeeded, text);
     }
 
-    /// <summary>The text with the fixture's folder replaced, so the golden does not name a temporary path.</summary>
+    /// <summary>
+    /// The text with the fixture's folder replaced and the separator after it written as a slash, so a golden names
+    /// neither a temporary path nor the operating system that recorded it.
+    /// </summary>
     internal static string Scrub(string text, string folder) =>
-        text.Replace(folder.Replace("\\", "\\\\", StringComparison.Ordinal), "<dir>", StringComparison.Ordinal).Replace(folder, "<dir>", StringComparison.Ordinal);
+        text.Replace(folder.Replace("\\", "\\\\", StringComparison.Ordinal), "<dir>", StringComparison.Ordinal).Replace(folder, "<dir>", StringComparison.Ordinal)
+            .Replace(@"<dir>\\", "<dir>/", StringComparison.Ordinal).Replace(@"<dir>\", "<dir>/", StringComparison.Ordinal);
 }
