@@ -22,7 +22,7 @@ motif query --corpus words.tsv forms where 'form ~ ".*ing$"' --at file:Testlang.
 
 ## Build the parse index
 
-A query about readings needs every word parsed. This covers `morph`, `seq`, `readings`, `--group-by cause` and `--at retire:<ids>`. The first such query parses every word type with PanGloss and keeps the result in Motif's cache folder. It writes "building parse index" to standard error. On a large grammar this takes about a minute and a half. Later queries on the same grammar and corpus load the index in seconds. A grammar change builds a new index.
+A query about readings needs every word parsed. This covers `morph`, `seq`, `readings`, `--group-by cause` and `--at retire:<ids>`. The first such query parses every word type with PanGloss and keeps the result in Motif's cache folder. It writes "building parse index" to standard error. The time grows with the number of word types (a 150,000-type corpus took about 12 minutes per grammar on one machine); the notice gives an estimate once a build has been measured on your machine. Later queries on the same grammar and corpus load the index in seconds. A grammar change builds a new index.
 
 ## Find words by their morphs
 

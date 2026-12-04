@@ -64,6 +64,9 @@ public static class CorpusQueryCommand
         IDictionary<string, double>? phases = null, CatalogRead? read = null, StructuralInputs? structural = null)
     {
         ArgumentNullException.ThrowIfNull(request);
+        // Every refusal that needs no grammar, project or parse comes first, so a bad flag or expression costs nothing.
+        var early = CheckEarly(request, parserPath, cancellationToken, indexBuilder, cacheRoot, notice, catalog, realizesGrammar, entryOfForm, allowIndexBuild, read, structural);
+        if (!early.Succeeded) return early;
         var states = CorpusStates.Resolve(request, cancellationToken);
         if (!states.Succeeded) return CommandOutcome<CorpusFormsResponse>.Refused(states.Refusal!);
         using var resolved = states.Value!;
@@ -81,11 +84,24 @@ public static class CorpusQueryCommand
         return CommandOutcome<CorpusFormsResponse>.Success(outcome.Value! with { States = notes });
     }
 
+    /// <summary>Runs the checks that need no grammar, project or parse over the request as it will read once its states resolve; the value of a success is not meaningful.</summary>
+    internal static CommandOutcome<CorpusFormsResponse> CheckEarly(CorpusFormsRequest request, string? parserPath = null, CancellationToken cancellationToken = default,
+        IRealizesIndexBuilder? indexBuilder = null, string? cacheRoot = null, Action<string>? notice = null, MorphCatalog? catalog = null,
+        IRealizesGrammar? realizesGrammar = null, Func<MorphItem, string?>? entryOfForm = null, bool allowIndexBuild = true, CatalogRead? read = null,
+        StructuralInputs? structural = null)
+    {
+        var preview = CorpusStates.Preview(request);
+        if (!preview.Succeeded) return CommandOutcome<CorpusFormsResponse>.Refused(preview.Refusal!);
+        if (request.At is null && request.Vs is null) return CommandOutcome<CorpusFormsResponse>.Success(null!);
+        return FormsAt(preview.Value!, parserPath, cancellationToken, indexBuilder, cacheRoot, notice, catalog, realizesGrammar, entryOfForm,
+            allowIndexBuild, null, read, structural, validateOnly: true);
+    }
+
     private static CommandOutcome<CorpusFormsResponse> FormsAt(CorpusFormsRequest request, string? parserPath,
         CancellationToken cancellationToken,
         IRealizesIndexBuilder? indexBuilder, string? cacheRoot, Action<string>? notice, MorphCatalog? catalog,
         IRealizesGrammar? realizesGrammar, Func<MorphItem, string?>? entryOfForm, bool allowIndexBuild,
-        IDictionary<string, double>? phases, CatalogRead? read, StructuralInputs? structural)
+        IDictionary<string, double>? phases, CatalogRead? read, StructuralInputs? structural, bool validateOnly = false)
     {
         if (!allowIndexBuild)
         {
@@ -129,6 +145,14 @@ public static class CorpusQueryCommand
         var wantsDraft = request.WhatIfDraft is not null;
         if (wantsDraft && (string.IsNullOrWhiteSpace(request.WhatIfDraft) || request.WhatIfRetire is not null)) return Invalid("--at draft: names a Draft or Proposal and is not combined with retire:.");
         if (request.Out is not null && string.IsNullOrWhiteSpace(request.Out)) return Invalid("--out names a file.");
+        if (request.Out is { } existing && !request.Force)
+        {
+            bool taken;
+            try { taken = File.Exists(Path.GetFullPath(existing)); }
+            catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
+            { return Invalid($"out: '{existing}' is not a usable file name: {exception.Message}"); }
+            if (taken) return OutExists(existing);
+        }
         if (wantsDraft && structural?.Steps is null && string.IsNullOrWhiteSpace(request.ProjectPath)) return Invalid("--at draft: reads the Draft from the project: give --project <fwdata>.");
         var readingsOnly = wantsCauses || wantsMorphSeqs || wantsDraft || request.WhatIfRetire is { Count: > 0 };
         if (request.WhatIfRetire is { Count: 0 }) return Invalid("--at retire: needs at least one id.");
@@ -187,8 +211,9 @@ public static class CorpusQueryCommand
                         WhatIfDraft = null, WhatIfRetire = null, Limit = int.MaxValue, Cursor = null, GroupBy = null, Sample = null, Seed = null, Out = null, WriteWords = null,
                         WithCounts = false, Twin = null, Approved = null, Sum = null, CountBy = null, ByMorph = false, ApprovedAnalyses = null,
                     };
-                    var inner = FormsAt(sub, parserPath, cancellationToken, indexBuilder, cacheRoot, notice, catalog, null, entryOfForm, allowIndexBuild, null, read, structural);
+                    var inner = FormsAt(sub, parserPath, cancellationToken, indexBuilder, cacheRoot, notice, catalog, null, entryOfForm, allowIndexBuild, null, read, structural, validateOnly);
                     if (!inner.Succeeded) return inner;
+                    if (validateOnly) { sets.Add([]); continue; }
                     sets.Add([.. inner.Value!.Rows.Select(row => row.Form)]);
                 }
                 where = VsTerms.Substitute(where, sets);
@@ -231,6 +256,18 @@ public static class CorpusQueryCommand
         catch (QueryRefusalException refused)
         {
             return CommandOutcome<CorpusFormsResponse>.Refused(refused.Refusal);
+        }
+        // A validate-only pass stops here: nothing below is read or built.
+        if (validateOnly)
+        {
+            try
+            {
+                if (where is not null && !RealizesLowering.Has(where) && !MorphSeqLowering.Has(where) && OnlyViaLowering.Find(where).Count == 0)
+                    CorpusFormsQuery.CheckExpression(where);
+            }
+            catch (QueryRefusalException refused) { return CommandOutcome<CorpusFormsResponse>.Refused(refused.Refusal); }
+            catch (ArgumentException exception) { return Invalid(exception.Message); }
+            return CommandOutcome<CorpusFormsResponse>.Success(null!);
         }
         if (wantsDraft && draftSteps is null)
         {

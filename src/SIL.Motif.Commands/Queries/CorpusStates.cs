@@ -82,18 +82,10 @@ internal sealed class CorpusStates : IDisposable
     internal static CommandOutcome<CorpusStates> Resolve(string? projectPath, string? atText, string? vsText, string next,
         CancellationToken cancellationToken, CorpusFormsRequest? request = null, bool allowApproved = false)
     {
+        var checkedStates = ParseStates(atText, vsText, next, allowApproved);
+        if (checkedStates.Refusal is not null) return CommandOutcome<CorpusStates>.Refused(checkedStates.Refusal);
+        var (at, vs) = (checkedStates.At, checkedStates.Vs);
         var states = new CorpusStates(request!, projectPath, next);
-        QueryState? at = null;
-        QueryState? vs = null;
-        Refusal? refusal = null;
-        if (atText is not null && !QueryState.TryParse("at", atText, AtKinds, next, out at, out refusal) ||
-            vsText is not null && !QueryState.TryParse("vs", vsText, allowApproved ? VsKindsWithApproved : VsKinds, next, out vs, out refusal))
-            return CommandOutcome<CorpusStates>.Refused(refusal!);
-        if (vs is not null && at is null) return Invalid(next, "--vs compares with --at; give --at too.");
-        if (vs is not null && at!.Kind is QueryStateKind.Draft or QueryStateKind.Retire)
-            return Invalid(next, "A draft: or retire: state is an estimate over one grammar and has nothing to compare with --vs.");
-        if (vs is { Kind: QueryStateKind.Approved } && at!.Kind is not (QueryStateKind.Baseline or QueryStateKind.Proposal or QueryStateKind.Trial or QueryStateKind.File))
-            return Invalid(next, "--vs approved: compares the parse at --at with approved readings; --at names a grammar state.");
         try
         {
             var outcome = states.Read(at, vs, cancellationToken);
@@ -105,6 +97,51 @@ internal sealed class CorpusStates : IDisposable
             states.Dispose();
             throw;
         }
+    }
+
+    private sealed record ParsedStates(QueryState? At, QueryState? Vs, Refusal? Refusal);
+
+    /// <summary>Reads and cross-checks the <c>--at</c> and <c>--vs</c> texts without touching the project.</summary>
+    private static ParsedStates ParseStates(string? atText, string? vsText, string next, bool allowApproved)
+    {
+        QueryState? at = null;
+        QueryState? vs = null;
+        Refusal? refusal = null;
+        if (atText is not null && !QueryState.TryParse("at", atText, AtKinds, next, out at, out refusal) ||
+            vsText is not null && !QueryState.TryParse("vs", vsText, allowApproved ? VsKindsWithApproved : VsKinds, next, out vs, out refusal))
+            return new ParsedStates(null, null, refusal);
+        if (vs is not null && at is null) return new ParsedStates(null, null, InvalidRefusal(next, "--vs compares with --at; give --at too."));
+        if (vs is not null && at!.Kind is QueryStateKind.Draft or QueryStateKind.Retire)
+            return new ParsedStates(null, null, InvalidRefusal(next, "A draft: or retire: state is an estimate over one grammar and has nothing to compare with --vs."));
+        if (vs is { Kind: QueryStateKind.Approved } && at!.Kind is not (QueryStateKind.Baseline or QueryStateKind.Proposal or QueryStateKind.Trial or QueryStateKind.File))
+            return new ParsedStates(null, null, InvalidRefusal(next, "--vs approved: compares the parse at --at with approved readings; --at names a grammar state."));
+        return new ParsedStates(at, vs, null);
+    }
+
+    private static Refusal InvalidRefusal(string next, string message) =>
+        new(RefusalCodes.QueryStateInvalid, FailureReason.InvalidArgument, message,
+            new Dictionary<string, string>(StringComparer.Ordinal) { ["next"] = next });
+
+    /// <summary>
+    /// The request as the query reads it once its states resolve, with placeholder grammar paths and no file or project read: what a
+    /// validation that must run before any grammar is built can check. Null refusal and the request itself when neither state was given.
+    /// </summary>
+    internal static CommandOutcome<CorpusFormsRequest> Preview(CorpusFormsRequest request)
+    {
+        if (request.At is null && request.Vs is null) return CommandOutcome<CorpusFormsRequest>.Success(request);
+        if (request.GrammarPath is not null || request.BaselineGrammarPath is not null || request.WhatIfDraft is not null || request.WhatIfRetire is not null)
+            return CommandOutcome<CorpusFormsRequest>.Refused(InvalidRefusal(CorpusNext, "--at and --vs name the grammar states; the request already carries a grammar of its own."));
+        var parsed = ParseStates(request.At, request.Vs, CorpusNext, request.ApprovedVs);
+        if (parsed.Refusal is not null) return CommandOutcome<CorpusFormsRequest>.Refused(parsed.Refusal);
+        var (at, vs) = (parsed.At, parsed.Vs);
+        return CommandOutcome<CorpusFormsRequest>.Success(request with
+        {
+            GrammarPath = at is null ? null : "(--at resolved after validation)",
+            BaselineGrammarPath = vs is null or { Kind: QueryStateKind.Approved } ? null : "(--vs resolved after validation)",
+            WhatIfDraft = at is { Kind: QueryStateKind.Draft } ? at.Value : null,
+            WhatIfRetire = at is { Kind: QueryStateKind.Retire } ? at.Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) : null,
+            Approved = vs is { Kind: QueryStateKind.Approved } ? vs.Value : request.Approved,
+        });
     }
 
     private static CommandOutcome<CorpusStates> Invalid(string next, string message) =>

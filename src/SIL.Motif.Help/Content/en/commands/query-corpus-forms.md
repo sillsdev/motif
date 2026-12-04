@@ -17,7 +17,7 @@ motif query --corpus texts/ forms --where 'env([V] / # _ Stop) and tokens > 2' -
 
 With `--at file:<path>`, PanGloss parses every word type of the corpus once with `batch --analyses --morph-spans`. This needs PanGloss v0.34.0 or later. An older PanGloss is refused as `query.realizes-index-failed` with `needs-pangloss-v0.34.0`.
 
-Motif keeps the result as a parse index under its cache folder (`SIL/Motif/cache/realizes-parse-index` in the user data folder). The index is keyed by the grammar file, the corpus's word types and the PanGloss build. The first query writes "building parse index" to standard error and takes about a minute and a half on a large grammar. Later queries load the index in a few seconds.
+Motif keeps the result as a parse index under its cache folder (`SIL/Motif/cache/realizes-parse-index` in the user data folder). The index is keyed by the grammar file, the corpus's word types and the PanGloss build. The first query writes "building parse index" to standard error and takes minutes on a large grammar: about 5 ms per word type on one machine, and the notice gives an estimate once a build has been measured on yours. Later queries load the index in a few seconds.
 
 The index records, for each analysis, each morph's ids and the surface text PanGloss places it at. A matching word therefore gives the morpheme's own piece, with nothing traced.
 
