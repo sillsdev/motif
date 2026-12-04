@@ -1,6 +1,7 @@
 using System.Text;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Commands;
+using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
@@ -19,8 +20,12 @@ public sealed class CoverageCommandsTests : IDisposable
     private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-coverage", Guid.NewGuid().ToString("N"));
     private readonly string _project;
 
+    private readonly Func<string, IReadingProjector> _openProjector = CoverageParse.OpenProjector;
+
     public CoverageCommandsTests()
     {
+        // The project is a placeholder file, so the Readings reader names alpha's Reading instead.
+        CoverageParse.OpenProjector = _ => new FakeProjector(() => ReadingProjection.SenseFree(Reading(1, 2)));
         Directory.CreateDirectory(_root);
         _project = Path.Combine(_root, "lane.fwdata");
         File.WriteAllText(_project, "placeholder");
@@ -28,6 +33,7 @@ public sealed class CoverageCommandsTests : IDisposable
 
     public void Dispose()
     {
+        CoverageParse.OpenProjector = _openProjector;
         try { Directory.Delete(_root, true); } catch (IOException) { }
     }
 
@@ -46,7 +52,7 @@ public sealed class CoverageCommandsTests : IDisposable
         """;
 
     private static TypeCheck Complete(bool present, params string[] produced) =>
-        new(CheckCompleteness.Complete, true, present, false, produced, Revision);
+        new(CheckCompleteness.Complete, present, false, produced);
 
     private static string Frequency(params (string Word, long Weight)[] entries) =>
         string.Concat(entries.Select(item => $"{item.Word}\t{item.Weight}\n"));
@@ -70,10 +76,11 @@ public sealed class CoverageCommandsTests : IDisposable
         return new(_project, "1.0", ledgerPath, sidecarPath, frequencyPath, Limit: limit, Tokens: tokens);
     }
 
-    private static CommandOutcome<StoreInputs> NoStore(LedgerSidecar _) => CommandOutcome<StoreInputs>.Success(StoreInputs.None);
+    private static CommandOutcome<MeasureInputs> NoStore(MeasureNeeds _) => Checks()(_);
 
-    private static Func<LedgerSidecar, CommandOutcome<StoreInputs>> Checks(params (string Word, TypeCheck Check)[] checks) =>
-        _ => CommandOutcome<StoreInputs>.Success(new(checks.ToDictionary(item => item.Word, item => item.Check), null));
+    private static Func<MeasureNeeds, CommandOutcome<MeasureInputs>> Checks(params (string Word, TypeCheck Check)[] checks) =>
+        _ => CommandOutcome<MeasureInputs>.Success(new(
+            new LiveParse(checks.ToDictionary(item => item.Word, item => item.Check), Revision, false, 0, checks.Length, 0, 0), null));
 
     private static CoverageResponse Succeeded(CommandOutcome<CoverageResponse> outcome)
     {
@@ -84,13 +91,14 @@ public sealed class CoverageCommandsTests : IDisposable
     private static string[] TwoTypes() => [Row("alpha", 3, "Expected", Reading(1, 2)), Row("beta", 2, "Open", cls: "compounding")];
 
     [Fact]
-    public void LedgerFilesAloneLeaveDoneUnmeasuredAndKeepOpenTypesStale()
+    public void ATypeTheParseHasNoWordForKeepsTheLedgersStateStaleAndIsCounted()
     {
         var request = Write(TwoTypes(), [("alpha", 3), ("beta", 2)]);
 
-        var report = Succeeded(CoverageCommands.Coverage(request));
+        var report = Succeeded(CoverageCommands.Measure(request, NoStore));
 
         Assert.Equal(1, report.SchemaVersion);
+        Assert.Equal(2, report.Measured.TypesNotParsed);
         Assert.Equal("unmeasured", report.Done.Verdict);
         Assert.Equal("unmeasured", report.Done.Accounted.Verdict);
         Assert.Contains("recurring-open-unproved", report.Done.Accounted.Reasons);
@@ -98,7 +106,7 @@ public sealed class CoverageCommandsTests : IDisposable
         Assert.Equal(["protected-set-absent"], report.Done.Stable.Reasons);
         Assert.Equal(new CoverageMechanismCount(1, 0, 1), report.Open.ByMechanism["compounding"]);
         Assert.Equal(new CoverageTally(1, 2), report.Open.Recurring);
-        Assert.Equal(Revision, report.Stamp.GrammarRevision);
+        Assert.Equal(Revision, report.Stamp.LedgerRevision);
         Assert.Equal("t@1", report.Stamp.TokenizerId);
         Assert.Equal(64, report.Stamp.LedgerSha256.Length);
         Assert.Equal(64, report.Stamp.FrequencySha256.Length);
@@ -226,11 +234,9 @@ public sealed class CoverageCommandsTests : IDisposable
         var good = Row("a", 1, "Unverified");
         var request = Write([good], [("a", 1)]);
         var checks = Checks(("a", Complete(false)));
-        var malformedCheck = Checks(("a", new TypeCheck(CheckCompleteness.Complete, true, false, false, null, Revision)));
-        var otherPin = Checks(("a", new TypeCheck(CheckCompleteness.Complete, true, false, false, [], "other-pin")));
         string Ledger(string body) => LedgerTsvReader.Header + "\n" + body + "\n";
         var good1 = Sidecar(1, 1);
-        (CoverageRequest Request, Func<LedgerSidecar, CommandOutcome<StoreInputs>> Store) Case() => code switch
+        (CoverageRequest Request, Func<MeasureNeeds, CommandOutcome<MeasureInputs>> Store) Case() => code switch
         {
             LedgerRefusalCode.NotUtf8 => Bytes(request, ledger: [0xFF, 0xFE, 0x41]),
             LedgerRefusalCode.EmptyFile => Bytes(request, ledger: []),
@@ -251,8 +257,6 @@ public sealed class CoverageCommandsTests : IDisposable
             LedgerRefusalCode.SidecarMissingKey => (Write(Ledger(good), good1.Replace("\"scopeFilter\":\"all\",", ""), "a\t1\n"), checks),
             LedgerRefusalCode.SidecarInvalidValue => (Write(Ledger(good), good1.Replace("NFC", "NFKC"), "a\t1\n"), checks),
             LedgerRefusalCode.FrequencyMalformed => (Write(Ledger(good), good1, "a\tmany\n"), checks),
-            LedgerRefusalCode.CheckMalformed => (request, malformedCheck),
-            LedgerRefusalCode.CheckPinMismatch => (request, otherPin),
             _ => throw new ArgumentOutOfRangeException(nameof(code)),
         };
         var (run, store) = Case();
@@ -285,7 +289,7 @@ public sealed class CoverageCommandsTests : IDisposable
         Assert.Equal("3", refusal?.Facts?["row"]);
     }
 
-    private (CoverageRequest, Func<LedgerSidecar, CommandOutcome<StoreInputs>>) Bytes(CoverageRequest request, byte[] ledger)
+    private (CoverageRequest, Func<MeasureNeeds, CommandOutcome<MeasureInputs>>) Bytes(CoverageRequest request, byte[] ledger)
     {
         File.WriteAllBytes(request.LedgerPath, ledger);
         return (request, NoStore);
@@ -345,5 +349,319 @@ public sealed class CoverageCommandsTests : IDisposable
         Assert.Equal(count, open.MechanismTotal);
         Assert.Equal(new CoverageMechanismCount(5, 0, 5), open.OtherMechanisms);
         Assert.Equal(["m000", "m001"], open.ByMechanism.Keys.Take(2));
+    }
+
+    // A recorded parse per word: parses, none, capped, unsegmentable, timedout, or failed (no line).
+    private sealed class Recorded(string identity, Dictionary<string, string> answers) : IRealizesIndexBuilder
+    {
+        public string Identity { get; } = identity.PadRight(16, '0');
+
+        public List<string[]> Calls { get; } = [];
+
+        public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken)
+        {
+            Calls.Add([.. words]);
+            var lines = new StringBuilder();
+            foreach (var word in words)
+            {
+                var kind = answers.GetValueOrDefault(word, "none");
+                if (kind == "failed") continue;
+                var flags = kind == "capped" ? ",\"capped\":true" : kind == "timedout" ? ",\"timedOut\":true"
+                    : kind == "unsegmentable" ? ",\"invalidShape\":true" : "";
+                var analyses = kind == "parses" ? "[{\"morphs\":[{\"form\":\"f\",\"msa\":\"m\"}]}]" : "[]";
+                lines.Append($"{{\"schema\":\"pangloss.parse-analysis\",\"schemaVersion\":1,\"word\":\"{word}\"{flags},\"analyses\":{analyses}}}\n");
+            }
+            var path = Path.Combine(Directory.CreateTempSubdirectory("recorded-coverage").FullName, "analyses.jsonl");
+            File.WriteAllText(path, lines.ToString());
+            return path;
+        }
+    }
+
+    private sealed class Broken : IRealizesIndexBuilder
+    {
+        public string Identity => "broken-parser-0001";
+
+        public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken) =>
+            throw new RealizesIndexException("pangloss batch exited 2");
+    }
+
+    private sealed class FakeProjector(Func<string> reading) : IReadingProjector
+    {
+        public string Project(IReadOnlyList<(string Form, string Msa, string? InflType)> morphs) => reading();
+
+        public void Dispose() { }
+    }
+
+    private CommandOutcome<CoverageResponse> Live(CoverageRequest request, IRealizesIndexBuilder builder, string[] corpusWords)
+    {
+        var corpus = Path.Combine(_root, "corpus.tsv");
+        File.WriteAllText(corpus, string.Concat(corpusWords.Select(word => word + "\t1\n")));
+        return CoverageCommands.Coverage(request, null, null, default, builder, Path.Combine(_root, "index-cache"),
+            _ => CommandOutcome<ResolvedCorpus>.Success(new ResolvedCorpus(corpus, [])));
+    }
+
+    private static string[] FiveTypes() =>
+    [
+        Row("alpha", 5, "Expected", Reading(1, 2)), Row("beta", 4, "Open", cls: "compounding"), Row("gamma", 3, "Unverified"),
+        Row("delta", 2, "Expected", Reading(3, 4)), Row("epsilon", 2, "Open"),
+    ];
+
+    private static (string, long)[] FiveFrequencies() => [("alpha", 5), ("beta", 4), ("gamma", 3), ("delta", 2), ("epsilon", 2)];
+
+    [Fact]
+    public void AnOldLedgerPinReadsCurrentStatesFromTheLiveParseNotStale()
+    {
+        // Every ledger row is pinned at rev-a, and the live grammar is another revision.
+        var request = Write(FiveTypes(), FiveFrequencies());
+        var builder = new Recorded("live", new() { ["alpha"] = "parses", ["gamma"] = "parses", ["delta"] = "capped" });
+
+        var report = Succeeded(Live(request, builder, ["alpha", "beta", "gamma", "delta"]));
+
+        Assert.StartsWith("sha256:", report.Measured.GrammarRevision, StringComparison.Ordinal);
+        Assert.NotEqual(Revision, report.Measured.GrammarRevision);
+        Assert.Equal(Revision, report.Stamp.LedgerRevision);
+        Assert.True(report.Measured.IndexBuilt);
+        Assert.Equal(4, report.Measured.WordsInIndex);
+        Assert.Equal(1, report.Measured.WordsStopped);
+        Assert.Equal(0, report.Measured.WordsFailed);
+        Assert.Equal(1, report.Measured.TypesNotParsed);
+        Assert.Equal(new CoverageTally(1, 5), report.ByState.Expected.Current);
+        Assert.Equal(new CoverageTally(1, 3), report.ByState.Unverified.Current);
+        Assert.Equal(new CoverageTally(2, 6), report.ByState.Open.Current);
+        Assert.Equal(new CoverageTally(1, 2), report.ByState.Open.Stale);
+        Assert.Equal(new CoverageMechanismCount(1, 1, 0), report.Open.ByMechanism["compounding"]);
+        Assert.Equal(new CoverageMechanismCount(2, 1, 1), report.Open.ByMechanism["unclassified"]);
+    }
+
+    [Fact]
+    public void AWarmIndexIsLoadedNotRebuiltAndTheSecondRunSaysSo()
+    {
+        var request = Write(FiveTypes(), FiveFrequencies());
+        var builder = new Recorded("warm", new() { ["alpha"] = "parses" });
+
+        Assert.True(Succeeded(Live(request, builder, ["alpha", "beta"])).Measured.IndexBuilt);
+        var second = Succeeded(Live(request, builder, ["alpha", "beta"]));
+
+        Assert.False(second.Measured.IndexBuilt);
+        Assert.Single(builder.Calls);
+    }
+
+    [Fact]
+    public void AWordWhoseParseChangedAtTheLiveRevisionMovesState()
+    {
+        var request = Write([Row("alpha", 5, "Expected", Reading(1, 2)), Row("beta", 4, "Open", cls: "compounding")],
+            [("alpha", 5), ("beta", 4)]);
+
+        // Before: alpha still parses, beta still has no reading.
+        var before = Succeeded(Live(request, new Recorded("before", new() { ["alpha"] = "parses" }), ["alpha", "beta"]));
+        Assert.Equal(new CoverageTally(1, 5), before.ByState.Expected.Current);
+        Assert.Equal(new CoverageTally(1, 4), before.ByState.Open.Current);
+
+        // After a grammar change: alpha loses its parse, beta gains one.
+        var after = Succeeded(Live(request, new Recorded("after", new() { ["beta"] = "parses" }), ["alpha", "beta"]));
+
+        Assert.Equal(new CoverageTally(1, 5), after.ByState.Lost.Current);
+        Assert.Equal(new CoverageTally(0, 0), after.ByState.Expected.Current);
+        Assert.Equal(new CoverageTally(1, 4), after.ByState.Unverified.Current);
+        Assert.Equal(new CoverageTally(0, 0), after.ByState.Open.Current);
+        Assert.Equal(new CoverageTally(0, 0), after.ByState.Lost.Stale);
+    }
+
+    [Fact]
+    public void AProjectWhoseIndexCannotBeBuiltIsRefusedWithARegisteredCodeNotReportedStale()
+    {
+        var request = Write(TwoTypes(), [("alpha", 3), ("beta", 2)]);
+
+        var refusal = Live(request, new Broken(), ["alpha", "beta"]).Refusal;
+
+        Assert.Equal(RefusalCodes.CoverageParseUnavailable, refusal?.Code);
+        Assert.Contains("pangloss batch exited 2", refusal!.Message, StringComparison.Ordinal);
+        Assert.Contains("Next:", refusal.Message, StringComparison.Ordinal);
+        Assert.True(RefusalCatalog.Specs.ContainsKey(refusal.Code));
+    }
+
+    [Fact]
+    public void AMissingParserIsRefusedNotReportedStale()
+    {
+        var request = Write(TwoTypes(), [("alpha", 3), ("beta", 2)]);
+        var corpus = Path.Combine(_root, "corpus.tsv");
+        File.WriteAllText(corpus, "alpha\t1\nbeta\t1\n");
+
+        var outcome = CoverageCommands.Coverage(request, Path.Combine(_root, "no-such-pangloss"), null, default, null,
+            Path.Combine(_root, "index-cache"), _ => CommandOutcome<ResolvedCorpus>.Success(new ResolvedCorpus(corpus, [])));
+
+        Assert.False(outcome.Succeeded);
+        Assert.False(string.IsNullOrWhiteSpace(outcome.Refusal!.Message));
+        Assert.True(RefusalCatalog.Specs.ContainsKey(outcome.Refusal.Code), outcome.Refusal.Code);
+    }
+
+    [Fact]
+    public void ADoneTestReadsTheSameLiveParseThatTheStatesDo()
+    {
+        var request = Write([Row("alpha", 5, "Expected", Reading(1, 2)), Row("beta", 4, "Open", cls: "compounding")],
+            [("alpha", 5), ("beta", 4)]);
+
+        var failing = Succeeded(Live(request, new Recorded("done-a", new() { ["alpha"] = "parses" }), ["alpha", "beta"]));
+        var passing = Succeeded(Live(request, new Recorded("done-b", new() { ["alpha"] = "parses", ["beta"] = "parses" }), ["alpha", "beta"]));
+
+        Assert.Equal("fail", failing.Done.Accounted.Verdict);
+        Assert.Equal(["recurring-open-current"], failing.Done.Accounted.Reasons);
+        Assert.Equal("pass", passing.Done.Accounted.Verdict);
+    }
+
+    [Fact]
+    public void AProjectWithNoCorpusSourceIsRefusedWithACodeWhoseNextStepIsTheSourceVerb()
+    {
+        var request = Write(TwoTypes(), [("alpha", 3), ("beta", 2)]);
+
+        var refusal = CoverageCommands.Coverage(request, null, null, default, new Recorded("none", []), Path.Combine(_root, "index-cache"),
+            _ => CommandOutcome<ResolvedCorpus>.Refused(new Refusal(RefusalCodes.CorpusNoSource, FailureReason.InvalidArgument,
+                "No corpus: pass --corpus <words.tsv>."))).Refusal;
+
+        Assert.Equal(RefusalCodes.CoverageNoCorpusSource, refusal?.Code);
+        Assert.DoesNotContain("--corpus", refusal!.Message, StringComparison.Ordinal);
+        Assert.NotNull(RefusalCatalog.Specs[RefusalCodes.CoverageNoCorpusSource].Next);
+    }
+
+    [Fact]
+    public void AWordTheBatchNeverAnsweredIsFailedApartFromOpenAndAStoppedOneIsCountedAsStopped()
+    {
+        var request = Write(FiveTypes(), FiveFrequencies());
+        var builder = new Recorded("failed", new() { ["alpha"] = "parses", ["beta"] = "failed", ["gamma"] = "timedout" });
+
+        var report = Succeeded(Live(request, builder, ["alpha", "beta", "gamma"]));
+
+        Assert.Equal(1, report.Measured.WordsFailed);
+        Assert.Equal(1, report.Measured.WordsStopped);
+        Assert.Equal(new CoverageTally(1, 4), report.ByState.Failed.Current);
+        Assert.Equal(new CoverageTally(1, 3), report.ByState.Open.Current);
+        Assert.Equal(new CoverageTally(1, 2), report.ByState.Open.Stale);
+        Assert.Equal(1, report.Done.Accounted.Counts["failedTypes"]);
+    }
+
+    [Fact]
+    public void ALaterRunParsesOnlyTheUnansweredWordsOnceAndKeepsTheTimedOutOneMarked()
+    {
+        var request = Write(FiveTypes(), FiveFrequencies());
+        var answers = new Dictionary<string, string> { ["alpha"] = "parses", ["beta"] = "timedout", ["gamma"] = "failed" };
+        var builder = new Recorded("marked", answers);
+
+        var first = Succeeded(Live(request, builder, ["alpha", "beta", "gamma"]));
+        Assert.True(first.Measured.IndexBuilt);
+        Assert.Equal(2, first.Measured.WordsStopped + first.Measured.WordsFailed);
+
+        // A timed-out word would time out again; only the unanswered one is parsed again.
+        answers["beta"] = "parses";
+        answers["gamma"] = "parses";
+        var second = Succeeded(Live(request, builder, ["alpha", "beta", "gamma"]));
+
+        Assert.False(second.Measured.IndexBuilt);
+        Assert.Equal(2, builder.Calls.Count);
+        Assert.Equal(["gamma"], builder.Calls[1]);
+        Assert.Equal((1, 0), (second.Measured.WordsStopped, second.Measured.WordsFailed));
+        Assert.Equal(new CoverageTally(0, 0), second.ByState.Failed.Current);
+
+        var third = Succeeded(Live(request, builder, ["alpha", "beta", "gamma"]));
+        Assert.Equal(2, builder.Calls.Count);
+        Assert.False(third.Measured.IndexBuilt);
+    }
+
+    [Fact]
+    public void AParsedTypeWhoseReadingChangedIsLostAndOneThatKeptItIsExpected()
+    {
+        var request = Write([Row("alpha", 5, "Expected", Reading(1, 2)), Row("beta", 4, "Expected", Reading(3, 4))], [("alpha", 5), ("beta", 4)]);
+        var previous = CoverageParse.OpenProjector;
+        try
+        {
+            CoverageParse.OpenProjector = _ => new FakeProjector(() => ReadingProjection.SenseFree(Reading(1, 2)));
+            var report = Succeeded(Live(request, new Recorded("read", new() { ["alpha"] = "parses", ["beta"] = "parses" }), ["alpha", "beta"]));
+
+            // alpha keeps its Reading; beta parses with alpha's Reading, so its own is lost although it still parses.
+            Assert.Equal(new CoverageTally(1, 5), report.ByState.Expected.Current);
+            Assert.Equal(new CoverageTally(1, 4), report.ByState.Lost.Current);
+        }
+        finally { CoverageParse.OpenProjector = previous; }
+    }
+
+    [Fact]
+    public void StablePassesFromTheLiveParsesReadingsAndFailsWhenAProtectedReadingIsNoLongerProduced()
+    {
+        var request = Write([Row("alpha", 5, "Unverified"), Row("beta", 4, "Unverified")], [("alpha", 5), ("beta", 4)]);
+        var previous = CoverageParse.OpenProjector;
+        try
+        {
+            var produced = ReadingProjection.SenseFree(Reading(1, 2));
+            CoverageParse.OpenProjector = _ => new FakeProjector(() => produced);
+            var builder = new Recorded("stable", new Dictionary<string, string> { ["alpha"] = "parses", ["beta"] = "parses" });
+            var revision = Succeeded(Live(request, builder, ["alpha", "beta"])).Measured.GrammarRevision;
+            string Protect(string betaReading)
+            {
+                var pairs = LedgerArtifactDigests.SortPairs([("alpha", Reading(1, 2)), ("beta", betaReading)]);
+                var path = Path.Combine(_root, "protected.json");
+                File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    grammarRevision = revision, digest = LedgerArtifactDigests.ProtectedSet(pairs),
+                    pairs = pairs.Select(pair => new { type = pair.Type, reading = pair.Reading }),
+                }));
+                return path;
+            }
+
+            var kept = Succeeded(Live(request with { ProtectedSetPath = Protect(Reading(1, 2)) }, builder, ["alpha", "beta"]));
+            Assert.Equal("pass", kept.Done.Stable.Verdict);
+            Assert.Equal(2, kept.Done.Stable.Counts["kept"]);
+
+            var lost = Succeeded(Live(request with { ProtectedSetPath = Protect(Reading(9, 10)) }, builder, ["alpha", "beta"]));
+            Assert.Equal("fail", lost.Done.Stable.Verdict);
+            Assert.Equal(["protected-reading-lost"], lost.Done.Stable.Reasons);
+        }
+        finally { CoverageParse.OpenProjector = previous; }
+    }
+
+    // An expected_readings cell as a real lane ledger writes it, read by the real ledger reader.
+    private const string LaneReading =
+        "AaHtvdt96ZkFFSJIr27aTg/AaHtvduBXSNY9tbX7ie1Zg/AaHtvdt_RZ9kNlQRCrA2bQ|AaE6vYyfqAmxxzzU-HkBGw,AaHtvdt_hJObvdNfqwVLzg|" +
+        "AaE92rnrwAJLQE6mRNYZtQ=AaE92rn1LpS0rHLVIqrD3A,AaE92rorU_nvDzSl_xBvRg=AaE92ror7655niLXOHzWJA";
+
+    [Fact]
+    public void ALedgerReadingInTheFormatTheLanesWriteIsComparedAndAMismatchedProjectionIsUnmeasuredNotLostForEveryType()
+    {
+        var request = Write([Row("alpha", 5, "Expected", LaneReading), Row("beta", 4, "Expected", LaneReading)], [("alpha", 5), ("beta", 4)]);
+        var lane = LedgerTsvReader.Read(Encoding.UTF8.GetBytes(LedgerText(Row("alpha", 5, "Expected", LaneReading)))).Rows[0].ExpectedReadings[0].Canonical;
+        var previous = CoverageParse.OpenProjector;
+        try
+        {
+            // The projector writes the lane's own text: both types are Expected and the Readings were compared.
+            CoverageParse.OpenProjector = _ => new FakeProjector(() => lane);
+            var matched = Succeeded(Live(request, new Recorded("lane", new() { ["alpha"] = "parses", ["beta"] = "parses" }), ["alpha", "beta"]));
+            Assert.Equal(new CoverageTally(2, 9), matched.ByState.Expected.Current);
+            Assert.Equal(0, matched.Measured.ReadingTypesSetAside);
+
+            // A projector whose format matches no ledger Reading proves nothing: unmeasured with a count, not Lost.
+            CoverageParse.OpenProjector = _ => new FakeProjector(() => "entry//msa|allomorph|leaf=value");
+            var mismatched = Succeeded(Live(request, new Recorded("lane2", new() { ["alpha"] = "parses", ["beta"] = "parses" }), ["alpha", "beta"]));
+            Assert.Equal(new CoverageTally(0, 0), mismatched.ByState.Lost.Current);
+            Assert.Equal(new CoverageTally(2, 9), mismatched.ByState.Expected.Current);
+            Assert.Equal(2, mismatched.Measured.ReadingTypesSetAside);
+        }
+        finally { CoverageParse.OpenProjector = previous; }
+    }
+
+    private static RealizesParseIndex IndexOf(params (string Word, IndexedStatus Status, bool Analysed)[] words) => new(words.ToDictionary(
+        item => item.Word, item => new IndexedWord(item.Status, item.Analysed ? [new IndexedAnalysis([new IndexedMorph("f", "m")])] : []), StringComparer.Ordinal));
+
+    [Fact]
+    public void ACappedOrTimedOutWordWithAnalysesIsPartialAndAFoldedSiblingThatStoppedKeepsTheWholeTypePartial()
+    {
+        var needs = new HashSet<string>(["a", "b", "c", "d"], StringComparer.Ordinal);
+        var checks = CoverageParse.ChecksOf(IndexOf(("a", IndexedStatus.Capped, true), ("b", IndexedStatus.TimedOut, true), ("c", IndexedStatus.Ok, true),
+            ("C", IndexedStatus.TimedOut, false), ("d", IndexedStatus.Ok, true), ("D", IndexedStatus.Ok, false)), "lower", "r", needs,
+            new FakeProjector(() => "x"));
+        Assert.Equal(CheckCompleteness.Partial, checks["a"].Completeness);
+        Assert.True(checks["a"].ProvedPresent);
+        Assert.Equal(CheckCompleteness.Partial, checks["b"].Completeness);
+        Assert.Equal(CheckCompleteness.Partial, checks["c"].Completeness);
+        Assert.True(checks["c"].ProvedPresent);
+        Assert.Equal(CheckCompleteness.Complete, checks["d"].Completeness);
+        Assert.Equal(["x"], checks["d"].ProducedReadings);
     }
 }

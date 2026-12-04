@@ -3027,7 +3027,8 @@ try
                 return Usage("--limit must be a positive integer.", asJson);
             result = RenderCommand(CoverageCommands.Coverage(new CoverageRequest(coverageProject, CliProductVersion(), coverageLedger,
                 coverageSidecar, coverageFrequency, flags.GetValueOrDefault("frequency-format"), flags.GetValueOrDefault("audit-dir"),
-                flags.GetValueOrDefault("protected"), coverageLimit, flags.ContainsKey("tokens"))));
+                flags.GetValueOrDefault("protected"), coverageLimit, flags.ContainsKey("tokens")),
+                JobRunnerLaunchOptions.ResolveParserPath(), error.WriteLine));
             break;
         }
 

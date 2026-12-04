@@ -13,39 +13,6 @@ public sealed class LedgerArtifactTests : IDisposable
 
     private static readonly string A = Reading(1, 2);
 
-    [Fact]
-    public void AComparableCheckMadeAtAnotherPinIsRefusedWithATypedCode()
-    {
-        var check = new TypeCheck(CheckCompleteness.Complete, true, false, false, [], "another-pin");
-
-        var exception = Assert.Throws<LedgerRefusalException>(() =>
-            Report([Row("a", 5, "Unverified")], [("a", 5)], new Dictionary<string, TypeCheck> { ["a"] = check }));
-
-        Assert.Equal(LedgerRefusalCode.CheckPinMismatch, exception.Code);
-    }
-
-    [Fact]
-    public void AComparableCheckWithNoPinIsRefusedToo()
-    {
-        var check = new TypeCheck(CheckCompleteness.Partial, true, true);
-
-        var exception = Assert.Throws<LedgerRefusalException>(() =>
-            Report([Row("a", 5, "Unverified")], [("a", 5)], new Dictionary<string, TypeCheck> { ["a"] = check }));
-
-        Assert.Equal(LedgerRefusalCode.CheckPinMismatch, exception.Code);
-    }
-
-    [Fact]
-    public void ACheckMarkedNotComparableMayCarryAnotherPinAndNamesItsReason()
-    {
-        var check = new TypeCheck(CheckCompleteness.Complete, false, false, false, [], "another-pin", CheckIncomparable.RevisionIncompatible);
-
-        var report = Report([Row("a", 5, "Unverified")], [("a", 5)], new Dictionary<string, TypeCheck> { ["a"] = check });
-
-        Assert.Contains("check-revision-incompatible", report.Rows.Single().Decision.Reasons);
-        Assert.Equal(StateFreshness.Stale, report.Rows.Single().Decision.Freshness);
-    }
-
     private static AuditManifest Manifest() =>
         new("members", Frequency().Digest, Pin, "seeded-shuffle", 42, "scorer", "1", "ref-rev", "ref-digest", ["s1", "s2"]);
 
@@ -76,7 +43,7 @@ public sealed class LedgerArtifactTests : IDisposable
         var report = Report([Row("a", 5, "Unverified")], [("a", 5)]);
 
         var correct = DoneVerdict.Correct(report with { Stamp = report.Stamp with { FrequencySha256 = Frequency().Digest, TokenizerSha256 = Pin } },
-            directory);
+            directory, Revision);
 
         Assert.Equal(DoneVerdictKind.Pass, correct.Verdict);
         Assert.Equal(DoneVerdict.MinimumSample, correct.Counts["size"]);

@@ -13,7 +13,11 @@ internal static class CoverageRenderer
         var text = new StringBuilder();
         var done = response.Done;
         text.AppendLine($"Done: {done.Verdict} (accounted {Describe(done.Accounted)}; correct {Describe(done.Correct)}; stable {Describe(done.Stable)}).");
-        text.AppendLine($"Grammar revision {response.Stamp.GrammarRevision}; tokenizer {response.Stamp.TokenizerId}.");
+        var measured = response.Measured;
+        text.AppendLine($"Measured at grammar revision {measured.GrammarRevision} from the parse index ({(measured.IndexBuilt ? "built now" : "loaded")} in " +
+            $"{measured.IndexSeconds.ToString("N1", CultureInfo.InvariantCulture)} s; {N(measured.WordsInIndex)} word forms, {N(measured.WordsStopped)} stopped, " +
+            $"{N(measured.WordsFailed)} failed, {N(measured.TypesNotParsed)} ledger types not in it).{(measured.ReadingTypesSetAside > 0 ? $" Readings unmeasured for {N(measured.ReadingTypesSetAside)} types: no expected Reading matched a parsed one." : "")}");
+        text.AppendLine($"Ledger pinned at grammar revision {response.Stamp.LedgerRevision}; tokenizer {response.Stamp.TokenizerId}.");
         text.AppendLine();
         text.AppendLine("State           current types   stale types   current tokens   stale tokens");
         foreach (var (name, split) in States(response.ByState))
@@ -44,7 +48,7 @@ internal static class CoverageRenderer
     private static IEnumerable<(string Name, CoverageCurrentStale Split)> States(CoverageByState state) =>
     [
         ("expected", state.Expected), ("unverified", state.Unverified), ("disposition", state.Disposition),
-        ("open", state.Open), ("lost", state.Lost),
+        ("open", state.Open), ("lost", state.Lost), ("failed", state.Failed),
     ];
 
     private static string N(long value) => value.ToString("N0", CultureInfo.InvariantCulture);

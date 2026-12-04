@@ -1,6 +1,6 @@
 namespace SIL.Motif.Commands.Requests;
 
-/// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller; its Motif store supplies saved checks and word type dispositions when it exists.</param>
+/// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller. Its grammar is parsed over its Active corpus Sources (a stored parse index is loaded, else one is built) to measure each type, and its Motif store supplies word type dispositions when it exists.</param>
 /// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
 /// <param name="LedgerPath">The lane ledger TSV: the eight columns word, tokens, state, expected_readings, class, evidence, provenance, grammar_revision.</param>
 /// <param name="SidecarPath">The ledger's sidecar JSON, which pins the tokenizer, fold, normalization, grammar revision, row count and token sum.</param>

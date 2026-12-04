@@ -1932,7 +1932,6 @@
   "SIL.Motif.Tests.Worker.Corpus.LedgerJoinTests": 0.1,
   "SIL.Motif.Tests.Worker.Corpus.LedgerRealCorporaTests": 0.0,
   "SIL.Motif.Tests.Worker.Corpus.StoreDispositionTests": 0.5,
-  "SIL.Motif.Tests.Worker.Corpus.TypeCheckProducerTests": 0.7,
   "SIL.Motif.Tests.Worker.Corpus.WordTypeKeyTests": 0.0,
   "SIL.Motif.Tests.Worker.CrashDialogsTests": 1.0,
   "SIL.Motif.Tests.Worker.EntryDuplicateTests": 7.7,

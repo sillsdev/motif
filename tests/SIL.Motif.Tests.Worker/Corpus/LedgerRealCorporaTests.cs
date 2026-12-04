@@ -68,7 +68,6 @@ public sealed class LedgerRealCorporaTests(ITestOutputHelper output)
             var project = new SIL.Motif.Contract.Projects.ProjectLocator(registered, Path.GetFileNameWithoutExtension(registered));
             using var database = SIL.Motif.Host.Store.MotifDatabase.OpenOwned(storePath, project,
                 SIL.Motif.Host.Store.MotifSchema.CurrentSchema, new Version(1, 0));
-            checks = TypeCheckProducer.FromStore(new SIL.Motif.Worker.Store.AssessmentRepository(database), sidecar.GrammarRevision);
             storeDispositions = StoreDispositionReader.Read(new SIL.Motif.Worker.Store.WordTypeDispositionRepository(database));
         }
         var withoutStore = LedgerCoverage.Build(new(ledger, sidecar, frequency, checks, declaredFrequency));
@@ -80,12 +79,11 @@ public sealed class LedgerRealCorporaTests(ITestOutputHelper output)
         {
             lane, checks = checks is null ? null : new
             {
-                produced = checks.Count, comparable = checks.Values.Count(item => item.Comparable),
+                produced = checks.Count,
                 complete = checks.Values.Count(item => item.Completeness == CheckCompleteness.Complete),
                 partial = checks.Values.Count(item => item.Completeness == CheckCompleteness.Partial),
                 provedPresent = checks.Values.Count(item => item.ProvedPresent),
                 usedByJoin = report.Rows.Count(row => row.Check is not null),
-                usedComparable = report.Rows.Count(row => row.Check is { Comparable: true }),
             },
             storeRows = storeDispositions?.Count, store = new { summary.Store, summary.Ledger, summary.Both, summary.Conflict, summary.StoreOnly,
                 summary.StoreRowsOutsideList, byCategory = summary.StoreByCategory, conflictExamples = summary.ConflictExamples.Count },

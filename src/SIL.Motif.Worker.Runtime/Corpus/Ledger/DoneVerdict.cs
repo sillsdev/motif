@@ -28,7 +28,11 @@ internal static class DoneVerdict
     public const int MinimumSample = 1500;
 
     public static DoneResult Compute(LedgerCoverageReport report, LedgerCoverageInputs inputs) =>
-        new(Accounted(report), Correct(report, inputs.AuditSampleDirectory), Stable(report, inputs.ProtectedSetPath));
+        new(Accounted(report), Correct(report, inputs.AuditSampleDirectory, Revision(report, inputs)),
+            Stable(report, inputs.ProtectedSetPath, Revision(report, inputs)));
+
+    // The one grammar all three tests describe: the revision measured, else the ledger's pin.
+    private static string Revision(LedgerCoverageReport report, LedgerCoverageInputs inputs) => inputs.MeasuredRevision ?? report.Stamp.GrammarRevision;
 
     public static DoneTest Accounted(LedgerCoverageReport report)
     {
@@ -42,6 +46,7 @@ internal static class DoneVerdict
             ["openSingletonTokens"] = report.OpenSingletons.Tokens,
             ["unresolvedRecurringTypes"] = report.UnresolvedRecurring.Types,
         };
+        counts["failedTypes"] = report.ByState[ReportState.Failed].Total.Types;
         counts["recurringLostStaleTypes"] = report.RecurringLostStale.Types;
         counts["recurringUnsupportedDispositionTypes"] = report.RecurringUnsupportedDisposition.Types;
         // Only a current Open proves a failure; a stale Lost, like any stale Open, is unproved until rechecked.
@@ -58,16 +63,17 @@ internal static class DoneVerdict
         if (report.RecurringLostStale.Types > 0) reasons.Add("recurring-lost-stale");
         if (report.RecurringUnsupportedDisposition.Types > 0) reasons.Add("recurring-disposition-in-review");
         if (report.UnresolvedRecurring.Types > 0) reasons.Add("recurring-types-without-current-check");
+        if (report.ByState[ReportState.Failed].Total.Types > 0) reasons.Add("parse-failed");
         return reasons.Count == 0 ? new(DoneVerdictKind.Pass, [], counts) : new(DoneVerdictKind.Unmeasured, reasons, counts);
     }
 
-    public static DoneTest Correct(LedgerCoverageReport report, string? directory)
+    public static DoneTest Correct(LedgerCoverageReport report, string? directory, string revision)
     {
         var manifestPath = directory is null ? null : Path.Combine(directory, "manifest.json");
         if (manifestPath is null || !File.Exists(manifestPath)) return DoneTest.Unmeasured("audit-sample-absent");
         try
         {
-            return CorrectFrom(report, directory!, manifestPath);
+            return CorrectFrom(report, directory!, manifestPath, revision);
         }
         catch (Exception exception) when (exception is JsonException or IOException or InvalidDataException or KeyNotFoundException
             or InvalidOperationException or FormatException)
@@ -76,7 +82,7 @@ internal static class DoneVerdict
         }
     }
 
-    private static DoneTest CorrectFrom(LedgerCoverageReport report, string directory, string manifestPath)
+    private static DoneTest CorrectFrom(LedgerCoverageReport report, string directory, string manifestPath, string revision)
     {
         using var manifestDocument = JsonDocument.Parse(File.ReadAllBytes(manifestPath));
         var manifest = manifestDocument.RootElement;
@@ -114,7 +120,7 @@ internal static class DoneVerdict
             if (!chosen.Contains(id)) { extra++; continue; }
             var bound = Text(row.GetProperty("selectionDigest")) == Pin("selectionDigest") &&
                 Text(row.GetProperty("referenceDigest")) == Pin("referenceDigest") &&
-                Text(row.GetProperty("grammarRevision")) == report.Stamp.GrammarRevision;
+                LedgerPins.Same(Text(row.GetProperty("grammarRevision")), revision);
             var outcome = bound ? row.GetProperty("outcome").GetString()! : "unmeasured";
             if (!outcomes.TryAdd(id, outcome)) conflicting.Add(id);
         }
@@ -140,7 +146,26 @@ internal static class DoneVerdict
             : new(DoneVerdictKind.Unmeasured, ["unmeasured-outcomes"], counts);
     }
 
-    public static DoneTest Stable(LedgerCoverageReport report, string? path)
+    /// <summary>The ledger keys of the protected set's types, so a parse knows whose Readings to read; empty when the set is absent or unreadable.</summary>
+    public static IReadOnlyCollection<string> ProtectedTypes(string? path) => [.. ProtectedPairs(path).Select(pair => pair.Type)];
+
+    /// <summary>The protected set's (ledger key, Reading) pairs; empty when the set is absent or unreadable.</summary>
+    public static IReadOnlyCollection<(string Type, string Reading)> ProtectedPairs(string? path)
+    {
+        if (path is null || !File.Exists(path)) return [];
+        try
+        {
+            using var document = JsonDocument.Parse(File.ReadAllBytes(path));
+            return [.. document.RootElement.GetProperty("pairs").EnumerateArray()
+                .Select(pair => (LedgerJoiner.Key(pair.GetProperty("type").GetString()!), pair.GetProperty("reading").GetString()!))];
+        }
+        catch (Exception exception) when (exception is JsonException or IOException or KeyNotFoundException or InvalidOperationException)
+        {
+            return [];
+        }
+    }
+
+    public static DoneTest Stable(LedgerCoverageReport report, string? path, string revision)
     {
         if (path is null || !File.Exists(path)) return DoneTest.Unmeasured("protected-set-absent");
         try
@@ -153,16 +178,16 @@ internal static class DoneVerdict
             if (!string.Equals(digest, root.GetProperty("digest").GetString(), StringComparison.OrdinalIgnoreCase) || pairs.Count == 0 ||
                 pairs.Distinct().Count() != pairs.Count)
                 return DoneTest.Unmeasured("protected-set-digest-mismatch");
-            if (root.GetProperty("grammarRevision").GetString() != report.Stamp.GrammarRevision)
+            if (!LedgerPins.Same(root.GetProperty("grammarRevision").GetString(), revision))
                 return DoneTest.Unmeasured("protected-set-revision-mismatch");
             var rows = report.Rows.ToDictionary(row => row.Type.Key, StringComparer.Ordinal);
             long lost = 0, unmeasured = 0, kept = 0;
             foreach (var (type, reading) in pairs)
             {
                 var check = rows.GetValueOrDefault(type)?.Check;
-                if (check is not { Completeness: CheckCompleteness.Complete, Comparable: true, ProducedReadings: { } produced })
+                if (check is not { Completeness: CheckCompleteness.Complete, ProducedReadings: { } produced })
                     unmeasured++;
-                else if (produced.Contains(reading)) kept++;
+                else if (produced.Select(ReadingProjection.SenseFree).Contains(ReadingProjection.SenseFree(reading), StringComparer.Ordinal)) kept++;
                 else lost++;
             }
             var counts = new Dictionary<string, long>

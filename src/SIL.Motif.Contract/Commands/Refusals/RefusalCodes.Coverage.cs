@@ -24,6 +24,8 @@ public static partial class RefusalCodes
     public const string CoverageSidecarMissingKey = "coverage.sidecar-missing-key";
     public const string CoverageSidecarInvalidValue = "coverage.sidecar-invalid-value";
     public const string CoverageFrequencyMalformed = "coverage.frequency-malformed";
-    public const string CoverageCheckMalformed = "coverage.check-malformed";
-    public const string CoverageCheckPinMismatch = "coverage.check-pin-mismatch";
+    /// <summary>The project has no Active corpus or word-list Source, or its Sources hold no word, so there is nothing to parse and no state can be measured.</summary>
+    public const string CoverageNoCorpusSource = "coverage.no-corpus-source";
+    /// <summary>The live grammar's parse could not be built or loaded (PanGloss missing or failing, the project unreadable), so no state can be measured.</summary>
+    public const string CoverageParseUnavailable = "coverage.parse-unavailable";
 }

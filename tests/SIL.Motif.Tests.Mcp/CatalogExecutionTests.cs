@@ -203,7 +203,7 @@ public sealed class CatalogExecutionTests
     }
 
     [Fact]
-    public async Task CoverageToolReadsLedgerFilesAndRefusesAMalformedOneWithACoverageCode()
+    public async Task CoverageToolRefusesWithNoLiveParseAndRefusesAMalformedLedgerWithACoverageCode()
     {
         var root = Path.Combine(Path.GetTempPath(), "motif-catalog-coverage-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -232,11 +232,9 @@ public sealed class CatalogExecutionTests
 
             var result = await tool.Run(context, Args(ledger), CancellationToken.None);
 
-            Assert.Null(result.Refusal);
-            var value = result.Value!;
-            Assert.Equal("unmeasured", value["done"]!["verdict"]!.GetValue<string>());
-            Assert.Equal(1, value["open"]!["byMechanism"]!["compounding"]!["types"]!.GetValue<int>());
-            Assert.Equal(1, value["schemaVersion"]!.GetValue<int>());
+            // The project registers no corpus Source and has no Baseline.
+            Assert.NotNull(result.Refusal);
+            Assert.Null(result.Value);
 
             File.WriteAllText(ledger, "not a ledger\n");
             var refused = await tool.Run(context, Args(ledger), CancellationToken.None);
