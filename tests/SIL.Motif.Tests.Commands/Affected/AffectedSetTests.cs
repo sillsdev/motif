@@ -1,3 +1,4 @@
+using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -9,6 +10,7 @@ using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Host.Corpus;
+using SIL.Motif.Host.Parser;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -96,6 +98,207 @@ public sealed class AffectedSetTests(PristineProjectFixture pristine)
         Assert.Equal("undecided:no-row", set.Rows[1].Fallback);
         Assert.Equal("undecided:parse.timeout", set.Rows[2].Fallback);
         Assert.Equal(1, set.Operations.Single().Words);
+    }
+
+    private const long WorkLimit = 20_000_000;
+    private const int TimeoutMs = 1_000;
+    private static readonly TrialBudget Trial = new(WorkLimit, TimeoutMs);
+
+    private static BaselineBudget.Saved Saved(string at, AssessedWord word, long? workLimit) => new(at, [word], workLimit, TimeoutMs);
+
+    private static AssessedWord Parsed(string word, string outcome = "analysed", long? work = null, int? ms = null) =>
+        new(word, outcome, [], ms) { ParserWork = work };
+
+    private static Dictionary<string, BaselineWordBudget> Budgets(params AssessedWord[] words) =>
+        words.ToDictionary(word => word.Word, word => BaselineBudget.Of(word, Trial), StringComparer.Ordinal);
+
+    [Theory]
+    [InlineData("capped", "budget:baseline-cap")]
+    [InlineData("timed-out", "budget:baseline-timeout")]
+    [InlineData("memory-capped", "budget:baseline-oom")]
+    public void AWordWhoseBaselineParseStoppedIsInTheSetWhateverTheScreenSaid(string outcome, string reason)
+    {
+        var marks = Marked(out _);
+        var screen = Run(words: [new MarkedWord("stopped", "no", [], null), new MarkedWord("fine", "no", [], null)]);
+
+        var set = AffectedSet.Compute(Words("fine", "stopped"), marks, screen, Budgets(Parsed("stopped", outcome), Parsed("fine", work: 10, ms: 1)));
+
+        var row = Assert.Single(set.Rows);
+        Assert.Equal("stopped", row.Form);
+        Assert.Equal(reason, row.Fallback);
+        Assert.Equal(1, set.StoppedWords);
+        Assert.Equal(0, set.MarginWords);
+    }
+
+    [Fact]
+    public void AWordAtNinetyFivePercentOfAnyLimitIsInTheSetAndOneAtFiftyIsNot()
+    {
+        var marks = Marked(out _);
+        var forms = new[] { "half", "slow", "wide" };
+        var screen = Run(words: [.. forms.Select(form => new MarkedWord(form, "no", [], null))]);
+        var budgets = Budgets(
+            Parsed("half", work: WorkLimit / 2, ms: TimeoutMs / 2),
+            Parsed("slow", work: 1, ms: TimeoutMs * 95 / 100),
+            Parsed("wide", work: WorkLimit * 95 / 100, ms: 1));
+
+        var set = AffectedSet.Compute(Words(forms), marks, screen, budgets);
+
+        Assert.Equal(["slow", "wide"], set.Rows.Select(row => row.Form));
+        Assert.All(set.Rows, row => Assert.Equal("budget:margin", row.Fallback));
+        Assert.Equal(2, set.MarginWords);
+        Assert.Equal(0, set.StoppedWords);
+    }
+
+    [Fact]
+    public void TheMarginStartsAtOrBelowNinetyPercentAndAWordAtItIsIn()
+    {
+        Assert.True(BaselineBudget.Margin <= 0.90);
+        Assert.Equal("budget:margin", BaselineBudget.Of(Parsed("w", work: (long)(WorkLimit * BaselineBudget.Margin)), Trial).Reason);
+        Assert.Null(BaselineBudget.Of(Parsed("w", work: (long)(WorkLimit * BaselineBudget.Margin) - 1), Trial).Reason);
+    }
+
+    [Fact]
+    public void AStoppedWordIsCountedAsStoppedNotAsMarginAndAMaybeWordAddsNothingToEitherCount()
+    {
+        var marks = Marked(out var name);
+        var screen = Run(words: [new MarkedWord("maybe", "maybe", [name], null), new MarkedWord("both", "no", [], null)]);
+        var budgets = Budgets(Parsed("maybe", "capped"), Parsed("both", "capped", work: WorkLimit, ms: TimeoutMs));
+
+        var set = AffectedSet.Compute(Words("both", "maybe"), marks, screen, budgets);
+
+        Assert.Equal(["both", "maybe"], set.Rows.Select(row => row.Form));
+        Assert.Equal("budget:baseline-cap", set.Rows[0].Fallback);
+        Assert.Equal([name], set.Rows[1].Objects);
+        Assert.Equal(1, set.StoppedWords);
+        Assert.Equal(0, set.MarginWords);
+    }
+
+    [Fact]
+    public void AWordWithNoBaselineParseAndAnEmptyBudgetAddNothing()
+    {
+        var marks = Marked(out _);
+        var screen = Run(words: [new MarkedWord("a", "no", [], null)]);
+        Assert.Empty(AffectedSet.Compute(Words("a"), marks, screen, new Dictionary<string, BaselineWordBudget>()).Rows);
+        Assert.Empty(AffectedSet.Compute(Words("a"), marks, screen).Rows);
+    }
+
+    [Fact]
+    public void TheLaterBaselineParseOfAWordAnswersForItAndTheEarlierOneIsForgotten()
+    {
+        var budgets = BaselineBudget.Read([Saved("2026-12-02", Parsed("w", "capped"), WorkLimit), Saved("2026-12-03", Parsed("w", work: 5, ms: 1), WorkLimit)], Trial);
+        Assert.Null(budgets["w"].Reason);
+        budgets = BaselineBudget.Read([Saved("2026-12-03", Parsed("w", work: 5, ms: 1), WorkLimit), Saved("2026-12-02", Parsed("w", "capped"), WorkLimit)], Trial);
+        Assert.Null(budgets["w"].Reason);
+    }
+
+    [Fact]
+    public void AWordCappedAtTheWorkingCapStaysStoppedWhenALaterSaveRanItUnderAHigherOrNoCap()
+    {
+        var capped = Saved("2026-12-02", Parsed("w", "capped"), WorkLimit);
+        var higher = Saved("2026-12-03", Parsed("w", work: WorkLimit * 3 / 2), WorkLimit * 10);
+        var unbounded = Saved("2026-12-03", Parsed("w", work: WorkLimit * 4), null);
+        Assert.Equal("budget:baseline-cap", BaselineBudget.Read([capped, higher], Trial)["w"].Reason);
+        Assert.Equal("budget:baseline-cap", BaselineBudget.Read([capped, unbounded], Trial)["w"].Reason);
+        // With no project limit known, the smallest bounded limit among the saves stands for the Trial's.
+        Assert.Equal("budget:baseline-cap", BaselineBudget.Read([capped, higher], null)["w"].Reason);
+        Assert.Equal("budget:baseline-cap", BaselineBudget.Read([capped, unbounded], null)["w"].Reason);
+    }
+
+    [Fact]
+    public void AFinishedWordUnderTheWorkingCapIsMeasuredAgainstTheTrialCapNotTheSavesOwn()
+    {
+        var wide = Saved("2026-12-03", Parsed("w", work: WorkLimit * 8 / 10), WorkLimit * 10);
+        Assert.Equal("budget:margin", BaselineBudget.Read([wide], Trial)["w"].Reason);
+        Assert.Null(BaselineBudget.Read([Saved("2026-12-03", Parsed("w", work: WorkLimit / 10), WorkLimit * 10)], Trial)["w"].Reason);
+    }
+
+    [Fact]
+    public void AStoppedRetryReplacementCountsAsStoppedEvenWhenTheRetryFinishedFast()
+    {
+        var retried = new BaselineBudget.Saved("2026-12-03", [Parsed("w", work: 5, ms: 1)], WorkLimit, TimeoutMs,
+            RetryStopped: new Dictionary<string, string> { ["w"] = "budget:baseline-timeout" });
+        Assert.Equal("budget:baseline-timeout", BaselineBudget.Read([retried], Trial)["w"].Reason);
+    }
+
+    [Fact]
+    public void ALowercasePassRowAnswersForItsOwnFormAndForTheCasedFormThatAsksForIt()
+    {
+        var marks = Marked(out _);
+        var screen = Run(words: [new MarkedWord("Habari", "no", [], null), new MarkedWord("habari", "no", [], null)]);
+        var budgets = BaselineBudget.Read([new BaselineBudget.Saved("2026-12-03", [Parsed("habari", "capped") with { LowercaseOf = "Habari" }], WorkLimit, TimeoutMs)], Trial);
+        Assert.Equal("budget:baseline-cap", budgets["habari"].Reason);
+
+        var set = AffectedSet.Compute(Words("Habari", "habari"), marks, screen, budgets, form => form == "Habari" ? "habari" : null);
+
+        Assert.Equal(["Habari", "habari"], set.Rows.Select(row => row.Form).Order(StringComparer.Ordinal));
+        Assert.Equal(2, set.StoppedWords);
+    }
+
+    [Fact]
+    public void ASaveOfTheCurrentBaselineAnswersBeforeALaterSaveOfAnOlderOne()
+    {
+        var current = new BaselineBudget.Saved("2026-12-01", [Parsed("w", work: 5)], WorkLimit, TimeoutMs, Current: true);
+        var older = new BaselineBudget.Saved("2026-12-03", [Parsed("w", "capped")], WorkLimit, TimeoutMs, Current: false);
+        Assert.Null(BaselineBudget.Read([current, older], Trial)["w"].Reason);
+        Assert.Null(BaselineBudget.Read([older, current], Trial)["w"].Reason);
+    }
+
+    [Fact]
+    public void AWordAnOperationNamesIsInTheSetWithItsObjectAndNoBudgetFallbackOrCount()
+    {
+        using var cache = pristine.NewScratch();
+        var marks = AffectedMarks.Compute(
+        [
+            Op("grammar/moForm/setForm", pristine.Seed.FirstLexemeFormId),
+            new OperationEnvelope(CanonicalId.Mint("op/"), "scripture/source/approveOccurrence", target: CanonicalId.FromGuid(pristine.Seed.FirstEntryId),
+                after: JsonSerializer.SerializeToElement(new { word = "direct" })),
+        ], cache, cache);
+        var screen = Run(words: [new MarkedWord("direct", "no", [], null), new MarkedWord("other", "no", [], null)]);
+
+        var set = AffectedSet.Compute(Words("direct", "other"), marks, screen, Budgets(Parsed("direct", "capped"), Parsed("other", "capped")));
+
+        Assert.Equal(["direct", "other"], set.Rows.Select(row => row.Form));
+        Assert.Null(set.Rows[0].Fallback);
+        Assert.Equal("budget:baseline-cap", set.Rows[1].Fallback);
+        Assert.Equal(1, set.StoppedWords);
+    }
+
+    [Fact]
+    public void TheBudgetHeaderReportsTheStoppedAndMarginCountsAndTheMargin()
+    {
+        var header = SIL.Motif.Commands.Queries.Subjects.AffectedSubject.BudgetHeader(
+            AffectedSet.Compute(Words("a", "b"), Marked(out _), Run(words: [new MarkedWord("a", "no", [], null), new MarkedWord("b", "no", [], null)]),
+                Budgets(Parsed("a", "capped"), Parsed("b", work: WorkLimit * 9 / 10))));
+        Assert.Equal(1, (int)header["baselineStopped"]!);
+        Assert.Equal(1, (int)header["margin"]!);
+        Assert.Equal(BaselineBudget.Margin, (double)header["marginAt"]!);
+    }
+
+    [Fact]
+    public void TheBudgetOfAStoredBaselineParseReadsBackThroughTheStore()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "motif-budget-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var project = new SIL.Motif.Contract.Projects.ProjectLocator(Path.Combine(root, "p.fwdata"), "p");
+            using var database = SIL.Motif.Host.Store.MotifDatabase.OpenOwned(
+                Path.Combine(root, "p.motif.db"), project, SIL.Motif.Host.Store.MotifSchema.CurrentSchema, new Version(1, 0));
+            var digest = "sha256:" + new string('a', 64);
+            var token = new SIL.Motif.Contract.Baselines.BaselineToken("p", digest, "1", "2026-12-04T00:00:00Z", digest);
+            var words = new[] { Parsed("stopped", "capped"), Parsed("fine", work: 10, ms: 1) };
+            new SIL.Motif.Worker.Store.AssessmentRepository(database).Record(new SIL.Motif.Worker.Store.NewAssessmentRecord(
+                "a1", null, null, "pangloss", "ParseTime", "{\"words\":\"all\"}", "sha256:scope",
+                new SIL.Motif.Host.Assess.AssessmentSubject.Words(Selection.Create("s", ["stopped", "fine"]), "whitespace", "1"),
+                System.Text.Json.JsonSerializer.Serialize(token, SIL.Motif.Contract.MotifJson.CreateOptions()), "sha256:o", "sha256:s", "sha256:g", "f", "p", 0,
+                new SIL.Motif.Worker.Store.AssessmentRecordMaterial.Words(words, null, null, [])));
+
+            var budgets = SIL.Motif.Commands.Queries.Subjects.AffectedSubject.BaselineBudgetOf(database, project, token);
+
+            Assert.Equal("budget:baseline-cap", budgets["stopped"].Reason);
+            Assert.Null(budgets["fine"].Reason);
+        }
+        finally { try { Directory.Delete(root, recursive: true); } catch (IOException) { } }
     }
 
     [Fact]
