@@ -133,7 +133,6 @@ internal static class RealizesQuery
                     {
                         index ??= RealizesParseIndexCache.GetOrBuild(context.CacheRoot, context.GrammarPath, [.. corpus.Select(word => word.Form)],
                             context.IndexBuilder(), context.Notice, cancellationToken, context.ProjectPath,
-                            RealizesParseIndexCache.IsScratch(context.GrammarPath),
                             waiting: context.NoWait ? BuildWaiting.Default with { NoWait = true } : null);
                     }
                     catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed(failed.Message); }
@@ -204,18 +203,18 @@ internal static class RealizesQuery
         {
             var lexicon = RealizesLexicon.Weighted(context.GrammarPath is { } path ? RealizesLexicon.Read(path) : [],
                 context.Corpus.Words.Select(word => (word.Form, word.Tokens)));
-            variants = RealizesGenerated.Collect(grammar, target, lexicon, AttestedNeighbours(context, target, lexicon), context.Thorough, cancellationToken, context.GrammarPath is { } known ? RealizesLexicon.Processes(known) : null);
+            variants = RealizesGenerated.Collect(grammar, target, lexicon, AttestedNeighbours(context, target, lexicon, cancellationToken), context.Thorough, cancellationToken, context.GrammarPath is { } known ? RealizesLexicon.Processes(known) : null);
         }
         return Seal(node, Describe(resolved, target, text), variants, context);
     }
 
     // The other morphs of the indexed words that carry the morpheme, by frequency; none when no index is cached.
-    private static IReadOnlyList<PlannerCandidate> AttestedNeighbours(RealizesContext context, RealizesTarget target, IReadOnlyList<PlannerCandidate> lexicon)
+    private static IReadOnlyList<PlannerCandidate> AttestedNeighbours(RealizesContext context, RealizesTarget target, IReadOnlyList<PlannerCandidate> lexicon,
+        CancellationToken cancellationToken)
     {
         if (context.GrammarPath is null || context.IndexBuilder is null) return [];
         RealizesParseIndex? index;
-        try { index = RealizesParseIndexCache.TryLoad(context.CacheRoot, context.GrammarPath, context.Corpus.Words.Select(word => word.Form).ToList(), context.IndexBuilder().Identity,
-            RealizesParseIndexCache.IsScratch(context.GrammarPath)); }
+        try { index = RealizesParseIndexCache.TryLoad(context.CacheRoot, context.GrammarPath, context.Corpus.Words.Select(word => word.Form).ToList(), context.IndexBuilder(), cancellationToken); }
         catch (QueryRefusalException) { return []; }
         if (index is null) return [];
         var weight = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);

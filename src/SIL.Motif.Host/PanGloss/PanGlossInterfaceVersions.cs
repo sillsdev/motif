@@ -55,6 +55,8 @@ public static class PanGlossInterfaceVersions
     public const int StatsCacheVersion = 13;
     /// <summary>The meaning of the statistics cache counters.</summary>
     public const int StatsCounterSemanticsVersion = 8;
+    /// <summary>The schema id of the grammar snapshot <c>pangloss import</c> writes.</summary>
+    public const string SnapshotSchemaId = "pangloss.snapshot";
     /// <summary>The schema id of structured parser compile errors.</summary>
     public const string CompileErrorSchemaId = "pangloss.compile-error";
     /// <summary>The version of structured parser compile errors.</summary>

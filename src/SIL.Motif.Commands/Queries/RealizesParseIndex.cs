@@ -313,11 +313,34 @@ internal sealed class RealizesParseIndex
     }
 }
 
+/// <summary>The grammar one query parses: what the parser reads of it as a digest, and the input that was digested; disposing removes the private copy.</summary>
+internal sealed class PreparedGrammar(string digest, string path, string? folder) : IDisposable
+{
+    /// <summary>What the parser reads, as <c>sha256:</c> and hex.</summary>
+    public string Digest { get; } = digest;
+
+    /// <summary>The file the parser is run on.</summary>
+    public string Path { get; } = path;
+
+    public void Dispose()
+    {
+        if (folder is not null) PanGlossIndexBuilder.TryDelete(folder);
+    }
+}
+
 /// <summary>Runs <c>pangloss batch --analyses</c> over a word list; a test replays a recording instead.</summary>
 internal interface IRealizesIndexBuilder
 {
     /// <summary>What a cached index depends on beyond the grammar and the words: the parser build.</summary>
     string Identity { get; }
+
+    /// <summary>
+    /// Fixes the grammar one query parses: its <see cref="PreparedGrammar.Digest"/> names what the parser reads (never the texts or anything else
+    /// in the project) and <see cref="PreparedGrammar.Path"/> is the very input that digest was taken of, which <see cref="Build"/> must be given.
+    /// A builder with no parser to ask (a test's recording) answers with the digest of the file's bytes and its writing system store, and the file itself.
+    /// </summary>
+    PreparedGrammar Prepare(string grammarPath, CancellationToken cancellationToken) =>
+        new(BatchInvocationEvidence.DigestSource(grammarPath), grammarPath, null);
 
     /// <summary>False for a builder that must never run, such as a Guide render's: a missing index is then refused, not built.</summary>
     bool CanBuild => true;
@@ -334,7 +357,88 @@ internal sealed class PanGlossIndexBuilder(string executable) : IRealizesIndexBu
 {
     private const int WordTimeoutMs = 30000;
 
-    public string Identity { get; } = BatchInvocationEvidence.DigestFile(executable);
+    // The batch options that can change an answer; the thread count only changes how fast it comes.
+    private static readonly string[] AnswerOptions = ["--word-timeout-ms", WordTimeoutMs.ToString(), "--morph-spans"];
+
+    // The environment variables PanGloss documents as changing which parses are found; the child inherits them.
+    private static readonly string[] ParseSettingEnvironment = ["HC_RSL"];
+
+    /// <summary>The parser's bytes, the batch options and the environment settings that shape an answer, so changing any rebuilds the index.</summary>
+    public string Identity { get; } = "sha256:" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(
+        BatchInvocationEvidence.DigestFile(executable) + "\n" + string.Join(' ', AnswerOptions) + "\n" +
+        string.Join(' ', ParseSettingEnvironment.Select(name => name + "=" + Environment.GetEnvironmentVariable(name))))));
+
+    /// <summary>
+    /// Imports the project with <c>pangloss import</c> into a private folder and digests that snapshot without the texts' import diagnostics and
+    /// the project's name; the snapshot is then the grammar the batch parses, so the key and the parse read the same bytes. A grammar that is already a
+    /// snapshot, or any other file, is copied into the folder as it was read, and digested from those bytes.
+    /// </summary>
+    public PreparedGrammar Prepare(string grammarPath, CancellationToken cancellationToken)
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"{WorkFolderPrefix}{Environment.ProcessId}-{Guid.NewGuid():N}")).FullName;
+        try
+        {
+            var extension = Path.GetExtension(grammarPath);
+            var project = extension.Equals(".fwdata", StringComparison.OrdinalIgnoreCase) || extension.Equals(".fwbackup", StringComparison.OrdinalIgnoreCase);
+            string input;
+            string digest;
+            if (project)
+            {
+                input = Path.Combine(folder, "grammar.json");
+                ImportSnapshot(grammarPath, input, cancellationToken);
+                digest = GrammarContentDigest.OfSnapshot(File.ReadAllBytes(input));
+            }
+            else if (extension == ".json")
+            {
+                var bytes = File.ReadAllBytes(grammarPath);
+                input = Path.Combine(folder, "grammar.json");
+                File.WriteAllBytes(input, bytes);
+                digest = GrammarContentDigest.OfSnapshot(bytes);
+            }
+            else
+            {
+                var bytes = File.ReadAllBytes(grammarPath);
+                input = Path.Combine(folder, "grammar" + extension);
+                File.WriteAllBytes(input, bytes);
+                digest = Convert.ToHexStringLower(SHA256.HashData(bytes));
+            }
+            return new("sha256:" + digest, input, folder);
+        }
+        catch
+        {
+            TryDelete(folder);
+            throw;
+        }
+    }
+
+    private void ImportSnapshot(string grammarPath, string output, CancellationToken cancellationToken)
+    {
+        var start = new ProcessStartInfo(executable) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        foreach (var argument in new[] { "import", grammarPath, "--out", output }) start.ArgumentList.Add(argument);
+        PanGlossContainmentJob job;
+        try { job = PanGlossContainment.CreateJob(); }
+        catch (PanGlossMemoryLimitSettingException exception) { throw new RealizesIndexException(exception.Message); }
+        using var containment = job;
+        PanGlossChildProcess child;
+        try { child = job.Start(start); }
+        catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
+        {
+            throw new RealizesIndexException($"pangloss import did not start: {exception.Message}");
+        }
+        using (child)
+        {
+            var errors = child.ReadStandardErrorAsync();
+            _ = child.ReadStandardOutputAsync();
+            try { child.WaitForExitAsync(cancellationToken).GetAwaiter().GetResult(); }
+            catch (OperationCanceledException)
+            {
+                job.Terminate(child);
+                throw;
+            }
+            if (child.ExitCode != 0 || !File.Exists(output))
+                throw new RealizesIndexException($"pangloss import exited {child.ExitCode} and wrote no grammar. " + Tail(errors.GetAwaiter().GetResult()));
+        }
+    }
 
     public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken)
     {
@@ -352,8 +456,8 @@ internal sealed class PanGlossIndexBuilder(string executable) : IRealizesIndexBu
         };
         foreach (var argument in new[]
                  {
-                     "batch", grammarPath, wordsPath, "--out", Path.Combine(folder, "out.tsv"), "--word-timeout-ms", WordTimeoutMs.ToString(),
-                     "--threads", Math.Clamp(Environment.ProcessorCount / 2, 1, 4).ToString(), "--analyses", analyses, "--morph-spans",
+                     "batch", grammarPath, wordsPath, "--out", Path.Combine(folder, "out.tsv"), AnswerOptions[0], AnswerOptions[1],
+                     "--threads", Math.Clamp(Environment.ProcessorCount / 2, 1, 4).ToString(), "--analyses", analyses, AnswerOptions[2],
                  })
             start.ArgumentList.Add(argument);
         var kept = false;
@@ -478,57 +582,47 @@ internal sealed class PanGlossIndexBuilder(string executable) : IRealizesIndexBu
 
     private static string Tail(string text) => text.Length <= 400 ? text.Trim() : "..." + text[^400..].Trim();
 
-    private static void TryDelete(string folder)
+    internal static void TryDelete(string folder)
     {
         try { Directory.Delete(folder, true); } catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
     }
 }
 
 /// <summary>
-/// The parse index of a corpus, kept under the user's Motif folder and keyed by the grammar's bytes, the corpus's word types and
-/// the parser build, so it is rebuilt exactly when one of them changes.
+/// The parse index of a corpus, kept under the user's Motif folder and keyed by what the parser reads: the grammar's content (not the
+/// project's texts, nor the file's name or place), the corpus's word types, the parser build and the batch options that shape an answer.
+/// An entry is shared by every project copy with the same grammar, so there is one tier, held under a size cap and evicted by last use.
 /// </summary>
 internal static class RealizesParseIndexCache
 {
     /// <summary>Where the indexes are kept.</summary>
     public static string DefaultRoot => Path.Combine(UserDataHome.Path, "SIL", "Motif", "cache", "realizes-parse-index");
 
-    /// <summary>The file name for one grammar, word list and parser build.</summary>
-    public static string KeyFor(string grammarPath, IEnumerable<string> words, string parserIdentity)
+    /// <summary>The file name for one grammar digest, word list and parser identity.</summary>
+    public static string KeyFor(string grammarDigest, IEnumerable<string> words, string parserIdentity)
     {
-        var grammar = Bare(BatchInvocationEvidence.DigestSource(grammarPath));
         var corpus = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("\n", words.OrderBy(word => word, StringComparer.Ordinal)))));
-        return $"{grammar[..16]}-{corpus[..16]}-{Bare(parserIdentity)[..16]}.{RealizesParseIndex.FileTag}.gz";
+        return $"{Bare(grammarDigest)[..16]}-{corpus[..16]}-{Bare(parserIdentity)[..16]}.{RealizesParseIndex.FileTag}.gz";
     }
-
-    /// <summary>How many parse indexes of live projects stay under the cache folder; the newest by modified time.</summary>
-    internal const int KeepIndexes = 8;
-
-    /// <summary>How many parse indexes of scratch copies stay in the <see cref="ScratchFolder"/> beside them; the newest by modified time.</summary>
-    internal const int KeepScratchIndexes = 4;
-
-    /// <summary>The folder under a cache root that holds the indexes of scratch copies, so they are pruned against their own cap and never evict a live project's.</summary>
-    internal const string ScratchFolder = "scratch";
 
     /// <summary>
-    /// The folders whose contents are scratch copies: the system temporary folder, where Trial and the lanes make private copies,
-    /// and the Trial scratch root when it is relocated. A grammar read from under one has a throwaway index.
+    /// The most bytes of indexes kept in one cache folder. An index is 3 to 30 MB compressed; this holds about a dozen of the largest and a few dozen
+    /// of the usual size, which covers the live grammar, a Baseline and a few Proposals for a few languages, and stays small enough for a laptop.
     /// </summary>
-    internal static IReadOnlyList<string> ScratchRoots => [Path.GetTempPath(), SIL.Motif.Worker.Jobs.TrialScratchPath.Root];
+    internal const long KeepBytes = 384L * 1024 * 1024;
 
-    /// <summary>True when <paramref name="grammarPath"/> lies under a scratch root.</summary>
-    internal static bool IsScratch(string grammarPath)
-    {
-        var full = Path.GetFullPath(grammarPath);
-        return ScratchRoots.Any(root => full.StartsWith(Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar,
-            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal));
-    }
+    /// <summary>The most indexes kept in one cache folder, so a run of tiny indexes (tests, small corpora) cannot pile up past the byte cap unseen.</summary>
+    internal const int KeepIndexes = 48;
 
-    /// <summary>The folder an index is kept in under <paramref name="root"/>; each folder has its own cap, so the total is the two caps together.</summary>
-    internal static string FolderFor(string root, bool scratch) => scratch ? Path.Combine(root, ScratchFolder) : root;
+    /// <summary>The folder under the cache root that holds the indexes of twin batches; it counts toward the same cap as the corpus indexes beside it.</summary>
+    internal const string TwinsFolder = "twins";
 
-    /// <summary>Deletes the oldest-used indexes past <paramref name="keep"/> and stale temporary, lock and holder files; each delete is its own best effort.</summary>
-    internal static void Prune(string root, string written, Action<FileInfo>? delete = null, int keep = KeepIndexes)
+    /// <summary>
+    /// Deletes the least recently used indexes until the cache (<paramref name="root"/> and its <see cref="TwinsFolder"/>, together) is within
+    /// <see cref="KeepBytes"/> and <see cref="KeepIndexes"/>, never the one just <paramref name="written"/>, and stale temporary, lock and holder files
+    /// of <paramref name="root"/>; each delete is its own best effort. Indexes named by an earlier key age out here like any other file.
+    /// </summary>
+    internal static void Prune(string root, string written, Action<FileInfo>? delete = null, long keepBytes = KeepBytes, int keep = KeepIndexes)
     {
         delete ??= file => file.Delete();
         void Try(FileInfo file)
@@ -538,9 +632,21 @@ internal static class RealizesParseIndexCache
         try
         {
             var directory = new DirectoryInfo(root);
-            foreach (var old in directory.EnumerateFiles("*.gz").Where(file => file.FullName != written)
-                         .OrderByDescending(file => file.LastWriteTimeUtc).Skip(keep - 1).ToList())
-                Try(old);
+            var pool = directory.Name == TwinsFolder && directory.Parent is { } parent ? parent : directory;
+            var twins = new DirectoryInfo(Path.Combine(pool.FullName, TwinsFolder));
+            var all = pool.EnumerateFiles("*.gz").Concat(twins.Exists ? twins.EnumerateFiles("*.gz") : []).ToList();
+            var kept = all.Where(file => file.FullName == written).ToList();
+            var bytes = kept.Sum(file => file.Length);
+            var count = kept.Count;
+            foreach (var other in all.Where(file => file.FullName != written).OrderByDescending(file => file.LastWriteTimeUtc))
+            {
+                if (count < keep && bytes + other.Length <= keepBytes)
+                {
+                    count++;
+                    bytes += other.Length;
+                }
+                else Try(other);
+            }
             var stale = DateTime.UtcNow.AddDays(-1);
             foreach (var orphan in directory.EnumerateFiles("*.tmp").Concat(directory.EnumerateFiles("*.lock")).Concat(directory.EnumerateFiles("*.holder")).Concat(directory.EnumerateFiles("*.wait.*")).Where(file => file.LastWriteTimeUtc < stale).ToList())
                 // Old is not free: deleting a held lock would let a second build start.
@@ -624,40 +730,42 @@ internal static class RealizesParseIndexCache
     private static string Bare(string digest) => digest[(digest.IndexOf(':') + 1)..];
 
     /// <summary>The cached index when one exists for this grammar, word list and parser build; null otherwise, and nothing is built.</summary>
-    public static RealizesParseIndex? TryLoad(string root, string grammarPath, IReadOnlyList<string> words, string parserIdentity, bool scratch)
+    public static RealizesParseIndex? TryLoad(string root, string grammarPath, IReadOnlyList<string> words, IRealizesIndexBuilder builder,
+        CancellationToken cancellationToken)
     {
-        var path = Path.Combine(FolderFor(root, scratch), KeyFor(grammarPath, words, parserIdentity));
-        if (!File.Exists(path)) return null;
         try
         {
+            using var grammar = builder.Prepare(grammarPath, cancellationToken);
+            var path = Path.Combine(root, KeyFor(grammar.Digest, words, builder.Identity));
+            if (!File.Exists(path)) return null;
             using var stream = File.OpenRead(path);
             return RealizesParseIndex.Read(stream);
         }
-        catch (Exception exception) when (exception is IOException or InvalidDataException) { return null; }
+        // A grammar that cannot be read or imported has no stored parse; a lookup never fails for it.
+        catch (Exception exception) when (exception is IOException or InvalidDataException or RealizesIndexException) { return null; }
     }
 
     /// <summary>
     /// The cached index, or one built now; <paramref name="notice"/> hears before a slow build starts and, while another query holds the
-    /// build, who holds it, how far it is and where this query stands. <paramref name="project"/> names the project for that notice;
-    /// <paramref name="scratch"/> keeps the index in the scratch tier, which has its own cap and never evicts a live project's index.
+    /// build, who holds it, how far it is and where this query stands. <paramref name="project"/> names the project for that notice.
     /// </summary>
     public static (RealizesParseIndex Index, bool Built, double Seconds) GetOrBuild(string root, string grammarPath, IReadOnlyList<string> words,
-        IRealizesIndexBuilder builder, Action<string> notice, CancellationToken cancellationToken, string? project = null, bool scratch = false, BuildWaiting? waiting = null)
+        IRealizesIndexBuilder builder, Action<string> notice, CancellationToken cancellationToken, string? project = null, BuildWaiting? waiting = null)
     {
         var clock = Stopwatch.StartNew();
         var rateFile = Path.Combine(root, BuildRateFile);
-        root = FolderFor(root, scratch);
-        var path = Path.Combine(root, KeyFor(grammarPath, words, builder.Identity));
+        using var grammar = builder.Prepare(grammarPath, cancellationToken);
+        var path = Path.Combine(root, KeyFor(grammar.Digest, words, builder.Identity));
         if (TryRead(path, notice) is { } hit) return (hit, false, Math.Round(clock.Elapsed.TotalSeconds, 1));
         if (!builder.CanBuild) throw new SIL.Motif.Contract.Query.QueryRefusalException(ColdRefusal(path));
         Directory.CreateDirectory(root);
         using var buildLock = BuildLock.Acquire(path, grammarPath, project, words.Count, notice, waiting ?? BuildWaiting.Default, cancellationToken);
         // The process that held the lock may have written the index while this one waited.
         if (buildLock is not null && TryRead(path, notice) is { } built) return (built, false, Math.Round(clock.Elapsed.TotalSeconds, 1));
-        notice($"building parse index for {words.Count} word types (one-off per grammar, corpus and PanGloss build); {EstimateText(rateFile, words.Count)}");
+        notice($"building parse index for {words.Count} word types (one-off per grammar content, corpus and PanGloss build); {EstimateText(rateFile, words.Count)}");
         var buildClock = Stopwatch.StartNew();
         // Only the holder has a PanGloss child, bound to the holder's process; a waiter has none and kills nothing.
-        var analyses = builder.Build(grammarPath, words, buildLock is null ? null : buildLock.Progress, cancellationToken);
+        var analyses = builder.Build(grammar.Path, words, buildLock is null ? null : buildLock.Progress, cancellationToken);
         RecordRate(rateFile, buildClock.Elapsed.TotalSeconds, words.Count);
         try
         {
@@ -670,7 +778,7 @@ internal static class RealizesParseIndexCache
             var temporary = path + "." + Environment.ProcessId + ".tmp";
             using (var stream = File.Create(temporary)) index.Write(stream);
             File.Move(temporary, path, true);
-            Prune(root, path, keep: scratch ? KeepScratchIndexes : KeepIndexes);
+            Prune(root, path);
             return (index, true, Math.Round(clock.Elapsed.TotalSeconds, 1));
         }
         finally
@@ -881,6 +989,8 @@ internal sealed class BuildLock : IDisposable
 internal sealed class NoBuildIndexBuilder(Func<IRealizesIndexBuilder> inner) : IRealizesIndexBuilder
 {
     public string Identity => inner().Identity;
+
+    public PreparedGrammar Prepare(string grammarPath, CancellationToken cancellationToken) => inner().Prepare(grammarPath, cancellationToken);
 
     public bool CanBuild => false;
 

@@ -357,8 +357,16 @@ public sealed class RealizesCorpusParseTests : IDisposable
         Assert.Empty(Directory.EnumerateFiles(ScratchCache, "*.gz"));
     }
 
-    // These tests read grammars from the temporary folder, so their indexes are kept in the scratch tier.
-    private string ScratchCache => Path.Combine(_folder, "cache", RealizesParseIndexCache.ScratchFolder);
+    private string ScratchCache => Path.Combine(_folder, "cache");
+
+    private static string KeyOf(string grammar, IEnumerable<string> words, IRealizesIndexBuilder builder) =>
+        RealizesParseIndexCache.KeyFor(DigestOf(grammar, builder), words, builder.Identity);
+
+    private static string DigestOf(string grammar, IRealizesIndexBuilder builder)
+    {
+        using var prepared = builder.Prepare(grammar, default);
+        return prepared.Digest;
+    }
 
     private string TheOnlyCacheFile() => Assert.Single(Directory.EnumerateFiles(ScratchCache, "*.gz"));
 
@@ -404,37 +412,111 @@ public sealed class RealizesCorpusParseTests : IDisposable
     }
 
     [Fact]
-    public void OnlyTheNewestEightLiveIndexesAreKept()
+    public void OnlyTheNewestIndexesWithinTheEntryCapAreKept()
     {
         var cache = Path.Combine(_folder, "cache");
-        Age(cache, "old", 10);
+        Age(cache, "old", RealizesParseIndexCache.KeepIndexes + 2);
         if (!File.Exists(Grammar)) File.WriteAllText(Grammar, "grammar one");
         RealizesParseIndexCache.GetOrBuild(cache, Grammar, ["tikas", "itkas"], new RecordedIndex(), _ => { }, default);
         var kept = Directory.EnumerateFiles(cache, "*.gz").Select(Path.GetFileName).Order().ToList();
         Assert.Equal(RealizesParseIndexCache.KeepIndexes, kept.Count);
         Assert.DoesNotContain("old-00.gz", kept);
-        Assert.Contains("old-09.gz", kept);
+        Assert.Contains($"old-{RealizesParseIndexCache.KeepIndexes + 1:D2}.gz", kept);
     }
 
     [Fact]
-    public void AScratchCopysIndexesStayInTheirOwnTierAndNeverEvictALiveOne()
+    public void IndexesPastTheByteCapAreEvictedLeastRecentlyUsedFirstAndTheOneJustWrittenStays()
+    {
+        var cache = Directory.CreateDirectory(Path.Combine(_folder, "bytes")).FullName;
+        foreach (var (name, age) in new[] { ("a", -50), ("b", -40), ("c", -30), ("d", -20) })
+        {
+            var path = Path.Combine(cache, name + ".gz");
+            File.WriteAllBytes(path, new byte[100]);
+            File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddHours(age));
+        }
+        var written = Path.Combine(cache, "new.gz");
+        File.WriteAllBytes(written, new byte[100]);
+        // 300 bytes hold the new file and the two most recently used others.
+        RealizesParseIndexCache.Prune(cache, written, keepBytes: 300);
+        Assert.Equal(["c.gz", "d.gz", "new.gz"], Directory.EnumerateFiles(cache, "*.gz").Select(Path.GetFileName).Order());
+        // A single index over the cap is still kept: the query that built it has to be able to reuse it.
+        RealizesParseIndexCache.Prune(cache, written, keepBytes: 10);
+        Assert.Equal(["new.gz"], Directory.EnumerateFiles(cache, "*.gz").Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public void TwinIndexesCountTowardTheSameCapAsTheCorpusIndexes()
+    {
+        var cache = Directory.CreateDirectory(Path.Combine(_folder, "pool")).FullName;
+        var twins = Directory.CreateDirectory(Path.Combine(cache, RealizesParseIndexCache.TwinsFolder)).FullName;
+        var older = Path.Combine(twins, "twin.gz");
+        File.WriteAllBytes(older, new byte[100]);
+        File.SetLastWriteTimeUtc(older, DateTime.UtcNow.AddHours(-5));
+        var written = Path.Combine(cache, "new.gz");
+        File.WriteAllBytes(written, new byte[100]);
+        var newer = Path.Combine(cache, "corpus.gz");
+        File.WriteAllBytes(newer, new byte[100]);
+        File.SetLastWriteTimeUtc(newer, DateTime.UtcNow.AddHours(-1));
+        RealizesParseIndexCache.Prune(cache, written, keepBytes: 200);
+        Assert.False(File.Exists(older));
+        Assert.True(File.Exists(newer));
+        Assert.True(File.Exists(written));
+    }
+
+    [Fact]
+    public void TheSameGrammarContentReusesTheIndexWhateverTheProjectBytesPathOrTexts()
     {
         var cache = Path.Combine(_folder, "cache");
-        Age(cache, "live", RealizesParseIndexCache.KeepIndexes);
-        // The grammar is under the temporary folder, as a scratch copy is, so its index goes to the scratch tier.
-        string[][] corpora = [["tikas", "itkas"], ["tikas", "tika"], ["tikas", "zzz"], ["itkas", "tika"], ["itkas", "zzz"], ["tika", "zzz"]];
-        foreach (var corpus in corpora) Run($"realizes({Suffix}, attested)", corpus);
-        Assert.Equal(Enumerable.Range(0, RealizesParseIndexCache.KeepIndexes).Select(i => $"live-{i:D2}.gz"),
-            Directory.EnumerateFiles(cache, "*.gz").Select(Path.GetFileName).Order());
-        var scratch = Directory.EnumerateFiles(Path.Combine(cache, RealizesParseIndexCache.ScratchFolder), "*.gz").ToList();
-        Assert.Equal(RealizesParseIndexCache.KeepScratchIndexes, scratch.Count);
+        var live = Path.Combine(_folder, "live", "g.fwdata");
+        var copy = Path.Combine(_folder, "remade", "g-copy.fwdata");
+        Directory.CreateDirectory(Path.GetDirectoryName(live)!);
+        Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+        // The two files differ in their texts (the bytes after the grammar line) and sit in different places.
+        File.WriteAllText(live, "grammar one\ntexts: segment guid 1");
+        File.WriteAllText(copy, "grammar one\ntexts: segment guid 2 and a 22nd segment");
+        string[] words = ["tikas", "itkas"];
+        var index = new GrammarLineIndex();
+        RealizesParseIndexCache.GetOrBuild(cache, live, words, index, _ => { }, default);
+        var again = RealizesParseIndexCache.GetOrBuild(cache, copy, words, index, _ => { }, default);
+        Assert.False(again.Built);
+        Assert.Equal(1, index.Builds);
+        Assert.Single(Directory.EnumerateFiles(cache, "*.gz"));
     }
 
     [Fact]
-    public void ALiveIndexIsKeptAboveTheScratchCapAndScratchPathsAreRecognised()
+    public void ADifferentGrammarOrWordListOrParserHasADifferentKey()
     {
-        Assert.True(RealizesParseIndexCache.IsScratch(Path.Combine(Path.GetTempPath(), "x", "g.fwdata")));
-        Assert.False(RealizesParseIndexCache.IsScratch("/home/someone/projects/g.fwdata"));
+        var one = Path.Combine(_folder, "one.fwdata");
+        var other = Path.Combine(_folder, "two.fwdata");
+        File.WriteAllText(one, "grammar one\ntexts");
+        File.WriteAllText(other, "grammar one with a changed allomorph\ntexts");
+        var index = new GrammarLineIndex();
+        string[] words = ["tikas", "itkas"];
+        var key = KeyOf(one, words, index);
+        Assert.NotEqual(key, KeyOf(other, words, index));
+        Assert.NotEqual(key, KeyOf(one, ["tikas"], index));
+        Assert.NotEqual(key, KeyOf(one, words, new GrammarLineIndex("another-build-0002")));
+        Assert.Equal(key, KeyOf(one, ["itkas", "tikas"], index));
+    }
+
+    // Reads the grammar as the first line and the texts as the rest, as the PanGloss import splits them.
+    private sealed class GrammarLineIndex(string identity = "recorded-build-0001") : IRealizesIndexBuilder
+    {
+        public int Builds { get; private set; }
+
+        public string Identity { get; } = identity.PadRight(16, (char)48);
+
+        public PreparedGrammar Prepare(string grammarPath, CancellationToken cancellationToken) =>
+            new("sha256:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(File.ReadLines(grammarPath).First()))),
+                grammarPath, null);
+
+        public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken)
+        {
+            Builds++;
+            var path = Path.Combine(Directory.CreateTempSubdirectory("recorded-index").FullName, "analyses.jsonl");
+            File.WriteAllText(path, RecordedParse.BatchAnalyses);
+            return path;
+        }
     }
 
     [Fact]
@@ -507,7 +589,7 @@ public sealed class RealizesCorpusParseTests : IDisposable
         {
             if (file.Name == "old-00.gz") throw new IOException("in use by another process");
             file.Delete();
-        });
+        }, keep: 8);
         var kept = Directory.EnumerateFiles(cache).Select(Path.GetFileName).Order().ToList();
         Assert.Contains("old-00.gz", kept);
         Assert.DoesNotContain("old-01.gz", kept);
@@ -522,7 +604,7 @@ public sealed class RealizesCorpusParseTests : IDisposable
         if (!File.Exists(Grammar)) File.WriteAllText(Grammar, "grammar one");
         var index = new RecordedIndex();
         string[] words = ["tikas", "itkas"];
-        var path = Path.Combine(cache, RealizesParseIndexCache.KeyFor(Grammar, words, index.Identity));
+        var path = Path.Combine(cache, KeyOf(Grammar, words, index));
         using var held = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         using var gave = new CancellationTokenSource(TimeSpan.FromMilliseconds(800));
         var notices = new List<string>();
@@ -546,11 +628,11 @@ public sealed class RealizesCorpusParseTests : IDisposable
     [Fact]
     public void AWaiterIsToldWhoHoldsTheBuildHowFarItIsAndWhereItStands()
     {
-        var cache = Directory.CreateDirectory(Path.Combine(_folder, "cache", RealizesParseIndexCache.ScratchFolder)).FullName;
+        var cache = Directory.CreateDirectory(Path.Combine(_folder, "cache")).FullName;
         if (!File.Exists(Grammar)) File.WriteAllText(Grammar, "grammar one");
         var index = new RecordedIndex();
         string[] words = ["tikas", "itkas"];
-        var path = Path.Combine(cache, RealizesParseIndexCache.KeyFor(Grammar, words, index.Identity));
+        var path = Path.Combine(cache, KeyOf(Grammar, words, index));
         using var holderProcess = System.Diagnostics.Process.Start(OperatingSystem.IsWindows() ? "ping" : "sleep", OperatingSystem.IsWindows() ? "-n 60 127.0.0.1" : "60")!;
         try
         {
@@ -565,7 +647,7 @@ public sealed class RealizesCorpusParseTests : IDisposable
                 if (notices.Count >= 2) gave.Cancel();
             }
             Assert.ThrowsAny<OperationCanceledException>(() =>
-                RealizesParseIndexCache.GetOrBuild(Path.GetDirectoryName(cache)!, Grammar, words, index, Hear, gave.Token, "Tamil", scratch: true,
+                RealizesParseIndexCache.GetOrBuild(cache, Grammar, words, index, Hear, gave.Token, "Tamil",
                     waiting: new BuildWaiting(TimeSpan.FromMilliseconds(20), TimeSpan.FromMilliseconds(5))));
             var waiting = notices.Where(notice => notice.Contains("another query is building")).ToList();
             Assert.Equal(2, waiting.Count);
@@ -587,18 +669,18 @@ public sealed class RealizesCorpusParseTests : IDisposable
     [Fact]
     public void ANoWaitQueryRefusesNamingTheHolderAndIgnoresADeadHoldersFile()
     {
-        var cache = Directory.CreateDirectory(Path.Combine(_folder, "cache", RealizesParseIndexCache.ScratchFolder)).FullName;
+        var cache = Directory.CreateDirectory(Path.Combine(_folder, "cache")).FullName;
         if (!File.Exists(Grammar)) File.WriteAllText(Grammar, "grammar one");
         var index = new RecordedIndex();
         string[] words = ["tikas", "itkas"];
-        var path = Path.Combine(cache, RealizesParseIndexCache.KeyFor(Grammar, words, index.Identity));
+        var path = Path.Combine(cache, KeyOf(Grammar, words, index));
         using var holderProcess = System.Diagnostics.Process.Start(OperatingSystem.IsWindows() ? "ping" : "sleep", OperatingSystem.IsWindows() ? "-n 60 127.0.0.1" : "60")!;
         try
         {
             using var held = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
             var waiting = new BuildWaiting(TimeSpan.FromMilliseconds(20), TimeSpan.FromMilliseconds(5)) { NoWait = true };
             Func<QueryRefusalException> ask = () => Assert.Throws<QueryRefusalException>(() =>
-                RealizesParseIndexCache.GetOrBuild(Path.GetDirectoryName(cache)!, Grammar, words, index, _ => { }, default, "Tamil", scratch: true, waiting: waiting));
+                RealizesParseIndexCache.GetOrBuild(cache, Grammar, words, index, _ => { }, default, "Tamil", waiting: waiting));
             // A crashed holder's file, read before the new owner publishes, is not the owner.
             File.WriteAllText(path + ".holder", Holder(DeadPid(), 7, 5000));
             var early = ask();
@@ -660,31 +742,30 @@ public sealed class RealizesCorpusParseTests : IDisposable
     }
 
     [Fact]
-    public void AScratchGrammarFindsItsIndexUnderTheScratchTierForTheRealizesNeighbours()
+    public void AGrammarFindsItsIndexForTheRealizesNeighbours()
     {
         var cache = Path.Combine(_folder, "cache");
         if (!File.Exists(Grammar)) File.WriteAllText(Grammar, "grammar one");
         string[] words = ["tikas", "itkas"];
         var index = new RecordedIndex();
-        RealizesParseIndexCache.GetOrBuild(cache, Grammar, words, index, _ => { }, default, scratch: true);
-        Assert.NotNull(RealizesParseIndexCache.TryLoad(cache, Grammar, words, index.Identity, scratch: true));
-        Assert.Null(RealizesParseIndexCache.TryLoad(cache, Grammar, words, index.Identity, scratch: false));
+        RealizesParseIndexCache.GetOrBuild(cache, Grammar, words, index, _ => { }, default);
+        Assert.NotNull(RealizesParseIndexCache.TryLoad(cache, Grammar, words, index, default));
     }
 
     [Fact]
     public void ALockWhoseHolderDiedIsTakenOverWithANotice()
     {
-        var cache = Path.Combine(_folder, "cache", RealizesParseIndexCache.ScratchFolder);
+        var cache = Path.Combine(_folder, "cache");
         Directory.CreateDirectory(cache);
         if (!File.Exists(Grammar)) File.WriteAllText(Grammar, "grammar one");
         var index = new RecordedIndex();
         string[] words = ["tikas", "itkas"];
-        var path = Path.Combine(cache, RealizesParseIndexCache.KeyFor(Grammar, words, index.Identity));
+        var path = Path.Combine(cache, KeyOf(Grammar, words, index));
         var gone = DeadPid();
         File.WriteAllText(path + ".lock", "");
         File.WriteAllText(path + ".holder", Holder(gone, 10, 100));
         var notices = new List<string>();
-        RealizesParseIndexCache.GetOrBuild(Path.GetDirectoryName(cache)!, Grammar, words, index, notices.Add, default, scratch: true);
+        RealizesParseIndexCache.GetOrBuild(cache, Grammar, words, index, notices.Add, default);
         Assert.Equal(1, index.Builds);
         Assert.Single(notices, notice => notice.Contains("taking over") && notice.Contains($"pid {gone}"));
         Assert.False(File.Exists(path + ".holder"), "the holder file goes when the build ends");
@@ -713,7 +794,7 @@ public sealed class RealizesCorpusParseTests : IDisposable
         if (!File.Exists(Grammar)) File.WriteAllText(Grammar, "grammar one");
         string[] words = ["tikas", "itkas"];
         var index = new WatchingIndex("");
-        var holderPath = Path.Combine(cache, RealizesParseIndexCache.KeyFor(Grammar, words, index.Identity)) + ".holder";
+        var holderPath = Path.Combine(cache, KeyOf(Grammar, words, index)) + ".holder";
         var watching = new WatchingIndex(holderPath);
         RealizesParseIndexCache.GetOrBuild(cache, Grammar, words, watching, _ => { }, default, "Swahili");
         Assert.Contains($"\"Pid\":{Environment.ProcessId}", watching.Seen);

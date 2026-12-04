@@ -21,7 +21,7 @@ To keep a corpus with its licence and provenance in the project's record store, 
 
 Queries about readings (`morph`, `seq`, `readings`, `--group-by cause`, `--at retire:<ids>`, `--twin` parse columns and `--vs`) need each word parsed. Pass `--at file:<path>`. The first such query parses every word type of the corpus with PanGloss and keeps the result as a parse index in Motif's cache folder. It writes "building parse index" to standard error and can take minutes on a large grammar. Later queries on the same grammar and corpus load the index in seconds.
 
-The index is keyed by the grammar file, the corpus's word types and the PanGloss build, so a grammar change builds a new one. Motif keeps the eight newest. `guide check --build` builds the indexes your Guide's query blocks need (see below).
+The index is keyed by what the parser reads of the grammar (not the project's texts, nor the file's name or place), the corpus's word types and the PanGloss build, so a grammar change builds a new one and a remade copy of the same grammar reuses the old one. Motif keeps the most recently used within 384 MiB and 48 files. `guide check --build` builds the indexes your Guide's query blocks need (see below).
 
 ## Find words: `morph()` and `seq()`
 
