@@ -48,6 +48,9 @@ namespace SIL.Motif.Runner.DryRun;
 /// </remarks>
 public static class ProposalDryRunner
 {
+    /// <summary>The most target ids the Baseline note names; the note's count says how many there are.</summary>
+    private const int BaselineNoteIdLimit = 5;
+
     public static DryRunModel Run(DryRunScratch scratch, Proposal proposal, BaselineParseUse? baselineParse = null)
     {
         return Run(scratch, PrerequisiteExecutionPlan.Create(
@@ -130,7 +133,8 @@ public static class ProposalDryRunner
             ? $"Empty footprint: no operations resolved a target. Scratch: {scratch.Provenance}."
             : "Footprint-scoped baseline read back from LibLCM on a single-use scratch copy " +
               $"({scratch.Provenance}; {touchedTargets.Count} target object(s): " +
-              string.Join(", ", touchedTargets.Select(t => t.Value)) + ").";
+              string.Join(", ", touchedTargets.Take(BaselineNoteIdLimit).Select(t => t.Value)) +
+              (touchedTargets.Count > BaselineNoteIdLimit ? $", and {touchedTargets.Count - BaselineNoteIdLimit} more" : "") + ").";
 
         // Binds a subsequent Apply to exactly this evaluated baseline (docs/adr/0017, decision 4).
         var anchor = new BoundDryRunAnchor(

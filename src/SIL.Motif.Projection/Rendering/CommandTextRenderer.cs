@@ -314,6 +314,13 @@ public static class CommandTextRenderer
         return sb.ToString();
     }
 
+    private static void AppendKeptApart(StringBuilder sb, KeptApartSummary? keptApart)
+    {
+        if (keptApart is null) return;
+        sb.AppendLine($"  kept apart: {keptApart.Count} form pair(s) ({keptApart.PairsOmitted} omitted)");
+        foreach (var pair in keptApart.Pairs) sb.AppendLine($"    {pair.Describe()}");
+    }
+
     public static string Render(DryRunProjection projection, bool includeEffects = false)
     {
         var sb = new StringBuilder();
@@ -332,6 +339,7 @@ public static class CommandTextRenderer
             sb.AppendLine($"  warnings: {summary.WarningCount} ({summary.WarningsOmitted} omitted)");
             foreach (var warning in summary.Warnings) sb.AppendLine($"    {warning}");
         }
+        AppendKeptApart(sb, summary.KeptApart);
         if (summary.ProjectHashBefore is { } before)
             sb.AppendLine($"  project hash before: {before}");
         if (summary.ProjectHashAfter is { } after)
@@ -495,6 +503,7 @@ public static class CommandTextRenderer
             sb.AppendLine($"  warnings: {summary.WarningCount} ({summary.WarningsOmitted} omitted)");
             foreach (var warning in summary.Warnings) sb.AppendLine($"    {warning}");
         }
+        AppendKeptApart(sb, summary.KeptApart);
         if (summary.EffectsFile is { } effectsFile)
             sb.AppendLine($"  full effects: {effectsFile}");
         if (includeEffects)

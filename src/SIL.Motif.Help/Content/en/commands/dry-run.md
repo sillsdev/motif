@@ -2,7 +2,7 @@
 
 Queues a Dry Run of a Draft or finalized Proposal on a throwaway copy of its Baseline. Its effects are bound to that content and project state. Read the summary, revise the Draft when needed, then Trial it before Finalize.
 
-With `--wait`, Motif prints operation counts by kind, the number of effects, warnings and the Baseline's semantic project hash when available. It writes the complete effects list under the project's worker-root `artifacts/effects` folder. Add `--effects` to print that list in the terminal too. `--json` keeps the full `operations` and `effects` arrays and adds an `effectsSummary` object.
+With `--wait`, Motif prints operation counts by kind, the number of effects, warnings and the Baseline's semantic project hash when available. It writes the complete effects list under the project's worker-root `artifacts/effects` folder. Add `--effects` to print that list in the terminal too. `--json` keeps the full `operations` and `effects` arrays and adds an `effectsSummary` object. When entry merges keep equal-text forms apart, `effectsSummary.keptApart` gives the `count`, `pairsOmitted` and the first 10 `pairs` (entries, shared text, form ids and the fields that `differ`), and a `dry-run.kept-apart` warning names each such merge. The baseline note names at most 5 target ids and counts the rest.
 
 ## Usage
 

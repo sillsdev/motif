@@ -3,7 +3,7 @@
   "code": "dry-run --wait",
   "slug": "dry-run-wait",
   "title": "Read a Dry Run",
-  "description": "Waits for a Draft or finalized Proposal\u0027s Dry Run and prints operation counts, warnings, the Baseline hash and the effects-file path. Add --effects for the full terminal list; --json keeps the full operations and effects arrays with an effectsSummary.",
+  "description": "Waits for a Draft or finalized Proposal\u0027s Dry Run and prints operation counts, warnings, the Baseline hash and the effects-file path. Entry merges that keep equal-text forms apart raise a dry-run.kept-apart warning and appear in effectsSummary.keptApart (count, entry pairs, differing fields). Add --effects for the full terminal list; --json keeps the full operations and effects arrays with an effectsSummary.",
   "usage": [
     "Usage: motif dry-run --project \u003Cfwdata\u003E \u003CproposalId\u003E --wait [--wait-terminal] [--wait-timeout-ms \u003Cms\u003E] [--no-background] [--effects] [--json]"
   ],

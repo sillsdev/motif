@@ -34,7 +34,10 @@ public sealed record DryRunProjection(
     /// <summary>The operation counts, warnings, project hash and effects-file path for this result.</summary>
     public OperationEffectSummary EffectsSummary => OperationEffectSummary.Create(
         Operations.Select(operation => operation.Kind), Effects.Count, Warnings,
-        Baseline?.SemanticSnapshotDigest, effectsFile: EffectsFile);
+        Baseline?.SemanticSnapshotDigest, effectsFile: EffectsFile) with
+    {
+        KeptApart = KeptApartSummary.From(Effects.SelectMany(effect => KeptApartPair.FromPreview(effect.Preview)).ToArray()),
+    };
 }
 
 /// <summary>Stable openings and phrases of Dry Run warnings that later readers, such as a Trial's stop report, look for.</summary>
@@ -42,4 +45,10 @@ public static class DryRunWarningMarkers
 {
     /// <summary>Appears in the warning for a phonological rule whose alpha variables range over many feature values.</summary>
     public const string AlphaRuleExpansion = "alpha variable(s) over";
+
+    /// <summary>
+    /// Opens the warning for an entry merge that keeps equal-text forms apart. It is the first coded Dry Run warning: the
+    /// <c>dry-run.*</c> codes mirror the <c>compose.*</c> advisory codes, so a later coded warning follows this family.
+    /// </summary>
+    public const string KeptApart = "dry-run.kept-apart";
 }

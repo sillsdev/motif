@@ -25,6 +25,7 @@ internal static class DryRunWarnings
         typeof(AlphaRuleExpansionWarnings),
         typeof(AllomorphBlockWarnings),
         typeof(MergeDisjunctiveWarnings),
+        typeof(KeptApartWarnings),
     ];
 
     /// <summary>Reads what the merge-disjunctive warning needs before any operation runs.</summary>
@@ -43,5 +44,6 @@ internal static class DryRunWarnings
         AlphaRuleExpansionWarnings.Append(cache, operations, effects);
         AllomorphBlockWarnings.Append(cache, operations, effects);
         MergeDisjunctiveWarnings.Append(cache, operations, baselineParse, formOwnersBefore, effects);
+        KeptApartWarnings.Append(effects);
     }
 }

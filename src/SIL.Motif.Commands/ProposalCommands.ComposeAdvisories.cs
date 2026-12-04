@@ -141,6 +141,17 @@ public static partial class ProposalCommands
         return advisories;
     }
 
+    // A merge that keeps equal-text forms apart is read before its step is applied, from the entries as they stand.
+    private static IEnumerable<ComposeAdvisory> KeptApartAdvisories(LcmCache cache, int index, IReadOnlyList<OperationEnvelope> added)
+    {
+        foreach (var operation in added)
+        {
+            var pairs = SIL.Motif.Runner.Operations.LexEntryMergeKeptApart.Find(cache, operation);
+            if (pairs.Count == 0) continue;
+            yield return new(ComposeAdvisoryCodes.KeptApart, $"Intent {index}: {KeptApartPair.DescribeAll(pairs)}", [index]);
+        }
+    }
+
     // A restricted member that no stem of its category satisfies cannot match; read from the scratch.
     private static IEnumerable<ComposeAdvisory> CompoundFeatureAdvisories(LcmCache cache, IReadOnlyList<ComposeStep> steps,
         IReadOnlyList<(JsonElement Input, OperationEnvelope[] Added)> results)

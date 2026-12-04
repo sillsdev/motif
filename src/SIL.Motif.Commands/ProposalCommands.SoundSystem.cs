@@ -574,6 +574,7 @@ public static partial class ProposalCommands
                 var results = new List<(JsonElement Input, OperationEnvelope[] Added,
                     IReadOnlyList<ComposedRelatedObject>? Related)>();
                 var expansionFailures = new List<ComposeStepException>();
+                var keptApartAdvisories = new List<ComposeAdvisory>();
                 for (var index = 0; index < steps.Count; index++)
                 {
                     var step = steps[index];
@@ -706,6 +707,8 @@ public static partial class ProposalCommands
                         }
                         var added = DeclareDependencies(input, operations, dependencyContext);
                         slotIndex.Append(added);
+                        if (advisories is not null)
+                            keptApartAdvisories.AddRange(KeptApartAdvisories(cache, index, added));
                         // Later steps read the project as a later single call would, after this step's changes.
                         if (index < steps.Count - 1)
                         {
@@ -751,7 +754,8 @@ public static partial class ProposalCommands
                 {
                     var composedResults = results.Select(result => (result.Input, result.Added)).ToArray();
                     scratchAdvisories = [.. ScratchAdvisories(cache, steps, composedResults),
-                        .. ShadowedAlternateAdvisories(shadowedReport, shadowedUnreadable, steps, composedResults)];
+                        .. ShadowedAlternateAdvisories(shadowedReport, shadowedUnreadable, steps, composedResults),
+                        .. keptApartAdvisories];
                 }
                 writes.Complete();
                 return results;
