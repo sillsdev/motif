@@ -59,6 +59,13 @@ public sealed class LexiconSubjectReaders(LcmCache cache)
         if (needed.Contains("search"))
             values["search"] = Search([entry.HeadWord?.Text, .. senses.Select(sense => Gloss(sense)), .. entry.AlternateFormsOS.Select(form => LexiconReader.FormText(cache, form))]);
         if (needed.Contains("form")) values["form"] = new JsonArray([.. FormTexts(entry).Select(text => (JsonNode)text)]);
+        foreach (var name in needed)
+        {
+            if (SubjectDescriptor.WritingSystemOf(name) is not { } ws) continue;
+            values[name] = name.StartsWith("forms@", StringComparison.Ordinal)
+                ? new JsonArray([.. forms.Select(form => (JsonNode)FormJson(entry, form, needed.Contains("guid"), ws))])
+                : new JsonArray([.. forms.Select(form => FormIn(form, ws)).OfType<string>().Select(text => (JsonNode)text)]);
+        }
         if (needed.Contains("environment"))
             values["environment"] = new JsonArray([.. AllForms(entry).SelectMany(LexiconFilter.EnvironmentsOf)
                 .Select(env => env.StringRepresentation?.Text).OfType<string>().Distinct(StringComparer.Ordinal).Select(text => (JsonNode)text)]);
@@ -197,14 +204,18 @@ public sealed class LexiconSubjectReaders(LcmCache cache)
         return parts.Count == 0 ? null : "[" + string.Join(", ", parts) + "]";
     }
 
-    private JsonObject FormJson(ILexEntry entry, IMoForm form, bool guid)
+    // The form as stored in one named writing system, or null; never the best of several.
+    private string? FormIn(IMoForm form, string ws) =>
+        form.Form.get_String(cache.ServiceLocator.WritingSystemManager.GetWsFromStr(ws)).Text is { Length: > 0 } text && text != "***" ? text : null;
+
+    private JsonObject FormJson(ILexEntry entry, IMoForm form, bool guid, string? ws = null)
     {
         var isLexeme = form.Guid == entry.LexemeFormOA?.Guid;
         var variant = isLexeme && entry.EntryRefsOS.Any(reference => reference.RefType == LexEntryRefTags.krtVariant);
         var json = new JsonObject
         {
             ["id"] = Id(form),
-            ["form"] = LexiconReader.FormText(cache, form),
+            ["form"] = ws is null ? LexiconReader.FormText(cache, form) : FormIn(form, ws),
             ["kind"] = variant ? "variant" : isLexeme ? "lexeme" : "alternate",
             ["morphType"] = form.MorphTypeRA is { } type ? Name(type) : null,
             ["environments"] = new JsonArray([.. Environments(form).Select(env => (JsonNode)new JsonObject { ["id"] = Id(env), ["name"] = env.StringRepresentation?.Text })]),

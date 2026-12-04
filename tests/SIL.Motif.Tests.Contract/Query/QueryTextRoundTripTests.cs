@@ -9,6 +9,8 @@ public sealed class QueryTextRoundTripTests
     public static TheoryData<string> Expressions() =>
     [
         "kind is variant",
+        "form@ta ~ x",
+        "form@ta-Latn is \"a@b\" and kind is variant",
         "kind not variant",
         "kind in lexeme,variant",
         "kind not in lexeme,variant",

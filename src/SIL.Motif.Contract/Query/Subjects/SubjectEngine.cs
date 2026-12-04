@@ -143,18 +143,18 @@ public static class SubjectEngine
             if (!QueryExprText.TryParse(query.Where, out filter, out var parseRefusal)) return CommandOutcome<SubjectPlan>.Refused(parseRefusal);
             var leaves = QueryExprTools.Leaves(filter).Select(leaf => leaf.Field).ToList();
             if (!AllReadable(filter)) return Refuse(subject, $"{subject.Name} has no phon, env, morph, seq, realizes or only-via predicates; its --where reads the columns.", "where", [.. queryable], subject.Example);
-            var unknown = leaves.Where(name => !queryable.Contains(name)).Distinct().ToArray();
+            var unknown = leaves.Where(name => !IsQueryable(subject, queryable, name)).Distinct().ToArray();
             if (unknown.Length > 0)
                 return Refuse(subject, $"{string.Join(", ", unknown)} {(unknown.Length == 1 ? "is not a column" : "are not columns")} of {subject.Name}; " +
-                    $"--where reads: {string.Join(", ", queryable)}.", "where", [.. queryable], $"{subject.Example} --where '{queryable[0]} exists'");
+                    $"--where reads: {string.Join(", ", queryable)}.{WsHint(subject)}", "where", [.. queryable], $"{subject.Example} --where '{queryable[0]} exists'");
         }
 
         var group = query.Group ?? [];
         if (group.Count > 8) return Refuse(subject, "A group names at most 8 columns.", "group", [.. queryable], subject.Example);
-        var badGroup = group.Where(name => !queryable.Contains(name)).ToArray();
+        var badGroup = group.Where(name => !IsQueryable(subject, queryable, name)).ToArray();
         if (badGroup.Length > 0)
             return Refuse(subject, $"{string.Join(", ", badGroup)} {(badGroup.Length == 1 ? "is not a column" : "are not columns")} of {subject.Name}, so a group cannot use {(badGroup.Length == 1 ? "it" : "them")}. " +
-                $"Group on one of: {string.Join(", ", queryable)}.", "group", [.. queryable], $"{subject.Example} --group {queryable[0]}");
+                $"Group on one of: {string.Join(", ", queryable)}.{WsHint(subject)}", "group", [.. queryable], $"{subject.Example} --group {queryable[0]}");
         if (group.Distinct(StringComparer.Ordinal).Count() != group.Count)
             return Refuse(subject, "A group column is named once.", "group", [.. queryable], subject.Example);
 
@@ -175,8 +175,8 @@ public static class SubjectEngine
         if (sortText.EndsWith(":desc", StringComparison.Ordinal)) { descending = true; sortColumn = sortText[..^5]; }
         else if (sortText.EndsWith(":asc", StringComparison.Ordinal)) sortColumn = sortText[..^4];
         var sortable = group.Count == 0 ? queryable : [CountColumn, .. group];
-        if (!sortable.Contains(sortColumn))
-            return Refuse(subject, $"--sort reads: {string.Join(", ", sortable)}; add :desc to reverse.", "sort", sortable, $"{subject.Example} --sort {sortable[0]}:desc");
+        if (!sortable.Contains(sortColumn) && !(group.Count == 0 && IsQueryable(subject, queryable, sortColumn)))
+            return Refuse(subject, $"--sort reads: {string.Join(", ", sortable)}; add :desc to reverse.{(group.Count == 0 ? WsHint(subject) : "")}", "sort", sortable, $"{subject.Example} --sort {sortable[0]}:desc");
 
         var needed = new HashSet<string>(StringComparer.Ordinal);
         foreach (var column in select) needed.Add(column.Name);
@@ -187,6 +187,14 @@ public static class SubjectEngine
         return CommandOutcome<SubjectPlan>.Success(new SubjectPlan(subject, query, filter, having, select, group, sortColumn, descending,
             offset, needed));
     }
+
+    // What a "not a column" refusal adds on entries: the writing-system columns the list of names cannot show.
+    private static string WsHint(SubjectDescriptor subject) => subject.Name == "entries"
+        ? " entries also reads form@<ws> (such as form@ta); forms@<ws> is a preset, so write --select +forms@<ws>."
+        : "";
+
+    private static bool IsQueryable(SubjectDescriptor subject, string[] queryable, string name) =>
+        queryable.Contains(name) || SubjectDescriptor.WritingSystemOf(name) is not null && subject.Find(name) is { Preset: false };
 
     // Only field predicates read a subject's columns; the corpus predicates need a word.
     private static bool AllReadable(QueryExpr? expr) => expr switch

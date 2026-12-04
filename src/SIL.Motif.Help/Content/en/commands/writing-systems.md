@@ -66,3 +66,16 @@ This is the one route page for the whole switch. It takes two Drafts, because `f
     motif apply --proposal <proposalId> --project language.fwdata
     ```
 11. Capture a fresh Baseline and run the check: `motif baseline capture --project language.fwdata`, then `motif grammar check --project language.fwdata`. The parser reads only `ta-Latn` now, so a phoneme, class or rule it could not build from it shows in the check.
+
+## After the switch: which allomorphs were written with which script
+
+`forms transduce` adds `ta-Latn` and leaves the Tamil-script alternative in `ta`, so the old spelling is still readable after the Draft is applied, and a merge of dependent vowel signs with independent vowels does not lose which an allomorph was written with. `query entries` reads a form in a named writing system with `form@<ws>`, to select and to filter, and `+forms@<ws>` lists each allomorph with its id, kind, environments and its form in that writing system:
+
+```sh
+# the suffixes with an allomorph written with a dependent sign (U+0BBE..U+0BCD) after a consonant
+motif query entries --project language.fwdata --where 'morph-type is suffix and form@ta ~ "[\u0B95-\u0BB9][\u0BBE-\u0BCD]"' --select id,headword,+forms@ta --format jsonl --out dependent.jsonl
+# the suffixes with an allomorph written with an independent vowel (U+0B85..U+0B94)
+motif query entries --project language.fwdata --where 'morph-type is suffix and form@ta ~ "^[\u0B85-\u0B94]"' --select id,headword,+forms@ta
+```
+
+The pattern is the project's own class (it is the regular expression language of `~`; write the characters or `\uXXXX` escapes). Each row's `forms[]` carries one allomorph per item, so the lane classifies by each `forms[].form` and keeps `forms[].id` and `environments` as the rule context. Add `--at baseline` (the default) or `--at file:<fwdata>` to read a state; a project with no `ta` text on a form returns nothing for it, and `form@ta` names a writing system the project has or is refused. This reads only; it does not change what the merge or `forms transduce` writes.
