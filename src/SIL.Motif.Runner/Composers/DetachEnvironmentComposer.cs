@@ -59,6 +59,12 @@ public static class DetachEnvironmentComposer
     /// <summary>Refusal name: a holder of the environment is of a kind this operation cannot detach.</summary>
     public const string Unsupported = "environment-detach-unsupported";
 
+    /// <summary>
+    /// Kind of the warning entry listed for an allomorph the detach leaves with no environment; such an allomorph matches in every
+    /// environment. The detach still goes ahead; the entry is data in the Draft's related objects, not a refusal.
+    /// </summary>
+    public const string MatchesEverywhereKind = "warning-matches-everywhere";
+
     /// <summary>Returns a removal per holder, then the deletion when asked, or throws a refusal that begins with its stable name.</summary>
     public static IReadOnlyList<OperationEnvelope> Build(LcmCache cache, DetachEnvironmentIntent intent, Func<CanonicalId>? mintId = null)
     {
@@ -101,21 +107,28 @@ public static class DetachEnvironmentComposer
         ArgumentNullException.ThrowIfNull(cache);
         ArgumentNullException.ThrowIfNull(intent);
         var environment = Resolve(cache, intent);
-        return UnusedObjects.Referrers(environment).Select(user =>
+        var users = UnusedObjects.Referrers(environment);
+        var listing = users.Select(user =>
         {
             var (phoneEnv, position) = Held(user, environment);
             var fields = string.Join(" and ", new[] { phoneEnv ? "phoneEnv" : null, position ? "position" : null }.OfType<string>());
-            var remaining = user switch
-            {
-                IMoStemAllomorph stem => stem.PhoneEnvRC.Count(item => item != environment),
-                IMoAffixAllomorph affix => affix.PhoneEnvRC.Count(item => item != environment) + affix.PositionRS.Count(item => item != environment),
-                _ => -1,
-            };
+            var remaining = Remaining(user, environment);
             var note = fields.Length == 0 ? "held in a field detach cannot edit"
                 : remaining == 0 ? $"leaves {fields}; no environment is left on it" : $"leaves {fields}; {remaining} other environment(s) stay";
             return new ComposedRelatedObject(user.ClassName, SoundSystemAuthoring.Id(user).Value, $"{UnusedObjects.Describe(user)}: {note}");
-        }).ToArray();
+        });
+        var warnings = users.Where(user => Remaining(user, environment) == 0).Select(user => new ComposedRelatedObject(
+            MatchesEverywhereKind, SoundSystemAuthoring.Id(user).Value,
+            $"{UnusedObjects.Describe(user)}: no environment is left, so it matches in every environment"));
+        return listing.Concat(warnings).ToArray();
     }
+
+    private static int Remaining(ICmObject user, IPhEnvironment environment) => user switch
+    {
+        IMoStemAllomorph stem => stem.PhoneEnvRC.Count(item => item != environment),
+        IMoAffixAllomorph affix => affix.PhoneEnvRC.Count(item => item != environment) + affix.PositionRS.Count(item => item != environment),
+        _ => -1,
+    };
 
     private static (bool PhoneEnv, bool Position) Held(ICmObject user, IPhEnvironment environment) => user switch
     {
@@ -130,12 +143,14 @@ public static class DetachEnvironmentComposer
     {
         if (!cache.ServiceLocator.GetInstance<ICmObjectRepository>().TryGetObject(intent.Environment.ToGuid(), out var found) ||
             found is not IPhEnvironment environment || environment.Owner is not IPhPhonData)
-            throw new InvalidOperationException($"{NotFound}: '{intent.Environment.Value}' is not an environment of the phonological data.");
+            throw new InvalidOperationException($"{NotFound}: '{intent.Environment.Value}' is not an environment of the phonological data. " +
+                "Next: run motif query objects --where \"class is environment\" to list the environments and their ids.");
         var texts = environment.Name.AvailableWritingSystemIds.Select(ws => environment.Name.get_String(ws)?.Text)
             .Append(environment.StringRepresentation?.Text).Where(text => !string.IsNullOrEmpty(text)).Select(Nfc).ToArray();
         if (!texts.Contains(Nfc(intent.ExpectedText), StringComparer.Ordinal))
             throw new InvalidOperationException(
-                $"{Stale}: environment '{intent.Environment.Value}' has {(texts.Length == 0 ? "no name or string" : string.Join(" / ", texts.Select(t => $"'{t}'")))}, not '{intent.ExpectedText}'.");
+                $"{Stale}: environment '{intent.Environment.Value}' has {(texts.Length == 0 ? "no name or string" : string.Join(" / ", texts.Select(t => $"'{t}'")))}, not '{intent.ExpectedText}'. " +
+                "Next: run motif query objects --where \"class is environment\" and copy the current string into expectedText.");
         return environment;
     }
 }

@@ -77,4 +77,26 @@ public sealed class PhonologicalRuleTextEffectsTests(PristineProjectFixture pris
         Assert.Equal("n → m", effect.Before["notation"]);
         Assert.Empty(effect.After);
     }
+
+    [Fact]
+    public void ADryRunAndItsApplyGiveTheSameRuleEffectsAndTheSameEffectDigest()
+    {
+        using var cache = Project();
+        var a = new EnvironmentContext(Phoneme: Seg(cache, "a").Phoneme);
+        var u = new EnvironmentContext(Phoneme: Seg(cache, "u").Phoneme);
+        var rule = AddRule(cache, "nasal", [Seg(cache, "n")], [Seg(cache, "m")], [a], [u]);
+        var proposal = Proposal(EditPhonologicalRuleComposer.Build(cache,
+            new(rule, new PhonologicalRuleParts(Output: [Seg(cache, "t")], Right: []))).ToArray());
+        var dryRun = ScratchDryRun.Of(cache, proposal);
+
+        var receipt = SIL.Motif.Runner.Apply.ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "rule-effect-tests");
+
+        var planned = dryRun.ExpectedEffects.Where(item => item.Field == PhonologicalRuleTextEffects.Field).ToArray();
+        var applied = receipt.ActualEffects.Where(item => item.Field == PhonologicalRuleTextEffects.Field).ToArray();
+        Assert.Single(planned);
+        Assert.Equal(planned.Select(item => (item.CanonicalId, item.Before["notation"], item.After["notation"])),
+            applied.Select(item => (item.CanonicalId, item.Before["notation"], item.After["notation"])));
+        Assert.Equal(SIL.Motif.Model.Effects.ExpectedEffectSetDigest.Compute(dryRun.ExpectedEffects), dryRun.EffectDigest);
+        Assert.Equal(dryRun.EffectDigest, receipt.EffectDigest);
+    }
 }
