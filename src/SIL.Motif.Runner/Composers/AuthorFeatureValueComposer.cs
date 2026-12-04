@@ -62,7 +62,8 @@ public static class AuthorFeatureValueComposer
 
         var mint = mintId ?? (() => CanonicalId.Mint());
 
-        var featStruc = ReferenceFieldLowering.Resolve<IFsFeatStruc>(cache, intent.FeatStruc, ConstructName);
+        var featStrucId = StructureOfAnalysis(cache, intent.FeatStruc) ?? intent.FeatStruc;
+        var featStruc = ReferenceFieldLowering.Resolve<IFsFeatStruc>(cache, featStrucId, ConstructName);
         var feature = ReferenceFieldLowering.Resolve<IFsFeatDefn>(cache, intent.Feature, ConstructName);
 
         if (feature is not IFsClosedFeature closedFeature)
@@ -101,7 +102,7 @@ public static class AuthorFeatureValueComposer
                 operationId: createOpId,
                 kind: FsFeatStrucFeatureSpecsOperationKinds.CreateFeatureSpecs,
                 entityId: newSpecId,
-                target: intent.FeatStruc,
+                target: featStrucId,
                 after: EmptyAfter(),
                 rationale: Rationale),
             new OperationEnvelope(
@@ -117,6 +118,22 @@ public static class AuthorFeatureValueComposer
                 target: newSpecId, after: BuildSetFeatureAfter(chosenValue),
                 dependsOn: new[] { new OperationDependency(createOpId) }, rationale: Rationale));
         return operations;
+    }
+
+    // When featStruc names a stem, inflectional or derivational analysis, the structure it already has: MsFeatures, InflFeats or FromMsFeatures.
+    private static CanonicalId? StructureOfAnalysis(LcmCache cache, CanonicalId id)
+    {
+        if (!cache.ServiceLocator.ObjectRepository.TryGetObject(id.ToGuid(), out var found) || found is not IMoMorphSynAnalysis msa) return null;
+        var structure = msa switch
+        {
+            IMoStemMsa stem => stem.MsFeaturesOA,
+            IMoInflAffMsa inflectional => inflectional.InflFeatsOA,
+            IMoDerivAffMsa derivational => derivational.FromMsFeaturesOA,
+            _ => null,
+        };
+        return structure is null
+            ? throw new InvalidOperationException($"'{ConstructName}': analysis '{id.Value}' has no feature structure yet; author one with compose-author-feature-structure first.")
+            : CanonicalId.FromGuid(structure.Guid);
     }
 
     private const string Rationale = "Authored by the AuthorFeatureValue composer.";

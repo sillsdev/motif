@@ -61,6 +61,35 @@ public sealed class AuthorFeatureValueComposerTests : IDisposable
     }
 
     [Fact]
+    public void Build_AnAnalysisIdTargetsTheStructureTheAnalysisAlreadyHas()
+    {
+        var featStruc = CreateBareFeatStruc();
+        var msa = _cache.ServiceLocator.ObjectRepository.GetObject(featStruc.ToGuid()).Owner;
+        var intent = new AuthorFeatureValueIntent(CanonicalId.FromGuid(msa.Guid), CreateClosedFeature());
+
+        var operations = AuthorFeatureValueComposer.Build(_cache, intent);
+
+        Assert.Equal(featStruc, operations[0].Target);
+    }
+
+    [Fact]
+    public void Build_AnAnalysisWithNoStructureIsRefusedNamingTheComposerThatMakesOne()
+    {
+        var actionHandler = _cache.ServiceLocator.GetInstance<SIL.LCModel.Core.KernelInterfaces.IActionHandler>();
+        Guid msaGuid = default;
+        UndoableUnitOfWorkHelper.Do("test setup", "test setup", actionHandler, () =>
+        {
+            var msa = _cache.ServiceLocator.GetInstance<IMoStemMsaFactory>().Create();
+            _cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create().MorphoSyntaxAnalysesOC.Add(msa);
+            msaGuid = msa.Guid;
+        });
+
+        var ex = Assert.Throws<InvalidOperationException>(() =>
+            AuthorFeatureValueComposer.Build(_cache, new AuthorFeatureValueIntent(CanonicalId.FromGuid(msaGuid), CreateClosedFeature())));
+        Assert.Contains("compose-author-feature-structure", ex.Message);
+    }
+
+    [Fact]
     public void Build_FeatStrucDoesNotExist_ThrowsFailingClosed()
     {
         var intent = new AuthorFeatureValueIntent(CanonicalId.FromGuid(Guid.NewGuid()), CreateClosedFeature());
