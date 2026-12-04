@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json.Nodes;
 using SIL.LCModel;
 using SIL.LCModel.Infrastructure;
@@ -9,7 +10,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands.Queries;
 
-/// <summary>The objects subject over phonological rules: page size, and every right-hand side written out.</summary>
+/// <summary>The objects subject over phonological rules: paging, and every right-hand side written out.</summary>
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class PhonologicalRuleSubjectTests(PristineProjectFixture pristine)
 {
@@ -73,16 +74,30 @@ public sealed class PhonologicalRuleSubjectTests(PristineProjectFixture pristine
     }
 
     [Fact]
-    public void DetailPagesAtTheSameSizeAsOtherSubjects()
+    public void DetailPagesAreCutAtTheReadBudgetAndTheCursorReachesEveryRule()
     {
         var file = ProjectWithRules();
+        var seen = new List<string>();
+        string? cursor = null;
+        var pages = 0;
+        do
+        {
+            var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "objects", "file:" + file, "class is phonological_rule", "label,+detail",
+                Limit: Rules, Cursor: cursor));
+            Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+            var page = outcome.Value!;
+            var rows = page["rows"]!.AsArray();
+            Assert.NotEmpty(rows);
+            seen.AddRange(rows.Select(row => row!["label"]!.GetValue<string>()));
+            pages++;
+            cursor = page["nextCursor"]?.GetValue<string>();
+            Assert.Equal(cursor is not null, page["truncated"] is not null);
+            Assert.True(Encoding.UTF8.GetByteCount(page.ToJsonString()) <= SIL.Motif.Contract.Query.Subjects.ReadBudget.Bytes + 2048);
+        } while (cursor is not null && pages < 100);
 
-        var plain = Read(file, "id,label");
-        var detailed = Read(file, "id,label,+detail");
-
-        Assert.True(plain["rows"]!.AsArray().Count == SIL.Motif.Contract.Responses.ResultPaging.DefaultLimit, plain.ToJsonString()[..1500]);
-        Assert.Equal(plain["rows"]!.AsArray().Count, detailed["rows"]!.AsArray().Count);
-        Assert.Null(detailed["truncated"]);
+        Assert.True(pages > 1, "40 rules with detail should not fit one 8 KB page");
+        Assert.Equal(Rules, seen.Count);
+        Assert.Equal(Rules, seen.Distinct().Count());
     }
 
     [Fact]
