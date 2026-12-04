@@ -52,7 +52,7 @@ public sealed class SetDefaultVernacularWarningTests(PristineProjectFixture pris
         var message = composed.Refusal!.Message;
         Assert.Contains(SetDefaultVernacularPreflight.NoCode, message, StringComparison.Ordinal);
         Assert.Contains("phoneme", message, StringComparison.Ordinal);
-        Assert.Contains("(k)", message, StringComparison.Ordinal);
+        Assert.True(message.Contains("(k)", StringComparison.Ordinal), message);
         Assert.Contains("compose-retire-phoneme", message, StringComparison.Ordinal);
     }
 

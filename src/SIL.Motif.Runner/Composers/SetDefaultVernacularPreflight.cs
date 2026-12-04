@@ -105,6 +105,11 @@ public static class SetDefaultVernacularPreflight
         .Where(text => !string.IsNullOrEmpty(text))
         .Select(text => text!.Replace("◌", string.Empty).Normalize(System.Text.NormalizationForm.FormD));
 
-    private static string Label(IPhPhoneme phoneme) =>
-        $"phoneme {SoundSystemAuthoring.Id(phoneme).Value} ({phoneme.Name.BestAnalysisAlternative.Text})";
+    private static string Label(IPhPhoneme phoneme)
+    {
+        var name = phoneme.Name.BestAnalysisAlternative;
+        var text = name.Length > 0 && name.Text != "***" ? name.Text
+            : phoneme.CodesOS.Select(code => code.Representation.BestVernacularAlternative.Text).FirstOrDefault(code => !string.IsNullOrEmpty(code) && code != "***") ?? "unnamed";
+        return $"phoneme {SoundSystemAuthoring.Id(phoneme).Value} ({text})";
+    }
 }

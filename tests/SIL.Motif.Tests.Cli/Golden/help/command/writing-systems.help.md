@@ -14,7 +14,7 @@ A script whose letters stand for a consonant and a vowel together (Tamil, Devana
 
 ## Move a script project to a phonemic default
 
-This is the one route page for the whole switch. It takes two Drafts, because `forms transduce` plans against the project as it is now, so the new writing system must be applied first. Examples use Tamil (`ta`) and a phonemic Latin writing system (`ta-Latn`). Every step names what it checks and the refusal to expect. The other pages ([add a writing system](cmd:compose-add-vernacular-writing-system), [fill forms by converting](cmd:forms-transduce), [merge a phoneme](cmd:compose-merge-phoneme), [set the default](cmd:compose-set-default-vernacular), [rewrite environments](cmd:compose-rewrite-environments), [retire a phoneme](cmd:compose-retire-phoneme)) keep each verb's own detail.
+This is the one route page for the whole switch. It takes two Drafts, because `forms transduce` plans against the project as it is now, so the new writing system must be applied first. Examples use Tamil (`ta`) and a phonemic Latin writing system (`ta-Latn`). Every step names what it checks and the refusal to expect. The other pages ([add a writing system](cmd:compose-add-vernacular-writing-system), [fill forms by converting](cmd:forms%20transduce), [merge a phoneme](cmd:compose-merge-phoneme), [set the default](cmd:compose-set-default-vernacular), [rewrite environments](cmd:compose-rewrite-environments), [retire a phoneme](cmd:compose-retire-phoneme)) keep each verb's own detail.
 
 ### Draft 1: add the writing system
 
