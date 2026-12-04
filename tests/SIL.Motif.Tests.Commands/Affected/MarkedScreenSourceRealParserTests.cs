@@ -46,6 +46,69 @@ public sealed class MarkedScreenSourceRealParserTests
         finally { Directory.Delete(copy, recursive: true); }
     }
 
+    [RealParserFact]
+    public void TheRealScreenAnswersAnEnvironmentDeleteWithoutRefusingTheEnvironmentTheCompilerNeverKept()
+    {
+        const string used = "aaaaaaaa-0000-4000-8000-000000000001", unused = "aaaaaaaa-0000-4000-8000-000000000002";
+        using var project = new ConformanceProject();
+        var copy = Path.Combine(Path.GetTempPath(), "SIL.Motif.MarkedScreen", Guid.NewGuid().ToString("N"));
+        try
+        {
+            CopyDirectory(Path.GetDirectoryName(project.FwDataPath)!, copy);
+            var baseline = Path.Combine(copy, Path.GetFileName(project.FwDataPath));
+            var original = File.ReadAllText(baseline).Replace("&lt;AcceptUnspecifiedGraphemes&gt;false&lt;/AcceptUnspecifiedGraphemes&gt;",
+                "&lt;GuessRoots&gt;false&lt;/GuessRoots&gt;");
+            var afterCopy = copy + "-after";
+            CopyDirectory(copy, afterCopy);
+            var after = Path.Combine(afterCopy, Path.GetFileName(project.FwDataPath));
+            File.WriteAllText(after, original);
+            File.WriteAllText(baseline, WithEnvironments(original, used, unused));
+            using var before = new FwDataProjectLoader().LoadScratchCache(baseline);
+            using var afterCache = new FwDataProjectLoader().LoadScratchCache(after);
+            var allomorph = Guid.Parse("dad4fed7-93cb-46f8-b428-ef50ea86b4cf");
+            OperationEnvelope Op(string kind, Guid target, object payload) => new(CanonicalId.Mint("op/"), kind,
+                target: CanonicalId.FromGuid(target), after: JsonSerializer.SerializeToElement(payload));
+            var marks = AffectedMarks.Compute([
+                Op("grammar/phPhonData/deleteEnvironments", Guid.Parse(unused), new { }),
+                Op("grammar/moStemAllomorph/removeRefPhoneEnv", allomorph, new { environment = CanonicalId.FromGuid(Guid.Parse(used)).Value }),
+                Op("grammar/phPhonData/deleteEnvironments", Guid.Parse(used), new { }),
+            ], before, afterCache);
+
+            Assert.Equal([OperationDisposition.Inert, OperationDisposition.Marked, OperationDisposition.Marked], marks.Operations.Select(op => op.Disposition));
+            using var invoker = new PanGlossInvoker(PanGlossExecutableLocator());
+            var answered = new MarkedScreenSource(invoker).Screen(new MarkedScreenInput(baseline, after, marks, ["k", "xk", "zzz"], null), _ => { }, default);
+
+            Assert.Null(answered.WholeCorpusReason);
+            Assert.Empty(answered.Fallbacks);
+            Assert.Equal("maybe", answered.Words.Single(word => word.Form == "k").Verdict);
+            Assert.Equal("no", answered.Words.Single(word => word.Form == "zzz").Verdict);
+        }
+        finally
+        {
+            Directory.Delete(copy, recursive: true);
+            if (Directory.Exists(copy + "-after")) Directory.Delete(copy + "-after", recursive: true);
+        }
+    }
+
+    // Two environments under the phonological data; the first is the allomorph k's, the second belongs to nothing.
+    private static string WithEnvironments(string fwdata, string used, string unused)
+    {
+        static string Environment(string id) => $"<rt class=\"PhEnvironment\" guid=\"{id}\" ownerguid=\"1f637ce9-c00a-42ea-8575-e047ae3d40e2\">\n" +
+            "<StringRepresentation>\n<Str>\n<Run ws=\"en\">/ _</Run>\n</Str>\n</StringRepresentation>\n</rt>\n";
+        var phonData = ReplaceFirst(fwdata, "<PhonRuleFeats>",
+            $"<Environments>\n<objsur guid=\"{used}\" t=\"o\" />\n<objsur guid=\"{unused}\" t=\"o\" />\n</Environments>\n<PhonRuleFeats>");
+        var withObjects = ReplaceFirst(phonData, "<rt class=\"LexEntryType\"", Environment(used) + Environment(unused) + "<rt class=\"LexEntryType\"");
+        return ReplaceFirst(withObjects, "<IsAbstract val=\"False\" />\n<MorphType>\n<objsur guid=\"d7f713e8-e8cf-11d3-9764-00c04f186933\" t=\"r\" />\n</MorphType>\n</rt>\n<rt class=\"LexSense\" guid=\"db2caacc",
+            $"<IsAbstract val=\"False\" />\n<MorphType>\n<objsur guid=\"d7f713e8-e8cf-11d3-9764-00c04f186933\" t=\"r\" />\n</MorphType>\n<PhoneEnv>\n<objsur guid=\"{used}\" t=\"r\" />\n</PhoneEnv>\n</rt>\n<rt class=\"LexSense\" guid=\"db2caacc");
+    }
+
+    private static string ReplaceFirst(string text, string anchor, string replacement)
+    {
+        var at = text.IndexOf(anchor, StringComparison.Ordinal);
+        Assert.True(at >= 0, "fixture anchor not found: " + anchor);
+        return text[..at] + replacement + text[(at + anchor.Length)..];
+    }
+
     private static void CopyDirectory(string from, string to)
     {
         Directory.CreateDirectory(to);
