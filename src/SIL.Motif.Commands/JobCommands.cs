@@ -108,8 +108,7 @@ public static class JobCommands
             try
             {
                 if (baseline is not null)
-                    source = new DryRunSourceBinding(baseline.Token, baseline.RootDirectory, baseline.FwDataPath,
-                        SourceDigest(baseline.FwDataPath));
+                    source = DryRunSourceBinding.Capture(baseline.Token, baseline.RootDirectory, baseline.FwDataPath);
             }
             catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
             {
@@ -1234,11 +1233,6 @@ public static class JobCommands
         {
             throw new ContractParseException("The Draft is not valid JSON: " + exception.Message, exception);
         }
-    }
-
-    private static string SourceDigest(string path)
-    {
-        return SIL.Motif.Host.PanGloss.BatchInvocationEvidence.DigestSource(path);
     }
 
 

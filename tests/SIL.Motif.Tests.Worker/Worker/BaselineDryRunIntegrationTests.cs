@@ -41,6 +41,7 @@ public sealed class BaselineDryRunIntegrationTests : IDisposable
     private readonly BaselineRepository _baselines;
     private readonly BaselineToken _token;
     private readonly string _proposalJson;
+    private readonly Guid _langProjectGuid;
 
     public BaselineDryRunIntegrationTests(PristineProjectFixture pristine)
     {
@@ -49,6 +50,7 @@ public sealed class BaselineDryRunIntegrationTests : IDisposable
         using var master = pristine.NewScratch();
         _seed = pristine.Seed;
         _loader.Save(master);
+        _langProjectGuid = master.LangProject.Guid;
 
         _publishedRoot = Path.Combine(_root, "published");
         var fwDataPath = PublishedBaselineFixture.PublishAsync(master, _publishedRoot).GetAwaiter().GetResult();
@@ -151,6 +153,69 @@ public sealed class BaselineDryRunIntegrationTests : IDisposable
 
         Assert.Equal(JobStatus.CompletedDryRunOnly, completed.Status);
         Assert.Equal(1, _loader.LoadScratchCacheCount);
+    }
+
+    [Fact]
+    public async Task ADryRunThatAddsAWritingSystemNeverWritesIntoThePublishedBaseline()
+    {
+        const string newTag = "ta-Latn";
+        Assert.False(File.Exists(Path.Combine(_publishedRoot, "WritingSystemStore", newTag + ".ldml")));
+        var proposals = new ProposalRepository(_database);
+        var lanes = new ProjectLaneRegistry(_ => _token);
+        var factory = new BaselineScratchFactory(_loader);
+        var handler = new DryRunJobHandler(_baselines, proposals, lanes, _ => null,
+            (fwDataPath, _) =>
+            {
+                var scratch = factory.OpenSingleUse(fwDataPath);
+                var appliedProposalIds = ProjectAppliedLog.ReadAll(scratch.PeekCache())
+                    .Select(entry => entry.ProposalId).ToArray();
+                return Task.FromResult<(IReadOnlyCollection<Guid>, DryRunScratch?)>((appliedProposalIds, scratch));
+            },
+            (scratch, plan, _) => Task.FromResult(ProposalDryRunner.Run(scratch!, plan)));
+        var workspaceKey = ProjectWorkspaceKey.Compute(_project);
+        var proposalJson = $$"""
+            {
+              "contractVersions": {"writingSystems": "1.0"},
+              "proposalId": "{{CanonicalId.Mint().Value}}",
+              "operations": [
+                {
+                  "operationId": "{{CanonicalId.Mint().Value}}",
+                  "kind": "writingSystems/langProject/addVernacular",
+                  "target": "{{CanonicalId.FromGuid(_langProjectGuid).Value}}",
+                  "after": {"ws": "{{newTag}}"}
+                }
+              ]
+            }
+            """;
+        var input = DryRunTestSupport.CreateDryRunInput(_baselines, workspaceKey, proposalJson);
+        var binding = DryRunJobInput.Parse(input).SourceBaseline!;
+        var manifestBefore = ManifestOf(_publishedRoot);
+        var digestBefore = SIL.Motif.Host.PanGloss.BatchInvocationEvidence.DigestSource(binding.FwDataPath);
+        var job = _jobs.Create(Guid.NewGuid().ToString("N"), workspaceKey, "dry-run", input, "2026-08-24T00:00:00Z");
+        var claim = DryRunJobTestHarness.Claim(_jobs, job.JobId);
+
+        var completed = await DryRunJobTestHarness.RunAndFinishAsync(_jobs, handler, claim, _project);
+
+        Assert.Equal(JobStatus.CompletedDryRunOnly, completed.Status);
+        Assert.Equal(manifestBefore, ManifestOf(_publishedRoot));
+        Assert.Equal(digestBefore, SIL.Motif.Host.PanGloss.BatchInvocationEvidence.DigestSource(binding.FwDataPath));
+        binding.Validate();
+        Assert.False(File.Exists(Path.Combine(_publishedRoot, "WritingSystemStore", newTag + ".ldml")));
+    }
+
+    [Fact]
+    public void AChangedBaselineFileIsNamedInTheRefusal()
+    {
+        var published = _baselines.GetCurrent(ProjectWorkspaceKey.Compute(_project))!;
+        var binding = DryRunSourceBinding.Capture(published.Token, published.RootDirectory, published.FwDataPath);
+        var added = Path.Combine(_publishedRoot, "WritingSystemStore", "ta-Latn.ldml");
+        File.WriteAllText(added, "<ldml/>");
+        try
+        {
+            var refusal = Assert.Throws<InvalidDataException>(binding.Validate);
+            Assert.Contains("WritingSystemStore/ta-Latn.ldml was added", refusal.Message, StringComparison.Ordinal);
+        }
+        finally { File.Delete(added); }
     }
 
     private static string[] DirectoriesUnder(string root) =>

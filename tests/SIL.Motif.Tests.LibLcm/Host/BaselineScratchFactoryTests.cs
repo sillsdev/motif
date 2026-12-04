@@ -13,9 +13,9 @@ using DryRunModel = SIL.Motif.Model.DryRun.DryRun;
 namespace SIL.Motif.Tests.Host;
 
 /// <summary>
-/// Proves the plan's core performance promise: <see cref="BaselineScratchFactory"/> opens the
-/// <c>.fwdata</c> recorded inside an already-published Baseline directory directly — never copying
-/// it — and that directory survives any number of Dry Runs byte-for-byte unchanged.
+/// Proves <see cref="BaselineScratchFactory"/> opens the <c>.fwdata</c> recorded inside an already-published
+/// Baseline directory from a private staging directory that disposal removes, so that directory survives any
+/// number of Dry Runs byte-for-byte unchanged, including a Dry Run that adds a writing system.
 /// </summary>
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
 public sealed class BaselineScratchFactoryTests : IDisposable
@@ -63,14 +63,14 @@ public sealed class BaselineScratchFactoryTests : IDisposable
     }
 
     [Fact]
-    public void OpenSingleUse_OpensInPlace_WithNoSiblingOrTempCopyOfTheProjectDirectory()
+    public void OpenSingleUse_StagesPrivately_AndLeavesNoCopyBehindAfterDisposal()
     {
         var siblingsBefore = TopLevelEntries(_root);
 
         var factory = new BaselineScratchFactory();
         using (var scratch = factory.OpenSingleUse(_publishedFwDataPath))
         {
-            // The only public evidence of where the scratch's cache actually lives (ADR 0017).
+            // The only public evidence of which Baseline the scratch came from (ADR 0017).
             Assert.Contains(_publishedRoot, scratch.Provenance);
             ProposalDryRunner.Run(scratch, BuildSetGlossProposal("mutated for assertion 2"));
         }

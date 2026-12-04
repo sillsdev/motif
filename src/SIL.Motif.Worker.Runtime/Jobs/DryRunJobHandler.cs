@@ -100,8 +100,8 @@ internal sealed class DryRunJobHandler
         DryRunSourceBinding source;
         try
         {
-            source = input.SourceBaseline ?? new DryRunSourceBinding(currentBaseline!.Token,
-                currentBaseline.RootDirectory, currentBaseline.FwDataPath, SourceDigest(currentBaseline.FwDataPath));
+            source = input.SourceBaseline ?? DryRunSourceBinding.Capture(currentBaseline!.Token,
+                currentBaseline.RootDirectory, currentBaseline.FwDataPath);
             source.Validate();
         }
         catch (Exception exception) when (exception is InvalidDataException or ArgumentException or IOException)
@@ -181,7 +181,4 @@ internal sealed class DryRunJobHandler
         [property: JsonPropertyName("expectedEffects")] JsonElement ExpectedEffects,
         [property: JsonPropertyName("effectDigest")] string EffectDigest,
         [property: JsonPropertyName("anchor")] BoundDryRunAnchor Anchor);
-
-    private static string SourceDigest(string fwDataPath) =>
-        SIL.Motif.Host.PanGloss.BatchInvocationEvidence.DigestSource(fwDataPath);
 }

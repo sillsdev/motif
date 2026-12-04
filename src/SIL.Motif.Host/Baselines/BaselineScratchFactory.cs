@@ -1,31 +1,36 @@
+using System.Runtime.InteropServices;
+using SIL.LCModel;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Runner.DryRun;
 
 namespace SIL.Motif.Host.Baselines;
 
 /// <summary>
-/// Opens the <c>.fwdata</c> recorded inside an immutable, already-published Baseline directory
-/// directly, for exactly one Dry Run, without copying or extracting the project.
+/// Opens the <c>.fwdata</c> recorded inside an immutable, already-published Baseline directory for exactly
+/// one Dry Run, from a private per-run staging directory, without copying the project file when the
+/// filesystem allows a hard link.
 /// </summary>
 /// <remarks>
 /// <para>
-/// This is deliberately not <see cref="ScratchCacheFactory.CreateFromFileCopy"/>. That factory copies
-/// the project directory because its source is a <em>live</em> project a Dry Run must never open in
-/// place. A published Baseline directory is different: it is already a discardable, immutable copy —
-/// nobody else can be editing it — so a further per-run copy would only pay the copy cost twenty times
-/// over for no isolation gained. Opening it directly is the whole performance promise: one saved
-/// state, reused by many Dry Runs, with no per-run copy.
+/// This is deliberately not <see cref="ScratchCacheFactory.CreateFromFileCopy"/>, which copies the whole
+/// project directory. A published Baseline is an immutable copy, so the large <c>.fwdata</c> need not be
+/// copied per run: the staging directory hard-links it (same filesystem) and falls back to a byte copy when
+/// the link is refused. The scratch is never saved, so nothing writes through the link.
 /// </para>
 /// <para>
-/// The published directory must still come back unwritten: this opens the file via
-/// <see cref="FwDataProjectLoader.LoadScratchCache"/>, which (per its remarks) keeps the machine-wide
-/// writing-system repository out of the picture, and the resulting <see cref="DryRunScratch"/> is
-/// mutated in memory and disposed without saving. The caller must never call
-/// <c>FwDataProjectLoader.Save</c> on it.
+/// The published directory must come back unwritten, and opening it in place cannot promise that: LibLCM
+/// writes a writing system a Proposal adds (<c>WritingSystemStore/&lt;tag&gt;.ldml</c>) and refreshes
+/// <c>SharedSettings</c> into the project's own folder, and either changes the Baseline's source digest, so
+/// the Dry Run's recorded binding stops validating. Every file other than the <c>.fwdata</c> is therefore
+/// copied into the staging directory (they are a few kilobytes each) and the whole directory is removed
+/// when the scratch is disposed. The caller must never call <c>FwDataProjectLoader.Save</c> on it.
 /// </para>
 /// </remarks>
 public sealed class BaselineScratchFactory
 {
+    private static readonly string StagingRoot =
+        Path.Combine(Path.GetTempPath(), "SIL.Motif.BaselineDryRun");
+
     private readonly FwDataProjectLoader _loader;
 
     public BaselineScratchFactory(FwDataProjectLoader? loader = null)
@@ -35,12 +40,12 @@ public sealed class BaselineScratchFactory
 
     /// <summary>
     /// Opens <paramref name="publishedFwDataPath"/> — the <c>.fwdata</c> file recorded inside a
-    /// published Baseline directory — as a single-use Dry Run scratch, in place.
+    /// published Baseline directory — as a single-use Dry Run scratch from a private staging directory.
     /// </summary>
     /// <param name="publishedFwDataPath">
     /// Full path to the <c>.fwdata</c> file inside the published Baseline directory. That directory is
-    /// immutable and must survive this call untouched; the returned scratch may be mutated freely and
-    /// must be disposed without saving.
+    /// immutable and is never written; the returned scratch works on a private staging copy that
+    /// disposal removes, may be mutated freely, and must be disposed without saving.
     /// </param>
     public DryRunScratch OpenSingleUse(string publishedFwDataPath)
     {
@@ -57,7 +62,74 @@ public sealed class BaselineScratchFactory
                 $"Could not determine the published Baseline directory from '{publishedFwDataPath}'.",
                 nameof(publishedFwDataPath));
 
-        var cache = _loader.LoadScratchCache(publishedFwDataPath);
-        return DryRunScratch.Adopt(cache, $"published Baseline directory {baselineDirectory}");
+        var staging = Path.Combine(StagingRoot, Guid.NewGuid().ToString("N"));
+        LcmCache? cache = null;
+        try
+        {
+            var stagedFwDataPath = Stage(baselineDirectory, publishedFwDataPath, staging);
+            cache = _loader.LoadScratchCache(stagedFwDataPath);
+            return DryRunScratch.Adopt(cache, $"published Baseline directory {baselineDirectory}",
+                () => DeleteStaging(staging));
+        }
+        catch
+        {
+            cache?.Dispose();
+            DeleteStaging(staging);
+            throw;
+        }
     }
+
+    // Links the .fwdata (copying it if refused) and copies the rest.
+    private static string Stage(string baselineDirectory, string publishedFwDataPath, string staging)
+    {
+        Directory.CreateDirectory(staging);
+        var staged = Path.Combine(staging, Path.GetFileName(publishedFwDataPath));
+        if (!TryHardLink(publishedFwDataPath, staged)) File.Copy(publishedFwDataPath, staged);
+        CopyTree(baselineDirectory, staging, Path.GetFullPath(publishedFwDataPath));
+        return staged;
+    }
+
+    private static void CopyTree(string source, string destination, string linkedFwData)
+    {
+        Directory.CreateDirectory(destination);
+        foreach (var file in Directory.GetFiles(source))
+        {
+            if (string.Equals(Path.GetFullPath(file), linkedFwData, StringComparison.Ordinal)) continue;
+            // Ownership belongs to the Baseline's own reader, never to this private copy.
+            if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase)) continue;
+            File.Copy(file, Path.Combine(destination, Path.GetFileName(file)));
+        }
+        foreach (var directory in Directory.GetDirectories(source))
+            CopyTree(directory, Path.Combine(destination, Path.GetFileName(directory)), linkedFwData);
+    }
+
+    private static void DeleteStaging(string staging)
+    {
+        try { Directory.Delete(staging, recursive: true); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // A locked native handle leaves a temp directory; it holds no Baseline data and the OS temp sweep owns it.
+        }
+    }
+
+    private static bool TryHardLink(string existing, string link)
+    {
+        try
+        {
+            return OperatingSystem.IsWindows()
+                ? CreateHardLinkW(link, existing, IntPtr.Zero)
+                : OperatingSystem.IsLinux() || OperatingSystem.IsMacOS() ? LinkUnix(existing, link) == 0 : false;
+        }
+        catch (Exception exception) when (exception is DllNotFoundException or EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    [DllImport("libc", EntryPoint = "link", SetLastError = true, CharSet = CharSet.Ansi)]
+    private static extern int LinkUnix(string existing, string link);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CreateHardLinkW(string link, string existing, IntPtr securityAttributes);
 }

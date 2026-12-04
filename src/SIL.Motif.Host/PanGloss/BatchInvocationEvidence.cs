@@ -128,6 +128,21 @@ public sealed record BatchInvocationEvidence(
         return "sha256:" + Convert.ToHexString(hash.Hash!).ToLowerInvariant();
     }
 
+    /// <summary>
+    /// The digest of each <c>WritingSystemStore/*.ldml</c> by relative name. The <c>.fwdata</c> is left out so a
+    /// binding does not hash a large project twice: when <see cref="DigestSource"/> differs and no listed file does,
+    /// the <c>.fwdata</c> is the one that changed.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> DigestWritingSystemFiles(string fwDataPath)
+    {
+        var files = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        var store = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(fwDataPath))!, "WritingSystemStore");
+        if (Directory.Exists(store))
+            foreach (var file in Directory.EnumerateFiles(store, "*.ldml", SearchOption.TopDirectoryOnly))
+                files["WritingSystemStore/" + Path.GetFileName(file)] = DigestFile(file);
+        return files;
+    }
+
     /// <summary>Reads the exact parser input rows when their retained bytes still match the invocation.</summary>
     public static IReadOnlyList<string>? ReadVerifiedWords(BatchInvocationEvidence invocation)
     {
