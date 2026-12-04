@@ -3,6 +3,6 @@
   "code": "agents/start-here",
   "slug": "agents/start-here",
   "title": "Using Motif from an agent",
-  "description": "Call Motif as motif \u003Cverb\u003E .... Each process handles one command; durable project state is stored between calls, so commands do not depend on a setup command in the same process. Use an explicit project path with commands that accept --project or take the .fwdata path as a positional argument.",
+  "description": "An agent uses Motif through its MCP tools. The motif command line is the person\u0027s tool: a CLI call counts as a person, and acting through it carries that person\u0027s authority. Claude Code asks the person before it uses the CLI, unless the developer has said \u0022act on my behalf\u0022.",
   "url": "https://motif-docs.pages.dev/guide/agents/start-here/"
 }
