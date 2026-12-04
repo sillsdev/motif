@@ -2583,8 +2583,21 @@ public static class CommandTextRenderer
     private static string RenderRejectionTrace(RejectionTraceResponse response)
     {
         var text = new StringBuilder();
-        text.AppendLine($"Rejection trace of {response.Input} against {response.TracedAgainst}: {response.Search.Description}, " +
+        var parsed = response.MorphLine.Count > 0;
+        text.AppendLine($"{(parsed ? "Parse and rejection trace" : "Rejection trace")} of {response.Input} against {response.TracedAgainst}: {response.Search.Description}, " +
             $"{response.Outputs.Count:N0} output(s), {response.Bound.PathsShown:N0} of {response.Bound.TerminalPathsRetained:N0} retained path(s) shown.");
+        foreach (var line in response.MorphLine)
+        {
+            text.AppendLine($"  Parse {line.OutputId}: {line.Text}");
+            foreach (var morph in line.Morphs)
+            {
+                var grammar = string.Join(", ", new[] { morph.Category, morph.InflectionClass is { } klass ? "class " + klass : null }.OfType<string>());
+                text.AppendLine($"    {morph.Form ?? "?"}  {(morph.Gloss is { } gloss ? "'" + gloss + "'" : "(no gloss)")}  {morph.Kind ?? "unknown"}" +
+                    (grammar.Length > 0 ? $"  {grammar}" : "") + $"  entry {morph.Entry ?? "unknown"}  msa {morph.Msa ?? "unknown"}");
+            }
+        }
+        if (parsed && response.Paths.Any(path => path.Outcome != "accepted"))
+            text.AppendLine("  Paths that stopped (rejected or cut), shown beside the parse above:");
         foreach (var path in response.Paths)
         {
             text.AppendLine($"  Path {path.PathId} ({path.Outcome}, {path.Attribution}): {path.Sentence}");

@@ -157,7 +157,7 @@ public static class ExplainQuery
         CommandOutcome<object> answered = kind.Value switch
         {
             ExplainKind.Paths => Lift(RejectionTraceQuery.Parse(
-                new ParseTraceRequest(request.ProjectPath!, request.Word!, at, request.MaxPaths), parserPath, cancellationToken, notice)),
+                new ParseTraceRequest(request.ProjectPath!, request.Word!, at, request.MaxPaths, MorphLine: true), parserPath, cancellationToken, notice)),
             ExplainKind.Steps => Lift(WordTraceQuery.Query(
                 new WordTraceRequest(request.ProjectPath!, request.Word!, proposal), parserPath, cancellationToken, notice: notice)),
             ExplainKind.WordForms => Lift(FormsExplainQuery.Explain(
