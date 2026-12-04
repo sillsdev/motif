@@ -83,7 +83,11 @@ function Merge-MotifCoverageMap {
         [Parameter(Mandatory)][string] $RepoRoot,
         [Parameter(Mandatory)][string] $Commit,
         [string] $ResultsDirectory,
-        [string] $Shard
+        [string] $Shard,
+        # What this run actually did, recorded so a merge can refuse a map built from runs that did not finish.
+        [string[]] $Projects,
+        [string[]] $IncompleteRuns = @(),
+        [int] $FailedTests = 0
     )
 
     $merged = @{}
@@ -134,6 +138,11 @@ function Merge-MotifCoverageMap {
         version = 1; commit = $Commit; builtUtc = [datetime]::UtcNow.ToString('o'); files = $fileList; classes = $classes
     }
     if ($Shard) { $map.shard = $Shard }
+    if ($PSBoundParameters.ContainsKey('Projects')) {
+        $map.projects = @($Projects | Sort-Object -Unique)
+        $map.incompleteRuns = @($IncompleteRuns | Sort-Object -Unique)
+        $map.failedTests = $FailedTests
+    }
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $OutputPath) | Out-Null
     # Written beside the target and renamed over it, so a reader never sees half a map.
     $temporary = "$OutputPath.$([guid]::NewGuid().ToString('N')).tmp"
@@ -144,11 +153,30 @@ function Merge-MotifCoverageMap {
 
 <#
   .SYNOPSIS
+  The names of the test projects (IsTestProject true) under tests/ at a commit; the set a complete map must have run.
+#>
+function Get-MotifTestProjectNames {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string] $RepoRoot, [Parameter(Mandatory)][string] $Commit)
+    $paths = @(Invoke-MotifGit $RepoRoot @('ls-tree', '-r', '--name-only', $Commit, '--', 'tests') | Where-Object { $_ -match '\.csproj$' })
+    $names = foreach ($path in $paths) {
+        $text = (Invoke-MotifGit $RepoRoot @('show', "${Commit}:$path")) -join "`n"
+        if ($text -match '<IsTestProject>\s*true\s*</IsTestProject>') { [IO.Path]::GetFileNameWithoutExtension($path) }
+    }
+    $result = @($names | Sort-Object -Unique)
+    if ($result.Count -eq 0) { throw "No test projects found under tests/ at $Commit in $RepoRoot." }
+    return $result
+}
+
+<#
+  .SYNOPSIS
   Folds the partial maps the shards of a sharded map build wrote into one map.
 
   .DESCRIPTION
   Each partial is a finished map (Merge-MotifCoverageMap output) of the classes one test shard ran. Throws, so no incomplete map
-  is published, unless exactly -ExpectedCount partials are present and every one measured -Commit. A class found in two partials
+  is published, unless exactly -ExpectedCount partials are present and every one measured -Commit, no partial reports an
+  incomplete run (a run that crashed, reported no results or never started), and the projects the partials ran together are
+  every one of -ExpectedProjects. Failing tests do not refuse the merge: their classes carry the u flag and are always selected. A class found in two partials
   (it should not be) sums its seconds and tests and keeps the union of its files and flags.
 #>
 function Merge-MotifCoverageMapFiles {
@@ -157,13 +185,16 @@ function Merge-MotifCoverageMapFiles {
         [Parameter(Mandatory)][string] $InputDirectory,
         [Parameter(Mandatory)][string] $OutputPath,
         [Parameter(Mandatory)][string] $Commit,
-        [Parameter(Mandatory)][int] $ExpectedCount
+        [Parameter(Mandatory)][int] $ExpectedCount,
+        [Parameter(Mandatory)][string[]] $ExpectedProjects
     )
 
     $partials = @(Get-ChildItem -LiteralPath $InputDirectory -Filter '*.json' -File -Recurse | Sort-Object FullName)
     if ($partials.Count -ne $ExpectedCount) { throw "Expected $ExpectedCount partial coverage maps in $InputDirectory, found $($partials.Count): a shard is missing." }
     $merged = @{}
     $seenShards = [System.Collections.Generic.HashSet[int]]::new()
+    $ranProjects = [System.Collections.Generic.HashSet[string]]::new()
+    $failedTests = 0
     foreach ($file in $partials) {
         $document = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json -AsHashtable
         if ($document.version -ne 1) { throw "$($file.Name) is not a version 1 coverage map." }
@@ -173,6 +204,13 @@ function Merge-MotifCoverageMapFiles {
         }
         if (-not $seenShards.Add([int] $Matches[1])) { throw "Shard $($document.shard) appears twice in $InputDirectory." }
         if (-not $document.classes -or $document.classes.Count -eq 0) { throw "$($file.Name) (shard $($document.shard)) holds no classes." }
+        if (-not $document.ContainsKey('projects') -or -not $document.ContainsKey('incompleteRuns')) {
+            throw "$($file.Name) (shard $($document.shard)) does not record which projects ran, so it cannot be shown complete."
+        }
+        $incomplete = @($document.incompleteRuns)
+        if ($incomplete.Count -gt 0) { throw "Shard $($document.shard) reports runs that failed or never ran: $($incomplete -join ', '). A map missing their classes is refused." }
+        foreach ($ran in @($document.projects)) { [void] $ranProjects.Add([string] $ran) }
+        if ($document.ContainsKey('failedTests')) { $failedTests += [int] $document.failedTests }
         foreach ($name in $document.classes.Keys) {
             $entry = $document.classes[$name]
             if (-not $merged.ContainsKey($name)) {
@@ -188,6 +226,8 @@ function Merge-MotifCoverageMapFiles {
         }
     }
     if ($merged.Count -eq 0) { throw "The partial coverage maps in $InputDirectory hold no classes." }
+    $absent = @($ExpectedProjects | Where-Object { -not $ranProjects.Contains($_) } | Sort-Object)
+    if ($absent.Count -gt 0) { throw "No shard ran test project(s) $($absent -join ', '); a map without them is refused." }
     $fileIndex = @{}
     $fileList = [System.Collections.Generic.List[string]]::new()
     $classes = [ordered]@{}
@@ -199,7 +239,10 @@ function Merge-MotifCoverageMapFiles {
         }
         $classes[$name] = [ordered]@{ p = $entry.p; s = [Math]::Round($entry.s, 2); t = $entry.t; k = $entry.k; x = $entry.x; u = $entry.u; f = @($indices) }
     }
-    $map = [ordered]@{ version = 1; commit = $Commit; builtUtc = [datetime]::UtcNow.ToString('o'); files = $fileList; classes = $classes }
+    $map = [ordered]@{
+        version = 1; commit = $Commit; builtUtc = [datetime]::UtcNow.ToString('o'); projects = @($ranProjects | Sort-Object)
+        incompleteRuns = @(); failedTests = $failedTests; files = $fileList; classes = $classes
+    }
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $OutputPath) | Out-Null
     $temporary = "$OutputPath.$([guid]::NewGuid().ToString('N')).tmp"
     $map | ConvertTo-Json -Depth 5 -Compress | Set-Content -LiteralPath $temporary -Encoding utf8
@@ -698,4 +741,4 @@ function Write-MotifChangedSelection {
         $Selection.Classes.Count, $Plan.Seconds, $Plan.EstimatedSeconds, $Plan.Projects.Count)
 }
 
-Export-ModuleMember -Function Get-MotifTestMapDirectory, Find-MotifTestMap, Remove-MotifOldTestMaps, Assert-MotifSymlinkSupport, Merge-MotifCoverageMap, Merge-MotifCoverageMapFiles, Select-MotifChangedTests, Read-MotifCoverageMap, New-MotifMapRunSettings, Get-MotifChangedPlan, Write-MotifChangedSelection, New-MotifMapRunDirectory
+Export-ModuleMember -Function Get-MotifTestMapDirectory, Find-MotifTestMap, Remove-MotifOldTestMaps, Assert-MotifSymlinkSupport, Merge-MotifCoverageMap, Merge-MotifCoverageMapFiles, Get-MotifTestProjectNames, Select-MotifChangedTests, Read-MotifCoverageMap, New-MotifMapRunSettings, Get-MotifChangedPlan, Write-MotifChangedSelection, New-MotifMapRunDirectory

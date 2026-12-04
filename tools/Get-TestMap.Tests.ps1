@@ -12,6 +12,10 @@ try {
     Invoke-Git init -q -b main
     Invoke-Git config user.email t@example.org
     Invoke-Git config user.name t
+    foreach ($name in 'P.One', 'P.Two') {
+        New-Item -ItemType Directory -Path (Join-Path $root "tests/$name") | Out-Null
+        Set-Content -LiteralPath (Join-Path $root "tests/$name/$name.csproj") -Value '<Project><PropertyGroup><IsTestProject>true</IsTestProject></PropertyGroup></Project>'
+    }
     $c1 = Add-Commit 'c1'
     $c2 = Add-Commit 'c2'
     Invoke-Git checkout -q -b side $c1
@@ -27,7 +31,11 @@ try {
 Set-Content -LiteralPath $env:FAKE_GH_LOG -Value ($args -join ' ')
 if ($env:FAKE_GH_FAIL_SHA -and ([string] $args[4]).Contains($env:FAKE_GH_FAIL_SHA)) { exit 1 }
 New-Item -ItemType Directory -Force -Path $args[6] | Out-Null
-Set-Content -LiteralPath (Join-Path $args[6] 'coverage-map.json') -Value '{}'
+$sha = ([string] $args[4]).Substring('test-map-'.Length)
+$projects = if ($env:FAKE_GH_MISSING_PROJECT -and ([string] $args[4]).Contains($env:FAKE_GH_MISSING_PROJECT)) { @('P.One') } else { @('P.One', 'P.Two') }
+[ordered]@{ version = 1; commit = $sha; projects = $projects; incompleteRuns = @(); files = @('a.cs')
+    classes = [ordered]@{ 'T.One' = [ordered]@{ p = 'P.One'; f = @(0) }; 'T.Two' = [ordered]@{ p = 'P.Two'; f = @(0) } } } |
+    ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $args[6] 'coverage-map.json')
 exit 0
 '@
     $env:FAKE_GH_LOG = Join-Path $root 'gh.log'
@@ -55,6 +63,17 @@ exit 0
     $result = & pwsh -NoProfile -File $script -RepositoryRoot $root -RunsJson $failRun -OutputPath $out 2>&1
     Assert-True ($LASTEXITCODE -eq 0 -and ($result -join ' ') -match "for $c1 ") "an ancestor without the artifact must fall back to the older run: $result"
     $env:FAKE_GH_FAIL_SHA = ''
+
+    # A map lacking a test project is never accepted: an older complete map is used, or the download fails.
+    $env:FAKE_GH_MISSING_PROJECT = $c2
+    $result = & pwsh -NoProfile -File $script -RepositoryRoot $root -RunsJson $failRun -OutputPath $out 2>&1
+    Assert-True ($LASTEXITCODE -eq 0 -and ($result -join ' ') -match "for $c1 " -and ($result -join ' ') -match 'lacks test project\(s\) P\.Two') "a map missing a project must be skipped for an older one: $result"
+    Remove-Item (Split-Path $out) -Recurse -ErrorAction SilentlyContinue
+    $onlyShort = Write-Runs @(@{ databaseId = 2; headSha = $c2; createdAt = '2026-12-02T04:47:00Z' })
+    $env:FAKE_GH_MISSING_PROJECT = $c2
+    & pwsh -NoProfile -File $script -RepositoryRoot $root -RunsJson $onlyShort -OutputPath $out 2>&1 | Out-Null
+    Assert-True ($LASTEXITCODE -ne 0 -and -not (Test-Path $out)) 'a map missing a project must fail and write nothing'
+    $env:FAKE_GH_MISSING_PROJECT = ''
 
     # Only a stranger, or only a map older than the limit: it fails and writes nothing.
     Remove-Item (Split-Path $out) -Recurse -ErrorAction SilentlyContinue

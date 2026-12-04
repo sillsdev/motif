@@ -181,17 +181,18 @@ $mapPath = Join-Path $outside 'map.json'
     # A sharded build: two partial maps merge into one; a missing shard or a map of another commit is refused.
     $parts = Join-Path $outside 'parts'
     New-Item -ItemType Directory -Path $parts | Out-Null
-    $partA = [ordered]@{ version = 1; commit = $commit; shard = '0/2'; files = @('src/SIL.Motif.A/One.cs', 'src/SIL.Motif.A/Two.cs'); classes = [ordered]@{
+    $partA = [ordered]@{ version = 1; commit = $commit; shard = '0/2'; projects = @('P.A'); incompleteRuns = @(); failedTests = 0; files = @('src/SIL.Motif.A/One.cs', 'src/SIL.Motif.A/Two.cs'); classes = [ordered]@{
         'T.A1' = [ordered]@{ p = 'P.A'; s = 1.0; t = 2; k = 0; x = 0; u = 0; f = @(0, 1) }
         'T.Cli' = [ordered]@{ p = 'P.A'; s = 2.0; t = 3; k = 0; x = 1; u = 0; f = @(1) } } }
-    $partB = [ordered]@{ version = 1; commit = $commit; shard = '1/2'; files = @('src/SIL.Motif.B/Three.cs', 'src/SIL.Motif.A/Two.cs'); classes = [ordered]@{
+    $partB = [ordered]@{ version = 1; commit = $commit; shard = '1/2'; projects = @('P.B'); incompleteRuns = @(); failedTests = 1; files = @('src/SIL.Motif.B/Three.cs', 'src/SIL.Motif.A/Two.cs'); classes = [ordered]@{
         'T.B1' = [ordered]@{ p = 'P.B'; s = 3.0; t = 1; k = 0; x = 0; u = 1; f = @(0, 1) } } }
     $partA | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $parts 'a.json')
     $partB | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $parts 'b.json')
     $mergedPath = Join-Path $outside 'merged/coverage-map.json'
-    $result = Merge-MotifCoverageMapFiles -InputDirectory $parts -OutputPath $mergedPath -Commit $commit -ExpectedCount 2
+    $result = Merge-MotifCoverageMapFiles -InputDirectory $parts -OutputPath $mergedPath -Commit $commit -ExpectedCount 2 -ExpectedProjects @('P.A', 'P.B')
     Assert-True ($result.Classes -eq 3 -and $result.Files -eq 3) "merged partials: $($result.Classes) classes, $($result.Files) files"
     $mergedMap = Get-Content -LiteralPath $mergedPath -Raw | ConvertFrom-Json -AsHashtable
+    Assert-True ((@($mergedMap.projects) -join ',') -eq 'P.A,P.B' -and $mergedMap.failedTests -eq 1) 'the merged map records the projects that ran and the failed test count'
     Assert-True ($mergedMap.commit -eq $commit) 'the merged map keeps the commit'
     Assert-True ($mergedMap.classes['T.B1'].u -eq 1 -and $mergedMap.classes['T.Cli'].x -eq 1) 'the failed and spawning flags survive'
     $filesOf = { param($name) @($mergedMap.classes[$name].f | ForEach-Object { $mergedMap.files[$_] } | Sort-Object) -join ',' }
@@ -200,10 +201,10 @@ $mapPath = Join-Path $outside 'map.json'
     $merged = Select-MotifChangedTests -RepoRoot $root -MapPath $mergedPath -Base $commit -SmokePath $smoke -IgnoreMapAge
     Assert-True ($null -ne $merged) 'Get-TestMap reads the merged map'
     $refused = $false
-    try { Merge-MotifCoverageMapFiles -InputDirectory $parts -OutputPath $mergedPath -Commit $commit -ExpectedCount 3 } catch { $refused = $true }
+    try { Merge-MotifCoverageMapFiles -InputDirectory $parts -OutputPath $mergedPath -Commit $commit -ExpectedCount 3 -ExpectedProjects @('P.A', 'P.B') } catch { $refused = $true }
     Assert-True $refused 'a missing shard is refused'
     $refused = $false
-    try { Merge-MotifCoverageMapFiles -InputDirectory $parts -OutputPath $mergedPath -Commit ('1' * 40) -ExpectedCount 2 } catch { $refused = $true }
+    try { Merge-MotifCoverageMapFiles -InputDirectory $parts -OutputPath $mergedPath -Commit ('1' * 40) -ExpectedCount 2 -ExpectedProjects @('P.A', 'P.B') } catch { $refused = $true }
     Assert-True $refused 'a partial of another commit is refused'
     foreach ($case in @(
         @{ Name = 'a duplicated shard'; Shard = '0/2'; Classes = $partB.classes }
@@ -214,13 +215,44 @@ $mapPath = Join-Path $outside 'map.json'
         Remove-Item -LiteralPath $bad -Recurse -Force -ErrorAction SilentlyContinue
         New-Item -ItemType Directory -Path $bad | Out-Null
         Copy-Item (Join-Path $parts 'a.json') (Join-Path $bad 'a.json')
-        $second = [ordered]@{ version = 1; commit = $commit; files = @('x.cs'); classes = $case.Classes }
+        $second = [ordered]@{ version = 1; commit = $commit; projects = @('P.B'); incompleteRuns = @(); files = @('x.cs'); classes = $case.Classes }
         if ($case.Shard) { $second.shard = $case.Shard }
         $second | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $bad 'b.json')
         $refused = $false
-        try { Merge-MotifCoverageMapFiles -InputDirectory $bad -OutputPath $mergedPath -Commit $commit -ExpectedCount 2 } catch { $refused = $true }
+        try { Merge-MotifCoverageMapFiles -InputDirectory $bad -OutputPath $mergedPath -Commit $commit -ExpectedCount 2 -ExpectedProjects @('P.A', 'P.B') } catch { $refused = $true }
         Assert-True $refused "$($case.Name) is refused"
     }
+
+    # A failed or skipped run, a partial that hides what ran, and a union short of a project are refused.
+    $partials = @{ A = $partA; B = $partB }
+    foreach ($case in @(
+        @{ Name = 'a shard reporting an incomplete run'; Edit = { param($b) $b.incompleteRuns = @('P.B.shard1') } }
+        @{ Name = 'a shard reporting a skipped project'; Edit = { param($b) $b.incompleteRuns = @('P.B'); $b.projects = @() } }
+        @{ Name = 'a partial that does not record its projects'; Edit = { param($b) $b.Remove('projects'); $b.Remove('incompleteRuns') } }
+        @{ Name = 'a shard that ran too few projects'; Edit = { param($b) $b.projects = @() } })) {
+        $bad = Join-Path $outside 'bad-parts'
+        Remove-Item -LiteralPath $bad -Recurse -Force -ErrorAction SilentlyContinue
+        New-Item -ItemType Directory -Path $bad | Out-Null
+        $partA | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $bad 'a.json')
+        $edited = $partB | ConvertTo-Json -Depth 5 | ConvertFrom-Json -AsHashtable
+        & $case.Edit $edited
+        $edited | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $bad 'b.json')
+        $refused = ''
+        try { Merge-MotifCoverageMapFiles -InputDirectory $bad -OutputPath (Join-Path $outside 'never.json') -Commit $commit -ExpectedCount 2 -ExpectedProjects @('P.A', 'P.B') } catch { $refused = $_.Exception.Message }
+        Assert-True ($refused -and -not (Test-Path (Join-Path $outside 'never.json'))) "$($case.Name) is refused and writes no map"
+    }
+    $refused = ''
+    try { Merge-MotifCoverageMapFiles -InputDirectory $parts -OutputPath (Join-Path $outside 'never.json') -Commit $commit -ExpectedCount 2 -ExpectedProjects @('P.A', 'P.B', 'P.Cli') } catch { $refused = $_.Exception.Message }
+    Assert-True ($refused -match 'P\.Cli') "a union missing a test project is refused and names it: $refused"
+
+    # The expected set comes from the commit's tests/ folder: IsTestProject true only.
+    Write-RepoFile 'tests/P.One/P.One.csproj' '<Project><PropertyGroup><IsTestProject>true</IsTestProject></PropertyGroup></Project>'
+    Write-RepoFile 'tests/P.Two/P.Two.csproj' '<Project><PropertyGroup><IsTestProject>true</IsTestProject></PropertyGroup></Project>'
+    Write-RepoFile 'tests/P.Support/P.Support.csproj' '<Project><PropertyGroup><IsTestProject>false</IsTestProject></PropertyGroup></Project>'
+    Invoke-Git add -A
+    Invoke-Git commit -q -m projects
+    Assert-True ((@(Get-MotifTestProjectNames -RepoRoot $root -Commit HEAD) -join ',') -eq 'P.One,P.Two') 'test projects are read from the commit'
+    Invoke-Git reset -q --hard HEAD~1
 
     # A class that spawns a child and has no product source recorded is always selected on a code change.
     $spawnMap = [ordered]@{ version = 1; commit = $commit; files = $files; classes = [ordered]@{

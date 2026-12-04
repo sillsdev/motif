@@ -17,8 +17,9 @@ concurrency:
 
 jobs:
   # The instrumented full run, dealt among MAP_SHARDS jobs by the same rule as the CI test shards (test.ps1 -RunShard, weights from
-  # tests/test-run-seconds.json). Each writes a partial map; the merge job folds them into the one artifact. A shard with failing
-  # tests still uploads its partial: the classes that failed carry partial coverage, which -Changed treats as always selected.
+  # tests/test-run-seconds.json). Each writes a partial map; the merge job folds them into the one artifact. A failing test does
+  # not fail the shard (-AllowFailedTests): its class carries partial coverage, which -Changed treats as always selected, and the
+  # map stays complete. A run that crashed, reported no results or never started does fail the shard, and then no map is merged.
   test-map-shard:
     name: Map shard ${{ matrix.shard }}
     runs-on: ubuntu-22.04
@@ -81,9 +82,17 @@ jobs:
             -CacheDirectory (Join-Path $env:RUNNER_TEMP "motif-pangloss/$env:ICU_RID")
           "MOTIF_PANGLOSS_EXE=$($artifact.Path)" >> $env:GITHUB_ENV
 
+      # The Cli tests publish a self-contained worker offline from the NuGet cache (NU1100 on a cold cache otherwise), as ci.yml does.
+      - name: Prefetch self-contained runtime packs (the portable-package restore is offline)
+        shell: pwsh
+        run: |
+          $env:MOTIF_PACKAGE_INTERMEDIATE_ROOT = Join-Path $env:RUNNER_TEMP 'runtime-pack-prefetch/obj'
+          dotnet restore src/SIL.Motif.Cli/SIL.Motif.Cli.csproj --runtime $env:ICU_RID -p:SelfContained=true -p:MotifPortablePackage=true "-p:MotifBinRoot=$(Join-Path $env:RUNNER_TEMP 'runtime-pack-prefetch/bin/')" --nologo -v q
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Build this shard's partial map (under coverlet)
         shell: pwsh
-        run: ./test.ps1 -Configuration Release -BuildMap -RunShard "${{ matrix.shard }}/$env:MAP_SHARDS" -MapPath bin/.cache/test-map/partial-${{ matrix.shard }}.json
+        run: ./test.ps1 -Configuration Release -BuildMap -AllowFailedTests -RunShard "${{ matrix.shard }}/$env:MAP_SHARDS" -MapPath bin/.cache/test-map/partial-${{ matrix.shard }}.json
 
       - name: Upload the partial map
         if: ${{ !cancelled() }}
@@ -95,11 +104,12 @@ jobs:
           overwrite: true
           retention-days: 2
 
-  # Folds the partial maps into test-map-<sha>, the artifact tools/Get-TestMap.ps1 downloads. It throws, and uploads nothing,
-  # unless every shard's partial is present and measured this commit, so a map never silently lacks a shard's classes.
+  # Folds the partial maps into test-map-<sha>, the artifact tools/Get-TestMap.ps1 downloads. It runs only when every shard job
+  # succeeded, and throws, uploading nothing, unless every shard's partial is present, measured this commit, reports no
+  # incomplete run, and the shards together ran every test project; so a map never silently lacks a project's classes.
   test-map:
     needs: test-map-shard
-    if: ${{ !cancelled() }}
+    if: ${{ success() }}
     runs-on: ubuntu-22.04
     timeout-minutes: 15
     env:
@@ -118,7 +128,8 @@ jobs:
         run: |
           Import-Module ./tools/MotifChangedTests.psm1
           $result = Merge-MotifCoverageMapFiles -InputDirectory (Join-Path $env:RUNNER_TEMP 'parts') `
-            -OutputPath (Join-Path $env:RUNNER_TEMP 'map/coverage-map.json') -Commit $env:GITHUB_SHA -ExpectedCount ([int] $env:MAP_SHARDS)
+            -OutputPath (Join-Path $env:RUNNER_TEMP 'map/coverage-map.json') -Commit $env:GITHUB_SHA -ExpectedCount ([int] $env:MAP_SHARDS) `
+            -ExpectedProjects (Get-MotifTestProjectNames -RepoRoot (Get-Location).Path -Commit $env:GITHUB_SHA)
           Write-Host "Merged map: $($result.Classes) classes over $($result.Files) source files."
 
       - name: Upload the coverage map, keyed by the commit it measured

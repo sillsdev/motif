@@ -91,8 +91,11 @@ and hits outside any collection to every class of the process. Indices become so
 portable PDB. `tools/MotifChangedTests.psm1` merges the per-process files.
 
 The workflow deals the runs among five jobs (`-BuildMap -RunShard K/5 -MapPath ...`, the CI shards' rule and weights), each
-writing a partial map stamped with its shard (K/5), and a final job folds them with `Merge-MotifCoverageMapFiles`, which refuses unless all five distinct, non-empty shards are
-present and measured the commit. A class that starts a child process and has no `src/` file recorded (the child's coverage
+writing a partial map stamped with its shard (K/5), the projects it ran and any run that crashed, reported no results or never
+started. `-AllowFailedTests` lets failing tests pass the shard (their classes are flagged and always selected) but never an
+incomplete run. A final job runs only when every shard job succeeded and folds the partials with `Merge-MotifCoverageMapFiles`,
+which refuses unless all five distinct, non-empty shards are present, measured the commit and report no incomplete run, and
+together ran every test project of the commit. `Get-TestMap.ps1` rejects a downloaded map that lacks any of them. A class that starts a child process and has no `src/` file recorded (the child's coverage
 was lost) is selected on any code change.
 
 A class that starts a child process (the CLI, the worker) is followed into it: each map-build process runs from a

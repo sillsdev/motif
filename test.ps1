@@ -113,6 +113,10 @@
   merges the partial maps with Merge-MotifCoverageMapFiles). The map goes to
   <git common dir>/motif-test-map/coverage-map-<HEAD sha>.json, shared by every worktree, or to -MapPath.
 
+  .PARAMETER AllowFailedTests
+  With -BuildMap: exit 0 when tests failed but every run finished and produced results. The failed classes are flagged in the
+  map and always selected. A run that crashed, reported no results or never started still fails, and so does a tooling regression.
+
   .PARAMETER MapPath
   The coverage map file -Changed reads and -BuildMap writes.
 
@@ -160,6 +164,7 @@ param(
     [string] $Base,
     [switch] $Explain,
     [switch] $BuildMap,
+    [switch] $AllowFailedTests,
     [string] $MapPath,
     [int] $MaxMapAge = 200,
     [switch] $NoProcessSweep,
@@ -242,6 +247,7 @@ if ($All -and $System) { throw 'Choose either -All or -System.' }
 if ($Changed -and ($All -or $System -or $Project -or $Filter -or $BuildMap)) {
     throw '-Changed selects its own classes; do not combine it with -All, -System, -Project, -Filter or -BuildMap.'
 }
+if ($AllowFailedTests -and -not $BuildMap) { throw '-AllowFailedTests applies only to -BuildMap.' }
 if ($BuildMap -and ($System -or $Project -or $Filter -or $Coverage)) {
     throw '-BuildMap runs the whole suite; do not combine it with -System, -Project, -Filter or -Coverage.'
 }
@@ -964,8 +970,12 @@ if ($BuildMap) {
         Write-Host '  the worktree has uncommitted changes; the map is keyed by HEAD but measures the working tree' -ForegroundColor Yellow
     }
     Get-ChildItem -LiteralPath (Join-Path $repoRoot 'bin') -Directory -Filter 'map-run-*' | Remove-Item -Recurse -Force
+    # A project ran if no run of it crashed, had no results or never started; failing tests do not unrun it.
+    $incompleteProjects = @($testRuns | Where-Object { $_.Label -in $incompleteCoverage } | ForEach-Object Project)
+    $ranMapProjects = @($testRuns | ForEach-Object Project | Where-Object { $_ -notin $incompleteProjects } | Sort-Object -Unique)
     $mapResult = Merge-MotifCoverageMap -InputDirectory $mapDirectory -OutputPath $mapTarget -RepoRoot $repoRoot `
-        -Commit $mapCommit -ResultsDirectory $resultsRoot -Shard $RunShard
+        -Commit $mapCommit -ResultsDirectory $resultsRoot -Shard $RunShard -Projects $ranMapProjects `
+        -IncompleteRuns @($incompleteCoverage) -FailedTests $totals.failed
     Write-Host ('  coverage map: {0} classes over {1} source files, commit {2}, written to {3}' -f
         $mapResult.Classes, $mapResult.Files, $mapCommit.Substring(0, 9), $mapResult.Path)
     if (-not $MapPath) { Remove-MotifOldTestMaps -Directory $defaultMapDirectory }
@@ -973,6 +983,12 @@ if ($BuildMap) {
 }
 Write-PhaseDuration 'whole gate'
 
+# A map build that only had failing tests is complete: those classes are flagged always-selected in the map.
+if ($failed -and $BuildMap -and $AllowFailedTests -and $incompleteCoverage.Count -eq 0 -and -not $regressionFailed) {
+    Write-Host ''
+    Write-Host "Coverage map kept despite $($totals.failed) failing test(s): every run finished, and the classes that failed are always selected." -ForegroundColor Yellow
+    exit 0
+}
 if ($failed) {
     Write-Host ''
     Write-Host 'Tests failed.' -ForegroundColor Red
