@@ -91,7 +91,8 @@ public sealed class AffectedMarks
     public IReadOnlyList<OperationMarks> Operations { get; }
 
     /// <summary>The queries to send, one per marked operation.</summary>
-    public IEnumerable<MarkQuery> Queries => Operations.Where(op => op.Query is not null).Select(op => op.Query!);
+    public IEnumerable<MarkQuery> Queries =>
+        Operations.Where(op => op.Query is not null).Select(op => op.Query!).DistinctBy(query => query.Name, StringComparer.Ordinal);
 
     /// <summary>The operations that have no effect on a parse, each with its reason.</summary>
     public IEnumerable<OperationMarks> Inert => Operations.Where(op => op.Disposition == OperationDisposition.Inert);
@@ -119,7 +120,24 @@ public sealed class AffectedMarks
     public static AffectedMarks Compute(IReadOnlyList<OperationEnvelope> operations, LcmCache before, LcmCache after)
     {
         var context = new MarkContext(before, after);
-        return new AffectedMarks([.. operations.Select(operation => MarkRules.Mark(operation, context))]);
+        return new AffectedMarks(MergeEnvironmentQueries([.. operations.Select(operation => MarkRules.Mark(operation, context))]));
+    }
+
+    // Environment-only marks share one query: PanGloss judges a query's environments jointly.
+    private static IReadOnlyList<OperationMarks> MergeEnvironmentQueries(OperationMarks[] marked)
+    {
+        static bool EnvironmentsOnly(OperationMarks op) => op.Query is { } query &&
+            query.Before.Concat(query.After).All(item => item.Kind == MarkKinds.Wire(MarkKind.Environment));
+        var group = marked.Where(EnvironmentsOnly).ToArray();
+        if (group.Length < 2) return marked;
+        static IReadOnlyList<MarkedObject> Union(IEnumerable<IReadOnlyList<MarkedObject>> sides) => [.. sides.SelectMany(side => side)
+            .GroupBy(item => item.Id, StringComparer.Ordinal)
+            .Select(items => new MarkedObject(MarkKinds.Wire(MarkKind.Environment), items.Key, items.All(item => item.MayBeAbsent)))
+            .OrderBy(item => item.Id, StringComparer.Ordinal)];
+        var first = group[0].Query!;
+        var merged = new MarkQuery(first.OperationId + "/environments", first.OperationId,
+            Union(group.Select(op => op.Query!.Before)), Union(group.Select(op => op.Query!.After)));
+        return [.. marked.Select(op => EnvironmentsOnly(op) ? op with { Query = merged } : op)];
     }
 
     /// <summary>The objects an operation names: its target and created entity, placement neighbours, owner and every id in its payload.</summary>

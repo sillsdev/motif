@@ -40,7 +40,7 @@ The set is drawn from every wordform in the project's Texts and its Corpora ([AD
 
 ### D8. One rule for every change kind
 
-Motif turns the Proposal's operations into marked objects, and the screen answers per word. A change kind Motif cannot mark, or that the screen refuses, gives the whole corpus. Marks come from operations, one rule per operation kind: an operation kind with no rule is unmarkable, and a test walks the generated catalog ([ADR 0013](0013-the-operation-catalog-is-generated-from-the-liblcm-model.md)) so a new kind cannot slip through. An operation with no effect on a parse is inert, carries a reason and sends no query.
+Motif turns the Proposal's operations into marked objects, and the screen answers per word. A change kind Motif cannot mark, or that the screen refuses, gives the whole corpus. Marks come from operations, one rule per operation kind: an operation kind with no rule is unmarkable, and a test walks the generated catalog ([ADR 0013](0013-the-operation-catalog-is-generated-from-the-liblcm-model.md)) so a new kind cannot slip through. An operation with no effect on a parse is inert, carries a reason and sends no query. An environment edit, and an environment-list edit on an allomorph that stays conditioned, mark the environment id alone (the screen follows it to its owners); every such environment-only mark of a Proposal goes in ONE query, because the screen must judge a query's environments jointly: free fluctuation between a morpheme's allomorphs can change with no witness of any single environment. A new or deleted allomorph, an allomorph that becomes or stops being unconditioned, an infix and a morph type change keep the owning entry's mark.
 
 ### D9. Two marked screens, no stored parses
 

@@ -132,7 +132,7 @@ internal static class AffectedSet
             return new OperationSummary(operation.OperationId, operation.Kind, disposition, operation.Reason ?? whole, null);
         long? words = operation.Disposition switch
         {
-            OperationDisposition.Marked => rows.Count(row => row.Objects.Any(name => name.StartsWith(operation.OperationId + "/", StringComparison.Ordinal))),
+            OperationDisposition.Marked => rows.Count(row => row.Objects.Any(name => operation.Query is { } query && name == query.Name)),
             OperationDisposition.DirectWords => rows.Count(row => row.Objects.Contains(operation.OperationId, StringComparer.Ordinal)),
             _ => 0,
         };
