@@ -51,6 +51,27 @@ public sealed class CorpusGroupsQueryTests : IDisposable
     }
 
     [Fact]
+    public void SuffixGroupingCountsTypesAndTokensPerMatchedSuffixAndParseState()
+    {
+        var response = Forms(new CorpusFormsRequest(Listed(), GroupBy: "suffix:aan|an|in,parse.state")).Value!;
+        // bahaan keys as aan, the longest match.
+        Assert.Equal(
+            new[] { ("(none) | parsed", 1, 5L), ("aan | parsed", 1, 4L), ("an | parsed", 1, 3L), ("(none) | unparsed", 1, 2L), ("in | unparsed", 1, 1L), ("(none) | (none)", 1, 1L) }
+                .OrderByDescending(group => group.Item3).ThenBy(group => group.Item1, StringComparer.Ordinal),
+            response.Groups!.Groups.Select(group => (group.Key, group.Types, group.Tokens)));
+        Assert.Equal(new TypesTokens(6, 16), response.Totals);
+    }
+
+    [Fact]
+    public void ABadSuffixPatternIsRefusedBeforeAnythingIsCounted()
+    {
+        Assert.Contains("needs a pattern", Forms(new CorpusFormsRequest(Listed(), GroupBy: "suffix:")).Refusal!.Message);
+        var bad = Forms(new CorpusFormsRequest(Listed(), GroupBy: "suffix:(an"));
+        Assert.Equal(RefusalCodes.QueryCorpusInvalid, bad.Refusal!.Code);
+        Assert.Contains("suffix:(an", bad.Refusal.Message);
+    }
+
+    [Fact]
     public void ALimitWithAGroupingListsRowsToo()
     {
         var response = Forms(new CorpusFormsRequest(Listed(), GroupBy: "shape", Limit: 2)).Value!;

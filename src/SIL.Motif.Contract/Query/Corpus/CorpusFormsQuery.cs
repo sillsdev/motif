@@ -278,6 +278,9 @@ public static class CorpusFormsQuery
     public static bool IsGroupColumn(string column) =>
         column is "form" or "tokens" or ParseStateColumn or "readings" or "signature" || TwinSet.IsColumn(column) || BaselineSet.IsColumn(column) || QuerySources.IsTextColumn(column);
 
+    /// <summary>Whether a name is a column the corpus <c>forms</c> grouping takes: a column of the words, or <c>suffix:&lt;pattern&gt;</c>.</summary>
+    public static bool IsCorpusGroupColumn(string column) => IsGroupColumn(column) || SuffixColumn.IsColumn(column);
+
     /// <summary>The value a group key shows for a word with no value in the column.</summary>
     public const string NoValue = "(none)";
 

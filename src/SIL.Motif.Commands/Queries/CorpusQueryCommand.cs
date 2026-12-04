@@ -126,12 +126,13 @@ public static class CorpusQueryCommand
         {
             if (groupColumns is not { Length: 1 or 2 } || groupColumns.Distinct(StringComparer.Ordinal).Count() != groupColumns.Length)
                 return Invalid("group-by is 'cause' or one or two different columns, such as parse.state or parse.state,shape.");
-            if (!wantsCauses && groupColumns.FirstOrDefault(column => !CorpusFormsQuery.IsGroupColumn(column)) is { } unknown)
+            if (!wantsCauses && groupColumns.FirstOrDefault(column => !CorpusFormsQuery.IsCorpusGroupColumn(column)) is { } unknown)
             {
                 if (RemovedChange(unknown)) return RenamedChange(unknown);
-                return Invalid($"group-by is 'cause' or a column of the words (form, tokens, parse.state, readings, shape, syllables, fold, initial:n, final:n, and with --vs change.kind, vs.parse.state, vs.readings, vs.signature), not '{unknown}'.");
+                return Invalid($"group-by is 'cause' or a column of the words (form, tokens, parse.state, readings, shape, syllables, fold, initial:n, final:n, suffix:<pattern>, and with --vs change.kind, vs.parse.state, vs.readings, vs.signature), not '{unknown}'.");
             }
         }
+        if (!wantsCauses && groupColumns?.FirstOrDefault(SuffixColumn.IsColumn) is { } suffix && SuffixColumn.Problem(suffix) is { } suffixProblem) return Invalid(suffixProblem);
         if (request.Sum is not null && !string.Equals(request.Sum, "tokens", StringComparison.Ordinal)) return Invalid("sum is 'tokens'.");
         if (request.Sample is < 1) return Invalid("sample is a positive whole number.");
         if (request.Seed is not null && request.Sample is null) return Invalid("seed goes with sample.");
