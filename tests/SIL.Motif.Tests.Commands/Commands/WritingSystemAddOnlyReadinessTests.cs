@@ -17,9 +17,9 @@ public sealed class WritingSystemAddOnlyReadinessTests
     private static Proposal Of(params OperationEnvelope[] operations) =>
         new(new Dictionary<string, string> { ["writingSystems"] = "1.0" }, CanonicalId.Mint(), [], operations);
 
-    private static ExpectedEffect Effect() => new(CanonicalId.FromGuid(Guid.NewGuid()),
+    private static ExpectedEffect Effect(int position = 1) => new(CanonicalId.FromGuid(Guid.NewGuid()),
         SnapshotFields.LangProjectWritingSystemVernacular, new Dictionary<string, string>(),
-        new Dictionary<string, string> { ["ta-Latn"] = "" });
+        new Dictionary<string, string> { ["ta-Latn"] = $"current@{position}" });
 
     [Fact]
     public void ADraftThatOnlyAddsAWritingSystemNeedsNoCorrectnessAssessment()
@@ -40,14 +40,20 @@ public sealed class WritingSystemAddOnlyReadinessTests
     }
 
     [Fact]
-    public void TheTrialGateExemptsAnAddOnlyDraftSoApplyAsksForNoTrial()
+    public void AnAddThatWouldBecomeTheFirstWritingSystemIsNotExempt()
+    {
+        var proposal = Of(Operation(LangProjectVernacularWritingSystemOperationKinds.AddVernacular, "ta-Latn"));
+
+        Assert.Null(WritingSystemAddOnlyReadiness.ExemptionFor(proposal, [Effect(0)]));
+        Assert.Null(WritingSystemAddOnlyReadiness.ExemptionFor(proposal, [Effect(1), Effect(0)]));
+    }
+
+    [Fact]
+    public void OnlyAddsWritingSystemsNeedsAtLeastOneOperationAndNothingElse()
     {
         var add = Operation(LangProjectVernacularWritingSystemOperationKinds.AddVernacular, "ta-Latn");
         var setDefault = Operation(LangProjectVernacularWritingSystemOperationKinds.SetDefaultVernacular, "ta-Latn");
-        var project = (SIL.Motif.Contract.Projects.ProjectLocator)System.Runtime.CompilerServices.RuntimeHelpers
-            .GetUninitializedObject(typeof(SIL.Motif.Contract.Projects.ProjectLocator));
 
-        Assert.True(AutonomousTrialGate.ExemptOperations(project, [add]));
         Assert.True(WritingSystemAddOnlyReadiness.OnlyAddsWritingSystems([add, add]));
         Assert.False(WritingSystemAddOnlyReadiness.OnlyAddsWritingSystems([add, setDefault]));
         Assert.False(WritingSystemAddOnlyReadiness.OnlyAddsWritingSystems([]));

@@ -63,6 +63,13 @@ ExposurePolicy and the HumanOnly catalog command enforce the human boundary. An 
 ([ADR 0021](0021-a-trial-review-report-has-three-levels-and-no-verdict.md) D16). Completed parser findings remain
 advisory; incomplete/pending/cancelled/tool-failed evidence needs the explicit override where policy permits.
 
+A Proposal whose every operation adds a vernacular writing system needs no Correctness Assessment for Apply, and so no
+`--force`: the added system goes after the existing ones and holds no form, and the parser reads only the first
+vernacular writing system, so no parse can change. The exemption holds only while an existing vernacular writing system
+stays first. Apply requires the bound Dry Run to show every added system at a position after 0; an add into an empty
+vernacular list would become the default and is not exempt. Making a system the default is a different operation and
+keeps the full Readiness checks.
+
 These Dry Run and Readiness requirements govern Proposal Apply. Immediate hand analysis follows the
 bounded annotation contract in ADR 0014 and requires no Proposal or Apply Receipt.
 

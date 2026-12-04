@@ -32,7 +32,8 @@ internal static class AutonomousTrialGate
 
     internal static bool ExemptOperations(ProjectLocator project, IReadOnlyList<OperationEnvelope> operations)
     {
-        if (WritingSystemAddOnlyReadiness.OnlyAddsWritingSystems(operations)) return true;
+        if (WritingSystemAddOnlyReadiness.OnlyAddsWritingSystems(operations))
+            return WritingSystemAddOnlyReadiness.LandsAfterAnExistingVernacular(project);
         if (operations.All(operation => operation.Kind != EditTextNotesOperationKinds.Set) &&
             operations.All(operation => operation.Target is null)) return false;
         var sections = ProjectReadCache.ReadSaved(project, (_, cache) => GdrReader.List(cache)
