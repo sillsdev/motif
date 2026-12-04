@@ -3,6 +3,6 @@
   "code": "agents/start-here",
   "slug": "agents/start-here",
   "title": "Using Motif from an agent",
-  "description": "An agent uses Motif through its MCP tools. The motif command line is the person\u0027s tool: a CLI call counts as a person, and acting through it carries that person\u0027s authority. Claude Code asks the person before it uses the CLI, unless the developer has said \u0022act on my behalf\u0022.",
+  "description": "A CLI call counts as a person; agents are told apart by MCP. Claude Code uses Motif through MCP and asks the person before it uses the CLI, unless the developer has said \u0022act on my behalf\u0022. The CLI is the person\u0027s tool.",
   "url": "https://motif-docs.pages.dev/guide/agents/start-here/"
 }
