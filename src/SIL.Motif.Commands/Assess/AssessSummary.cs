@@ -21,7 +21,9 @@ public static class AssessSummary
             ? $"scored {response.Selection.Words.Count} listed words" : null;
 
     /// <summary>Projects a complete Assessment response without publishing unpaired parser costs.</summary>
-    public static JsonObject Full(AssessCommandResponse response)
+    public static JsonObject Full(AssessCommandResponse response) => Full(response, Math.Clamp(Environment.ProcessorCount, 1, 8));
+
+    internal static JsonObject Full(AssessCommandResponse response, int degree)
     {
         var result = ProjectionJson.ToNode(new
         {
@@ -33,7 +35,7 @@ public static class AssessSummary
             response.PerWordTimeLimitMs, response.PerWordParserWorkLimit,
             response.Population,
         })!.AsObject();
-        result["words"] = DetailedWords(response.Words);
+        result["words"] = DetailedWords(response.Words, degree);
         result["costComparison"] = new JsonObject { ["state"] = "unavailable", ["reason"] = "No paired Assessment was selected." };
         if (Scope(response) is { } scope) result["scope"] = scope;
         return result;
@@ -50,7 +52,7 @@ public static class AssessSummary
             trial.Clean, trial.WordScope, trial.Standing, trial.DroppedGrammarNotChecked,
             trial.Sample, trial.SampleWords, trial.WordListDigest, trial.Population,
         })!.AsObject();
-        result["wordResults"] = DetailedWords(trial.WordResults);
+        result["wordResults"] = DetailedWords(trial.WordResults, Math.Clamp(Environment.ProcessorCount, 1, 8));
         return result;
     }
 
@@ -112,17 +114,26 @@ public static class AssessSummary
     }
 
     /// <summary>The detailed rows, each with its percentage of the run's parser work.</summary>
-    private static JsonArray DetailedWords(IReadOnlyList<AssessmentWordResult> words)
+    private static JsonArray DetailedWords(IReadOnlyList<AssessmentWordResult> words, int degree)
     {
         var shares = WorkShares(words);
-        return new JsonArray(words.Select((row, index) =>
+        // Each word's node is independent of the others, so they are built in parallel and kept in order.
+        try
         {
-            var node = Detailed(row, shares.After[index]);
-            if (shares.Before[index] is { } before) node["baselineWorkSharePercent"] = before;
-            if (shares.After[index] is { } after && shares.Before[index] is { } was)
-                node["workSharePointsDelta"] = Math.Round(after - was, ShareDigits);
-            return node;
-        }).ToArray());
+            return new JsonArray(words.AsParallel().AsOrdered().WithDegreeOfParallelism(degree).Select((row, index) =>
+            {
+                var node = Detailed(row, shares.After[index]);
+                if (shares.Before[index] is { } before) node["baselineWorkSharePercent"] = before;
+                if (shares.After[index] is { } after && shares.Before[index] is { } was)
+                    node["workSharePointsDelta"] = Math.Round(after - was, ShareDigits);
+                return node;
+            }).ToArray());
+        }
+        catch (AggregateException failure) when (failure.InnerExceptions.Count > 0)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure.InnerExceptions[0]).Throw();
+            throw;
+        }
     }
 
     private const int ShareDigits = 2;
