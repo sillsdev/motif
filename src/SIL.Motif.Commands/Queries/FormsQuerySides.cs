@@ -122,7 +122,7 @@ internal static class FormsQuerySides
             try
             {
                 built = RealizesParseIndexCache.GetOrBuild(cacheRoot ?? RealizesParseIndexCache.DefaultRoot, side.Path, words, indexBuilder ?? RealizesQuery.BatchBuilder(parserPath),
-                    _ => { }, CancellationToken.None, project.FullFwDataPath, RealizesParseIndexCache.IsScratch(side.Path));
+                    _ => { }, CancellationToken.None, project.FullFwDataPath);
             }
             catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed(failed.Message); }
             parsed = new ParsedReadings(built.Index, catalog);

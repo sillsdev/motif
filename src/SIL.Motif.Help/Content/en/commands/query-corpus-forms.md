@@ -17,7 +17,7 @@ motif query --corpus texts/ forms --where 'env([V] / # _ Stop) and tokens > 2' -
 
 With `--at file:<path>`, PanGloss parses every word type of the corpus once with `batch --analyses --morph-spans`. This needs PanGloss v0.34.0 or later. An older PanGloss is refused as `query.realizes-index-failed` with `needs-pangloss-v0.34.0`.
 
-Motif keeps the result as a parse index under its cache folder (`SIL/Motif/cache/realizes-parse-index` in the user data folder). The index is keyed by the grammar file, the corpus's word types and the PanGloss build. The first query writes "building parse index" to standard error and takes minutes on a large grammar: about 5 ms per word type on one machine, and the notice gives an estimate once a build has been measured on yours. Later queries load the index in a few seconds.
+Motif keeps the result as a parse index under its cache folder (`SIL/Motif/cache/realizes-parse-index` in the user data folder). The index is keyed by what the parser reads of the grammar (the lexicon, rules and writing system exemplars that `pangloss import` makes of the project, not its texts, nor the file's name or place), the corpus's word types and the PanGloss build, so a remade copy of the same grammar reuses it. The first query writes "building parse index" to standard error and takes minutes on a large grammar: about 5 ms per word type on one machine, and the notice gives an estimate once a build has been measured on yours. Later queries load the index in a few seconds.
 
 The index records, for each analysis, each morph's ids and the surface text PanGloss places it at. A matching word therefore gives the morpheme's own piece, with nothing traced.
 
@@ -41,7 +41,7 @@ Motif refuses the query in these cases:
 - PanGloss fails to parse the corpus, or what it wrote is malformed. The refusal is `query.realizes-index-failed`, with the error output or the line number.
 - No parsed word type holds the morpheme. The refusal is `query.realizes-no-parses`.
 
-Motif deletes an unreadable cached index and rebuilds it once, with a note on standard error. The cache keeps the eight newest indexes.
+Motif deletes an unreadable cached index and rebuilds it once, with a note on standard error. The cache keeps the most recently used indexes within 384 MiB and 48 files.
 
 ### `realizes(<id>, possible)`
 

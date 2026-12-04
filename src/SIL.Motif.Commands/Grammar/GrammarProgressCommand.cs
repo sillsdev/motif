@@ -287,7 +287,7 @@ public static class GrammarProgressCommand
     {
         if (PanGlossExecutable.TryLocate() is not { } executable) return null;
         return RealizesParseIndexCache.TryLoad(RealizesParseIndexCache.DefaultRoot, grammarPath, words,
-            new PanGlossIndexBuilder(executable).Identity, RealizesParseIndexCache.IsScratch(grammarPath));
+            new PanGlossIndexBuilder(executable), CancellationToken.None);
     }
 
     private static (long? Time, long? Work) ReadLimits(AssessmentRecord assessment)

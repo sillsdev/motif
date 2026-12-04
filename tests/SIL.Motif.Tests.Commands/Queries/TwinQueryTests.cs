@@ -208,7 +208,7 @@ public sealed class TwinQueryTests : IDisposable
         Assert.Equal(1, response.ReadingsInfo.Capped);
         Assert.Equal(6 + 2, response.ReadingsInfo.Types);
         Assert.Equal("capped", response.Rows.Single(row => row.Form == "vedilirunthu").Twins![0].ParseState);
-        Assert.True(Directory.GetFiles(Path.Combine(_folder, "cache", "twins", RealizesParseIndexCache.ScratchFolder), "*.gz").Length >= 1);
+        Assert.True(Directory.GetFiles(Path.Combine(_folder, "cache", "twins"), "*.gz").Length >= 1);
     }
 
     [Fact]
