@@ -2371,9 +2371,17 @@ try
                 if (!flags.TryGetValue("choosing", out var gdrChoosing) || !flags.TryGetValue("over", out var gdrOver) ||
                     !flags.TryGetValue("because", out var gdrBecause) ||
                     GdrFlagMissingValue("choosing") || GdrFlagMissingValue("over") || GdrFlagMissingValue("because") ||
-                    flags.Keys.Any(key => key is not ("project" or "choosing" or "over" or "because" or "draft" or "json" or "autonomous")) ||
+                    flags.Keys.Any(key => key is not ("project" or "choosing" or "over" or "because" or "draft" or "dry-run" or "json" or "autonomous")) ||
+                    flags.GetValueOrDefault("dry-run", "true") != "true" ||
                     gdrDraft == "true")
                     return Usage(UsageLineFor("guide decide"), asJson);
+                // A check is the batch path's dry run over one row, so it reads the text exactly as staging would.
+                if (flags.ContainsKey("dry-run"))
+                {
+                    result = RenderCommand(GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(gdrEditProject,
+                        [new GdrDecisionRow(1, gdrEditId, gdrChoosing, gdrOver, gdrBecause)], gdrDraft, DryRun: true)));
+                    break;
+                }
                 result = RenderCommand(GdrEditCommands.Decide(new GdrDecideRequest(gdrEditProject, gdrEditId, gdrChoosing, gdrOver, gdrBecause, gdrDraft)));
                 break;
             }

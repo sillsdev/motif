@@ -83,6 +83,29 @@ public sealed class GuideDecideBatchCliTests(PristineProjectFixture pristine) : 
         Assert.False(Staged(path));
     }
 
+    // Issue 1193: the single form checks a call without staging it, with the batch's dry run and so the same rule.
+    [Fact]
+    public async Task ASingleCallWithDryRunReportsTheEscapedEntryAndStagesNothingThenStagesTheSameEntry()
+    {
+        var path = Project();
+        string[] call = ["guide", "decide", "--project", path, "GDR-2", "--choosing", "the <NP> node", "--over", "b", "--because", "c", "--autonomous"];
+
+        var dry = await RunAsync(null, [.. call, "--dry-run"]);
+
+        Assert.True(dry.ExitCode == 0, dry.Error + dry.Output);
+        Assert.Contains("Dry run", dry.Output, StringComparison.Ordinal);
+        Assert.Contains("- the \\<NP> node or b, I am choosing the \\<NP> node, because c.", dry.Output, StringComparison.Ordinal);
+        Assert.False(Staged(path));
+
+        var live = await RunAsync(null, call);
+
+        Assert.True(live.ExitCode == 0, live.Error + live.Output);
+        Assert.True(Staged(path));
+        var shown = GdrQuery.Show(new GdrShowRequest(path, "GDR-2", AsOf: PendingChanges.DraftName)).Value!;
+        Assert.Contains("the <NP> node or b", string.Concat(shown.Discussion.SelectMany(paragraph => paragraph.Runs).Select(run => run.Text)),
+            StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task StandardInputStagesTheBatchAndReportsItAsJson()
     {

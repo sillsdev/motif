@@ -8,6 +8,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host.RichText;
 using SIL.Motif.Runner.Composers;
 using SIL.Motif.Runner.Operations;
 using SIL.TextEditing;
@@ -803,7 +804,7 @@ public sealed partial class RecordChangeSetLowerer(ProjectRecordSchemaResult sch
                 LinkBase = markdown.LinkBase, ProjectName = markdown.ProjectName, SilfwDatabase = markdown.SilfwDatabase,
                 UnknownGuids = markdown.UnknownGuids,
             };
-            var result = MarkdownConverter.Parse(text, options);
+            var result = MarkdownConverter.Parse(ProposalTextChecker.Normalize(text), options);
             if (result.HasErrors)
                 throw Refuse(RefusalCodes.RecordImportNotExecutable, change, "The value does not read as FieldWorks Markdown.");
             return result.Document.Paragraphs.ToList();
@@ -828,7 +829,7 @@ public sealed partial class RecordChangeSetLowerer(ProjectRecordSchemaResult sch
                 LinkBase = markdown.LinkBase, ProjectName = markdown.ProjectName, SilfwDatabase = markdown.SilfwDatabase,
                 UnknownGuids = markdown.UnknownGuids,
             };
-            var result = MarkdownConverter.ParseInline(text, options);
+            var result = MarkdownConverter.ParseInline(ProposalTextChecker.Normalize(text, inline: true), options);
             if (result.HasErrors)
                 throw Refuse(RefusalCodes.RecordImportNotExecutable, change, "The value does not read as FieldWorks Markdown.");
             return result.Runs.Select(run => new TextRun(run.Text, run.Ws,

@@ -16,6 +16,7 @@ using SIL.Motif.Host;
 using SIL.Motif.Host.Gdr;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Host.RichText;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Runner.Operations;
 using SIL.Motif.Tests.TestFixtures;
@@ -559,7 +560,7 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
         Assert.Equal(RefusalCodes.GdrDecisionInvalid, refused.Refusal!.Code);
         Assert.StartsWith(named, refused.Refusal.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(notNamed, refused.Refusal.Message, StringComparison.Ordinal);
-        Assert.Contains("\\<", refused.Refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("\\*", refused.Refusal.Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -600,7 +601,6 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
 
     [Theory]
     [InlineData("see @smith2001", "b", "c", "choosing", 4, "@")]
-    [InlineData("a", "the <NP> node", "c", "over", 4, "<NP>")]
     [InlineData("a", "b", "x @{cite} y", "because", 2, "@")]
     public void AnAmbiguousOpenerIsRefusedBeforeStagingNamingTheFieldTheOffsetAndTheEscape(string chosen, string over, string because,
         string field, int offset, string text)
@@ -620,7 +620,6 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
 
     [Theory]
     [InlineData("see @smith2001", "b", "c", "choosing", 4, "@")]
-    [InlineData("a", "the <NP> node", "c", "over", 4, "<NP>")]
     public void AnAmbiguousOpenerInALaterBatchRowRefusesTheWholeBatchNamingFieldAndOffset(string chosen, string over, string because,
         string field, int offset, string text)
     {
@@ -641,6 +640,56 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
         Assert.Equal(offset.ToString(System.Globalization.CultureInfo.InvariantCulture), refused.Refusal.Facts["offset"]);
         Assert.Equal(text, refused.Refusal.Facts["text"]);
         Assert.Equal(before, Pending(path));
+    }
+
+    // Issue 1193: tam's live run was refused for a tag in --choosing that its scratch proof had not used.
+    [Theory]
+    [InlineData("the <NP> node", "b", "c")]
+    [InlineData("a", "<b>bold</b> and <http://x.example>", "c")]
+    [InlineData("a", "b", "an <NP> before <VP>")]
+    public void ARawTagInADecisionIsEscapedAndStoredAsTheTextTyped(string chosen, string over, string because)
+    {
+        var path = ProjectWithGdrs(HeadingStyles);
+
+        var decided = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", chosen, over, because));
+
+        Assert.True(decided.Succeeded, decided.Refusal?.Message);
+        var shown = GdrQuery.Show(new GdrShowRequest(path, "GDR-2", AsOf: decided.Value!.DraftName)).Value!;
+        var stored = string.Concat(shown.Discussion.SelectMany(paragraph => paragraph.Runs).Select(run => run.Text));
+        Assert.Contains(chosen.Trim() + " or " + over.Trim() + ", I am choosing " + chosen.Trim(), stored, StringComparison.Ordinal);
+        var body = new GdrMarkdownView(shown, "p").Fields.Single(field => field.Name == "discussion").Body;
+        Assert.Contains(ProposalTextChecker.Normalize(chosen, inline: true), body, StringComparison.Ordinal);
+        Assert.Contains("\\<", body, StringComparison.Ordinal);
+    }
+
+    // The same rule for a batch row, and a dry run that reports it without staging.
+    [Fact]
+    public void ADryRunReportsTheEscapedEntryComposeWouldStageAndStagesNothing()
+    {
+        var path = ProjectWithGdrs(HeadingStyles);
+        var before = Pending(path);
+        var rows = new[] { new GdrDecisionRow(1, "GDR-2", "the <NP> node", "b", "c") };
+
+        var dry = GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(path, rows, DryRun: true));
+
+        Assert.True(dry.Succeeded, dry.Refusal?.Message);
+        Assert.False(dry.Value!.Staged);
+        Assert.Equal("- the \\<NP> node or b, I am choosing the \\<NP> node, because c.", Assert.Single(dry.Value.Rows).Entry);
+        Assert.Equal(before, Pending(path));
+        var live = GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(path, rows));
+        Assert.True(live.Succeeded, live.Refusal?.Message);
+        Assert.Equal(dry.Value.Rows[0].Entry, live.Value!.Rows[0].Entry);
+    }
+
+    // Issue 1193: one Markdown rule. A decision part is normalised by the checker a Rationale and a finalize use.
+    [Fact]
+    public void ADecisionPartIsNormalisedByTheSharedProposalTextRule()
+    {
+        const string raw = "the <NP> and <b>x</b> node";
+        var entry = GdrEditCommands.Entry(new GdrDecideRequest("p", "GDR-2", ProposalTextChecker.Normalize(raw, inline: true), "b", "c"));
+        Assert.Equal("- the \\<NP> and \\<b>x\\</b> node or b, I am choosing the \\<NP> and \\<b>x\\</b> node, because c.", entry);
+        Assert.Equal(ProposalTextChecker.Normalize(raw), ProposalTextChecker.Normalize(raw, inline: true));
+        Assert.Equal(ProposalTextChecker.Check(raw, null, null).Text, ProposalTextChecker.Normalize(raw));
     }
 
     [Fact]
@@ -762,7 +811,6 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
     }
 
     [Theory]
-    [InlineData("raw html", "the <NP> node")]
     [InlineData("a citation", "see @smith2001")]
     public void ABadRowRefusesTheWholeBatchNamesItsLineAndStagesNothing(string why, string bad)
     {

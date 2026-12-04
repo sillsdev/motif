@@ -68,7 +68,7 @@ public static class GdrMarkdownImport
             var expanded = GuideInterlinear.Expand(value);
             var lifted = field.Inline ? ((string Markdown, IReadOnlyList<GdrQueryBlockMarkdown.Lifted> Blocks, IReadOnlyList<string> Warnings))
                 (expanded, [], []) : GdrQueryBlockMarkdown.LiftMarkdown(expanded);
-            var read = form.Read(lifted.Markdown, field.Inline);
+            var read = form.Read(ProposalTextChecker.Normalize(lifted.Markdown, field.Inline), field.Inline);
             warnings.AddRange(lifted.Warnings.Select(item => $"{field.Name}: {item}"));
             errors.AddRange(read.Diagnostics.Where(item => item.Severity == DiagnosticSeverity.Error)
                 .Select(item => $"{field.Name}: {item.Message}"));

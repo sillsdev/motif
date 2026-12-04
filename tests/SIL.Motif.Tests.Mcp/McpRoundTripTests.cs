@@ -1153,14 +1153,14 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
             ("ws", lexicon.GetProperty("result").GetProperty("glossWs").GetString()!), ("text", "gloss-2"));
 
         var written = await session.CallAsync("motif_set_rationale", ("proposal", proposalId),
-            ("rationale", "Some <b>raw</b> HTML."));
+            ("rationale", "The form [text-1]{ws=qaa-x-unknown} is new."));
         var commented = await session.CallAsync("motif_add_comment", ("proposal", proposalId),
-            ("comment", "More <b>raw</b> HTML."), ("author", "agent-1"));
+            ("comment", "The form [text-1]{ws=qaa-x-unknown} is new."), ("author", "agent-1"));
         var refused = await session.Client.CallToolAsync("motif_finalize_proposal",
             new Dictionary<string, object?> { ["draft"] = "findings-draft", ["project"] = project.FwDataPath });
 
         Assert.True(written.GetProperty("ok").GetBoolean(), written.ToString());
-        Assert.Equal("fwmd.syntax.unsupported-markup",
+        Assert.Equal("fwmd.ws.unknown",
             written.GetProperty("result").GetProperty("findings")[0].GetProperty("id").GetString());
         Assert.Contains("Finalize is refused", written.GetProperty("next").GetString(), StringComparison.Ordinal);
         Assert.True(commented.GetProperty("ok").GetBoolean(), commented.ToString());

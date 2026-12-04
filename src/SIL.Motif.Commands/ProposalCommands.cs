@@ -25,6 +25,7 @@ using SIL.Motif.Host.Corpus;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
+using SIL.Motif.Host.RichText;
 using SIL.Motif.Host.Store;
 using SIL.Motif.LiveHost.Baselines;
 using SIL.Motif.Model.Effects;
@@ -743,6 +744,7 @@ public static partial class ProposalCommands
 
                 // Rechecked as the Baseline may have moved; a Draft declined or withdrawn reaches no reviewer.
                 var reachesReviewer = request.ThenMove?.To is not (ManifestStatus.Rejected or ManifestStatus.Withdrawn);
+                var storedRationale = draftRecord.Rationale;
                 if (reachesReviewer)
                 {
                     var rationale = check(database, project, draftRecord.Rationale);
@@ -757,6 +759,17 @@ public static partial class ProposalCommands
                             $"would see as wrong. Fix these with 'proposal rationale {draft.ProposalId} --text <markdown>', " +
                             "then finalize again:", rationale.Findings,
                             ("draftName", request.DraftName), ("proposalId", draft.ProposalId)));
+                    // An older text with a raw < is stored in its normalised form; only that escape is rewritten here.
+                    var normalized = ProposalTextChecker.Normalize(storedRationale!);
+                    if (!string.Equals(normalized, storedRationale, StringComparison.Ordinal))
+                    {
+                        if (!repository.NormalizeRationaleText(CanonicalId.Parse(draft.ProposalId), storedRationale!, normalized,
+                                new RationaleWriteExpectation(draftRecord.Status, draftRecord.DraftName)))
+                            return CommandOutcome<ProposalFinalizedResponse>.Refused(ProposalTexts.RationaleStale(
+                                $"Draft '{request.DraftName}' was not finalized: its Rationale changed after it was checked. " +
+                                "Finalize again.", ("draftName", request.DraftName), ("proposalId", draft.ProposalId)));
+                        storedRationale = normalized;
+                    }
                 }
                 var thenMove = request.ThenMove is { Comment: { } comment } move
                     ? move with { Comment = ProposalTexts.Check(database, project, comment).Text }
@@ -791,7 +804,7 @@ public static partial class ProposalCommands
                 var intentDigest = IntentDigest.Compute(envelope);
 
                 var finalization = repository.Finalize(request.DraftName, intentDigest, proposalJson,
-                    draft.Label!, request.ExpectedRevision, thenMove, reachesReviewer ? draftRecord.Rationale : null);
+                    draft.Label!, request.ExpectedRevision, thenMove, reachesReviewer ? storedRationale : null);
                 if (finalization == DraftFinalizationResult.DraftChanged)
                     return CommandOutcome<ProposalFinalizedResponse>.Refused(DraftRevisionConflict(request.DraftName));
                 if (finalization == DraftFinalizationResult.RationaleChanged)

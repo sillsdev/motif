@@ -89,6 +89,12 @@ public interface IProposalRepository
     /// </returns>
     bool SetRationale(CanonicalId proposalId, string? rationale, DiscussionAuthor? author = null,
         RationaleWriteExpectation? expected = null);
+    /// <summary>
+    /// Replaces a Rationale's text with the same text in its normalised form, touching nothing else: not the intent
+    /// digest it was written for, its update time, nor its kept versions. False when the stored text is no longer
+    /// <paramref name="from"/> or the Proposal's status or Draft name is no longer the expected one.
+    /// </summary>
+    bool NormalizeRationaleText(CanonicalId proposalId, string from, string to, RationaleWriteExpectation expected);
     /// <summary>The content of one stored revision of a Proposal, or null when that revision is not stored.</summary>
     Proposal? GetRevisionContent(CanonicalId proposalId, string intentDigest);
     /// <summary>Lists every Draft, ordered by name.</summary>
@@ -917,6 +923,24 @@ public sealed class ProposalRepository : IProposalRepository
                 author ?? new DiscussionAuthor(null, ""), now);
         transaction.Commit();
         return true;
+    }
+
+    /// <inheritdoc />
+    public bool NormalizeRationaleText(CanonicalId proposalId, string from, string to, RationaleWriteExpectation expected)
+    {
+        ArgumentNullException.ThrowIfNull(expected);
+        using var connection = _database.OpenConnection();
+        using var update = connection.CreateCommand();
+        update.CommandText = """
+            UPDATE Proposals SET Rationale = $to WHERE ProposalId = $id AND COALESCE(Rationale, '') = $from
+                AND Status IS $status AND DraftName IS $draftName;
+            """;
+        update.Parameters.AddWithValue("$to", to);
+        update.Parameters.AddWithValue("$from", from);
+        update.Parameters.AddWithValue("$id", proposalId.Value);
+        update.Parameters.AddWithValue("$status", expected.Status);
+        update.Parameters.AddWithValue("$draftName", (object?)expected.DraftName ?? DBNull.Value);
+        return update.ExecuteNonQuery() == 1;
     }
 
     /// <inheritdoc />
