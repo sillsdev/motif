@@ -289,6 +289,44 @@ $mapPath = Join-Path $outside 'map.json'
     Assert-True (-not $golden.Full -and $golden.Classes.Contains('T.OneTests') -and $golden.Classes.Contains('T.ReadsData')) "a golden selects its test project's classes: $($golden.FullReasons -join ';')"
     Remove-Item -LiteralPath (Join-Path $root 'tests/SIL.Motif.Tests.A/Golden') -Recurse -Force
 
+    # The map run folder links the instrumented assemblies by hard link, never symbolic link.
+    $layout = Join-Path ([IO.Path]::GetTempPath()) "motif-map-layout-$([guid]::NewGuid().ToString('N'))"
+    try {
+        $product = Join-Path $layout 'product'; $built = Join-Path $layout 'out'
+        New-Item -ItemType Directory -Force -Path $product, $built | Out-Null
+        foreach ($name in 'SIL.Motif.Worker.dll', 'SIL.Motif.Worker.pdb', 'motif.dll') { Set-Content -LiteralPath (Join-Path $product $name) -Value "original $name" }
+        foreach ($name in 'SIL.LCModel.dll', 'SIL.Motif.Worker.runtimeconfig.json', 'SIL.Motif.Worker', 'motif') { Set-Content -LiteralPath (Join-Path $product $name) -Value "product $name" }
+        Set-Content -LiteralPath (Join-Path $built 'SIL.Motif.Tests.A.dll') -Value 'tests'
+        $assembly = New-MotifMapRunDirectory -ProductDirectory $product -Destination (Join-Path $layout 'bin') -Label 'a' -Assembly (Join-Path $built 'SIL.Motif.Tests.A.dll')
+        $runRoot = Join-Path $layout 'bin/map-run-a'
+        Assert-True ($assembly -eq (Join-Path $runRoot 'tests/SIL.Motif.Tests.A.dll')) "the test assembly is in tests/: $assembly"
+        foreach ($name in 'SIL.Motif.Worker.dll', 'SIL.Motif.Worker.pdb', 'motif.dll') {
+            $item = Get-Item -LiteralPath (Join-Path $runRoot $name)
+            Assert-True (-not $item.LinkType -or $item.LinkType -eq 'HardLink') "$name at the run root is a real file or hard link, not a symbolic link: $($item.LinkType)"
+            # The collector rewrites the copy in tests/ in place; the root name must see the rewrite.
+            Add-Content -LiteralPath (Join-Path $runRoot "tests/$name") -Value 'instrumented'
+            Assert-True ((Get-Content -LiteralPath $item.FullName -Raw) -match 'instrumented') "$name at the run root is the file the collector rewrites"
+        }
+        foreach ($name in 'SIL.Motif.Worker', 'motif', 'SIL.Motif.Worker.runtimeconfig.json') {
+            Assert-True (-not (Get-Item -LiteralPath (Join-Path $runRoot $name)).LinkType) "$name at the run root is a real file"
+        }
+        Assert-True ((Get-Item -LiteralPath (Join-Path $runRoot 'SIL.LCModel.dll')).LinkType -eq 'SymbolicLink') 'other product files stay symbolic links'
+
+        if (-not ($IsWindows -or $env:OS -eq 'Windows_NT')) {
+            $good = Join-Path $layout 'good'; $bad = Join-Path $layout 'bad'
+            New-Item -ItemType Directory -Force -Path $good, $bad | Out-Null
+            foreach ($name in 'SIL.Motif.Worker', 'motif') {
+                Set-Content -LiteralPath (Join-Path $good $name) -Value "#!/bin/sh`necho ok"
+                Set-Content -LiteralPath (Join-Path $bad $name) -Value "#!/bin/sh`necho 'Failed to run as a self-contained app' >&2`nexit 131"
+                & chmod +x (Join-Path $good $name) (Join-Path $bad $name)
+            }
+            Test-MotifMapRunDirectory -Root $good
+            $message = try { Test-MotifMapRunDirectory -Root $bad; '' } catch { $_.Exception.Message }
+            Assert-True ($message -match 'is broken' -and $message -match 'self-contained app' -and $message -match 'SIL\.Motif\.Worker') "a run folder whose children die fails the smoke check with their stderr: $message"
+        }
+    }
+    finally { Remove-Item -LiteralPath $layout -Recurse -Force -ErrorAction SilentlyContinue }
+
     Write-Host 'Changed-files selection checks passed.' -ForegroundColor Green
 }
 finally {
