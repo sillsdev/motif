@@ -1,6 +1,6 @@
 # Open a project
 
-`open` reads a private copy of a saved FieldWorks language project and reports its identity and basic counts. It works before a Baseline exists, including while FieldWorks holds the original project, and does not change the original.
+`open` reads a saved FieldWorks language project file and reports its name, its lexical entry count and the ids of its current vernacular and analysis writing systems, and it upgrades an older Motif store beside it. It reads the file in place without building the full project, so it takes seconds, works before a Baseline exists, including while FieldWorks holds the project, and does not change the project. Writing-system names, fonts and style sizes are in `writing-systems`. A writing-system tag with no definition on disk is listed here and refused by the verbs that load the project.
 
 ## When to use it
 
