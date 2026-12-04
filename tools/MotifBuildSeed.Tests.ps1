@@ -128,7 +128,7 @@ try {
     Remove-Item -LiteralPath (Join-Path $seedRoot "$sha/tree/src/A/obj/Debug/A.Baked.dll")
     Assert-True ((Get-Item -LiteralPath (Join-Path $two 'src/A/A.csproj')).LastWriteTimeUtc -le $dll.LastWriteTimeUtc) 'A pdb path alone does not mark a project.'
 
-    # A grep that cannot scan (no -P, a PCRE limit) must not let a seed with unscanned assemblies through.
+    # A grep that cannot search must not let a seed with unscanned assemblies through.
     $fake = Join-Path $base 'fake-bin'
     New-Item -ItemType Directory -Path $fake | Out-Null
     $savedPath = $env:PATH
@@ -138,9 +138,6 @@ try {
         Set-Content -LiteralPath (Join-Path $fake 'grep') -Value "#!/bin/sh`nexit 2"
         & chmod +x (Join-Path $fake 'grep')
         $env:PATH = "$fake$([IO.Path]::PathSeparator)$savedPath"
-        $answer = Restore-MotifBuildSeed -RepoRoot $six -SkipPrime
-        Assert-True ($answer -match 'cold .*grep -P is not available') "No grep -P goes cold: $answer"
-        Set-Content -LiteralPath (Join-Path $fake 'grep') -Value "#!/bin/sh`ncase `"`$*`" in *-aqP*) exit 0;; *) exit 2;; esac"
         $answer = Restore-MotifBuildSeed -RepoRoot $six -SkipPrime
         Assert-True ($answer -match 'cold .*grep exit 2') "A failing grep goes cold: $answer"
         Assert-True (-not (Test-Path (Join-Path $six 'bin/Debug')) -and -not (Test-Path (Join-Path $six 'src/A/obj')) -and -not (Test-Path (Join-Path $six 'bin/.seed-incomplete'))) 'A failed grep leaves no half-made folders.'
