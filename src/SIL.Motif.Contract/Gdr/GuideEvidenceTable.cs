@@ -55,7 +55,7 @@ public sealed record GuideEvidenceTable(IReadOnlyList<string> Columns, IReadOnly
             "form" or "tokens" => true,
             "parse.state" => rows.Any(row => row.ParseState is not null),
             "readings" => rows.Any(row => row.Readings is not null),
-            "change" or "vs.parse.state" => true,
+            "change.kind" or "vs.parse.state" => true,
             _ => column.StartsWith("twin", StringComparison.Ordinal) && (column.EndsWith(".form", StringComparison.Ordinal) || column.EndsWith(".parse.state", StringComparison.Ordinal)),
         })];
     }
@@ -155,7 +155,7 @@ public sealed record GuideEvidenceTable(IReadOnlyList<string> Columns, IReadOnly
             case "parse.state": return row.ParseState ?? "";
             case "readings": return row.Readings is { } readings ? Number(readings) : "";
             case "signature": return row.Signature ?? "";
-            case "change": return row.Vs?.Change ?? "";
+            case "change.kind": return row.Vs?.ChangeKind ?? "";
             case "vs.signature": return row.Vs?.Signature ?? "";
             case "vs.parse.state": return row.Vs?.ParseState ?? "";
             case "vs.readings": return row.Vs is { } vs ? Number(vs.Readings) : "";

@@ -46,9 +46,9 @@ public sealed class CorpusFormsEarlyValidationTests : IDisposable
     {
         { "unsupported operator", "form != x", null, null, null, null, false },
         { "unparsable expression", "form is", null, null, null, null, false },
-        { "bad group-by", "change not \"same\"", null, "nonsense", null, null, false },
-        { "zero sample", "change not \"same\"", null, null, 0, null, false },
-        { "seed without sample", "change not \"same\"", null, null, null, 7L, false },
+        { "bad group-by", "change.kind not \"same\"", null, "nonsense", null, null, false },
+        { "zero sample", "change.kind not \"same\"", null, null, 0, null, false },
+        { "seed without sample", "change.kind not \"same\"", null, null, null, 7L, false },
         { "vs term without vs", "vs.form is one", null, null, null, null, true },
         { "unknown column", "nosuchcolumn is one", null, null, null, null, false },
         { "operator the column cannot take", "tokens ~ 3", null, null, null, null, false },
@@ -99,9 +99,9 @@ public sealed class CorpusFormsEarlyValidationTests : IDisposable
         var existing = File("rows.jsonl");
         var builder = new CountingBuilder();
         var cache = Path.Combine(_folder, "cache");
-        var early = CorpusQueryCommand.Forms(new CorpusFormsRequest(Corpus(), "change not \"same\"", ProjectPath: Path.Combine(_folder, "missing.fwdata"), Out: existing,
+        var early = CorpusQueryCommand.Forms(new CorpusFormsRequest(Corpus(), "change.kind not \"same\"", ProjectPath: Path.Combine(_folder, "missing.fwdata"), Out: existing,
             At: "01JPROPOSAL000000000000000", Vs: "baseline"), null, default, builder, cache);
-        var late = CorpusQueryCommand.Forms(new CorpusFormsRequest(Corpus(), "change not \"same\"", GrammarPath: File("g.fwdata"), Out: existing,
+        var late = CorpusQueryCommand.Forms(new CorpusFormsRequest(Corpus(), "change.kind not \"same\"", GrammarPath: File("g.fwdata"), Out: existing,
             BaselineGrammarPath: File("b.fwdata")), null, default, new CountingBuilder(), cache);
         Assert.False(early.Succeeded);
         Assert.Equal(late.Refusal!.Code, early.Refusal!.Code);
@@ -113,7 +113,7 @@ public sealed class CorpusFormsEarlyValidationTests : IDisposable
     [Fact]
     public void A_state_pair_that_cannot_compare_is_refused_before_the_project_is_read()
     {
-        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(Corpus(), "change not \"same\"", At: "draft:x", Vs: "baseline"), null, default,
+        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(Corpus(), "change.kind not \"same\"", At: "draft:x", Vs: "baseline"), null, default,
             new CountingBuilder(), Path.Combine(_folder, "cache"));
         Assert.Equal(RefusalCodes.QueryStateInvalid, outcome.Refusal!.Code);
     }
@@ -126,7 +126,7 @@ public sealed class CorpusFormsEarlyValidationTests : IDisposable
         var approved = File("approved.jsonl");
         System.IO.File.WriteAllText(approved, "{\"type\": \"one\", \"readings\": [{\"gloss\": \"a\", \"class\": \"correct\"}]}\n");
         var project = Path.Combine(_folder, "p.fwdata");
-        const string change = "change not \"same\"";
+        const string change = "change.kind not \"same\"";
         var requests = new Dictionary<string, CorpusFormsRequest>
         {
             ["draft"] = new(corpus, null, ProjectPath: project, At: "draft:Plan"),
@@ -148,7 +148,7 @@ public sealed class CorpusFormsEarlyValidationTests : IDisposable
     [Fact]
     public void An_out_name_that_is_not_a_path_is_a_refusal_not_an_exception()
     {
-        var outcome = CorpusQueryCommand.CheckEarly(new CorpusFormsRequest(Corpus(), "change not \"same\"", At: "baseline", Vs: "trial:abc", Out: "bad\0name"));
+        var outcome = CorpusQueryCommand.CheckEarly(new CorpusFormsRequest(Corpus(), "change.kind not \"same\"", At: "baseline", Vs: "trial:abc", Out: "bad\0name"));
         Assert.False(outcome.Succeeded);
         Assert.Contains("not a usable file name", outcome.Refusal!.Message);
     }

@@ -14,7 +14,7 @@ rows[0].signature	"00000000-0000-0000-0000-0000000000c1/00000000-0000-0000-0000-
 rows[0].vs.parseState	"parsed"
 rows[0].vs.readings	1
 rows[0].vs.signature	"00000000-0000-0000-0000-0000000000c2/00000000-0000-0000-0000-0000000000a2"
-rows[0].vs.change	"more-readings"
+rows[0].vs.change	"doubled"
 rows[1].form	"pendwa"
 rows[1].tokens	30
 rows[1].parseState	"parsed"
@@ -23,7 +23,7 @@ rows[1].signature	"00000000-0000-0000-0000-0000000000c1/00000000-0000-0000-0000-
 rows[1].vs.parseState	"parsed"
 rows[1].vs.readings	1
 rows[1].vs.signature	"00000000-0000-0000-0000-0000000000c1/00000000-0000-0000-0000-0000000000a1\u002B00000000-0000-0000-0000-0000000000d1/00000000-0000-0000-0000-0000000000b1"
-rows[1].vs.change	"more-readings"
+rows[1].vs.change	"doubled"
 rows[2].form	"dupe"
 rows[2].tokens	20
 rows[2].parseState	"parsed"
@@ -68,7 +68,7 @@ readingsInfo.failed	1
 readingsInfo.unsegmentable	0
 readingsInfo.unknownMsa	0
 readingsInfo.morphClasses	"project"
-readingsInfo.note	"1 words stopped at the parser\u0027s work limit, 0 at its word timeout and 1 got no answer, so their reading counts, cause groups and retire estimates may be low or missing. The baseline grammar\u0027s parse: 1 words stopped at the work limit, 0 at the word timeout and 1 got no answer. 2 word types therefore have change = unknown: they are neither gained nor lost."
+readingsInfo.note	"1 words stopped at the parser\u0027s work limit, 0 at its word timeout and 1 got no answer, so their reading counts, cause groups and retire estimates may be low or missing. The baseline grammar\u0027s parse: 1 words stopped at the work limit, 0 at the word timeout and 1 got no answer. 2 word types therefore have change.kind = unknown: they are neither gained nor lost."
 baselineInfo.complete	false
 baselineInfo.types	12
 baselineInfo.capped	1

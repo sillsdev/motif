@@ -23,7 +23,7 @@ readingsInfo.failed	1
 readingsInfo.unsegmentable	0
 readingsInfo.unknownMsa	0
 readingsInfo.morphClasses	"project"
-readingsInfo.note	"1 words stopped at the parser\u0027s work limit, 0 at its word timeout and 1 got no answer, so their reading counts, cause groups and retire estimates may be low or missing. The baseline grammar\u0027s parse: 1 words stopped at the work limit, 0 at the word timeout and 1 got no answer. 2 word types therefore have change = unknown: they are neither gained nor lost."
+readingsInfo.note	"1 words stopped at the parser\u0027s work limit, 0 at its word timeout and 1 got no answer, so their reading counts, cause groups and retire estimates may be low or missing. The baseline grammar\u0027s parse: 1 words stopped at the work limit, 0 at the word timeout and 1 got no answer. 2 word types therefore have change.kind = unknown: they are neither gained nor lost."
 written.path	"\u003Cdir\u003E/vs.out"
 written.words	1
 written.withCounts	true

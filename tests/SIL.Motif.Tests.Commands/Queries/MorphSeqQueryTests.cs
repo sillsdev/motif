@@ -147,7 +147,7 @@ public sealed class MorphSeqQueryTests : IDisposable
         Assert.Empty(Matched(Forms(chain, null)));
         Assert.Equal(["ishfany"], Matched(Forms("vs." + chain, before)));
         Assert.Empty(Matched(Forms(chain, before)));
-        Assert.Equal(["ishfany"], Matched(Forms($"vs.{chain} and change = lost", before)));
+        Assert.Equal(["ishfany"], Matched(Forms($"vs.{chain} and change.kind = lost", before)));
     }
 
     private static string[] Matched(CommandOutcome<CorpusFormsResponse> outcome) => outcome.Refusal is null

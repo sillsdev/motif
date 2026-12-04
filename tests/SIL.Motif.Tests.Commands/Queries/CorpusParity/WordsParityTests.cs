@@ -41,10 +41,10 @@ public sealed class WordsParityTests
         ["write-words"] = new(f => Words(f, where: "tokens > 5", out_: Path.Combine(f.Folder, "words.out"), format: "words", select: "form", force: true), OutGolden: "write-words.words.out"),
         ["write-words-counts"] = new(f => Words(f, Now(f), "tokens > 5", out_: Path.Combine(f.Folder, "counts.out"), format: "words", select: "form,tokens"), OutGolden: "write-words-counts.counts.out"),
         ["sample"] = new(f => Words(f, where: "tokens > 2", sample: "4:7", out_: Path.Combine(f.Folder, "sample.out"), format: "words", select: "form,tokens"), OutGolden: "sample.sample.out"),
-        ["vs-write-words"] = new(f => Words(f, Now(f), "change is \"gained\" or change is \"lost\"", vs: Base(f), out_: Path.Combine(f.Folder, "vs.out"), format: "words",
+        ["vs-write-words"] = new(f => Words(f, Now(f), "change.kind is \"gained\" or change.kind is \"lost\"", vs: Base(f), out_: Path.Combine(f.Folder, "vs.out"), format: "words",
             select: "form,tokens", force: true), OutGolden: "vs-write-words.vs.out"),
-        ["vs-rows"] = new(f => Words(f, Now(f), "change not \"same\"", vs: Base(f))),
-        ["vs-group-change"] = new(f => Words(f, Now(f), group: "change", vs: Base(f)), ["change"]),
+        ["vs-rows"] = new(f => Words(f, Now(f), "change.kind not \"same\"", vs: Base(f))),
+        ["vs-group-change"] = new(f => Words(f, Now(f), group: "change.kind", vs: Base(f)), ["changeKind"]),
         ["vs-group-readings"] = new(f => Words(f, Now(f), group: "readings", vs: Base(f)), ["readings"]),
         ["group-readings"] = new(f => Words(f, Now(f), group: "readings"), ["readings"]),
         ["group-parse-state"] = new(f => Words(f, Now(f), group: "parse.state"), ["parseState"]),
@@ -72,6 +72,16 @@ public sealed class WordsParityTests
             At = null, Vs = null, GrammarPath = QueryState.FilePathOf(request.At), BaselineGrammarPath = QueryState.FilePathOf(request.Vs),
         });
     };
+
+    [Fact]
+    public void SortingByTheRemovedChangeNameIsRefusedAndListsChangeKind()
+    {
+        using var fixture = new CorpusParityFixture();
+        var request = Words(fixture, Now(fixture), vs: Base(fixture)) with { Sort = "change" };
+        var outcome = WordsSubject.Run(request, null, default, Engine(fixture));
+        Assert.Contains("change.kind", outcome.Refusal!.Message);
+        Assert.Contains("change.kind", outcome.Refusal.Facts["next"]);
+    }
 
     [Theory]
     [MemberData(nameof(Names))]
@@ -132,7 +142,7 @@ public sealed class WordsParityTests
             yield break;
         }
         if (Regex.Match(path, @"^rows\[(\d+)\]\.signature$") is { Success: true } signature) { yield return ($"rows[{signature.Groups[1].Value}].signatures", value); yield break; }
-        if (Regex.Match(path, @"^rows\[(\d+)\]\.vs\.change$") is { Success: true } change) { yield return ($"rows[{change.Groups[1].Value}].change", value); yield break; }
+        if (Regex.Match(path, @"^rows\[(\d+)\]\.vs\.change$") is { Success: true } change) { yield return ($"rows[{change.Groups[1].Value}].changeKind", value); yield break; }
         if (Regex.Match(path, @"^rows\[(\d+)\]\.vs\.signature$") is { Success: true } vs) { yield return ($"rows[{vs.Groups[1].Value}].vs.signatures", value); yield break; }
         if (Regex.Match(path, @"^(whatIfDraft|approved)\.words\[(\d+)\]\.(.+)$") is { Success: true } word)
         {

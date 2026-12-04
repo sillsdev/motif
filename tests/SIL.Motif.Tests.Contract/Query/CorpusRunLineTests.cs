@@ -25,17 +25,17 @@ public sealed class CorpusRunLineTests
     [InlineData("forms --group-by cause --project p.fwdata")]
     [InlineData("forms where 'parse.state = none' --group-by initial:2,parse.state --sum tokens")]
     [InlineData("forms where 'form ~ \"(.*)ிலிருந்து$\"' --twin '$1ில்' --group-by parse.state,twin.parse.state")]
-    [InlineData("forms --vs file:before.fwdata --group-by change")]
+    [InlineData("forms --vs file:before.fwdata --group-by change.kind")]
     [InlineData("forms where 'parse.state = none' --sample 50 --seed 1 --limit 20 --json")]
     public void ReadOnlyV2LinesAreAccepted(string tail) => Assert.NotNull(Parse(Base + tail));
 
     [Fact]
     public void TheRequestCarriesTheFlagsAndRepeatedTwinsAndCorpora()
     {
-        var request = Parse("motif query corpus forms --corpus a.tsv --corpus b.tsv --at file:g forms where 'form ~ \"x(.)\"' --twin '$1a' --twin '$1b' --group-by change --vs file:old --limit 5");
+        var request = Parse("motif query corpus forms --corpus a.tsv --corpus b.tsv --at file:g forms where 'form ~ \"x(.)\"' --twin '$1a' --twin '$1b' --group-by change.kind --vs file:old --limit 5");
         Assert.Equal("a.tsv\nb.tsv", request.CorpusPath);
         Assert.Equal(["$1a", "$1b"], request.Twin);
-        Assert.Equal(("change", "file:old", 5, "file:g"), (request.GroupBy, request.Vs, request.Limit, request.At));
+        Assert.Equal(("change.kind", "file:old", 5, "file:g"), (request.GroupBy, request.Vs, request.Limit, request.At));
         Assert.Equal("form ~ \"x(.)\"", request.Where);
     }
 
@@ -88,7 +88,7 @@ public sealed class CorpusRunLineTests
     public void ColumnsResolveAgainstTheV2FieldsOfTheQuery()
     {
         var rows = Parse(Base + "forms where 'readings > 1' --vs file:old --twin '$1x'");
-        Assert.Equal(["form", "tokens", "parse.state", "readings", "signature", "vs.parse.state", "vs.readings", "vs.signature", "change",
+        Assert.Equal(["form", "tokens", "parse.state", "readings", "signature", "vs.parse.state", "vs.readings", "vs.signature", "change.kind",
             "twin.form", "twin.tokens", "twin.inCorpus", "twin.parse.state", "twin.readings"], GuideEvidenceTable.ColumnsFor(rows));
         Assert.Equal(["cause", "types", "tokens", "benign", "example"], GuideEvidenceTable.ColumnsFor(Parse(Base + "forms --group-by cause")));
         Assert.Equal(["parse.state", "initial:2", "types", "tokens"], GuideEvidenceTable.ColumnsFor(Parse(Base + "forms --group-by parse.state,initial:2")));

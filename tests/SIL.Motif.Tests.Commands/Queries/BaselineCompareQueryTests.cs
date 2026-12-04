@@ -17,14 +17,14 @@ public sealed class BaselineCompareQueryTests : IDisposable
 
     private static string Guid(string text) => new System.Guid(MD5.HashData(Encoding.UTF8.GetBytes(text))).ToString("D");
 
-    // A reading is a list of morph texts; the ids come from the texts, so the same morphs make the same reading.
+    // A reading is a list of morph texts; "a@2" is "a" under another MSA.
     private static string Line(string word, bool capped, bool timedOut, params string[][] readings)
     {
         var analyses = new JsonArray();
         foreach (var reading in readings)
         {
             var morphs = new JsonArray();
-            foreach (var text in reading) morphs.Add(new JsonObject { ["form"] = Guid("f" + text), ["msa"] = Guid("m" + text), ["inflType"] = null, ["guessedString"] = null });
+            foreach (var text in reading) morphs.Add(new JsonObject { ["form"] = Guid("f" + text.Split('@')[0]), ["msa"] = Guid("m" + text), ["inflType"] = null, ["guessedString"] = null });
             analyses.Add(new JsonObject { ["morphs"] = morphs });
         }
         return new JsonObject
@@ -36,9 +36,9 @@ public sealed class BaselineCompareQueryTests : IDisposable
 
     private static string[] R(params string[] morphs) => morphs;
 
-    private static readonly string[] Words = ["gain", "lose", "more", "fewer", "swap", "same", "none", "capnow", "capbase", "failnow", "slow"];
+    private static readonly string[] Words = ["gain", "lose", "more", "fewer", "swap", "same", "none", "capnow", "capbase", "failnow", "slow", "mixed", "retarget", "featdbl"];
 
-    private static readonly long[] Counts = [100, 50, 20, 10, 8, 6, 4, 3, 2, 1, 1];
+    private static readonly long[] Counts = [100, 50, 20, 10, 8, 6, 4, 3, 2, 1, 1, 5, 9, 7];
 
     // Each grammar's recording is chosen by the text of its file.
     private static readonly Dictionary<string, string[]> Recordings = new()
@@ -48,23 +48,24 @@ public sealed class BaselineCompareQueryTests : IDisposable
             Line("gain", false, false), Line("lose", false, false, R("a")), Line("more", false, false, R("a")),
             Line("fewer", false, false, R("a"), R("b")), Line("swap", false, false, R("a")), Line("same", false, false, R("a"), R("b")),
             Line("none", false, false), Line("capnow", false, false), Line("capbase", true, false, R("a")), Line("failnow", false, false, R("a")),
-            Line("slow", false, true, R("a")),
+            Line("slow", false, true, R("a")), Line("mixed", false, false, R("a")), Line("retarget", false, false, R("a")), Line("featdbl", false, false),
         ],
         ["now"] =
         [
             Line("gain", false, false, R("a")), Line("lose", false, false), Line("more", false, false, R("a"), R("b")),
             Line("fewer", false, false, R("a")), Line("swap", false, false, R("c")), Line("same", false, false, R("b"), R("a")),
             Line("none", false, false), Line("capnow", true, false), Line("capbase", false, false, R("a")),
-            Line("slow", false, false, R("a")),
+            Line("slow", false, false, R("a")), Line("mixed", false, false, R("b"), R("c")), Line("retarget", false, false, R("a@2")), Line("featdbl", false, false),
         ],
-        ["feat-a"] = FeatureReadings(),
-        ["feat-b"] = FeatureReadings(),
-        ["feat-missing"] = FeatureReadings(),
+        ["feat-a"] = FeatureReadings(false),
+        ["feat-b"] = FeatureReadings(true),
+        ["feat-missing"] = FeatureReadings(false),
     };
 
-    // The same readings under grammars whose identities differ only by features.
-    private static string[] FeatureReadings() =>
-        [Line("swap", false, false, R("a")), Line("same", false, false, R("a"), R("b")), Line("none", false, false)];
+    // The same readings under grammars whose identities differ; featdbl gains a second reading when two is set.
+    private static string[] FeatureReadings(bool two) =>
+        [Line("swap", false, false, R("a")), Line("same", false, false, R("a"), R("b")), Line("none", false, false),
+         two ? Line("featdbl", false, false, R("a"), R("c")) : Line("featdbl", false, false, R("a"))];
 
     private sealed class Recorded : IRealizesIndexBuilder
     {
@@ -111,28 +112,70 @@ public sealed class BaselineCompareQueryTests : IDisposable
     [Theory]
     [InlineData("gained", "gain")]
     [InlineData("lost", "lose")]
-    [InlineData("more-readings", "more")]
+    [InlineData("doubled", "more")]
+    [InlineData("more-readings", "mixed")]
     [InlineData("fewer-readings", "fewer")]
     [InlineData("readings-changed", "swap")]
-    [InlineData("same", "none,same")]
+    [InlineData("msa-retarget", "retarget")]
+    [InlineData("same", "featdbl,none,same")]
     [InlineData("unknown", "capbase,capnow,failnow,slow")]
     public void EachKindOfChangeFindsItsWords(string change, string expected)
     {
-        var response = Ok(Run($"change = \"{change}\""));
+        var response = Ok(Run($"change.kind = \"{change}\""));
         Assert.Equal(expected.Split(','), Forms(response));
-        Assert.All(response.Rows, row => Assert.Equal(change, row.Vs!.Change));
+        Assert.All(response.Rows, row => Assert.Equal(change, row.Vs!.ChangeKind));
+    }
+
+    [Fact]
+    public void WhereOnTheKindFindsExactlyItsWordsAndGroupByCountsEachKindOnce()
+    {
+        Assert.Equal(["more"], Forms(Ok(Run("change.kind = doubled"))));
+        Assert.Equal(["fewer", "lose", "swap"], Forms(Ok(Run("change.kind = fewer-readings or change.kind = lost or change.kind = readings-changed"))));
+        var kinds = Ok(Run(null, groupBy: "change.kind")).Groups!.Groups.ToDictionary(group => group.Key, group => group.Types);
+        Assert.Equal(
+            new Dictionary<string, int>
+            {
+                ["gained"] = 1, ["lost"] = 1, ["doubled"] = 1, ["more-readings"] = 1, ["fewer-readings"] = 1,
+                ["readings-changed"] = 1, ["msa-retarget"] = 1, ["same"] = 3, ["unknown"] = 4,
+            }, kinds);
+        Assert.All(kinds.Keys, kind => Assert.Contains(kind, BaselineSet.Kinds));
     }
 
     [Fact]
     public void AFeatureOnlyChangeIsChangedWithItsKindAndIsVisibleInTheSignature()
     {
         {
-            var response = Ok(Run("change = \"features-changed\"", baseline: "feat-a", grammar: "feat-b"));
+            var response = Ok(Run("change.kind = \"features-changed\"", baseline: "feat-a", grammar: "feat-b"));
             Assert.Equal(["same", "swap"], Forms(response));
             var row = response.Rows.First(item => item.Form == "swap");
             Assert.NotEqual(row.Signature, row.Vs!.Signature);
-            Assert.Equal(["none"], Forms(Ok(Run("change = \"same\"", baseline: "feat-a", grammar: "feat-b"))).Where(form => form == "none"));
+            Assert.Equal(["none"], Forms(Ok(Run("change.kind = \"same\"", baseline: "feat-a", grammar: "feat-b"))).Where(form => form == "none"));
         }
+    }
+
+    [Fact]
+    public void AReadingWhoseFeaturesChangedIsRetiredSoANewReadingBesideItIsNotDoubled()
+    {
+        var response = Ok(Run("form = featdbl", baseline: "feat-a", grammar: "feat-b"));
+        Assert.Equal("more-readings", Assert.Single(response.Rows).Vs!.ChangeKind);
+    }
+
+    [Theory]
+    [InlineData("change = lost", null, null)]
+    [InlineData(null, "change", null)]
+    [InlineData("vs.change = lost", null, null)]
+    public void TheRemovedChangeNameIsRefusedNamingChangeKind(string? where, string? groupBy, string? unused)
+    {
+        Assert.Null(unused);
+        var refusal = Run(where, groupBy: groupBy).Refusal!;
+        Assert.Contains("change.kind", refusal.Message);
+        Assert.Contains("change.kind", refusal.Facts["next"]);
+    }
+
+    [Fact]
+    public void TheGroupByRefusalListsChangeKind()
+    {
+        Assert.Contains("change.kind", Run(null, groupBy: "nonsense").Refusal!.Message);
     }
 
     [Fact]
@@ -162,9 +205,9 @@ public sealed class BaselineCompareQueryTests : IDisposable
     public void AnUnchangedGrammarIsSameWhenTheProjectIdentityIsRead()
     {
         {
-            var response = Ok(Run("change = \"same\"", baseline: "feat-a", grammar: "feat-a"));
+            var response = Ok(Run("change.kind = \"same\"", baseline: "feat-a", grammar: "feat-a"));
             Assert.Contains("swap", Forms(response));
-            Assert.Empty(Forms(Ok(Run("change = \"features-changed\"", baseline: "feat-a", grammar: "feat-a"))));
+            Assert.Empty(Forms(Ok(Run("change.kind = \"features-changed\"", baseline: "feat-a", grammar: "feat-a"))));
         }
     }
 
@@ -174,7 +217,7 @@ public sealed class BaselineCompareQueryTests : IDisposable
         var response = Ok(Run("form = more"));
         var row = Assert.Single(response.Rows);
         Assert.Equal(("parsed", 2), (row.ParseState, row.Readings));
-        Assert.Equal(("parsed", 1, "more-readings"), (row.Vs!.ParseState, row.Vs.Readings, row.Vs.Change));
+        Assert.Equal(("parsed", 1, "doubled"), (row.Vs!.ParseState, row.Vs.Readings, row.Vs.ChangeKind));
         Assert.Equal(["failnow", "lose"], Forms(Ok(Run("vs.readings = 1 and readings = 0"))));
         Assert.Equal(["gain", "none"], Forms(Ok(Run("vs.parse.state = none"))).Where(form => form is "gain" or "none").ToArray());
     }
@@ -220,22 +263,27 @@ public sealed class BaselineCompareQueryTests : IDisposable
     [Fact]
     public void AWordEitherParseDidNotFinishIsUnknownNeverGainedOrLost()
     {
-        var response = Ok(Run(null, groupBy: "change", sum: "tokens"));
+        var response = Ok(Run(null, groupBy: "change.kind", sum: "tokens"));
         var groups = response.Groups!.Groups.ToDictionary(group => group.Key);
         Assert.Equal((1, 100L), (groups["gained"].Types, groups["gained"].Tokens));
         Assert.Equal((1, 50L), (groups["lost"].Types, groups["lost"].Tokens));
         Assert.Equal((4, 7L), (groups["unknown"].Types, groups["unknown"].Tokens));
-        Assert.Equal((2, 10L), (groups["same"].Types, groups["same"].Tokens));
-        Assert.Equal(11, response.Totals!.Types);
-        Assert.Equal(["change"], response.Groups.Columns);
+        Assert.Equal((3, 17L), (groups["same"].Types, groups["same"].Tokens));
+        Assert.Equal((1, 20L), (groups["doubled"].Types, groups["doubled"].Tokens));
+        Assert.Equal((1, 5L), (groups["more-readings"].Types, groups["more-readings"].Tokens));
+        Assert.Equal((1, 10L), (groups["fewer-readings"].Types, groups["fewer-readings"].Tokens));
+        Assert.Equal((1, 8L), (groups["readings-changed"].Types, groups["readings-changed"].Tokens));
+        Assert.Equal((1, 9L), (groups["msa-retarget"].Types, groups["msa-retarget"].Tokens));
+        Assert.Equal(14, response.Totals!.Types);
+        Assert.Equal(["change.kind"], response.Groups.Columns);
     }
 
     [Fact]
     public void UnknownWordsMakeTheResultIncompleteAndSaySoInTheNote()
     {
-        var response = Ok(Run("change = gained"));
+        var response = Ok(Run("change.kind = gained"));
         Assert.False(response.ReadingsInfo!.Complete);
-        Assert.Contains("change = unknown", response.ReadingsInfo.Note);
+        Assert.Contains("change.kind = unknown", response.ReadingsInfo.Note);
         Assert.Contains("1 words stopped at the work limit, 1 at the word timeout", response.ReadingsInfo.Note);
         Assert.False(response.BaselineInfo!.Complete);
         Assert.Equal((1, 1), (response.BaselineInfo.Capped, response.BaselineInfo.TimedOut));
@@ -246,11 +294,11 @@ public sealed class BaselineCompareQueryTests : IDisposable
     {
         Recordings["cleanbase"] = [.. Words.Select(word => Line(word, false, false, R("a")))];
         Recordings["cleannow"] = [.. Words.Select(word => Line(word, false, false, R("a"), R("b")))];
-        var first = Ok(Run("change = more-readings", baseline: "cleanbase", grammar: "cleannow"));
-        Assert.Equal(11, first.Matched);
+        var first = Ok(Run("change.kind = doubled", baseline: "cleanbase", grammar: "cleannow"));
+        Assert.Equal(14, first.Matched);
         Assert.True(first.ReadingsInfo!.Complete);
         Assert.True(first.BaselineInfo!.Complete);
-        Ok(Run("change = same", baseline: "cleanbase", grammar: "cleannow"));
+        Ok(Run("change.kind = same", baseline: "cleanbase", grammar: "cleannow"));
         Assert.Equal(["cleanbase", "cleannow"], [.. _builder.Built.Order(StringComparer.Ordinal)]);
     }
 
@@ -261,7 +309,7 @@ public sealed class BaselineCompareQueryTests : IDisposable
         var json = System.Text.Json.JsonSerializer.SerializeToNode(response, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!;
         var row = json["rows"]![0]!.AsObject();
         Assert.Equal(["form", "tokens", "parseState", "readings", "signature", "vs"], row.Select(property => property.Key).Where(key => row[key] is not null));
-        Assert.Equal(["parseState", "readings", "signature", "change"], row["vs"]!.AsObject().Select(property => property.Key));
+        Assert.Equal(["parseState", "readings", "signature", "changeKind"], row["vs"]!.AsObject().Select(property => property.Key));
         Assert.Contains(" | ", row["signature"]!.GetValue<string>());
         Assert.NotEqual(row["signature"]!.GetValue<string>(), row["vs"]!["signature"]!.GetValue<string>());
     }
@@ -269,9 +317,9 @@ public sealed class BaselineCompareQueryTests : IDisposable
     [Fact]
     public void ARowOfAJsonQueryNamesTheChange()
     {
-        var json = System.Text.Json.JsonSerializer.Serialize(Ok(Run("change = lost")), new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        var json = System.Text.Json.JsonSerializer.Serialize(Ok(Run("change.kind = lost")), new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
         Assert.Contains("\"vs\":{\"parseState\":\"parsed\",\"readings\":1,\"signature\":", json);
-        Assert.Contains(",\"change\":\"lost\"}", json);
+        Assert.Contains(",\"changeKind\":\"lost\"}", json);
         Assert.DoesNotContain("\"baseline\":{", json);
         Assert.DoesNotContain("signatures", json);
         Assert.Contains("\"baselineInfo\"", json);
@@ -281,7 +329,7 @@ public sealed class BaselineCompareQueryTests : IDisposable
     public void TheSameGrammarAsBaselineAndTargetIsRefused()
     {
         var path = Grammar("same", "now");
-        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(Corpus(), "change = lost", null, path, BaselineGrammarPath: path), null, default, _builder, Path.Combine(_folder, "cache"));
+        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(Corpus(), "change.kind = lost", null, path, BaselineGrammarPath: path), null, default, _builder, Path.Combine(_folder, "cache"));
         Assert.Equal(RefusalCodes.QueryBaselineSameGrammar, outcome.Refusal!.Code);
         Assert.Empty(_builder.Built);
     }
@@ -289,17 +337,17 @@ public sealed class BaselineCompareQueryTests : IDisposable
     [Fact]
     public void ABaselineNeedsAGrammarAndTheColumnsNeedABaseline()
     {
-        Assert.Equal(RefusalCodes.QueryReadingsNeedsGrammar, Run("change = lost", grammar: null).Refusal!.Code);
-        var columns = Run("change = lost", baseline: null);
+        Assert.Equal(RefusalCodes.QueryReadingsNeedsGrammar, Run("change.kind = lost", grammar: null).Refusal!.Code);
+        var columns = Run("change.kind = lost", baseline: null);
         Assert.Equal(RefusalCodes.QueryCorpusInvalid, columns.Refusal!.Code);
         Assert.Contains("--vs", columns.Refusal.Message);
-        Assert.Equal(RefusalCodes.QueryCorpusInvalid, Run(null, groupBy: "change", baseline: null).Refusal!.Code);
+        Assert.Equal(RefusalCodes.QueryCorpusInvalid, Run(null, groupBy: "change.kind", baseline: null).Refusal!.Code);
     }
 
     [Fact]
     public void ABaselineThatCannotBeParsedIsRefusedNotAnsweredAsAllLost()
     {
-        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(Corpus(), "change = lost", null, Grammar("g", "now"), BaselineGrammarPath: Grammar("x", "missing")),
+        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(Corpus(), "change.kind = lost", null, Grammar("g", "now"), BaselineGrammarPath: Grammar("x", "missing")),
             null, default, new FailingBaseline(), Path.Combine(_folder, "cache"));
         Assert.Equal(RefusalCodes.QueryRealizesIndexFailed, outcome.Refusal!.Code);
     }
