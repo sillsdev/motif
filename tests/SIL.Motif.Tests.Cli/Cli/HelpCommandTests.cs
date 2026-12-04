@@ -12,7 +12,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Cli;
 
-public sealed class HelpCommandTests
+public sealed class HelpCommandTests : HelpTestBase
 {
     [Fact]
     public void QuerySubjectHelpNamesEveryRegisteredSubjectAndTheReadingsForm()
@@ -41,28 +41,6 @@ public sealed class HelpCommandTests
             .ToArray();
         Assert.Empty(failures);
         Assert.Contains("--autonomous", Run("help", "guide", "decide").Output, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void HelpResolvesEveryMultiWordCommandAsSeparateWords()
-    {
-        var failures = HelpCatalog.Load().Entries
-            .Where(entry => entry.Kind == HelpEntryKind.Command && entry.Code.Contains(' ', StringComparison.Ordinal))
-            .Select(entry => entry.Code)
-            .Where(code => Run(["help", .. code.Split(' ')]).ExitCode != 0)
-            .ToArray();
-
-        Assert.Empty(failures);
-    }
-
-    [Fact]
-    public void HelpResolvesEveryCatalogedMultiWordCommandToItsOwnPage()
-    {
-        var failures = CatalogedCommandNames().Where(IsPlainMultiWord)
-            .Where(code => !HelpOpensWith(code, []))
-            .ToArray();
-
-        Assert.Empty(failures);
     }
 
     [Fact]
@@ -707,37 +685,6 @@ public sealed class HelpCommandTests
         throw new DirectoryNotFoundException("Could not find the repository root from the test output directory.");
     }
 
-    private static string[] CatalogedCommandNames() => HelpCatalog.Load().Entries
-        .Where(entry => entry.Kind == HelpEntryKind.Command)
-        .Select(entry => entry.Code)
-        .Concat(CommandCatalog.All.Select(command => command.Name))
-        .Distinct(StringComparer.Ordinal)
-        .ToArray();
-
-    private static bool IsPlainMultiWord(string code) =>
-        code.Contains(' ', StringComparison.Ordinal) && !code.Split(' ').Any(word => word.StartsWith('-'));
-
-    private static bool HelpOpensWith(string code, string[] trailing)
-    {
-        var result = Run(["help", .. code.Split(' '), .. trailing]);
-        var title = HelpCatalog.Load().Find(HelpEntryKind.Command, code)?.Title ?? code;
-        return result.ExitCode == 0 && result.Output.Split('\n')[0].TrimEnd('\r') == title;
-    }
-
-    private static CliRun Run(params string[] arguments) => Run(false, arguments);
-
-    private static CliRun Run(bool developerCommands, params string[] arguments)
-    {
-        var start = new ProcessStartInfo(BuildOutput.Cli);
-        if (developerCommands)
-            start.Environment[CommandSurfacePolicy.DeveloperCommandsEnvironmentVariable] = "1";
-        else
-            start.Environment.Remove(CommandSurfacePolicy.DeveloperCommandsEnvironmentVariable);
-
-        var result = CliInProcess.Run(start, arguments);
-        return new CliRun(result.ExitCode, result.Output, result.Error);
-    }
-
     private static string[] CommandsForSurface(CommandSurface surface) => CliVerbCatalog.All
         .Where(verb => CommandCatalog.All.Any(command =>
             command.Name == verb.CommandName && command.Surface == surface))
@@ -745,8 +692,6 @@ public sealed class HelpCommandTests
         .Distinct(StringComparer.Ordinal)
         .Order(StringComparer.Ordinal)
         .ToArray();
-
-    private sealed record CliRun(int ExitCode, string Output, string Error);
 
     /// <summary>Splits the Help export into golden files, pages in .help.md, as MotifHelpGolden.psm1 does.</summary>
     private static Dictionary<string, string> SplitHelpExport(string json)

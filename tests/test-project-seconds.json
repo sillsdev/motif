@@ -1,13 +1,13 @@
 {
   "SIL.Motif.Tests.App.Lifetime": 19,
-  "SIL.Motif.Tests.Cli": 926,
-  "SIL.Motif.Tests.Commands": 760,
-  "SIL.Motif.Tests.Contract": 8,
-  "SIL.Motif.Tests.LibLcm": 391,
-  "SIL.Motif.Tests.ListCrdt": 4,
-  "SIL.Motif.Tests.ListCrdt.Loro": 3,
-  "SIL.Motif.Tests.Mcp": 112,
-  "SIL.Motif.Tests.RecordStore": 143,
-  "SIL.Motif.Tests.Scripture": 5,
-  "SIL.Motif.Tests.Worker": 251
+  "SIL.Motif.Tests.Cli": 1438,
+  "SIL.Motif.Tests.Commands": 1146,
+  "SIL.Motif.Tests.Contract": 10,
+  "SIL.Motif.Tests.LibLcm": 942,
+  "SIL.Motif.Tests.ListCrdt": 5,
+  "SIL.Motif.Tests.ListCrdt.Loro": 2,
+  "SIL.Motif.Tests.Mcp": 220,
+  "SIL.Motif.Tests.RecordStore": 274,
+  "SIL.Motif.Tests.Scripture": 3,
+  "SIL.Motif.Tests.Worker": 450
 }
