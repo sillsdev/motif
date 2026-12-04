@@ -158,7 +158,15 @@ public sealed record WhatIfId(string Id, TypesTokens Affected, TypesTokens Lost,
 /// <param name="Types">Word types with a matching reading that has the sequence; a word counts once per distinct sequence.</param>
 /// <param name="Tokens">Their tokens.</param>
 /// <param name="Examples">Up to five of the words, most frequent first.</param>
-public sealed record MorphSeqEntry(IReadOnlyList<string> Seq, int Types, long Tokens, IReadOnlyList<string> Examples);
+/// <param name="Morphs">The same morphs with the ids that tell homograph stems apart, in the same order as <paramref name="Seq"/>; the sequences are grouped by these, so two entries with the same text and gloss are two sequences.</param>
+public sealed record MorphSeqEntry(IReadOnlyList<string> Seq, int Types, long Tokens, IReadOnlyList<string> Examples, IReadOnlyList<MorphSeqMorph> Morphs);
+
+/// <summary>One morph of a counted sequence, as the reading names it.</summary>
+/// <param name="Text">The morph's surface text; empty when PanGloss placed no span.</param>
+/// <param name="Gloss">The entry's gloss in the project; null when none or no project was named.</param>
+/// <param name="Entry">The lexical entry id, the same one <c>entry:</c> matches; null when not known.</param>
+/// <param name="Msa">The morphosyntactic analysis id, the same one <c>msa:</c> matches.</param>
+public sealed record MorphSeqMorph(string Text, string? Gloss, string? Entry, string Msa);
 
 /// <summary>The distinct morph sequences of the matching readings, by tokens.</summary>
 /// <param name="Complete">Mirrors <see cref="ReadingsReport.Complete"/>: false when a capped, timed-out or unanswered word may hide readings, so counts are lower bounds.</param>

@@ -66,12 +66,15 @@ internal static class MorphSeqSupport
     public static string Label(ReadingMorph morph) =>
         (morph.Text.Length > 0 ? morph.Text : morph.Msa.Length >= 8 ? morph.Msa[..8] : morph.Msa) + (morph.Gloss is { Length: > 0 } ? "/" + morph.Gloss : "");
 
+    /// <summary>One morph with its entry and analysis ids and gloss, read from the reading rather than projected a second time.</summary>
+    public static MorphSeqMorph Describe(ReadingMorph morph) => new(morph.Text, morph.Gloss is { Length: > 0 } ? morph.Gloss : null, morph.Entry, morph.Msa);
+
     /// <summary>
     /// Counts the distinct morph sequences among the readings of the rows that pass <paramref name="keep"/>; a word counts once per distinct sequence.
     /// </summary>
     public static MorphSeqReport Count(IReadOnlyList<CorpusFormRow> rows, IReadingSource readings, Func<WordReading, bool> keep, bool complete, int limit)
     {
-        var groups = new Dictionary<string, (IReadOnlyList<string> Seq, int Types, long Tokens, List<(string Word, long Tokens)> Examples)>(StringComparer.Ordinal);
+        var groups = new Dictionary<string, (IReadOnlyList<string> Seq, IReadOnlyList<MorphSeqMorph> Morphs, int Types, long Tokens, List<(string Word, long Tokens)> Examples)>(StringComparer.Ordinal);
         var words = 0;
         long tokens = 0;
         foreach (var row in rows)
@@ -82,18 +85,19 @@ internal static class MorphSeqSupport
             {
                 if (!keep(reading)) continue;
                 var labels = reading.Morphs.Select(Label).ToArray();
-                var key = string.Join("\u001f", labels);
+                var morphs = reading.Morphs.Select(Describe).ToArray();
+                var key = string.Join("\u001f", morphs.Select(morph => morph.Text + "/" + morph.Gloss + "/" + morph.Entry + "/" + morph.Msa));
                 if (!seen.Add(key)) continue;
-                if (!groups.TryGetValue(key, out var group)) group = (labels, 0, 0, []);
+                if (!groups.TryGetValue(key, out var group)) group = (labels, morphs, 0, 0, []);
                 group.Examples.Add((row.Form, row.Tokens));
-                groups[key] = (group.Seq, group.Types + 1, group.Tokens + row.Tokens, group.Examples);
+                groups[key] = (group.Seq, group.Morphs, group.Types + 1, group.Tokens + row.Tokens, group.Examples);
             }
             if (seen.Count > 0) { words++; tokens += row.Tokens; }
         }
         var ordered = groups.Values.OrderByDescending(group => group.Tokens).ThenByDescending(group => group.Types)
             .ThenBy(group => string.Join(" ", group.Seq), StringComparer.Ordinal).ToList();
         return new MorphSeqReport(complete, words, tokens, ordered.Count, [.. ordered.Take(limit).Select(group => new MorphSeqEntry(group.Seq, group.Types, group.Tokens,
-            [.. group.Examples.OrderByDescending(example => example.Tokens).ThenBy(example => example.Word, StringComparer.Ordinal).Take(5).Select(example => example.Word)]))])
+            [.. group.Examples.OrderByDescending(example => example.Tokens).ThenBy(example => example.Word, StringComparer.Ordinal).Take(5).Select(example => example.Word)], group.Morphs))])
         { Truncated = ordered.Count > limit && limit > 0 ? new SIL.Motif.Contract.Responses.RowsTruncated(ordered.Count - limit, limit, ordered.Count) : null };
     }
 }
