@@ -469,7 +469,7 @@ public static class CorpusQueryCommand
                 try { WriteWords(writePath, rows, request.WithCounts); }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 { return Invalid($"write-words: '{writePath}' cannot be written: {exception.Message}"); }
-                written = new WordsWritten(writePath, rows.Count, request.WithCounts);
+                written = new WordsWritten(writePath, rows.Count, request.WithCounts, request.Where is null && request.QueryJson is null && request.Sample is null);
             }
             WordsWritten? rowsWritten = null;
             if (request.Out is { } rowsPath && !wantsDraft)
@@ -477,7 +477,7 @@ public static class CorpusQueryCommand
                 try { if (!WriteRows(rowsPath, matchedRows, request.Force)) return OutExists(rowsPath); }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 { return Invalid($"out: '{rowsPath}' cannot be written: {exception.Message}"); }
-                rowsWritten = new WordsWritten(rowsPath, matchedRows.Count, true);
+                rowsWritten = new WordsWritten(rowsPath, matchedRows.Count, true, request.Where is null && request.QueryJson is null);
             }
             CauseReport? causes = null;
             WhatIfReport? whatIf = null;

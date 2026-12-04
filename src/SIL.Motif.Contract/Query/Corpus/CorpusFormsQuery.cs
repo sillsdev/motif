@@ -200,7 +200,8 @@ public sealed record SampleInfo(int Count, long Seed, int Of);
 /// <param name="Path">The file.</param>
 /// <param name="Words">Lines written.</param>
 /// <param name="WithCounts">Whether each line carries the count.</param>
-public sealed record WordsWritten(string Path, int Words, bool WithCounts);
+/// <param name="WholeCorpus">True when no <c>--where</c> or <c>--query-json</c> filtered the words, so the file holds every word type of the corpus.</param>
+public sealed record WordsWritten(string Path, int Words, bool WithCounts, bool WholeCorpus = false);
 
 /// <summary>The words of a corpus that satisfy a query, versioned <see cref="SchemaName"/>.</summary>
 /// <param name="Schema">The schema name.</param>
