@@ -115,3 +115,25 @@ and Windows with developer mode.
 - A file changed between the map's commit and the base is treated as unmapped, but a file a class newly reaches
   through such a change is not detected; the age limit and rebuilding the map on request bound that.
 - Reflection or a source generator that reaches code no test calls directly is covered only if a test executes it.
+
+## Build seeds
+
+A new worktree starts with no `bin/` or `obj/`, so its first build compiles all 37 projects (about 3 minutes cold). A build seed
+removes that. After a successful full Debug `./build.ps1` of a clean commit that is on `origin/main`, `tools/Save-BuildSeed.ps1`
+saves `bin/Debug` and every project's `obj/` to `<git common dir>/motif-build-seed/<sha>/` (about 400 MB each, at most 6, least
+recently used evicted on save; `MOTIF_BUILD_SEED_CAP` changes the cap). `stile worktree new` runs `.stile/on-worktree-new`, which
+runs `tools/Restore-BuildSeed.ps1` in the new worktree: it copies the seed for HEAD, or for the nearest ancestor within 50 commits.
+
+- The seed is used only when the key matches: the .NET SDK version plus the content of `SilVersions.props`, every
+  `Directory.Build.*`, `Directory.Packages.props`, `nuget.config` and `global.json`.
+- For an ancestor seed, every file that differs from the seed's commit is touched so MSBuild recompiles what it reaches; if that
+  diff touches a `.csproj`, `.props`, `.targets`, `.sln`, `nuget.config` or `global.json`, the worktree stays cold.
+- Any failure removes what was copied and leaves a cold worktree; the hook never fails `stile worktree new`. It prints one line
+  starting `build seed:`. `MOTIF_BUILD_SEED=0` turns saving and restoring off. Linux and macOS only.
+- After the copy, every seeded assembly is scanned for the saving worktree's folder as a string (a `[CallerFilePath]` default
+  is one), and each project holding it is marked to recompile; about 3 projects plus their dependents (13 of 37). Projects
+  that do not hold it keep the folder only in their pdb path, which a debugger and stack-trace file names show.
+- A deleted file marks its project, since nothing newer is left behind. A restore killed halfway leaves `bin/.seed-incomplete`;
+  `build.ps1` and the next restore remove the partial copy and build cold. Nothing is saved under CI or under 5 GB free.
+- `tools/MotifBuildSeed.Tests.ps1` tests the file handling (part of `./test.ps1`). `tools/Test-BuildSeed.ps1` (about 35 minutes,
+  run by hand) proves a seeded tree builds byte-identical assemblies to a cold one and that a seeded test reads its own worktree's files.
