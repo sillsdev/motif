@@ -16,8 +16,9 @@ internal sealed record RealizesTarget(string? EntryId, string? MsaId, string? An
 
 /// <summary>
 /// The corpus source of the <c>attested</c> tier. The parse index (one <c>pangloss batch --analyses --morph-spans</c> over the corpus) says which
-/// word types the grammar analyses with the morpheme and where on the surface it sits; each matching word gives its piece directly. A
-/// morph PanGloss could not place (a typed null) or whose spans do not tile the surface stands in as its whole word, with the set incomplete.
+/// word types the grammar analyses with the morpheme and where on the surface it sits; each matching word gives its piece directly. The
+/// words the search lists are the ones whose readings carry the morph. A morph PanGloss could not place (a typed null) or whose spans do not tile
+/// the surface stands in as its whole word among the set's forms, and its word is still listed.
 /// </summary>
 internal static class RealizesCorpusSource
 {

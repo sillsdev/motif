@@ -285,6 +285,10 @@ internal static class RealizesQuery
                 group.Sum(form => form.Words), [.. group.SelectMany(form => form.Examples).Distinct(StringComparer.Ordinal).Take(3)]))
             .OrderByDescending(form => form.Words).ThenBy(form => form.Form, StringComparer.Ordinal).ToList();
         var reasons = parts.SelectMany(part => part.Reasons).GroupBy(reason => reason.Code).Select(group => group.First()).ToList();
+        // The stored analyses give forms, not words, so a parse with no carrier cannot list theirs.
+        if (parts.Any(part => part.ExactWords is { Count: 0 }) && parts.Any(part => part.ExactWords is null && part.Forms.Count > 0))
+            reasons.Add(new RealizesReason(RealizesReasons.StoredNotListed,
+                "The project's stored analyses use the morpheme, but no word's reading in the corpus parse does, so those words are not listed."));
         var anchor = anchorFromProject ? parts[0].Anchor : parts.Count > 0 ? parts[^1].Anchor : "none";
         IReadOnlyList<string>? terms = null;
         if (parts.Any(part => part.Terms is not null))
@@ -293,6 +297,7 @@ internal static class RealizesQuery
             anchor = "context";
         }
         return new RealizesVariants(forms, anchor, reasons, parts.Select(part => part.StopReason).FirstOrDefault(reason => reason is not null), Terms: terms,
+            // Only the corpus part sets ExactWords.
             ExactWords: parts.Select(part => part.ExactWords).FirstOrDefault(words => words is not null));
     }
 

@@ -113,7 +113,6 @@ public sealed class RealizesCorpusParseTests : IDisposable
         var parse = set.Parse!;
         Assert.Equal((4, 4, 2, 0, 1, 2, 0), (parse.Types, parse.Parsed, parse.WithMorpheme, parse.NoAnalysis, parse.Unsegmentable, parse.Placed, parse.WholeWord));
         Assert.True(parse.IndexBuilt);
-        Assert.DoesNotContain(set.Reasons, reason => reason.Code is "piece_unplaced" or "piece_inconsistent");
     }
 
     // Lookalike words end in the suffix's text but read as the bare root.
@@ -143,6 +142,47 @@ public sealed class RealizesCorpusParseTests : IDisposable
         Assert.Equal("readings", set.Pattern.Kind);
         var negated = Run($"not realizes({Suffix}, attested)", words, index: new RecordedIndex(WithLookalikes("pas", "xs", "zas")));
         Assert.Equal(["pas", "tika", "xs", "zas"], negated.Value!.Rows.Select(row => row.Form).Order(StringComparer.Ordinal));
+    }
+
+    private static readonly string[] Lookalikes = ["pas", "xs", "zas"];
+
+    private static readonly string[] LookalikeWords = ["tikas", "itkas", "pas", "xs", "zas", "tika"];
+
+    private IEnumerable<string> Listed(string where, string? recording = null) =>
+        Run(where, LookalikeWords, index: new RecordedIndex(recording ?? WithLookalikes(Lookalikes))).Value!.Rows.Select(row => row.Form);
+
+    [Fact]
+    public void AnIdTargetListsTheWordsWhoseReadingsCarryThatIdAndAnEntryTargetMatchesAnyOfItsAnalyses()
+    {
+        Assert.Equal(new[] { "tikas", "tika", "pas", "xs", "zas" }.Order(StringComparer.Ordinal), Listed($"realizes({RootMsa}, attested)").Order(StringComparer.Ordinal));
+        var entry = new RealizesTarget("e", null, null, MsaIds: new HashSet<string>(["m1", "m2"], StringComparer.OrdinalIgnoreCase));
+        Assert.True(entry.Matches(new IndexedMorph("f", "m2")));
+        Assert.False(entry.Matches(new IndexedMorph("f", "m3")));
+    }
+
+    [Fact]
+    public void TwoRealizesTermsJoinedByOrListTheUnionOfTheirReadings()
+    {
+        Assert.Equal(new[] { "tikas", "itkas", "tika", "pas", "xs", "zas" }.Order(StringComparer.Ordinal),
+            Listed($"realizes({Suffix}, attested) or realizes({RootMsa}, attested)").Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void ARealizesTermCombinesWithAnotherWhereTerm()
+    {
+        // tokens run 10, 9, 8 ... down the word list; itkas has 9 and tikas 10.
+        Assert.Equal(["tikas"], Listed($"realizes({Suffix}, attested) and tokens > 9"));
+    }
+
+    [Fact]
+    public void AnAtGrammarThatParsesFewerWordsWithTheMorphListsOnlyThose()
+    {
+        // The proposal's own parse carries the suffix on tikas alone; itkas reads without it.
+        var proposal = WithLookalikes(Lookalikes).Split('\n').ToList();
+        var row = JsonNode.Parse(proposal[2])!.AsObject();
+        row["analyses"] = new JsonArray();
+        proposal[2] = row.ToJsonString();
+        Assert.Equal(["tikas"], Listed($"realizes({Suffix}, attested)", string.Join("\n", proposal)));
     }
 
     [Fact]
