@@ -206,6 +206,7 @@ public static class ProposalApplier
         using (var undoHelper = new UndoableUnitOfWorkHelper(actionHandler, "Motif apply", "Motif apply"))
         {
             var processBefore = AffixProcessSnapshots.Read(cache);
+            var ruleTextBefore = PhonologicalRuleTextEffects.Read(cache);
             var operationIndex = 0;
             var answerEffectIndexes = new HashSet<int>();
             using (var batch = DeferredWrites.Begin(cache))
@@ -228,6 +229,7 @@ public static class ProposalApplier
             LexicalFormSemanticValidator.ValidateProposal(cache, proposal.Operations);
             InflFeatsSemanticValidator.ValidateProposal(cache, proposal.Operations);
             AffixProcessSnapshots.AppendGraphEffects(processBefore, cache, effects);
+            PhonologicalRuleTextEffects.Append(ruleTextBefore, cache, effects);
             ProhibitionMsaCleanup.ValidateSlots(proposal, effects);
 
             // The Dry Run leaves Answers out, so their effects are left out of the comparison with it.

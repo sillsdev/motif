@@ -90,6 +90,7 @@ internal static class ComposerDefinitions
         new DeleteExceptionFeatureDefinition(),
         new EditEnvironmentDefinition(),
         new DeleteEnvironmentDefinition(),
+        new DetachEnvironmentDefinition(),
         new DeleteNaturalClassDefinition(),
         new DeleteInflectionClassDefinition(),
         new AuthorWordformDefinition(),

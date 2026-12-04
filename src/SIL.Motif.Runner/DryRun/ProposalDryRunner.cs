@@ -107,6 +107,7 @@ public static class ProposalDryRunner
             footprintDigest = FootprintProbe.ComputeCurrentFootprintDigest(cache, proposal);
 
             var processBefore = AffixProcessSnapshots.Read(cache);
+            var ruleTextBefore = PhonologicalRuleTextEffects.Read(cache);
             var formOwnersBefore = DryRunWarnings.OwnersBefore(cache, proposal.Operations);
             var reachBefore = DryRunWarnings.ReachBefore(cache, proposal.Operations);
             using (var batch = DeferredWrites.Begin(cache))
@@ -126,6 +127,7 @@ public static class ProposalDryRunner
             LexicalFormSemanticValidator.ValidateProposal(cache, proposal.Operations);
             InflFeatsSemanticValidator.ValidateProposal(cache, proposal.Operations);
             AffixProcessSnapshots.AppendGraphEffects(processBefore, cache, effects);
+            PhonologicalRuleTextEffects.Append(ruleTextBefore, cache, effects);
             DryRunWarnings.Append(cache, proposal.Operations, baselineParse, formOwnersBefore, reachBefore, effects);
             ProhibitionMsaCleanup.ValidateSlots(proposal, effects);
         }

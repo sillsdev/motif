@@ -11,19 +11,26 @@ public static class ReadBudget
     public const int Bytes = 8 * 1024;
 
     /// <summary>
+    /// The most bytes of JSON a read that selects <c>+detail</c> holds. A detail cell is a whole grammar item, often 500 to 1,500 bytes,
+    /// so under <see cref="Bytes"/> a default page of 25 rows was cut to 11 or fewer.
+    /// </summary>
+    public const int DetailBytes = 32 * 1024;
+
+    /// <summary>
     /// How many of <paramref name="items"/> fit beside <paramref name="header"/>. The header is never cut, and the first item is
     /// kept whatever its size so a page always moves.
     /// </summary>
     /// <param name="header">The answer without its items.</param>
     /// <param name="items">The items in order, as the answer will carry them.</param>
-    public static int Fit(JsonObject header, IReadOnlyList<JsonNode?> items)
+    /// <param name="bytes">The budget, <see cref="Bytes"/> unless the rows carry detail.</param>
+    public static int Fit(JsonObject header, IReadOnlyList<JsonNode?> items, int bytes = Bytes)
     {
         var used = Encoding.UTF8.GetByteCount(header.ToJsonString()) + 64;
         var fitted = 0;
         foreach (var item in items)
         {
             used += Encoding.UTF8.GetByteCount(item?.ToJsonString() ?? "null") + 1;
-            if (used > Bytes && fitted > 0) break;
+            if (used > bytes && fitted > 0) break;
             fitted++;
         }
         return fitted;

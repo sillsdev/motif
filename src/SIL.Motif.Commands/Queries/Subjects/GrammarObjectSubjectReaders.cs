@@ -5,6 +5,7 @@ using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Projection.Grammar;
+using SIL.Motif.Runner.Composers;
 using SIL.Motif.Runner.Operations;
 
 namespace SIL.Motif.Commands.Queries.Subjects;
@@ -29,7 +30,12 @@ public sealed class GrammarObjectSubjectReaders(LcmCache cache)
             if (needed.Contains("parent")) values["parent"] = found.Parent;
             if (needed.Contains("notation") || needed.Contains("whole-word"))
             {
-                var notation = (found.Object as IPhEnvironment)?.StringRepresentation?.Text;
+                var notation = found.Object switch
+                {
+                    IPhEnvironment environment => environment.StringRepresentation?.Text,
+                    IPhSegmentRule rule => PhonologicalRuleNotation.Render(rule),
+                    _ => null,
+                };
                 values["notation"] = notation;
                 if (found.Object is IPhEnvironment) values["whole-word"] = WholeWord(notation);
             }

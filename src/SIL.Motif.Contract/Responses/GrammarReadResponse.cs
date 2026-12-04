@@ -324,6 +324,7 @@ public sealed record GrammarGrammaticalInfoRead(
 /// <param name="RuleKind">The LibLCM rule class.</param>
 /// <param name="Disabled">Whether the rule is switched off.</param>
 /// <param name="RightHandSideCount">The number of outcomes of a regular rule.</param>
+/// <param name="Notation">The rule as <c>input → output / left _ right</c>, every right-hand side written, so it reads without decoding the intent.</param>
 /// <param name="Intent">
 /// The rule's intent as the edit verbs read it, or <see langword="null"/> when a context or applicability
 /// reference has a shape the composer cannot express.
@@ -335,7 +336,8 @@ public sealed record GrammarPhonologicalRuleRead(
     string RuleKind,
     bool Disabled,
     int? RightHandSideCount,
-    JsonNode? Intent) : GrammarReadItem(Id);
+    JsonNode? Intent,
+    string? Notation = null) : GrammarReadItem(Id);
 
 /// <summary>An inflection class with its place in the class tree, its stems and the affix forms restricted to it.</summary>
 /// <param name="Id">The class's canonical id.</param>

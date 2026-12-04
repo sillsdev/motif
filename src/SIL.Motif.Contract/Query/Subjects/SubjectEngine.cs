@@ -266,7 +266,7 @@ public static class SubjectEngine
     }
 
     /// <summary>
-    /// The answer for one page: <paramref name="header"/>, then <c>total</c> and the page's rows or groups, cut at the size budget
+    /// The answer for one page: <paramref name="header"/>, then <c>total</c> and the page's rows or groups, cut at the size budget (larger when the rows carry detail)
     /// with the rest named in <c>truncated</c> and reached with <c>nextCursor</c>.
     /// </summary>
     public static JsonObject Page(SubjectPlan plan, SubjectResult result, JsonObject header)
@@ -279,7 +279,7 @@ public static class SubjectEngine
         if (grouped) answer["groupCount"] = all;
         var window = Enumerable.Range(plan.Offset, Math.Max(0, Math.Min(plan.Query.Limit, all - plan.Offset))).ToArray();
         var items = window.Select(index => grouped ? GroupJson(plan, result.Groups[index]) : RowJson(plan, result.Rows[index])).ToList();
-        var fitted = ReadBudget.Fit(answer, items);
+        var fitted = ReadBudget.Fit(answer, items, plan.Select.Any(column => column.Name == "detail") ? ReadBudget.DetailBytes : ReadBudget.Bytes);
         var array = new JsonArray();
         foreach (var item in items.Take(fitted)) array.Add(item);
         answer[grouped ? "groups" : "rows"] = array;

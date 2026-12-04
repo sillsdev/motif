@@ -59,6 +59,39 @@ public sealed class EditEnvironmentComposerTests(PristineProjectFixture pristine
     }
 
     [Fact]
+    public void EditsAnEnvironmentManyAllomorphsHoldInPlaceAndTheListingShowsBeforeAndAfterForEachUser()
+    {
+        using var cache = pristine.NewScratch();
+        var a = Phoneme(cache, "a", "a");
+        var i = Phoneme(cache, "i", "i");
+        var environment = Author(cache, "after a", [new(Phoneme: a)], [new(Boundary: "word")]);
+        var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId);
+        var stem = (IMoStemAllomorph)entry.LexemeFormOA!;
+        IMoStemAllomorph alternate = null!;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            alternate = cache.ServiceLocator.GetInstance<IMoStemAllomorphFactory>().Create();
+            entry.AlternateFormsOS.Add(alternate);
+            alternate.MorphTypeRA = stem.MorphTypeRA;
+            stem.PhoneEnvRC.Add(Environment(cache, environment));
+            alternate.PhoneEnvRC.Add(Environment(cache, environment));
+        });
+        var intent = new EditEnvironmentIntent(environment, "/ a _ #", [new(Phoneme: i)], null);
+        var count = cache.LangProject.PhonologicalDataOA.EnvironmentsOS.Count;
+
+        var users = EditEnvironmentComposer.ReadAffectedUsers(cache, intent);
+        SoundSystemComposerTests.Execute(cache, EditEnvironmentComposer.Build(cache, intent));
+
+        Assert.Equal(2, users.Count);
+        Assert.All(users, user => Assert.Contains("becomes '/ i _ #'", user.Name));
+        Assert.All(users, user => Assert.Contains("environment '/ a _ #'", user.Name));
+        Assert.Equal("/ i _ #", Text(cache, environment));
+        Assert.Equal(count, cache.LangProject.PhonologicalDataOA.EnvironmentsOS.Count);
+        Assert.Equal([environment.ToGuid()], stem.PhoneEnvRC.Select(item => item.Guid));
+        Assert.Equal([environment.ToGuid()], alternate.PhoneEnvRC.Select(item => item.Guid));
+    }
+
+    [Fact]
     public void ReplacesTheRightSideAndKeepsTheLeftSideAsStored()
     {
         using var cache = pristine.NewScratch();
