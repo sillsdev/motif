@@ -125,14 +125,20 @@ public static class CorpusQueryCommand
         if (request.GroupBy is not null)
         {
             if (groupColumns is not { Length: 1 or 2 } || groupColumns.Distinct(StringComparer.Ordinal).Count() != groupColumns.Length)
-                return Invalid("group-by is 'cause' or one or two different columns, such as parse.state or parse.state,shape.");
-            if (!wantsCauses && groupColumns.FirstOrDefault(column => !CorpusFormsQuery.IsCorpusGroupColumn(column)) is { } unknown)
+                return InvalidGroup(groupColumns?.Any(SuffixColumn.IsColumn) == true
+                    ? "group-by is one or two different columns. A comma ends a column, so a suffix pattern cannot contain one."
+                    : "group-by is 'cause' or one or two different columns, such as parse.state or parse.state,shape.");
+            if (!wantsCauses && groupColumns.Select((column, index) => (column, index)).FirstOrDefault(pair => !CorpusFormsQuery.IsCorpusGroupColumn(pair.column)) is { column: not null } found)
             {
+                var unknown = found.column;
                 if (RemovedChange(unknown)) return RenamedChange(unknown);
-                return Invalid($"group-by is 'cause' or a column of the words (form, tokens, parse.state, readings, shape, syllables, fold, initial:n, final:n, suffix:<pattern>, and with --vs change.kind, vs.parse.state, vs.readings, vs.signature), not '{unknown}'.");
+                if (found.index > 0 && SuffixColumn.IsColumn(groupColumns[found.index - 1]))
+                    return InvalidGroup($"'{unknown}' is not a column. A comma ends a --group-by column, so a suffix pattern cannot contain one (a{{1,2}} is split after 'a{{1'); write {{1}}|{{2}} alternatives instead.");
+                return InvalidGroup($"group-by is 'cause' or a column of the words (form, tokens, parse.state, readings, shape, syllables, fold, initial:n, final:n, suffix:<pattern>, and with --vs change.kind, vs.parse.state, vs.readings, vs.signature), not '{unknown}'.");
             }
         }
-        if (!wantsCauses && groupColumns?.FirstOrDefault(SuffixColumn.IsColumn) is { } suffix && SuffixColumn.Problem(suffix) is { } suffixProblem) return Invalid(suffixProblem);
+        foreach (var suffixColumn in wantsCauses ? [] : groupColumns?.Where(SuffixColumn.IsColumn) ?? [])
+            if (SuffixColumn.Problem(suffixColumn) is { } suffixProblem) return CommandOutcome<CorpusFormsResponse>.Refused(WithGroupNext(suffixProblem));
         if (request.Sum is not null && !string.Equals(request.Sum, "tokens", StringComparison.Ordinal)) return Invalid("sum is 'tokens'.");
         if (request.Sample is < 1) return Invalid("sample is a positive whole number.");
         if (request.Seed is not null && request.Sample is null) return Invalid("seed goes with sample.");
@@ -659,6 +665,14 @@ public static class CorpusQueryCommand
             $"'{column}' is not a column. The kind of change from --vs to --at is change.kind.", "where",
             [BaselineSet.ChangeKindColumn],
             "motif query --corpus words.tsv forms --at <proposal> --vs baseline --group-by change.kind --sum tokens"));
+
+    private const string SuffixNext = "motif query --corpus words.tsv forms --at baseline --project <fwdata> --group-by suffix:aan|an|in,parse.state";
+
+    private static Refusal WithGroupNext(Refusal refusal) => new(refusal.Code, refusal.Reason, refusal.Message,
+        new Dictionary<string, string>(refusal.Facts, StringComparer.Ordinal) { ["argument"] = "group-by", ["next"] = SuffixNext });
+
+    private static CommandOutcome<CorpusFormsResponse> InvalidGroup(string message) => CommandOutcome<CorpusFormsResponse>.Refused(WithGroupNext(
+        new Refusal(RefusalCodes.QueryCorpusInvalid, FailureReason.InvalidArgument, message)));
 
     private static CommandOutcome<CorpusFormsResponse> Invalid(string message) =>
         CommandOutcome<CorpusFormsResponse>.Refused(new Refusal(RefusalCodes.QueryCorpusInvalid, FailureReason.InvalidArgument, message));

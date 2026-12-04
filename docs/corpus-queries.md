@@ -57,7 +57,7 @@ motif query corpus forms --corpus words.tsv forms where 'form ~ ".*ing$"' --grou
   none             38       402
 ```
 
-`--group-by suffix:<pattern>` groups by the end of the form that a non-backtracking regular expression matches. Give an alternation such as `suffix:aan|an|in`: it is anchored at the end of the form, the leftmost match wins (the longest suffix the pattern allows), and a form no alternative ends is `(none)`. Pair it with `parse.state` and `--at baseline` for a suffix inventory with types and tokens per Baseline parse state. A pattern has no comma. For suffixes of one fixed length, `--group-by final:3,parse.state` needs no pattern.
+`--group-by suffix:<pattern>` groups by the end of the form that a non-backtracking regular expression matches. Give an alternation such as `suffix:aan|an|in`: it is anchored at the end of the form, the match starts on a segment boundary and never on a combining mark, the earliest start wins (the longest suffix the pattern allows), and a form no alternative ends is `(none)`. Pair it with `parse.state` and `--at baseline` for a suffix inventory with types and tokens per Baseline parse state. A pattern has no comma. For suffixes of one fixed length, `--group-by final:3,parse.state` needs no pattern.
 
 ```text
 motif query corpus forms --corpus words.tsv forms --at baseline --project Testlang.fwdata --group-by suffix:aan|an|in,parse.state

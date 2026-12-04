@@ -274,7 +274,7 @@ public sealed class CorpusRow
         "form" => [Word.Form],
         "tokens" => [Word.Tokens.ToString(CultureInfo.InvariantCulture)],
         "parse.state" => Word.ParseState is { } state ? [state] : [],
-        _ when SuffixColumn.IsColumn(column) => SuffixColumn.Values(column, Word.Form),
+        _ when SuffixColumn.IsColumn(column) => SuffixColumn.Values(column, Word.Form, Segments),
         _ => _text.Get(column),
     };
 }
