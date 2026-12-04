@@ -157,6 +157,8 @@ public static class CorpusQueryCommand
         var wantsDraft = request.WhatIfDraft is not null;
         if (wantsDraft && (string.IsNullOrWhiteSpace(request.WhatIfDraft) || request.WhatIfRetire is not null)) return Invalid("--at draft: names a Draft or Proposal and is not combined with retire:.");
         if (request.Out is not null && string.IsNullOrWhiteSpace(request.Out)) return Invalid("--out names a file.");
+        if (request.Format is not null && (request.Out is null || wantsDraft)) return Invalid("--format goes with --out and not with --at draft: (its structural-words file is fixed). Next: motif query corpus forms ... --out rows.tsv --format tsv");
+        if (request.Format is not null and not ("tsv" or "jsonl")) return Invalid($"--format is tsv or jsonl, not {request.Format}. Next: motif query corpus forms ... --out rows.tsv --format tsv");
         if (request.Out is { } existing && !request.Force)
         {
             bool taken;
@@ -493,7 +495,7 @@ public static class CorpusQueryCommand
             WordsWritten? rowsWritten = null;
             if (request.Out is { } rowsPath && !wantsDraft)
             {
-                try { if (!WriteRows(rowsPath, matchedRows, request.Force)) return OutExists(rowsPath); }
+                try { if (!WriteRows(rowsPath, matchedRows, request.Force, request.Format == "tsv")) return OutExists(rowsPath); }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 { return Invalid($"out: '{rowsPath}' cannot be written: {exception.Message}"); }
                 rowsWritten = new WordsWritten(rowsPath, matchedRows.Count, true, request.Where is null && request.QueryJson is null);
@@ -640,12 +642,13 @@ public static class CorpusQueryCommand
     // Written beside the target and moved into place, so a failed write never leaves half a word list.
     private static readonly System.Text.Json.JsonSerializerOptions RowJson = new(System.Text.Json.JsonSerializerDefaults.Web)
     {
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
         DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
         Converters = { new SIL.Motif.Contract.Responses.NfcStringJsonConverter(), new System.Text.Json.Serialization.JsonStringEnumConverter() },
     };
 
     /// <summary>Writes every matched row as one JSON line; false when the file exists and force is off.</summary>
-    private static bool WriteRows(string path, IReadOnlyList<CorpusFormRow> rows, bool force)
+    private static bool WriteRows(string path, IReadOnlyList<CorpusFormRow> rows, bool force, bool tsv = false)
     {
         var full = Path.GetFullPath(path);
         if (File.Exists(full) && !force) return false;
@@ -654,7 +657,10 @@ public static class CorpusQueryCommand
         try
         {
             using (var writer = new StreamWriter(temp, false, new System.Text.UTF8Encoding(false)) { NewLine = "\n" })
-                foreach (var row in rows) writer.WriteLine(System.Text.Json.JsonSerializer.Serialize(row, RowJson));
+            {
+                if (tsv) CorpusRowsTsv.Write(writer, rows.Select(row => (System.Text.Json.Nodes.JsonObject)System.Text.Json.JsonSerializer.SerializeToNode(row, RowJson)!));
+                else foreach (var row in rows) writer.WriteLine(System.Text.Json.JsonSerializer.Serialize(row, RowJson));
+            }
             File.Move(temp, full, overwrite: true);
         }
         finally { if (File.Exists(temp)) File.Delete(temp); }
