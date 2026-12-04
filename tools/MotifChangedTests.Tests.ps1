@@ -178,6 +178,85 @@ $mapPath = Join-Path $outside 'map.json'
     Remove-MotifOldTestMaps -Directory $shared -Keep 1
     Assert-True (@(Get-ChildItem $shared -Filter 'coverage-map-*.json').Count -eq 1) 'old maps are pruned'
 
+    # A sharded build: two partial maps merge into one; a missing shard or a map of another commit is refused.
+    $parts = Join-Path $outside 'parts'
+    New-Item -ItemType Directory -Path $parts | Out-Null
+    $partA = [ordered]@{ version = 1; commit = $commit; shard = '0/2'; files = @('src/SIL.Motif.A/One.cs', 'src/SIL.Motif.A/Two.cs'); classes = [ordered]@{
+        'T.A1' = [ordered]@{ p = 'P.A'; s = 1.0; t = 2; k = 0; x = 0; u = 0; f = @(0, 1) }
+        'T.Cli' = [ordered]@{ p = 'P.A'; s = 2.0; t = 3; k = 0; x = 1; u = 0; f = @(1) } } }
+    $partB = [ordered]@{ version = 1; commit = $commit; shard = '1/2'; files = @('src/SIL.Motif.B/Three.cs', 'src/SIL.Motif.A/Two.cs'); classes = [ordered]@{
+        'T.B1' = [ordered]@{ p = 'P.B'; s = 3.0; t = 1; k = 0; x = 0; u = 1; f = @(0, 1) } } }
+    $partA | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $parts 'a.json')
+    $partB | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $parts 'b.json')
+    $mergedPath = Join-Path $outside 'merged/coverage-map.json'
+    $result = Merge-MotifCoverageMapFiles -InputDirectory $parts -OutputPath $mergedPath -Commit $commit -ExpectedCount 2
+    Assert-True ($result.Classes -eq 3 -and $result.Files -eq 3) "merged partials: $($result.Classes) classes, $($result.Files) files"
+    $mergedMap = Get-Content -LiteralPath $mergedPath -Raw | ConvertFrom-Json -AsHashtable
+    Assert-True ($mergedMap.commit -eq $commit) 'the merged map keeps the commit'
+    Assert-True ($mergedMap.classes['T.B1'].u -eq 1 -and $mergedMap.classes['T.Cli'].x -eq 1) 'the failed and spawning flags survive'
+    $filesOf = { param($name) @($mergedMap.classes[$name].f | ForEach-Object { $mergedMap.files[$_] } | Sort-Object) -join ',' }
+    Assert-True ((& $filesOf 'T.B1') -eq 'src/SIL.Motif.A/Two.cs,src/SIL.Motif.B/Three.cs') 'file indices are remapped across partials'
+    Assert-True ((& $filesOf 'T.Cli') -eq 'src/SIL.Motif.A/Two.cs') 'a shared file keeps one index'
+    $merged = Select-MotifChangedTests -RepoRoot $root -MapPath $mergedPath -Base $commit -SmokePath $smoke -IgnoreMapAge
+    Assert-True ($null -ne $merged) 'Get-TestMap reads the merged map'
+    $refused = $false
+    try { Merge-MotifCoverageMapFiles -InputDirectory $parts -OutputPath $mergedPath -Commit $commit -ExpectedCount 3 } catch { $refused = $true }
+    Assert-True $refused 'a missing shard is refused'
+    $refused = $false
+    try { Merge-MotifCoverageMapFiles -InputDirectory $parts -OutputPath $mergedPath -Commit ('1' * 40) -ExpectedCount 2 } catch { $refused = $true }
+    Assert-True $refused 'a partial of another commit is refused'
+    foreach ($case in @(
+        @{ Name = 'a duplicated shard'; Shard = '0/2'; Classes = $partB.classes }
+        @{ Name = 'an unstamped partial'; Shard = $null; Classes = $partB.classes }
+        @{ Name = 'a partial for another shard count'; Shard = '1/3'; Classes = $partB.classes }
+        @{ Name = 'an empty partial'; Shard = '1/2'; Classes = [ordered]@{} })) {
+        $bad = Join-Path $outside 'bad-parts'
+        Remove-Item -LiteralPath $bad -Recurse -Force -ErrorAction SilentlyContinue
+        New-Item -ItemType Directory -Path $bad | Out-Null
+        Copy-Item (Join-Path $parts 'a.json') (Join-Path $bad 'a.json')
+        $second = [ordered]@{ version = 1; commit = $commit; files = @('x.cs'); classes = $case.Classes }
+        if ($case.Shard) { $second.shard = $case.Shard }
+        $second | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $bad 'b.json')
+        $refused = $false
+        try { Merge-MotifCoverageMapFiles -InputDirectory $bad -OutputPath $mergedPath -Commit $commit -ExpectedCount 2 } catch { $refused = $true }
+        Assert-True $refused "$($case.Name) is refused"
+    }
+
+    # A class that spawns a child and has no product source recorded is always selected on a code change.
+    $spawnMap = [ordered]@{ version = 1; commit = $commit; files = $files; classes = [ordered]@{
+        'T.Blind' = [ordered]@{ p = 'SIL.Motif.Tests.A'; s = 1.0; t = 2; k = 0; x = 1; f = @(3) }
+        'T.Seen' = [ordered]@{ p = 'SIL.Motif.Tests.A'; s = 1.0; t = 2; k = 0; x = 1; f = @(1) } } }
+    $spawnPath = Join-Path $outside 'spawn.json'
+    $spawnMap | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $spawnPath
+    Add-Content -LiteralPath (Join-Path $root 'src/SIL.Motif.B/Three.cs') -Value '// edit'
+    $spawn = Select-MotifChangedTests -RepoRoot $root -MapPath $spawnPath -Base $commit -SmokePath $smoke
+    Assert-True ($spawn.Classes.Contains('T.Blind') -and -not $spawn.Classes.Contains('T.Seen')) "blind child-process class selected: $(@($spawn.Classes.Keys) -join ',')"
+    Invoke-Git checkout -q -- .
+
+    # Unnamed embedded Help text selects its project's covering classes; test data selects its test project.
+    New-Item -ItemType Directory -Force -Path (Join-Path $root 'src/SIL.Motif.A/Content/en') | Out-Null
+    Set-Content -LiteralPath (Join-Path $root 'src/SIL.Motif.A/Content/en/page.md') -Value 'help text'
+    Set-Content -LiteralPath (Join-Path $root 'src/SIL.Motif.A/Content/commands.json') -Value '{}'
+    $help = Select-Now
+    Assert-True (-not $help.Full -and $help.Classes.Contains('T.OneTests') -and $help.Classes.Contains('T.TwoTests')) "embedded help content selects its project's covering classes: $(@($help.Classes.Keys) -join ',') $($help.FullReasons -join ';')"
+    Remove-Item -LiteralPath (Join-Path $root 'src/SIL.Motif.A/Content') -Recurse -Force
+
+    # A resource one project owns and another embeds selects the embedder's classes too.
+    Write-RepoFile 'src/SIL.Motif.B/SIL.Motif.B.csproj' '<Project><ItemGroup><EmbeddedResource Include="..\SIL.Motif.A\Strings.resx" /></ItemGroup></Project>'
+    Invoke-Git add -A
+    Invoke-Git commit -q -m embedder
+    $embedBase = (& git -C $root rev-parse HEAD).Trim()
+    Write-RepoFile 'src/SIL.Motif.A/Strings.resx' '<root/>'
+    $embedded = Select-MotifChangedTests -RepoRoot $root -MapPath $mapPath -Base $embedBase -SmokePath $smoke -IgnoreMapAge
+    Assert-True (-not $embedded.Full -and $embedded.Classes.Contains('T.OneTests') -and $embedded.Classes.Contains('T.TwoTests')) "an embedded resx selects the embedder: $(@($embedded.Classes.Keys) -join ',') $($embedded.FullReasons -join ';')"
+    Remove-Item -LiteralPath (Join-Path $root 'src/SIL.Motif.A/Strings.resx') -Force
+    Invoke-Git reset -q --hard HEAD~1
+    New-Item -ItemType Directory -Force -Path (Join-Path $root 'tests/SIL.Motif.Tests.A/Golden') | Out-Null
+    Set-Content -LiteralPath (Join-Path $root 'tests/SIL.Motif.Tests.A/Golden/x.txt') -Value 'golden'
+    $golden = Select-Now
+    Assert-True (-not $golden.Full -and $golden.Classes.Contains('T.OneTests') -and $golden.Classes.Contains('T.ReadsData')) "a golden selects its test project's classes: $($golden.FullReasons -join ';')"
+    Remove-Item -LiteralPath (Join-Path $root 'tests/SIL.Motif.Tests.A/Golden') -Recurse -Force
+
     Write-Host 'Changed-files selection checks passed.' -ForegroundColor Green
 }
 finally {

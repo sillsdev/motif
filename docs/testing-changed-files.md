@@ -75,7 +75,9 @@ A changed `.axaml` selects the classes that cover its code-behind (`X.axaml.cs`)
 also selects the classes that cover any C# file naming its stem. Any other changed file selects the classes that
 cover a C# file whose string literals name the file or its directory (`"samples/..."`, `"walkthroughs"`). Files
 under `docs/`, `site/`, `plugin/`, `licenses/`, and Markdown files that no literal names are ignored. A data file
-nothing names runs everything.
+nothing names runs everything, except two cases: a non-`.cs` file under `src/<Project>/` (Help content, resx, json) selects the
+classes that cover that project and any project whose `.csproj` names `..\<Project>\`, and one under `tests/<Project>/` selects that
+test project's classes; neither can select zero.
 
 ## How the map is built
 
@@ -87,6 +89,11 @@ clears the hit counters coverlet injects into every instrumented module when eac
 exactly the code it ran, with no per-class run. Hits in a collection fixture belong to every class of the collection,
 and hits outside any collection to every class of the process. Indices become source files through each method's
 portable PDB. `tools/MotifChangedTests.psm1` merges the per-process files.
+
+The workflow deals the runs among five jobs (`-BuildMap -RunShard K/5 -MapPath ...`, the CI shards' rule and weights), each
+writing a partial map stamped with its shard (K/5), and a final job folds them with `Merge-MotifCoverageMapFiles`, which refuses unless all five distinct, non-empty shards are
+present and measured the commit. A class that starts a child process and has no `src/` file recorded (the child's coverage
+was lost) is selected on any code change.
 
 A class that starts a child process (the CLI, the worker) is followed into it: each map-build process runs from a
 private copy of the test output (`bin/map-run-<label>/`, removed afterwards) whose product folder links the

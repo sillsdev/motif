@@ -82,7 +82,8 @@ function Merge-MotifCoverageMap {
         [Parameter(Mandatory)][string] $OutputPath,
         [Parameter(Mandatory)][string] $RepoRoot,
         [Parameter(Mandatory)][string] $Commit,
-        [string] $ResultsDirectory
+        [string] $ResultsDirectory,
+        [string] $Shard
     )
 
     $merged = @{}
@@ -132,8 +133,74 @@ function Merge-MotifCoverageMap {
     $map = [ordered]@{
         version = 1; commit = $Commit; builtUtc = [datetime]::UtcNow.ToString('o'); files = $fileList; classes = $classes
     }
+    if ($Shard) { $map.shard = $Shard }
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $OutputPath) | Out-Null
     # Written beside the target and renamed over it, so a reader never sees half a map.
+    $temporary = "$OutputPath.$([guid]::NewGuid().ToString('N')).tmp"
+    $map | ConvertTo-Json -Depth 5 -Compress | Set-Content -LiteralPath $temporary -Encoding utf8
+    Move-Item -LiteralPath $temporary -Destination $OutputPath -Force
+    return [pscustomobject]@{ Classes = $classes.Count; Files = $fileList.Count; Path = $OutputPath }
+}
+
+<#
+  .SYNOPSIS
+  Folds the partial maps the shards of a sharded map build wrote into one map.
+
+  .DESCRIPTION
+  Each partial is a finished map (Merge-MotifCoverageMap output) of the classes one test shard ran. Throws, so no incomplete map
+  is published, unless exactly -ExpectedCount partials are present and every one measured -Commit. A class found in two partials
+  (it should not be) sums its seconds and tests and keeps the union of its files and flags.
+#>
+function Merge-MotifCoverageMapFiles {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string] $InputDirectory,
+        [Parameter(Mandatory)][string] $OutputPath,
+        [Parameter(Mandatory)][string] $Commit,
+        [Parameter(Mandatory)][int] $ExpectedCount
+    )
+
+    $partials = @(Get-ChildItem -LiteralPath $InputDirectory -Filter '*.json' -File -Recurse | Sort-Object FullName)
+    if ($partials.Count -ne $ExpectedCount) { throw "Expected $ExpectedCount partial coverage maps in $InputDirectory, found $($partials.Count): a shard is missing." }
+    $merged = @{}
+    $seenShards = [System.Collections.Generic.HashSet[int]]::new()
+    foreach ($file in $partials) {
+        $document = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json -AsHashtable
+        if ($document.version -ne 1) { throw "$($file.Name) is not a version 1 coverage map." }
+        if ($document.commit -ne $Commit) { throw "$($file.Name) measured commit $($document.commit), not $Commit." }
+        if ("$($document.shard)" -notmatch '^(\d+)/(\d+)$' -or [int] $Matches[2] -ne $ExpectedCount -or [int] $Matches[1] -ge $ExpectedCount) {
+            throw "$($file.Name) is not stamped as a shard of $ExpectedCount (shard: '$($document.shard)')."
+        }
+        if (-not $seenShards.Add([int] $Matches[1])) { throw "Shard $($document.shard) appears twice in $InputDirectory." }
+        if (-not $document.classes -or $document.classes.Count -eq 0) { throw "$($file.Name) (shard $($document.shard)) holds no classes." }
+        foreach ($name in $document.classes.Keys) {
+            $entry = $document.classes[$name]
+            if (-not $merged.ContainsKey($name)) {
+                $merged[$name] = @{ p = $entry.p; s = 0.0; t = 0; k = 0; x = 0; u = 0; Files = [System.Collections.Generic.HashSet[string]]::new() }
+            }
+            $target = $merged[$name]
+            $target.s += [double] $entry.s
+            $target.t += [int] $entry.t
+            $target.k += [int] $entry.k
+            $target.x = [Math]::Max($target.x, [int] $entry.x)
+            $target.u = [Math]::Max($target.u, [int] $entry.u)
+            foreach ($index in $entry.f) { [void] $target.Files.Add([string] $document.files[[int] $index]) }
+        }
+    }
+    if ($merged.Count -eq 0) { throw "The partial coverage maps in $InputDirectory hold no classes." }
+    $fileIndex = @{}
+    $fileList = [System.Collections.Generic.List[string]]::new()
+    $classes = [ordered]@{}
+    foreach ($name in ($merged.Keys | Sort-Object)) {
+        $entry = $merged[$name]
+        $indices = foreach ($path in ($entry.Files | Sort-Object)) {
+            if (-not $fileIndex.ContainsKey($path)) { $fileIndex[$path] = $fileList.Count; $fileList.Add($path) }
+            $fileIndex[$path]
+        }
+        $classes[$name] = [ordered]@{ p = $entry.p; s = [Math]::Round($entry.s, 2); t = $entry.t; k = $entry.k; x = $entry.x; u = $entry.u; f = @($indices) }
+    }
+    $map = [ordered]@{ version = 1; commit = $Commit; builtUtc = [datetime]::UtcNow.ToString('o'); files = $fileList; classes = $classes }
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $OutputPath) | Out-Null
     $temporary = "$OutputPath.$([guid]::NewGuid().ToString('N')).tmp"
     $map | ConvertTo-Json -Depth 5 -Compress | Set-Content -LiteralPath $temporary -Encoding utf8
     Move-Item -LiteralPath $temporary -Destination $OutputPath -Force
@@ -382,6 +449,31 @@ function Select-MotifChangedTests {
             foreach ($className in (Get-Coverers $fileIndex[$reader])) { Add-Class $className "$path is read by $reader"; $matched = $true }
         }
         if ($matched) { $anyCodeChange = $true; continue }
+        # Embedded content and test data are read through code and tests the map's IL coverage cannot tie to the file, so a file
+        # that no literal names selects its whole owner: the classes that cover the product project, or all of the test project's.
+        $contentOwner = if ($path -match '^(src/[^/]+/)') { $Matches[1] } else { '' }
+        if ($contentOwner -and ($path -match '^src/[^/]+/Content/' -or $path -notmatch '\.md$') -and $path -notmatch '(^|/)(obj|bin)/') {
+            $owner = $contentOwner
+            $found = Add-ByPrefix $owner "$path is embedded or shipped content of $owner"
+            # Another project may embed it (Help embeds the App strings), so its classes are the consumers too.
+            $ownerName = $owner.Split('/')[1]
+            foreach ($project in @(& git -C $RepoRoot grep -l -F -e "\$ownerName\" -- 'src/*.csproj' 2>$null)) {
+                $embedder = ([string] $project -replace '[^/]+$', '')
+                if ($embedder -ne $owner -and (Add-ByPrefix $embedder "$path is embedded by $embedder")) { $found = $true }
+            }
+            if ($found) { $anyCodeChange = $true; continue }
+            Add-Full "$path is content of $owner and no class covers anything in it"; continue
+        }
+        $dataOwner = if ($path -match '^tests/([^/]+)/') { $Matches[1] } else { '' }
+        if ($dataOwner -and $change.Status -ne 'D') {
+            $testProject = $dataOwner
+            $owned = @($classes.Keys | Where-Object { [string] $classes[$_].p -eq $testProject })
+            if ($owned.Count -gt 0) {
+                foreach ($className in $owned) { Add-Class $className "$path is test data of $testProject" }
+                $anyCodeChange = $true; continue
+            }
+            Add-Full "$path is test data of $testProject, which the map has no class for"; continue
+        }
         if ($script:InertPatterns | Where-Object { $path -match $_ }) { $selection.Ignored.Add("$path is documentation or tooling metadata no test executes"); continue }
         $why = if ($readers.Count -gt 0) { 'is named only by code no mapped test class executes' } else { 'is a non-code input and no source names it' }
         Add-Full "$path $why"
@@ -405,6 +497,10 @@ function Select-MotifChangedTests {
             $info = $classes[$name]
             if ($info.ContainsKey('u') -and $info.u -eq 1) { Add-Class $name 'a test failed when its coverage was measured' }
             elseif ($info.t -gt 0 -and $info.k -eq $info.t) { Add-Class $name 'every test was skipped when its coverage was measured' }
+            elseif ($info.ContainsKey('x') -and $info.x -eq 1 -and $info.t -gt $info.k -and
+                @($info.f | Where-Object { ([string] $map.files[[int] $_]).StartsWith('src/', [StringComparison]::Ordinal) }).Count -eq 0) {
+                Add-Class $name 'it starts a child process and no product source was recorded for it'
+            }
         }
     }
     if ($SmokePath -and (Test-Path -LiteralPath $SmokePath)) {
@@ -602,4 +698,4 @@ function Write-MotifChangedSelection {
         $Selection.Classes.Count, $Plan.Seconds, $Plan.EstimatedSeconds, $Plan.Projects.Count)
 }
 
-Export-ModuleMember -Function Get-MotifTestMapDirectory, Find-MotifTestMap, Remove-MotifOldTestMaps, Assert-MotifSymlinkSupport, Merge-MotifCoverageMap, Select-MotifChangedTests, Read-MotifCoverageMap, New-MotifMapRunSettings, Get-MotifChangedPlan, Write-MotifChangedSelection, New-MotifMapRunDirectory
+Export-ModuleMember -Function Get-MotifTestMapDirectory, Find-MotifTestMap, Remove-MotifOldTestMaps, Assert-MotifSymlinkSupport, Merge-MotifCoverageMap, Merge-MotifCoverageMapFiles, Select-MotifChangedTests, Read-MotifCoverageMap, New-MotifMapRunSettings, Get-MotifChangedPlan, Write-MotifChangedSelection, New-MotifMapRunDirectory

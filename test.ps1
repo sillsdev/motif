@@ -109,7 +109,8 @@
   it) in which every test process runs one class at a time in a private copy of its test folder, and
   SIL.Motif.Tests.Support records which source files each class executed. It takes about as long as the full gate
   plus instrumentation, so the daily test-map.yml run builds it and uploads it as the test-map-<sha> artifact;
-  tools/Get-TestMap.ps1 downloads the newest one for an ancestor of HEAD. The map goes to
+  tools/Get-TestMap.ps1 downloads the newest one for an ancestor of HEAD (the workflow runs it per shard with -RunShard and
+  merges the partial maps with Merge-MotifCoverageMapFiles). The map goes to
   <git common dir>/motif-test-map/coverage-map-<HEAD sha>.json, shared by every worktree, or to -MapPath.
 
   .PARAMETER MapPath
@@ -250,8 +251,11 @@ if (-not ($Changed -or $All -or $System -or $Project -or $Filter -or $BuildMap -
 }
 if ($Explain -and -not $Changed) { throw '-Explain belongs to -Changed.' }
 if ($RunShard -and $PlanShards) { throw 'Choose either -RunShard or -PlanShards.' }
-if (($RunShard -or $PlanShards) -and ($Changed -or $BuildMap -or $Coverage)) {
-    throw '-RunShard and -PlanShards deal the selected runs among CI jobs; do not combine them with -Changed, -BuildMap or -Coverage.'
+if (($RunShard -or $PlanShards) -and ($Changed -or $Coverage -or ($BuildMap -and $PlanShards))) {
+    throw '-RunShard and -PlanShards deal the selected runs among CI jobs; do not combine them with -Changed or -Coverage (only -RunShard combines with -BuildMap).'
+}
+if ($BuildMap -and $RunShard -and -not $MapPath) {
+    throw '-BuildMap with -RunShard writes a partial map that Merge-MotifCoverageMapFiles (tools/MotifChangedTests.psm1) combines; name it with -MapPath so it never lands in the shared map folder.'
 }
 $runShardIndex = $null
 $runShardCount = 0
@@ -961,7 +965,7 @@ if ($BuildMap) {
     }
     Get-ChildItem -LiteralPath (Join-Path $repoRoot 'bin') -Directory -Filter 'map-run-*' | Remove-Item -Recurse -Force
     $mapResult = Merge-MotifCoverageMap -InputDirectory $mapDirectory -OutputPath $mapTarget -RepoRoot $repoRoot `
-        -Commit $mapCommit -ResultsDirectory $resultsRoot
+        -Commit $mapCommit -ResultsDirectory $resultsRoot -Shard $RunShard
     Write-Host ('  coverage map: {0} classes over {1} source files, commit {2}, written to {3}' -f
         $mapResult.Classes, $mapResult.Files, $mapCommit.Substring(0, 9), $mapResult.Path)
     if (-not $MapPath) { Remove-MotifOldTestMaps -Directory $defaultMapDirectory }
