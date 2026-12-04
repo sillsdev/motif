@@ -307,7 +307,8 @@ public class FwDataProjectLoader
 
     /// <summary>
     /// When set, a cache this loader opens saves its writing systems into the project's own <c>WritingSystemStore</c> and never into the
-    /// shared repository other projects read. The project is still persisted; only the shared copy is skipped.
+    /// shared repository other projects read. The project is still persisted; only the shared copy is skipped. That covers every
+    /// writing-system change the cache saves, an edit to an existing writing system (font, keyboard, default) as much as an added one.
     /// </summary>
     /// <remarks>
     /// Apply sets it. A Proposal that adds a writing system to a copy or to a project under test must not leave that

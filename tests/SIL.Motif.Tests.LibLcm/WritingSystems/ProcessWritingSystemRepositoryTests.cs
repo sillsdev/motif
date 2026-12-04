@@ -340,6 +340,33 @@ public sealed class ProcessWritingSystemRepositoryTests
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void EditingAnExistingWritingSystemInAnApplyWritesTheSharedRepositoryOnlyWhenTheLoaderMay(bool keepInProject)
+    {
+        FwDataProjectLoader.Init();
+        var repository = Assert.IsType<SerializedGlobalWritingSystemRepository>(
+            ProcessWritingSystemRepository.CurrentOutsideScratchLoads());
+        var font = "W2Font" + (keepInProject ? "Local" : "Shared");
+        var project = _pristine.CopyProjectFile();
+        var loader = new FwDataProjectLoader { KeepWritingSystemsInProject = keepInProject };
+        string tag;
+        using (var cache = loader.LoadCache(project))
+        {
+            var writingSystem = cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem;
+            tag = writingSystem.Id;
+            writingSystem.DefaultFont = new SIL.WritingSystems.FontDefinition(font);
+            cache.ServiceLocator.WritingSystemManager.Set(writingSystem);
+            loader.Save(cache);
+        }
+
+        var projectStore = Path.Combine(Path.GetDirectoryName(project)!, "WritingSystemStore", tag + ".ldml");
+        Assert.Contains(font, File.ReadAllText(projectStore));
+        var shared = repository.Contains(tag) && repository.Get(tag).DefaultFont?.Name == font;
+        Assert.Equal(!keepInProject, shared);
+    }
+
     [Fact]
     public void ScratchCacheRestoresTheRepositorySelectedForTheProcess()
     {
