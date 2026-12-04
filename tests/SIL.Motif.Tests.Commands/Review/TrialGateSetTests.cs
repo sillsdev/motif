@@ -450,7 +450,7 @@ public sealed partial class TrialReadingDeltaTests
         {
             using var connection = database.OpenConnection();
             using var command = connection.CreateCommand();
-            command.CommandText = "UPDATE Jobs SET InputJson='{' WHERE Kind='trial';";
+            command.CommandText = "UPDATE JobPayloads SET InputJson='{' WHERE JobId IN (SELECT JobId FROM Jobs WHERE Kind='trial');";
             command.ExecuteNonQuery();
         });
 

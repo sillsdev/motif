@@ -236,8 +236,10 @@ public static class ProposalReview
         foreach (var entry in drafts)
             foreach (var operation in entry.OperationIds) ownerOf[operation] = entry.Key;
         var edges = OperationDependencyGraph.AllEdges(draft.Operations);
+        var members = drafts.ToDictionary(entry => entry.Key, entry => entry.OperationIds.ToHashSet(StringComparer.Ordinal),
+            StringComparer.Ordinal);
         var dependsOn = drafts.ToDictionary(entry => entry.Key, entry => edges
-            .Where(edge => entry.OperationIds.Contains(edge.DependentOperationId))
+            .Where(edge => members[entry.Key].Contains(edge.DependentOperationId))
             .Select(edge => ownerOf.GetValueOrDefault(edge.RequiredOperationId))
             .OfType<string>().Where(owner => owner != entry.Key).Distinct(StringComparer.Ordinal).ToArray(),
             StringComparer.Ordinal);
@@ -251,7 +253,8 @@ public static class ProposalReview
         var entries = new List<ReviewEntry>();
         foreach (var item in grammar.Concat(words))
         {
-            var operations = draft.Operations.Where(operation => item.OperationIds.Contains(operation.OperationId))
+            var itemMembers = members[item.Key];
+            var operations = draft.Operations.Where(operation => itemMembers.Contains(operation.OperationId))
                 .ToArray();
             var digest = ContentDigest(operations);
             var citations = operations
@@ -271,7 +274,7 @@ public static class ProposalReview
             else
                 entries.Add(new GrammarChangeEntry(item.Key, ordinal, item.Title, item.OperationIds, depends, digest,
                     lookedAt, item.Composer!, ChangeVocabulary.Summary(operations),
-                    trial?.DryRun?.Effects.Where(effect => effect.OperationIds.Any(item.OperationIds.Contains))
+                    trial?.DryRun?.Effects.Where(effect => effect.OperationIds.Any(itemMembers.Contains))
                         .ToArray() ?? [],
                     retirement is not null && item.Composer == "RetireAllomorph" ? retirement.AffectedReadings : [],
                     retirement is not null && item.Composer == "RetireAllomorph" ? retirement.Parts : [])

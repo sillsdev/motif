@@ -135,9 +135,9 @@ public static class SourceIndexRefresh
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         // The running job carries the budget forward even if earlier attempts have been purged.
-        command.CommandText = """
+        command.CommandText = $"""
             SELECT 1 + COALESCE((
-                SELECT MAX(CAST(json_extract(InputJson, '$.sourceIndexRetry') AS INTEGER)) FROM Jobs
+                SELECT MAX(CAST(json_extract({JobRepository.InputOfJobsRow}, '$.sourceIndexRetry') AS INTEGER)) FROM Jobs
                 WHERE ProjectKey=$project AND Kind=$kind AND Status='running'
             ), 0) WHERE NOT EXISTS (
                 SELECT 1 FROM Jobs WHERE ProjectKey=$project AND Kind=$kind AND Status='queued'

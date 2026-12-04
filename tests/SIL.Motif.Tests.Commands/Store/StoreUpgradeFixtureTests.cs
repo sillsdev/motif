@@ -146,6 +146,22 @@ public sealed class StoreUpgradeFixtureTests : IDisposable
     }
 
     [Fact]
+    public void AStoreFromBeforeJobPayloadsDropsItsJobsKeepsItsProposalsAndGainsTheEmptyPayloadTable()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Source)!);
+        Create(Source, Project, 88);
+        using (var db = Open(Source))
+            Assert.Equal(1, Scalar(db, "SELECT COUNT(*) FROM Jobs;"));
+        SqliteConnection.ClearAllPools();
+        using var upgraded = MotifDatabase.OpenOwned(Source, Project, MotifSchema.CurrentSchema, new Version(1, 0));
+        using var connection = upgraded.OpenConnection();
+        Assert.Equal(0, Scalar(connection, "SELECT COUNT(*) FROM Jobs;"));
+        Assert.Equal(0, Scalar(connection, "SELECT COUNT(*) FROM JobPayloads;"));
+        Assert.Equal(2, Scalar(connection, "SELECT COUNT(*) FROM Proposals;"));
+        Assert.Equal(0, Scalar(connection, "SELECT COUNT(*) FROM pragma_table_info('Jobs') WHERE name IN ('InputJson', 'DryRunJson');"));
+    }
+
+    [Fact]
     public void KeptAssessmentsAreTheOnesWithNoProposalAndTrialMadeOnesAreDropped()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Source)!);

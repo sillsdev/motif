@@ -46,6 +46,14 @@ internal static class ClosedProposalEvidence
 
     private const string ActiveJobs = "('queued', 'running', 'waiting-for-baseline', 'waiting-for-project-host')";
 
+    /// <summary>
+    /// The select that finds each Trial Job's Proposal and each active job. It reads job rows only: the Proposal is the
+    /// stored <c>TrialProposalId</c>, so no Job input, which for a large Proposal is hundreds of megabytes, is parsed.
+    /// </summary>
+    internal const string OwnersSql = $"""
+        SELECT JobId, Status IN {ActiveJobs}, TrialProposalId FROM Jobs WHERE Kind = 'trial' OR Status IN {ActiveJobs};
+        """;
+
     /// <summary>The key a Trial Job's export and ledger files carry: the hex SHA-256 of its id.</summary>
     internal static string KeyOf(string jobId) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(jobId)));
 
@@ -96,12 +104,7 @@ internal static class ClosedProposalEvidence
         using (var jobs = connection.CreateCommand())
         {
             jobs.Transaction = transaction;
-            jobs.CommandText = $"""
-                SELECT JobId, Status IN {ActiveJobs}, CASE WHEN Kind = 'trial' AND json_valid(InputJson) AND
-                    json_valid(json_extract(InputJson, '$.proposalJson'))
-                    THEN json_extract(json_extract(InputJson, '$.proposalJson'), '$.proposalId') END
-                FROM Jobs WHERE Kind = 'trial' OR Status IN {ActiveJobs};
-                """;
+            jobs.CommandText = OwnersSql;
             using var reader = jobs.ExecuteReader();
             while (reader.Read())
             {

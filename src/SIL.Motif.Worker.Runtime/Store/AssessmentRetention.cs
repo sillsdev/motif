@@ -68,7 +68,7 @@ internal static class AssessmentRetention
             ReadIds(connection, transaction, "SELECT AssessmentId FROM Assessments;")));
         var all = ReadIds(connection, transaction, "SELECT AssessmentId FROM Assessments;");
         removable.ExceptWith(ReadJsonReferences(connection, transaction,
-            "SELECT InputJson FROM Jobs WHERE Kind IN ('trial', 'parsimony-report', 'parsimony-candidate') " +
+            "SELECT InputJson FROM Jobs JOIN JobPayloads USING (JobId) WHERE Kind IN ('trial', 'parsimony-report', 'parsimony-candidate') " +
             "AND Status IN ('queued', 'running', 'waiting-for-baseline', 'waiting-for-project-host');", all));
         var replacements = ReadPairs(connection, transaction,
             "SELECT AssessmentId, ReplacesAssessmentId FROM Assessments WHERE ReplacesAssessmentId IS NOT NULL;");
@@ -265,9 +265,7 @@ internal static class AssessmentRetention
     private static string TrialJobsThatHold(IEnumerable<string> superseded) => $"""
         FROM Jobs j WHERE j.Kind = 'trial' AND j.JobId NOT IN ({string.Join(",", superseded.Select(id => $"'{id.Replace("'", "''")}'").Append("''"))})
             AND (j.Status IN {ActiveJobStatuses} OR NOT EXISTS (
-            SELECT 1 FROM Proposals p WHERE p.Status IN {ClosedStatuses} AND json_valid(j.InputJson)
-                AND json_valid(json_extract(j.InputJson, '$.proposalJson'))
-                AND p.ProposalId = json_extract(json_extract(j.InputJson, '$.proposalJson'), '$.proposalId')))
+            SELECT 1 FROM Proposals p WHERE p.Status IN {ClosedStatuses} AND p.ProposalId = j.TrialProposalId))
         """;
 
     private const string ActiveJobStatuses = "('queued', 'running', 'waiting-for-baseline', 'waiting-for-project-host')";
@@ -293,7 +291,7 @@ internal static class AssessmentRetention
         })
             record.UnionWith(ReadJsonReferences(connection, transaction, sql, all));
         var holding = TrialJobsThatHold(SupersededTrials.Find(connection, transaction).Select(trial => trial.JobId));
-        var trials = ReadJsonReferences(connection, transaction, $"SELECT j.InputJson {holding};", all);
+        var trials = ReadJsonReferences(connection, transaction, $"SELECT {JobRepository.InputJsonOf("j.JobId")} {holding};", all);
         trials.UnionWith(ReadJsonReferences(connection, transaction,
             $"SELECT j.ResultJson {holding} AND j.ResultJson IS NOT NULL;", all));
         return
@@ -303,7 +301,7 @@ internal static class AssessmentRetention
             ("report", reports),
             ("openTrial", trials),
             ("activeJob", ReadJsonReferences(connection, transaction,
-                $"SELECT InputJson FROM Jobs WHERE Kind IN ('parsimony-report', 'parsimony-candidate') AND Status IN {ActiveJobStatuses};",
+                $"SELECT InputJson FROM Jobs JOIN JobPayloads USING (JobId) WHERE Kind IN ('parsimony-report', 'parsimony-candidate') AND Status IN {ActiveJobStatuses};",
                 all)),
             ("proposalRecord", record),
             ("beforeBinding", ReadIds(connection, transaction, "SELECT AssessmentId FROM BeforeAssessmentBinding;")),

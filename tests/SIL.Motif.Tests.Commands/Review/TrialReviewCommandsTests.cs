@@ -248,7 +248,7 @@ public sealed class TrialReviewCommandsTests : IDisposable
         using (var connection = _database.OpenConnection())
         using (var command = connection.CreateCommand())
         {
-            command.CommandText = "UPDATE Jobs SET DryRunJson=$json,DryRunPublished=1 WHERE JobId=$job;";
+            command.CommandText = "UPDATE JobPayloads SET DryRunJson=$json WHERE JobId=$job; UPDATE Jobs SET DryRunPublished=1 WHERE JobId=$job;";
             command.Parameters.AddWithValue("$json", json);
             command.Parameters.AddWithValue("$job", Job);
             command.ExecuteNonQuery();

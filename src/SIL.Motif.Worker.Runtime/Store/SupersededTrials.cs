@@ -30,7 +30,7 @@ internal static class SupersededTrials
         {
             command.Transaction = transaction;
             command.CommandText = """
-                SELECT JobId, CreatedUtc, InputJson, ResultJson FROM Jobs
+                SELECT JobId, CreatedUtc, InputJson, ResultJson FROM Jobs JOIN JobPayloads USING (JobId)
                 WHERE Kind = 'trial' AND Status = 'completed' AND ResultJson IS NOT NULL AND json_valid(ResultJson)
                   AND json_valid(InputJson) AND json_valid(json_extract(InputJson, '$.proposalJson'));
                 """;

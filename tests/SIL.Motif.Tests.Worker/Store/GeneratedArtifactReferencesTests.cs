@@ -1549,9 +1549,10 @@ public sealed class GeneratedArtifactReferencesTests : IDisposable
     private static void InsertJob(SqliteConnection connection, SqliteTransaction transaction, string jobId,
         string kind, string status, string inputJson, string? resultJson, string? dryRunJson,
         bool? dryRunPublished = null) => Execute(connection, transaction,
-        "INSERT INTO Jobs (JobId, ProjectKey, Kind, Status, LineageId, InputJson, ResultJson, DryRunJson, " +
-        "DryRunPublished, CreatedUtc, UpdatedUtc) VALUES ($id, 'project-one', $kind, $status, $id, $input, " +
-        "$result, $dryRun, $published, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');", ("$id", jobId),
+        "INSERT INTO Jobs (JobId, ProjectKey, Kind, Status, LineageId, ResultJson, " +
+        "DryRunPublished, CreatedUtc, UpdatedUtc) VALUES ($id, 'project-one', $kind, $status, $id, " +
+        "$result, $published, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'); " +
+        "INSERT INTO JobPayloads (JobId, InputJson, DryRunJson) VALUES ($id, $input, $dryRun);", ("$id", jobId),
         ("$kind", kind), ("$status", status), ("$input", inputJson), ("$result", resultJson),
         ("$dryRun", dryRunJson), ("$published", (dryRunPublished ?? dryRunJson is not null) ? "1" : "0"));
 

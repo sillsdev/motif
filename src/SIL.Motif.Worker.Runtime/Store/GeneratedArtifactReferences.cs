@@ -1006,7 +1006,7 @@ internal static class GeneratedArtifactReferences
     {
         using var command = Command(store, "SELECT JobId, Kind, Status, InputJson, ResultJson, DryRunJson, " +
             "DryRunPublished " +
-            "FROM Jobs ORDER BY JobId;");
+            "FROM Jobs JOIN JobPayloads USING (JobId) ORDER BY JobId;");
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {

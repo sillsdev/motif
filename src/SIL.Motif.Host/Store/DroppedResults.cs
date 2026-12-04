@@ -28,6 +28,8 @@ public static class DroppedResults
             table.StartsWith("Parsimony", StringComparison.Ordinal) || table == "CurrentParsimonyBundles"),
         new("the Corpus index", "motif corpus-reindex --project <fwdata>", table => table.StartsWith("IndexedCorpus", StringComparison.Ordinal)),
         new("the Source index", BaselineCaptureCommand, table => table.StartsWith("Source", StringComparison.Ordinal)),
+        new("Jobs, which stay in the backup only: every Trial must be rerun", "motif trial --project <fwdata> <proposalId>",
+            table => table is "Jobs" or "JobPayloads"),
         new("Difference summaries of undecided Proposals", "motif trial --project <fwdata> <proposalId>",
             table => table.StartsWith("ProposalDifference", StringComparison.Ordinal)),
     ];

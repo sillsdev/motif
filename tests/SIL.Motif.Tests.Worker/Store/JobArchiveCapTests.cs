@@ -72,6 +72,46 @@ public sealed class JobArchiveCapTests
         Assert.NotNull(fixture.Jobs.Get(retry.JobId));
     }
 
+    [Fact]
+    public void AJobsInputAndDryRunLiveInTheirOwnTableAndGoWhenTheJobGoes()
+    {
+        using var fixture = new Fixture();
+        var queued = fixture.Jobs.Create(new JobRecord("payload-job", "project", "dry-run", JobStatus.Queued, 1,
+            "{\"in\":1}", null, "2026-08-23T11:00:00Z", "2026-08-23T11:00:00Z"));
+        var running = fixture.Jobs.Transition(queued.JobId, JobStatus.Running, queued.Version);
+        var published = fixture.Jobs.PublishDryRun(running.JobId, "{\"effects\":[]}", running.Version);
+        Assert.Equal("{\"in\":1}", fixture.Jobs.Get("payload-job")!.InputJson);
+        Assert.Equal("{\"effects\":[]}", fixture.Jobs.Get("payload-job")!.DryRunJson);
+        Assert.Equal(("{\"in\":1}", "{\"effects\":[]}"), ReadPayload(fixture.Database, "payload-job"));
+        using (var connection = fixture.Database.OpenConnection())
+        using (var columns = connection.CreateCommand())
+        {
+            columns.CommandText = "SELECT COUNT(*) FROM pragma_table_info('Jobs') WHERE name IN ('InputJson', 'DryRunJson');";
+            Assert.Equal(0L, columns.ExecuteScalar());
+        }
+
+        var done = fixture.Jobs.Transition(published.JobId, JobStatus.CompletedDryRunOnly, published.Version, "{}");
+        _ = done;
+        SetArchive(fixture.Database, "payload-job", "2026-07-24T12:00:00Z", "2026-07-24T12:00:00Z", "2026-07-24T12:00:00Z");
+        Assert.Equal(1, fixture.Jobs.PurgeArchived(new ArchivePolicy(0)));
+
+        using var count = fixture.Database.OpenConnection();
+        using var rows = count.CreateCommand();
+        rows.CommandText = "SELECT COUNT(*) FROM JobPayloads;";
+        Assert.Equal(0L, rows.ExecuteScalar());
+    }
+
+    private static (string Input, string? DryRun) ReadPayload(MotifDatabase database, string jobId)
+    {
+        using var connection = database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT InputJson, DryRunJson FROM JobPayloads WHERE JobId = $id;";
+        command.Parameters.AddWithValue("$id", jobId);
+        using var reader = command.ExecuteReader();
+        Assert.True(reader.Read());
+        return (reader.GetString(0), reader.IsDBNull(1) ? null : reader.GetString(1));
+    }
+
     private static JobRecord Complete(JobRepository jobs, string id)
     {
         var queued = jobs.Create(new JobRecord(id, "project", "dry-run", JobStatus.Queued, 1,
@@ -96,10 +136,11 @@ public sealed class JobArchiveCapTests
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
-            INSERT INTO Jobs (JobId, ProjectKey, Kind, Status, Attempt, LineageId, InputJson,
+            INSERT INTO Jobs (JobId, ProjectKey, Kind, Status, Attempt, LineageId,
                 CreatedUtc, UpdatedUtc, Version, FailureCategory, ArchivedUtc)
-            VALUES ($id, 'project', 'dry-run', $status, 1, $id, '{}', $created, $created,
+            VALUES ($id, 'project', 'dry-run', $status, 1, $id, $created, $created,
                 3, 'none', $archived);
+            INSERT INTO JobPayloads (JobId, InputJson) VALUES ($id, '{}');
             """;
         command.Parameters.AddWithValue("$id", string.Empty);
         command.Parameters.AddWithValue("$status", JobStatusJson.ToWire(JobStatus.Completed));

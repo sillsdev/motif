@@ -142,8 +142,9 @@ public sealed class FormsQueryCommandTests
             {
                 using var connection = database.OpenConnection();
                 using var command = connection.CreateCommand();
-                command.CommandText = "INSERT INTO Jobs(JobId,ProjectKey,Kind,Status,LineageId,InputJson,CreatedUtc,UpdatedUtc) " +
-                    "VALUES ('newer','project','trial','completed','newer','{}','2026','2026')";
+                command.CommandText = "INSERT INTO Jobs(JobId,ProjectKey,Kind,Status,LineageId,CreatedUtc,UpdatedUtc) " +
+                    "VALUES ('newer','project','trial','completed','newer','2026','2026'); " +
+                    "INSERT INTO JobPayloads(JobId,InputJson) VALUES ('newer','{}');";
                 command.ExecuteNonQuery();
                 return CommandOutcome<string>.Success("ok");
             });

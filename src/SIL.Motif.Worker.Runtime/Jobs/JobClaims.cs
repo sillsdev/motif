@@ -33,8 +33,10 @@ public sealed class JobClaims : IJobClaimProtocol
 
     // Pinned: only a Worker with that parser key. Unpinned (parserless kinds): any.
     private const string ParserMatches =
-        "(CASE WHEN json_valid(InputJson) THEN json_extract(InputJson, '" + JobParserPin.KeyPath + "') END IS NULL " +
-        "OR json_extract(InputJson, '" + JobParserPin.KeyPath + "') = $parser)";
+        "(CASE WHEN json_valid(" + Input + ") THEN json_extract(" + Input + ", '" + JobParserPin.KeyPath + "') END IS NULL " +
+        "OR json_extract(" + Input + ", '" + JobParserPin.KeyPath + "') = $parser)";
+
+    private const string Input = JobRepository.InputOfJobsRow;
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<JobRecord, System.Diagnostics.Stopwatch> ClaimTimers = new();
 
@@ -66,7 +68,7 @@ public sealed class JobClaims : IJobClaimProtocol
     internal const string ClaimOrder =
         "(CASE WHEN Kind = 'parsimony-candidate' THEN 1 " +
         "WHEN Kind = '" + SIL.Motif.Worker.Parsimony.ParsimonyJobHandler.JobKind + "' AND " +
-        "CASE WHEN json_valid(InputJson) THEN json_extract(InputJson, '$.note') END LIKE '" +
+        "CASE WHEN json_valid(" + Input + ") THEN json_extract(" + Input + ", '$.note') END LIKE '" +
         SIL.Motif.Worker.Parsimony.ParsimonyAutoRun.BaselineBundleNotePrefix + "%' THEN 2 ELSE 0 END), " +
         "QueueOrder, JobId";
 

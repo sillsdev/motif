@@ -243,8 +243,8 @@ public static class ParsimonyAutoRun
         using (var command = connection.CreateCommand())
         {
             command.CommandText = "SELECT JobId FROM Jobs WHERE ProjectKey = $project AND Kind = $kind AND " +
-                "json_extract(json_extract(InputJson, '$.inputsKey'), '$.baseline') = $baseline AND " +
-                "json_extract(json_extract(InputJson, '$.inputsKey'), '$.parser') = $parser " +
+                "json_extract(json_extract(" + JobRepository.InputOfJobsRow + ", '$.inputsKey'), '$.baseline') = $baseline AND " +
+                "json_extract(json_extract(" + JobRepository.InputOfJobsRow + ", '$.inputsKey'), '$.parser') = $parser " +
                 "ORDER BY CreatedUtc DESC, JobId DESC LIMIT 10;";
             command.Parameters.AddWithValue("$project", projectKey);
             command.Parameters.AddWithValue("$kind", ParsimonyCandidateEvidenceBuilder.JobKind);
@@ -274,7 +274,7 @@ public static class ParsimonyAutoRun
         using var connection = database.OpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT JobId FROM Jobs WHERE ProjectKey = $project AND Kind = $kind AND " +
-            "json_extract(json_extract(InputJson, '$.inputsKey'), '$.proposalId') = $proposal " +
+            "json_extract(json_extract(" + JobRepository.InputOfJobsRow + ", '$.inputsKey'), '$.proposalId') = $proposal " +
             "ORDER BY CreatedUtc DESC, JobId DESC LIMIT 1;";
         command.Parameters.AddWithValue("$project", projectKey);
         command.Parameters.AddWithValue("$kind", ParsimonyCandidateEvidenceBuilder.JobKind);
@@ -302,7 +302,7 @@ public static class ParsimonyAutoRun
         using var connection = database.OpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT JobId FROM Jobs WHERE ProjectKey = $project AND Kind = $kind AND " +
-            "json_extract(InputJson, '$.inputsKey') = $key " +
+            "json_extract(" + JobRepository.InputOfJobsRow + ", '$.inputsKey') = $key " +
             "ORDER BY CreatedUtc DESC, JobId DESC LIMIT 1;";
         command.Parameters.AddWithValue("$project", projectKey);
         command.Parameters.AddWithValue("$kind", ParsimonyCandidateEvidenceBuilder.JobKind);

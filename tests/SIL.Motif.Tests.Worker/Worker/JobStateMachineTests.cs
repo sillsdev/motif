@@ -237,14 +237,15 @@ public sealed class JobStateMachineTests : IDisposable
         using (var connection = database.OpenConnection())
         using (var command = connection.CreateCommand())
         {
-            command.CommandText = "UPDATE Jobs SET InputJson = 'true';";
+            command.CommandText = "UPDATE JobPayloads SET InputJson = 'true';";
             command.ExecuteNonQuery();
         }
         Assert.Throws<InvalidDataException>(() => repository.Get("job"));
         using (var connection = database.OpenConnection())
         using (var command = connection.CreateCommand())
         {
-            command.CommandText = "UPDATE Jobs SET InputJson = '{\"proposal\":[]}', CancellationRequested = 0, Status = 'running', ResultJson = '{\"late\":true}';";
+            command.CommandText = "UPDATE JobPayloads SET InputJson = '{\"proposal\":[]}'; " +
+                "UPDATE Jobs SET CancellationRequested = 0, Status = 'running', ResultJson = '{\"late\":true}';";
             command.ExecuteNonQuery();
         }
         Assert.Throws<InvalidDataException>(() => repository.Get("job"));
@@ -315,13 +316,14 @@ public sealed class JobStateMachineTests : IDisposable
         using var connection = database.OpenConnection();
         var shapes = ReadJobColumnShapes(connection);
         Assert.Equal(new[] { "JobId|TEXT|0||1", "ProjectKey|TEXT|1||0", "Kind|TEXT|1||0", "Status|TEXT|1||0",
-            "Attempt|INTEGER|1|1|0", "LineageId|TEXT|1||0", "InputJson|TEXT|1||0", "ResultJson|TEXT|0||0",
+            "Attempt|INTEGER|1|1|0", "LineageId|TEXT|1||0", "ResultJson|TEXT|0||0",
             "ProgressJson|TEXT|0||0", "CancellationRequested|INTEGER|1|0|0", "CreatedUtc|TEXT|1||0",
             "UpdatedUtc|TEXT|1||0", "Version|INTEGER|1|0|0", "DryRunPublished|INTEGER|1|0|0",
-            "DryRunJson|TEXT|0||0", "FailureCategory|TEXT|1|'none'|0", "NotBeforeUtc|TEXT|0||0",
+            "FailureCategory|TEXT|1|'none'|0", "NotBeforeUtc|TEXT|0||0",
             "ArchivedUtc|TEXT|0||0", "OwnerId|TEXT|0||0", "ClaimToken|TEXT|0||0",
             "LeaseUntilUtc|TEXT|0||0", "HeartbeatUtc|TEXT|0||0",
-            "QueueOrder|REAL|1|CAST((julianday('now') - 2440587.5) * 86400000.0 AS REAL)|0" }, shapes);
+            "QueueOrder|REAL|1|CAST((julianday('now') - 2440587.5) * 86400000.0 AS REAL)|0",
+            "TrialProposalId|TEXT|0||0", "TrialSample|TEXT|0||0" }, shapes);
         using var indexes = connection.CreateCommand();
         indexes.CommandText = "SELECT name, \"unique\" FROM pragma_index_list('Jobs') WHERE origin = 'c' ORDER BY name;";
         using var indexReader = indexes.ExecuteReader();

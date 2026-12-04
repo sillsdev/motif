@@ -108,8 +108,8 @@ public sealed class StoredRecordShapeCorpusTests
         new("BeforeAssessmentBinding.SemanticIdentityJson", J<BaselineSemanticIdentity>(Plain)),
         new("GrammarChecks.BaselineToken", J<BaselineToken>(Motif)),
         new("GrammarChecks.ResponseGzip", J<GrammarCheckResponse>(Motif)),
-        new("Jobs.DryRunJson", Named("DryRunJobHandler+PublishedDryRun", Motif)),
-        new("Jobs.InputJson"),
+        new("JobPayloads.DryRunJson", Named("DryRunJobHandler+PublishedDryRun", Motif)),
+        new("JobPayloads.InputJson"),
         new("Jobs.ProgressJson"),
         new("Jobs.ResultJson"),
         new("Hypotheses.PredictionsJson", J<List<string>>(Web)),
@@ -165,11 +165,11 @@ public sealed class StoredRecordShapeCorpusTests
     // Each job kind's input, progress and result is read as the one type its handler reads.
     private static readonly Dictionary<string, Func<string, object?>[]> JobReaders = new()
     {
-        ["Jobs.InputJson/trial"] = [J<TrialJobInput>(Motif)],
-        ["Jobs.InputJson/dry-run"] = [J<DryRunJobInput>(Motif)],
-        ["Jobs.InputJson/phonology-check"] = [J<PhonologyCheckJobInput>(Motif)],
-        ["Jobs.InputJson/parsimony-report"] = [J<ParsimonyJobInput>(Motif)],
-        ["Jobs.InputJson/parsimony-candidate"] = [J<ParsimonyCandidateJobInput>(Motif)],
+        ["JobPayloads.InputJson/trial"] = [J<TrialJobInput>(Motif)],
+        ["JobPayloads.InputJson/dry-run"] = [J<DryRunJobInput>(Motif)],
+        ["JobPayloads.InputJson/phonology-check"] = [J<PhonologyCheckJobInput>(Motif)],
+        ["JobPayloads.InputJson/parsimony-report"] = [J<ParsimonyJobInput>(Motif)],
+        ["JobPayloads.InputJson/parsimony-candidate"] = [J<ParsimonyCandidateJobInput>(Motif)],
         ["Jobs.ProgressJson/trial"] = [J<TrialWordProgress>(Motif)],
         ["Jobs.ProgressJson/parsimony-report"] = [J<JobStageProgress>(Motif)],
         ["Jobs.ProgressJson/parsimony-candidate"] = [J<JobStageProgress>(Motif)],
@@ -179,8 +179,8 @@ public sealed class StoredRecordShapeCorpusTests
     // Job kinds whose input, progress or result no record type reads whole, each with why.
     private static readonly Dictionary<string, string> JobKindsNotReadWhole = new()
     {
-        ["Jobs.InputJson/baseline-refresh"] = "The input is an empty object.",
-        ["Jobs.InputJson/source-index"] = "The input is a retry marker the handler reads as a bare integer property.",
+        ["JobPayloads.InputJson/baseline-refresh"] = "The input is an empty object.",
+        ["JobPayloads.InputJson/source-index"] = "The input is a retry marker the handler reads as a bare integer property.",
         ["Jobs.ResultJson/source-index"] = "The result is a refusal reason and retry marker read by property name.",
         ["Jobs.ResultJson/dry-run"] = "The result is a retry marker the handler reads by property name.",
         ["Jobs.ResultJson/parsimony-report"] = "The result is a detail message the job runner stores on failure.",
@@ -259,7 +259,7 @@ public sealed class StoredRecordShapeCorpusTests
             return;
         }
         var readers = column.AnyOf;
-        if (key.StartsWith("Jobs.", StringComparison.Ordinal) && key != "Jobs.DryRunJson")
+        if (key.StartsWith("Jobs.", StringComparison.Ordinal) || key == "JobPayloads.InputJson")
         {
             var name = SampleFile(resource);
             var byKind = $"{key}/{name[..name.IndexOf('.')]}";
