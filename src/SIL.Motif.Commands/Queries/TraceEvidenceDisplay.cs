@@ -31,6 +31,8 @@ public static class TraceEvidenceDisplay
             if (evidence.NonUnapplicationReason is { } nonUnapplication)
                 lines.Add("Phonological non-unapplication: " + nonUnapplication.GetRawText());
         }
+        if ((step.AllomorphBlock ?? AllomorphBlockEvidence.Build(step.FailureEvidence?.Payload, null)) is { } block)
+            lines.AddRange(AllomorphBlockEvidence.Lines(block));
         if (step.FailureEvidence?.Payload is { ValueKind: JsonValueKind.Object } payload)
             lines.Add("Typed rejection operands (grammar-local where marked): " + payload.GetRawText());
         if (step.FailureReason == "SurfaceFormMismatch" && step.FailureRequired is { Length: > 0 } requested &&

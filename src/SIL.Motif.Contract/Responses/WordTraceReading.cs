@@ -434,6 +434,9 @@ public sealed record TraceStep(
     public string? FailureEnvironment { get; init; }
     public TraceFailureEvidence? FailureEvidence { get; init; }
     public TraceEventEvidence? EventEvidence { get; init; }
+
+    /// <summary>The blocked and blocking allomorph of a disjunctive-allomorph stop, resolved against the project when it was readable.</summary>
+    public TraceAllomorphBlock? AllomorphBlock { get; init; }
     public IReadOnlyList<TraceMorph> AttemptedMorphs { get; init; } = [];
     public string? SourceIdentityKind { get; init; }
     public string? SourceIdentityId { get; init; }
@@ -457,6 +460,15 @@ public sealed record TraceFailureEvidence(
     /// <summary>Typed owner operands, retained without converting grammar-local IDs into authored notation.</summary>
     public JsonElement? Payload { get; init; }
 }
+
+/// <summary>
+/// One allomorph named by a disjunctive-allomorph stop. <see cref="Key"/> is PanGloss's structural key; the rest comes from the
+/// project and is null when the form could not be read.
+/// </summary>
+public sealed record TraceAllomorphName(string? Key, string? FormGuid, string? Form, IReadOnlyList<string> Environments, int? Order, int? OfAllomorphs);
+
+/// <summary>A disjunctive-allomorph stop: <see cref="Blocked"/> was not tried because the earlier <see cref="Blocker"/> fit.</summary>
+public sealed record TraceAllomorphBlock(TraceAllomorphName Blocked, TraceAllomorphName Blocker, string Sentence);
 
 /// <summary>A captured FieldWorks name keyed by a ref's exact identity within this diagnostic.</summary>
 public sealed record TraceCapturedLabel(string RefId, string Label);
