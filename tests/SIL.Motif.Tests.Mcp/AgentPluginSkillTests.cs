@@ -71,6 +71,62 @@ public sealed class AgentPluginSkillTests
     }
 
     [Fact]
+    public void ToolCallExamplesInConvertedSkillsUseOnlyArgumentsTheToolSchemaDeclares()
+    {
+        var skillsRoot = Path.Combine(FindRepositoryRoot(), "plugin", "skills");
+        var schemas = AgentTools.All.ToDictionary(tool => tool.Name, tool => tool.InputSchema, StringComparer.Ordinal);
+        var checkedCalls = 0;
+        var problems = new List<string>();
+        foreach (var name in new[] { "grammar", "grammar-discovery-loop", "rule-hypothesis-test" })
+        foreach (var file in Directory.GetFiles(Path.Combine(skillsRoot, name), "*.md", SearchOption.AllDirectories))
+            foreach (var (tool, arguments) in CallExamples(File.ReadAllText(file)))
+            {
+                checkedCalls++;
+                var where = $"{Path.GetRelativePath(skillsRoot, file)}: {tool}";
+                if (!schemas.TryGetValue(tool, out var schema)) { problems.Add($"{where} is not a tool"); continue; }
+                var declared = (schema["properties"] as JsonObject)?.Select(pair => pair.Key).ToHashSet(StringComparer.Ordinal) ?? [];
+                problems.AddRange(arguments.Where(argument => !declared.Contains(argument))
+                    .Select(argument => $"{where} has no argument '{argument}'"));
+            }
+
+        Assert.True(checkedCalls > 20, $"Expected the skills to hold call examples; found {checkedCalls}.");
+        Assert.True(problems.Count == 0, string.Join("; ", problems));
+    }
+
+    // Reads each `motif_tool(arg: value, ...)` example and yields the top-level argument names.
+    private static IEnumerable<(string Tool, List<string> Arguments)> CallExamples(string text)
+    {
+        foreach (Match start in Regex.Matches(text, @"\b(motif_[a-z][a-z0-9_]*)\(", RegexOptions.CultureInvariant))
+        {
+            var arguments = new List<string>();
+            var depth = 0;
+            var expectName = true;
+            char quote = '\0';
+            for (var i = start.Index + start.Length; i < text.Length; i++)
+            {
+                var c = text[i];
+                if (quote != '\0') { if (c == quote) quote = '\0'; continue; }
+                if (c is '"' or '\'') { quote = c; expectName = false; continue; }
+                if (c is '(' or '[' or '{') { depth++; continue; }
+                if (c is ']' or '}') { depth--; continue; }
+                if (c == ')') { if (depth == 0) break; depth--; continue; }
+                if (depth > 0) continue;
+                if (c == ',') { expectName = true; continue; }
+                if (expectName && (char.IsLetter(c) || c == '_'))
+                {
+                    var end = i;
+                    while (end < text.Length && (char.IsLetterOrDigit(text[end]) || text[end] == '_')) end++;
+                    if (end < text.Length && text[end] == ':') arguments.Add(text[i..end]);
+                    expectName = false;
+                    i = end - 1;
+                }
+                else if (!char.IsWhiteSpace(c)) expectName = false;
+            }
+            yield return (start.Groups[1].Value, arguments);
+        }
+    }
+
+    [Fact]
     public void TheCliAllowlistNamesOnlySkillsThatStillShowCliSteps()
     {
         var skillsRoot = Path.Combine(FindRepositoryRoot(), "plugin", "skills");

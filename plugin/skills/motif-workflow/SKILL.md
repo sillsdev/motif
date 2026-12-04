@@ -12,7 +12,7 @@ FieldWorks, SQL, XML or project files another way.
 Use Motif through the MCP tools; for the command line, see Help page `agents/start-here`.
 
 Name the CLI verb first; `motif help <verb>` gives its syntax and `--full` its examples. The MCP tool beside
-it is marked **default** (in the 32-tool default profile) or **full** (reached only with `--profile full`).
+it is marked **default** (in the default profile) or **full** (reached only with `--profile full`).
 Every command takes `--project <p>.fwdata`; there is no current project.
 
 ## The path
