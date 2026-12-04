@@ -124,13 +124,25 @@ public sealed record TypesTokens(int Types, long Tokens);
 /// <param name="Capped">Words whose parse stopped at the work limit or the word timeout and that use the morphemes in a reading shown: not counted in Lost or Reduced, because a hidden reading may keep them.</param>
 /// <param name="Failed">Matched words the batch gave no answer for: nothing is known about them.</param>
 /// <param name="Words">The affected words, lost first then by tokens; at most the limit.</param>
+/// <param name="PerId">With several ids, each id's own counts; a word that several ids affect counts under every one of them, so the rows do not add up to the joint totals. Null with one id.</param>
+/// <param name="Shared">With several ids, the words that two or more of them affect; null with one id.</param>
 public sealed record WhatIfReport(bool Estimate, bool Exact, string Method, string Note, IReadOnlyList<string> Retire, bool Complete,
-    TypesTokens Affected, TypesTokens Lost, TypesTokens Reduced, TypesTokens Capped, TypesTokens Failed, IReadOnlyList<WhatIfWord> Words)
+    TypesTokens Affected, TypesTokens Lost, TypesTokens Reduced, TypesTokens Capped, TypesTokens Failed, IReadOnlyList<WhatIfWord> Words,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<WhatIfId>? PerId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TypesTokens? Shared = null)
 {
     /// <summary>What <c>--limit</c> left out of the list; null when it lists every entry.</summary>
     [JsonPropertyName("truncated"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SIL.Motif.Contract.Responses.RowsTruncated? Truncated { get; init; }
 }
+
+/// <summary>What retiring one id alone would do, read with the other ids left in place.</summary>
+/// <param name="Id">The id as <c>kind:id</c>.</param>
+/// <param name="Affected">Words with a finished parse and a reading via this id.</param>
+/// <param name="Lost">Words that would lose every reading if only this id were retired.</param>
+/// <param name="Reduced">Words that would keep some readings if only this id were retired.</param>
+/// <param name="Capped">Capped words that use this id in a reading shown: not counted in Lost or Reduced.</param>
+public sealed record WhatIfId(string Id, TypesTokens Affected, TypesTokens Lost, TypesTokens Reduced, TypesTokens Capped);
 
 /// <summary>One distinct morph sequence of the matching readings (<c>--count-by morph-seq</c>).</summary>
 /// <param name="Seq">The morphs in surface order, each as its text, then <c>/</c> and its gloss when the project gives one; a morph with no placed text shows the first eight characters of its analysis id.</param>
