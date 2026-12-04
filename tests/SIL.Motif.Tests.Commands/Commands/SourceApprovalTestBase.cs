@@ -1,0 +1,407 @@
+using System.Collections.Concurrent;
+using System.Text;
+using System.Text.Json;
+using System.Xml.Linq;
+using SIL.LCModel;
+using SIL.LCModel.Core.KernelInterfaces;
+using SIL.LCModel.Core.Text;
+using SIL.LCModel.Infrastructure;
+using SIL.Motif.Commands;
+using SIL.Motif.Commands.Baselines;
+using SIL.Motif.Commands.Queries;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Requests;
+using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
+using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Runner.Operations;
+using SIL.Motif.Scripture;
+using SIL.Motif.Tests.QueryScale;
+using SIL.Motif.Tests.TestFixtures;
+using Xunit;
+
+namespace SIL.Motif.Tests.Commands;
+
+/// <summary>What the split SourceApprovalTests classes share; it holds no test.</summary>
+public abstract class SourceApprovalTestBase(PristineProjectFixture pristine) : IDisposable
+{
+    protected readonly ConcurrentBag<TestTempDirectory> _folders = [];
+
+    public void Dispose()
+    {
+        foreach (var folder in _folders) folder.Dispose();
+    }
+
+    protected sealed record World(string Path, string Folder, CanonicalId LampA, CanonicalId LampB, CanonicalId Keeps, CanonicalId LampWordform,
+        IReadOnlyDictionary<string, CanonicalId> Extras);
+
+    protected static string Repeated(string word, int chapters, int verses, int words)
+    {
+        var usfm = new StringBuilder("\\id MAT Invented\n\\h MAT\n");
+        for (var chapter = 1; chapter <= chapters; chapter++)
+        {
+            usfm.Append($"\\c {chapter}\n\\p\n");
+            for (var verse = 1; verse <= verses; verse++) usfm.Append($"\\v {verse} ").AppendJoin(' ', Enumerable.Repeat(word, words)).Append('\n');
+        }
+        return usfm.ToString();
+    }
+
+    // form is the word that has analyses A and B; each of extras gets a wordform with one analysis.
+    protected World World_(bool analyses = true, string? usfm = null, string form = "lamp", string[]? extras = null)
+    {
+        CanonicalId lampA = default, lampB = default, keeps = default, lampWordform = default;
+        var extra = new Dictionary<string, CanonicalId>(StringComparer.Ordinal);
+        using (var cache = pristine.NewScratch())
+        {
+            var ws = cache.DefaultVernWs;
+            var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId);
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                IWfiAnalysis Analysis(string text, bool withBundle)
+                {
+                    var wordform = cache.ServiceLocator.GetInstance<IWfiWordformFactory>().Create(TsStringUtils.MakeString(text, ws));
+                    if (text == form) lampWordform = CanonicalId.FromGuid(wordform.Guid);
+                    if (!analyses && text == form) return null!;
+                    var analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
+                    wordform.AnalysesOC.Add(analysis);
+                    if (withBundle)
+                    {
+                        var bundle = cache.ServiceLocator.GetInstance<IWfiMorphBundleFactory>().Create();
+                        analysis.MorphBundlesOS.Add(bundle);
+                        bundle.MorphRA = entry.LexemeFormOA;
+                        bundle.MsaRA = entry.MorphoSyntaxAnalysesOC.First();
+                    }
+                    return analysis;
+                }
+                var a = Analysis(form, true);
+                if (a is not null) lampA = CanonicalId.FromGuid(a.Guid);
+                var lamp = cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances().First(w => w.Guid == lampWordform.ToGuid());
+                if (analyses)
+                {
+                    var b = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
+                    lamp.AnalysesOC.Add(b);
+                    lampB = CanonicalId.FromGuid(b.Guid);
+                }
+                keeps = CanonicalId.FromGuid(Analysis("keeps", false).Guid);
+                foreach (var text in extras ?? []) extra[text] = CanonicalId.FromGuid(Analysis(text, false).Guid);
+            });
+            new FwDataProjectLoader().Save(cache);
+            var path = cache.ProjectId.Path;
+            Capture(path);
+            var folder = Paratext(usfm);
+            var added = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "WEB", "Test", "English", "MAT", Folder: folder));
+            Assert.True(added.Succeeded, added.Refusal?.Message);
+            Applied(path);
+            return new(path, folder, lampA, lampB, keeps, lampWordform, extra);
+        }
+    }
+
+    protected string Paratext(string? text = null)
+    {
+        var owned = TestTempDirectory.Create("source-approval-");
+        _folders.Add(owned);
+        var folder = owned.FullName;
+        File.WriteAllText(Path.Combine(folder, "Settings.xml"), """
+            <ScriptureText>
+              <StyleSheet>usfm.sty</StyleSheet>
+              <Language>Invented</Language>
+              <BiblicalTermsListSetting>Major::BiblicalTerms.xml</BiblicalTermsListSetting>
+              <Encoding>65001</Encoding>
+              <Name>TINY</Name>
+              <Guid>00000000000000000000000000000000000000ab</Guid>
+              <FullName>Tiny invented test project</FullName>
+              <FileNameBookNameForm>41MAT</FileNameBookNameForm>
+              <FileNamePrePart />
+              <FileNamePostPart>.SFM</FileNamePostPart>
+              <Versification>4</Versification>
+            </ScriptureText>
+            """, new UTF8Encoding(false));
+        var usfm = new StringBuilder("\\id MAT Invented\n\\h MAT\n");
+        for (var chapter = 1; chapter <= 3; chapter++)
+        {
+            usfm.Append($"\\c {chapter}\n\\p\n");
+            for (var verse = 1; verse <= 2; verse++)
+                usfm.Append($"\\v {verse} The lamp MAT {chapter} keeps watch over verse {verse}.\n");
+        }
+        File.WriteAllText(Path.Combine(folder, "41MAT.SFM"), text ?? usfm.ToString(), new UTF8Encoding(false));
+        return folder;
+    }
+
+    // The reading of analysis A: the seed's first entry, which World_ builds A from.
+    protected string Reading(string path)
+    {
+        using var cache = new FwDataProjectLoader().LoadCache(path);
+        var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId);
+        return JsonSerializer.Serialize(new ParseAnalysis([new(entry.LexemeFormOA!.Guid.ToString("D"),
+            entry.MorphoSyntaxAnalysesOC.First().Guid.ToString("D"), null, null)]),
+            new JsonSerializerOptions(JsonSerializerDefaults.Web));
+    }
+
+    protected static SourceApprovalStageResponse Stage(World world, string anchor, CanonicalId analysis, bool bulk = false)
+    {
+        var staged = ProposalCommands.StageSourceApprove(new SourceApproveRequest(world.Path, "WEB", anchor,
+            Analysis: analysis.Value, Bulk: bulk));
+        Assert.True(staged.Succeeded, staged.Refusal?.Code + ": " + staged.Refusal?.Message);
+        return staged.Value!;
+    }
+
+    protected static IReadOnlyList<OccurrenceApproval> Approvals(World world)
+    {
+        using var cache = new FwDataProjectLoader().LoadCache(world.Path);
+        var passages = ParatextPassages.Read(world.Folder).ToDictionary(passage => passage.Locator);
+        return SourceApprovals.Read(cache, "WEB").SelectMany(pair => SourceApprovals.Evaluate(cache, pair.Value, passages[pair.Key]))
+            .OrderBy(approval => approval.Anchor, StringComparer.Ordinal).ToArray();
+    }
+
+    protected static bool HasField(LcmCache cache)
+    {
+        var metadata = (IFwMetaDataCacheManaged)cache.MetaDataCacheAccessor;
+        return metadata.GetFieldIds().Any(id => metadata.GetFieldName(id) == ScriptureApprovalFields.ApprovalsField);
+    }
+
+    protected static Opinions Opinion(string path, CanonicalId analysis)
+    {
+        using var cache = new FwDataProjectLoader().LoadCache(path);
+        return ((IWfiAnalysis)cache.ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(analysis.ToGuid()))
+            .GetAgentOpinion(cache.LangProject.DefaultUserAgent);
+    }
+
+    protected static void SetOpinion(string path, CanonicalId analysis, Opinions opinion)
+    {
+        using var cache = new FwDataProjectLoader().LoadCache(path);
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => cache.LangProject.DefaultUserAgent.SetEvaluation(
+            (IWfiAnalysis)cache.ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(analysis.ToGuid()), opinion));
+        new FwDataProjectLoader().Save(cache);
+        Capture(path);
+    }
+
+    protected static int Analyses(string path, CanonicalId wordform)
+    {
+        using var cache = new FwDataProjectLoader().LoadCache(path);
+        return ((IWfiWordform)cache.ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(wordform.ToGuid())).AnalysesOC.Count;
+    }
+
+    protected static PendingChangesSnapshot Pending(string path)
+    {
+        var loaded = PendingChanges.Load(new PendingChangesRequest(path, "1.0"));
+        Assert.True(loaded.Succeeded, loaded.Refusal?.Message);
+        return loaded.Value!;
+    }
+
+    // Every possibility whose approvals field holds text, wherever it is stored.
+    protected static IEnumerable<ICmPossibility> ApprovalItems(LcmCache cache)
+    {
+        var metadata = (IFwMetaDataCacheManaged)cache.MetaDataCacheAccessor;
+        var flid = metadata.GetFieldIds().FirstOrDefault(id => metadata.GetFieldName(id) == ScriptureApprovalFields.ApprovalsField);
+        return flid == 0 ? [] : cache.ServiceLocator.GetInstance<ICmPossibilityRepository>().AllInstances()
+            .Where(item => cache.DomainDataByFlid.get_StringProp(item.Hvo, flid)?.Length > 0).ToArray();
+    }
+
+    protected static HashSet<Guid> ApprovalItemGuids(string path) => XDocument.Load(path).Root!.Elements("rt")
+        .Where(rt => rt.Elements("Custom").Any(custom => (string?)custom.Attribute("name") == ScriptureApprovalFields.ApprovalsField))
+        .Select(rt => Guid.Parse((string)rt.Attribute("guid")!)).ToHashSet();
+
+    // Makes the installation's approvals of the Passage unreadable.
+    protected static void Corrupt(string path, string passage, Guid installation)
+    {
+        using var cache = new FwDataProjectLoader().LoadCache(path);
+        var flid = FieldId(cache);
+        var item = ApprovalItems(cache).Single(each => ScriptureApprovalFields.TryRead(cache, each, flid, out _) is { } blob &&
+            blob.Passage == passage && blob.Installation == installation);
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => cache.DomainDataByFlid.SetString(
+            item.Hvo, flid, TsStringUtils.MakeString("this is not an approvals document", cache.DefaultAnalWs)));
+        new FwDataProjectLoader().Save(cache);
+    }
+
+    protected static void WithoutObject(string path, Guid guid)
+    {
+        var document = XDocument.Load(path);
+        var id = guid.ToString("D");
+        document.Root!.Elements("rt").Where(rt => string.Equals((string?)rt.Attribute("guid"), id, StringComparison.OrdinalIgnoreCase)).Remove();
+        document.Descendants("objsur").Where(sur => string.Equals((string?)sur.Attribute("guid"), id, StringComparison.OrdinalIgnoreCase)).Remove();
+        document.Save(path);
+    }
+
+    protected static void WithoutApprovalsField(string path)
+    {
+        var document = XDocument.Load(path);
+        document.Descendants().Where(element => element.Name.LocalName is "CustomField" or "Custom" &&
+            (string?)element.Attribute("name") == ScriptureApprovalFields.ApprovalsField).Remove();
+        document.Save(path);
+    }
+
+    protected static string? ProgressRefusal(World world)
+    {
+        using (var database = ProjectMotifDatabase.Open(world.Path)) SIL.Motif.Worker.Sources.SourceIndexRefresh.Run(database);
+        return SourceProgressQuery.Query(world.Path, "WEB").Refusal?.Code;
+    }
+
+    protected static (int? Approved, string State) Progress(World world)
+    {
+        using (var database = ProjectMotifDatabase.Open(world.Path)) SIL.Motif.Worker.Sources.SourceIndexRefresh.Run(database);
+        var progress = SourceProgressQuery.Query(world.Path, "WEB");
+        Assert.True(progress.Succeeded, progress.Refusal?.Message);
+        return (progress.Value!.ApprovedPlaces, progress.Value.ApprovedState);
+    }
+
+    // Two Motif installations on copies of one project, merged as Send/Receive merges them.
+    protected sealed class TwoInstallations
+    {
+        private readonly World _world;
+        private readonly string _theirsLocal;
+
+        private readonly InstallationMachine? _theirMachine;
+
+        public TwoInstallations(World world, Guid? copiedId = null, string? copiedIdFile = null, InstallationMachine? theirMachine = null)
+        {
+            _theirMachine = theirMachine;
+            _world = world;
+            _theirsLocal = Path.Combine(Path.GetDirectoryName(world.Path)!, "theirs-local-" + Guid.NewGuid().ToString("N")[..8], "scripture-local.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(_theirsLocal)!);
+            // The other installation has the same Source folder but its own local file.
+            File.Copy(ScriptureLocalStore.ForInstallation().FilePath, _theirsLocal);
+            if (copiedId is { } copied)
+                File.WriteAllText(Path.Combine(Path.GetDirectoryName(_theirsLocal)!, "installation-id"), copied.ToString("D") + "\n");
+            if (copiedIdFile is not null) File.Copy(copiedIdFile, Path.Combine(Path.GetDirectoryName(_theirsLocal)!, "installation-id"));
+        }
+
+        public Guid TheirsId
+        {
+            get
+            {
+                var id = Guid.Empty;
+                AsTheirs(() => id = ScriptureLocalStore.ForInstallation().InstallationId());
+                return id;
+            }
+        }
+
+        public void AsTheirs(Action action)
+        {
+            using var machine = _theirMachine is null ? null : InstallationMachine.Use(_theirMachine);
+            using (AmbientEnvironment.Push(new Dictionary<string, string?> { [ScriptureLocalStore.PathEnvironmentVariable] = _theirsLocal }))
+                action();
+        }
+
+        public string Side(byte[] start, string name, Action work)
+        {
+            File.WriteAllBytes(_world.Path, start);
+            Capture(_world.Path);
+            work();
+            Applied(_world.Path);
+            var copy = Path.Combine(Path.GetDirectoryName(_world.Path)!, name + ".fwdata");
+            File.Copy(_world.Path, copy, overwrite: true);
+            return copy;
+        }
+
+        public string Merge(byte[] start, string ours, string theirs)
+        {
+            var ancestor = Path.Combine(Path.GetDirectoryName(_world.Path)!, "ancestor.fwdata");
+            File.WriteAllBytes(ancestor, start);
+            var clashes = MergeByGuid(ancestor, ours, theirs, _world.Path);
+            Assert.DoesNotContain(clashes, clash => ApprovalItemGuids(_world.Path).Contains(Guid.Parse(clash.Guid)));
+            Capture(_world.Path);
+            return _world.Path;
+        }
+    }
+
+    protected sealed record Clash(string Guid, string Property);
+
+    // A three-way merge by object Guid, as Chorus merges fwdata (FLEx Bridge FieldWorksMergeServices).
+    protected static IReadOnlyList<Clash> MergeByGuid(string ancestorPath, string oursPath, string theirsPath, string resultPath)
+    {
+        var ancestor = XDocument.Load(ancestorPath).Root!.Elements("rt")
+            .ToDictionary(rt => (string)rt.Attribute("guid")!, StringComparer.OrdinalIgnoreCase);
+        var ours = XDocument.Load(oursPath);
+        var theirs = XDocument.Load(theirsPath);
+        var clashes = new List<Clash>();
+        var root = ours.Root!;
+        var fields = root.Element("AdditionalFields");
+        foreach (var field in theirs.Root!.Element("AdditionalFields")?.Elements() ?? [])
+            if (fields is not null && !fields.Elements().Any(each =>
+                    (string?)each.Attribute("class") == (string?)field.Attribute("class") && (string?)each.Attribute("name") == (string?)field.Attribute("name")))
+                fields.Add(new XElement(field));
+        var byGuid = root.Elements("rt").ToDictionary(rt => (string)rt.Attribute("guid")!, StringComparer.OrdinalIgnoreCase);
+        static string Key(XElement property) => property.Name.LocalName + "|" + (string?)property.Attribute("name");
+        static XElement? Property(XElement? rt, string key) => rt?.Elements().FirstOrDefault(each => Key(each) == key);
+        static bool Same(XElement? left, XElement? right) => left is null ? right is null : right is not null && XNode.DeepEquals(left, right);
+        foreach (var other in theirs.Root.Elements("rt"))
+        {
+            var guid = (string)other.Attribute("guid")!;
+            ancestor.TryGetValue(guid, out var old);
+            if (!byGuid.TryGetValue(guid, out var mine))
+            {
+                if (old is null) root.Add(new XElement(other));
+                continue;
+            }
+            if (XNode.DeepEquals(mine, other)) continue;
+            foreach (var key in mine.Elements().Concat(other.Elements()).Select(Key).Distinct().ToArray())
+            {
+                var (m, t, b) = (Property(mine, key), Property(other, key), Property(old, key));
+                if (Same(m, t) || Same(t, b)) continue;
+                if (Same(m, b))
+                {
+                    m?.Remove();
+                    if (t is not null) mine.Add(new XElement(t));
+                    continue;
+                }
+                if (m is not null && t is not null && t.Elements().Any() &&
+                    t.Elements().All(child => child.Name == "objsur") && m.Elements().All(child => child.Name == "objsur"))
+                {
+                    var held = m.Elements().Select(child => (string)child.Attribute("guid")!).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                    foreach (var child in t.Elements().Where(child => !held.Contains((string)child.Attribute("guid")!)))
+                        m.Add(new XElement(child));
+                    continue;
+                }
+                // DateModified takes the merge time and DateCreated is immutable, so neither is a clash in Chorus.
+                if (key is not ("DateModified|" or "DateCreated|")) clashes.Add(new(guid, key));
+            }
+        }
+        ours.Save(resultPath);
+        return clashes;
+    }
+
+    protected static int FieldId(LcmCache cache)
+    {
+        var metadata = (IFwMetaDataCacheManaged)cache.MetaDataCacheAccessor;
+        return metadata.GetFieldIds().Single(id => metadata.GetFieldName(id) == ScriptureApprovalFields.ApprovalsField);
+    }
+
+    protected static void Capture(string path)
+    {
+        var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), Root(path));
+        Assert.True(captured.Succeeded, captured.Refusal?.Code + ": " + captured.Refusal?.Message);
+    }
+
+    protected static void Applied(string path)
+    {
+        var applied = Apply(path);
+        Assert.True(applied.Succeeded, applied.Refusal?.Code + ": " + applied.Refusal?.Message);
+        Assert.True(applied.Value!.Applied, applied.Value.Summary);
+    }
+
+    protected static CommandOutcome<ApplyPendingResult> Apply(string path)
+    {
+        var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(Root(path)));
+        CommandOutcome<ApplyPendingResult> applied;
+        try
+        {
+            applied = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null),
+                dryRunTimeout: TimeSpan.FromMinutes(2), runnerLauncher: runner);
+        }
+        finally
+        {
+            runner.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
+        if (applied.Succeeded && applied.Value!.Applied)
+            Capture(path);
+        return applied;
+    }
+
+    protected static string Root(string projectPath)
+    {
+        var root = Path.Combine(Path.GetDirectoryName(projectPath)!, "source-approval-root");
+        Directory.CreateDirectory(root);
+        return root;
+    }
+}
