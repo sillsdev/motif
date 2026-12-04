@@ -29,8 +29,10 @@ internal sealed record OperationSummary(string Operation, string Kind, string Di
 /// <param name="WholeCorpusReason">Why every word is in the set, or null when a screen bounded it.</param>
 /// <param name="Fallbacks">The queries a screen refused.</param>
 /// <param name="Operations">One summary per operation.</param>
+/// <param name="StoppedWords">Words a screen no left out that are in the set because their last Baseline parse was capped, timed out or out of memory.</param>
+/// <param name="MarginWords">Words a screen no left out that are in the set only because their last Baseline parse used at least <see cref="BaselineBudget.Margin"/> of a limit.</param>
 internal sealed record AffectedSetResult(IReadOnlyList<AffectedRow> Rows, string? WholeCorpusReason,
-    IReadOnlyList<MarkedFallback> Fallbacks, IReadOnlyList<OperationSummary> Operations);
+    IReadOnlyList<MarkedFallback> Fallbacks, IReadOnlyList<OperationSummary> Operations, int StoppedWords = 0, int MarginWords = 0);
 
 /// <summary>Builds the universe of words and the Affected Set the marks and a screen make of it.</summary>
 internal static class AffectedSet
@@ -70,8 +72,13 @@ internal static class AffectedSet
     /// <param name="universe">The words of the Texts and the corpus.</param>
     /// <param name="marks">The Proposal's marks.</param>
     /// <param name="screen">The screen's answer; null when the marks send no query.</param>
-    public static AffectedSetResult Compute(IReadOnlyList<UniverseWord> universe, AffectedMarks marks, MarkedScreenRun? screen)
+    /// <param name="baseline">Each word's last Baseline parse budget; a word the screen says no to is still in the set when it stopped or used its margin. Null or a missing word adds nothing.</param>
+    /// <param name="lowercaseOf">The lowercase form a parse of a word also asks for, or null; the more conservative of the two forms' budgets answers. Null means no lowercase pass.</param>
+    public static AffectedSetResult Compute(IReadOnlyList<UniverseWord> universe, AffectedMarks marks, MarkedScreenRun? screen,
+        IReadOnlyDictionary<string, BaselineWordBudget>? baseline = null, Func<string, string?>? lowercaseOf = null)
     {
+        var stoppedWords = 0;
+        var marginWords = 0;
         var direct = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         foreach (var operation in marks.Operations)
             foreach (var word in operation.Words.Select(Normalize).Where(word => word.Length > 0))
@@ -95,7 +102,16 @@ internal static class AffectedSet
             var answers = screen.Words.ToDictionary(word => word.Form, StringComparer.Ordinal);
             foreach (var word in universe)
             {
-                if (answers.TryGetValue(word.Form, out var answer) && answer.Verdict == "no") continue;
+                if (answers.TryGetValue(word.Form, out var answer) && answer.Verdict == "no")
+                {
+                    // A named word keeps its object, no budget label.
+                    if (baseline is not null && !direct.ContainsKey(word.Form) && BudgetOf(baseline, word.Form, lowercaseOf)?.Reason is { } why)
+                    {
+                        rows[word.Form] = new AffectedRow(word.Form, word.Sources, [], why);
+                        if (BudgetOf(baseline, word.Form, lowercaseOf)!.Stopped is not null) stoppedWords++; else marginWords++;
+                    }
+                    continue;
+                }
                 if (answer is { Verdict: "maybe" })
                     rows[word.Form] = new AffectedRow(word.Form, word.Sources, [.. answer.Objects.Order(StringComparer.Ordinal)], null);
                 else
@@ -116,7 +132,16 @@ internal static class AffectedSet
             }
         }
 
-        return new AffectedSetResult([.. rows.Values], whole, fallbacks, [.. marks.Operations.Select(operation => Summarize(operation, rows.Values, whole))]);
+        return new AffectedSetResult([.. rows.Values], whole, fallbacks, [.. marks.Operations.Select(operation => Summarize(operation, rows.Values, whole))],
+            stoppedWords, marginWords);
+    }
+
+    private static BaselineWordBudget? BudgetOf(IReadOnlyDictionary<string, BaselineWordBudget> baseline, string form, Func<string, string?>? lowercaseOf)
+    {
+        baseline.TryGetValue(form, out var own);
+        BaselineWordBudget? lower = null;
+        if (lowercaseOf?.Invoke(form) is { } lowered) baseline.TryGetValue(Normalize(lowered), out lower);
+        return BaselineWordBudget.MostConservative(own, lower);
     }
 
     private static OperationSummary Summarize(OperationMarks operation, IEnumerable<AffectedRow> rows, string? whole)

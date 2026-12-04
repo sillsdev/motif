@@ -16,6 +16,8 @@ using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Baselines;
 using SIL.Motif.Host.Corpus;
+using SIL.Motif.Contract.Projects;
+using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Projection;
 using SIL.Motif.Runner.AppliedLog;
@@ -97,7 +99,7 @@ internal static class AffectedSubject
                     }
                     finally { (backend as IDisposable)?.Dispose(); }
                 }
-                var set = AffectedSet.Compute(universe, marks, screen);
+                var set = AffectedSet.Compute(universe, marks, screen, screen is null ? null : BaselineBudgetOf(database, project, baseline.Token), screen is null ? null : LowercaseOf(before.Cache));
                 var rows = set.Rows.Select(Row).ToList();
                 var result = SubjectEngine.Run(plan.Value, rows);
                 if (!result.Succeeded) return CommandOutcome<JsonObject>.Refused(result.Refusal!);
@@ -107,6 +109,28 @@ internal static class AffectedSubject
                     : SubjectRunner.WriteOut(plan.Value, result.Value!, output, header);
             });
     }
+
+    // The kinds a Baseline parse is saved under, measured against the limits a Trial runs under.
+    internal static IReadOnlyDictionary<string, BaselineWordBudget> BaselineBudgetOf(MotifDatabase database, ProjectLocator project,
+        SIL.Motif.Contract.Baselines.BaselineToken token)
+    {
+        var repository = new AssessmentRepository(database);
+        var limits = JobCommands.ResolveTrialLimits(database, project, null, null)?.Limits;
+        return BaselineBudget.Read(
+            new[] { AssessmentKind.ParseTime, AssessmentKind.Correctness }.SelectMany(kind => repository.ListBaselineAssessments(kind.ToStoredKind())),
+            limits is null ? null : new TrialBudget(limits.PerWordParserWorkLimit.Work, limits.PerWordLimit?.TotalMilliseconds),
+            System.Text.Json.JsonSerializer.Serialize(token, SIL.Motif.Contract.MotifJson.CreateOptions()));
+    }
+
+    // A Trial that asks for a word also asks for its lowercase form, so that form's parse answers for it too.
+    private static Func<string, string?> LowercaseOf(LcmCache cache) => LowercasePass.ForCache(cache).LowercaseOf;
+
+    internal static JsonObject BudgetHeader(AffectedSetResult set) => new()
+    {
+        ["baselineStopped"] = set.StoppedWords,
+        ["margin"] = set.MarginWords,
+        ["marginAt"] = BaselineBudget.Margin,
+    };
 
     private static SubjectRow Row(AffectedRow row) => new(row.Form, new Dictionary<string, JsonNode?>(StringComparer.Ordinal)
     {
@@ -142,6 +166,7 @@ internal static class AffectedSubject
                 ["digestOf"] = AffectedSet.DigestNormalization,
                 ["wholeCorpus"] = set.WholeCorpusReason is not null,
                 ["wholeCorpusReason"] = set.WholeCorpusReason,
+                ["budget"] = BudgetHeader(set),
             },
             ["screen"] = screen?.Backend ?? "none needed",
             ["operations"] = operations,

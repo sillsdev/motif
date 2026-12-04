@@ -54,6 +54,18 @@ internal static class AffectedFallbacks
 
     /// <summary>A word the screen could not decide is in the set.</summary>
     public const string Undecided = "undecided";
+
+    /// <summary>The word's last Baseline parse stopped at the parser's work limit, so a screen no cannot vouch for it.</summary>
+    public const string BaselineCap = "budget:baseline-cap";
+
+    /// <summary>The word's last Baseline parse stopped at the per-word timeout.</summary>
+    public const string BaselineTimeout = "budget:baseline-timeout";
+
+    /// <summary>The word's last Baseline parse ran out of memory.</summary>
+    public const string BaselineOom = "budget:baseline-oom";
+
+    /// <summary>The word's last Baseline parse used at least <see cref="BaselineBudget.Margin"/> of a per-word limit.</summary>
+    public const string BudgetMargin = "budget:margin";
 }
 
 /// <summary>A backend that answers nothing, so the set is the whole universe with <c>reason</c> on every row.</summary>
