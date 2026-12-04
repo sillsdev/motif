@@ -3,19 +3,19 @@
 ## 0. Orthography and segments
 
 Abugidas and other scripts with combining signs: settle the segment inventory and one normalisation form before
-any lexicon import. Done when each vowel sign and conjunct is a named segment. `motif query` composes the
+any lexicon import. Done when each vowel sign and conjunct is a named segment. `motif_query` composes the
 pattern and the corpus to NFC (motif#556 is closed), so one pattern returns one count whether it was typed in
-NFC or NFD. Check once: run the same `form ~` pattern typed both ways and compare the counts. `motif guide check
---project <p>.fwdata` flags Guide blocks that are not NFC.
+NFC or NFD. Check once: run the same `form ~` pattern typed both ways and compare the counts. Guide blocks that are not NFC are
+flagged by the Guide check, which has no MCP tool yet; ask the person to run it in Motif.
 
 ## 1. Mine
 
 Mine the discovery set, not failures. Cluster the words the grammar does not parse yet (unparsed and Open
 types); that is where the next rule comes from.
 
-- Affix candidates ranked by distinct stems: `motif query --corpus <words.tsv> pairs --differ suffix` (or `prefix`); MCP `motif_query_pairs` (full).
-- Unparsed words by shape and token mass: `motif query --corpus <words.tsv> forms where 'parse.state = none'
-  --group-by shape --sum tokens --at file:<p>.fwdata --project <p>.fwdata`; MCP `motif_query_corpus_forms` (default).
+- Affix candidates ranked by distinct stems: `motif_query_pairs(corpus: "<words.tsv>", differ: "suffix")` (or `"prefix"`; full).
+- Unparsed words by shape and token mass: `motif_query_corpus_forms(corpus: "<words.tsv>", where: "parse.state = none",
+  group_by: "shape", sum: "tokens", at: "file:<p>.fwdata", project: "<p>.fwdata")` (default).
 - Recurring partials, paradigm tables, alternation candidates from near-pairs (stem plus affix expected,
   surface differs by one edit at the boundary): [question-command-table.md](question-command-table.md).
 
@@ -24,8 +24,8 @@ word list), its stems and its token mass. Never open held-out books.
 
 ## 2. Neighbour check
 
-`motif hypothesis neighbours --project <p>.fwdata --change <x>:<y> [--environment "_ an"] [--host-class <c>]
-[--slot <s>]` (MCP `motif_hypothesis_neighbours`, full), and query the live rules for the same change, environment, host class or slot.
+`motif_hypothesis_neighbours(project: "<p>.fwdata", change: "<x>:<y>", environment: "_ an", host_class: "<c>",
+slot: "<s>")` (full; only `change` is required), and query the live rules for the same change, environment, host class or slot.
 
 - `hasPassed`: a passed rule stands. Widen or merge it.
 - `hasFailedAttempt`: a rule attempt is on record, which permits a list.
