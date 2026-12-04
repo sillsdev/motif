@@ -62,8 +62,7 @@ public sealed class BaselineCompareQueryTests : IDisposable
         ["feat-missing"] = FeatureReadings(false),
     };
 
-    // The same readings under grammars whose identities differ only by features.
-    // The word featdbl has one reading, and a second one when two is set.
+    // The same readings under grammars whose identities differ; featdbl gains a second reading when two is set.
     private static string[] FeatureReadings(bool two) =>
         [Line("swap", false, false, R("a")), Line("same", false, false, R("a"), R("b")), Line("none", false, false),
          two ? Line("featdbl", false, false, R("a"), R("c")) : Line("featdbl", false, false, R("a"))];

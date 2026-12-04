@@ -81,8 +81,7 @@ public static class BaselineSet
         return Identities(before).SequenceEqual(Identities(now), StringComparer.Ordinal) ? Same : FeaturesChanged;
     }
 
-    // As the Trial's keepsAll: no reading the word had is retired, readings compared by identity digest with copies counted;
-    // a reading with no identity is compared by morphology.
+    // Like the Trial's keepsAll: no old reading retired, by identity (morphology if none).
     private static bool KeepsAll(WordReadings before, WordReadings now)
     {
         var left = Keys(now).ToList();
@@ -94,8 +93,7 @@ public static class BaselineSet
     private static IEnumerable<string> Keys(WordReadings word) => word.Readings
         .Select(reading => reading.Identity is { Length: > 0 } identity ? "i:" + identity : "m:" + Morphology(reading, true));
 
-    // As the Trial's msa-retarget: each reading that changed has a counterpart of the same length, entry by entry, whose MSA differs on some morph;
-    // the allomorph and inflection type may differ too.
+    // Like the Trial's msa-retarget: each changed reading has a same-entry counterpart with another MSA.
     private static bool Retargets(WordReadings before, WordReadings now)
     {
         var gone = Unmatched(before, now);
