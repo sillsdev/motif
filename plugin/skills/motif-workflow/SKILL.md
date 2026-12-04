@@ -9,6 +9,9 @@ Use Motif for every project change. A Proposal belongs to one project. The perso
 persistence and decides whether to Apply after reviewing a Finalized Proposal in Motif. Never edit
 FieldWorks, SQL, XML or project files another way.
 
+Use Motif through the MCP tools. The `motif` command line is the person's tool: ask the person before using it
+unless the developer has said "act on my behalf" (Help page `agents/start-here`).
+
 Name the CLI verb first; `motif help <verb>` gives its syntax and `--full` its examples. The MCP tool beside
 it is marked **default** (in the 32-tool default profile) or **full** (reached only with `--profile full`).
 Every command takes `--project <p>.fwdata`; there is no current project.
@@ -42,4 +45,4 @@ Every command takes `--project <p>.fwdata`; there is no current project.
 If no `motif_*` tools appear, check the MCP connection status. If the server failed to start, read its launch log.
 If the client never lists a Motif server, the person must add `motif mcp` to its MCP configuration (the Connect an
 assistant Help page has the steps) and restart it. The CLI
-works without the MCP server.
+works without the MCP server; ask the person before you use it.

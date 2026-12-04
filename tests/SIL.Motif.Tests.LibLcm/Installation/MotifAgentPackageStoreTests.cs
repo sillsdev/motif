@@ -34,6 +34,28 @@ public sealed class MotifAgentPackageStoreTests
     }
 
     [Fact]
+    public void RefreshRegistersTheServerAsMcpOnlyAndWritesNoPermissionEntry()
+    {
+        using var directory = new TemporaryDirectory();
+        var bundle = Path.Combine(directory.Path, "bundle");
+        CreateBundle(bundle);
+        var store = new MotifAgentPackageStore(bundle, Path.Combine(directory.Path, "data"),
+            Path.Combine(directory.Path, "motif"), null, new FakeClientLifecycle());
+
+        store.Refresh();
+
+        foreach (var file in new[] { "mcp.json", ".mcp.json" })
+        {
+            var config = JsonNode.Parse(File.ReadAllText(Path.Combine(store.Paths.PluginRoot, file)))!.AsObject();
+            var server = Assert.Single(config["mcpServers"]!.AsObject()).Value!;
+            Assert.Equal(["mcp"], server["args"]!.AsArray().Select(value => value!.GetValue<string>()));
+            Assert.Equal(["mcpServers"], config.Select(pair => pair.Key));
+        }
+        Assert.DoesNotContain(Directory.GetFiles(store.Paths.PackageRoot, "*", SearchOption.AllDirectories),
+            path => Path.GetFileName(path) is "settings.json" or "settings.local.json");
+    }
+
+    [Fact]
     public void RemoveKeepsUserDataAndCallsTheClientRemovalSeam()
     {
         using var directory = new TemporaryDirectory();

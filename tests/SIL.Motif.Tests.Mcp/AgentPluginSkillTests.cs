@@ -50,6 +50,47 @@ public sealed class AgentPluginSkillTests
     }
 
     [Fact]
+    public void BothMcpConfigurationsRegisterOnlyTheMotifMcpServerWithNoShellPermission()
+    {
+        var plugin = Path.Combine(FindRepositoryRoot(), "plugin");
+        foreach (var file in new[] { "mcp.json", ".mcp.json" })
+        {
+            var root = JsonNode.Parse(File.ReadAllText(Path.Combine(plugin, file)))!.AsObject();
+            var servers = root["mcpServers"]!.AsObject();
+            var server = Assert.Single(servers);
+            Assert.Equal("motif", server.Key);
+            Assert.Equal("mcp", Assert.Single(server.Value!["args"]!.AsArray())!.GetValue<string>());
+            Assert.DoesNotContain(root.Select(pair => pair.Key), key =>
+                key.Contains("permission", StringComparison.OrdinalIgnoreCase) ||
+                key.Contains("allow", StringComparison.OrdinalIgnoreCase));
+        }
+        Assert.False(File.Exists(Path.Combine(plugin, "settings.json")));
+    }
+
+    [Fact]
+    public void TheCliIsAPersonsToolRuleIsWrittenOnceAndLinkedFromTheClientGuidance()
+    {
+        var repository = FindRepositoryRoot();
+        var help = Path.Combine(repository, "src", "SIL.Motif.Help", "Content", "en", "guide");
+        var startHere = File.ReadAllText(Path.Combine(help, "agents", "start-here.md"));
+        var connect = File.ReadAllText(Path.Combine(help, "ai-assistants.md"));
+        var workflow = File.ReadAllText(Path.Combine(repository, "plugin", "skills", "motif-workflow", "SKILL.md"));
+
+        Assert.Contains("a CLI call counts as a person", startHere, StringComparison.Ordinal);
+        Assert.Contains("act on my behalf", startHere, StringComparison.Ordinal);
+        Assert.Contains("`--autonomous`", startHere, StringComparison.Ordinal);
+        Assert.Contains("`MOTIF_AGENT` and `MOTIF_LANE` only name the creator", startHere, StringComparison.Ordinal);
+        Assert.DoesNotContain("act on my behalf", connect, StringComparison.Ordinal);
+        Assert.Contains("guide:agents/start-here", connect, StringComparison.Ordinal);
+        Assert.Contains("through the MCP only", connect, StringComparison.Ordinal);
+        Assert.DoesNotContain("MOTIF_AUTONOMOUS", connect, StringComparison.Ordinal);
+        Assert.Contains("agents/start-here", workflow, StringComparison.Ordinal);
+        Assert.Contains("act on my behalf", workflow, StringComparison.Ordinal);
+        Assert.Contains("guide:agents/start-here", DefaultInstructions.Text, StringComparison.Ordinal);
+        Assert.Contains("not the motif command line", DefaultInstructions.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void EverySkillLinkStaysInsideItsOwnFolder()
     {
         var skillsRoot = Path.Combine(FindRepositoryRoot(), "plugin", "skills");

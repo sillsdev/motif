@@ -10,6 +10,8 @@
 
 **Amended 2026-12-02:** D1: the target is that every CLI verb is an MCP tool except an explicit list for a person or the CLI (approvals, Apply, discarding another run's Drafts). The current list is longer than that target and is pinned by a test; the owner's target list is set in #980, which will cut it.
 
+**Amended 2026-12-04:** D1: a CLI call counts as a person; agents are told apart by MCP. Rules 1-4 under D1.
+
 ## Context
 
 An assistant needs to discover a linguistic Composer, draft a change, measure it, read what happened and
@@ -36,6 +38,22 @@ discovers, authors, runs Trials and reads results through MCP alone; the lead ap
 A file a tool writes (`out`, `write_words`) resolves a relative path against the server's working directory and is never
 overwritten without `force`, the same as on the CLI.
 Which tools a profile offers is separate (D11).
+
+Who is calling is decided by the route, not by guesswork (owner, 2026-12-04):
+
+1. A Motif CLI call counts as a person. An agent is told apart by MCP.
+2. `--autonomous` and `MOTIF_AUTONOMOUS` stay as an opt-in. A lane that passes either is held to agent rules: no
+   approvals, and people-only verbs are refused. `MOTIF_AGENT` and `MOTIF_LANE` only name the creator of a Draft or
+   Proposal; they grant and withhold nothing. `CallerIdentity.IsAgent` is unchanged: MCP, or the CLI with `--autonomous`.
+3. Claude Desktop registers Motif as MCP only. Motif writes no CLI or shell permission for it and its Help page
+   documents none.
+4. Claude Code is told to use Motif through MCP and to ask the person before using the CLI, unless the developer has
+   said "act on my behalf". The CLI is the person's tool, and acting through it carries the person's authority. The
+   text lives once, in the Help page `guide:agents/start-here`; the MCP server instructions, the Connect an assistant
+   page and the `motif-workflow` skill point to it.
+
+Considered and dropped: treating `MOTIF_AGENT` or `MOTIF_LANE` as proof of an agent. They are labels a caller sets
+for itself, so they cannot hold anyone to agent rules; only the explicit opt-in or the MCP route does.
 
 The agent API consists of Released catalog commands whose agent class is not HumanOnly.
 Developer commands and HumanOnly effects do not become tools; the Autonomous surface stays CLI-only. CLI verbs and MCP tools render one definition
