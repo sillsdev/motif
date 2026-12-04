@@ -43,8 +43,7 @@ internal static class RealizesReasons
     public const string ParseStopped = "parse_stopped";
     public const string Unsegmentable = "unsegmentable";
     public const string ParseFailed = "parse_failed";
-    public const string PieceUnplaced = "piece_unplaced";
-    public const string PieceInconsistent = "piece_inconsistent";
+    public const string StoredNotListed = "stored_analyses_not_listed";
     public const string AllomorphNotGenerated = "allomorph_not_generated";
     public const string ContextCap = "context_cap";
     public const string ContextCombinationsUntested = "context_combinations_untested";

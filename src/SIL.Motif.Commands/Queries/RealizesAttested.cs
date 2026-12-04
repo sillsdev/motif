@@ -16,9 +16,11 @@ namespace SIL.Motif.Commands.Queries;
 /// <param name="Rules">The rules that may change the morpheme, for a <c>possible</c> or <c>generated</c> set.</param>
 /// <param name="Phon">Searches over the rules' match patterns that join the form search.</param>
 /// <param name="Effects">The effects scan's counts.</param>
+/// <param name="ExactWords">The corpus words whose readings use the morpheme, when the corpus parse says so; the search then lists exactly these and the forms only label them. Null when the search is by surface text.</param>
 internal sealed record RealizesVariants(IReadOnlyList<RealizesForm> Forms, string Anchor, IReadOnlyList<RealizesReason> Reasons,
     string? StopReason = null, bool ProjectHasAnalyses = true, IReadOnlyList<string>? Terms = null,
-    IReadOnlyList<RealizesRule>? Rules = null, IReadOnlyList<RealizesPhonClause>? Phon = null, RealizesEffectsSummary? Effects = null)
+    IReadOnlyList<RealizesRule>? Rules = null, IReadOnlyList<RealizesPhonClause>? Phon = null, RealizesEffectsSummary? Effects = null,
+    IReadOnlyList<string>? ExactWords = null)
 {
     internal bool Complete => Reasons.Count == 0 && StopReason is null;
 }

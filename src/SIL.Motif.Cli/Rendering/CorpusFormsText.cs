@@ -128,7 +128,14 @@ internal static class CorpusFormsText
         if (response.Where is not null) text.AppendLine("Where " + response.Where);
         foreach (var set in response.Realizes ?? [])
         {
-            if (set.Pattern.Anchor == "context")
+            if (set.Pattern.Kind == "readings")
+            {
+                var listed = set.Parse?.WithMorpheme ?? 0;
+                text.AppendLine(string.Format(CultureInfo.InvariantCulture,
+                    "Realizes {0} ({1}, {2}): lists the {3} word types whose readings in the corpus parse use it; its surface forms ({4}) only label the rows.",
+                    set.Morpheme, set.Tier, set.Complete ? "complete" : "NOT complete", listed, set.Forms.Count));
+            }
+            else if (set.Pattern.Anchor == "context")
             {
                 var shown = set.Pattern.Text.Length > 160 ? set.Pattern.Text[..160] + "..." : set.Pattern.Text;
                 text.AppendLine(string.Format(CultureInfo.InvariantCulture,

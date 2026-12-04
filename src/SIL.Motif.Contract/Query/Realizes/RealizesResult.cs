@@ -57,10 +57,10 @@ public sealed record RealizesEffectsSummary(int Rules, int NotOnForm, int Unmode
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, int>? UnmodelledBy = null);
 
 /// <summary>The search a variant set compiles to.</summary>
-/// <param name="Kind"><c>regex</c>: a .NET non-backtracking expression over the surface form.</param>
+/// <param name="Kind"><c>regex</c>: a .NET non-backtracking expression over the surface form; <c>readings</c>: no expression, the words are those whose readings in the corpus parse use the morpheme.</param>
 /// <param name="Text">The expression, unanchored in the engine's sense; <paramref name="Anchor"/> is already written into it.</param>
 /// <param name="Anchor"><c>start</c> for a prefix, <c>end</c> for a suffix, <c>none</c> for a stem or an infix, <c>context</c> when each term carries its own anchor and attested context.</param>
-/// <param name="Segmentation"><c>approximate</c>: the expression reads characters, not the grammar's segments, so a form may also match across a digraph.</param>
+/// <param name="Segmentation"><c>approximate</c>: the expression reads characters, not the grammar's segments, so a form may also match across a digraph. <c>exact</c>: the words come from readings.</param>
 /// <param name="OverBroad">Whether one term matches more than a fifth of the corpus's word types, so the search finds more than the morpheme.</param>
 /// <param name="Broadest">The broadest such term, shown with <c>^</c> for the word start and <c>$</c> for its end; null when none is over-broad.</param>
 public sealed record RealizesPattern(string Kind, string Text, string Anchor, string Segmentation, bool OverBroad = false,
@@ -96,13 +96,15 @@ public sealed record RealizesParseReport(int Types, int Parsed, int WithMorpheme
 /// <param name="Rules">The rules that may change the morpheme, for a <c>possible</c> or <c>generated</c> set; null for <c>attested</c>.</param>
 /// <param name="Phon">Corpus searches over the rules' match patterns that join the form search, for a <c>possible</c> set.</param>
 /// <param name="Effects">The effects scan's counts, for a <c>possible</c> or <c>generated</c> set.</param>
+/// <param name="ListedWords">The exact words the search lists, when the corpus parse says which words' readings use the morpheme; never written to JSON, where <see cref="Parse"/> counts them. Null when the search is by surface text.</param>
 public sealed record RealizesResult(string Schema, string Morpheme, string Tier, bool Complete, IReadOnlyList<RealizesReason> Reasons,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? StopReason,
     IReadOnlyList<RealizesForm> Forms, RealizesPattern Pattern,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RealizesParseReport? Parse = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<RealizesRule>? Rules = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<RealizesPhonClause>? Phon = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RealizesEffectsSummary? Effects = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RealizesEffectsSummary? Effects = null,
+    [property: JsonIgnore] IReadOnlyList<string>? ListedWords = null)
 {
     /// <summary>The schema name of the JSON form.</summary>
     public const string SchemaName = "motif.realizes.v1";

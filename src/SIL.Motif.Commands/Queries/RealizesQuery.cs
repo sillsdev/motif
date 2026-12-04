@@ -158,10 +158,11 @@ internal static class RealizesQuery
                 }
                 if (merged.Forms.Count == 0) throw RealizesRefusals.NoParses(node.Morpheme, string.Join("; ", finding));
                 var forms = RealizesPatternCompiler.Normalize(merged.Terms ?? merged.Forms.Select(form => form.Form), context.FoldCase);
-                var pattern = RealizesPatternCompiler.Pattern(forms, merged.Anchor);
-                if (merged.Terms is not null) pattern = Broadness(pattern, forms, merged.Anchor, context.Corpus);
+                // Readings that name the words are the answer; the surface pieces only label the rows.
+                var pattern = merged.ExactWords is null ? RealizesPatternCompiler.Pattern(forms, merged.Anchor) : RealizesPatternCompiler.ReadingsPattern();
+                if (merged.Terms is not null && merged.ExactWords is null) pattern = Broadness(pattern, forms, merged.Anchor, context.Corpus);
                 var result = new RealizesResult(RealizesResult.SchemaName, Describe(resolved, target, text), node.Tier, merged.Complete,
-                    merged.Reasons, merged.StopReason, merged.Forms, pattern, report);
+                    merged.Reasons, merged.StopReason, merged.Forms, pattern, report, ListedWords: merged.ExactWords);
                 sets.Add(result);
                 return seen[node] = (result, forms);
             };
@@ -284,6 +285,10 @@ internal static class RealizesQuery
                 group.Sum(form => form.Words), [.. group.SelectMany(form => form.Examples).Distinct(StringComparer.Ordinal).Take(3)]))
             .OrderByDescending(form => form.Words).ThenBy(form => form.Form, StringComparer.Ordinal).ToList();
         var reasons = parts.SelectMany(part => part.Reasons).GroupBy(reason => reason.Code).Select(group => group.First()).ToList();
+        // The stored analyses give forms, not words, so a parse with no carrier cannot list theirs.
+        if (parts.Any(part => part.ExactWords is { Count: 0 }) && parts.Any(part => part.ExactWords is null && part.Forms.Count > 0))
+            reasons.Add(new RealizesReason(RealizesReasons.StoredNotListed,
+                "The project's stored analyses use the morpheme, but no word's reading in the corpus parse does, so those words are not listed."));
         var anchor = anchorFromProject ? parts[0].Anchor : parts.Count > 0 ? parts[^1].Anchor : "none";
         IReadOnlyList<string>? terms = null;
         if (parts.Any(part => part.Terms is not null))
@@ -291,7 +296,9 @@ internal static class RealizesQuery
             terms = [.. parts.SelectMany(part => part.Terms ?? part.Forms.Select(form => RealizesPatternCompiler.Mark(form.Form, part.Anchor))).Distinct(StringComparer.Ordinal)];
             anchor = "context";
         }
-        return new RealizesVariants(forms, anchor, reasons, parts.Select(part => part.StopReason).FirstOrDefault(reason => reason is not null), Terms: terms);
+        return new RealizesVariants(forms, anchor, reasons, parts.Select(part => part.StopReason).FirstOrDefault(reason => reason is not null), Terms: terms,
+            // Only the corpus part sets ExactWords.
+            ExactWords: parts.Select(part => part.ExactWords).FirstOrDefault(words => words is not null));
     }
 
     // The analyses of an entry in the project; null when the guid is no entry.

@@ -48,6 +48,36 @@ public sealed class RealizesQueryTests(PristineProjectFixture pristine) : IDispo
         Assert.Equal(["an", "han"], hit.Forms.Order(StringComparer.Ordinal));
     }
 
+    private sealed class NoCarrierIndex : IRealizesIndexBuilder
+    {
+        public string Identity => "no-carrier-index-01";
+
+        public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken)
+        {
+            var path = Path.Combine(Directory.CreateTempSubdirectory("no-carrier").FullName, "analyses.jsonl");
+            File.WriteAllLines(path, words.Select((word, index) =>
+                "{\"schema\":\"pangloss.parse-analysis\",\"schemaVersion\":1,\"index\":" + index + ",\"word\":\"" + word + "\",\"elapsedMs\":0,\"capped\":false,\"timedOut\":false,\"analyses\":[]}"));
+            return path;
+        }
+    }
+
+    [Fact]
+    public void StoredAnalysesThatCarryTheMorphButNoReadingDoesAreNeverReportedAsAnEmptyCompleteSet()
+    {
+        var project = RealizesCorpusFixture.Create(pristine);
+        var grammar = Path.Combine(_folder, "grammar.fwdata");
+        File.WriteAllText(grammar, "grammar");
+        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(Words(Corpus), Where: "realizes(sfx:-an, attested)", ProjectPath: project, GrammarPath: grammar),
+            null, default, new NoCarrierIndex(), Path.Combine(_folder, "cache"));
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        var set = Assert.Single(outcome.Value!.Realizes!);
+        Assert.False(set.Complete);
+        Assert.Equal("stored_analyses_not_listed", Assert.Single(set.Reasons).Code);
+        var negated = CorpusQueryCommand.Forms(new CorpusFormsRequest(Words(Corpus), Where: "not realizes(sfx:-an, attested)", ProjectPath: project, GrammarPath: grammar),
+            null, default, new NoCarrierIndex(), Path.Combine(_folder, "cache"));
+        Assert.Equal(RefusalCodes.QueryRealizesNegationIncomplete, negated.Refusal!.Code);
+    }
+
     [Fact]
     public void AnUnwrittenBundleMakesTheSetIncompleteAndNegationIsRefused()
     {

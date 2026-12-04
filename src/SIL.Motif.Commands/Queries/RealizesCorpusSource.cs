@@ -16,8 +16,9 @@ internal sealed record RealizesTarget(string? EntryId, string? MsaId, string? An
 
 /// <summary>
 /// The corpus source of the <c>attested</c> tier. The parse index (one <c>pangloss batch --analyses --morph-spans</c> over the corpus) says which
-/// word types the grammar analyses with the morpheme and where on the surface it sits; each matching word gives its piece directly. A
-/// morph PanGloss could not place (a typed null) or whose spans do not tile the surface stands in as its whole word, with the set incomplete.
+/// word types the grammar analyses with the morpheme and where on the surface it sits; each matching word gives its piece directly. The
+/// words the search lists are the ones whose readings carry the morph. A morph PanGloss could not place (a typed null) or whose spans do not tile
+/// the surface stands in as its whole word among the set's forms, and its word is still listed.
 /// </summary>
 internal static class RealizesCorpusSource
 {
@@ -28,12 +29,11 @@ internal static class RealizesCorpusSource
         RealizesTarget target, IReadOnlyList<(string Form, long Tokens)> corpus, CancellationToken cancellationToken)
     {
         var clock = Stopwatch.StartNew();
-        int noAnalysis = 0, unsegmentable = 0, capped = 0, timedOut = 0, failed = 0, matched = 0, placed = 0, wholeWord = 0, inconsistent = 0;
-        var unplacedReasons = new SortedDictionary<string, int>(StringComparer.Ordinal);
-        var unplacedWords = 0;
+        int noAnalysis = 0, unsegmentable = 0, capped = 0, timedOut = 0, failed = 0, matched = 0, placed = 0, wholeWord = 0;
         var forms = new Dictionary<(string Form, string Source), SortedSet<string>>();
         int atStart = 0, atEnd = 0, inside = 0;
         var terms = new HashSet<string>(StringComparer.Ordinal);
+        var carrierWords = new List<string>();
         void Add(string form, string source, string word, string term)
         {
             if (form.Length == 0) return;
@@ -56,6 +56,7 @@ internal static class RealizesCorpusSource
             var carriers = entry.Analyses.Where(analysis => analysis.Morphs.Any(target.Matches)).ToList();
             if (carriers.Count == 0) continue;
             matched++;
+            carrierWords.Add(word.Form);
             var found = false;
             var standIn = false;
             var reasons = new HashSet<string>(StringComparer.Ordinal);
@@ -83,8 +84,6 @@ internal static class RealizesCorpusSource
             if (standIn || !found)
             {
                 wholeWord++;
-                if (reasons.Contains(RealizesReasons.Inconsistent) && reasons.Count == 1) inconsistent++;
-                else { unplacedWords++; foreach (var reason in reasons.Where(reason => reason != RealizesReasons.Inconsistent)) unplacedReasons[reason] = unplacedReasons.GetValueOrDefault(reason) + 1; }
                 Add(word.Form, WholeWordSource, word.Form, Term(word.Form, word.Form, -1, target));
             }
         }
@@ -95,14 +94,10 @@ internal static class RealizesCorpusSource
             list.Add(new RealizesReason(RealizesReasons.Unsegmentable, Format($"{unsegmentable} words could not be segmented with the grammar's characters, so they were not parsed.")));
         if (failed > 0)
             list.Add(new RealizesReason(RealizesReasons.ParseFailed, Format($"{failed} words got no answer from the batch parse.")));
-        if (unplacedWords > 0)
-            list.Add(new RealizesReason(RealizesReasons.PieceUnplaced, Format($"{unplacedWords} matching words have a reading where PanGloss placed no surface span for the morpheme ({string.Join(", ", unplacedReasons.Select(pair => $"{pair.Key} {pair.Value}"))}), so the whole word stands in and the search finds only that word.")));
-        if (inconsistent > 0)
-            list.Add(new RealizesReason(RealizesReasons.PieceInconsistent, Format($"{inconsistent} matching words have spans that do not add up to the word's surface, so the morpheme's piece is not trusted and the whole word stands in.")));
         var anchor = atStart > 0 && atEnd == 0 && inside == 0 ? "start" : atEnd > 0 && atStart == 0 && inside == 0 ? "end" : "none";
         var report = new RealizesParseReport(corpus.Count, corpus.Count - failed, matched, noAnalysis, unsegmentable, capped, timedOut, failed,
             Math.Round(clock.Elapsed.TotalSeconds + built.Seconds, 1), placed, wholeWord, built.Built, built.Seconds);
-        return (new RealizesVariants(Merge(forms), anchor, list, Terms: [.. terms.Order(StringComparer.Ordinal)]), report);
+        return (new RealizesVariants(Merge(forms), anchor, list, Terms: [.. terms.Order(StringComparer.Ordinal)], ExactWords: carrierWords), report);
     }
 
     /// <summary>
